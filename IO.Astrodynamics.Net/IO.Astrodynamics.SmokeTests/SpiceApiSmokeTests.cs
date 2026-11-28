@@ -347,8 +347,8 @@ public class SpiceApiSmokeTests
             if (directory.Exists) directory.Delete(true);
         }
 
-        // May or may not find windows depending on orbit geometry, but should not throw
-        Assert.NotNull(results);
+        // With its kernels loaded, CSPICE finds the windows of the camera on the Earth (the array is never null)
+        Assert.NotEmpty(results);
     }
 
 }
