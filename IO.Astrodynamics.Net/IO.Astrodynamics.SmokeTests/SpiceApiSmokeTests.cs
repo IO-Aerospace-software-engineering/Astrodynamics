@@ -325,14 +325,30 @@ public class SpiceApiSmokeTests
             Time.Create(676555200.0, TimeScale.TDB),
             Time.Create(676561646.0, TimeScale.TDB));
 
-        var results = SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(
-            searchWindow, spacecraft.NaifId, spacecraft.Instruments.First().NaifId,
-            PlanetsAndMoons.Earth.NaifId, EarthAtJ2000.Frame,
-            ShapeType.Ellipsoid, Aberration.LT,
-            TimeSpan.FromSeconds(360.0)).ToArray();
+        // CSPICE reads the spacecraft and its instrument from kernels (#776): its states and attitude from a propagation
+        // over the search window, then its clock, frames, instrument kernel, SPK and CK written and loaded, unloaded after
+        spacecraft.Propagate(new Window(parkingOrbit.Epoch, searchWindow.EndDate));
+        var directory = new DirectoryInfo("SmokeTest_FovKernels");
+        Window[] results;
+        try
+        {
+            using (spacecraft.WriteKernels(directory))
+            {
+                results = SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(
+                    searchWindow, spacecraft.NaifId, spacecraft.Instruments.First().NaifId,
+                    PlanetsAndMoons.Earth.NaifId, EarthAtJ2000.Frame,
+                    ShapeType.Ellipsoid, Aberration.LT,
+                    TimeSpan.FromSeconds(360.0)).ToArray();
+            }
+        }
+        finally
+        {
+            directory.Refresh();
+            if (directory.Exists) directory.Delete(true);
+        }
 
-        // May or may not find windows depending on orbit geometry, but should not throw
-        Assert.NotNull(results);
+        // With its kernels loaded, CSPICE finds the windows of the camera on the Earth (the array is never null)
+        Assert.NotEmpty(results);
     }
 
 }

@@ -4974,6 +4974,16 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   when both are equal, and two different values throw `InvalidOperationException` naming both keywords (Breaking, under
   **Changed**; `OpmTests.ToSpacecraft_OneArea_IsTheSectionalArea`, `ToSpacecraft_TwoDifferentAreas_Throws`, red before
   the change).
+- **The smoke test of the CSPICE field-of-view search threw on the packed package**
+  ([#776](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/776), decision 115 of
+  [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)):
+  `SpiceApiSmokeTests.FindWindowsInFieldOfViewConstraint` called `SpiceApi.FindWindowsInFieldOfViewConstraint` for a
+  managed spacecraft whose kernels were never written, so CSPICE threw `SpiceException` (`INS-904789_FOV_FRAME` not in
+  the kernel pool) and the `smoke-test` job of `cd.yml`, which `publish` needs, failed. The test propagates the
+  spacecraft over the search window and loads its kernels with `Spacecraft.WriteKernels` for the search, unloaded after.
+  The library is unchanged. The smoke tests still run in `cd.yml` only
+  ([#834](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/834)).
+
 **Changed**
 
 - **Breaking: the public names follow the .NET conventions** (lot L9, R27 with the renames of R02 and D2's N1 to N4 of
