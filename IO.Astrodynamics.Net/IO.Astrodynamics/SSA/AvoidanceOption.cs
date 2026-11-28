@@ -60,9 +60,10 @@ public sealed class AvoidanceOption
     /// Gets the fuel of the protected spacecraft's own tanks at the burn, in kilograms, summed over its tanks (the child
     /// spacecraft's aside): after the burns of its maneuver plan executed before the burn, none after; the tanks' sum
     /// exactly when no burn of the plan follows the burn. The option is infeasible when
-    /// <see cref="FuelCostEstimateKilograms"/> exceeds it: it ranks after every feasible option, and its trial spacecraft
-    /// spends the fuel on board only, never lighter than its mass without fuel (dry, payloads and child) (#801 part 2,
-    /// decision 116 of #668, decided by S. Guillet, 2026-11-28).
+    /// <see cref="FuelCostEstimateKilograms"/> exceeds it: it ranks after every feasible option, and on the propagated
+    /// paths its trial spacecraft spends the fuel on board only, never lighter than its mass without fuel (dry, payloads
+    /// and child); the two-body trial keeps the dry mass (#838) (#801 part 2, decision 116 of #668, decided by
+    /// S. Guillet, 2026-11-28).
     /// </summary>
     public double FuelAvailableKilograms { get; }
 
