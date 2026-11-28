@@ -19,7 +19,9 @@ public sealed class AvoidanceStudy
 
     /// <summary>
     /// The avoidance options, ordered by their ranking score, lower first, at most
-    /// <see cref="AvoidanceSearchOptions.MaxReturnedOptions"/>.
+    /// <see cref="AvoidanceSearchOptions.MaxReturnedOptions"/>: the feasible options first, those whose
+    /// <see cref="AvoidanceOption.FuelCostEstimateKilograms"/> exceeds their <see cref="AvoidanceOption.FuelAvailableKilograms"/>
+    /// after every feasible one (#801 part 2).
     /// </summary>
     public IReadOnlyList<AvoidanceOption> Options { get; }
 

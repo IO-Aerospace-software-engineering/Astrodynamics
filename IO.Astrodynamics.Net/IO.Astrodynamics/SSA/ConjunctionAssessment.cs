@@ -463,23 +463,32 @@ public static class ConjunctionAssessment
             // The fuel from the mass at the burn, not the mass of the spacecraft after its whole propagation (#415)
             var massAtBurn = propagated?.Context(burnEpoch).TotalMass ?? fallback.MassAt(burnEpoch);
 
+            // The fuel of the spacecraft's own tanks at the burn, after the plan's burns before it and none after: the tanks'
+            // sum to the last bit when no plan burn follows the burn (#801 part 2, decision 116 of #668)
+            var protectedSpacecraft = encounterCase.ProtectedSpacecraft;
+            var fuelAvailable = System.Math.Max(0.0,
+                protectedSpacecraft.GetRemainingFuel() + (massAtBurn - protectedSpacecraft.GetTotalMass()));
+
             foreach (var magnitude in options.DeltaVMagnitudesMetersPerSecond)
             {
                 foreach (var direction in burnDirections)
                 {
                     var deltaV = burnState.FromRtn(direction * magnitude);
-                    var fuelCost = EstimateFuelCost(encounterCase.ProtectedSpacecraft, massAtBurn, magnitude);
+                    var fuelCost = EstimateFuelCost(protectedSpacecraft, massAtBurn, magnitude);
                     var postEncounter = propagated != null
                         ? propagated.Analyze(burnState, deltaV, fuelCost)
                         : fallback.Analyze(burnState, deltaV, fuelCost);
 
                     var probability = postEncounter.CollisionRisk?.ProbabilityOfCollision ?? 1.0;
-                    var rankingScore = (probability <= options.PcThreshold ? 0.0 : 1e9) + magnitude;
+                    // An option whose fuel exceeds the fuel on board ranks after every feasible one (decision 116 of #668)
+                    var rankingScore = (probability <= options.PcThreshold ? 0.0 : 1e9) + (fuelCost > fuelAvailable ? 2e9 : 0.0) +
+                                       magnitude;
 
                     avoidanceOptions.Add(new AvoidanceOption(
                         burnEpoch,
                         deltaV,
                         fuelCost,
+                        fuelAvailable,
                         postEncounter,
                         rankingScore) { Trajectory = trajectory });
                 }
@@ -606,7 +615,8 @@ public static class ConjunctionAssessment
             else
             {
                 var context = _forceModel.ContextAt(burnEpoch);
-                trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(context.TotalMass - fuelCost, 0.0),
+                // Never below the mass without fuel: the fuel spent is at most the fuel on board (#801 part 2)
+                trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(context.TotalMass - fuelCost, _spacecraft.GetNonFuelMass()),
                     context.DragCoefficient, context.ReflectivityCoefficient);
                 var trajectory = PropagateOption(trial, _forceModel.NewIntegrator(ForceEvaluationContext.FromSpacecraft(trial)),
                     window, null, _forceModel.OrientationCache, _forceModel.SyncRoot);
@@ -739,8 +749,10 @@ public static class ConjunctionAssessment
             var postBurn = new StateVector(burnState.Position, burnState.Velocity + deltaV, burnState.Observer, burnEpoch,
                 burnState.Frame, covariance);
             var context = Context(burnEpoch);
+            // Never below the mass without fuel: the fuel spent is at most the fuel on board (#801 part 2)
             var trial = CloneSpacecraft(_encounterCase.ProtectedSpacecraft, postBurn,
-                System.Math.Max(context.TotalMass - fuelCost, 0.0), context.DragCoefficient, context.ReflectivityCoefficient);
+                System.Math.Max(context.TotalMass - fuelCost, _encounterCase.ProtectedSpacecraft.GetNonFuelMass()),
+                context.DragCoefficient, context.ReflectivityCoefficient);
 
             // The state integrated with the mass and coefficients of the option, as its variational equations (#415)
             var integrator = _dynamics.Integrator.WithSameSettings();
