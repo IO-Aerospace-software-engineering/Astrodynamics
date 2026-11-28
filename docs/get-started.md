@@ -58,7 +58,9 @@ New-Item -ItemType Directory -Force kernels | Out-Null
   Invoke-WebRequest "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/$_" -OutFile ("kernels/" + ($_ -split "/")[-1]) }
 ```
 
-Then load the folder (a path given as a `string`, a `DirectoryInfo` or a `FileInfo`):
+Then load the folder (a path given as a `string`, a `DirectoryInfo` or a `FileInfo`). The examples of this
+documentation name it `Data/SolarSystem`, the kernel folder of the library's tests: give the path of your own folder,
+`kernels` above (a path that does not exist throws `ArgumentException`):
 
 ```csharp
 using IO.Astrodynamics;
@@ -66,7 +68,7 @@ using IO.Astrodynamics;
 SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data/SolarSystem"));
 ```
 
-You can also load an individual file:
+You can also load an individual file, by its path (`kernels/de440s.bsp` above):
 
 ```csharp
 SpiceApi.Instance.LoadKernels(new FileInfo("de440.bsp"));

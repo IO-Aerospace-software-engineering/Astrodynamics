@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Ssa;
 /// Gaussian over the disc of the combined hard-body radius R (CARA's Pc2D, within 2.0e-14 of the exact Pc of
 /// <c>tools/collision_probability</c>), so <see cref="Ccsds.Cdm.ToEncounter"/> of the same states gives the same Pc
 /// bit for bit (decision 110 of #668, decided by S. Guillet, 2026-11-26). See the conjunction assessment reference,
-/// "Collision probability".
+/// "Practical Limits".
 /// </para>
 /// </remarks>
 public static class CollisionProbability

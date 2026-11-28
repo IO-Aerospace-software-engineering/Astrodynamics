@@ -169,7 +169,7 @@ written as its clock reading under every time system. The library's own conversi
 |----------|-------------|
 | `IsTleCompatible` | Whether this OMM can be converted to a TLE: it holds TLE parameters, its `MEAN_ELEMENT_THEORY` is SGP4, its `REF_FRAME` TEME and its `CENTER_NAME` the Earth (each read trimmed and in any letter case, so ` TEME ` and `sgp4` are TEME and SGP4). SGP4-XP and DSST are not compatible: the library runs the classic SGP4 (CSPICE `evsgp4_c`). Before 11.0.0 only the TLE parameters were checked (#679) |
 | `ObjectName` | Satellite name |
-| `CosparId` | Full COSPAR international designator (e.g., `1998-067A`) |
+| `ObjectId` | Full COSPAR international designator, `OBJECT_ID` (e.g., `1998-067A`) |
 
 ### Conversion & Validation
 

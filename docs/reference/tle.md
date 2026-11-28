@@ -126,7 +126,7 @@ epoch `getelm_c` reads plus those seconds (#599). Against Vallado's code in this
 1.3e-8 m/s per component, CSPICE's own difference from it.
 
 The epoch is the UTC instant of the field, exact: the day fraction is read in decimal and rounded to the 100 ns tick
-(#603). `Create` and `ToTle` write the UTC of the elements' epoch, whatever its time frame (#479), each field the
+(#603). `Create` and `ToTle` write the UTC of the elements' epoch, whatever its time scale (#479), each field the
 nearest value its columns hold: the epoch to the 1e-8 day with the carry into the next day and year (#600), B* and n̈/6
 as a five-digit mantissa and a one-digit exponent, zero below 5e-11 (#601), e in [0, 0.9999999] (#602), a zero without
 a sign (#480). Without an element set number, `Create`, the `TleFitOptions` of `ToTle` and `Omm.ToTle` (an OMM
@@ -171,7 +171,7 @@ atmosphere used for drag). For a geopotential and an atmosphere of your choice, 
 Earth that carries them:
 
 ```csharp
-// Inputs: window (Window), tle (TLE)
+// Inputs: window (Window), tle (Tle)
 var start = window.StartDate.ToTdb();
 var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
     new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new Nrlmsise00Model(SpaceWeather.Nominal));
@@ -188,7 +188,7 @@ fill it ([Propagation Options](propagators.md#propagation-options)), bit for bit
 built with that model (`GeopotentialOptionsTests`):
 
 ```csharp
-// Inputs: window (Window), tle (TLE)
+// Inputs: window (Window), tle (Tle)
 var spacecraft = new Spacecraft(-1002, "ISS", 420000.0, tle, 450000.0, new Clock("iss2", 65536), 1600.0, 2.2);
 spacecraft.Propagate(window, PropagationOptions.Default with
 {

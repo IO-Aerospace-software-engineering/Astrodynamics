@@ -246,7 +246,7 @@ wrote 360 before 11.0.0, which the schema rejects; the elements of `ToOpm`, comp
 its output is unchanged ([#708](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/708)); an angle inside [0, 360) is written as before, bit for bit.
 
 The covariance of the initial state (`StateVector.Covariance`, m², m²/s, m²/s²) is exported, in km², km²/s and km²/s², when
-the OPM is written at the initial epoch (the default, or the same instant in any time frame) (#551). At another epoch the
+the OPM is written at the initial epoch (the default, or the same instant in any time scale) (#551). At another epoch the
 OPM carries no covariance: moving it there would take the state transition matrix, which the export does not compute.
 
 ## Example

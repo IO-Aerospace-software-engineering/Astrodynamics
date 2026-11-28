@@ -132,7 +132,7 @@ SPICE kernels supply the ephemeris, orientation, leap-second, and body-constant 
   File Naming"), and `LoadKernels` hands it the full path: a kernel at a longer path fails with
   `SPICE(FILENAMETOOLONG)`. Load it through a meta-kernel that names it by a shorter relative path, or move it.
 - The command line takes a kernels path that is a directory, a kernel file or a meta-kernel; a path that does not exist
-  is an argument error that names it.
+  is a kernel error that names it (exit code 3).
 
 ## Example
 

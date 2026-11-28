@@ -104,7 +104,7 @@ SPICE's: they stay other names (see [Equality](#equality)), and their message po
 | Method | Description |
 |--------|-------------|
 | `GetStateOrientationToIcrf(Time epoch)` | Get orientation relative to ICRF |
-| `ToFrame(Frame target, Time epoch)` | Get transformation to another frame |
+| `ToFrame(Frame targetFrame, Time epoch)` | Get transformation to another frame |
 
 A frame keeps no orientation per epoch ([#541](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/541),
 decided by S. Guillet, 2026-11-17): a frame keeps the orientation of its last epoch only, read from the data provider (a

@@ -23,7 +23,7 @@ It is free and open source under LGPL-3.0-or-later, published as a single packag
 - Atmospheric drag (NRLMSISE-00, U.S. Standard), geopotential (EGM2008), solar radiation pressure, and third-body perturbations
 - State transition matrix, sensitivity to Cd and Cr, and covariance propagation in RK7(8), with RTN process noise, consider parameters and maneuver execution errors
 - Velocity-Verlet fixed-step symplectic integrator, and the adaptive RK7(8) Prince-Dormand integrator with sub-step event refinement
-- Fluent propagator builder for declarative force-model assembly
+- One `PropagationOptions` value for declarative force-model assembly
 - CIO-based Earth orientation frames GCRF, CIRS, and TIRS
 - Albedo and thermal radiation pressure modeling
 - Batch propagation with fault isolation and progress reporting

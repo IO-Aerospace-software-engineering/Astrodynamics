@@ -142,4 +142,50 @@ public class DocumentationPagesTests
 
         Assert.True(faults.Count == 0, $"{page}: {string.Join("; ", faults)}");
     }
+
+    // A string literal that holds a TLE line: the line number, a blank and the five characters of the catalog number,
+    // with or without a line feed written after it
+    private static readonly Regex TleLineLiteral = new("\"(?<line>[12] [0-9A-Z]{5}[^\"\\\\]{50,70})(?:\\\\n)?\"");
+
+    /// <summary>
+    /// Every pair of TLE lines a csharp block of a page holds builds a <c>Tle</c>, whose constructor checks the text of
+    /// both lines, the checksums included, and reads no kernel (R21 of #668): a block that is compiled and not run
+    /// would otherwise show lines the library refuses. Red on 7d1f9c4: the lines of "TLE-based satellite tracking" in
+    /// the geometry-and-visibility tutorial ended with the checksums 5 and 7 where their digits sum to 9 and 0, so the
+    /// example threw <c>ArgumentException</c> (<c>line1</c>) at its first statement.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void TleLines_BuildATle(string page)
+    {
+        var faults = new List<string>();
+        foreach (var block in DocumentationCodeBlocks.Blocks(Path.Combine(Docs, page)))
+        {
+            var lines = TleLineLiteral.Matches(string.Join("\n", block)).Select(m => m.Groups["line"].Value).ToList();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i][0] != '1')
+                {
+                    continue;
+                }
+
+                if (i + 1 == lines.Count || lines[i + 1][0] != '2')
+                {
+                    faults.Add($"a line 1 without its line 2: {lines[i]}");
+                    continue;
+                }
+
+                try
+                {
+                    _ = new IO.Astrodynamics.OrbitalParameters.Tle("DOC", lines[i], lines[i + 1]);
+                }
+                catch (ArgumentException e)
+                {
+                    faults.Add(e.Message);
+                }
+            }
+        }
+
+        Assert.True(faults.Count == 0, $"{page}: {string.Join("; ", faults)}");
+    }
 }

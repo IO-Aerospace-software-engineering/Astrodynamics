@@ -27,7 +27,7 @@ Single-vector attitudes constrain one spacecraft body axis to a geometric direct
 The remaining degrees of freedom (roll around that axis) are uncontrolled.
 
 ```csharp
-// Inputs: earth (CelestialBody), epoch (Time), engine (Engine)
+// Inputs: earth (CelestialBody), epoch (Time)
 // Point the thrust axis along the velocity vector; the next maneuver of the chain starts 30 minutes later at the earliest
 var prograde = new ProgradeAttitude(epoch, TimeSpan.FromMinutes(30), earth);
 

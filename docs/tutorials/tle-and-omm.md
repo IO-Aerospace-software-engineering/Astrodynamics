@@ -34,7 +34,7 @@ Console.WriteLine($"Inclination:  {tle.MeanInclination * Constants.Rad2Deg:F4} d
 To get a physical state vector, always use `ToOsculating`:
 
 ```csharp
-// Inputs: tle (TLE)
+// Inputs: tle (Tle)
 // Correct: osculating state vector at TLE epoch
 var sv = tle.ToOsculating();
 
@@ -60,7 +60,7 @@ mean motion only, without the secular rates of the node and of the periapsis of 
 Propagate the TLE to a future epoch using the built-in SGP4/SDP4 propagator:
 
 ```csharp
-// Inputs: tle (TLE)
+// Inputs: tle (Tle)
 var futureEpoch = new Time(2021, 1, 25, 0, 0, 0, TimeScale.TDB);
 var futureSv = tle.ToStateVector(futureEpoch);
 
@@ -73,7 +73,7 @@ SGP4 predictions degrade with time. For best accuracy, use the most recent TLE a
 The model is CSPICE's `evsgp4_c`: Vallado's 2006 code (AIAA 2006-6753) in the AFSPC mode, with the WGS-72 "old"
 constants (KE = 7.43669161e-2 exactly, R = 6378.135 km, J2 = 1.082616e-3, J3 = −2.53881e-6, J4 = −1.65597e-6). The
 library offers no other mode or constants. SGP4's time argument, tsince, is the TT seconds from the TLE epoch (a UTC
-instant) to the epoch you ask for, whatever its time frame: `futureEpoch` above is TDB, and its UTC equivalent gives the
+instant) to the epoch you ask for, whatever its time scale: `futureEpoch` above is TDB, and its UTC equivalent gives the
 same state. The state is in `Frame.TEME`. A TLE that SGP4 cannot evaluate at that epoch (decayed, suborbital, an
 eccentricity out of range) throws `InvalidOperationException`.
 
@@ -92,7 +92,7 @@ using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.Propagator.Integrators;
 
-// Inputs: tle (TLE)
+// Inputs: tle (Tle)
 var window = new Window(tle.Epoch, tle.Epoch.AddHours(6.0));
 var start = window.StartDate.ToTdb();
 var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
@@ -174,7 +174,7 @@ if (omm.IsTleCompatible)
 Convert a TLE to OMM for CCSDS-compliant data exchange:
 
 ```csharp
-// Inputs: tle (TLE)
+// Inputs: tle (Tle)
 var newOmm = tle.ToOmm(originator: "My Organization");
 ```
 

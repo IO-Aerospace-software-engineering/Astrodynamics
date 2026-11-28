@@ -68,8 +68,8 @@ internal static class CoordinateConversionsPage
 
         var svEcliptic = svICRF.ToFrame(Frame.ECLIPJ2000);
 
-        Console.WriteLine($"ICRF position:     {svICRF.Position}");
-        Console.WriteLine($"Ecliptic position: {svEcliptic.Position}");
+        Console.WriteLine($"ICRF velocity:     {svICRF.Velocity}");
+        Console.WriteLine($"Ecliptic velocity: {svEcliptic.Velocity}");
         #endregion
         return (svICRF, svEcliptic);
     }

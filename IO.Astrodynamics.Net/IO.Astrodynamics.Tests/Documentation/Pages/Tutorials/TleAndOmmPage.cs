@@ -76,7 +76,7 @@ internal static class TleAndOmmPage
     internal static void Block02(Tle tle)
     {
         #region docs/tutorials/tle-and-omm.md:2
-        // Inputs: tle (TLE)
+        // Inputs: tle (Tle)
         // Correct: osculating state vector at TLE epoch
         var sv = tle.ToOsculating();
 
@@ -92,7 +92,7 @@ internal static class TleAndOmmPage
     internal static void Block03(Tle tle)
     {
         #region docs/tutorials/tle-and-omm.md:3
-        // Inputs: tle (TLE)
+        // Inputs: tle (Tle)
         var futureEpoch = new Time(2021, 1, 25, 0, 0, 0, TimeScale.TDB);
         var futureSv = tle.ToStateVector(futureEpoch);
 
@@ -105,7 +105,7 @@ internal static class TleAndOmmPage
     internal static void Block04(Tle tle)
     {
         #region docs/tutorials/tle-and-omm.md:4
-        // Inputs: tle (TLE)
+        // Inputs: tle (Tle)
         var window = new Window(tle.Epoch, tle.Epoch.AddHours(6.0));
         var start = window.StartDate.ToTdb();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
@@ -177,7 +177,7 @@ internal static class TleAndOmmPage
     internal static void Block09(Tle tle)
     {
         #region docs/tutorials/tle-and-omm.md:9
-        // Inputs: tle (TLE)
+        // Inputs: tle (Tle)
         var newOmm = tle.ToOmm(originator: "My Organization");
         #endregion
     }

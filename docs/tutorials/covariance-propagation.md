@@ -182,7 +182,7 @@ var withBurn = maneuvering.Propagate(window, new PropagationOptions
     CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance }
 });
 
-Time burn = raise.ThrustWindow.Value.StartDate;
+Time burn = withBurn.Maneuvers[0].Epoch;   // the epoch of the impulse (ThrustWindow opens earlier, at the ignition)
 Matrix before = withBurn.GetCovariance(burn.AddSeconds(-1.0));
 Matrix after = withBurn.GetCovariance(burn);   // the value after the burn, its execution error included
 ```
@@ -286,7 +286,9 @@ var source = encounter.EncounterState.ProtectedCovariance.Source;   // Covarianc
   probability, two orders of magnitude lower here.
 - The analysis takes its own options for the propagated covariance (`ConjunctionAnalysisOptions.CovariancePropagation`,
   covariance mode by default, no process noise, no consider parameters): set them there to add process noise or consider
-  parameters to the covariance at TCA.
+  parameters to the covariance at TCA. They apply to a propagation the analysis replays, as here; a propagation that
+  already propagated the covariance (the default of `PropagationOptions` for an initial covariance at the window start)
+  is read as it is, so its noise and consider parameters are those of its own `PropagationOptions.CovariancePropagation`.
 
 ## The CDM
 

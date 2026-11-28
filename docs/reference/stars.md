@@ -25,7 +25,7 @@ Star(int catalogNumber, string name, double mass, string spectralType, double vi
 | `rightAscensionSigma` | σα* = σα cos δ, a true angle, radians (Gaia's `ra_error`) |
 | `declinationSigmaProperMotion` | σμδ, radians per Julian year of TDB |
 | `rightAscensionSigmaProperMotion` | σμα*, a true angle, radians per Julian year of TDB (Gaia's `pmra_error`) |
-| `epoch` | The catalog epoch, in any time frame: read in its own frame and converted to TDB (#709, decided by S. Guillet, 2026-11-16) |
+| `epoch` | The catalog epoch, in any time scale: read in its own scale and converted to TDB (#709, decided by S. Guillet, 2026-11-16) |
 
 The proper motion in right ascension and its sigmas are true angles, the convention of the Hipparcos and Gaia catalogs, so
 a catalog record converts by its units alone. Before 11.0.0 the proper motion was added to the right ascension, so it was
@@ -60,7 +60,7 @@ too fast in right ascension, 77.9 times for Polaris (#718).
 
 dt is the Julian years of TDB (365.25 days of 86 400 s) from the catalog epoch to the epoch, both converted to TDB, from
 the exact difference of their ticks, as SOFA's `iauStarpm` takes TDB dates (Note 1): the same instant gives the same
-position in every time frame, and a leap second between two UTC times counts (#709). A catalog epoch is given as a TDB
+position in every time scale, and a leap second between two UTC times counts (#709). A catalog epoch is given as a TDB
 time: J2016.0 is `Time.CreateTdb(5844.0 * 86400.0)` (Gaia DR3), J1991.25 `Time.CreateTdb(-3195.9375 * 86400.0)`
 (Hipparcos), J2000.0 `Time.J2000Tdb`.
 

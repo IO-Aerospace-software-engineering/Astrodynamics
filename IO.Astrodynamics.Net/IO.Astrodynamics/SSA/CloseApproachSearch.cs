@@ -4,7 +4,7 @@ namespace IO.Astrodynamics.Ssa;
 
 /// <summary>
 /// The search that found the epoch of an encounter (<see cref="EncounterCase.Search"/>; R18 of #668, decided by
-/// S. Guillet, 2026-11-19). See the conjunction assessment reference, "The two searches".
+/// S. Guillet, 2026-11-19). See the conjunction assessment reference, "ConjunctionAssessment Methods".
 /// </summary>
 public enum CloseApproachSearch
 {

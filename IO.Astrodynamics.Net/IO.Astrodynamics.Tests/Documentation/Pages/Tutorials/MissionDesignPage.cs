@@ -103,8 +103,8 @@ internal static class MissionDesignPage
             launchSite,              // LaunchSite of the pad
             recoverySite,            // Site for abort/recovery
             targetOrbit,             // desired orbital parameters
-            Constants.CivilTwilight, // minimum solar elevation for launch
-            true);                   // ascending node launch
+            Constants.CivilTwilight, // the Sun up to 6 deg below the horizon still counts as day
+            true);                   // launch by day
 
         var windows = launch.FindLaunchWindows(searchWindow);
 
@@ -212,7 +212,7 @@ internal static class MissionDesignPage
     internal static void Block08(CelestialBody earth, Engine engine, Maneuver[] chain, Spacecraft spacecraft)
     {
         #region docs/tutorials/mission-design.md:8
-        // Inputs: earth (CelestialBody), engine (Engine), chain (Maneuver[], the plan above), spacecraft (Spacecraft)
+        // Inputs: earth (CelestialBody), chain (Maneuver[], the plan above), spacecraft (Spacecraft)
         var attitude = new ProgradeAttitude(
             new Time(DateTime.MinValue, TimeScale.TDB),
             TimeSpan.FromMinutes(5),

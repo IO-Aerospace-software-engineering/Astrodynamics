@@ -158,7 +158,7 @@ public class CovariancePropagationTutorialSmokeTests
             CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance }
         });
 
-        Time burn = raise.ThrustWindow.Value.StartDate;
+        Time burn = withBurn.Maneuvers[0].Epoch;   // the epoch of the impulse (ThrustWindow opens earlier, at the ignition)
         Matrix before = withBurn.GetCovariance(burn.AddSeconds(-1.0));
         Matrix after = withBurn.GetCovariance(burn);   // the value after the burn, its execution error included
         Console.WriteLine($"Burn at {burn}, ΔV {raise.DeltaV.Magnitude():F2} m/s; " +

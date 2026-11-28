@@ -129,7 +129,7 @@ var geoOrbit = earth.GeosynchronousOrbit(0.0, 0.0, epoch, TimeSpan.FromSeconds(8
 
 ### Sun-Synchronous Orbit
 
-Generate an SSO for a given altitude and eccentricity:
+Generate an SSO for a given semi-major axis and eccentricity:
 
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time)

@@ -14,7 +14,9 @@ Controls light-time and stellar-aberration correction in ephemeris queries.
 | `CN` | Converged Newtonian light-time |
 | `CnS` | Converged Newtonian light-time plus stellar aberration |
 | `XLT` | Transmission light-time |
+| `XltS` | Transmission light-time plus stellar aberration |
 | `XCN` | Transmission converged Newtonian |
+| `XcnS` | Transmission converged Newtonian plus stellar aberration |
 
 ## TimeScale
 
@@ -58,6 +60,7 @@ the search window less the crossings of `Equal` (#482; [Sites](sites.md#window-s
 | `Partial` | Partial occultation |
 | `Annular` | Annular occultation |
 | `Any` | Any type of occultation |
+| `None` | No occultation (what `IsOcculted` returns for a target in full view) |
 
 ## ShapeType
 
@@ -174,6 +177,7 @@ What a propagation integrates besides the state ([Covariance Propagation](covari
 |-------|-------------|
 | `StateTransitionOnly` | The state transition matrix Φ and the sensitivity Ψ to the force parameters (default) |
 | `Covariance` | Φ, Ψ and the covariance P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ + Q |
+| `None` | Nothing, the mode of `CovariancePropagationOptions.None`: turns the covariance propagation off where a null value means another rule (Auto in `PropagationOptions`) |
 
 ## ForceParameter
 

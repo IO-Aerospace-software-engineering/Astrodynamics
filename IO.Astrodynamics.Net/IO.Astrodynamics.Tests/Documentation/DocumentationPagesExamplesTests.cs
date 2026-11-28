@@ -790,5 +790,19 @@ public class DocumentationPagesExamplesTests
             new CelestialBody(PlanetsAndMoons.Moon));
     }
 
+    /// <summary>
+    /// The TLE tracking example of the geometry-and-visibility tutorial runs with its inputs, a site and an epoch half
+    /// an hour after the epoch of its TLE. Red on 7d1f9c4: the TLE lines of the block failed their checksums, and its
+    /// first statement threw <c>ArgumentException</c> (<c>line1</c>); the block was compiled and never run.
+    /// </summary>
+    [Fact]
+    public void GeometryTutorial_TleTracking_Runs()
+    {
+        var earth = PlanetsAndMoons.EarthBody;
+        var site = new IO.Astrodynamics.Surface.Site(100, "MySite", earth,
+            new IO.Astrodynamics.Coordinates.Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0));
+        DocumentationPageSamples.Tutorials.GeometryAndVisibilityPage.Block10(site, new TimeSystem.Time(2024, 4, 9, 12, 30, 0, TimeScale.UTC));
+    }
+
     #endregion
 }

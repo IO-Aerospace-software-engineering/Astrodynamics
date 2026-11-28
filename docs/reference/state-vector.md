@@ -26,7 +26,7 @@ state.
 |-----------|--------------------------------|
 | `ToFrame(frame)` | Transformed with the Jacobian of the state transformation, `P' = J P Jᵀ`, symmetrized. Towards a rotating frame (ITRF93, TIRS, body-fixed frames) `J` includes the angular velocity term, so the velocity covariance also depends on the position covariance. See [Frames](frames.md#states-and-covariance). |
 | `RotateCovarianceToRtn(covariance)` / `RotateCovarianceFromRtn(covariance)` | Pure rotation `diag(R, R)` into or out of RTN; the rotation rate of the RTN frame is not applied. This is the convention of the conjunction analysis and of the CDM export. A rectilinear state (r × v = 0) has no RTN frame: they throw `InvalidOperationException` (#687). |
-| `ToStateVector(epoch)`, `ToStateVector(trueAnomaly)` | At the instant of the state's own epoch, in any time frame, the state itself, position, velocity and covariance unchanged, tagged as `epoch` is (#551). At any other instant, the two-body motion without a covariance: moving the covariance would take the state transition matrix, which this conversion does not compute; a covariance at another epoch is the one of a [covariance propagation](covariance-propagation.md). |
+| `ToStateVector(epoch)`, `ToStateVector(trueAnomaly)` | At the instant of the state's own epoch, in any time scale, the state itself, position, velocity and covariance unchanged, tagged as `epoch` is (#551). At any other instant, the two-body motion without a covariance: moving the covariance would take the state transition matrix, which this conversion does not compute; a covariance at another epoch is the one of a [covariance propagation](covariance-propagation.md). |
 | `Matrix.TransformCovariance(covariance, rotation)` | Pure rotation `diag(R, R)`, valid only between inertial frames. |
 | `WithRemediatedCovariance()` | The covariance made positive semi-definite by eigenvalue clipping when rounding made it indefinite, before a propagation ([below](#covariance-indefinite-from-rounding)) |
 | A propagation | Not propagated unless the covariance propagation is activated ([Covariance Propagation](covariance-propagation.md)): without it, the covariance stays on the initial orbital parameters, the propagated states carry none, and no partial derivative is evaluated. With it, in `CovariancePropagationMode.Covariance`, each output state carries its propagated covariance. |
@@ -60,7 +60,7 @@ conjunction analysis; see
 | `Covariance` | `Matrix?`: the 6×6 covariance, null when the state carries none; a copy of the one the state holds, which its constructor copied too (#722) |
 
 Two states are equal (`==`, `Equals`, through `OrbitalParameters` or not) when their position, velocity, observer (by
-NAIF id), epoch (an instant, whatever its time frame, #512) and frame are; the covariance does not take part. A state is
+NAIF id), epoch (an instant, whatever its time scale, #512) and frame are; the covariance does not take part. A state is
 never equal to a set of elements, its own included ([Keplerian Elements](keplerian-elements.md#equality)).
 
 ## Orbital Element Methods

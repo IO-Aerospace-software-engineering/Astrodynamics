@@ -119,7 +119,7 @@ magnitude of the position and velocity errors.
 
 The suite keeps its kernels and the data of its goldens in Git LFS. A clone without LFS holds
 pointer files of about 130 bytes in their place. Clone it next to the repository (`../conformance-tests`
-from its root) and fetch the files:
+from its root; the suite is private, so the clone needs access to it) and fetch the files:
 
 ```bash
 git clone https://github.com/IO-Aerospace-software-engineering/conformance-tests
@@ -277,7 +277,7 @@ GM. The runner (`ManeuverSolver`, `LambertCaseSolver`) maps each step to the lib
   `PhasingManeuver` sets its own hold, 0.9 N periods of the phasing orbit (16264 s on 009, whose restore declares
   15000 s); both fire the restore at the third periapsis.
 - **Outputs.** The epoch of a burn is the base of the segment its impulse opens, in TT seconds from the start (open
-  choice 16: the library has no public burn epoch); its position the start of that segment; its Δv the library's
+  choice 16, taken when the library had no public burn epoch; `ExecutedManeuver.Epoch` gives it since 11.0.0); its position the start of that segment; its Δv the library's
   `DeltaV`, the velocity jump in ICRF; its mass the total mass at the start minus the fuel burned up to it. A step not
   executed in the window makes its outputs, and those of the steps after it, an ERROR that names it; an exhausted tank
   is an ERROR. The report names a burn output `burns[<label>].<field>`, and `accuracy_by_metric` gathers the burns
@@ -555,7 +555,7 @@ of 001, 002, 003 and 008 (0.0058, 0.0037, 0.0037 and 0.0064 at `minima[3].tca_s`
 [#625](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/625) (same suite, 2026-11-10) the
 labels take the nearest tick of their seconds: of these figures only 005 moved, the figure before it in brackets. With
 [#683](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/683) (Release, Linux, 2026-11-14, the
-fixture of `Lot6CaseTests`) a TCA of the search on two propagations is labelled in the time frame of the window start,
+fixture of `Lot6CaseTests`) a TCA of the search on two propagations is labelled in the time scale of the window start,
 UTC for these cases, at the tick of that frame nearer the zero of the range rate, where it was the TDB of a step epoch
 most of the time: `tca_s` moved by 8.7e-8 s at most and the relative position by 0.30 mm at most; the rows it moved
 give the new figure, the figure before #683 in brackets (the rows of 001 to 003 and 008 before it are those of the
