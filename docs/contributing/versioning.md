@@ -559,6 +559,13 @@ release are listed under **Known limitations**.
   `OutsideTrajectory`, a burn the propagation of the options does not hold), its `ToString` the lead time and the reason
   (`ConjunctionAssessmentTests.EvaluateAvoidance_TheGridIsTheConstraint_TheLeadsBeforeTheWindowSkipped`). See
   [Avoidance](../reference/avoidance.md#evaluateavoidance).
+- **`AvoidanceOption.FuelAvailableKilograms`** ([#801](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/801)
+  part 2, decision 116 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided
+  by S. Guillet, 2026-11-28): the fuel of the protected spacecraft's own tanks at the burn of the option, after the burns
+  of its plan before the burn and none after, `max(0, GetRemainingFuel() + (massAtBurn − GetTotalMass()))`, the tanks'
+  sum exactly when no burn of the plan follows the burn; an option is infeasible when its `FuelCostEstimateKilograms`
+  exceeds it (no `Feasible` flag: the comparison of the two properties, under **Fixed**). See
+  [Avoidance](../reference/avoidance.md#the-fuel-of-an-option).
 - **The results of the conjunction analysis read at a glance** (lot L7, R17 and R18 of
   [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided by S. Guillet, 2026-11-19): `EncounterCase.Tca`, `MissDistanceMeters`,
   `RelativeSpeedMetersPerSecond` (the norm of the relative velocity, the CDM's `RELATIVE_SPEED`) and
@@ -616,6 +623,27 @@ release are listed under **Known limitations**.
 
 **Fixed**
 
+- **An avoidance option could need more fuel than the spacecraft holds** ([#801](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/801)
+  part 2, decisions 116 to 118 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668),
+  decided by S. Guillet, 2026-11-28): the trial spacecraft of a propagated option (Velocity-Verlet, RK7(8), with or
+  without a propagated covariance) took the mass at the burn less the fuel of the estimate (Tsiolkovsky), never compared
+  with the fuel on board, so it fell below the dry mass when the burn needed more than the tanks held, and its CDM wrote
+  that mass and its area-to-mass ratios: for a spacecraft of 120 kg dry with a tank of 0.01 kg and an engine of 220 s
+  (0.1798 m/s on board), the option of 0.25 m/s (0.013906 kg) had a trial and a CDM `MASS` of 119.99609442582809 kg; and
+  an infeasible option ranked as a feasible one, so on the two-body path the six options of 0.25 m/s, which met the Pc
+  threshold, came before the feasible ones of 0.05 m/s. The trial mass is now
+  `Math.Max(TotalMass − cost, nonFuelMass)`, the mass without fuel a sum of the dry mass, the payloads and the child
+  (a difference of masses rounds an ulp below the dry mass for about one pair in six: 533.3 − 33.3 is
+  499.99999999999994), so an infeasible option spends the fuel on board only (120 kg exactly in that case), and it ranks
+  after every feasible option, 2e9 added to its score (`AvoidanceOption.FuelAvailableKilograms`, under **Added**). No
+  result of a feasible option moves (its cost, mass, trajectory, encounter, CDM and score bit for bit; only the content of
+  `Options` changes where an infeasible option held one of the `MaxReturnedOptions` first places). A spacecraft without an
+  engine keeps a cost of 0 and is never infeasible: without an engine the fuel is not estimated (decision 117). The
+  two-body trial keeps the dry mass whatever the fuel and the payloads, filed as
+  [#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838) (decision 118). Expected values
+  from the closed form m0 (1 − exp(−Δv / (Isp g0))) and the masses of the spacecraft, on every avoidance path, a burn of
+  the plan before and after the burns, a payload and a child (`AvoidanceFuelTests`, red before the fix on the trial mass,
+  the ranking and the fuel after a plan burn). See [Avoidance](../reference/avoidance.md#the-fuel-of-an-option).
 - **The command line read its numbers in the culture of the machine** ([#814](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/814)):
   `orbital-parameters-converter`, `propagate` and the illumination search parsed their values with `double.Parse`, so
   that `6800000,0` was 68 000 000 m in an English culture (an orbit 10 times larger, silently) and a comma decimal was
@@ -8940,7 +8968,7 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   tanks count: engines of 300 s at 10 kg/s and 200 s at 30 kg/s give 225 s whatever the second tank holds, where the
   filter gave 300 s with that tank empty, so the fuel cost of an avoidance option (`ConjunctionAssessment`, from the
   specific impulse) rises by about a third in that case. Without an engine `GetTotalIsp` stays NaN (0 / 0) and
-  `GetTotalFuelFlow` 0. #801 part 2, the avoidance clone lighter than its dry mass, stays open, fixed after lot L5.
+  `GetTotalFuelFlow` 0.
 - **Breaking: an attitude points the instruments of the spacecraft propagated**
   ([#797](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/797), lot L5b, decision 66 of
   [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided by S. Guillet,
@@ -9907,10 +9935,6 @@ not listed.
   mass, without the fuel and payloads, and its tanks, engines, payloads, instruments, body axes, hard-body radius and
   COSPAR id are dropped (a template with a maneuver plan throws since lot L5a, decision 41 of #668). Fixed after lot
   L5 with the long validation; meanwhile give the template the mass to propagate as its dry mass.
-- **The mass of an avoidance trial** (second part of [#801](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/801)). The trial spacecraft of an avoidance
-  option takes the mass before the burn less the fuel the delta-V needs (Tsiolkovsky), not limited by the fuel on
-  board, so it can be lighter than the dry mass, and `AvoidanceOption` does not say that the burn cannot be made; fixed
-  after lot L5 (the mass limited by the fuel on board, the shortfall reported).
 - **CDM dates** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)). A date in a
   leap second throws `CdmParseException`.
 - **Angles brought into [0, 2π)**

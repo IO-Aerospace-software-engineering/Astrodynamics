@@ -903,6 +903,13 @@ namespace IO.Astrodynamics.Body.Spacecraft
                    (Child != null ? Child.GetTotalMass() : 0.0);
         }
 
+        // The mass of the spacecraft without the fuel of its own tanks, kg: dry, payloads and child, a sum, never a
+        // difference of masses, which can round an ulp below the dry mass (#801 part 2)
+        internal double GetNonFuelMass()
+        {
+            return DryOperatingMass + Payloads.Sum(x => x.Mass) + (Child != null ? Child.GetTotalMass() : 0.0);
+        }
+
         /// <summary>
         /// The specific impulse of the engines of the spacecraft fired together, s: the sum of the thrusts of every engine of
         /// <see cref="Engines"/> over g0 and over their fuel flows (<see cref="GetTotalFuelFlow"/>), whatever their tanks

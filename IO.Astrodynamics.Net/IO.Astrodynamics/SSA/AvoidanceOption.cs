@@ -19,18 +19,21 @@ public sealed class AvoidanceOption
     /// <param name="burnEpoch">Epoch at which the maneuver would be executed.</param>
     /// <param name="deltaVInertial">Impulsive maneuver vector in the inertial frame.</param>
     /// <param name="fuelCostEstimateKilograms">Estimated fuel cost associated with the maneuver.</param>
+    /// <param name="fuelAvailableKilograms">The fuel of the spacecraft's own tanks at the burn.</param>
     /// <param name="postManeuverEncounter">Encounter produced by reanalyzing the post-maneuver state.</param>
     /// <param name="rankingScore">Internal ranking score used to sort candidate maneuvers. Lower is better.</param>
     internal AvoidanceOption(
         Time burnEpoch,
         Vector3 deltaVInertial,
         double fuelCostEstimateKilograms,
+        double fuelAvailableKilograms,
         EncounterCase postManeuverEncounter,
         double rankingScore)
     {
         BurnEpoch = burnEpoch;
         DeltaVInertial = deltaVInertial;
         FuelCostEstimateKilograms = fuelCostEstimateKilograms;
+        FuelAvailableKilograms = fuelAvailableKilograms;
         PostManeuverEncounter = postManeuverEncounter ?? throw new ArgumentNullException(nameof(postManeuverEncounter));
         RankingScore = rankingScore;
     }
@@ -46,9 +49,23 @@ public sealed class AvoidanceOption
     public Vector3 DeltaVInertial { get; }
 
     /// <summary>
-    /// Gets the estimated fuel required by the maneuver, in kilograms.
+    /// Gets the estimated fuel required by the maneuver, in kilograms: m0 (1 − exp(−Δv / (Isp g0))), m0 the mass at the burn
+    /// and Isp that of every engine fired together (<see cref="Body.Spacecraft.Spacecraft.GetTotalIsp"/>). 0 for a spacecraft
+    /// without an engine: without an engine the fuel is not estimated, and the option is never judged on its fuel
+    /// (decision 117 of #668).
     /// </summary>
     public double FuelCostEstimateKilograms { get; }
+
+    /// <summary>
+    /// Gets the fuel of the protected spacecraft's own tanks at the burn, in kilograms, summed over its tanks (the child
+    /// spacecraft's aside): after the burns of its maneuver plan executed before the burn, none after; the tanks' sum
+    /// exactly when no burn of the plan follows the burn. The option is infeasible when
+    /// <see cref="FuelCostEstimateKilograms"/> exceeds it: it ranks after every feasible option, and on the propagated
+    /// paths its trial spacecraft spends the fuel on board only, never lighter than its mass without fuel (dry, payloads
+    /// and child); the two-body trial keeps the dry mass (#838) (#801 part 2, decision 116 of #668, decided by
+    /// S. Guillet, 2026-11-28).
+    /// </summary>
+    public double FuelAvailableKilograms { get; }
 
     /// <summary>
     /// Gets the encounter that remains after the maneuver is applied and the case is reanalyzed.

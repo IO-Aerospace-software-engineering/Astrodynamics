@@ -18,7 +18,7 @@ The method returns an `AvoidanceStudy` (before 11.0.0 the list of options; `Eval
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `Options` | `IReadOnlyList<AvoidanceOption>` | The options, by ranking score, lower first, at most `MaxReturnedOptions` |
+| `Options` | `IReadOnlyList<AvoidanceOption>` | The options, by ranking score, lower first, at most `MaxReturnedOptions`: the feasible options first, those whose fuel exceeds the fuel on board after them ([fuel](#the-fuel-of-an-option)) |
 | `Skipped` | `IReadOnlyList<SkippedLeadTime>` | The lead times that gave no option, in the order of the grid, each with its `LeadTime` and `Reason` (`AvoidanceSkipReason`); its `ToString` the lead time and the reason |
 
 ### Trajectory and covariance of each option
@@ -28,8 +28,9 @@ When the covariance of the protected participant was propagated to the encounter
 
 - each option is **propagated numerically in RK7(8)** from the state after its burn to the end of the screening window
   (or of the participant's propagation), with the forces, the integrator settings and the orientation cache of the
-  trajectory it leaves, its mass after the burn (the mass of the trajectory at the burn less the fuel of the estimate
-  below) and its coefficients, for the state as for its covariance;
+  trajectory it leaves, its mass after the burn (the mass of the trajectory at the burn less the fuel of the estimate,
+  never less than its mass without fuel, [below](#the-fuel-of-an-option)) and its coefficients, for the state as for its
+  covariance;
 - its initial covariance is the covariance at the burn plus the execution error of the burn, P(t_b) + B L_e Bᵀ,
   B = [0 ; I], L_e the covariance of the model of Gates for the ΔV of the option (`AvoidanceSearchOptions.ExecutionError`,
   `ManeuverExecutionError`; none by default);
@@ -71,7 +72,8 @@ Velocity-Verlet (its forces with their ephemeris cache, the integrator settings,
 coefficients of each segment, without the steps; about 0.34 MB for one day in LEO with EGM2008 10×10, NRLMSISE-00, the
 Moon and the Sun, measured in lot L4 of #668, `DefaultIntegratorFiguresTests`, alone in the CI of #789 at aefd6c2b on
 Linux x64, Windows x64 and macOS arm64) until it is propagated again. The burn state is the state of that trajectory, after the maneuvers
-before the burn; the mass of the option is the mass of the trajectory at the burn less its fuel. A maneuver of the
+before the burn; the mass of the option is the mass of the trajectory at the burn less its fuel, never less than its
+mass without fuel ([below](#the-fuel-of-an-option)). A maneuver of the
 participant after the burn is not part of the option: each option is one burn on the trajectory, the open-loop model.
 The options end at the end of the screening window or of the propagation, whichever comes first; a burn outside the
 propagation is skipped.
@@ -114,7 +116,7 @@ Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
 | `ExecutionError` | `ManeuverExecutionError` | Execution error of the burns (model of Gates), added to the covariance at the burn when the covariance is propagated, not used otherwise; null by default |
 | `Analysis` | `ConjunctionAnalysisOptions` | The settings of the re-analysis of each option; null (default) for those the encounter was analyzed with; a record given replaces them whole, its `SecondaryHardBodyRadiusMeters` by the rule of [Conjunction Assessment](conjunction-assessment.md#conjunctionassessment-methods) (a value that differs from the radius a secondary spacecraft gives throws `ArgumentException` naming `options`); the options are analyzed by the sampled search, so a record given with `ReadRangeRateOverWindow = true` throws `ArgumentException` naming `options` (give `encounter.AnalysisOptions with { ReadRangeRateOverWindow = false }`), only a null `Analysis` having it cleared; `ComputeNonlinearityIndex` is cleared, given or inherited |
 | `MaxReturnedOptions` | `int` | Number of options returned after ranking (10) |
-| `PcThreshold` | `double` | Pc below which an option ranks first (1e-4) |
+| `PcThreshold` | `double` | Pc below which an option ranks first among the feasible options (1e-4) |
 
 `AvoidanceSearchOptions.Default` is `new AvoidanceSearchOptions()`. Each option is re-analyzed with `Analysis`, or, when it is null, with the settings the encounter was analyzed with, on
 both paths (the covariance propagated or not)
@@ -140,12 +142,35 @@ Each result describes one candidate impulsive burn.
 |----------|------|-------------|
 | `BurnEpoch` | `Time` | Epoch of the avoidance burn |
 | `DeltaVInertial` | `Vector3` | Delta-V in inertial frame (m/s) |
-| `FuelCostEstimateKilograms` | `double` | Estimated fuel consumption (kg) |
+| `FuelCostEstimateKilograms` | `double` | Estimated fuel consumption (kg): m0 (1 − exp(−Δv / (Isp g0))) at the mass at the burn, Isp that of every engine fired together (`GetTotalIsp`); 0 without an engine |
+| `FuelAvailableKilograms` | `double` | The fuel of the protected spacecraft's own tanks at the burn (kg), after the burns of its plan before the burn, none after; the option is infeasible when `FuelCostEstimateKilograms` exceeds it (#801 part 2, 11.0.0) |
 | `PostManeuverEncounter` | `EncounterCase` | Reanalyzed encounter after the burn |
 | `RankingScore` | `double` | Internal heuristic for ordering candidates |
 | `Trajectory` | `TrajectorySource` | `Propagated` with the force model of the protected participant, or `TwoBody` without one (`AvoidanceTrajectory` before 11.0.0) |
 
-The ranking score is useful for sorting candidates but should not replace mission-specific operational rules.
+The ranking score is `(Pc ≤ PcThreshold ? 0 : 1e9) + (infeasible ? 2e9 : 0) + |Δv|`: the feasible options first, those
+that meet the threshold before those that do not, each group by magnitude, then the infeasible ones in the same order.
+It is useful for sorting candidates but should not replace mission-specific operational rules.
+
+### The fuel of an option
+
+`FuelAvailableKilograms` is the fuel on board at the burn, summed over the spacecraft's own tanks (the child
+spacecraft's aside), as `GetTotalIsp` fires every engine together: the remaining fuel of the tanks plus the mass of the
+trajectory at the burn less the spacecraft's total mass, `max(0, GetRemainingFuel() + (massAtBurn − GetTotalMass()))`,
+so the fuel the plan's burns before the burn spent is counted and that of the burns after it is not, and it is the
+tanks' sum exactly when no burn of the plan follows the burn (the two-body path included). An option whose
+`FuelCostEstimateKilograms` exceeds it is **infeasible**: it is evaluated and kept, its post-maneuver encounter computed
+with the fuel on board only, its trial spacecraft never lighter than its mass without fuel (the dry mass, the payloads
+and the child, a sum), on both propagated paths, and so the `MASS` and the area-to-mass ratios of its CDM; it ranks after
+every feasible option (2e9 added to its score). The result of a feasible option is unchanged (#801 part 2, decision 116
+of #668, decided by S. Guillet, 2026-11-28; before 11.0.0 the trial of a propagated option took the mass at the burn less
+the whole estimate, below the dry mass when the burn needed more fuel than the tanks held: 119.996 kg for a spacecraft
+of 120 kg dry with 0.01 kg of fuel and a burn of 0.25 m/s at 220 s, and an infeasible option could rank first).
+
+Without an engine the fuel is not estimated: `FuelCostEstimateKilograms` is 0 and the option is never judged on its
+fuel (decision 117 of #668). The two-body trial (`TrajectorySource.TwoBody`) keeps the dry mass whatever the fuel, the
+payloads and the child, which its orbit does not read but its CDM writes
+([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838), decision 118 of #668).
 
 ## Example
 
