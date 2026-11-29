@@ -1,6 +1,7 @@
 # Enumerations
 
-Reference for enumeration types used across the framework.
+Reference for the enumeration types of the library, one section per type with every value. The types generated from the
+PDS4 schemas (`IO.Astrodynamics.Pds`) are not listed.
 
 ## Aberration
 
@@ -147,17 +148,60 @@ Where the covariance of one participant at TCA comes from, in the order the conj
 
 ## CDM Enumerations
 
-!!! note
-    These enumerations are in the `IO.Astrodynamics.Ccsds` namespace.
+The enumerated keywords of a CDM ([CDM](cdm.md)), in the `IO.Astrodynamics.Ccsds` namespace; each value is written as
+its CCSDS keyword value, and a document whose value is none of them throws `CdmParseException`.
 
-| Enumeration | Values |
-|-------------|--------|
-| `CdmObjectRole` | Object 1 / Object 2 roles |
-| `CdmScreenVolumeFrame` | Screening volume reference frame |
-| `CdmScreenVolumeShape` | Screening volume geometry |
-| `CdmReferenceFrame` | CDM state vector reference frame |
-| `CdmCovarianceMethod` | Covariance computation method |
-| `CdmManeuverable` | Maneuverability status |
+### CdmObjectRole
+
+| Value | Description |
+|-------|-------------|
+| `Object1` | `OBJECT1`, the first object of the message (the protected spacecraft of an export) |
+| `Object2` | `OBJECT2`, the second object |
+
+### CdmScreenVolumeFrame
+
+| Value | Description |
+|-------|-------------|
+| `Rtn` | `RTN`: radial, transverse, normal |
+| `Tvn` | `TVN`: transverse, velocity, normal |
+
+### CdmScreenVolumeShape
+
+| Value | Description |
+|-------|-------------|
+| `Ellipsoid` | `ELLIPSOID` |
+| `Box` | `BOX` |
+
+### CdmReferenceFrame
+
+| Value | Description |
+|-------|-------------|
+| `Eme2000` | `EME2000`, read as `Frame.ICRF` |
+| `Gcrf` | `GCRF`, read as `Frame.ICRF` |
+| `Itrf` | `ITRF`, read as `Frame.ITRF93` |
+
+### CdmCovarianceMethod
+
+| Value | Description |
+|-------|-------------|
+| `Calculated` | `CALCULATED`: the covariance comes from an orbit determination |
+| `Default` | `DEFAULT`: a default covariance |
+
+### CdmManeuverable
+
+| Value | Description |
+|-------|-------------|
+| `Yes` | `YES` |
+| `No` | `NO` |
+| `NotApplicable` | `N/A`: not available or not applicable |
+
+### CdmValidationSeverity
+
+| Value | Description |
+|-------|-------------|
+| `Info` | Information: the CDM is valid |
+| `Warning` | Warning: the CDM can still be used |
+| `Error` | Error: the CDM is invalid |
 
 ## CrossingDirection
 
@@ -251,6 +295,128 @@ maneuver, the static axes before any plan ([Body Axes](attitudes.md#body-axes)).
 | `Unclassified` | `'U'` — unclassified |
 | `Classified` | `'C'` — classified |
 | `Secret` | `'S'` — secret |
+
+## Coordinate
+
+A coordinate of a coordinate search (`FindCoordinateWindows`, `SpiceApi.FindWindowsOnCoordinateConstraint`), read in
+its `CoordinateSystem` ([Sites](sites.md#window-searches)). Lengths in m, angles in rad.
+
+| Value | Description |
+|-------|-------------|
+| `X` | X, of the rectangular system |
+| `Y` | Y, of the rectangular system |
+| `Z` | Z, of the rectangular system |
+| `Altitude` | Altitude above the spheroid, of the geodetic and planetographic systems |
+| `Declination` | Declination, of the RA/Dec system |
+| `Latitude` | Geodetic latitude, of the geodetic and planetographic systems |
+| `Longitude` | Longitude, of the geodetic and planetographic systems |
+| `Radius` | Radius of CSPICE's latitudinal, spherical and cylindrical systems, which `CoordinateSystem` does not hold: no system takes it, and the library's search throws `ArgumentOutOfRangeException` |
+| `Range` | Range, of the RA/Dec system |
+| `RightAscension` | Right ascension, of the RA/Dec system |
+
+## CoordinateSystem
+
+| Value | Description |
+|-------|-------------|
+| `Rectangular` | X, Y, Z |
+| `RaDec` | Range, right ascension and declination, in the frame of the search |
+| `Geodetic` | Longitude in [−π, π], geodetic latitude and altitude on the spheroid of the body |
+| `Planetographic` | CSPICE's PLANETOGRAPHIC (`recpgr_c`): the longitude in [0, 2π), positive west for a prograde body other than the Earth, the Moon and the Sun, the geodetic latitude and the altitude; no radius ([Planetographic coordinates](sites.md#planetographic-coordinates)) |
+
+## HorizontalCoordinate
+
+A coordinate of `Site.FindHorizontalWindows`, as `GetHorizontalCoordinates` gives it.
+
+| Value | Description |
+|-------|-------------|
+| `Azimuth` | Azimuth, rad, in [0, 2π), from the north toward the east |
+| `Elevation` | Elevation above the horizon, rad, in [−π/2, π/2] |
+| `Range` | Range, m |
+
+## EventAction
+
+What an [event detector](event-detection.md) asks of the integration once its event is handled (`EventResult.Action`).
+
+| Value | Description |
+|-------|-------------|
+| `StopAndRestart` | Stop the segment and restart the integration from the modified state (an impulse changes the velocity) |
+| `Continue` | Go on past the event with the state unchanged (an occurrence a maneuver skips because its precondition fails) |
+
+## LambertBranch
+
+The branch of a multi-revolution solution of [Lambert's problem](lambert.md) (`LambertSolution.Branch`, null for the
+direct transfer): for a given number of revolutions there are two.
+
+| Value | Description |
+|-------|-------------|
+| `Left` | The solution on the left of the minimum of the time of flight in Izzo's variable x (the smaller x) |
+| `Right` | The solution on its right (the larger x) |
+
+## ObjectType
+
+The `OBJECT_TYPE` of a CCSDS message and of a catalogue object (`TrackedObject.ObjectType`), in the
+`IO.Astrodynamics.Ccsds` namespace.
+
+| Value | Description |
+|-------|-------------|
+| `Payload` | `PAYLOAD`: operational payload or satellite |
+| `RocketBody` | `ROCKET BODY`: rocket body or booster stage |
+| `Debris` | `DEBRIS`: debris or fragment |
+| `Unknown` | `UNKNOWN` |
+| `Other` | `OTHER`: another type |
+
+## CcsdsReferenceFrame
+
+The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with the frame of the library each maps to.
+
+| Value | Description |
+|-------|-------------|
+| `ICRF` | `Frame.ICRF` |
+| `EME2000` | `Frame.ICRF`, the frame bias of about 23 mas between EME2000 and the ICRF ignored (0.8 m on a LEO position, 4.7 m on a GEO one) |
+| `GCRF` | `Frame.ICRF`, whose axes it shares |
+| `TEME` | `Frame.TEME`, the frame of SGP4 |
+| `ITRF93` | `Frame.ITRF93`, Earth body-fixed |
+| `ECLIPJ2000` | `Frame.ECLIPJ2000` |
+| `ECLIPB1950` | `Frame.ECLIPB1950` |
+| `B1950` | `Frame.B1950` |
+| `FK4` | `Frame.FK4` |
+
+## CcsdsTimeSystem
+
+The `TIME_SYSTEM` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), each the [`TimeScale`](#timescale) of the
+same name.
+
+| Value | Description |
+|-------|-------------|
+| `UTC` | Coordinated Universal Time |
+| `TAI` | International Atomic Time |
+| `TDB` | Barycentric Dynamical Time |
+| `TT` | Terrestrial Time |
+| `GPS` | GPS time |
+
+## MeanElementTheory
+
+The `MEAN_ELEMENT_THEORY` of an OMM (`IO.Astrodynamics.Ccsds`).
+
+| Value | Description |
+|-------|-------------|
+| `SGP4` | SGP4, with SDP4 for deep-space objects: the theory of a TLE, the one `Omm.ToTle` requires |
+
+## OmmValidationSeverity
+
+| Value | Description |
+|-------|-------------|
+| `Error` | The data are invalid |
+| `Warning` | The data may have issues but can still be processed |
+| `Info` | The data are valid, with a noteworthy characteristic |
+
+## OpmValidationSeverity
+
+| Value | Description |
+|-------|-------------|
+| `Error` | The data are invalid |
+| `Warning` | The data may have issues but can still be processed |
+| `Info` | The data are valid, with a noteworthy characteristic |
 
 ## See Also
 

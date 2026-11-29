@@ -188,4 +188,56 @@ public class DocumentationPagesTests
 
         Assert.True(faults.Count == 0, $"{page}: {string.Join("; ", faults)}");
     }
+
+    /// <summary>
+    /// docs/reference/enumerations.md holds one section per public enumeration of the library, the types generated from
+    /// the PDS4 schemas aside, whose table lists every value of the enumeration and no other. Red on 30691fe: seventeen
+    /// enumerations had no section (<c>Coordinate</c>, <c>CoordinateSystem</c>, <c>HorizontalCoordinate</c>,
+    /// <c>EventAction</c>, <c>LambertBranch</c>, <c>ObjectType</c>, the CCSDS ones), the six CDM ones a line without their
+    /// values; and on 7d1f9c4 three tables lacked values (<c>Aberration.XltS</c> and <c>XcnS</c>,
+    /// <c>OccultationType.None</c>, <c>CovariancePropagationMode.None</c>).
+    /// </summary>
+    [Fact]
+    public void EnumerationsPage_ListsEveryPublicEnumerationWithItsValues()
+    {
+        var enumerations = typeof(IO.Astrodynamics.Constants).Assembly.GetExportedTypes()
+            .Where(t => t.IsEnum && !t.Namespace!.StartsWith("IO.Astrodynamics.Pds", StringComparison.Ordinal))
+            .ToDictionary(t => t.Name, t => Enum.GetNames(t).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.NotEmpty(enumerations);
+
+        // The sections of the page: a heading of level 2 or 3, then the values of the first column of its table
+        var sections = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        string current = null;
+        foreach (var line in File.ReadAllLines(Path.Combine(Docs, "pages", "reference", "enumerations.md")))
+        {
+            var heading = Regex.Match(line, @"^#{2,3} (.+?)\s*$");
+            if (heading.Success)
+            {
+                current = heading.Groups[1].Value;
+                sections[current] = new HashSet<string>(StringComparer.Ordinal);
+                continue;
+            }
+
+            var value = Regex.Match(line, @"^\| `([A-Za-z0-9_]+)` \|");
+            if (value.Success && current != null)
+            {
+                sections[current].Add(value.Groups[1].Value);
+            }
+        }
+
+        var faults = new List<string>();
+        foreach (var (name, values) in enumerations.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            if (!sections.TryGetValue(name, out var listed))
+            {
+                faults.Add($"{name} has no section");
+            }
+            else if (!listed.SetEquals(values))
+            {
+                faults.Add($"{name}: not listed [{string.Join(", ", values.Except(listed))}], not values [{string.Join(", ", listed.Except(values))}]");
+            }
+        }
+
+        Assert.True(faults.Count == 0, string.Join("; ", faults));
+    }
 }

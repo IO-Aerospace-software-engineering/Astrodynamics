@@ -13,6 +13,8 @@
         <Description>The command-line tool of IO.Astrodynamics: ephemerides, orientations, window searches, conversions and propagations from SPICE kernels</Description>
         <Copyright>Sylvain Guillet</Copyright>
         <PackageProjectUrl>https://github.com/IO-Aerospace-software-engineering/Astrodynamics</PackageProjectUrl>
+        <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>io-only-dark-trans.png</PackageIcon>
         <PackageTags>astrodynamics aerospace orbitalmechanics ephemeris physics</PackageTags>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
@@ -38,6 +40,8 @@
         <PackagePath></PackagePath>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <!-- The readme of the package, the one of the library's (the repository's README.md, which presents the tool) -->
+      <None Include="..\..\README.md" Pack="true" PackagePath="/" />
     </ItemGroup>
 
 </Project>

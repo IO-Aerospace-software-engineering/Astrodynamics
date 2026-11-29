@@ -620,6 +620,8 @@ release are listed under **Known limitations**.
   `<IOAstrodynamicsImplicitUsings>false</IOAstrodynamicsImplicitUsings>` turns them off. No two public types of these
   namespaces share a simple name, nor one with a type of the SDK's implicit namespaces (`PackageImplicitUsingsTests`). A
   project that already compiles can meet an ambiguous name (under Changed). See [Get Started](../get-started.md).
+- **The package of the command-line tool carries its licence and its readme.** `IO.Astrodynamics.CLI` declares
+  `LGPL-3.0-or-later`, as the library does, and packs the README of the repository (it had neither).
 
 **Fixed**
 
@@ -4599,8 +4601,8 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   blank columns, the lines otherwise those of the same fit with a designator, the checksum of line 1 recomputed
   (`TleBlankDesignatorTests.ToTLE_NullOrBlankCosparId_WritesBlankColumns`, 3 cases red on f70ee32). An empty `OBJECT_ID`
   is still refused by the reader and `OmmMetadata`, as #708 decided (S. Guillet, 2026-11-16); the decision of #604 also
-  reads an empty value as the blank columns, which the internal conversion does, but no OMM reaches it with one: whether
-  the reader should accept an empty `OBJECT_ID` is open, for S. Guillet to settle. No number moves.
+  reads an empty value as the blank columns, which the internal conversion does, but no OMM reaches it with one: the
+  reader keeps refusing an empty `OBJECT_ID` (closed by S. Guillet, 2026-11-29). No number moves.
 - **The CCSDS readers loaded a date outside the standard's forms** ([#619](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/619), the date half).
   `CcsdsEpochParser`, which the CDM, OPM and OMM readers share since #490, passed a text outside the date branch of
   `epochType`, and a calendar text with a field out of range, to `DateTime.TryParse`: a `TCA` or an `EPOCH` of

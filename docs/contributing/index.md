@@ -70,8 +70,7 @@ The full guidelines live in
 alongside the
 [code of conduct](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/CODE_OF_CONDUCT.md).
 Security reports follow
-[SECURITY.md](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/SECURITY.md)
-rather than the public issue tracker.
+[SECURITY.md](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/SECURITY.md).
 
 ## Supporting The Project
 
