@@ -422,7 +422,7 @@ When the initial orbital parameters carry a covariance and the propagation is no
 the window), the covariance stays on the
 initial orbital parameters, the output states carry none, and no partial derivative is evaluated: the propagation costs
 and allocates the same as without the initial covariance, and gives the same states bit for bit
-(`CovariancePropagationApiTests.WithoutActivation_*`).
+(`CovariancePropagationApiTests.WithoutActivation_*`, `CovarianceAllocationTests`).
 
 ## An Initial Covariance Indefinite From Rounding
 
