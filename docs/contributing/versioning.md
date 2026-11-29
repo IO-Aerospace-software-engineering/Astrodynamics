@@ -4514,8 +4514,29 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   (Validation); the window read; NEW NORCIA without its SPK SPICE's error; the Moon in a TK frame centred on NOTO from a
   site built from coordinates against its closed form; the CLI's `ephemeris` from NOTO and its `sub-point`,
   `EphemerisTests.Ephemeris_FromNoto_AndItsSubPoint_AreTheLibrarysReads`; red on f70ee32). `sub-point` decides whether
-  its object is a site once its kernels are loaded, so that a kernel naming a body counts. `CelestialItem.Create` and
-  `new CelestialBody` of these identifiers still throw: they have no frame.
+  its object is a site once its kernels are loaded, so that a kernel naming a body counts. `CelestialItem.Create` of
+  these identifiers builds the same object since #760, and `new CelestialBody` refuses them (below).
+- **`new CelestialBody` of a barycentre, NOTO or NEW NORCIA threw "frame can't be defined"** ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818),
+  [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)). The natural-body constructors read the information of the identifier and threw
+  `InvalidOperationException` "Celestial celestialItem frame can't be defined, please check if you have loaded associated
+  kernels" when it held no frame: for a barycentre (0 to 9), which SPICE gives an empty frame name, and for SPICE's NOTO
+  (398989) and NEW NORCIA (398990), ESA stations of the form of a site of 398, a body SPICE does not name, which no kernel
+  of the library gives a frame; and `CelestialItem.Create` sent NOTO and NEW NORCIA to `new CelestialBody`, so it threw
+  the same, where the reads by identifiers build them as objects of the kernels (#750). Neither is a body: once the
+  information is read, the constructors throw `ArgumentException` (`naifId`, the rule of #680) for a barycentre or one
+  of these two identifiers whose information holds no frame, the message pointing to `new Barycenter(id)` and
+  `CelestialItem.Create(id)` for a barycentre, to `CelestialItem.Create(id)` and `SpiceApi.ReadEphemeris` for NOTO and NEW
+  NORCIA, and `CelestialItem.Create` returns for these two the object of the kernels `SpiceApi.ReadEphemeris` builds as
+  its observer (internal `Body.KernelObject`). A kernel that associates a frame with NOTO (`OBJECT_398989_FRAME`) still
+  makes it a body, as `earth_topo_201023.tf` does DSS-13, and an identifier the provider does not know keeps the
+  provider's error (`BarycenterTests.CelestialBody_OfABarycenter_IsAnArgumentError` for 0, 3 and 9 and the four
+  constructors; `KernelObjectObserverTests.Create_OfNotoAndNewNorcia_IsTheObjectOfTheKernels`,
+  `Create_OfNoto_AsObserver_IsSpkezrs`, `spkezr_c`'s read with "NOTO" as observer for the nine corrections in J2000 and
+  ITRF93, bit for bit (Validation), `CelestialBody_OfNotoAndNewNorcia_IsAnArgumentError`;
+  `BodyInformationsTests.BarycenterOrNoto_IsTheLibrarysArgumentError`, the CLI's `celestial-body-info` of 3 and 398989
+  by identifier and by name; red on 3db5830. `CelestialBody_OfNotoWithAFrameOfTheKernels_IsABody`, NOTO with a TK frame
+  the test loads, `UnnamedIdentifierOfTheFormOfASite_KeepsTheMessageOfTheProvider` for 101001 and
+  `Create_OfABarycenter_IsABarycenter` check what is unchanged).
 - **A spacecraft or a custom body had the solar system barycentre as centre of motion** ([#747](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/747)).
   The constructor of an item built from custom parameters (`Spacecraft`, both constructors, and the custom
   `CelestialBody`) never set `CenterOfMotionId` and `BarycenterOfMotionId`: both stayed 0 whatever the orbit (a
@@ -6811,6 +6832,23 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   `sub-point` of them read them from SPICE (`InvalidOperationException` without their SPK) where they threw
   `ArgumentException` for the body 398; the observer of the state is an object of the kernels named NOTO or NEW NORCIA.
   Migration: none; a caller that caught `ArgumentException` for them catches SPICE's `InvalidOperationException`.
+- **Breaking: `new CelestialBody` of a barycentre, NOTO or NEW NORCIA throws `ArgumentException`, and
+  `CelestialItem.Create` returns the object of the kernels of NOTO and NEW NORCIA** ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818),
+  [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760), Fixed above). The four natural-body constructors of `CelestialBody` (`new CelestialBody(3)`,
+  `new CelestialBody(GroundStations.Noto)` and their frame and epoch overloads) throw `ArgumentException` naming `naifId`
+  for a barycentre (0 to 9) and for 398989 and 398990 when their information holds no frame, after the data provider is
+  read, where they threw `InvalidOperationException` "frame can't be defined"; a body without a frame of another
+  identifier (Kerberos, Styx) keeps that `InvalidOperationException`. `CelestialItem.Create(398989)` and `Create(398990)`
+  return the object `SpiceApi.ReadEphemeris` by identifiers builds as its observer, a `CelestialItem` named NOTO or NEW
+  NORCIA read by its identifier through `spkezr_c` (`InvalidOperationException` without its SPK), where they threw; an
+  occultation search whose front is given as `GroundStations.Noto` builds it as a point. The CLI's `celestial-body-info`,
+  `orientation` and `sub-point --body` of a barycentre, 398989 or 398990, `propagate --body` of one of them, and
+  `ephemeris` and `sub-point` of a barycentre as their objects exit with code 2 (an input error) and the library's
+  message instead of 1; `propagate` and `orbital-parameters-converter` with one of them as the centre of `--orbit` exit with code 2, the
+  error reported under `--orbit` as for any centre the library refuses. Migration: build a barycentre with
+  `new Barycenter(id)` or `CelestialItem.Create(id)`, and NOTO and NEW NORCIA with `CelestialItem.Create(id)` or read them
+  by their identifier with `SpiceApi.ReadEphemeris`; a caller that caught `InvalidOperationException` from
+  `new CelestialBody` of them catches `ArgumentException` (`ParamName` `naifId`).
 - **`CelestialAttitudeTarget` corrects from the spacecraft** ([#740](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/740), Fixed above). An attitude built
   on a `CelestialAttitudeTarget` with a correction other than `None` (`TriadAttitude` and its records and CKs) moves:
   from a LEO by 1.0e-6 rad for the Moon with `LT`, about 2.5e-5 rad with a `+S` correction, 1.0e-4 rad for the central
@@ -9923,11 +9961,7 @@ not listed.
   `MemoryDataProvider` throws `ArgumentException` naming `naifId` for a body it holds no information on, as
   `SpiceDataProvider` for an identifier SPICE does not name
   ([#680](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/680); `KeyNotFoundException` before).
-  `new CelestialBody(id)` of a barycentre (0 to 9) throws `InvalidOperationException` "frame can't be defined, please
-  check if you have loaded associated kernels", which no kernel fixes ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818)): build `new Barycenter(id)`, or
-  `CelestialItem.Create(id)`, which returns one. `CelestialItem.Create` and `new CelestialBody` of NOTO (398989) and NEW
-  NORCIA (398990) throw the same ([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)): read them by their identifier, `SpiceApi.ReadEphemeris`. `ToString` of a
-  body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
+  `ToString` of a body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
 - **Impulses at the edges of the stored states**
   ([#638](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/638)). An impulse at the end of the propagation opens a last arc of one state, the state after it ([#575](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/575)),
   which an SPK segment cannot hold: `WriteEphemeris` ends with the arc before it, and SPICE reads the state before the

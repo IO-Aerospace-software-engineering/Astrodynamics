@@ -59,7 +59,8 @@ public class Helpers
     /// A celestial body, or for a negative identifier the kernel-backed spacecraft, which reads its SPK (#542): a managed
     /// spacecraft has no state, its ephemeris was a NullReferenceException. An identifier of the form of a site
     /// (<see cref="SpiceApi.IsSiteId"/>) that reaches it, one whose body SPICE does not name (NOTO, NEW NORCIA), is the
-    /// object of the kernels read by its identifier (#750: before, a <see cref="CelestialBody"/>, which has no frame for it).
+    /// object of the kernels read by its identifier (#750: before, a <see cref="CelestialBody"/>, which has no frame for it),
+    /// the object <see cref="CelestialItem.Create"/> builds for it since #760.
     /// </summary>
     /// <param name="objectId">The NAIF identifier.</param>
     /// <param name="epoch">An epoch the SPK of a spacecraft covers, which its constructor reads.</param>

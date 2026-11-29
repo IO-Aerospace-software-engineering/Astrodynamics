@@ -250,4 +250,158 @@ public class KernelObjectObserverTests : IClassFixture<NotoKernel>
             directory.Delete(true);
         }
     }
+
+    /// <summary>
+    /// #760: <see cref="CelestialItem.Create"/> of NOTO and NEW NORCIA is the object of the kernels that the reads by
+    /// identifiers build as their observer (<see cref="KernelObject"/>), SPICE's built-in name (<c>bodc2n_c</c> without
+    /// kernels: 398989 NOTO, 398990 NEW NORCIA, spiceypy 8.4.0, CSPICE N0067), the centre and barycentre of an identifier
+    /// above 1000 (#651: 10 and 0) and no orbit. Before the fix it built a <see cref="CelestialBody"/>, which threw
+    /// <see cref="InvalidOperationException"/> "Celestial celestialItem frame can't be defined".
+    /// </summary>
+    [Theory]
+    [InlineData(NotoKernel.NotoId, "NOTO")]
+    [InlineData(NewNorciaId, "NEW NORCIA")]
+    public void Create_OfNotoAndNewNorcia_IsTheObjectOfTheKernels(int naifId, string name)
+    {
+        // Act
+        var item = CelestialItem.Create(naifId);
+
+        // Assert
+        Assert.IsType<KernelObject>(item);
+        Assert.Equal(naifId, item.NaifId);
+        Assert.Equal(name, item.Name);
+        Assert.True(item.IsSpiceBacked);
+        Assert.Equal(10, item.CenterOfMotionId);
+        Assert.Equal(0, item.BarycenterOfMotionId);
+        Assert.Null(item.InitialOrbitalParameters);
+        if (naifId == NotoKernel.NotoId)
+        {
+            var observer = SpiceApi.Instance.ReadEphemeris(NotoKernel.Epoch, naifId, 399, Frames.Frame.ICRF, Aberration.None).Observer;
+            Assert.IsType(observer.GetType(), item);
+        }
+    }
+
+    /// <summary>
+    /// #760: the object <see cref="CelestialItem.Create"/> builds for NOTO, as observer of the Moon, against CSPICE's
+    /// <c>spkezr_c</c> with "NOTO" as observer, the nine corrections, in J2000 and in ITRF93: the same read.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Validation")]
+    public void Create_OfNoto_AsObserver_IsSpkezrs()
+    {
+        var noto = CelestialItem.Create(NotoKernel.NotoId);
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        double worstPosition = 0.0, worstVelocity = 0.0;
+        foreach (var frame in new[] { Frames.Frame.ICRF, new Frames.Frame("ITRF93") })
+        {
+            foreach (var flag in Flags)
+            {
+                foreach (var epoch in Epochs)
+                {
+                    var read = moon.GetEphemeris(epoch, noto, frame, flag);
+                    var expected = CspiceDirect.Spkezr("MOON", epoch.TimeSpanFromJ2000().TotalSeconds, frame == Frames.Frame.ICRF ? "J2000" : "ITRF93",
+                        flag.GetDescription(), "NOTO");
+                    worstPosition = System.Math.Max(worstPosition, (read.Position - new Vector3(expected[0], expected[1], expected[2]) * 1000.0).Magnitude());
+                    worstVelocity = System.Math.Max(worstVelocity, (read.Velocity - new Vector3(expected[3], expected[4], expected[5]) * 1000.0).Magnitude());
+                }
+            }
+        }
+
+        _output.WriteLine($"MEASURE #760 CelestialItem.Create of NOTO as observer against spkezr_c: position {worstPosition:E3} m, velocity {worstVelocity:E3} m/s");
+        Assert.Equal(0.0, worstPosition);
+        Assert.Equal(0.0, worstVelocity);
+    }
+
+    /// <summary>
+    /// #760: the four natural-body constructors of <see cref="CelestialBody"/> refuse NOTO and NEW NORCIA, which are no body
+    /// and which the kernels of these tests give no frame, with the rule of #680 for an identifier that is not a body's: an
+    /// <see cref="ArgumentException"/> naming <c>naifId</c>, its message pointing to <see cref="CelestialItem.Create"/>. A
+    /// site of a named body (DSS-13) still builds, the control. Before the fix they threw
+    /// <see cref="InvalidOperationException"/> "frame can't be defined, please check if you have loaded associated kernels".
+    /// </summary>
+    [Theory]
+    [InlineData(NotoKernel.NotoId)]
+    [InlineData(NewNorciaId)]
+    public void CelestialBody_OfNotoAndNewNorcia_IsAnArgumentError(int naifId)
+    {
+        var naifObject = naifId == NotoKernel.NotoId ? GroundStations.Noto : GroundStations.Norcia;
+        Action[] constructions =
+        [
+            () => _ = new CelestialBody(naifId),
+            () => _ = new CelestialBody(naifId, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb),
+            () => _ = new CelestialBody(naifObject),
+            () => _ = new CelestialBody(naifObject, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb)
+        ];
+        foreach (var construction in constructions)
+        {
+            var exception = Assert.Throws<ArgumentException>(construction);
+            Assert.Equal("naifId", exception.ParamName);
+            Assert.Contains(naifId.ToString(), exception.Message);
+            Assert.Contains($"CelestialItem.Create({naifId})", exception.Message);
+            Assert.DoesNotContain("frame can't be defined", exception.Message);
+        }
+
+        var dss13 = new CelestialBody(399013);
+        Assert.Equal(399, dss13.CenterOfMotionId);
+    }
+
+    /// <summary>
+    /// #760: the refusal follows the information the data provider reads: a frame kernel that associates a frame with NOTO
+    /// (<c>OBJECT_398989_FRAME</c>, as <c>earth_topo_201023.tf</c> associates <c>DSS-13_TOPO</c> with 399013) gives it the
+    /// frame <c>cnmfrm_c</c> finds, and <c>new CelestialBody(398989)</c> builds a body of that frame, as on 3db5830. The
+    /// kernel, a TK frame of ITRF93 centred on NOTO, defines nothing of <c>Data/SolarSystem</c> (<see cref="KernelShadowing"/>)
+    /// and is unloaded in <c>finally</c>; once it is, the constructor refuses NOTO again.
+    /// </summary>
+    [Fact]
+    public void CelestialBody_OfNotoWithAFrameOfTheKernels_IsABody()
+    {
+        var directory = Directory.CreateTempSubdirectory("noto760tk-");
+        var frameKernel = new FileInfo(Path.Combine(directory.FullName, "noto760.tf"));
+        File.WriteAllText(frameKernel.FullName, "KPL/FK\n\\begindata\nFRAME_NOTO760_TOPO = 1760989\nFRAME_1760989_NAME = 'NOTO760_TOPO'\n" +
+                                               "FRAME_1760989_CLASS = 4\nFRAME_1760989_CLASS_ID = 1760989\nFRAME_1760989_CENTER = 398989\n" +
+                                               "TKFRAME_1760989_SPEC = 'MATRIX'\nTKFRAME_1760989_RELATIVE = 'ITRF93'\n" +
+                                               "TKFRAME_1760989_MATRIX = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)\n" +
+                                               "OBJECT_398989_FRAME = 'NOTO760_TOPO'\n\\begintext\n");
+        Assert.Empty(KernelShadowing.Find([frameKernel], KernelShadowing.SolarSystem));
+        SpiceApi.Instance.LoadKernels(frameKernel);
+        try
+        {
+            // Act
+            var noto = new CelestialBody(NotoKernel.NotoId);
+
+            // Assert
+            Assert.Equal(NotoKernel.NotoId, noto.NaifId);
+            Assert.Equal("NOTO", noto.Name);
+            Assert.Equal("NOTO760_TOPO", noto.Frame.Name);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(frameKernel);
+            directory.Delete(true);
+        }
+
+        Assert.Equal("naifId", Assert.Throws<ArgumentException>(() => new CelestialBody(NotoKernel.NotoId)).ParamName);
+    }
+
+    /// <summary>
+    /// #760: an identifier of the form of a site whose body SPICE does not name and that SPICE does not name either (101001,
+    /// the form of a site of 101) keeps the data provider's own <see cref="ArgumentException"/> ("has no name in SPICE",
+    /// #672), from <c>new CelestialBody</c> and from <see cref="CelestialItem.Create"/>, which builds it as an object of
+    /// the kernels since #760: the provider is read first.
+    /// </summary>
+    [Fact]
+    public void UnnamedIdentifierOfTheFormOfASite_KeepsTheMessageOfTheProvider()
+    {
+        const int naifId = 101001;
+        var fromProvider = Assert.Throws<ArgumentException>(() => Configuration.Instance.DataProvider.GetCelestialBodyInfo(naifId));
+
+        var fromConstructor = Assert.Throws<ArgumentException>(() => new CelestialBody(naifId));
+        var fromCreate = Assert.Throws<ArgumentException>(() => CelestialItem.Create(naifId));
+
+        Assert.Equal("naifId", fromProvider.ParamName);
+        Assert.Equal(fromProvider.ParamName, fromConstructor.ParamName);
+        Assert.Equal(fromProvider.Message, fromConstructor.Message);
+        Assert.Equal(fromProvider.ParamName, fromCreate.ParamName);
+        Assert.Equal(fromProvider.Message, fromCreate.Message);
+    }
 }

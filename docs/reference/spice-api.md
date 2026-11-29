@@ -68,7 +68,10 @@ observer of `ReadEphemeris` by identifiers built as a celestial body. A Lagrange
 `CelestialItem.Create`, and so the observer of `ReadEphemeris`, builds it as a `LagrangePoint` without reading its body
 information, whether the kernels name it or not (`Data/SolarSystem` names none of them; the `LagrangePoint` constructor
 reads its state at J2000 TDB, so its SPK must cover that epoch), while `GetCelestialBodyInfo` and `new CelestialBody` of
-an unnamed one throw.
+an unnamed one throw. `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
+frame, throws `ArgumentException` naming `naifId` once it has read their information, which holds no frame: they are no
+body ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818), [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 `InvalidOperationException`
+"frame can't be defined").
 
 The record of a site identifier, its body's identifier times 1000 plus its own (399013 for DSS-13, the body a planet or a
 moon SPICE names), has its body as centre of motion and its body's barycentre as barycentre, 399 and 3 for DSS-13 as its
@@ -90,8 +93,8 @@ object of the kernels read by its identifier, named as SPICE names it, so the re
 the state when its SPK is loaded, SPICE's missing-data error (`InvalidOperationException`) otherwise
 ([#750](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/750): before 11.0.0 it was built as a
 site of the body 398 and threw `ArgumentException`, "The NAIF identifier 398 has no name in SPICE"); so is a frame
-centre of that form on the reference-body path, and the commands of the CLI build the same object (`ephemeris`,
-`sub-point`). Any other identifier is built by `CelestialItem.Create`, a barycenter, a Lagrange point or a celestial body (#672: a
+centre of that form on the reference-body path, the commands of the CLI build the same object (`ephemeris`,
+`sub-point`), and so does `CelestialItem.Create` ([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)). Any other identifier is built by `CelestialItem.Create`, a barycenter, a Lagrange point or a celestial body (#672: a
 site observer was built as a celestial body, which threw or was built from undefined bytes). The state itself is
 `spkezr_c`'s, which needs only the identifier. The commands of the CLI build their objects by identifier with the same
 rule and the same site (since 11.0.0; before, any identifier from 100001 to 999998 was a site named `site<id>`), so a

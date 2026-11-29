@@ -58,7 +58,9 @@ var titan = new CelestialBody(PlanetsAndMoons.Titan);
 The DSN stations and the other sites of `earthstns_itrf93_201023.bsp` (`Dss13`, `Dss14`, `Canberra`, ...), whose
 NAIF identifier is 1000 times their body's plus their own (399013 for DSS-13). `new Site(GroundStations.Dss13, earth)`
 builds the site from the kernels (see [Sites](sites.md)); NOTO (398989) and NEW NORCIA (398990) are not sites of the
-Earth in that numbering, and are read as objects of the kernels by their identifiers.
+Earth in that numbering, and are read as objects of the kernels by their identifiers: `CelestialItem.Create(GroundStations.Noto.NaifId)`
+builds that object (#760), and `new CelestialBody(GroundStations.Noto)` throws `ArgumentException` (`naifId`) when no
+loaded kernel gives NOTO a frame.
 
 ## SolarSystemObjects.Barycenters
 

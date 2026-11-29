@@ -100,4 +100,24 @@ public class BodyInformationsTests
             Assert.Contains(id.ToString(), e);
         }
     }
+
+    /// <summary>
+    /// A barycentre (#818) and NOTO (#760), which are no body and have no frame: the library's argument error, an input
+    /// error of the tool (exit code 2) with the library's message, by identifier and by name. Before the fix the library
+    /// threw <see cref="System.InvalidOperationException"/> "frame can't be defined", exit code 1.
+    /// </summary>
+    [Theory]
+    [InlineData(3, "EARTH BARYCENTER")]
+    [InlineData(398989, "NOTO")]
+    public void BarycenterOrNoto_IsTheLibrarysArgumentError(int id, string name)
+    {
+        using (Configuration.Lock())
+        {
+            CliRun.Ok("celestial-body-info", "399", "-K", "Data");
+            var fromLibrary = Assert.Throws<ArgumentException>(() => new Body.CelestialBody(id));
+            Assert.Equal(2, CliRun.ExitCodeOf(fromLibrary));
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", id.ToString(), "-K", "Data"));
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", name, "-K", "Data"));
+        }
+    }
 }

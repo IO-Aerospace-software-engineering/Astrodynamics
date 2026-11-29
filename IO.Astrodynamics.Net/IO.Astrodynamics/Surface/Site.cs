@@ -70,7 +70,8 @@ namespace IO.Astrodynamics.Surface
         /// <remarks>
         /// The constructor of <paramref name="station"/>'s user identifier (its NAIF identifier minus 1000 times the body's)
         /// and name, which reads the site's position from the kernels. NOTO (398989) and NEW NORCIA (398990) are not sites of
-        /// a body in this numbering (no body 398): read them as objects of the kernels by their identifiers.
+        /// a body in this numbering (no body 398): read them as objects of the kernels by their identifiers, or build that
+        /// object with <see cref="CelestialItem.Create"/> (#760).
         /// </remarks>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="celestialItem"/> is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the identifier of <paramref name="station"/> is not that of a site

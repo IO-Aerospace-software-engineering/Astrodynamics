@@ -563,6 +563,19 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
             gravitationalParameter, referenceRadius, gm, modelName, parameters.CentralTerm);
     }
 
+    /// <summary>
+    /// The celestial item of a NAIF identifier, read from the data provider: a <see cref="Barycenter"/> below 10; a
+    /// <see cref="LagrangePoint"/> for 391 to 395, built from its state; for an identifier of the form of a site whose body
+    /// SPICE does not name, SPICE's NOTO (398989) and NEW NORCIA (398990), the object of the kernels read by its identifier
+    /// that <see cref="SpiceApi.ReadEphemeris(Time, int, int, Frame, Aberration)"/> builds as its observer (#760: before, a
+    /// <see cref="CelestialBody"/>, which threw <see cref="InvalidOperationException"/> for want of a frame); otherwise a
+    /// <see cref="CelestialBody"/>, of the ecliptic J2000 at J2000 TDB.
+    /// </summary>
+    /// <param name="naifId">The NAIF identifier.</param>
+    /// <exception cref="ArgumentException">The data provider holds no information on <paramref name="naifId"/>
+    /// (<c>naifId</c>, #680).</exception>
+    /// <exception cref="InvalidOperationException">The data provider lacks the state of a Lagrange point, or the frame of a
+    /// body.</exception>
     public static CelestialItem Create(int naifId)
     {
         if (naifId < 10)
@@ -573,6 +586,12 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         if (LagrangePoints.L1.NaifId <= naifId && naifId <= LagrangePoints.L5.NaifId)
         {
             return new LagrangePoint(new NaifObject(naifId, $"L{naifId - 390}"));
+        }
+
+        // NOTO and NEW NORCIA: no body, the object the reads by identifiers build (#760)
+        if (SpiceApi.IsKernelObjectId(naifId))
+        {
+            return SpiceApi.CreateKernelObject(naifId);
         }
 
         return new CelestialBody(naifId);
