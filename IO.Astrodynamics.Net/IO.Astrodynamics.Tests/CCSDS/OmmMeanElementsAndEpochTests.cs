@@ -111,6 +111,24 @@ public class OmmMeanElementsAndEpochTests
         Assert.Same(earth, unknown.ToMeanElements(earth).Observer);
     }
 
+    // A mean motion defines an ellipse (n = √(μ/a³) needs a > 0, and a > 0 gives a conic only for e < 1): from MEAN_MOTION an
+    // ECCENTRICITY of 1 or more is refused by FromOMM (#759: before, mean elements of a = ∛(μ/n²) > 0 and e ≥ 1), as the
+    // SEMI_MAJOR_AXIS form, whose axis the data model holds above 0 (#708), is refused by the constructor's a (1 − e) > 0
+    // (#738)
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.2)]
+    public void ToMeanElements_MeanMotionWithAnEccentricityOfOneOrMore_ThrowsNamingEccentricity(double eccentricity)
+    {
+        var omm = OmmWith("EARTH", "TEME", "UTC", MeanElements.CreateWithMeanMotion(Epoch, 15.5, eccentricity, 51.64, 120.0, 80.0, 30.0));
+
+        Assert.Equal("eccentricity", Assert.Throws<ArgumentOutOfRangeException>(() => omm.ToMeanElements()).ParamName);
+
+        var bySemiMajorAxis = OmmWith("EARTH", "ICRF", "UTC",
+            MeanElements.CreateWithSemiMajorAxis(Epoch, 20000.0, 1.2, 51.64, 120.0, 80.0, 30.0));
+        Assert.Equal("semiMajorAxis", Assert.Throws<ArgumentException>(() => bySemiMajorAxis.ToMeanElements()).ParamName);
+    }
+
     // FromOMM, whose angles are degrees and mean motion rev/day, is internal; the bool constructor of MeanElements is removed
     [Fact]
     public void FromOmmAndTheMeanMotionConstructor_AreNotPublic()

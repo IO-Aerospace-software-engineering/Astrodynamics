@@ -209,7 +209,7 @@ secondary from a catalogue, a debris or a rocket body, without the clock, engine
 | Member | Description |
 |--------|-------------|
 | `FromTle(tle, hardBodyRadiusMeters = 0, naifId = null, objectType = Unknown, name = null)` | The object of a TLE, moving by SGP4 (`TrajectorySource.Sgp4`), its NORAD number and international designator those of the TLE, its name the TLE's |
-| `FromOmm(omm, hardBodyRadiusMeters = 0, naifId = null, objectType = Unknown, name = null)` | `FromTle` of `omm.ToTle()`: a TLE-compatible OMM (`Omm.IsTleCompatible`), or `InvalidOperationException` |
+| `FromOmm(omm, hardBodyRadiusMeters = 0, naifId = null, objectType = Unknown, name = null)` | `FromTle` of `omm.ToTle()`: a TLE-compatible OMM (`Omm.IsTleCompatible`) whose values its TLE can represent (`NORAD_CAT_ID`, `REV_AT_EPOCH`, `MEAN_MOTION`, an `ECCENTRICITY` below 1, #759), or `InvalidOperationException` |
 | `FromState(state, name, hardBodyRadiusMeters = 0, naifId = null, noradCatalogId = null, cosparId = null, objectType = Unknown)` | The object of an osculating state, moving on its two-body orbit (`TrajectorySource.TwoBody`), the covariance of the state its covariance in the analysis; a NAIF identifier or a NORAD number required (`ArgumentException`, `naifId`) |
 | `HardBodyRadius` | The radius of the object as a secondary (m, the table above), finite and not negative (`ArgumentOutOfRangeException`, `hardBodyRadiusMeters`), 0 for none |
 | `NoradCatalogId` | The NORAD number, null when `FromState` was given none |

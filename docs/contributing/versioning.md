@@ -4744,6 +4744,15 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   e < 1, a > 0 for e > 1 and a = 0 outside the parabolic band, which no conic has (p = a (1 − e²) > 0): `ToStateVector()`
   returned a NaN velocity without an exception, and `AtEpoch` threw naming the mean anomaly (the mean motion NaN). It
   throws now (Changed below; `ElementsValidationTests.Issue738_*`, red on f70ee32).
+- **An OMM of eccentricity 1 or more gave a TLE of another orbit** ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)). The factory behind
+  `Omm.ToTle` and `Omm.ToMeanElements` (the internal `KeplerianElements.FromOMM`) computed a = ∛(μ/n²) > 0 whatever e,
+  and checked e only for being finite and not negative, not against #738's a (1 − e) > 0: an OMM of `ECCENTRICITY` 1.2
+  gave mean elements of a > 0 and e = 1.2, which no conic has, and `ToTle` wrote e as 0.9999999 (`Tle.Create`'s clamp,
+  #602), with no exception. A mean motion defines an ellipse: `FromOMM` refuses e ≥ 1, and `ToTle` names the keyword
+  (Changed below; `OmmTests.ToTle_EccentricityOfOneOrMore_ThrowsNamingEccentricity`,
+  `OmmMeanElementsAndEpochTests.ToMeanElements_MeanMotionWithAnEccentricityOfOneOrMore_ThrowsNamingEccentricity`,
+  `TrackedObjectTests.FromOmm_EccentricityOfOneOrMore_ThrowsInvalidOperationException`,
+  `ElementsValidationTests.Issue759_FromOmm_AnEccentricityOfOneOrMore_IsRefused`, red on 3db5830).
 
 - **The two-body motion of the near-parabolic band** ([#753](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/753)). Within 1e-6 of e = 1 the motion advanced
   Barker's anomaly at Barker's rate √(μ/(2q³)) (#459), exact at e = 1 only: 0.088 m from the exact motion of the conic
@@ -8562,6 +8571,16 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   and its value, as a `NORAD_CAT_ID` or a `REV_AT_EPOCH` the TLE cannot represent, where `Tle`'s constructor threw its
   line-length `ArgumentException` and, above about 2.86e307 rev/day, a TLE was returned with the text `Infinity`.
   Migration: catch `InvalidOperationException` instead of `ArgumentException`; such an object has no TLE form.
+- **Breaking: a mean motion with an eccentricity of 1 or more is refused** ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759), Fixed above).
+  `Omm.ToTle` (so `TrackedObject.FromOmm`) throws `InvalidOperationException` naming `ECCENTRICITY` and its value for an
+  OMM whose `ECCENTRICITY` is 1 or more, where it returned a TLE whose eccentricity field read 0.9999999, a TLE of another
+  orbit; `Omm.ToMeanElements` of an OMM given by `MEAN_MOTION` throws `ArgumentOutOfRangeException` (`eccentricity`),
+  where it returned mean elements of a = ∛(μ/n²) > 0 and e ≥ 1. The `SEMI_MAJOR_AXIS` form is unchanged: the data model
+  holds only a positive `SEMI_MAJOR_AXIS` (#708), and the constructor refuses it for e more than 1e-6 above 1
+  (`ArgumentException`, `semiMajorAxis`, #738) and within 1e-6 of 1 (`eccentricity`), so an OMM of e ≥ 1 gives no
+  elements. An eccentricity below 1 is read and written as before, bit for bit. Migration: none for an SGP4 set, whose
+  eccentricity is below 1 (SGP4 itself refuses e ≥ 1); an open orbit has no mean motion and no TLE: give it as an OPM (a
+  state, or Keplerian elements whose `SEMI_MAJOR_AXIS` may be negative).
 - **Breaking: `CdmCovarianceMatrix.StateCovarianceRtn` refuses a matrix that is not 6×6** ([#730](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/730), Fixed above).
   An object initializer or a `with` expression with another size or `default(Matrix)` throws `ArgumentException` naming
   `StateCovarianceRtn`, where it built and the writer failed. `Cdm.Validate` no longer checks the size, which no record
@@ -8623,8 +8642,8 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   Migration: give a hyperbola its negative semi-major axis, a = −μ/(2ξ) (`KeplerianElementsTests.IsHyperbolic` gave
   a = 20 000 m with e = 1.1). Such elements used to reach the `CONICS` check of the three
   `SpiceApi.ConvertConicElementsToStateVector` overloads (#711, `ArgumentException` naming `keplerianElements`); they now
-  throw at their construction (`semiMajorAxis`), and that check is left with the elements it still sees, mean elements of
-  e ≥ 1 from `FromOMM` and an a (1 − e) that overflows (`SpiceApiTest.ConvertConicElementsToStateVector_OfAPeriapsisNotFiniteAndAboveZero_ThrowsArgumentException`).
+  throw at their construction (`semiMajorAxis`), and that check is left with the elements it still sees, an a (1 − e)
+  that overflows (mean elements of e ≥ 1 from a mean motion are refused by `FromOMM` since #759) (`SpiceApiTest.ConvertConicElementsToStateVector_OfAPeriapsisNotFiniteAndAboveZero_ThrowsArgumentException`).
 
 - **Breaking: the motion of the near-parabolic band is the conic's** ([#753](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/753), Fixed above). Within 1e-6 of
   e = 1 but at e = 1 exactly, `AtEpoch`, `ToStateVector(Time)`, `ToKeplerianElements(Time)`, `EpochAtMeanAnomaly`,
@@ -9913,8 +9932,7 @@ not listed.
   ([Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle)). CIRS and TIRS, quasi-inertial
   as TEME, are still rejected as initial frames. `ToTle` with a `cosparId` that is not 6 to 8 characters long, a NORAD
   number above 339999 or a revolution number outside 0 to 99999 throws the `InvalidOperationException` of its fit
-  ("failed after 15 iterations") where `Tle.Create` names the argument ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)): check them before the call. An OMM
-  whose `ECCENTRICITY` is 1 or more is read, and `Omm.ToTle` writes e = 0.9999999 for it ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)).
+  ("failed after 15 iterations") where `Tle.Create` names the argument ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)): check them before the call.
 - **Runs on one spacecraft** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794)). A spacecraft takes one run at a
   time (decision 43 of #668), and nothing checks it yet: two runs on one spacecraft at the same time, through two
   propagators, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch beside a direct run, interleave with no

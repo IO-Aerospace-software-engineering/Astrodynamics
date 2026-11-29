@@ -21,7 +21,9 @@ eccentricity not finite or negative (#476), and `ArgumentException` (`eccentrici
 `Parabolic` builds. Outside the band the semi-major axis has the sign of the conic, a (1 − e) > 0: a > 0 for e < 1 and
 a < 0 for e > 1, a = 0 refused, or `ArgumentException` (`semiMajorAxis`, its message naming a and e; #738: before
 11.0.0, accepted, with a NaN velocity and an `AtEpoch` that named the mean anomaly). `Omm.ToMeanElements` checks the same, its mean
-motion finite and above 0.
+motion finite and above 0; a mean motion defines an ellipse, so from `MEAN_MOTION` an `ECCENTRICITY` of 1 or more throws
+`ArgumentOutOfRangeException` (`eccentricity`; #759: before 11.0.0, mean elements of a = ∛(μ/n²) > 0 and e ≥ 1, which no
+conic has).
 
 ### Factory Methods
 

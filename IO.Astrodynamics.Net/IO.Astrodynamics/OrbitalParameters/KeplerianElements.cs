@@ -209,6 +209,16 @@ namespace IO.Astrodynamics.OrbitalParameters
             }
 
             RequireEccentricity(eccentricity);
+
+            // A mean motion defines an ellipse: n = √(μ/a³) needs a > 0, and a conic of a > 0 has e < 1 (#738's
+            // a (1 − e) > 0). Before #759, e ≥ 1 gave elements of a > 0 that no conic has, which Omm.ToTle wrote with
+            // e = 0.9999999
+            if (!(eccentricity < 1.0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(eccentricity), eccentricity,
+                    "A mean motion defines an ellipse: the eccentricity must be below 1.");
+            }
+
             RequireInclination(inclination, inclinationName);
             RequireFinite(rightAscendingNode, rightAscendingNodeName);
             RequireFinite(argumentOfPeriapsis, argumentOfPeriapsisName);
@@ -244,7 +254,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <param name="frame">Reference frame (typically TEME for TLE-compatible OMM)</param>
         /// <returns>Mean Keplerian elements with preserved mean motion precision</returns>
         /// <exception cref="ArgumentOutOfRangeException">The mean motion is not finite and above 0 (#726), or the
-        /// eccentricity is not finite or is negative (#476).</exception>
+        /// eccentricity is not finite, is negative (#476) or is 1 or more (#759: a mean motion defines an ellipse).</exception>
         /// <exception cref="ArgumentException">An angle is not finite (#726), or the inclination is out of range; the
         /// exception names the parameter.</exception>
         /// <remarks>

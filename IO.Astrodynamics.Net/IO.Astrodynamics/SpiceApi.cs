@@ -3219,8 +3219,8 @@ public class SpiceApi
     // The domain of CONICS (conics.c: SPICE(BADPERIAPSEVALUE) for a periapsis radius not above 0; the eccentricity, never
     // negative, is checked by KeplerianElements), checked before the native call: elements outside it are a bad argument (#711:
     // before, a zero state was returned). Since #738 the constructor of osculating elements refuses a semi-major axis of the
-    // wrong sign, so the elements that reach this check are mean elements of e >= 1 (Omm.ToMeanElements, whose a > 0 comes from the mean
-    // motion) and a hyperbola whose a (1 - e) overflows to +Infinity
+    // wrong sign, and since #759 FromOMM (Omm.ToMeanElements) mean elements of e >= 1 from a mean motion, so the elements that
+    // reach this check are a hyperbola whose a (1 - e) overflows to +Infinity
     private static void ThrowIfOutsideConicsDomain(OrbitalParameters.KeplerianElements keplerianElements, string paramName)
     {
         var rp = keplerianElements.PerigeeRadius();
@@ -3384,9 +3384,9 @@ public class SpiceApi
     /// spacecraft, a site, or an identifier no loaded kernel names (#711: before, the native layer ended the process for a
     /// centre with a GM, and the conversion of the result threw for the others).</exception>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="InvalidOperationException">The kernel pool has no GM for the centre (#711: before, a zero state was
@@ -3421,9 +3421,9 @@ public class SpiceApi
     /// The state of Keplerian elements at an epoch, through CSPICE's <c>conics_c</c> with the GM of their observer.
     /// </summary>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0: a body whose GM the
@@ -3446,9 +3446,9 @@ public class SpiceApi
     /// <param name="gm">Gravitational parameter (m^3/s^2)</param>
     /// <returns></returns>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="gm"/> is not finite and above 0 (#711: before,

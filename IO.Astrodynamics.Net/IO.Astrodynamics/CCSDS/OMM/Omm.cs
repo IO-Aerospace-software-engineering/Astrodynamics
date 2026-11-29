@@ -236,7 +236,8 @@ public class Omm
     /// <c>MEAN_ELEMENT_THEORY</c> is not SGP4, its <c>REF_FRAME</c> not TEME or its <c>CENTER_NAME</c> not the Earth (the
     /// message names each keyword at fault with its value; see <see cref="IsTleCompatible"/>), or when required mean motion
     /// is not available, or when a value cannot be represented in its TLE field (the NORAD catalog ID above 339999, the
-    /// revolution number above 99999, <c>MEAN_MOTION</c> above the 99.99999999 rev/day of its 11 characters, #729).
+    /// revolution number above 99999, <c>MEAN_MOTION</c> above the 99.99999999 rev/day of its 11 characters, #729;
+    /// <c>ECCENTRICITY</c> of 1 or more, #759: a mean motion defines an ellipse, and the field holds a value below 1).
     /// </exception>
     /// <remarks>
     /// <para>
@@ -293,6 +294,15 @@ public class Omm
             throw new InvalidOperationException(
                 $"MEAN_MOTION {meanElements.MeanMotion.Value.ToString("R", CultureInfo.InvariantCulture)} rev/day cannot be " +
                 $"represented in a TLE: the {TLE_MEAN_MOTION_FIELD_LENGTH}-character field holds at most 99.99999999 rev/day.");
+        }
+
+        // A mean motion defines an ellipse, and the eccentricity field of line 2 (columns 27-33, decimal point assumed) holds
+        // a value below 1 (#759: before, e ≥ 1 was written 0.9999999, a TLE of another orbit)
+        if (!(meanElements.Eccentricity < 1.0))
+        {
+            throw new InvalidOperationException(
+                $"ECCENTRICITY {meanElements.Eccentricity.ToString("R", CultureInfo.InvariantCulture)} cannot be represented " +
+                "in a TLE: a mean motion defines an ellipse, an eccentricity below 1.");
         }
 
         // Validate BSTAR is present (required for SGP4)
@@ -446,8 +456,13 @@ public class Omm
     /// <see cref="Frame.TEME"/>. Mean elements give no state: an SGP4 message gives its state through <see cref="ToTle"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">From <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more (parameter
+    /// <c>eccentricity</c>, #759): a mean motion defines an ellipse.</exception>
     /// <exception cref="ArgumentException">No observer is given and <c>CENTER_NAME</c> is not a centre the library
-    /// identifies, or the observer contradicts it (parameter <c>observer</c>).</exception>
+    /// identifies, or the observer contradicts it (parameter <c>observer</c>); from <c>SEMI_MAJOR_AXIS</c>, whose axis the
+    /// data model holds above 0 (#708), an <c>ECCENTRICITY</c> more than 1e-6 above 1 (parameter <c>semiMajorAxis</c>, #738:
+    /// a (1 − e) &gt; 0) or within 1e-6 of 1 (parameter <c>eccentricity</c>: the near-parabolic band needs a perigee
+    /// radius).</exception>
     public OrbitalParameters.KeplerianElements ToMeanElements(ILocalizable observer = null)
     {
         var epoch = GetEpoch();

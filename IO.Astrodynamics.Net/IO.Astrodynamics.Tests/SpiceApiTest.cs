@@ -1401,17 +1401,13 @@ public partial class SpiceApiTest
     // CONICS needs a periapsis radius above 0 (conics.c, SPICE(BADPERIAPSEVALUE)), a bad argument on every overload. Before
     // #711 the zero state was returned silently, then InvalidOperationException with SPICE's message (measured on 46e6975 and
     // a77531f). Since #738 an osculating ellipse of negative semi-major axis and a hyperbola of positive one are refused by
-    // the KeplerianElements constructor itself (ElementsValidationTests.Issue738_*); the elements that still reach the guard
-    // are mean elements of e >= 1, whose semi-major axis comes from the mean motion (FromOMM, a > 0, so a (1 - e) < 0), and a
-    // hyperbola whose a (1 - e) overflows to +Infinity
-    public static TheoryData<string> ElementsOutsideTheConicsDomain => new() { "mean elements of e = 1.5", "a (1 - e) overflowing" };
+    // the KeplerianElements constructor itself (ElementsValidationTests.Issue738_*), and since #759 mean elements of e >= 1 from
+    // a mean motion by FromOMM (ElementsValidationTests.Issue759_*); the elements that still reach the guard are a hyperbola
+    // whose a (1 - e) overflows to +Infinity
+    public static TheoryData<string> ElementsOutsideTheConicsDomain => new() { "a (1 - e) overflowing" };
 
-    private static KeplerianElements ElementsOutsideTheConicsDomainNamed(string name) => name switch
-    {
-        "mean elements of e = 1.5" => KeplerianElements.FromOMM(15.5, 1.5, 51.6, 10.0, 20.0, 30.0, TestHelpers.EarthAtJ2000,
-            TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF),
-        _ => new KeplerianElements(-1.0e300, 1.0e10, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF)
-    };
+    private static KeplerianElements ElementsOutsideTheConicsDomainNamed(string name) =>
+        new(-1.0e300, 1.0e10, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
     [Theory]
     [MemberData(nameof(ElementsOutsideTheConicsDomain))]
