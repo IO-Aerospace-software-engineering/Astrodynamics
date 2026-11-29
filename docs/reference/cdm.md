@@ -142,9 +142,13 @@ distance, a segment without metadata), `new CcsdsWriteOptions { ValidateContent 
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `Originator` | `string` | Originating organization |
-| `MessageId` | `string` | Unique message identifier |
-| `MessageFor` | `string` | Intended recipient |
+| `Originator` | `string` | Originating organization, `IO.Astrodynamics` by default |
+| `MessageId` | `string` | Unique message identifier; generated when null or blank |
+| `MessageFor` | `string` | Intended recipient; the name of the protected object when null |
+| `CreationDateUtc` | `DateTime?` | `CREATION_DATE`; the time of the export when null |
+| `ProtectedParticipantMetadata`, `SecondaryParticipantMetadata` | `CdmParticipantMetadata` | The metadata of object 1 and object 2 the encounter does not carry (designators, catalog, operator, `MANEUVERABLE`, ...), below; null for the library's values |
+| `IncludeRelativeStateVector` | `bool` | Writes the relative position and velocity in RTN (`RELATIVE_POSITION_R/T/N`, `RELATIVE_VELOCITY_R/T/N`), true by default |
+| `IncludeScreeningWindow` | `bool` | Writes the screening period of the analysis (`START_SCREEN_PERIOD`, `STOP_SCREEN_PERIOD`), true by default |
 | `CollisionProbabilityMethod` | `string` | Overrides the method name, `FOSTER-1992` by default |
 | `AllowStaleCovariance` | `bool` | Allows exporting an encounter flagged `StaleCovarianceUsed` (refused by default) |
 
@@ -303,7 +307,7 @@ using IO.Astrodynamics.Ssa;
 StateVector object1 = cdm.ToStateVector(CdmObjectRole.Object1);
 StateVector object2 = cdm.ToStateVector(CdmObjectRole.Object2);
 EncounterCase encounter = cdm.ToEncounter(combinedHardBodyRadiusMeters: 10.0);
-double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit
+double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit (both covariances, one REF_FRAME)
 Console.WriteLine(encounter);
 ```
 

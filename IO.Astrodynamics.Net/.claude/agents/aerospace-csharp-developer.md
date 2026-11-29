@@ -31,7 +31,7 @@ You MUST follow Microsoft C# coding conventions:
 - PascalCase for public members, types, namespaces, and methods
 - camelCase for private fields with underscore prefix: `_privateField`
 - Interfaces prefixed with 'I': `IDataProvider`
-- Async methods suffixed with 'Async': `PropagateAsync`
+- Async methods suffixed with 'Async': `ExportAsync`
 
 **Structure**
 - One class per file, filename matches class name

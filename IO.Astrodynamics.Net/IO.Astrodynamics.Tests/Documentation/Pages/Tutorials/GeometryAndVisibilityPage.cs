@@ -198,8 +198,8 @@ internal static class GeometryAndVisibilityPage
         // Parse TLE
         var tle = new Tle(
             "ISS (ZARYA)",
-            "1 25544U 98067A   24100.50000000  .00016717  00000-0  10270-3 0  9005",
-            "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49750667  1007");
+            "1 25544U 98067A   24100.50000000  .00016717  00000-0  10270-3 0  9009",
+            "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.49750667  1000");
 
         // Create spacecraft from TLE
         var iss = new Spacecraft(-25544, "ISS", 420000.0, tle, 450000.0, new Clock("ISS_CLK", 65536));

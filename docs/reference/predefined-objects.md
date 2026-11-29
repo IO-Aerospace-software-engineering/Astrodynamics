@@ -36,10 +36,14 @@ The framework provides predefined constants for solar system bodies and referenc
 
 The module also provides NAIF IDs for the complete catalog of known moons:
 
-- **Jupiter**: `Io`, `Europa`, `Ganymede`, `Callisto`, `Amalthea`, `Himalia`, and 50+ additional moons
-- **Saturn**: `Mimas`, `Enceladus`, `Tethys`, `Dione`, `Rhea`, `Titan`, `Iapetus`, `Phoebe`, `Hyperion`, and 50+ additional moons
-- **Uranus**: `Ariel`, `Umbriel`, `Titania`, `Oberon`, `Miranda`, and 20+ additional moons
-- **Neptune**: `Triton`, `Nereid`, and additional moons
+- **Jupiter**: `Io`, `Europa`, `Ganymede`, `Callisto`, `Amalthea`, `Himalia`, and the others, 51 moons in all
+- **Saturn**: `Mimas`, `Enceladus`, `Tethys`, `Dione`, `Rhea`, `Titan`, `Iapetus`, `Phoebe`, `Hyperion`, and the others, 53 moons in all
+- **Uranus**: `Ariel`, `Umbriel`, `Titania`, `Oberon`, `Miranda`, and the others, 27 moons in all
+- **Neptune**: `Triton`, `Nereid`, and the others, 13 moons in all
+- **Pluto**: `Pluto` itself, `Charon`, `Nix`, `Hydra`, `Kerberos` and `Styx`
+
+`SolarSystemObjects.Asteroids` (`Ceres`, `Pallas`, `Vesta`, ...), `Comets` and `LagrangePoints` (`L1`, `L2`, `L4` and `L5`,
+NAIF 391, 392, 394 and 395) hold the NAIF identifiers of those objects the same way.
 
 All constants are `NaifObject` instances, an `INaifObject` of a NAIF identifier and a SPICE name (`NaifId`, `Name`)
 that no kernel read builds; its frame, removed in 11.0.0, is that of the body built from it, which the loaded kernels
@@ -112,7 +116,7 @@ build it: `new CelestialBody(399)` reads the kernels once.
 | Constant | Description |
 |----------|-------------|
 | `Sun` | Sun (NAIF 10) |
-| `SunBody` | Sun as `CelestialBody` / `Star` instance |
+| `SunBody` | Sun as `CelestialBody` instance |
 
 ## Predefined Frames
 

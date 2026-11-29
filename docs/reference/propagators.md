@@ -49,7 +49,8 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    `InterpolateAt`, the state `GetStateVector` returns), then the attitude
    record from the timeline on the solution ([Attitudes](attitudes.md#the-attitude-timeline)). The outputs are the
    window start plus i·ΔT inside the window, then the window end, in place of the last grid point when that lies within
-   ΔT/10 of the end: round(L/ΔT) + 1 of them over a window of length L, and the propagation runs to the window end, on
+   ΔT/10 of the end: the floor(L/ΔT) + 1 grid points of a window of length L, plus the window end unless it takes the
+   place of the last of them, and the propagation runs to the window end, on
    every path (`TlePropagator` included, one rule), so that the stored states, the reads of the spacecraft and its SPK
    cover the whole window and nothing is read past it: a window of 3 610 s at 60 s holds 62 outputs, to 3 600 s then
    3 610 s, one of 3 603 s 61, the last at 3 603 s, one of 3 590 s 61, to 3 540 s then 3 590 s. A grid that ended
@@ -372,7 +373,7 @@ foreach (var r in result.Results)
 | Property | Description |
 |----------|-------------|
 | `AllSucceeded` | Whether every task completed without error |
-| `Failed` | Number of failed tasks |
+| `Failed` | The results of the failed tasks, a subset of `Results` (`Failed.Count` for their number) |
 | `ElapsedTime` | Wall-clock time for the batch |
 | `Results` | Per-task results with `Succeeded`, `Solution`, and `Error` |
 

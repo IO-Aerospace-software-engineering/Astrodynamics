@@ -62,7 +62,7 @@ error a proxy drops, performance), with its P/Invoke declarations in the same pu
   or a fragment that is not a statement is fenced `csharp-signature`, highlighted as C# (`mkdocs.yml`) and checked
   against the library's public members by reflection (#705); the one exception is the excerpt of `Constants` that opens
   `docs/standards-and-units.md`, fenced `csharp`, with no region (so region 1 of that page is its second csharp block)
-  and checked by value against the library, as the excerpt of the developer guide.
+  and checked by value against the library.
 - Microsoft C# conventions, SOLID and DRY, methods that do one thing.
 
 The full guidelines live in
@@ -70,8 +70,7 @@ The full guidelines live in
 alongside the
 [code of conduct](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/CODE_OF_CONDUCT.md).
 Security reports follow
-[SECURITY.md](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/SECURITY.md)
-rather than the public issue tracker.
+[SECURITY.md](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/SECURITY.md).
 
 ## Supporting The Project
 

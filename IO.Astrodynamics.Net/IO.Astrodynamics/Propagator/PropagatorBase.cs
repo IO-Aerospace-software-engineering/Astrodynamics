@@ -141,8 +141,8 @@ public abstract class PropagatorBase : IPropagator
     /// before the window gained its end in #741 (decided by S. Guillet, 2026-11-18); a grid that rounds the window up,
     /// round(L/ΔT)·ΔT past it, ends at the window end since 11.0.0 too (R11 of #668, structuring choice 6, decided by
     /// S. Guillet, 2026-11-19: before, the propagation ran to that last output, up to ΔT/2 past the window, #626), the
-    /// rule of <see cref="TlePropagator"/>. In both cases the outputs number round(L/ΔT) + 1, the window end replacing a
-    /// grid point within ΔT/10 of it. Against a grid that rounds the window up, the last output moves in RK7(8), every other
+    /// rule of <see cref="TlePropagator"/>. In both cases the outputs are the floor(L/ΔT) + 1 grid
+    /// points inside the window, plus the window end unless it replaces the last of them, a grid point within ΔT/10 of it. Against a grid that rounds the window up, the last output moves in RK7(8), every other
     /// output bit for bit; in Velocity-Verlet, or an integrator without dynamics, the outputs inside the last integration
     /// step move too when the step does not divide ΔT (67 m at one output, step 100 s, about the Earth; decision 8 of lot
     /// L4 of #668). In TT, a grid that

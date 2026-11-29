@@ -13,7 +13,7 @@ A modern .NET astrodynamics toolkit powered by NASA/JPL NAIF SPICE. IO.Astrodyna
 The reference documentation lives at **[docs.io-aerospace.org](https://docs.io-aerospace.org/)**:
 
 - [Quick Start](https://docs.io-aerospace.org/get-started/) — install, load kernels, first calculations
-- [Tutorials](https://docs.io-aerospace.org/tutorials/) — ephemeris queries, coordinate conversions, orbit creation, TLE & OMM, numerical propagation, maneuvers, geometry & visibility, mission design
+- [Tutorials](https://docs.io-aerospace.org/tutorials/) — ephemeris queries, coordinate conversions, orbit creation, TLE & OMM, numerical propagation, maneuvers, geometry & visibility, mission design, conjunction assessment, covariance propagation, Monte Carlo, batch propagation
 - [API Reference](https://docs.io-aerospace.org/reference/) — types, methods, and parameters
 - [Guides](https://docs.io-aerospace.org/guides/) — kernel management, thread safety, high-fidelity propagation, Cosmographia export, validation
 - [Standards & Units](https://docs.io-aerospace.org/standards-and-units/) — SI units, frame and time conventions
@@ -71,7 +71,7 @@ More worked examples: [docs.io-aerospace.org/tutorials](https://docs.io-aerospac
 - **Integrators** — Velocity-Verlet symplectic fixed-step, and the adaptive 13-stage Prince-Dormand RK7(8) with embedded 7th-order error estimate, PI step control and sub-step event refinement by bisection (~1e-10 s).
 - **Maneuvers** — Lambert transfers, apogee/perigee height changes, plane and apsidal alignment, phasing, combined maneuvers, all triggered by industry-standard g-function zero-crossing event detection.
 - **Space situational awareness** — conjunction screening and analysis, Foster 2D collision probability with the covariance of each participant propagated in RK7(8) to the time of closest approach (its source stated per participant), maximum probability at a single covariance, an optional non-linearity index, encounter quality indicators, and avoidance manoeuvre evaluation with each option propagated numerically.
-- **Batch and statistical analysis** — fluent propagator builder, batch propagation of many spacecraft, and Monte Carlo dispersion analysis with per-epoch statistics and RSS percentiles.
+- **Batch and statistical analysis** — one `PropagationOptions` value for the settings of a run, batch propagation of many spacecraft, and Monte Carlo dispersion analysis with per-epoch statistics and RSS percentiles.
 - **Attitudes** — instrument pointing, nadir/zenith, prograde/retrograde, normal/anti-normal, TRIAD fully-constrained 3-DOF pointing with orbital and celestial targets, configurable body axes.
 - **Launch and mission analysis** — launch windows from a launch site to a target orbit, scenario definition and simulation, fuel budgets.
 - **Atmospheric modeling** — unified `IAtmosphericModel` interface returning an `Atmosphere` record. Earth: U.S. Standard Atmosphere 1976 and NRLMSISE-00 with space weather. Mars: standard analytical model. Earth picks NRLMSISE-00 automatically when the full context is available.

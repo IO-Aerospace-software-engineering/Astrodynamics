@@ -8,9 +8,9 @@ Ground-based observation or tracking site.
 
 | Constructor | Description |
 |-------------|-------------|
-| `Site(int id, string name, CelestialBody body)` | Create from SPICE data |
-| `Site(NaifObject station, CelestialBody body)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
-| `Site(int id, string name, CelestialBody body, Planetodetic coordinates)` | Create with explicit coordinates |
+| `Site(int userId, string name, CelestialBody celestialItem)` | Create from SPICE data |
+| `Site(NaifObject station, CelestialBody celestialItem)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
+| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates |
 
 ### Properties
 
@@ -98,7 +98,7 @@ Both paths take every value of `RelationalOperator` (#482). CSPICE has no `>=`, 
 that crosses the value they are the windows of the managed search, which bisects the relation itself; the two differ only
 where the quantity stays equal to the value over an interval, which CSPICE's `>` leaves out. `NotEqual` is, on both
 paths, the search window less the crossings of `Equal`, a window from each crossing to the next: touching windows,
-which the window-list algebra (`WindowList`, [Time Systems](time-and-windows.md#window-lists)) merges back into the
+which the window-list algebra (`WindowList`, [Window Lists](time-and-windows.md#window-lists)) merges back into the
 search window, as CSPICE's `wninsd` does. Before 11.0.0 the three
 operators ended the process on the CSPICE path (the native parser of the relation threw across P/Invoke); the same
 applies to `SpiceApi.FindWindowsOnDistanceConstraint`, `FindWindowsOnCoordinateConstraint` and
@@ -221,7 +221,7 @@ Without correction the state is unchanged, bit for bit. The window searches, `Su
 site read it this way: the 400000 km window of the example below, with `LT`, is within 1e-7 s of the window of
 `spkcpt_c`, and so are its coordinate windows seen from the Moon with `LT` (its range and declination in J2000, its
 declination in the frame of another site given by its coordinates). A copy of a site of the kernels built from its
-coordinates (DSS-13's position at J2000 TDB) agrees with `spkcpt_c` at those coordinates as G does; the kernel site itself
+coordinates (DSS-13's position at J2000 TDB) agrees with `spkcpt_c` at those coordinates; the kernel site itself
 moves 0.47 m from them by 2024, the plate motion of its SPK.
 
 Before 11.0.0 the correction of a site given by its coordinates, seen from an observer of the kernels, was that of the
@@ -252,8 +252,10 @@ var windows = moon.FindDistanceWindows(
 
 Specialized site for launch operations.
 
-| Constructor | `LaunchSite(int id, string name, CelestialBody body, Planetodetic coordinates, params AzimuthRange[] allowedAzimuths)` — its coordinates and the azimuths a launch may take |
-| Method | `IsAzimuthAllowed(double azimuth)` — check if launch azimuth is allowed |
+| Member | Description |
+|--------|-------------|
+| `LaunchSite(int id, string name, CelestialBody celestialItem, Planetodetic planetodetic, params AzimuthRange[] launchAzimuths)` | Its coordinates and the azimuths a launch may take |
+| `IsAzimuthAllowed(double azimuth)` | Whether a launch azimuth is allowed |
 
 ## Coordinates
 

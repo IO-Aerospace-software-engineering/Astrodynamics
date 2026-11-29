@@ -183,7 +183,10 @@ internal static class ConjunctionAssessmentPage
             OutputStep = step,
             ThirdBodies = perturbingBodies,
             AtmosphericDrag = true,
-            SolarRadiationPressure = true
+            SolarRadiationPressure = true,
+            // None: the analysis replays the covariance along these runs with its own options, below (Auto, the default, would
+            // propagate it here without process noise, and the analysis would read that covariance as it is)
+            CovariancePropagation = CovariancePropagationOptions.None
         };
         protectedSpacecraft.Propagate(window, options);
         secondarySpacecraft.Propagate(window, options);

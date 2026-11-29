@@ -68,3 +68,7 @@ Math, constants, and predefined objects.
 - [Math](math.md) — `Vector3`, `Quaternion`, `Matrix`, `Lagrange`, `Tsiolkovsky`
 - [Enumerations](enumerations.md) — `Aberration`, `OccultationType`, `ShapeType`, etc.
 - [Predefined Objects](predefined-objects.md) — solar system bodies, barycenters, frames
+
+## Command-Line Tool
+
+- [Command-Line Tool](cli.md) — the `astro` commands, their grammar, output formats and exit codes

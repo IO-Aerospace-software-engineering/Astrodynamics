@@ -68,7 +68,7 @@ internal static class TlePage
     internal static void Block02(Window window, Tle tle)
     {
         #region docs/reference/tle.md:2
-        // Inputs: window (Window), tle (TLE)
+        // Inputs: window (Window), tle (Tle)
         var start = window.StartDate.ToTdb();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new Nrlmsise00Model(SpaceWeather.Nominal));
@@ -83,7 +83,7 @@ internal static class TlePage
     internal static void Block03(Window window, Tle tle)
     {
         #region docs/reference/tle.md:3
-        // Inputs: window (Window), tle (TLE)
+        // Inputs: window (Window), tle (Tle)
         var spacecraft = new Spacecraft(-1002, "ISS", 420000.0, tle, 450000.0, new Clock("iss2", 65536), 1600.0, 2.2);
         spacecraft.Propagate(window, PropagationOptions.Default with
         {

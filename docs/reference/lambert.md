@@ -32,7 +32,7 @@ public LambertResult Solve(
 | `Solutions` | `IReadOnlyCollection<LambertSolution>` of all computed transfer solutions |
 | `MaxRevolutions` | Maximum revolutions used |
 | `GetZeroRevolutionSolution()` | Get the direct (zero-revolution) solution |
-| `GetMultiRevolutionSolutions(uint n)` | Get solutions for a given revolution count |
+| `GetMultiRevolutionSolutions(uint revolutions)` | Get solutions for a given revolution count |
 
 ## LambertSolution
 

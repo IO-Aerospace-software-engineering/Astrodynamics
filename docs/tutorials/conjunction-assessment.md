@@ -113,8 +113,8 @@ foreach (var enc in allEncounters)
 ## Ranked screening
 
 For operational SSA, you typically screen one protected asset against many
-secondary objects. `Screen` evaluates all pairs, filters by distance or
-probability thresholds, and returns a ranked list.
+secondary objects. `Screen` evaluates all pairs, filters by miss distance
+(`ScreeningOptions.MaxMissDistanceMeters`), and returns a ranked list.
 
 ```csharp
 // Inputs: protectedSpacecraft, secondary1, secondary2 and secondary3 (Spacecraft), window (Window)
@@ -172,7 +172,10 @@ given.
 
 Propagate the participants with RK7(8) and give their initial state vectors a
 covariance at the start of the propagation: the analysis then uses the
-covariance propagated to TCA (on by default):
+covariance propagated to TCA (on by default). A run that already propagated the
+covariance, as the default of `PropagationOptions` does for such a state, is
+read as it is; a run without it is replayed by the analysis with the options
+of the analysis, its process noise and consider parameters included:
 
 ```csharp
 // Inputs: window (Window), perturbingBodies (CelestialItem[]), step (TimeSpan), protectedSpacecraft and
@@ -183,7 +186,10 @@ var options = new PropagationOptions
     OutputStep = step,
     ThirdBodies = perturbingBodies,
     AtmosphericDrag = true,
-    SolarRadiationPressure = true
+    SolarRadiationPressure = true,
+    // None: the analysis replays the covariance along these runs with its own options, below (Auto, the default, would
+    // propagate it here without process noise, and the analysis would read that covariance as it is)
+    CovariancePropagation = CovariancePropagationOptions.None
 };
 protectedSpacecraft.Propagate(window, options);
 secondarySpacecraft.Propagate(window, options);
@@ -244,7 +250,9 @@ foreach (var opt in options)
 ```
 
 The trade study helps operators select the minimum delta-v that achieves an
-acceptable miss distance within operational lead-time constraints.
+acceptable miss distance within operational lead-time constraints. A lead time
+whose burn would fall before the start of the window the encounter was analyzed
+over gives no option: `EvaluateAvoidance(...).Skipped` lists it with its reason.
 
 ## CDM export and validation
 

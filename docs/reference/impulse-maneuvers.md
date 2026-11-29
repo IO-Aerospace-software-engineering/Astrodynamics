@@ -120,8 +120,8 @@ its g-function in its direction at or after the minimum epoch, searched from the
   end the execution raised it to (#547).
 - That gate belongs to the propagation that set it (#573). `MinEpoch` reports the later of the minimum epoch the
   maneuver was given (its constructor's, which lasts; before 11.0.0 `Spacecraft.SetStandbyManeuver(maneuver, minimumEpoch)`
-  could raise it: a later minimum epoch is now a new maneuver in a new plan, decision 47 of #668) and that gate, which holds after the propagation with the windows of the maneuver; the next `Spacecraft.Propagate` (and
-  `Scenario.Simulate` and `BatchPropagator` through it) clears it before it runs. A spacecraft propagated again,
+  could raise it: a later minimum epoch is now a new maneuver in a new plan, decision 47 of #668) and that gate, which holds after the propagation with the windows of the maneuver; the next propagation, on every
+  path (`Spacecraft.Propagate`, `Scenario.Simulate`, `BatchPropagator`, a `CentralBodyPropagator` built directly, #583), clears it before it runs. A spacecraft propagated again,
   from another state or over another window, so fires its maneuvers as a spacecraft never propagated would.
 - With Velocity-Verlet, the decision follows its own trajectory, whose crossings lag the Keplerian epoch: with 10 s
   steps, up to 0.096 s at a node, 0.18 s at an apsis of the orbit after a Velocity-Verlet burn and 1.5 s at the

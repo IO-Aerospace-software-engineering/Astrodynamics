@@ -9,7 +9,7 @@ Force models compute accelerations applied to a spacecraft during numerical prop
 Central-body two-body gravity. Always present as the primary force.
 
 ```csharp-signature
-new GravitationalAcceleration(centralBody)
+new GravitationalAcceleration(celestialItem)
 ```
 
 ### ThirdBodyPerturbation

@@ -116,7 +116,7 @@ random spans, 16 of 23 orbital periods, 43 of 80 sidereal periods of the Earth a
 offsets). `TimeSpan.FromSeconds`
 of a constant that a tick holds exactly (60 s, 32.184 s, 19 s, whole leap seconds) is not concerned.
 
-### Time Scales
+### Conversions Between Scales
 
 The conversions between the scales are managed and read no kernel:
 
@@ -228,8 +228,8 @@ var fromJD = Time.CreateFromJD(2451545.0, TimeScale.TDB);
 
 | Constructor | Description |
 |-------------|-------------|
-| `Window(Time start, Time end)` | Create from start and end times, each kept in its scale; an end before the start throws `ArgumentException` (`endDate`; since 11.0.0, R11 of #668), equal ends give a window of zero length |
-| `Window(Time start, TimeSpan duration)` | Create from start and duration; a negative duration throws `ArgumentOutOfRangeException` (`length`; since 11.0.0), zero gives a window of zero length |
+| `Window(Time startDate, Time endDate)` | Create from start and end times, each kept in its scale; an end before the start throws `ArgumentException` (`endDate`; since 11.0.0, R11 of #668), equal ends give a window of zero length |
+| `Window(Time startDate, TimeSpan length)` | Create from start and duration; a negative duration throws `ArgumentOutOfRangeException` (`length`; since 11.0.0), zero gives a window of zero length |
 
 ### Properties & Methods
 
@@ -338,16 +338,19 @@ tags, through IO's TDB − TT series for a TDB tag.
 
 - **Output grid**: uniform in TT, label i the TDB label of TT₀ + i·ΔT, each output the state at its label. The outputs
   of a UTC window fall on its UTC grid; after a leap second inside the window they sit one second off the UTC minute
-  marks (the grid of a UTC day across 2016-12-31 ends at 86 400 s, one second before the end). Those of a TDB-tagged
+  marks (the grid of a UTC day across 2016-12-31 reaches 86 400 s, one second before the end, where the window end
+  takes the place of that grid point, below). Those of a TDB-tagged
   window leave its TDB grid by the change of TDB − TT, up to 29 µs a day and 0.86 ms over 30 days: a read at a round
   TDB epoch is then interpolated, and an exact-key lookup of a `Time` misses the output epochs. The TDB gaps between
   the labels vary by a tick: an SPK of type 8 (equal steps), which the native writer chose for equal TDB steps, would
   misplace them. `Spacecraft.WriteEphemeris` writes segments of type 9 (Lagrange, unequal steps) about every central
   body, one per arc between impulses ([The stored states across an impulse](spacecraft.md#the-stored-states-across-an-impulse),
   #540); about any other body than the Earth the labels are those of before 11.0.0, bit for bit.
-- **End**: when the output grid misses the length of the window by less than 1e-9 of it (three times the largest rate
-  of TDB − TT), the propagation ends at the end of the window, and its last output is labelled with the end of the
-  window as the caller gave it. Otherwise the propagation runs to the larger of the window and of its grid, as before.
+- **End**: the propagation ends at the end of the window whatever the output step, and its last output is the state
+  there, labelled with the end of the window as the caller gave it: added after the grid, or in place of a grid point
+  within ΔT/10 of it, so a grid that misses the end by the drift between TT and the labels ends at the window too
+  ([Propagation Loop](propagators.md#propagation-loop); before 11.0.0 a grid that rounded the window up ran up to
+  ΔT/2 past it, and one that rounded it down stopped up to ΔT/2 before it).
 - **Start**: the TDB label of the start, as before, 0 to 1 tick (100 ns) from the instant of a UTC start.
 
 ### The Tick

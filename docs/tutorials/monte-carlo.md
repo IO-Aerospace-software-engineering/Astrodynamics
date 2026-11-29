@@ -156,7 +156,7 @@ assumed diagonal values.
 (geopotential degree, third bodies, drag, SRP) as your operational
 propagator. Mismatched models invalidate the dispersion analysis.
 
-**Output step size**: Choose `DeltaT` based on your analysis needs. Smaller
+**Output step size**: Choose `Propagation.OutputStep` based on your analysis needs. Smaller
 steps give smoother statistics curves but increase memory usage. For LEO,
 60 seconds is typical; for GEO, 300 seconds is sufficient.
 

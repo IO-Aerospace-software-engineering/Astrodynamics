@@ -20,7 +20,6 @@
 | `J3` | Third zonal harmonic |
 | `J4` | Fourth zonal harmonic |
 | `SphereOfInfluence` | Sphere of influence radius (m) |
-| `GravitationalField` | Gravity model (point-mass or geopotential) |
 | `HasAtmosphericModel` | Whether an atmospheric model was given (an Earth without one still has the NRLMSISE-00 default of its drag and getters) |
 | `Atmosphere` | The atmosphere its drag reads: its model, NRLMSISE-00 at nominal space weather for an Earth without one, null for another body without one (public since 11.0.0, R06 of #668; `PropagationSolution.Options.Atmosphere` reports it) |
 | `Albedo` | Bond albedo for reflected sunlight |
@@ -116,7 +115,7 @@ double density = earth.GetAirDensity(context); // kg/m³, NRLMSISE-00 at nominal
 | `GetGeometricStateRelativeTo(Time, CelestialItem)` | Get geometric state relative to a reference body in ICRF |
 | `AngularSize(double distance)` | Compute angular diameter |
 | `IsOcculted(CelestialItem, OrbitalParameters, Aberration)` | Type of occultation at an instant ([Occultations](occultations.md)) |
-| `WriteEphemeris(FileInfo)` | Write ephemeris to SPK file |
+| `WriteEphemeris(FileInfo)` | Throws `NotSupportedException` on a natural body, whose ephemeris comes from the kernels; overridden by `Spacecraft` and `Star`, which write their states as an SPK |
 
 `Satellites` lists the items whose initial orbital parameters have the item as observer: the instances, by reference,
 held weakly, so that a spacecraft referenced nowhere else leaves it when the garbage collector collects it, and safe

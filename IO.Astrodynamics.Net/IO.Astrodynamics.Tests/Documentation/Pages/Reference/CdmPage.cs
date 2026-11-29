@@ -81,7 +81,7 @@ internal static class CdmPage
         StateVector object1 = cdm.ToStateVector(CdmObjectRole.Object1);
         StateVector object2 = cdm.ToStateVector(CdmObjectRole.Object2);
         EncounterCase encounter = cdm.ToEncounter(combinedHardBodyRadiusMeters: 10.0);
-        double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit
+        double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit (both covariances, one REF_FRAME)
         Console.WriteLine(encounter);
         #endregion
     }

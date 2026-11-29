@@ -48,8 +48,8 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 | `ClearKernels()` | Unload all kernels (`kclear_c`) |
 | `GetLoadedKernels()` | Inspect the loaded paths; a deleted SPK, CK, binary PCK or EK leaves the listing at the next native load, unload or write (#668), and a file a writer replaces leaves it before the write (#706) |
 | `GetSpiceVersion()` | Read the underlying CSPICE version |
-| `ReadEphemeris(...)` | Read state data, a `StateVector` (over a window, `StateVector`s; 11.0.0: typed `OrbitalParameters` before, R20 of #668) (throws `InvalidOperationException` with SPICE's message when the kernels give no state, #454); over a window, at the points of `Window.Sample(step)`, start + i·step in the time frame of the window start (UTC steps for a UTC window), i from 0 while within the window, the end included when it falls on the grid, each state the read of its epoch alone and labelled with it in that frame (#563; 11.0.0, #829: before, a UTC window across a leap second was read one step past its end) |
-| `ReadOrientation(...)` | Read orientation data (throws `InvalidOperationException` on native error); a record of a CK segment without angular velocity has a zero angular velocity (#714); at the points of `Window.Sample(step)`, start + i·step in the time frame of the window start, i from 0 while within the window, in a buffer of the epochs read, each record labelled with the TDB epoch of the CK's record (#563; 11.0.0, #829: before, a UTC window across a leap second was read one step past its end) |
+| `ReadEphemeris(...)` | Read state data, a `StateVector` (over a window, `StateVector`s; 11.0.0: typed `OrbitalParameters` before, R20 of #668) (throws `InvalidOperationException` with SPICE's message when the kernels give no state, #454); over a window, at the points of `Window.Sample(step)`, start + i·step in the time scale of the window start (UTC steps for a UTC window), i from 0 while within the window, the end included when it falls on the grid, each state the read of its epoch alone and labelled with it in that frame (#563; 11.0.0, #829: before, a UTC window across a leap second was read one step past its end) |
+| `ReadOrientation(...)` | Read orientation data (throws `InvalidOperationException` on native error); a record of a CK segment without angular velocity has a zero angular velocity (#714); at the points of `Window.Sample(step)`, start + i·step in the time scale of the window start, i from 0 while within the window, in a buffer of the epochs read, each record labelled with the TDB epoch of the CK's record (#563; 11.0.0, #829: before, a UTC window across a leap second was read one step past its end) |
 | `WriteOrientation(FileInfo, int, IEnumerable<StateOrientation>)` | Write orientation records as a type-3 CK (throws `ArgumentException` for records in more than one frame, #560, and for a path longer than 255 characters, #673; `InvalidOperationException` with SPICE's message when the writing or the last unload of the written CK fails, #668, or with the file system's for a path it rejects, #706); a file it replaces that `LoadKernels` loaded is unloaded first (#706) |
 | `WriteEphemeris(FileInfo, int, IEnumerable<StateVector>)` | Write states as an SPK through the native writer, under `Star` and `Site` (throws `ArgumentException` for fewer than three states, states in more than one frame or a centre that is not a celestial body, #706, or that SPICE does not name, #714, and for a path longer than 255 characters, #673; `InvalidOperationException` with SPICE's message when the writing or the last unload of the written SPK fails, #668, or with the file system's for a path it rejects, #706); a file it replaces that `LoadKernels` loaded is unloaded first (#706) |
 | `GetCelestialBodyInfo(int)` | Read the name, centre of motion, radii, GM and frame of a celestial body as a `CelestialBodyInfo` (11.0.0: the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before, the same values; throws `ArgumentException` for an identifier that is not one, #560, or that SPICE does not name, #672) |
@@ -217,7 +217,8 @@ The window searches take the units of the library, except the coordinate search:
 
 ### Errors of the window searches
 
-A search CSPICE cannot run throws `InvalidOperationException` with SPICE's message: a frame name SPICE does not know, a
+A search CSPICE cannot run throws `InvalidOperationException` with SPICE's message (a frame name SPICE does not know
+throws `ArgumentException` naming the frame's parameter, SPICE's error as inner exception, R25 of #668): a
 body or an epoch without ephemeris data, an epoch outside the coverage of the frame data or of the C-kernel, an
 instrument whose kernel is not loaded (`INS<id>_FOV_FRAME` not found), a step SPICE rejects, a result cell that
 overflows. So do the CSPICE paths of the searches on an observer (`WindowSearches`, `Site`, `Instrument`), `Site.FindDayWindows`
@@ -379,8 +380,8 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 | Method | Description |
 |--------|-------------|
 | `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
-| `AddStateVector(int naifId, Time epoch, StateVector sv)` | Add state vector |
-| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation orientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744) |
+| `AddStateVector(int naifId, Time epoch, StateVector stateVector)` | Add state vector |
+| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744) |
 
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two

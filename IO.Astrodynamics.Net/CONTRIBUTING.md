@@ -1,6 +1,6 @@
 # How to Contribute
 
-## Generality
+## General Guidelines
 * You can use the IDE of your choice
 * You must create a feature branch before merge
 * You have to be in the mindset of software craftsmanship
@@ -11,8 +11,7 @@
 * The code coverage level must always be greater than 95%
 
 ## Documentation
-* Once your development is done, it's important to update the [wiki](https://github.com/IO-Aerospace-software-engineering/SDK.Net/wiki)
-* Update CLAUDE.md when adding new features, classes, or significant API changes
+* Update the pages of `docs/` (the [documentation site](https://docs.io-aerospace.org/)) and the release notes of `docs/contributing/versioning.md` when adding new features or significant API changes
 * Include XML documentation comments on all public APIs
 
 ## Code Standards

@@ -142,4 +142,102 @@ public class DocumentationPagesTests
 
         Assert.True(faults.Count == 0, $"{page}: {string.Join("; ", faults)}");
     }
+
+    // A string literal that holds a TLE line: the line number, a blank and the five characters of the catalog number,
+    // with or without a line feed written after it
+    private static readonly Regex TleLineLiteral = new("\"(?<line>[12] [0-9A-Z]{5}[^\"\\\\]{50,70})(?:\\\\n)?\"");
+
+    /// <summary>
+    /// Every pair of TLE lines a csharp block of a page holds builds a <c>Tle</c>, whose constructor checks the text of
+    /// both lines, the checksums included, and reads no kernel (R21 of #668): a block that is compiled and not run
+    /// would otherwise show lines the library refuses. Red on 7d1f9c4: the lines of "TLE-based satellite tracking" in
+    /// the geometry-and-visibility tutorial ended with the checksums 5 and 7 where their digits sum to 9 and 0, so the
+    /// example threw <c>ArgumentException</c> (<c>line1</c>) at its first statement.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Pages))]
+    public void TleLines_BuildATle(string page)
+    {
+        var faults = new List<string>();
+        foreach (var block in DocumentationCodeBlocks.Blocks(Path.Combine(Docs, page)))
+        {
+            var lines = TleLineLiteral.Matches(string.Join("\n", block)).Select(m => m.Groups["line"].Value).ToList();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i][0] != '1')
+                {
+                    continue;
+                }
+
+                if (i + 1 == lines.Count || lines[i + 1][0] != '2')
+                {
+                    faults.Add($"a line 1 without its line 2: {lines[i]}");
+                    continue;
+                }
+
+                try
+                {
+                    _ = new IO.Astrodynamics.OrbitalParameters.Tle("DOC", lines[i], lines[i + 1]);
+                }
+                catch (ArgumentException e)
+                {
+                    faults.Add(e.Message);
+                }
+            }
+        }
+
+        Assert.True(faults.Count == 0, $"{page}: {string.Join("; ", faults)}");
+    }
+
+    /// <summary>
+    /// docs/reference/enumerations.md holds one section per public enumeration of the library, the types generated from
+    /// the PDS4 schemas aside, whose table lists every value of the enumeration and no other. Red on 30691fe: seventeen
+    /// enumerations had no section (<c>Coordinate</c>, <c>CoordinateSystem</c>, <c>HorizontalCoordinate</c>,
+    /// <c>EventAction</c>, <c>LambertBranch</c>, <c>ObjectType</c>, the CCSDS ones), the six CDM ones a line without their
+    /// values; and on 7d1f9c4 three tables lacked values (<c>Aberration.XltS</c> and <c>XcnS</c>,
+    /// <c>OccultationType.None</c>, <c>CovariancePropagationMode.None</c>).
+    /// </summary>
+    [Fact]
+    public void EnumerationsPage_ListsEveryPublicEnumerationWithItsValues()
+    {
+        var enumerations = typeof(IO.Astrodynamics.Constants).Assembly.GetExportedTypes()
+            .Where(t => t.IsEnum && !t.Namespace!.StartsWith("IO.Astrodynamics.Pds", StringComparison.Ordinal))
+            .ToDictionary(t => t.Name, t => Enum.GetNames(t).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.NotEmpty(enumerations);
+
+        // The sections of the page: a heading of level 2 or 3, then the values of the first column of its table
+        var sections = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        string current = null;
+        foreach (var line in File.ReadAllLines(Path.Combine(Docs, "pages", "reference", "enumerations.md")))
+        {
+            var heading = Regex.Match(line, @"^#{2,3} (.+?)\s*$");
+            if (heading.Success)
+            {
+                current = heading.Groups[1].Value;
+                sections[current] = new HashSet<string>(StringComparer.Ordinal);
+                continue;
+            }
+
+            var value = Regex.Match(line, @"^\| `([A-Za-z0-9_]+)` \|");
+            if (value.Success && current != null)
+            {
+                sections[current].Add(value.Groups[1].Value);
+            }
+        }
+
+        var faults = new List<string>();
+        foreach (var (name, values) in enumerations.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            if (!sections.TryGetValue(name, out var listed))
+            {
+                faults.Add($"{name} has no section");
+            }
+            else if (!listed.SetEquals(values))
+            {
+                faults.Add($"{name}: not listed [{string.Join(", ", values.Except(listed))}], not values [{string.Join(", ", listed.Except(values))}]");
+            }
+        }
+
+        Assert.True(faults.Count == 0, string.Join("; ", faults));
+    }
 }

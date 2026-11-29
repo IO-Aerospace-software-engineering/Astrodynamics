@@ -30,11 +30,12 @@ var svICRF = new StateVector(
 
 var svEcliptic = svICRF.ToFrame(Frame.ECLIPJ2000);
 
-Console.WriteLine($"ICRF position:     {svICRF.Position}");
-Console.WriteLine($"Ecliptic position: {svEcliptic.Position}");
+Console.WriteLine($"ICRF velocity:     {svICRF.Velocity}");
+Console.WriteLine($"Ecliptic velocity: {svEcliptic.Velocity}");
 ```
 
-The obliquity of the ecliptic (~23.4 deg) rotates the Z-axis component between these frames.
+The two frames share their X axis, so this position, on it, is the same in both; the obliquity of the ecliptic
+(~23.4 deg) turns the velocity about that axis, from the Y axis toward −Z.
 
 ## Body-Fixed Frames
 

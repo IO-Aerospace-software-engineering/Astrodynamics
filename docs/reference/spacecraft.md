@@ -147,9 +147,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `ExecutedManeuvers` | The maneuvers the last run executed, attitudes included, in execution order: a new read-only list at each run, empty at the re-arm and replaced by a new list at each maneuver the run executes, so a list once read never changes (decision 58 of #668); the definitions, whose values are those of their last run: the stable values of a run are its records, `PropagationSolution.Maneuvers` |
 | `SetManeuvers(params Maneuver[])` | Set the maneuver plan, in order, each maneuver linked to the next, the one way to link a plan: a second call replaces the first, no maneuver clears it, and nothing is added to `ExecutedManeuvers` (#584); it claims each maneuver for the spacecraft and throws `ArgumentException` (`maneuvers`) for a maneuver of another spacecraft's plan, a maneuver listed twice, an impulse given an engine that is not one of its `Engines` (added with `AddEngine`, by reference, decision 92) or whose tank is not the spacecraft's (an impulse given none takes the spacecraft's only engine at the run, decision 61), an attitude that points an instrument of another spacecraft (by reference, [#797](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/797), decision 66 of #668; the run re-checks it with `InvalidOperationException`) or a target orbit in another frame, so the tanks, engines, instruments and initial orbit come first; a frame changed after it throws `ArgumentException` (`spacecraft`) from a propagator built after the change (`Propagate`, a scenario, a batch; decision 94) and `InvalidOperationException` at the `Propagate` of one built before it ([Maneuver Plan](impulse-maneuvers.md#maneuver-plan); decisions 45 to 47 of #668, decided by S. Guillet, 2026-11-23: SetStandbyManeuver, its minimum epoch now the maneuver's own, and Maneuver.SetNextManeuver removed); the plan is not changed during a run on the spacecraft (decision 96 of #668, decided by S. Guillet, 2026-11-24: a call during a run mixes the two plans, `ExecutedManeuvers` reading m1, m1 for the plan [m1, m2] set again mid-run; the run guard of [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), after lot L5, will make it throw `InvalidOperationException` while a run holds the spacecraft) |
 | `Maneuvers` | The plan, as `SetManeuvers` set it, whatever a run executed; empty for none |
-| `Propagate(Window, PropagationOptions)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668) |
-| `Propagate(Window, IEnumerable, bool, bool, TimeSpan)` | Propagate orbit |
-| `Propagate(Window, IEnumerable, Integrator, bool, bool, TimeSpan, CovariancePropagationOptions)` | Propagate the orbit with the integrator, and the state transition matrix and the covariance of the initial orbital parameters ([Covariance Propagation](covariance-propagation.md)); null options for none |
+| `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
@@ -282,8 +280,8 @@ across the jump:
   outside each arc (an epoch inside an arc is read by that arc, as before, bit for bit; a corrected epoch in a gap
   within the light time of two arcs is read by the nearer, the later one on a tie, decision 91), and a window
   argument that meets a gap is refused up front, by a field-of-view search with `InvalidOperationException` (decision 81
-  of #668, lot L6) and by the `ILocalizable` overloads of the conjunction analysis with `ArgumentException` until lot
-  L7. An arc of one state (a call of one state apart from every arc) is read at its exact
+  of #668, lot L6) and by the `ILocalizable` overloads of the conjunction analysis with the same exception (decisions 81 and
+  86, lot L7; `ArgumentException` before). An arc of one state (a call of one state apart from every arc) is read at its exact
   epoch only, any other read throwing as in a gap, and `WriteEphemeris` refuses it with `ArgumentException` (a segment
   needs two epochs); so is a spacecraft that stores one state only, whose window is that epoch (decision 89: before
   11.0.0 it read the two-body orbit of its initial orbital parameters, at every epoch, its own one included). Only a
@@ -297,7 +295,7 @@ across the jump:
   `TlePropagator.Propagate` re-arms the spacecraft and stores its samples alone, in one arc (decision 38 of #668,
   decided by S. Guillet, 2026-11-23: before 11.0.0 it added them to the stored states).
 - **A TLE spacecraft** reads its stored states once a numerical propagation stored them, by any path, a
-  `CentralBodyPropagator` built directly included (which make it `IsPropagated` since #583, false before), and SGP4 otherwise: unpropagated,
+  `CentralBodyPropagator` built directly included (which makes it `IsPropagated` since #583, false before), and SGP4 otherwise: unpropagated,
   or sampled by `TlePropagator`, whose samples do not change the rule (#675; before 11.0.0 it read SGP4
   whatever its stored states, and no numerical propagation of a TLE ran). The rule is that of
   `GetGeometricStateRelativeTo` and of every read through it; `GetEphemeris` from the centre of the stored states
@@ -454,8 +452,8 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   kernel writers (`Clock.Write`, `SpacecraftFrame.Write`, `Instrument.WriteFrame`, `Instrument.WriteKernel`) unload a
   file they replace, as `WriteEphemeris` and `WriteOrientation` do, and leave the new one unloaded, so that a later
   `LoadKernels` reads it (decision 103 of #668; before 11.0.0 SPICE went on reading the replaced content).
-- **The encoded SCLK.** The CK's epochs are the spacecraft clock of the library, 65 536 ticks per second from 1957: a
-  double whose spacing is 2.4e-7 s up to 2025-01-19 03:13 TDB and 4.8e-7 s from then to 2093. It is the floor of the
+- **The encoded SCLK.** The CK's epochs are the spacecraft clock of the library, counted from 1957 at the resolution
+  of its `Clock`, 65 536 ticks per second by default: for that clock a double whose spacing is 2.4e-7 s up to 2025-01-19 03:13 TDB and 4.8e-7 s from then to 2093. It is the floor of the
   attitude read from the CK.
 - **Accuracy** (CSPICE N0067 in the test process on the kernels the library writes, against the closed forms of the
   attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, Velocity-Verlet
@@ -588,7 +586,7 @@ the three library shapes, under the rules below, and the kernel writers write it
   `ArgumentNullException` naming `naifId`.
 - **The name** is unique on the spacecraft on its invariant upper-cased form (decision 74 of #668): "Cam" and "CAM" both
   write the kernel variable `FRAME_<SPACECRAFT>_CAM`, and the same file on a case-insensitive file system, so the second
-  throws `ArgumentException` naming `name`. The writers still upper-case with the current culture until lot L5c.
+  throws `ArgumentException` naming `name`. The writers upper-case the names in the invariant culture too, whatever the culture of the thread (#798, decision 101 of #668).
 - **The model** is optional and informational: it reaches no kernel.
 
 The checks of the id and the name run in that order before the instrument is built, so a rejected call adds nothing.

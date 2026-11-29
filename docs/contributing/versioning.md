@@ -27,7 +27,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
      and documentation;
    - `gmat-reference.yml` green if what GMAT reads has changed;
    - the conformance job green on the three platforms;
-   - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics -c Release -o local-feed`, then
+   - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed`, then
      `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=<version>`, from `IO.Astrodynamics.Net/`, which
      no CI job of a pull request runs (#834);
    - no citation left "to be verified".
@@ -620,6 +620,8 @@ release are listed under **Known limitations**.
   `<IOAstrodynamicsImplicitUsings>false</IOAstrodynamicsImplicitUsings>` turns them off. No two public types of these
   namespaces share a simple name, nor one with a type of the SDK's implicit namespaces (`PackageImplicitUsingsTests`). A
   project that already compiles can meet an ambiguous name (under Changed). See [Get Started](../get-started.md).
+- **The package of the command-line tool carries its licence and its readme.** `IO.Astrodynamics.CLI` declares
+  `LGPL-3.0-or-later`, as the library does, and packs the README of the repository (it had neither).
 
 **Fixed**
 
@@ -2210,7 +2212,7 @@ release are listed under **Known limitations**.
     leap second table of `TimeFrame` (a fixed 9 s before 1972, as the LSK), TT = TAI + 32.184 s, GPS = TAI − 19 s, and
     the one-term TDB − TT series, within 1.06 µs of the LSK formula SPICE `unitim` evaluates and 37.34 µs of ERFA `dtdb`
     from 1972 to 2100; CSPICE is given the managed TDB as its ephemeris time. See
-    [Time Scales](../reference/time-and-windows.md#time-scales).
+    [Conversions Between Scales](../reference/time-and-windows.md#conversions-between-scales).
     `Period()` for e ≥ 1 (item 3) is fixed by [#663](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/663), under **Changed**; the ephemeris time given to CSPICE is still the managed TDB,
     not the LSK formula (item 4, [#665](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/665)). Both are under **Known limitations**.
 
@@ -4599,8 +4601,8 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   blank columns, the lines otherwise those of the same fit with a designator, the checksum of line 1 recomputed
   (`TleBlankDesignatorTests.ToTLE_NullOrBlankCosparId_WritesBlankColumns`, 3 cases red on f70ee32). An empty `OBJECT_ID`
   is still refused by the reader and `OmmMetadata`, as #708 decided (S. Guillet, 2026-11-16); the decision of #604 also
-  reads an empty value as the blank columns, which the internal conversion does, but no OMM reaches it with one: whether
-  the reader should accept an empty `OBJECT_ID` is open, for S. Guillet to settle. No number moves.
+  reads an empty value as the blank columns, which the internal conversion does, but no OMM reaches it with one: the
+  reader keeps refusing an empty `OBJECT_ID` (closed by S. Guillet, 2026-11-29). No number moves.
 - **The CCSDS readers loaded a date outside the standard's forms** ([#619](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/619), the date half).
   `CcsdsEpochParser`, which the CDM, OPM and OMM readers share since #490, passed a text outside the date branch of
   `epochType`, and a calendar text with a field out of range, to `DateTime.TryParse`: a `TCA` or an `EPOCH` of
@@ -9773,8 +9775,8 @@ not listed.
   (#668, decided by S. Guillet, 2026-11-14): it is left to an additive constructor overload after 11.0.0, in
   [#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723) (decided by S. Guillet,
   2026-11-17; [Stars](../reference/stars.md#limits)).
-- **The planetocentric latitude loses digits at the poles** (found in lot L3 of #668, no issue yet, reported to S.
-  Guillet). `OrbitalParameters.ToPlanetocentric()` (before 11.0.0 `ToPlanetocentric(Aberration)`) and
+- **The planetocentric latitude loses digits at the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), found in lot L3 of #668).
+  `OrbitalParameters.ToPlanetocentric()` (before 11.0.0 `ToPlanetocentric(Aberration)`) and
   `CelestialItem.SubObserverPoint` take the latitude as asin(z / r), which loses digits where z / r rounds to 1, and
   `ToPlanetodetic()` and the geodetic coordinate searches go through it: 7.6e-12 rad from CSPICE `recgeo_c` 1.75e-5 rad
   from the poles of the Earth, 112 m from the axis, and 5.6e-16 rad below 1.5 rad (`GeodeticOneCallTests`).
@@ -9841,7 +9843,10 @@ not listed.
   it; write one spacecraft per directory. `CosmographiaExporter.ExportAsync` writes two spacecraft, sites or stars of one
   name onto the same files, the last one winning
   ([#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823)): give each object its own
-  name; and it throws `InvalidOperationException` at the trajectory plot of a spacecraft whose initial orbit is open,
+  name; its `observations.json` keeps the instrument observations of the last spacecraft of the scenario only, and is
+  not written for a scenario without a spacecraft, though the catalog requires it
+  ([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)): export one spacecraft per scenario where the observations matter;
+  and it throws `InvalidOperationException` at the trajectory plot of a spacecraft whose initial orbit is open,
   which has no period ([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824)), the
   previous export left as it was since #799.
 - **Kernel paths of more than 255 characters** ([#673](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/673)). `LoadKernels` and the command line hand SPICE the full path of
@@ -9874,11 +9879,11 @@ not listed.
   `MemoryDataProvider` throws `ArgumentException` naming `naifId` for a body it holds no information on, as
   `SpiceDataProvider` for an identifier SPICE does not name
   ([#680](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/680); `KeyNotFoundException` before).
-- **Reads past the end of a propagation window**
-  ([#626](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/626)). A propagation whose output
-  step does not divide its window runs up to half a step past its end (its caches cover that span since #626), so a
-  geopotential or drag read there past the coverage of the orientation data throws. Choose an output step that divides
-  the window.
+  `new CelestialBody(id)` of a barycentre (0 to 9) throws `InvalidOperationException` "frame can't be defined, please
+  check if you have loaded associated kernels", which no kernel fixes ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818)): build `new Barycenter(id)`, or
+  `CelestialItem.Create(id)`, which returns one. `CelestialItem.Create` and `new CelestialBody` of NOTO (398989) and NEW
+  NORCIA (398990) throw the same ([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)): read them by their identifier, `SpiceApi.ReadEphemeris`. `ToString` of a
+  body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
 - **Impulses at the edges of the stored states**
   ([#638](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/638)). An impulse at the end of the propagation opens a last arc of one state, the state after it ([#575](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/575)),
   which an SPK segment cannot hold: `WriteEphemeris` ends with the arc before it, and SPICE reads the state before the
@@ -9892,7 +9897,7 @@ not listed.
   (fourth round of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)), but a
   subnormal component (below about 2.2e-308) rounds by an absolute 4.9e-324: v = (1, 2, 3)·1e-320 and fl(0.7 v) have a
   sine of 1.1e-4 and pass a separation below that, with a roll set by rounding; give body vectors of a normal magnitude.
-- **Two stored states a few ticks apart** (found by the review of #598, its issue to be opened). The read of the
+- **Two stored states a few ticks apart** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742), found by the review of #598). The read of the
   stored states of a propagated spacecraft (`GetEphemeris` from its centre without aberration, through its 8 nearest
   states) is ill-conditioned when two of them are a few ticks apart: the ISS's SGP4 states every 60 s over one hour,
   plus one 11 ticks after the last, given to the public `Spacecraft.AddPropagatedStates`, read up to 4.934e3 m off SGP4
@@ -9906,7 +9911,10 @@ not listed.
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that
   carries the models
   ([Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle)). CIRS and TIRS, quasi-inertial
-  as TEME, are still rejected as initial frames. A TLE cannot be built without the kernels that define the Earth.
+  as TEME, are still rejected as initial frames. `ToTle` with a `cosparId` that is not 6 to 8 characters long, a NORAD
+  number above 339999 or a revolution number outside 0 to 99999 throws the `InvalidOperationException` of its fit
+  ("failed after 15 iterations") where `Tle.Create` names the argument ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)): check them before the call. An OMM
+  whose `ECCENTRICITY` is 1 or more is read, and `Omm.ToTle` writes e = 0.9999999 for it ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)).
 - **Runs on one spacecraft** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794)). A spacecraft takes one run at a
   time (decision 43 of #668), and nothing checks it yet: two runs on one spacecraft at the same time, through two
   propagators, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch beside a direct run, interleave with no
@@ -9935,8 +9943,29 @@ not listed.
   mass, without the fuel and payloads, and its tanks, engines, payloads, instruments, body axes, hard-body radius and
   COSPAR id are dropped (a template with a maneuver plan throws since lot L5a, decision 41 of #668). Fixed after lot
   L5 with the long validation; meanwhile give the template the mass to propagate as its dry mass.
-- **CDM dates** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)). A date in a
-  leap second throws `CdmParseException`.
+- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)). A CDM date in a leap second throws
+  `CdmParseException`. The OPM and OMM writers write their dates to the microsecond, so a date read back is up to
+  0.9 µs early, the tick lost (the CDM writer writes the seven digits). The OPM and OMM read `TIME_SYSTEM` and
+  `REF_FRAME` untrimmed: `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is read, and the epoch conversion (`ToStateVector`,
+  `GetEpoch`, `ToTle`) throws `InvalidOperationException` naming the value; write the keyword without blanks.
+  `ImpulseManeuver.ToOpmManeuverParameters()` labels its Δv `EME2000` by default whatever the frame of the propagation:
+  give it the CCSDS name of that frame, as `Spacecraft.ToOpm` does. `Omm.Validate` reports an information message for
+  the `OBJECT_ID = UNKNOWN` that `Tle.ToOmm` writes for a blank designator; the OMM is valid.
+- **Times at the limits of `DateTime`** ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817)). `Time.ConvertTo`, `ToUtc`, `ToTdb` and the other conversions go
+  through TAI: within about 70 s of 0001-01-01 or of 9999-12-31 they throw `DateTime`'s `ArgumentOutOfRangeException`
+  (`ticks`), `default(Time)`, 0001-01-01 TDB, included. Keep a time more than 70 s from both limits before converting it.
+- **Two spacecraft of one NAIF identifier in a scenario** ([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804)). `Scenario.AddSpacecraft` ignores, with no
+  exception, a second spacecraft whose NAIF identifier the scenario already holds: it is not simulated and is missing
+  from `Spacecrafts` and from the summary. Give each spacecraft its own identifier.
+- **`Matrix` and `Quaternion` arguments** ([#775](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/775), [#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736)). `Matrix.ToQuaternion()` of a matrix that is not 3 × 3
+  throws `IndexOutOfRangeException`, `Inverse()` does not check that the matrix is square (a 2 × 3 matrix gives a
+  result), and `SubMatrix` does not refuse negative indexes; give them a 3 × 3, a square matrix and indexes inside it.
+  `Quaternion.Slerp` between two rotations less than 1.62° apart is a normalised linear interpolation, up to 9.1e-8 rad
+  from the spherical one (2.1e-8 rad at 1° and t = 0.21); the interpolations of the library itself (orientation cache,
+  attitude record, `StateOrientation.Interpolate`) are the exact one (#561).
+- **Elements near e = 1** ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758)). The round trip state → `ToKeplerianElements()` → `ToStateVector()` loses about
+  7e-10 of |r| at e = 0.999999, outside the near-parabolic band: the semi-major axis of a state, −μ/(2ξ), cancels as
+  e → 1. Keep the state where that matters.
 - **Angles brought into [0, 2π)**
   ([#471](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/471)). Angle normalization takes
   fl(2π) as 2π: each turn added to Ω, ω, ν or M leaves it 2.45e-16 rad low, each turn removed that much high, and
@@ -9945,7 +9974,7 @@ not listed.
   ([#665](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/665), item 4 of
   [#455](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/455)). CSPICE is
   given the managed one-term TDB as its ephemeris time, within 1.06 µs of the LSK formula SPICE evaluates (1.055 µs at
-  the tick, [Time Scales](../reference/time-and-windows.md#time-scales)): a UTC epoch at a coverage bound of a kernel,
+  the tick, [Conversions Between Scales](../reference/time-and-windows.md#conversions-between-scales)): a UTC epoch at a coverage bound of a kernel,
   as `str2et` computes it, can be read up to about 1.1 µs outside it and throw SPKINSUFFDATA. Read 2 µs inside the
   bound.
 - **The equatorial coordinates of a light-time corrected state in a non-inertial frame.** `ToEquatorial` of such a state
@@ -9971,8 +10000,10 @@ not listed.
   density calls on its lock (4 threads × 200 000 densities: 5.8 s on one instance, 0.9 s on one per thread); the default
   atmosphere of a model-less Earth is one instance per thread, so give each parallel propagation its own configured
   model. A custom `IAtmosphericModel` compares by `Equals`, so two separately built instances on bodies of one NAIF
-  identifier throw unless it overrides `Equals`. `CentralBodyPropagator(window, spacecraft, IIntegrator, deltaT)` uses the
-  integrator as given: call its `Initialize` with the initial state, or the first step throws `NullReferenceException`.
+  identifier throw unless it overrides `Equals`. An RK7(8) `InitialStep` far below the steps the propagation takes sizes
+  the buffers of a segment from the length of the segment over that step: about 9.6 GB at 1e-5 s over 600 s, and
+  `ArgumentOutOfRangeException` before any step over a day ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)); keep the default, 60 s, or a step of the order
+  of those the integrator takes.
 - **Mars atmosphere** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)). Above 100 km
   `MarsStandardAtmosphere` extends an isothermal layer at 139 K: at 400 km its density is 4.6e7 times below Mars-GRAM,
   so drag in Mars orbit above about 120 km is underestimated by orders of magnitude.
@@ -9983,11 +10014,17 @@ not listed.
 - **Close-approach search** ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
   [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641)). In cases of measure zero the dense search can list a maximum (a range rate exactly 0.0 at a
   seed), or, with a `BisectionToleranceSeconds` coarser than a tick, a zero at the window end as the middle of its last
-  bracket. The sampled search subdivides a step one tick longer than `MaxEventSearchStep`, one sample more for a read
+  bracket; the sampled search lists a range-rate zero exactly at the window start as a close approach, unflagged
+  ([#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)). The sampled search subdivides a step one tick longer than `MaxEventSearchStep`, one sample more for a read
   100 ns closer ([#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642)); results are unaffected.
   The `ILocalizable` overloads of `Analyze` and `AnalyzeAll` run the sampled search even for two participants propagated
   in RK7(8): the search on the polynomials of their steps is not inferred in 11.0.0 (D4 of the API review of
   [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)); pass their `PropagationSolution` for it.
+- **Avoidance options on the two-body path** ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838)). For a protected spacecraft without a propagation, the
+  trial of an avoidance option takes the dry mass of the spacecraft whatever its fuel and payloads, so the `MASS` and the
+  area-over-mass terms of the CDM of such an option (`PostManeuverEncounter.ToCdm()`) are those of the dry mass; the
+  miss distance and the Pc do not depend on it. Propagate the protected spacecraft: the propagated paths take the mass
+  after the burn.
 - **Cost of the conjunction analysis**
   ([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447)).
   `ConjunctionAssessment.Analyze` allocates about 403 MB per pair over a 2 h window (0.83 s with the covariance held in
