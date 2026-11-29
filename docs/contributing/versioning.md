@@ -4528,14 +4528,14 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   `CelestialItem.Create(id)` for a barycentre, to `CelestialItem.Create(id)` and `SpiceApi.ReadEphemeris` for NOTO and NEW
   NORCIA, and `CelestialItem.Create` returns for these two the object of the kernels `SpiceApi.ReadEphemeris` builds as
   its observer (internal `Body.KernelObject`). A kernel that associates a frame with NOTO (`OBJECT_398989_FRAME`) still
-  makes it a body, as `earth_topo_201023.tf` does DSS-13, and an identifier the provider does not know keeps the
+  makes it a body, from the constructors and `CelestialItem.Create` alike, as `earth_topo_201023.tf` does DSS-13, and an identifier the provider does not know keeps the
   provider's error (`BarycenterTests.CelestialBody_OfABarycenter_IsAnArgumentError` for 0, 3 and 9 and the four
   constructors; `KernelObjectObserverTests.Create_OfNotoAndNewNorcia_IsTheObjectOfTheKernels`,
   `Create_OfNoto_AsObserver_IsSpkezrs`, `spkezr_c`'s read with "NOTO" as observer for the nine corrections in J2000 and
   ITRF93, bit for bit (Validation), `CelestialBody_OfNotoAndNewNorcia_IsAnArgumentError`;
   `BodyInformationsTests.BarycenterOrNoto_IsTheLibrarysArgumentError`, the CLI's `celestial-body-info` of 3 and 398989
   by identifier and by name; red on 3db5830. `CelestialBody_OfNotoWithAFrameOfTheKernels_IsABody`, NOTO with a TK frame
-  the test loads, `UnnamedIdentifierOfTheFormOfASite_KeepsTheMessageOfTheProvider` for 101001 and
+  the test loads (the constructor and `CelestialItem.Create`), `UnnamedIdentifierOfTheFormOfASite_KeepsTheMessageOfTheProvider` for 101001 and
   `Create_OfABarycenter_IsABarycenter` check what is unchanged).
 - **A spacecraft or a custom body had the solar system barycentre as centre of motion** ([#747](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/747)).
   The constructor of an item built from custom parameters (`Spacecraft`, both constructors, and the custom
@@ -6863,11 +6863,13 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   read, where they threw `InvalidOperationException` "frame can't be defined"; a body without a frame of another
   identifier (Kerberos, Styx) keeps that `InvalidOperationException`. `CelestialItem.Create(398989)` and `Create(398990)`
   return the object `SpiceApi.ReadEphemeris` by identifiers builds as its observer, a `CelestialItem` named NOTO or NEW
-  NORCIA read by its identifier through `spkezr_c` (`InvalidOperationException` without its SPK), where they threw; an
+  NORCIA read by its identifier through `spkezr_c` (`InvalidOperationException` without its SPK), where they threw, and
+  the `CelestialBody` of its frame when a loaded kernel gives one of them a frame (`OBJECT_398989_FRAME`), as before; an
   occultation search whose front is given as `GroundStations.Noto` builds it as a point. The CLI's `celestial-body-info`,
   `orientation` and `sub-point --body` of a barycentre, 398989 or 398990, `propagate --body` of one of them, and
   `ephemeris` and `sub-point` of a barycentre as their objects exit with code 2 (an input error) and the library's
-  message instead of 1; `propagate` and `orbital-parameters-converter` with one of them as the centre of `--orbit` exit with code 2, the
+  message instead of 1 (the CLI's reading of a barycentre as an object is
+  [#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), under Known limitations); `propagate` and `orbital-parameters-converter` with one of them as the centre of `--orbit` exit with code 2, the
   error reported under `--orbit` as for any centre the library refuses. Migration: build a barycentre with
   `new Barycenter(id)` or `CelestialItem.Create(id)`, and NOTO and NEW NORCIA with `CelestialItem.Create(id)` or read them
   by their identifier with `SpiceApi.ReadEphemeris`; a caller that caught `InvalidOperationException` from
@@ -8664,9 +8666,10 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   `MaxIterations` does. Before, each but the element set number gave the fit's `InvalidOperationException` "TLE conversion
   using Equinoctial elements failed after 15 iterations", and the element set number `Tle.Create`'s exception after the
   fit. An orbit not about the Earth still throws `InvalidOperationException` first; a field at fault is reported before
-  the fit refuses mean elements. Migration: catch `ArgumentException` (its subclasses included) for invalid identifiers
-  or options where you caught `InvalidOperationException`; an `InvalidOperationException` from `ToTle` now means an
-  orbit not about the Earth, mean elements, or a fit that did not converge.
+  the fit refuses mean elements. Migration: catch `ArgumentException` (its subclasses included) for an invalid `name`,
+  `noradId` or `cosparId`, and for a revolution or element set number at the init of `TleFitOptions`, where you caught
+  `InvalidOperationException`; B*, the mean motion derivatives and the classification are not checked before the fit
+  yet ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843), under Known limitations).
 - **Breaking: `CdmCovarianceMatrix.StateCovarianceRtn` refuses a matrix that is not 6×6** ([#730](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/730), Fixed above).
   An object initializer or a `with` expression with another size or `default(Matrix)` throws `ArgumentException` naming
   `StateCovarianceRtn`, where it built and the writer failed. `Cdm.Validate` no longer checks the size, which no record
@@ -9997,6 +10000,9 @@ not listed.
   `SpiceDataProvider` for an identifier SPICE does not name
   ([#680](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/680); `KeyNotFoundException` before).
   `ToString` of a body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
+  The CLI's `ephemeris` and `sub-point` do not take a barycentre (0 to 9) as their objects
+  ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)): they build it as a body, which `new CelestialBody` refuses since #818 (exit code 2,
+  exit code 1 before); in the library, `CelestialItem.Create(id)` or `new Barycenter(id)` builds it.
 - **Impulses at the edges of the stored states**
   ([#638](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/638)). An impulse at the end of the propagation opens a last arc of one state, the state after it ([#575](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/575)),
   which an SPK segment cannot hold: `WriteEphemeris` ends with the arc before it, and SPICE reads the state before the
@@ -10024,7 +10030,13 @@ not listed.
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that
   carries the models
   ([Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle)). CIRS and TIRS, quasi-inertial
-  as TEME, are still rejected as initial frames.
+  as TEME, are still rejected as initial frames. `ToTle` checks its identifiers and `TleFitOptions` its two numbers
+  before the fit (#765), but not B*, the mean motion derivatives and the classification
+  ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843)): a `TleFitOptions.BStar` that is NaN, or that the exponent field cannot hold, gives the
+  fit's `InvalidOperationException` "failed after 15 iterations", a NaN `MeanMotionDot` an `ArgumentException` naming
+  `line1` after the fit, and `Tle.Create` names a bad B* or n̈/6 `value`; workaround: give finite values the fields
+  hold. `Tle.Create` writes a mean hyperbola (e ≥ 1) as e = 0.9999999 with no exception
+  ([#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844)); `Omm.ToTle` refuses it since #759.
 - **Runs on one spacecraft** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794)). A spacecraft takes one run at a
   time (decision 43 of #668), and nothing checks it yet: two runs on one spacecraft at the same time, through two
   propagators, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch beside a direct run, interleave with no

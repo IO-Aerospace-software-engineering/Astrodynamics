@@ -225,10 +225,11 @@ public class SpacecraftToOpmTests
 
     /// <summary>The velocity jump of the solution across the impulse against the delta-V written, m/s, per component: the
     /// state after the impulse is v + Δv, one addition, so the jump differs from Δv by the rounding of that sum, at most
-    /// half an ulp of a component of v (4.5e-13 m/s between 4 and 8 km/s), and the written Δv/1000 times 1000 by a few ulp
-    /// of Δv. Worst 4.476e-13 m/s (RK7(8), from the TLE and from its TEME state alike), 2.984e-13 m/s (Velocity-Verlet), on
-    /// Linux x64 (2026-11-29); twice the worst, rounded up at the second significant digit.</summary>
-    private const double VelocityJumpAgainstDeltaV = 9.0e-13;
+    /// half an ulp of a component of v (4.547e-13 m/s between 4096 and 8192 m/s; the subtraction of v is exact, Sterbenz),
+    /// and the written Δv/1000 times 1000 by two roundings, one ulp of Δv (7.1e-15 m/s between 32 and 64 m/s): a rounding
+    /// bound of 4.62e-13 m/s, rounded up, not a measurement. Measured 4.476e-13 m/s (RK7(8), from the TLE and from its TEME
+    /// state alike) and 2.984e-13 m/s (Velocity-Verlet) on Linux x64 (2026-11-29).</summary>
+    private const double VelocityJumpAgainstDeltaV = 4.7e-13;
 
     /// <summary>
     /// A spacecraft whose initial orbit is a TLE, or an osculating TEME state, is propagated in ICRF (#675), so the delta-V

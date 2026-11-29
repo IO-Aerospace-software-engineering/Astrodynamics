@@ -56,8 +56,8 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 | `TransformFrame(Time, Frame, Frame)` | The rotation and angular velocity from one frame to another (throws `ArgumentException` naming `fromFrame` or `toFrame` for a name SPICE does not know, the error below its inner exception, 11.0.0; `InvalidOperationException` naming the frames and the epoch, then SPICE's message, when SPICE gives none for frames it knows: frame data that do not cover the epoch, #714) |
 | `TransformFrame(Window, Frame, Frame, TimeSpan)` | The orientations at the points of `Window.Sample(step)`, start + i·step up to the window end, read lazily, the end read when it lies on the grid (11.0.0, #781: before, it was dropped even on the grid); a step of zero or less throws `ArgumentOutOfRangeException` (`stepSize`) at the call (decision 10 of lot L4 of #668: before, a zero step enumerated without end) |
 
-`GetCelestialBodyInfo`, and so `new CelestialBody(id)` and the command `celestial-body-info`, take the identifier of a
-celestial body: a barycenter (0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier
+`GetCelestialBodyInfo`, and so `new CelestialBody(id)` and the command `celestial-body-info` but for a barycenter (see
+below), take the identifier of a celestial body: a barycenter (0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier
 above 1000 (an asteroid, a comet, a star of the library). Any other identifier, a spacecraft or an instrument (negative)
 among them, throws `ArgumentException`: the native layer reads the centre of motion of any named identifier and ended the
 process for a named spacecraft such as CASSINI (-82) before 11.0.0. So does an identifier of those classes that SPICE

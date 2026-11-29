@@ -373,6 +373,9 @@ public class KernelObjectObserverTests : IClassFixture<NotoKernel>
             Assert.Equal(NotoKernel.NotoId, noto.NaifId);
             Assert.Equal("NOTO", noto.Name);
             Assert.Equal("NOTO760_TOPO", noto.Frame.Name);
+            // CelestialItem.Create follows the constructor: the body of that frame, as before #760
+            var created = Assert.IsType<CelestialBody>(CelestialItem.Create(NotoKernel.NotoId));
+            Assert.Equal("NOTO760_TOPO", created.Frame.Name);
         }
         finally
         {
@@ -381,6 +384,7 @@ public class KernelObjectObserverTests : IClassFixture<NotoKernel>
         }
 
         Assert.Equal("naifId", Assert.Throws<ArgumentException>(() => new CelestialBody(NotoKernel.NotoId)).ParamName);
+        Assert.IsNotType<CelestialBody>(CelestialItem.Create(NotoKernel.NotoId));
     }
 
     /// <summary>

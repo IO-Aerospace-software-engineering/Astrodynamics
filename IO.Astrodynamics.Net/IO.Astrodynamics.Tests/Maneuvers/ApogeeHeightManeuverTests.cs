@@ -169,10 +169,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             Assert.Equal(new[] { "apogee" }, parameters.Comments);
         }
 
-        // The delta-V of an execution in ICRF, ECLIPJ2000 and GCRF against the vis-viva closed form in that frame, relative,
-        // worst: 0 (ICRF, GCRF), 4.006e-16 (ECLIPJ2000, the rounding of the rotated state) on Linux x64 (2026-11-29); twice
-        // the worst, rounded up at the second significant digit
-        private const double ClosedFormDeltaVRelative = 8.1e-16;
+        // The delta-V of an execution in ICRF, ECLIPJ2000 and GCRF against the vis-viva closed form in that frame, relative:
+        // a rounding bound, not a measurement. The state rotated to the frame keeps |r| and |v| within 4 ε of r and v (ε =
+        // 2^-52); vis-viva magnifies them by v/Δv = 3.19 and 0.568 v_p/Δv = 2.38 (Δv = 2424.6 m/s, v_p = 10151.6 m/s), and
+        // its own arithmetic adds about 4 ε of v_p, v_p/Δv = 4.19: (4·3.19 + 4·2.38 + 4·4.19) ε = 39 ε = 8.7e-15, rounded
+        // up. Measured 0 (ICRF, GCRF) and 4.006e-16 (ECLIPJ2000) on Linux x64 (2026-11-29); a delta-V in the wrong frame is
+        // off by 0.4 (23.4°)
+        private const double ClosedFormDeltaVRelative = 9.0e-15;
 
         /// <summary>
         /// Without a label, <c>ToOpmManeuverParameters</c> writes as <c>MAN_REF_FRAME</c> the CCSDS name of the frame its

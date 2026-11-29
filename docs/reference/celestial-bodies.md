@@ -57,10 +57,11 @@ build a `Site` instead. The rule needs SPICE to name the body (identifier / 1000
 (398990), ESA stations of no body 398, are classed as any identifier above 1000; as observers of the reads by
 identifiers they are objects of the kernels read by their identifier
 ([#750](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/750), see the
-[SPICE API](spice-api.md)), and so is `CelestialItem.Create` of them, while `new CelestialBody` of them throws
+[SPICE API](spice-api.md)), and so is `CelestialItem.Create` of them when no kernel gives them a frame, while `new CelestialBody` of them throws
 `ArgumentException` (`naifId`) once it has read their information, which holds no frame: they are no body
 ([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 both threw `InvalidOperationException` "frame can't be defined"). A kernel that
-associates a frame with one of them (`OBJECT_398989_FRAME`) makes it a body of that frame, as `earth_topo_201023.tf` does
+associates a frame with one of them (`OBJECT_398989_FRAME`) makes it a body of that frame, from `new CelestialBody` and
+`CelestialItem.Create` alike, as `earth_topo_201023.tf` does
 DSS-13.
 
 ### Methods
