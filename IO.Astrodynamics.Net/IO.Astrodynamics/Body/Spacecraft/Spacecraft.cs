@@ -1754,10 +1754,13 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// propagation: 1 212 km and 1 137 m/s off the propagated state one burn later.
         /// </para>
         /// <para>
-        /// Maneuver delta-V components are exported in the same inertial reference frame as the state vector
-        /// (typically ICRF or EME2000). This is the frame in which the framework stores maneuver data. <c>REF_FRAME</c> and
-        /// each <c>MAN_REF_FRAME</c> carry the CCSDS name of that frame (#339): <c>ICRF</c> for <see cref="Frame.ICRF"/>
-        /// (the SPICE frame <c>J2000</c>, written before 11.0.0), the frame's own name otherwise.
+        /// The state is written in the frame of the initial orbital parameters, and <c>REF_FRAME</c> carries the CCSDS name
+        /// of that frame (#339): <c>ICRF</c> for <see cref="Frame.ICRF"/> (the SPICE frame <c>J2000</c>, written before
+        /// 11.0.0), the frame's own name otherwise. The delta-V components of each maneuver are exported unchanged, in the
+        /// inertial frame of the propagation that executed it, and its <c>MAN_REF_FRAME</c> carries the CCSDS name of that
+        /// frame (<see cref="Maneuver.ImpulseManeuver.ToOpmManeuverParameters"/> without a label): the frame of the state,
+        /// except <c>ICRF</c> for a TLE or an osculating TEME initial orbit, propagated in ICRF (#675) and written in TEME
+        /// (#841; before 11.0.0, <c>TEME</c> on those components).
         /// </para>
         /// <para>
         /// If you need maneuvers in an orbital frame (RSW, RTN, TNW), you must perform the frame transformation
@@ -1844,7 +1847,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 {
                     if (maneuver is Maneuver.ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
                     {
-                        maneuverList.Add(impulseManeuver.ToOpmManeuverParameters(CcsdsFrameNames.ToCcsdsName(stateVector.Frame)));
+                        // MAN_REF_FRAME names the frame of the delta-V, the propagation's: ICRF for a TLE or an
+                        // osculating TEME spacecraft, whose state is written in TEME (#841, #763)
+                        maneuverList.Add(impulseManeuver.ToOpmManeuverParameters());
                     }
                 }
 

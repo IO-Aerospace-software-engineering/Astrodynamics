@@ -144,7 +144,6 @@ internal static class OpmPage
             if (maneuver is ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
             {
                 var opmManeuver = impulseManeuver.ToOpmManeuverParameters(
-                    referenceFrame: "EME2000",
                     comments: new[] { "Orbit raising maneuver" });
 
                 Console.WriteLine($"Epoch: {opmManeuver.ManEpochIgnition}");

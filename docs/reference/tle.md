@@ -218,7 +218,9 @@ samples of `TlePropagator`, as before (SGP4 at the samples, 9.1e-4 m from it bet
 reads SGP4 outside them (#527; it extrapolated them before, 20.7 m 6 min before the first sample); its geometric state,
 and the reads from any other body, are SGP4.
 `Spacecraft.ToOpm` writes the propagated state, in TEME, after a numerical propagation, and the SGP4 state otherwise,
-also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
+also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). Its impulses carry
+`MAN_REF_FRAME = ICRF` beside `REF_FRAME = TEME`: their delta-V is in ICRF, the frame of the propagation (#675), and is
+written unrotated (#841; `TEME` before 11.0.0, about 0.28° off for an epoch of 2021). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
 
 ## Reading TLE text
 

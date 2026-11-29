@@ -4606,6 +4606,29 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   (`OpmTests.CreateFromStateVector_WritesTheCcsdsNameOfTheFrame`, `SpacecraftTests.ToOpm_CarriesTheExecutedImpulses`
   and `ToOpm_ExportsTheCovarianceOfTheInitialStateInKm2`, `SpacecraftToOpmTests.Propagated_WritesTheStateMassAndManeuversOfTheEpoch`:
   7 cases red on f70ee32, each `Expected: "ICRF"`, `Actual: "J2000"`). No number moves.
+- **`ImpulseManeuver.ToOpmManeuverParameters()` labelled its Δv `EME2000` whatever its frame** ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763)). The
+  default `referenceFrame` was `"EME2000"`, written as `MAN_REF_FRAME` on the `DeltaV` components unchanged, which are in
+  the inertial frame of the propagation that executed the impulse: an ICRF delta-V was labelled `EME2000` (the 23 mas
+  frame bias), an ECLIPJ2000 one too, 23.4° from it, and `ToOpmManeuverParameters(null)` threw `ArgumentException`
+  (`manRefFrame`). The execution now records the frame of the delta-V beside it (internal `ImpulseManeuver.DeltaVFrame`,
+  set before the ignition, cleared by the re-arm), and the default label, `referenceFrame` null, is the CCSDS name of
+  that frame (`ICRF` for `Frame.ICRF`, the frame's own name otherwise, #339); a label given is written as given, the
+  components unchanged (`ApogeeHeightManeuverTests.ToOpmManeuverParameters_ByDefault_NamesTheFrameOfTheDeltaV`, ICRF,
+  ECLIPJ2000 and GCRF, the components against the vis-viva burn along the velocity in each frame, 4.0e-16 relative at
+  most on Linux x64, and `ToOpmManeuverParameters_AfterTheReArm_Throws`; the default label after a propagation in
+  `SpacecraftToOpmTests.Propagated_WritesTheStateMassAndManeuversOfTheEpoch`, both integrators from ICRF and from
+  ECLIPJ2000, and `ExecutedManeuverRecordTests.SpacecraftPropagate_RecordsEveryExecutedManeuver`, SSB mode included;
+  red on 3db5830, each `Actual: "EME2000"`). `TleTextTests.ManeuverIgnition_IsWrittenInUtc`, which sets a thrust window
+  by hand, passes `"ICRF"`.
+- **`Spacecraft.ToOpm` labelled the impulses of a TLE or TEME spacecraft `TEME`** ([#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841)). A spacecraft whose
+  initial orbit is a TLE or an osculating TEME state is propagated in ICRF (#675), so the delta-V of its impulses is in
+  ICRF, while `ToOpm` wrote each `MAN_REF_FRAME` as the frame of the state it writes, `TEME`: 4.862e-3 rad (0.279°) off
+  for the ISS of 2021-01-20 (measured). `ToOpm` now writes the default label of #763 (above), `MAN_REF_FRAME = ICRF`
+  beside `REF_FRAME = TEME`, the components unchanged; every other spacecraft writes what it wrote
+  (`SpacecraftToOpmTests.TemeSpacecraft_ToOpm_LabelsItsImpulsesIcrf`, both integrators, from the TLE and from its TEME
+  state over 2 h: the components against the velocity jump of the solution across the impulse, in its frame, ICRF,
+  within 4.5e-13 m/s per component, half an ulp of the velocity, on Linux x64, and 0.25 m/s from the jump rotated to
+  TEME; red on 3db5830, `Actual: "TEME"`).
 - **A TLE without an international designator could not be re-created or carried through an OMM** ([#604](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/604); decided by
   S. Guillet, 2026-11-18). Columns 10-17 of line 1 may be blank, and `new Tle(...)` reads such a TLE, but `Tle.Create`
   threw `ArgumentException` (`cosparId`) for a null or blank designator and `Tle.ToOmm` "Object ID is required."
@@ -8663,9 +8686,21 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
 - **Breaking: the OPM writers write the CCSDS name of `Frame.ICRF`** ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), Fixed above; decided by S. Guillet,
   2026-11-18). `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME = ICRF` for a state in `Frame.ICRF`,
   and `ToOpm` `MAN_REF_FRAME = ICRF` for its impulses, where they wrote `J2000`; every other frame keeps its name, and
-  `ImpulseManeuver.ToOpmManeuverParameters` still writes the name it is given. `Opm.ToStateVector` reads the OPM back in
+  `ImpulseManeuver.ToOpmManeuverParameters` still writes the name it is given, and by default the CCSDS name of the frame
+  of its Δv (#763, below). `Opm.ToStateVector` reads the OPM back in
   `Frame.ICRF` as before. Migration: a consumer that matched `J2000` in an OPM the library writes matches `ICRF`; a test
   that compared `opm.Metadata.ReferenceFrame` with `Frame.ICRF.Name` compares it with `"ICRF"`.
+- **Breaking: `MAN_REF_FRAME` names the frame of the Δv** ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763), [#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841), Fixed above; decided by
+  S. Guillet, 2026-11-29). `ImpulseManeuver.ToOpmManeuverParameters()` without `referenceFrame` (null, `"EME2000"`
+  before) writes the CCSDS name of the frame of `DeltaV`, the inertial frame of the propagation that executed the
+  impulse: `ICRF` after a propagation in `Frame.ICRF`, `ECLIPJ2000` after one in ECLIPJ2000, `GCRF` after one in GCRF,
+  `ICRF` for a TLE or an osculating TEME spacecraft, where it wrote `EME2000`; a name given is still written as given,
+  and the components are unchanged. `Spacecraft.ToOpm` writes `MAN_REF_FRAME = ICRF` for the impulses of a TLE or an
+  osculating TEME spacecraft, whose delta-V is in ICRF, where it wrote `TEME`; their `REF_FRAME` stays `TEME`, and every
+  other spacecraft writes what it wrote. The default label of an impulse whose thrust window no execution set, which
+  only the library's internal code reaches, throws `InvalidOperationException`. Migration: a caller that relied on the
+  default `EME2000` passes `referenceFrame: "EME2000"`; a consumer of the OPM of a TLE or TEME spacecraft reads its
+  maneuvers in ICRF, as their components always were.
 
 - **Breaking: the states of Keplerian elements with 0.5 ≤ e ≤ 2 move by rounding** ([#472](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/472), Fixed above).
   p = (a (1 − e))(1 + e) and, for 0.5 ≤ e ≤ 1.2, the half-angle forms of 1 + e cos ν and e + cos ν move
@@ -10018,14 +10053,13 @@ not listed.
   mass, without the fuel and payloads, and its tanks, engines, payloads, instruments, body axes, hard-body radius and
   COSPAR id are dropped (a template with a maneuver plan throws since lot L5a, decision 41 of #668). Fixed after lot
   L5 with the long validation; meanwhile give the template the mass to propagate as its dry mass.
-- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)). A CDM date in a leap second throws
+- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)). A CDM date in a leap second throws
   `CdmParseException`. The OPM and OMM writers write their dates to the microsecond, so a date read back is up to
   0.9 µs early, the tick lost (the CDM writer writes the seven digits). The OPM and OMM read `TIME_SYSTEM` and
   `REF_FRAME` untrimmed: `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is read, and the epoch conversion (`ToStateVector`,
   `GetEpoch`, `ToTle`) throws `InvalidOperationException` naming the value; write the keyword without blanks.
-  `ImpulseManeuver.ToOpmManeuverParameters()` labels its Δv `EME2000` by default whatever the frame of the propagation:
-  give it the CCSDS name of that frame, as `Spacecraft.ToOpm` does. `Omm.Validate` reports an information message for
-  the `OBJECT_ID = UNKNOWN` that `Tle.ToOmm` writes for a blank designator; the OMM is valid.
+  `Omm.Validate` reports an information message for the `OBJECT_ID = UNKNOWN` that `Tle.ToOmm` writes for a blank
+  designator; the OMM is valid.
 - **Times at the limits of `DateTime`** ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817)). `Time.ConvertTo`, `ToUtc`, `ToTdb` and the other conversions go
   through TAI: within about 70 s of 0001-01-01 or of 9999-12-31 they throw `DateTime`'s `ArgumentOutOfRangeException`
   (`ticks`), `default(Time)`, 0001-01-01 TDB, included. Keep a time more than 70 s from both limits before converting it.

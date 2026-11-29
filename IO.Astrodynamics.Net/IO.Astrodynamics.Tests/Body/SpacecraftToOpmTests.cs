@@ -127,6 +127,8 @@ public class SpacecraftToOpmTests
             // The CCSDS name of the frame (#339): ICRF for Frame.ICRF (SPICE J2000), ECLIPJ2000 kept
             Assert.Equal(frame, opm.Metadata.ReferenceFrame);
             Assert.All(opm.Data.Maneuvers ?? [], m => Assert.Equal(frame, m.ManRefFrame));
+            // The default label of the impulse names the frame of its delta-V, that of the propagation (#763; EME2000 before)
+            Assert.Equal(frame, burn.ToOpmManeuverParameters().ManRefFrame);
 
             // Against the solution, in the frame of the initial orbit, which the integration keeps (#529)
             var (r, _) = solution.InterpolateAt(t);
@@ -219,5 +221,76 @@ public class SpacecraftToOpmTests
         var sampledOpm = sampled.ToOpm(epoch: end);
         Assert.Equal(sgp4.Position.X / 1000.0, sampledOpm.Data.StateVector.X);
         Assert.Equal(sgp4.Velocity.Z / 1000.0, sampledOpm.Data.StateVector.ZDot);
+    }
+
+    /// <summary>The velocity jump of the solution across the impulse against the delta-V written, m/s, per component: the
+    /// state after the impulse is v + Δv, one addition, so the jump differs from Δv by the rounding of that sum, at most
+    /// half an ulp of a component of v (4.5e-13 m/s between 4 and 8 km/s), and the written Δv/1000 times 1000 by a few ulp
+    /// of Δv. Worst 4.476e-13 m/s (RK7(8), from the TLE and from its TEME state alike), 2.984e-13 m/s (Velocity-Verlet), on
+    /// Linux x64 (2026-11-29); twice the worst, rounded up at the second significant digit.</summary>
+    private const double VelocityJumpAgainstDeltaV = 9.0e-13;
+
+    /// <summary>
+    /// A spacecraft whose initial orbit is a TLE, or an osculating TEME state, is propagated in ICRF (#675), so the delta-V
+    /// of its impulses is in ICRF: <c>ToOpm</c> writes <c>REF_FRAME = TEME</c>, its state, and <c>MAN_REF_FRAME = ICRF</c>,
+    /// the frame of the components, which <c>ToOpmManeuverParameters()</c> names too (#841, #763; before, <c>TEME</c> on
+    /// components in ICRF). The reference: the velocity jump of the solution across the impulse, in the frame of the
+    /// solution, ICRF, read from its segments (the velocity at the event against the start of the next segment), not from
+    /// <see cref="ImpulseManeuver.DeltaV"/>; the same jump rotated to TEME at the impulse is far from the components. The
+    /// ISS of 2021-01-20 about the TLE's point-mass Earth, an apogee raise to R + 620 km at its first perigee of 2 h, both
+    /// integrators.
+    /// </summary>
+    [Theory]
+    [InlineData("RK", "TLE", -76341)]
+    [InlineData("VV", "TLE", -76342)]
+    [InlineData("RK", "TEME", -76343)]
+    [InlineData("VV", "TEME", -76344)]
+    public void TemeSpacecraft_ToOpm_LabelsItsImpulsesIcrf(string integrator, string start, int naifId)
+    {
+        var tle = new Tle("ISS", "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
+            "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
+        IO.Astrodynamics.OrbitalParameters.OrbitalParameters initial = start == "TLE" ? tle : tle.ToStateVector();
+        Assert.Equal(Frame.TEME, initial.Frame);
+        var earth = (CelestialItem)initial.Observer;
+        var window = new Window(tle.Epoch, tle.Epoch.AddHours(2.0));
+        var spacecraft = new Spacecraft(naifId, $"OPM{-naifId}", 1000.0, initial, 3000.0, new Clock($"OPM{-naifId}_CLK", 65536), cosparId: "1998-067A");
+        var tank = new FuelTank("ft", 500.0, 500.0, "model", "sn");
+        spacecraft.AddFuelTank(tank);
+        var engine = new Engine("eng", 300.0, 10.0, tank, "model", "sn");
+        spacecraft.AddEngine(engine);
+        var burn = new ApogeeHeightManeuver(6378137.0 + 620000.0, engine, tle.Epoch, TimeSpan.Zero, earth);
+        spacecraft.SetManeuvers(burn);
+        IntegratorOptions options = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = options, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+
+        // One impulse, in a propagation in ICRF
+        Assert.Equal(Frame.ICRF, solution.Frame);
+        Assert.Equal(2, solution.Segments.Count);
+        var opm = spacecraft.ToOpm(epoch: window.EndDate);
+        var maneuver = Assert.Single(opm.Data.Maneuvers);
+        Assert.Equal("TEME", opm.Metadata.ReferenceFrame);
+        Assert.Equal("ICRF", maneuver.ManRefFrame);
+        Assert.Equal("ICRF", burn.ToOpmManeuverParameters().ManRefFrame);
+        Assert.DoesNotContain(opm.Validate().Issues, i => i.Path.Contains("ReferenceFrame") || i.Path.Contains("ManRefFrame"));
+
+        // The components are the velocity jump of the solution, in ICRF: the velocity at the event (RK7(8) keeps its last
+        // step past it, #574; Velocity-Verlet ends its step there, #572) against the start of the next segment
+        var before = solution.Segments[0];
+        var after = solution.Segments[1];
+        var velocityBefore = solution.Dynamics != null && before.EventTime is { } eventTime
+            ? solution.Dynamics.StateAt(before, eventTime).Item2
+            : before.Steps[^1].EndVelocity;
+        var jump = after.Steps[0].StartVelocity - velocityBefore;
+        var written = new Vector3(maneuver.ManDv1, maneuver.ManDv2, maneuver.ManDv3) * 1000.0;
+        double worst = System.Math.Max(System.Math.Abs(written.X - jump.X), System.Math.Max(System.Math.Abs(written.Y - jump.Y), System.Math.Abs(written.Z - jump.Z)));
+        var jumpInTeme = jump.Rotate(Frame.ICRF.ToFrame(Frame.TEME, after.BaseEpoch).Rotation);
+        double angle = System.Math.Acos(System.Math.Clamp(jump.Dot(jumpInTeme) / (jump.Magnitude() * jumpInTeme.Magnitude()), -1.0, 1.0));
+        double teme = (written - jumpInTeme).Magnitude();
+        _output.WriteLine($"MEASURE #841 {integrator} {start}: |Δv| {jump.Magnitude():R} m/s at S + {(after.BaseEpoch - tle.Epoch).TotalSeconds:R} s, the written " +
+                          $"components against the ICRF jump {worst:E3} m/s per component, against the TEME jump {teme:E3} m/s, angle {angle:E3} rad");
+        Assert.True(worst <= VelocityJumpAgainstDeltaV, $"{worst:E3} m/s");
+        // The jump in TEME: 0.25 m/s from the components, an angle of 4.862e-3 rad (0.279°) at this epoch (measured)
+        Assert.True(teme > 1e6 * VelocityJumpAgainstDeltaV, $"{teme:E3} m/s");
     }
 }

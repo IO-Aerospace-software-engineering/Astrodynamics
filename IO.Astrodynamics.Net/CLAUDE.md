@@ -338,8 +338,8 @@ foreach (var maneuver in spacecraft.ExecutedManeuvers)
 {
     if (maneuver is ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
     {
-        var opmManeuver = impulseManeuver.ToOpmManeuverParameters(referenceFrame: "EME2000");
-        // Contains: epoch, duration, delta-mass, delta-V (km/s)
+        var opmManeuver = impulseManeuver.ToOpmManeuverParameters();
+        // Contains: epoch, duration, delta-mass, delta-V (km/s) in the frame MAN_REF_FRAME names
     }
 }
 ```
@@ -882,7 +882,7 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Use `Opm.ToStateVector()` for simple state vector extraction
    - Unit conversions (km↔m, deg↔rad) are automatic
    - Maneuver conversion is one-way: Spacecraft→OPM (OPM maneuvers are archival only)
-   - `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME` and `MAN_REF_FRAME` as the CCSDS name of the frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0), the frame's own name otherwise (#339)
+   - `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME` as the CCSDS name of the frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0), the frame's own name otherwise (#339); each `MAN_REF_FRAME` is the CCSDS name of the frame of its delta-V, that of the propagation, so `ICRF` for a TLE or an osculating TEME spacecraft, whose `REF_FRAME` is `TEME` (#841), the default of `ImpulseManeuver.ToOpmManeuverParameters()`, a label given written as given (#763: `EME2000` whatever the frame before 11.0.0)
    - User-defined parameters support custom mission-specific data
 10. **Attitude Maneuvers**: When implementing attitude control:
    - Use `TriadAttitude` for fully-constrained orientation (eliminates roll ambiguity)

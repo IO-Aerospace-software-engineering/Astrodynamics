@@ -162,6 +162,14 @@ public class ExecutedManeuverRecordTests
                     : before.Steps[^1].EndVelocity;
                 var jump = after.Steps[0].StartVelocity - velocityBefore;
                 Assert.True((jump - record.DeltaV).Magnitude() < 1e-9, $"jump {jump}, delta-V {record.DeltaV}");
+                // Its OPM block names the frame of the solution, the frame of its delta-V, ICRF in SSB mode too (#763;
+                // EME2000 before), the components those of the record
+                Assert.Equal(c.Frame == "ECLIPJ2000" ? Frames.Frame.ECLIPJ2000 : Frames.Frame.ICRF, solution.Frame);
+                var opm = impulse.ToOpmManeuverParameters();
+                Assert.Equal(c.Frame == "ECLIPJ2000" ? "ECLIPJ2000" : "ICRF", opm.ManRefFrame);
+                Assert.Equal(record.DeltaV.X / 1000.0, opm.ManDv1);
+                Assert.Equal(record.DeltaV.Y / 1000.0, opm.ManDv2);
+                Assert.Equal(record.DeltaV.Z / 1000.0, opm.ManDv3);
             }
             else
             {
