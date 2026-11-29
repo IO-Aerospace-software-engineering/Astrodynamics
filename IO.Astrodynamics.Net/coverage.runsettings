@@ -6,6 +6,12 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[IO.Astrodynamics.Net]*</Include>
+          <!-- Exclude generated build output and the checked-in models produced by the PDS XSD generators. -->
+          <ExcludeByFile>
+            **/obj/**/*.g.cs,
+            **/PDS/V4/MissionInformation/Model/MissionInformation_1K00_1300.cs,
+            **/PDS/V4/MissionInformation/Model/SurfaceMissionInformation_1K00_1220.cs
+          </ExcludeByFile>
         </Configuration>
       </DataCollector>
     </DataCollectors>
