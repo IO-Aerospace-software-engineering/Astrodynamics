@@ -4514,8 +4514,29 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   (Validation); the window read; NEW NORCIA without its SPK SPICE's error; the Moon in a TK frame centred on NOTO from a
   site built from coordinates against its closed form; the CLI's `ephemeris` from NOTO and its `sub-point`,
   `EphemerisTests.Ephemeris_FromNoto_AndItsSubPoint_AreTheLibrarysReads`; red on f70ee32). `sub-point` decides whether
-  its object is a site once its kernels are loaded, so that a kernel naming a body counts. `CelestialItem.Create` and
-  `new CelestialBody` of these identifiers still throw: they have no frame.
+  its object is a site once its kernels are loaded, so that a kernel naming a body counts. `CelestialItem.Create` of
+  these identifiers builds the same object since #760, and `new CelestialBody` refuses them (below).
+- **`new CelestialBody` of a barycentre, NOTO or NEW NORCIA threw "frame can't be defined"** ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818),
+  [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)). The natural-body constructors read the information of the identifier and threw
+  `InvalidOperationException` "Celestial celestialItem frame can't be defined, please check if you have loaded associated
+  kernels" when it held no frame: for a barycentre (0 to 9), which SPICE gives an empty frame name, and for SPICE's NOTO
+  (398989) and NEW NORCIA (398990), ESA stations of the form of a site of 398, a body SPICE does not name, which no kernel
+  of the library gives a frame; and `CelestialItem.Create` sent NOTO and NEW NORCIA to `new CelestialBody`, so it threw
+  the same, where the reads by identifiers build them as objects of the kernels (#750). Neither is a body: once the
+  information is read, the constructors throw `ArgumentException` (`naifId`, the rule of #680) for a barycentre or one
+  of these two identifiers whose information holds no frame, the message pointing to `new Barycenter(id)` and
+  `CelestialItem.Create(id)` for a barycentre, to `CelestialItem.Create(id)` and `SpiceApi.ReadEphemeris` for NOTO and NEW
+  NORCIA, and `CelestialItem.Create` returns for these two the object of the kernels `SpiceApi.ReadEphemeris` builds as
+  its observer (internal `Body.KernelObject`). A kernel that associates a frame with NOTO (`OBJECT_398989_FRAME`) still
+  makes it a body, from the constructors and `CelestialItem.Create` alike, as `earth_topo_201023.tf` does DSS-13, and an identifier the provider does not know keeps the
+  provider's error (`BarycenterTests.CelestialBody_OfABarycenter_IsAnArgumentError` for 0, 3 and 9 and the four
+  constructors; `KernelObjectObserverTests.Create_OfNotoAndNewNorcia_IsTheObjectOfTheKernels`,
+  `Create_OfNoto_AsObserver_IsSpkezrs`, `spkezr_c`'s read with "NOTO" as observer for the nine corrections in J2000 and
+  ITRF93, bit for bit (Validation), `CelestialBody_OfNotoAndNewNorcia_IsAnArgumentError`;
+  `BodyInformationsTests.BarycenterOrNoto_IsTheLibrarysArgumentError`, the CLI's `celestial-body-info` of 3 and 398989
+  by identifier and by name; red on 3db5830. `CelestialBody_OfNotoWithAFrameOfTheKernels_IsABody`, NOTO with a TK frame
+  the test loads (the constructor and `CelestialItem.Create`), `UnnamedIdentifierOfTheFormOfASite_KeepsTheMessageOfTheProvider` for 101001 and
+  `Create_OfABarycenter_IsABarycenter` check what is unchanged).
 - **A spacecraft or a custom body had the solar system barycentre as centre of motion** ([#747](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/747)).
   The constructor of an item built from custom parameters (`Spacecraft`, both constructors, and the custom
   `CelestialBody`) never set `CenterOfMotionId` and `BarycenterOfMotionId`: both stayed 0 whatever the orbit (a
@@ -4585,6 +4606,29 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   (`OpmTests.CreateFromStateVector_WritesTheCcsdsNameOfTheFrame`, `SpacecraftTests.ToOpm_CarriesTheExecutedImpulses`
   and `ToOpm_ExportsTheCovarianceOfTheInitialStateInKm2`, `SpacecraftToOpmTests.Propagated_WritesTheStateMassAndManeuversOfTheEpoch`:
   7 cases red on f70ee32, each `Expected: "ICRF"`, `Actual: "J2000"`). No number moves.
+- **`ImpulseManeuver.ToOpmManeuverParameters()` labelled its Δv `EME2000` whatever its frame** ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763)). The
+  default `referenceFrame` was `"EME2000"`, written as `MAN_REF_FRAME` on the `DeltaV` components unchanged, which are in
+  the inertial frame of the propagation that executed the impulse: an ICRF delta-V was labelled `EME2000` (the 23 mas
+  frame bias), an ECLIPJ2000 one too, 23.4° from it, and `ToOpmManeuverParameters(null)` threw `ArgumentException`
+  (`manRefFrame`). The execution now records the frame of the delta-V beside it (internal `ImpulseManeuver.DeltaVFrame`,
+  set before the ignition, cleared by the re-arm), and the default label, `referenceFrame` null, is the CCSDS name of
+  that frame (`ICRF` for `Frame.ICRF`, the frame's own name otherwise, #339); a label given is written as given, the
+  components unchanged (`ApogeeHeightManeuverTests.ToOpmManeuverParameters_ByDefault_NamesTheFrameOfTheDeltaV`, ICRF,
+  ECLIPJ2000 and GCRF, the components against the vis-viva burn along the velocity in each frame, 4.0e-16 relative at
+  most on Linux x64, and `ToOpmManeuverParameters_AfterTheReArm_Throws`; the default label after a propagation in
+  `SpacecraftToOpmTests.Propagated_WritesTheStateMassAndManeuversOfTheEpoch`, both integrators from ICRF and from
+  ECLIPJ2000, and `ExecutedManeuverRecordTests.SpacecraftPropagate_RecordsEveryExecutedManeuver`, SSB mode included;
+  red on 3db5830, each `Actual: "EME2000"`). `TleTextTests.ManeuverIgnition_IsWrittenInUtc`, which sets a thrust window
+  by hand, passes `"ICRF"`.
+- **`Spacecraft.ToOpm` labelled the impulses of a TLE or TEME spacecraft `TEME`** ([#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841)). A spacecraft whose
+  initial orbit is a TLE or an osculating TEME state is propagated in ICRF (#675), so the delta-V of its impulses is in
+  ICRF, while `ToOpm` wrote each `MAN_REF_FRAME` as the frame of the state it writes, `TEME`: 4.862e-3 rad (0.279°) off
+  for the ISS of 2021-01-20 (measured). `ToOpm` now writes the default label of #763 (above), `MAN_REF_FRAME = ICRF`
+  beside `REF_FRAME = TEME`, the components unchanged; every other spacecraft writes what it wrote
+  (`SpacecraftToOpmTests.TemeSpacecraft_ToOpm_LabelsItsImpulsesIcrf`, both integrators, from the TLE and from its TEME
+  state over 2 h: the components against the velocity jump of the solution across the impulse, in its frame, ICRF,
+  within 4.5e-13 m/s per component, half an ulp of the velocity, on Linux x64, and 0.25 m/s from the jump rotated to
+  TEME; red on 3db5830, `Actual: "TEME"`).
 - **A TLE without an international designator could not be re-created or carried through an OMM** ([#604](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/604); decided by
   S. Guillet, 2026-11-18). Columns 10-17 of line 1 may be blank, and `new Tle(...)` reads such a TLE, but `Tle.Create`
   threw `ArgumentException` (`cosparId`) for a null or blank designator and `Tle.ToOmm` "Object ID is required."
@@ -4744,6 +4788,29 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   e < 1, a > 0 for e > 1 and a = 0 outside the parabolic band, which no conic has (p = a (1 − e²) > 0): `ToStateVector()`
   returned a NaN velocity without an exception, and `AtEpoch` threw naming the mean anomaly (the mean motion NaN). It
   throws now (Changed below; `ElementsValidationTests.Issue738_*`, red on f70ee32).
+- **An OMM of eccentricity 1 or more gave a TLE of another orbit** ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)). The factory behind
+  `Omm.ToTle` and `Omm.ToMeanElements` (the internal `KeplerianElements.FromOMM`) computed a = ∛(μ/n²) > 0 whatever e,
+  and checked e only for being finite and not negative, not against #738's a (1 − e) > 0: an OMM of `ECCENTRICITY` 1.2
+  gave mean elements of a > 0 and e = 1.2, which no conic has, and `ToTle` wrote e as 0.9999999 (`Tle.Create`'s clamp,
+  #602), with no exception. A mean motion defines an ellipse: `FromOMM` refuses e ≥ 1, and `ToTle` names the keyword
+  (Changed below; `OmmTests.ToTle_EccentricityOfOneOrMore_ThrowsNamingEccentricity`,
+  `OmmMeanElementsAndEpochTests.ToMeanElements_MeanMotionWithAnEccentricityOfOneOrMore_ThrowsNamingEccentricity`,
+  `TrackedObjectTests.FromOmm_EccentricityOfOneOrMore_ThrowsInvalidOperationException`,
+  `ElementsValidationTests.Issue759_FromOmm_AnEccentricityOfOneOrMore_IsRefused`, red on 3db5830).
+- **`ToTle` named an identifier at fault only through its fit's failure, or after the fit** ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)). The
+  fit called the internal `Tle.CreateInternal` at each iteration and caught every exception, so a `cosparId` outside
+  YYNNN and one to three capital letters, a `noradId` outside 0 to 339999, a null `name` and a
+  `TleFitOptions.RevolutionNumberAtEpoch` outside 0 to 99999 gave the fit's `InvalidOperationException` "TLE conversion
+  using Equinoctial elements failed after 15 iterations" (measured with `cosparId` "ABC" in #755), where `Tle.Create`
+  names the argument; an `ElementSetNumber` outside 0 to 9999 threw `Tle.Create`'s `ArgumentOutOfRangeException` only
+  after the whole fit. `ToTle` checks its centre (#607), then its fields with the checks and messages of `Create` (one
+  internal `Tle.CheckFields`, which `Create` calls in the same order), then fits, and `TleFitOptions` checks its two
+  ranged fields at init (Changed below; `TleFitOptionsTests.ToTle_DesignatorOutsideItsSyntax_ThrowsArgumentExceptionBeforeTheFit`,
+  `ToTle_NoradIdOutsideItsField_ThrowsArgumentOutOfRangeExceptionBeforeTheFit`,
+  `ToTle_NullName_ThrowsArgumentNullExceptionBeforeTheFit`, `ToTle_MeanElementsWithABadDesignator_ThrowsForTheDesignator`,
+  `RevolutionNumberAtEpoch_OutsideItsField_ThrowsAtInit`, `ElementSetNumber_OutsideItsField_ThrowsAtInit`, red on
+  3db5830; `TleCreateRulesTests.ToTle_OrbitAboutTheMoonWithABadDesignator_ThrowsForTheOrbitFirst`). No TLE written for
+  valid fields moves, and `Tle.Create` throws as before.
 
 - **The two-body motion of the near-parabolic band** ([#753](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/753)). Within 1e-6 of e = 1 the motion advanced
   Barker's anomaly at Barker's rate √(μ/(2q³)) (#459), exact at e = 1 only: 0.088 m from the exact motion of the conic
@@ -6788,6 +6855,25 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   `sub-point` of them read them from SPICE (`InvalidOperationException` without their SPK) where they threw
   `ArgumentException` for the body 398; the observer of the state is an object of the kernels named NOTO or NEW NORCIA.
   Migration: none; a caller that caught `ArgumentException` for them catches SPICE's `InvalidOperationException`.
+- **Breaking: `new CelestialBody` of a barycentre, NOTO or NEW NORCIA throws `ArgumentException`, and
+  `CelestialItem.Create` returns the object of the kernels of NOTO and NEW NORCIA** ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818),
+  [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760), Fixed above). The four natural-body constructors of `CelestialBody` (`new CelestialBody(3)`,
+  `new CelestialBody(GroundStations.Noto)` and their frame and epoch overloads) throw `ArgumentException` naming `naifId`
+  for a barycentre (0 to 9) and for 398989 and 398990 when their information holds no frame, after the data provider is
+  read, where they threw `InvalidOperationException` "frame can't be defined"; a body without a frame of another
+  identifier (Kerberos, Styx) keeps that `InvalidOperationException`. `CelestialItem.Create(398989)` and `Create(398990)`
+  return the object `SpiceApi.ReadEphemeris` by identifiers builds as its observer, a `CelestialItem` named NOTO or NEW
+  NORCIA read by its identifier through `spkezr_c` (`InvalidOperationException` without its SPK), where they threw, and
+  the `CelestialBody` of its frame when a loaded kernel gives one of them a frame (`OBJECT_398989_FRAME`), as before; an
+  occultation search whose front is given as `GroundStations.Noto` builds it as a point. The CLI's `celestial-body-info`,
+  `orientation` and `sub-point --body` of a barycentre, 398989 or 398990, `propagate --body` of one of them, and
+  `ephemeris` and `sub-point` of a barycentre as their objects exit with code 2 (an input error) and the library's
+  message instead of 1 (the CLI's reading of a barycentre as an object is
+  [#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), under Known limitations); `propagate` and `orbital-parameters-converter` with one of them as the centre of `--orbit` exit with code 2, the
+  error reported under `--orbit` as for any centre the library refuses. Migration: build a barycentre with
+  `new Barycenter(id)` or `CelestialItem.Create(id)`, and NOTO and NEW NORCIA with `CelestialItem.Create(id)` or read them
+  by their identifier with `SpiceApi.ReadEphemeris`; a caller that caught `InvalidOperationException` from
+  `new CelestialBody` of them catches `ArgumentException` (`ParamName` `naifId`).
 - **`CelestialAttitudeTarget` corrects from the spacecraft** ([#740](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/740), Fixed above). An attitude built
   on a `CelestialAttitudeTarget` with a correction other than `None` (`TriadAttitude` and its records and CKs) moves:
   from a LEO by 1.0e-6 rad for the Moon with `LT`, about 2.5e-5 rad with a `+S` correction, 1.0e-4 rad for the central
@@ -8562,6 +8648,28 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   and its value, as a `NORAD_CAT_ID` or a `REV_AT_EPOCH` the TLE cannot represent, where `Tle`'s constructor threw its
   line-length `ArgumentException` and, above about 2.86e307 rev/day, a TLE was returned with the text `Infinity`.
   Migration: catch `InvalidOperationException` instead of `ArgumentException`; such an object has no TLE form.
+- **Breaking: a mean motion with an eccentricity of 1 or more is refused** ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759), Fixed above).
+  `Omm.ToTle` (so `TrackedObject.FromOmm`) throws `InvalidOperationException` naming `ECCENTRICITY` and its value for an
+  OMM whose `ECCENTRICITY` is 1 or more, where it returned a TLE whose eccentricity field read 0.9999999, a TLE of another
+  orbit; `Omm.ToMeanElements` of an OMM given by `MEAN_MOTION` throws `ArgumentOutOfRangeException` (`eccentricity`),
+  where it returned mean elements of a = ∛(μ/n²) > 0 and e ≥ 1. The `SEMI_MAJOR_AXIS` form is unchanged: the data model
+  holds only a positive `SEMI_MAJOR_AXIS` (#708), and the constructor refuses it for e more than 1e-6 above 1
+  (`ArgumentException`, `semiMajorAxis`, #738) and within 1e-6 of 1 (`eccentricity`), so an OMM of e ≥ 1 gives no
+  elements. An eccentricity below 1 is read and written as before, bit for bit. Migration: none for an SGP4 set, whose
+  eccentricity is below 1 (SGP4 itself refuses e ≥ 1); an open orbit has no mean motion and no TLE: give it as an OPM (a
+  state, or Keplerian elements whose `SEMI_MAJOR_AXIS` may be negative).
+- **Breaking: `ToTle` names the argument at fault before its fit** ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765), Fixed above). A `cosparId` that is
+  neither null, blank, nor YYNNN and one to three capital letters throws `ArgumentException` (`cosparId`), a `noradId`
+  outside 0 to 339999 `ArgumentOutOfRangeException` (`noradId`) and a null `name` `ArgumentNullException` (`name`), the
+  exceptions of `Tle.Create` for the same values, before the fit; `TleFitOptions.RevolutionNumberAtEpoch` outside 0 to
+  99999 and `ElementSetNumber` outside 0 to 9999 throw `ArgumentOutOfRangeException` naming the property at init, as its
+  `MaxIterations` does. Before, each but the element set number gave the fit's `InvalidOperationException` "TLE conversion
+  using Equinoctial elements failed after 15 iterations", and the element set number `Tle.Create`'s exception after the
+  fit. An orbit not about the Earth still throws `InvalidOperationException` first; a field at fault is reported before
+  the fit refuses mean elements. Migration: catch `ArgumentException` (its subclasses included) for an invalid `name`,
+  `noradId` or `cosparId`, and for a revolution or element set number at the init of `TleFitOptions`, where you caught
+  `InvalidOperationException`; B*, the mean motion derivatives and the classification are not checked before the fit
+  yet ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843), under Known limitations).
 - **Breaking: `CdmCovarianceMatrix.StateCovarianceRtn` refuses a matrix that is not 6×6** ([#730](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/730), Fixed above).
   An object initializer or a `with` expression with another size or `default(Matrix)` throws `ArgumentException` naming
   `StateCovarianceRtn`, where it built and the writer failed. `Cdm.Validate` no longer checks the size, which no record
@@ -8581,9 +8689,21 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
 - **Breaking: the OPM writers write the CCSDS name of `Frame.ICRF`** ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), Fixed above; decided by S. Guillet,
   2026-11-18). `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME = ICRF` for a state in `Frame.ICRF`,
   and `ToOpm` `MAN_REF_FRAME = ICRF` for its impulses, where they wrote `J2000`; every other frame keeps its name, and
-  `ImpulseManeuver.ToOpmManeuverParameters` still writes the name it is given. `Opm.ToStateVector` reads the OPM back in
+  `ImpulseManeuver.ToOpmManeuverParameters` still writes the name it is given, and by default the CCSDS name of the frame
+  of its Δv (#763, below). `Opm.ToStateVector` reads the OPM back in
   `Frame.ICRF` as before. Migration: a consumer that matched `J2000` in an OPM the library writes matches `ICRF`; a test
   that compared `opm.Metadata.ReferenceFrame` with `Frame.ICRF.Name` compares it with `"ICRF"`.
+- **Breaking: `MAN_REF_FRAME` names the frame of the Δv** ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763), [#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841), Fixed above; decided by
+  S. Guillet, 2026-11-29). `ImpulseManeuver.ToOpmManeuverParameters()` without `referenceFrame` (null, `"EME2000"`
+  before) writes the CCSDS name of the frame of `DeltaV`, the inertial frame of the propagation that executed the
+  impulse: `ICRF` after a propagation in `Frame.ICRF`, `ECLIPJ2000` after one in ECLIPJ2000, `GCRF` after one in GCRF,
+  `ICRF` for a TLE or an osculating TEME spacecraft, where it wrote `EME2000`; a name given is still written as given,
+  and the components are unchanged. `Spacecraft.ToOpm` writes `MAN_REF_FRAME = ICRF` for the impulses of a TLE or an
+  osculating TEME spacecraft, whose delta-V is in ICRF, where it wrote `TEME`; their `REF_FRAME` stays `TEME`, and every
+  other spacecraft writes what it wrote. The default label of an impulse whose thrust window no execution set, which
+  only the library's internal code reaches, throws `InvalidOperationException`. Migration: a caller that relied on the
+  default `EME2000` passes `referenceFrame: "EME2000"`; a consumer of the OPM of a TLE or TEME spacecraft reads its
+  maneuvers in ICRF, as their components always were.
 
 - **Breaking: the states of Keplerian elements with 0.5 ≤ e ≤ 2 move by rounding** ([#472](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/472), Fixed above).
   p = (a (1 − e))(1 + e) and, for 0.5 ≤ e ≤ 1.2, the half-angle forms of 1 + e cos ν and e + cos ν move
@@ -8623,8 +8743,8 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   Migration: give a hyperbola its negative semi-major axis, a = −μ/(2ξ) (`KeplerianElementsTests.IsHyperbolic` gave
   a = 20 000 m with e = 1.1). Such elements used to reach the `CONICS` check of the three
   `SpiceApi.ConvertConicElementsToStateVector` overloads (#711, `ArgumentException` naming `keplerianElements`); they now
-  throw at their construction (`semiMajorAxis`), and that check is left with the elements it still sees, mean elements of
-  e ≥ 1 from `FromOMM` and an a (1 − e) that overflows (`SpiceApiTest.ConvertConicElementsToStateVector_OfAPeriapsisNotFiniteAndAboveZero_ThrowsArgumentException`).
+  throw at their construction (`semiMajorAxis`), and that check is left with the elements it still sees, an a (1 − e)
+  that overflows (mean elements of e ≥ 1 from a mean motion are refused by `FromOMM` since #759) (`SpiceApiTest.ConvertConicElementsToStateVector_OfAPeriapsisNotFiniteAndAboveZero_ThrowsArgumentException`).
 
 - **Breaking: the motion of the near-parabolic band is the conic's** ([#753](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/753), Fixed above). Within 1e-6 of
   e = 1 but at e = 1 exactly, `AtEpoch`, `ToStateVector(Time)`, `ToKeplerianElements(Time)`, `EpochAtMeanAnomaly`,
@@ -9879,11 +9999,10 @@ not listed.
   `MemoryDataProvider` throws `ArgumentException` naming `naifId` for a body it holds no information on, as
   `SpiceDataProvider` for an identifier SPICE does not name
   ([#680](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/680); `KeyNotFoundException` before).
-  `new CelestialBody(id)` of a barycentre (0 to 9) throws `InvalidOperationException` "frame can't be defined, please
-  check if you have loaded associated kernels", which no kernel fixes ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818)): build `new Barycenter(id)`, or
-  `CelestialItem.Create(id)`, which returns one. `CelestialItem.Create` and `new CelestialBody` of NOTO (398989) and NEW
-  NORCIA (398990) throw the same ([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760)): read them by their identifier, `SpiceApi.ReadEphemeris`. `ToString` of a
-  body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
+  `ToString` of a body built from a site identifier prints an empty type ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)).
+  The CLI's `ephemeris` and `sub-point` do not take a barycentre (0 to 9) as their objects
+  ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)): they build it as a body, which `new CelestialBody` refuses since #818 (exit code 2,
+  exit code 1 before); in the library, `CelestialItem.Create(id)` or `new Barycenter(id)` builds it.
 - **Impulses at the edges of the stored states**
   ([#638](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/638)). An impulse at the end of the propagation opens a last arc of one state, the state after it ([#575](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/575)),
   which an SPK segment cannot hold: `WriteEphemeris` ends with the arc before it, and SPICE reads the state before the
@@ -9911,10 +10030,13 @@ not listed.
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that
   carries the models
   ([Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle)). CIRS and TIRS, quasi-inertial
-  as TEME, are still rejected as initial frames. `ToTle` with a `cosparId` that is not 6 to 8 characters long, a NORAD
-  number above 339999 or a revolution number outside 0 to 99999 throws the `InvalidOperationException` of its fit
-  ("failed after 15 iterations") where `Tle.Create` names the argument ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)): check them before the call. An OMM
-  whose `ECCENTRICITY` is 1 or more is read, and `Omm.ToTle` writes e = 0.9999999 for it ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)).
+  as TEME, are still rejected as initial frames. `ToTle` checks its identifiers and `TleFitOptions` its two numbers
+  before the fit (#765), but not B*, the mean motion derivatives and the classification
+  ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843)): a `TleFitOptions.BStar` that is NaN, or that the exponent field cannot hold, gives the
+  fit's `InvalidOperationException` "failed after 15 iterations", a NaN `MeanMotionDot` an `ArgumentException` naming
+  `line1` after the fit, and `Tle.Create` names a bad B* or n̈/6 `value`; workaround: give finite values the fields
+  hold. `Tle.Create` writes a mean hyperbola (e ≥ 1) as e = 0.9999999 with no exception
+  ([#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844)); `Omm.ToTle` refuses it since #759.
 - **Runs on one spacecraft** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794)). A spacecraft takes one run at a
   time (decision 43 of #668), and nothing checks it yet: two runs on one spacecraft at the same time, through two
   propagators, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch beside a direct run, interleave with no
@@ -9943,14 +10065,13 @@ not listed.
   mass, without the fuel and payloads, and its tanks, engines, payloads, instruments, body axes, hard-body radius and
   COSPAR id are dropped (a template with a maneuver plan throws since lot L5a, decision 41 of #668). Fixed after lot
   L5 with the long validation; meanwhile give the template the mass to propagate as its dry mass.
-- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)). A CDM date in a leap second throws
+- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)). A CDM date in a leap second throws
   `CdmParseException`. The OPM and OMM writers write their dates to the microsecond, so a date read back is up to
   0.9 µs early, the tick lost (the CDM writer writes the seven digits). The OPM and OMM read `TIME_SYSTEM` and
   `REF_FRAME` untrimmed: `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is read, and the epoch conversion (`ToStateVector`,
   `GetEpoch`, `ToTle`) throws `InvalidOperationException` naming the value; write the keyword without blanks.
-  `ImpulseManeuver.ToOpmManeuverParameters()` labels its Δv `EME2000` by default whatever the frame of the propagation:
-  give it the CCSDS name of that frame, as `Spacecraft.ToOpm` does. `Omm.Validate` reports an information message for
-  the `OBJECT_ID = UNKNOWN` that `Tle.ToOmm` writes for a blank designator; the OMM is valid.
+  `Omm.Validate` reports an information message for the `OBJECT_ID = UNKNOWN` that `Tle.ToOmm` writes for a blank
+  designator; the OMM is valid.
 - **Times at the limits of `DateTime`** ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817)). `Time.ConvertTo`, `ToUtc`, `ToTdb` and the other conversions go
   through TAI: within about 70 s of 0001-01-01 or of 9999-12-31 they throw `DateTime`'s `ArgumentOutOfRangeException`
   (`ticks`), `default(Time)`, 0001-01-01 TDB, included. Keep a time more than 70 s from both limits before converting it.

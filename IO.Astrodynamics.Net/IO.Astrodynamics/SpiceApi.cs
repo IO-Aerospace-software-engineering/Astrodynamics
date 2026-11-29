@@ -2252,8 +2252,9 @@ public class SpiceApi
     /// The observer of the reads by identifiers: a <see cref="Surface.Site"/> for a site identifier of a body SPICE names
     /// (<see cref="IsSiteOfNamedBody"/>), from the kernels (<see cref="CreateKernelSite"/>); an object of the kernels read
     /// by its identifier for one whose body SPICE does not name (<see cref="CreateKernelObject"/>, NOTO and NEW NORCIA,
-    /// #750: before, the site of a body 398, which threw); otherwise <see cref="CelestialItem.Create"/> (#672). Built before
-    /// the lock (#623). The CLI builds its objects by identifier the same way (<c>Helpers.CreateLocalizable</c>).
+    /// #750: before, the site of a body 398, which threw), the object <see cref="CelestialItem.Create"/> builds for them
+    /// (#760); otherwise <see cref="CelestialItem.Create"/> (#672). Built before the lock (#623). The CLI builds its objects
+    /// by identifier the same way (<c>Helpers.CreateLocalizable</c>).
     /// </summary>
     private ILocalizable CreateObserver(int observerId)
     {
@@ -2268,7 +2269,8 @@ public class SpiceApi
     /// <summary>
     /// The object of the kernels of an identifier of the form of a site whose body SPICE does not name (<see cref="IsSiteId"/>
     /// and not <see cref="IsSiteOfNamedBody"/>): SPICE's NOTO (398989) and NEW NORCIA (398990), read by its identifier
-    /// (<see cref="Body.KernelObject"/>, #750). Not under the lock (#623).
+    /// (<see cref="Body.KernelObject"/>, #750), the object <see cref="CelestialItem.Create"/> returns for them (#760). Not
+    /// under the lock (#623).
     /// </summary>
     /// <exception cref="ArgumentException">SPICE does not name the identifier (<c>naifId</c>).</exception>
     internal static Body.CelestialItem CreateKernelObject(int naifId) => new Body.KernelObject(naifId);
@@ -2327,6 +2329,17 @@ public class SpiceApi
             return GetCelestialBodyInfoProxy(body).Id == body;
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="naifId"/> has the form of a site (<see cref="IsSiteId"/>) of a body SPICE does not name (not
+    /// <see cref="IsSiteOfNamedBody"/>): SPICE's built-in NOTO (398989) and NEW NORCIA (398990), ESA stations of no body
+    /// 398, objects of the kernels read by their identifier (<see cref="Body.KernelObject"/>, #750), neither bodies nor
+    /// sites, which <see cref="CelestialItem.Create"/> builds as such and the natural-body constructors of
+    /// <see cref="Body.CelestialBody"/> refuse when the kernels give them no frame (#760).
+    /// </summary>
+    /// <remarks>Reads SPICE under the shared lock for an identifier of the form of a site only, as
+    /// <see cref="IsSiteOfNamedBody"/> (#623).</remarks>
+    internal static bool IsKernelObjectId(int naifId) => IsSiteId(naifId) && !IsSiteOfNamedBody(naifId);
 
     /// <summary>
     /// Read ephemeris at a given epoch using the caller-provided observer object.
@@ -3219,8 +3232,8 @@ public class SpiceApi
     // The domain of CONICS (conics.c: SPICE(BADPERIAPSEVALUE) for a periapsis radius not above 0; the eccentricity, never
     // negative, is checked by KeplerianElements), checked before the native call: elements outside it are a bad argument (#711:
     // before, a zero state was returned). Since #738 the constructor of osculating elements refuses a semi-major axis of the
-    // wrong sign, so the elements that reach this check are mean elements of e >= 1 (Omm.ToMeanElements, whose a > 0 comes from the mean
-    // motion) and a hyperbola whose a (1 - e) overflows to +Infinity
+    // wrong sign, and since #759 FromOMM (Omm.ToMeanElements) mean elements of e >= 1 from a mean motion, so the elements that
+    // reach this check are a hyperbola whose a (1 - e) overflows to +Infinity
     private static void ThrowIfOutsideConicsDomain(OrbitalParameters.KeplerianElements keplerianElements, string paramName)
     {
         var rp = keplerianElements.PerigeeRadius();
@@ -3384,9 +3397,9 @@ public class SpiceApi
     /// spacecraft, a site, or an identifier no loaded kernel names (#711: before, the native layer ended the process for a
     /// centre with a GM, and the conversion of the result threw for the others).</exception>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="InvalidOperationException">The kernel pool has no GM for the centre (#711: before, a zero state was
@@ -3421,9 +3434,9 @@ public class SpiceApi
     /// The state of Keplerian elements at an epoch, through CSPICE's <c>conics_c</c> with the GM of their observer.
     /// </summary>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0: a body whose GM the
@@ -3446,9 +3459,9 @@ public class SpiceApi
     /// <param name="gm">Gravitational parameter (m^3/s^2)</param>
     /// <returns></returns>
     /// <exception cref="ArgumentException">The periapsis radius of the elements is not finite and above 0, outside the domain
-    /// of <c>CONICS</c> (#711: before, a zero state was returned): mean elements of e ≥ 1 (<see
-    /// cref="Ccsds.Omm.ToMeanElements"/>), or an a (1 − e) that overflows. Osculating elements of a
-    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738).</exception>
+    /// of <c>CONICS</c> (#711: before, a zero state was returned): an a (1 − e) that overflows. Osculating elements of a
+    /// semi-major axis of the wrong sign are refused by their constructor since 11.0.0 (#738), and mean elements of e ≥ 1
+    /// from a mean motion by <see cref="Ccsds.Omm.ToMeanElements"/> since #759.</exception>
     /// <exception cref="ArgumentException">An element (e, i, RAAN, AOP, M) is not finite (#714: before, a NaN mean anomaly gave
     /// a finite state, silently, and a NaN inclination a NaN state, which threw an unrelated message).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="gm"/> is not finite and above 0 (#711: before,

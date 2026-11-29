@@ -14,11 +14,14 @@ namespace IO.Astrodynamics.Body;
 /// (<see cref="System.InvalidOperationException"/>).
 /// </summary>
 /// <remarks>
-/// Built by the natural-body constructor of <see cref="CelestialItem"/>, which reads its information from the data
-/// provider (its SPICE name, a GM of 0 without <c>BODYnnn_GM</c>) and gives it no orbit; its centre and barycentre of
-/// motion are those of an identifier above 1000 (#651: 10 and 0). Before 11.0.0 the reads by identifiers built it as a
-/// site of the body 398, which threw <see cref="System.ArgumentException"/> "The NAIF identifier 398 has no name in
-/// SPICE", and <see cref="CelestialItem.Create"/> as a <see cref="CelestialBody"/>, which has no frame for it.
+/// Built by <see cref="CelestialItem.Create"/> (#760), the reads by identifiers and the CLI, through the natural-body
+/// constructor of <see cref="CelestialItem"/>, which reads its information from the data provider (its SPICE name, a GM of
+/// 0 without <c>BODYnnn_GM</c>) and gives it no orbit; its centre and barycentre of motion are those of an identifier
+/// above 1000 (#651: 10 and 0). Before 11.0.0 the reads by identifiers built it as a site of the body 398, which threw
+/// <see cref="System.ArgumentException"/> "The NAIF identifier 398 has no name in SPICE", and
+/// <see cref="CelestialItem.Create"/> as a <see cref="CelestialBody"/>, which threw
+/// <see cref="System.InvalidOperationException"/> for want of a frame; <c>new CelestialBody</c> of it throws
+/// <see cref="System.ArgumentException"/> (<c>naifId</c>) since #760.
 /// </remarks>
 internal sealed class KernelObject : CelestialItem
 {

@@ -169,6 +169,92 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             Assert.Equal(new[] { "apogee" }, parameters.Comments);
         }
 
+        // The delta-V of an execution in ICRF, ECLIPJ2000 and GCRF against the vis-viva closed form in that frame, relative:
+        // a rounding bound, not a measurement. The state rotated to the frame keeps |r| and |v| within 4 ε of r and v (ε =
+        // 2^-52); vis-viva magnifies them by v/Δv = 3.19 and 0.568 v_p/Δv = 2.38 (Δv = 2424.6 m/s, v_p = 10151.6 m/s), and
+        // its own arithmetic adds about 4 ε of v_p, v_p/Δv = 4.19: (4·3.19 + 4·2.38 + 4·4.19) ε = 39 ε = 8.7e-15, rounded
+        // up. Measured 0 (ICRF, GCRF) and 4.006e-16 (ECLIPJ2000) on Linux x64 (2026-11-29); a delta-V in the wrong frame is
+        // off by 0.4 (23.4°)
+        private const double ClosedFormDeltaVRelative = 9.0e-15;
+
+        /// <summary>
+        /// Without a label, <c>ToOpmManeuverParameters</c> writes as <c>MAN_REF_FRAME</c> the CCSDS name of the frame its
+        /// components are in, the frame of the state the impulse was executed on (#763): <c>ICRF</c> for
+        /// <see cref="Frames.Frame.ICRF"/> (SPICE <c>J2000</c>), the frame's own name otherwise (#339); before, <c>EME2000</c>
+        /// whatever the frame, 23.4° off for an ECLIPJ2000 delta-V. The reference: the first burn of the transfer from the
+        /// perigee of the LEO (6 678 km, 7 727 m/s, r·v = 0) to an apogee of 42 164 km, by vis-viva,
+        /// (√(μ (2/r − 2/(r + r_a))) − |v|) v̂, along the velocity of the state in that frame, so that the components written
+        /// are those of that frame. A label given is written as given, the components unchanged.
+        /// </summary>
+        [Theory]
+        [InlineData("ICRF", -7631)]
+        [InlineData("ECLIPJ2000", -7632)]
+        [InlineData("GCRF", -7633)]
+        public void ToOpmManeuverParameters_ByDefault_NamesTheFrameOfTheDeltaV(string frameName, int naifId)
+        {
+            var earth = TestHelpers.EarthAtJ2000;
+            var frame = frameName switch { "ECLIPJ2000" => Frames.Frame.ECLIPJ2000, "GCRF" => Frames.Frame.GCRF, _ => Frames.Frame.ICRF };
+            const double r = 6678000.0, v = 7727.0, ra = 42164000.0;
+            var icrf = new StateVector(new Vector3(r, 0.0, 0.0), new Vector3(0.0, v, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var state = frame == Frames.Frame.ICRF ? icrf : icrf.ToFrame(frame).ToStateVector();
+            var spc = new Spacecraft(naifId, $"Opm{-naifId}", 1000.0, state, 3000.0, new Clock($"Opm{-naifId}_CLK", 65536));
+            spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
+            spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
+            var maneuver = new ApogeeHeightManeuver(ra, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, earth);
+            spc.SetManeuvers(maneuver);
+
+            maneuver.TryExecute(state);
+            var parameters = maneuver.ToOpmManeuverParameters();
+
+            // The CCSDS name of the frame of the state: ICRF for SPICE J2000, the others by their own name
+            Assert.Equal(frameName, parameters.ManRefFrame);
+            Assert.Equal(maneuver.DeltaV.X / 1000.0, parameters.ManDv1);
+            Assert.Equal(maneuver.DeltaV.Y / 1000.0, parameters.ManDv2);
+            Assert.Equal(maneuver.DeltaV.Z / 1000.0, parameters.ManDv3);
+            Assert.Same(frame, maneuver.DeltaVFrame);
+
+            // The components are those of that frame: vis-viva along the velocity of the state in it
+            double dv = System.Math.Sqrt(earth.GM * (2.0 / r - 2.0 / (r + ra))) - v;
+            var expected = state.Velocity / state.Velocity.Magnitude() * dv;
+            var written = new Vector3(parameters.ManDv1, parameters.ManDv2, parameters.ManDv3) * 1000.0;
+            double relative = (written - expected).Magnitude() / dv;
+            _output.WriteLine($"MEASURE #763 {frameName}: the delta-V written against vis-viva in the frame, relative {relative:E3}; " +
+                              $"angle to the ICRF components {System.Math.Acos(System.Math.Clamp(written.Dot(new Vector3(0.0, dv, 0.0)) / (written.Magnitude() * dv), -1.0, 1.0)):E3} rad");
+            Assert.True(relative <= ClosedFormDeltaVRelative, $"{frameName}: relative {relative:E3}");
+
+            // A label given is written as given, the components unchanged
+            var labelled = maneuver.ToOpmManeuverParameters("EME2000");
+            Assert.Equal("EME2000", labelled.ManRefFrame);
+            Assert.Equal(parameters.ManDv1, labelled.ManDv1);
+            Assert.Equal(parameters.ManDv2, labelled.ManDv2);
+            Assert.Equal(parameters.ManDv3, labelled.ManDv3);
+        }
+
+        /// <summary>
+        /// The frame of the delta-V is a value of the last run, cleared by the re-arm with the delta-V and the windows
+        /// (decision 52 of #668): after it, the parameters of an impulse not executed throw, with or without a label.
+        /// </summary>
+        [Fact]
+        public void ToOpmManeuverParameters_AfterTheReArm_Throws()
+        {
+            var state = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+                Frames.Frame.ECLIPJ2000);
+            var spc = new Spacecraft(-7634, "Opm7634", 1000.0, state, 3000.0, new Clock("Opm7634_CLK", 65536));
+            spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
+            spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
+            var maneuver = new ApogeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero,
+                TestHelpers.EarthAtJ2000);
+            spc.SetManeuvers(maneuver);
+            maneuver.TryExecute(state);
+            Assert.Equal("ECLIPJ2000", maneuver.ToOpmManeuverParameters().ManRefFrame);
+
+            spc.ResetPropagation();
+
+            Assert.Null(maneuver.DeltaVFrame);
+            Assert.Throws<InvalidOperationException>(() => maneuver.ToOpmManeuverParameters());
+            Assert.Throws<InvalidOperationException>(() => maneuver.ToOpmManeuverParameters("ECLIPJ2000"));
+        }
+
         /// <summary>A target orbit in another frame than the spacecraft's initial state is rejected by the plan, no more by
         /// the constructor (decision 65 of #668, decided by S. Guillet, 2026-11-23).</summary>
         [Fact]

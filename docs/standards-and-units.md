@@ -96,9 +96,9 @@ SPICE treats its `J2000` frame as aligned with the ICRF, and the DE ephemerides 
 ICRF-aligned. `Frame.ICRF` is that frame, and `Frame.GCRF` shares its axes: converting between them
 is the identity. The ~23 mas IAU 2006 frame bias separates the ICRF from the mean equator and
 equinox of J2000 (EME2000), about 0.8 m on a LEO position (6,778 km) and 4.7 m on a GEO position
-(42,164 km). No library frame models EME2000: data labelled EME2000 (CCSDS OPM `REF_FRAME`,
-`ImpulseManeuver.ToOpmManeuverParameters`) is read or written in `Frame.ICRF` and the bias is
-ignored. See [Frames & Orientation](reference/frames.md#icrf-gcrf-and-eme2000).
+(42,164 km). No library frame models EME2000: data labelled EME2000 (CCSDS OPM `REF_FRAME`) is read or written in `Frame.ICRF` and the bias is ignored. A `MAN_REF_FRAME` given to
+`ImpulseManeuver.ToOpmManeuverParameters` is written as given over the components of the delta-V, which
+stay in the frame of the propagation that executed the impulse; the default label names that frame (#763). See [Frames & Orientation](reference/frames.md#icrf-gcrf-and-eme2000).
 
 ### Accuracy Without EOP
 

@@ -183,8 +183,8 @@ namespace ClaudeMdSamples
             {
                 if (maneuver is ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
                 {
-                    var opmManeuver = impulseManeuver.ToOpmManeuverParameters(referenceFrame: "EME2000");
-                    // Contains: epoch, duration, delta-mass, delta-V (km/s)
+                    var opmManeuver = impulseManeuver.ToOpmManeuverParameters();
+                    // Contains: epoch, duration, delta-mass, delta-V (km/s) in the frame MAN_REF_FRAME names
                 }
             }
             #endregion

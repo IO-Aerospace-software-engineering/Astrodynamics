@@ -170,6 +170,10 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
+    /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
+    /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
     public CelestialBody(NaifObject naifObject, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifObject.NaifId,
         geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -185,6 +189,10 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
+    /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
+    /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
     public CelestialBody(int naifId, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifId, Frame.ECLIPJ2000,
         TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -202,6 +210,10 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
+    /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
+    /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
     public CelestialBody(NaifObject naifObject, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0)
         : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -219,6 +231,10 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
+    /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
+    /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
     public CelestialBody(int naifId, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) :
         base(naifId, frame, epoch, geopotentialModelParameters)
@@ -348,11 +364,38 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
         data.J3 = information.J3;
         data.J4 = information.J4;
         data.Frame = string.IsNullOrEmpty(information.FrameName)
-            ? throw new InvalidOperationException(
-                "Celestial celestialItem frame can't be defined, please check if you have loaded associated kernels")
+            ? throw MissingFrame(information)
             : new Frame(information.FrameName);
         data.SphereOfInfluence = ReadSphereOfInfluence(information, mass, orbit);
         return data;
+    }
+
+    /// <summary>
+    /// The error of an identifier whose information holds no frame: for a barycentre (0 to 9, #818) and for NOTO and NEW
+    /// NORCIA (<see cref="SpiceApi.IsKernelObjectId"/>, #760), which are no body, an <see cref="ArgumentException"/> naming
+    /// <c>naifId</c>, the rule of #680 for an identifier that is not a body's, its message the object to build instead; for
+    /// any other body (Kerberos, Styx) the frame the kernels lack. Checked after the information is read,
+    /// so that an identifier the provider does not know keeps the provider's error and NOTO builds as a body when the
+    /// kernels give it a frame (<c>OBJECT_398989_FRAME</c>). Before 11.0.0 the barycentres, NOTO and NEW NORCIA threw the
+    /// <see cref="InvalidOperationException"/> of a missing frame, which pointed to kernels.
+    /// </summary>
+    private Exception MissingFrame(CelestialBodyInfo information)
+    {
+        if (IsBarycenter)
+        {
+            return new ArgumentException(
+                $"The NAIF identifier {NaifId} ({information.Name}) is a barycenter, not a celestial body, and has no frame: build it with new Barycenter({NaifId}) or CelestialItem.Create({NaifId}).",
+                "naifId");
+        }
+
+        if (SpiceApi.IsKernelObjectId(NaifId))
+        {
+            return new ArgumentException(
+                $"The NAIF identifier {NaifId} ({information.Name}) is not a celestial body: it has the form of a site of {NaifId / 1000}, a body SPICE does not name, and the kernels give it no frame. Build it with CelestialItem.Create({NaifId}), or read it by its identifier with SpiceApi.ReadEphemeris.",
+                "naifId");
+        }
+
+        return new InvalidOperationException("Celestial celestialItem frame can't be defined, please check if you have loaded associated kernels");
     }
 
     // The sphere of influence of a body of the given mass and orbit about the barycentre of its system: +Infinity without

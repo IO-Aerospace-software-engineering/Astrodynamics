@@ -104,12 +104,12 @@ of 10.x (decision 113 of #668, decided by S. Guillet, 2026-11-26):
 
 | Option | Default | Meaning |
 |--------|---------|---------|
-| `TleFitOptions.RevolutionNumberAtEpoch` | 0 | The revolution number at epoch, 0 to 99999, checked by `Tle.Create` |
+| `TleFitOptions.RevolutionNumberAtEpoch` | 0 | The revolution number at epoch, 0 to 99999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
 | `TleFitOptions.Classification` | `TleClassification.Unclassified` | The security classification of the object |
 | `TleFitOptions.BStar` | 0.0001 | The B* drag term, in 1/earth radii, the initial value of the fit and the field written |
 | `TleFitOptions.MeanMotionDot` | 0 | ṅ/2, in revolutions/day², as OMM's `MEAN_MOTION_DOT` |
 | `TleFitOptions.MeanMotionDDot` | 0 | n̈/6, in revolutions/day³, as OMM's `MEAN_MOTION_DDOT` |
-| `TleFitOptions.ElementSetNumber` | `Tle.DefaultElementSetNumber` (999) | The element set number, 0 to 9999, checked by `Tle.Create` |
+| `TleFitOptions.ElementSetNumber` | `Tle.DefaultElementSetNumber` (999) | The element set number, 0 to 9999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
 | `TleFitOptions.MaxIterations` | 15 | The maximum number of iterations of the fit; a negative value throws `ArgumentOutOfRangeException` at init |
 
 ## SGP4/SDP4
@@ -140,6 +140,12 @@ frame (#607, decided by S. Guillet, 2026-11-17; before 11.0.0, `Create` wrote el
 centre as if they were, their angles taken as TEME's and their mean motion from their centre's GM, and `ToTle` took an
 orbit about another centre for an Earth orbit and failed in its fit). Rotate mean elements to TEME with
 `ToFrame(Frame.TEME)` before `Create`, or give `ToTle` the osculating state, which it rotates to TEME itself.
+
+`ToTle` checks its `name`, `noradId` and `cosparId` as `Create` does, after its centre and before its fit:
+`ArgumentNullException` (`name`), `ArgumentOutOfRangeException` (`noradId`, outside 0 to 339999) and `ArgumentException`
+(`cosparId`, neither null, blank, nor YYNNN and one to three capital letters), so a field at fault is reported before
+the fit refuses mean elements (#765; before 11.0.0 the fit caught them and threw `InvalidOperationException` "TLE
+conversion using Equinoctial elements failed").
 
 A TLE without an international designator (blank columns 10-17 of line 1, as 11801 and 88888 of Vallado's `SGP4-VER.TLE`) is carried through: `Tle.Create` takes a null or blank `cosparId` and writes eight blanks there, `Tle.ToOmm` writes `OBJECT_ID = UNKNOWN` (the element is mandatory in the ODM; CCSDS's value for an unknown designator, confirmed by S. Guillet, 2026-11-18), and `Omm.ToTle` reads `UNKNOWN`, trimmed and in any letter case, back as the blank columns ([#604](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/604), decided by S. Guillet, 2026-11-18). The fit of `OrbitalParameters.ToTle` writes a null or blank `cosparId` as the same blank columns. Before 11.0.0 `Create` threw `ArgumentException` (`cosparId`), `ToTle` "TLE conversion using Equinoctial elements failed" (`InvalidOperationException`), `ToOmm` "Object ID is required." (`objectId`), and `ToTle` wrote `UNKNOWN ` in the designator columns. An empty `OBJECT_ID` is still refused by the reader and `OmmMetadata`, as #708 decided (2026-11-16): the decision of #604 also reads an empty value as the blank columns, but no OMM holds one, and the reader keeps refusing it (closed by S. Guillet, 2026-11-29).
 
@@ -212,7 +218,9 @@ samples of `TlePropagator`, as before (SGP4 at the samples, 9.1e-4 m from it bet
 reads SGP4 outside them (#527; it extrapolated them before, 20.7 m 6 min before the first sample); its geometric state,
 and the reads from any other body, are SGP4.
 `Spacecraft.ToOpm` writes the propagated state, in TEME, after a numerical propagation, and the SGP4 state otherwise,
-also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
+also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). Its impulses carry
+`MAN_REF_FRAME = ICRF` beside `REF_FRAME = TEME`: their delta-V is in ICRF, the frame of the propagation (#675), and is
+written unrotated (#841; `TEME` before 11.0.0, about 0.28° off for an epoch of 2021). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
 
 ## Reading TLE text
 

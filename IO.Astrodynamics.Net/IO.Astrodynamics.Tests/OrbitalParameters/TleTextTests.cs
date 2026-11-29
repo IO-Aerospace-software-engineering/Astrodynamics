@@ -219,7 +219,8 @@ public class TleTextTests
         var engine = new Engine("engine", 350.0, 50.0, new FuelTank("tank", 4000.0, 3000.0, "model", "sn"), "model", "sn");
         var maneuver = new ApogeeHeightManeuver(7000000.0, engine, TimeSystem.Time.J2000Tdb, TimeSpan.Zero, TestHelpers.EarthAtJ2000);
         maneuver.ThrustWindow = new Window(new TimeSystem.Time(new DateTime(2021, 3, 20, 12, 0, 0), TimeScale.TDB), TimeSpan.FromSeconds(10.0));
-        var parameters = maneuver.ToOpmManeuverParameters();
+        // The label given: the thrust window is set by hand, so no run gave the delta-V a frame (#763)
+        var parameters = maneuver.ToOpmManeuverParameters("ICRF");
         Assert.InRange(System.Math.Abs((parameters.ManEpochIgnition - new DateTime(2021, 3, 20, 11, 58, 50).AddTicks(8143932)).TotalSeconds), 0.0, 1.1e-6);
     }
 }

@@ -807,10 +807,38 @@ namespace IO.Astrodynamics.Tests.CCSDS.OMM
             Assert.Equal("99.99999999", tle.Line2.Substring(52, 11));
         }
 
-        private static Omm CreateTleOmm(double meanMotion)
+        // An OMM is read with an ECCENTRICITY of 1 or more (the schema's nonNegativeDouble, a warning of the validator), but a
+        // mean motion defines an ellipse and the eccentricity field of line 2 (columns 27-33, decimal point assumed) holds
+        // a value below 1: ToTle refuses it naming the keyword, as it refuses a MEAN_MOTION its field cannot hold (#759:
+        // before, the TLE was written with e = 0.9999999, a TLE of another orbit)
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(1.2)]
+        [InlineData(1.5)]
+        public void ToTle_EccentricityOfOneOrMore_ThrowsNamingEccentricity(double eccentricity)
+        {
+            var omm = CreateTleOmm(15.5, eccentricity);
+            Assert.True(omm.IsTleCompatible);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => omm.ToTle());
+
+            Assert.Contains("ECCENTRICITY", ex.Message);
+            Assert.Contains(eccentricity.ToString("R", System.Globalization.CultureInfo.InvariantCulture), ex.Message);
+        }
+
+        // The largest value the eccentricity field holds is written: the check refuses nothing the field holds
+        [Fact]
+        public void ToTle_EccentricityAtTheTopOfTheTleField_IsWritten()
+        {
+            var tle = CreateTleOmm(15.5, 0.9999999).ToTle();
+
+            Assert.Equal("9999999", tle.Line2.Substring(26, 7));
+        }
+
+        private static Omm CreateTleOmm(double meanMotion, double eccentricity = 0.001)
         {
             var meanElements = MeanElements.CreateWithMeanMotion(
-                new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), meanMotion, 0.001, 51.6, 10.0, 20.0, 30.0);
+                new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), meanMotion, eccentricity, 51.6, 10.0, 20.0, 30.0);
             var tleParameters = TleParameters.CreateWithBStarAndDDot(1e-4, 0.0, 0.0, noradCatalogId: 12345,
                 elementSetNumber: 1, revolutionNumberAtEpoch: 10);
             return new Omm(CcsdsHeader.Create("TEST"),

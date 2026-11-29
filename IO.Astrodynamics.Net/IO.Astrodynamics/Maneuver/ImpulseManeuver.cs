@@ -25,7 +25,19 @@ namespace IO.Astrodynamics.Maneuver
         /// cleared by the re-arm of the next run (decision 52 of #668, decided by S. Guillet, 2026-11-23); zero before. The
         /// preview of a delta-V is <see cref="ComputeDeltaV"/>.
         /// </summary>
+        /// <remarks>
+        /// The frame of the propagation is that of the initial orbit, ICRF for a TLE or an osculating TEME state (#675), the
+        /// frame of <see cref="PropagationSolution.Frame"/>; <see cref="ToOpmManeuverParameters"/> names it by default
+        /// (#763).
+        /// </remarks>
         public Vector3 DeltaV { get; internal set; }
+
+        /// <summary>
+        /// The frame of <see cref="DeltaV"/>: the frame of the state the last execution took, the inertial frame of its
+        /// propagation (that of the initial orbit, ICRF for a TLE or an osculating TEME state, #675); null before and after
+        /// the re-arm (#763).
+        /// </summary>
+        internal Frames.Frame DeltaVFrame { get; private set; }
 
         /// <summary>
         /// The execution error of the maneuver (model of Gates, <see cref="ManeuverExecutionError"/>), added to the
@@ -258,8 +270,10 @@ namespace IO.Astrodynamics.Maneuver
             // This call handles direct invocations (e.g., unit tests).
             ComputeEventValueInRun(localSv);
 
-            //Compute the deltaV
+            //Compute the deltaV, in the frame of the state, which it records before the ignition, so that a burn that throws
+            //leaves the two in step (#763)
             DeltaV = ExecuteInRun(localSv);
+            DeltaVFrame = stateVector.Frame;
 
             //Burn required fuel, if not enought fuel an exception will be thrown
             FuelBurned = Engine.Ignite(DeltaV);
@@ -333,6 +347,7 @@ namespace IO.Astrodynamics.Maneuver
         internal override void Reset()
         {
             DeltaV = Vector3.Zero;
+            DeltaVFrame = null;
             ThrustLead = 0.5;
             Engine = GivenEngine;
             base.Reset();
@@ -341,34 +356,42 @@ namespace IO.Astrodynamics.Maneuver
         /// <summary>
         /// Converts this executed maneuver to CCSDS OPM maneuver parameters.
         /// </summary>
-        /// <param name="referenceFrame">The reference frame label for delta-V components. Defaults to "EME2000".
-        /// Note: Delta-V is stored in the inertial frame of the propagated state, not in a local orbital frame.
-        /// The components are written unchanged whatever the label: labelling an <see cref="Frames.Frame.ICRF"/>
-        /// delta-V as EME2000 ignores the ~23 mas frame bias between the two (about 1.1e-7 relative on the components).</param>
+        /// <param name="referenceFrame">The <c>MAN_REF_FRAME</c> written. Null (the default) writes the CCSDS name of the
+        /// frame of <see cref="DeltaV"/>, the inertial frame of the propagation that executed the impulse: <c>ICRF</c> for
+        /// <see cref="Frames.Frame.ICRF"/> (the SPICE frame <c>J2000</c>), the frame's own name otherwise (<c>ECLIPJ2000</c>,
+        /// <c>GCRF</c>, ...; #339), so <c>ICRF</c> for a TLE or an osculating TEME start, propagated in ICRF (#675). A name
+        /// given is written as given, the components unchanged whatever it names. Before 11.0.0 the default was
+        /// <c>EME2000</c> whatever the frame of the delta-V (#763), 23.4° off after an ECLIPJ2000 propagation.</param>
         /// <param name="comments">Optional comments to include with the maneuver.</param>
         /// <returns>An OpmManeuverParameters instance representing this maneuver.</returns>
-        /// <exception cref="InvalidOperationException">Thrown if the maneuver has not been executed (ThrustWindow not set).</exception>
+        /// <exception cref="InvalidOperationException">Thrown if the maneuver has not been executed (ThrustWindow not set).
+        /// Every execution records the frame of the delta-V with its thrust window, so no public path reaches the default
+        /// without a frame; a thrust window set by the library's internal code alone throws too.</exception>
         /// <remarks>
         /// <para>
         /// This method exports the executed maneuver data for CCSDS OPM archival. The delta-V components
         /// are converted from the framework's m/s to CCSDS km/s units.
         /// </para>
         /// <para>
-        /// The delta-V is expressed in the inertial frame (EME2000/ICRF) by default. For local orbital frames
-        /// (RSW, RTN, TNW), additional transformation would be needed based on the spacecraft state at the
-        /// maneuver epoch.
+        /// The delta-V is in the inertial frame of the propagation that executed it, the frame of the initial orbit (ICRF
+        /// for a TLE or an osculating TEME start, #675), never rotated. For local orbital frames (RSW, RTN, TNW), additional
+        /// transformation would be needed based on the spacecraft state at the maneuver epoch.
         /// </para>
         /// <para>
         /// <c>MAN_EPOCH_IGNITION</c> is written in UTC, the time system of the OPM the library writes, whatever the time
         /// frame of the thrust window (TDB in a propagation, #479).
         /// </para>
         /// </remarks>
-        public OpmManeuverParameters ToOpmManeuverParameters(string referenceFrame = "EME2000", IReadOnlyList<string> comments = null)
+        public OpmManeuverParameters ToOpmManeuverParameters(string referenceFrame = null, IReadOnlyList<string> comments = null)
         {
             if (!ThrustWindow.HasValue)
             {
                 throw new InvalidOperationException("Cannot convert to OPM maneuver parameters: maneuver has not been executed (ThrustWindow not set).");
             }
+
+            // The frame the components are in, by default (#763); a label given is written as given
+            var manRefFrame = referenceFrame ?? CcsdsFrameNames.ToCcsdsName(DeltaVFrame ?? throw new InvalidOperationException(
+                "Cannot convert to OPM maneuver parameters: the frame of the delta-V is unknown; give referenceFrame."));
 
             // Convert delta-V from m/s to km/s
             var deltaVKmPerSec = DeltaV / 1000.0;
@@ -377,7 +400,7 @@ namespace IO.Astrodynamics.Maneuver
                 manEpochIgnition: ThrustWindow.Value.StartDate.ToUtc().DateTime,
                 manDurationSeconds: ThrustWindow.Value.Length.TotalSeconds,
                 manDeltaMass: -FuelBurned, // OPM uses negative values for expelled mass
-                manRefFrame: referenceFrame,
+                manRefFrame: manRefFrame,
                 manDv1: deltaVKmPerSec.X,
                 manDv2: deltaVKmPerSec.Y,
                 manDv3: deltaVKmPerSec.Z,

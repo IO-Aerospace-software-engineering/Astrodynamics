@@ -115,6 +115,24 @@ public class TrackedObjectTests
         Assert.Equal(expected.GetEphemeris(epoch, Earth).Position, tracked.GetEphemeris(epoch, Earth).Position);
     }
 
+    // A TLE-compatible OMM whose ECCENTRICITY its TLE cannot hold throws as Omm.ToTle (#759: before, the object of a TLE
+    // whose eccentricity read 0.9999999)
+    [Fact]
+    public void FromOmm_EccentricityOfOneOrMore_ThrowsInvalidOperationException()
+    {
+        var meanElements = MeanElements.CreateWithMeanMotion(new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc), 15.5, 1.2,
+            51.6, 10.0, 20.0, 30.0);
+        var tleParameters = TleParameters.CreateWithBStarAndDDot(1e-4, 0.0, 0.0, noradCatalogId: 12345, elementSetNumber: 1,
+            revolutionNumberAtEpoch: 10);
+        var omm = new Omm(CcsdsHeader.Create("TEST"), new OmmMetadata("SAT", "2020-001A", "EARTH", "TEME", "UTC", "SGP4"),
+            OmmData.CreateForTle(meanElements, tleParameters));
+        Assert.True(omm.IsTleCompatible);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => TrackedObject.FromOmm(omm));
+
+        Assert.Contains("ECCENTRICITY", ex.Message);
+    }
+
     [Fact]
     public void FromState_TwoBodyMotionAndIdentity()
     {

@@ -100,4 +100,29 @@ public class BodyInformationsTests
             Assert.Contains(id.ToString(), e);
         }
     }
+
+    /// <summary>
+    /// A barycentre (#818) and NOTO (#760), which are no body and have no frame: the library's argument error, an input
+    /// error of the tool (exit code 2) with the library's message, by identifier and by name. Before the fix the library
+    /// threw <see cref="System.InvalidOperationException"/> "frame can't be defined", exit code 1.
+    /// </summary>
+    [Theory]
+    [InlineData(3, "EARTH BARYCENTER")]
+    [InlineData(398989, "NOTO")]
+    public void BarycenterOrNoto_IsTheLibrarysArgumentError(int id, string name)
+    {
+        using (Configuration.Lock())
+        {
+            CliRun.Ok("celestial-body-info", "399", "-K", "Data");
+            var fromLibrary = Assert.Throws<ArgumentException>(() => new Body.CelestialBody(id));
+            Assert.Equal(2, CliRun.ExitCodeOf(fromLibrary));
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", id.ToString(), "-K", "Data"));
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", name, "-K", "Data"));
+            // orientation and the body of sub-point build it as a body too: the same error, exit code 2 (1 before)
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "orientation", id.ToString(), "-K", "Data",
+                "--begin", new TimeSystem.Time(2023, 01, 01, 1, 0, 0, TimeSystem.TimeScale.TDB).ToString(),
+                "--end", new TimeSystem.Time(2023, 01, 01, 1, 1, 0, TimeSystem.TimeScale.TDB).ToString(), "--step", "00:01:00"));
+            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "sub-point", "301", id.ToString(), "-K", "Data", "--epoch", "0.0"));
+        }
+    }
 }

@@ -1493,11 +1493,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// </summary>
     /// <param name="name">The name of the object.</param>
     /// <param name="noradId">The NORAD catalog number, 0 to <see cref="NoradCatalogNumber.MaxValue"/> (339999); a value above
-    /// 99999 is written in the Alpha-5 form.</param>
+    /// 99999 is written in the Alpha-5 form, another value throws <see cref="ArgumentOutOfRangeException"/> before the fit
+    /// (#765).</param>
     /// <param name="cosparId">The COSPAR international designator in TLE form (YYNNN and one to three capital letters, e.g.
     /// "98067A"), or null or blank for none: columns 10-17 of line 1 are then blank, as <see cref="Tle.Create"/> writes
-    /// them (#604). A non-blank value of another form is not a designator: the fit then throws
-    /// <see cref="InvalidOperationException"/>.</param>
+    /// them (#604). A non-blank value of another form throws <see cref="ArgumentException"/> naming <c>cosparId</c>, before
+    /// the fit (#765; before 11.0.0 the fit's <see cref="InvalidOperationException"/>).</param>
     /// <param name="options">The settings of the fit and the other fields of the TLE; null for
     /// <see cref="TleFitOptions.Default"/>.</param>
     /// <returns>
@@ -1506,12 +1507,22 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <remarks>
     /// The mean elements are fitted from the current orbital parameters, rotated to TEME. A null or blank
     /// <paramref name="cosparId"/> writes blank columns 10-17 of line 1, the TLE without an international designator of
-    /// <see cref="Tle.Create"/> (#604).
+    /// <see cref="Tle.Create"/> (#604). The centre is checked first, then the fields, with the checks and exceptions of
+    /// <see cref="Tle.Create"/>, then the elements are fitted (#765): a field its TLE column cannot hold is reported before
+    /// the fit refuses mean elements.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// Thrown before the fit when these parameters are not about the Earth (NAIF id 399): a TLE describes an Earth orbit
-    /// (#607; before 11.0.0, the fit took them for an Earth orbit and failed, or wrote a TLE of another orbit).
+    /// (#607; before 11.0.0, the fit took them for an Earth orbit and failed, or wrote a TLE of another orbit). Thrown by
+    /// the fit for mean elements, which have no state to fit, and when it does not converge.
     /// </exception>
+    /// <exception cref="ArgumentNullException">Thrown before the fit when <paramref name="name"/> is null, as
+    /// <see cref="Tle.Create"/> throws it (#765).</exception>
+    /// <exception cref="ArgumentException">Thrown before the fit when <paramref name="cosparId"/> is neither null, blank, nor
+    /// YYNNN and one to three capital letters, naming <c>cosparId</c>, as <see cref="Tle.Create"/> throws it (#765).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown before the fit when <paramref name="noradId"/> is outside 0 to
+    /// 339999, naming <c>noradId</c>, as <see cref="Tle.Create"/> throws it (#765).</exception>
     public Tle ToTle(string name, int noradId, string cosparId, TleFitOptions options = null)
     {
         options ??= TleFitOptions.Default;
@@ -1520,6 +1531,10 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             throw new InvalidOperationException(
                 $"The orbit is about {Observer.Name} ({Observer.NaifId}): a TLE describes an Earth orbit, so it cannot be converted to a TLE.");
         }
+
+        // The fields of the TLE, checked as Tle.Create checks them, before the fit, whose catch otherwise turned their
+        // exception into "TLE conversion ... failed" (#765)
+        Tle.CheckFields(name, noradId, cosparId, options.RevolutionNumberAtEpoch, options.ElementSetNumber);
 
         var meanElements = _sharedMeanElementsConverter.Convert(this, noradId, name, cosparId, options.RevolutionNumberAtEpoch,
             options.BStar, options.MaxIterations);

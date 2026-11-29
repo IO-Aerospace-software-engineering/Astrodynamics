@@ -238,7 +238,7 @@ lot L7).
 
 Before 11.0.0 a propagated spacecraft wrote the motion of its initial orbit with the mass and every maneuver after the
 propagation: 1 212 km and 1 137 m/s off the propagated state one burn later. Every argument is optional, so name the ones you pass (`epoch: epoch`). The state is written in
-the frame of the spacecraft's initial orbital parameters, which the export does not change: there is no frame argument. `REF_FRAME` and each `MAN_REF_FRAME` carry the CCSDS name of that frame, `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0) and the frame's own name otherwise (`ECLIPJ2000`, `TEME`, ...; [#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), decided by S. Guillet, 2026-11-18). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
+the frame of the spacecraft's initial orbital parameters, which the export does not change: there is no frame argument. `REF_FRAME` carries the CCSDS name of that frame, `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0) and the frame's own name otherwise (`ECLIPJ2000`, `TEME`, ...; [#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), decided by S. Guillet, 2026-11-18). Each `MAN_REF_FRAME` carries the CCSDS name of the frame its delta-V is in, that of the propagation: the same frame, except `ICRF` for a TLE or an osculating TEME spacecraft, which is propagated in ICRF ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) while its state is written in TEME ([#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841); `TEME` before 11.0.0, on components in ICRF). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
 The Keplerian elements are those of `OpmKeplerianElements.FromKeplerianElements` with the true anomaly, each angle
 written as its value in [0, 360), inside the schema's [-360, 360). `FromKeplerianElements` writes 0 for an angle of
 2π, which the [0, 2π) normalization of `KeplerianElements` gives for a negative angle below half the ulp of 2π, where it
@@ -332,7 +332,12 @@ opm.Save("complete_opm.xml");
 ## The maneuvers of a propagation
 
 `ImpulseManeuver.ToOpmManeuverParameters` gives the OPM block of an executed impulse, which `Spacecraft.ToOpm` writes
-for each impulse ignited by its epoch.
+for each impulse ignited by its epoch. Its delta-V components are `DeltaV` in km/s, never rotated, in the inertial frame
+of the propagation that executed the impulse, and its `MAN_REF_FRAME` is by default the CCSDS name of that frame:
+`ICRF` after a propagation in `Frame.ICRF`, `ECLIPJ2000` after one in ECLIPJ2000, `ICRF` for a TLE or an osculating
+TEME spacecraft, propagated in ICRF ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763); `EME2000` whatever the frame before 11.0.0). A `referenceFrame`
+given is written as given, the components unchanged. An impulse not executed, or re-armed by a later run, has no
+block (`InvalidOperationException`).
 
 ```csharp
 // Inputs: spacecraft (Spacecraft), propagated with impulse maneuvers
@@ -341,7 +346,6 @@ foreach (var maneuver in spacecraft.ExecutedManeuvers)
     if (maneuver is ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
     {
         var opmManeuver = impulseManeuver.ToOpmManeuverParameters(
-            referenceFrame: "EME2000",
             comments: new[] { "Orbit raising maneuver" });
 
         Console.WriteLine($"Epoch: {opmManeuver.ManEpochIgnition}");

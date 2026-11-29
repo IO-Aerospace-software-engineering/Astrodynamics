@@ -45,7 +45,9 @@ loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for th
   no GM in `gm_de440.tpc`);
 - its radii from `BODYnnn_RADII`, 0 when the pool has none (Pallas, Nix, Didymos), the flattening then 0;
 - its body-fixed frame, the one `cnmfrm_c` associates with its name; a body without one (Kerberos, Styx) throws
-  `InvalidOperationException`.
+  `InvalidOperationException`, and a barycentre (0 to 9), which has none, `ArgumentException` naming `naifId`: build it
+  with `new Barycenter(id)` or `CelestialItem.Create(id)`
+  ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818); before 11.0.0 the `InvalidOperationException` of a body without a frame).
 
 Before #672 a missing `BODYnnn_RADII` or `BODYnnn_GM` left the GM 0 and the frame undefined, so Pallas could not be
 built and Elara was built with a garbage frame name. A site identifier (399013, DSS-13) builds a body named after the site,
@@ -55,7 +57,12 @@ build a `Site` instead. The rule needs SPICE to name the body (identifier / 1000
 (398990), ESA stations of no body 398, are classed as any identifier above 1000; as observers of the reads by
 identifiers they are objects of the kernels read by their identifier
 ([#750](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/750), see the
-[SPICE API](spice-api.md)), while `new CelestialBody` and `CelestialItem.Create` of them still throw: they have no frame.
+[SPICE API](spice-api.md)), and so is `CelestialItem.Create` of them when no kernel gives them a frame, while `new CelestialBody` of them throws
+`ArgumentException` (`naifId`) once it has read their information, which holds no frame: they are no body
+([#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 both threw `InvalidOperationException` "frame can't be defined"). A kernel that
+associates a frame with one of them (`OBJECT_398989_FRAME`) makes it a body of that frame, from `new CelestialBody` and
+`CelestialItem.Create` alike, as `earth_topo_201023.tf` does
+DSS-13.
 
 ### Methods
 

@@ -538,4 +538,49 @@ public class ElementsValidationTests
     }
 
     #endregion
+
+    #region #759: a mean motion defines an ellipse
+
+    // The machine epsilon of a double, 2⁻⁵²
+    private const double Epsilon = 2.220446049250313e-16;
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.0000000000000002)]
+    [InlineData(1.2)]
+    [InlineData(1.5)]
+    [InlineData(1e300)]
+    public void Issue759_FromOmm_AnEccentricityOfOneOrMore_IsRefused(double e)
+    {
+        // n = √(μ/a³) needs a > 0, and a conic of a > 0 has a (1 − e) > 0 only for e < 1 (#738's rule); Vallado's sgp4init
+        // refuses e ≥ 1 too. Before, elements of a = ∛(μ/n²) > 0 and e ≥ 1, which no conic has, and Omm.ToTle wrote e as
+        // 0.9999999
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            KeplerianElements.FromOMM(15.5, e, 51.64, 120.0, 80.0, 30.0, _earth, Epoch, Frames.Frame.TEME));
+        Assert.Equal("eccentricity", exception.ParamName);
+        Assert.Contains("below 1", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.9999999)]
+    [InlineData(0.9999999999999999)]
+    public void Issue759_FromOmm_AnEccentricityBelowOne_IsAccepted(double e)
+    {
+        // The bound is strict at 1: the largest double below 1 is an ellipse. The mean motion is the one given, 15.5 rev/day
+        // in rad/s (two roundings of 15.5 × 2π / 86400, so within 2 ε relative of the exact product; a definition, not a
+        // measurement), and the semi-major axis Kepler's third law n² a³ = μ (a cube root and three products: within 8 ε)
+        var elements = KeplerianElements.FromOMM(15.5, e, 51.64, 120.0, 80.0, 30.0, _earth, Epoch, Frames.Frame.TEME);
+
+        Assert.Equal(OrbitalElementsType.Mean, elements.ElementsType);
+        Assert.Equal(e, elements.Eccentricity());
+        double n = 15.5 * IO.Astrodynamics.Constants.TwoPi / 86400.0;
+        Assert.True(System.Math.Abs(elements.MeanMotion() - n) <= 2.0 * Epsilon * n);
+        double a = elements.SemiMajorAxis();
+        Assert.True(a > 0.0);
+        double mu = _earth.GM;
+        Assert.True(System.Math.Abs(n * n * a * a * a - mu) <= 8.0 * Epsilon * mu);
+    }
+
+    #endregion
 }
