@@ -107,6 +107,96 @@ public class TleFitOptionsTests
         Assert.Equal("25703", tle.Line2.Substring(63, 5));
     }
 
+    // #765: the fit of ToTle called Tle.CreateInternal at each iteration and caught every exception, so an identifier its
+    // TLE field cannot hold came back as the fit's InvalidOperationException "failed after 15 iterations" (measured with
+    // "ABC" in #755). The identifiers are checked before the fit with the exceptions of Tle.Create; a fit of zero
+    // iterations, which throws InvalidOperationException "failed after 0 iterations", shows that no iteration ran.
+    private static readonly TleFitOptions NoIteration = new() { MaxIterations = 0 };
+
+    [Theory]
+    [InlineData("ABC")]
+    [InlineData("A")]
+    [InlineData("98067")]
+    [InlineData("98067ABCD")]
+    [InlineData("98067a")]
+    public void ToTle_DesignatorOutsideItsSyntax_ThrowsArgumentExceptionBeforeTheFit(string cosparId)
+    {
+        // Columns 10-17 of line 1 hold YYNNN and one to three letters, or blanks (Spacetrack Report No. 3), the rule of
+        // Tle.Create for the same values
+        var state = new Tle("ISS", IssLines[0], IssLines[1]).ToOsculating();
+        var exception = Assert.Throws<ArgumentException>(() => state.ToTle("ISS", 25544, cosparId, NoIteration));
+        Assert.Equal("cosparId", exception.ParamName);
+        var fromCreate = Assert.Throws<ArgumentException>(() =>
+            Tle.Create(new Tle("ISS", IssLines[0], IssLines[1]).ToMeanKeplerianElements(), "ISS", 25544, cosparId, 0));
+        Assert.Equal(fromCreate.Message, exception.Message);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(340000)]
+    [InlineData(int.MaxValue)]
+    public void ToTle_NoradIdOutsideItsField_ThrowsArgumentOutOfRangeExceptionBeforeTheFit(int noradId)
+    {
+        // The five columns of the catalog number hold 0 to 99999, then Alpha-5 up to Z9999 = 339999
+        var state = new Tle("ISS", IssLines[0], IssLines[1]).ToOsculating();
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => state.ToTle("ISS", noradId, "98067A", NoIteration));
+        Assert.Equal("noradId", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(339999)]
+    public void ToTle_NoradIdAtTheEdgesOfItsField_IsWritten(int noradId)
+    {
+        var state = new Tle("ISS", IssLines[0], IssLines[1]).ToOsculating();
+        Assert.Equal(noradId, state.ToTle("ISS", noradId, "98067A").NoradCatalogId);
+    }
+
+    [Fact]
+    public void ToTle_NullName_ThrowsArgumentNullExceptionBeforeTheFit()
+    {
+        var state = new Tle("ISS", IssLines[0], IssLines[1]).ToOsculating();
+        var exception = Assert.Throws<ArgumentNullException>(() => state.ToTle(null, 25544, "98067A", NoIteration));
+        Assert.Equal("name", exception.ParamName);
+    }
+
+    [Fact]
+    public void ToTle_MeanElementsWithABadDesignator_ThrowsForTheDesignator()
+    {
+        // The fields are checked before the fit, and so before the fit refuses mean elements (their state)
+        var meanElements = new Tle("ISS", IssLines[0], IssLines[1]).ToMeanKeplerianElements();
+        var exception = Assert.Throws<ArgumentException>(() => meanElements.ToTle("ISS", 25544, "ABC"));
+        Assert.Equal("cosparId", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(100000)]
+    public void RevolutionNumberAtEpoch_OutsideItsField_ThrowsAtInit(int value)
+    {
+        // Columns 64-68 of line 2: five digits, 0 to 99999
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new TleFitOptions { RevolutionNumberAtEpoch = value });
+        Assert.Equal(nameof(TleFitOptions.RevolutionNumberAtEpoch), exception.ParamName);
+        exception = Assert.Throws<ArgumentOutOfRangeException>(() => TleFitOptions.Default with { RevolutionNumberAtEpoch = value });
+        Assert.Equal(nameof(TleFitOptions.RevolutionNumberAtEpoch), exception.ParamName);
+        Assert.Equal(0, new TleFitOptions { RevolutionNumberAtEpoch = 0 }.RevolutionNumberAtEpoch);
+        Assert.Equal(99999, new TleFitOptions { RevolutionNumberAtEpoch = 99999 }.RevolutionNumberAtEpoch);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(10000)]
+    public void ElementSetNumber_OutsideItsField_ThrowsAtInit(int value)
+    {
+        // Columns 65-68 of line 1: four digits, 0 to 9999
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new TleFitOptions { ElementSetNumber = value });
+        Assert.Equal(nameof(TleFitOptions.ElementSetNumber), exception.ParamName);
+        exception = Assert.Throws<ArgumentOutOfRangeException>(() => TleFitOptions.Default with { ElementSetNumber = value });
+        Assert.Equal(nameof(TleFitOptions.ElementSetNumber), exception.ParamName);
+        Assert.Equal(0, new TleFitOptions { ElementSetNumber = 0 }.ElementSetNumber);
+        Assert.Equal(9999, new TleFitOptions { ElementSetNumber = 9999 }.ElementSetNumber);
+    }
+
     [Fact]
     public void MaxIterations_Negative_Throws()
     {

@@ -159,5 +159,16 @@ public class TleCreateRulesTests
         Assert.Contains("MOON", ex.Message);
     }
 
+    [Fact]
+    public void ToTle_OrbitAboutTheMoonWithABadDesignator_ThrowsForTheOrbitFirst()
+    {
+        // #765: ToTle checks its centre (#607), then its fields, then fits, so an orbit about the Moon with a designator
+        // outside its syntax is refused for its centre
+        var moon = new CelestialBody(301, Frames.Frame.ECLIPJ2000, Epoch);
+        var state = new StateVector(new Vector3(8.0e6, 0.0, 0.0), new Vector3(0.0, 6113.0, 3529.0), moon, Epoch, Frames.Frame.ICRF);
+        var ex = Assert.Throws<InvalidOperationException>(() => state.ToTle("LUNAR", 99001, "ABC"));
+        Assert.Contains("MOON", ex.Message);
+    }
+
     #endregion
 }

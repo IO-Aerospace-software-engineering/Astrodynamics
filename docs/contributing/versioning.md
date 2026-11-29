@@ -4753,6 +4753,20 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   `OmmMeanElementsAndEpochTests.ToMeanElements_MeanMotionWithAnEccentricityOfOneOrMore_ThrowsNamingEccentricity`,
   `TrackedObjectTests.FromOmm_EccentricityOfOneOrMore_ThrowsInvalidOperationException`,
   `ElementsValidationTests.Issue759_FromOmm_AnEccentricityOfOneOrMore_IsRefused`, red on 3db5830).
+- **`ToTle` named an identifier at fault only through its fit's failure, or after the fit** ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)). The
+  fit called the internal `Tle.CreateInternal` at each iteration and caught every exception, so a `cosparId` outside
+  YYNNN and one to three capital letters, a `noradId` outside 0 to 339999, a null `name` and a
+  `TleFitOptions.RevolutionNumberAtEpoch` outside 0 to 99999 gave the fit's `InvalidOperationException` "TLE conversion
+  using Equinoctial elements failed after 15 iterations" (measured with `cosparId` "ABC" in #755), where `Tle.Create`
+  names the argument; an `ElementSetNumber` outside 0 to 9999 threw `Tle.Create`'s `ArgumentOutOfRangeException` only
+  after the whole fit. `ToTle` checks its centre (#607), then its fields with the checks and messages of `Create` (one
+  internal `Tle.CheckFields`, which `Create` calls in the same order), then fits, and `TleFitOptions` checks its two
+  ranged fields at init (Changed below; `TleFitOptionsTests.ToTle_DesignatorOutsideItsSyntax_ThrowsArgumentExceptionBeforeTheFit`,
+  `ToTle_NoradIdOutsideItsField_ThrowsArgumentOutOfRangeExceptionBeforeTheFit`,
+  `ToTle_NullName_ThrowsArgumentNullExceptionBeforeTheFit`, `ToTle_MeanElementsWithABadDesignator_ThrowsForTheDesignator`,
+  `RevolutionNumberAtEpoch_OutsideItsField_ThrowsAtInit`, `ElementSetNumber_OutsideItsField_ThrowsAtInit`, red on
+  3db5830; `TleCreateRulesTests.ToTle_OrbitAboutTheMoonWithABadDesignator_ThrowsForTheOrbitFirst`). No TLE written for
+  valid fields moves, and `Tle.Create` throws as before.
 
 - **The two-body motion of the near-parabolic band** ([#753](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/753)). Within 1e-6 of e = 1 the motion advanced
   Barker's anomaly at Barker's rate √(μ/(2q³)) (#459), exact at e = 1 only: 0.088 m from the exact motion of the conic
@@ -8581,6 +8595,17 @@ throws `InvalidOperationException` on both, as SPICE for L3, whose state `Data/S
   elements. An eccentricity below 1 is read and written as before, bit for bit. Migration: none for an SGP4 set, whose
   eccentricity is below 1 (SGP4 itself refuses e ≥ 1); an open orbit has no mean motion and no TLE: give it as an OPM (a
   state, or Keplerian elements whose `SEMI_MAJOR_AXIS` may be negative).
+- **Breaking: `ToTle` names the argument at fault before its fit** ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765), Fixed above). A `cosparId` that is
+  neither null, blank, nor YYNNN and one to three capital letters throws `ArgumentException` (`cosparId`), a `noradId`
+  outside 0 to 339999 `ArgumentOutOfRangeException` (`noradId`) and a null `name` `ArgumentNullException` (`name`), the
+  exceptions of `Tle.Create` for the same values, before the fit; `TleFitOptions.RevolutionNumberAtEpoch` outside 0 to
+  99999 and `ElementSetNumber` outside 0 to 9999 throw `ArgumentOutOfRangeException` naming the property at init, as its
+  `MaxIterations` does. Before, each but the element set number gave the fit's `InvalidOperationException` "TLE conversion
+  using Equinoctial elements failed after 15 iterations", and the element set number `Tle.Create`'s exception after the
+  fit. An orbit not about the Earth still throws `InvalidOperationException` first; a field at fault is reported before
+  the fit refuses mean elements. Migration: catch `ArgumentException` (its subclasses included) for invalid identifiers
+  or options where you caught `InvalidOperationException`; an `InvalidOperationException` from `ToTle` now means an
+  orbit not about the Earth, mean elements, or a fit that did not converge.
 - **Breaking: `CdmCovarianceMatrix.StateCovarianceRtn` refuses a matrix that is not 6×6** ([#730](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/730), Fixed above).
   An object initializer or a `with` expression with another size or `default(Matrix)` throws `ArgumentException` naming
   `StateCovarianceRtn`, where it built and the writer failed. `Cdm.Validate` no longer checks the size, which no record
@@ -9930,9 +9955,7 @@ not listed.
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that
   carries the models
   ([Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle)). CIRS and TIRS, quasi-inertial
-  as TEME, are still rejected as initial frames. `ToTle` with a `cosparId` that is not 6 to 8 characters long, a NORAD
-  number above 339999 or a revolution number outside 0 to 99999 throws the `InvalidOperationException` of its fit
-  ("failed after 15 iterations") where `Tle.Create` names the argument ([#765](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/765)): check them before the call.
+  as TEME, are still rejected as initial frames.
 - **Runs on one spacecraft** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794)). A spacecraft takes one run at a
   time (decision 43 of #668), and nothing checks it yet: two runs on one spacecraft at the same time, through two
   propagators, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch beside a direct run, interleave with no

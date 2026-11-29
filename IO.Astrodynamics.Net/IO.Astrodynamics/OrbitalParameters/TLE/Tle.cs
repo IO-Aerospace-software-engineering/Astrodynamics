@@ -38,16 +38,17 @@ namespace IO.Astrodynamics.OrbitalParameters;
 public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
 {
     private const double MAX_ECCENTRICITY = 0.9999999;
-    private const int MAX_ELEMENT_SET_NUMBER = 9999;
+    internal const int MAX_ELEMENT_SET_NUMBER = 9999;
 
     /// <summary>
-    /// The element set number written when none is given, by <see cref="Create"/>, <see cref="Configuration"/> (so
+    /// The element set number written when none is given, by <see cref="Create"/>, <see cref="TleFitOptions"/> (so
     /// <see cref="OrbitalParameters.ToTle"/>) and <c>Omm.ToTle</c> for an OMM without <c>ELEMENT_SET_NO</c>: 999, the
     /// value CelesTrak and Space-Track publish (#606, decided by S. Guillet, 2026-11-17; before 11.0.0,
-    /// <see cref="Create"/> and <see cref="Configuration"/> wrote 9999). The field holds 0 to 9999.
+    /// <see cref="Create"/> and the record <c>TLE.Configuration</c> wrote 9999). The field holds 0 to 9999, which
+    /// <see cref="TleFitOptions.ElementSetNumber"/> checks at init (#765).
     /// </summary>
     public const int DefaultElementSetNumber = 999;
-    private const int MAX_REVOLUTIONS_AT_EPOCH = 99999;
+    internal const int MAX_REVOLUTIONS_AT_EPOCH = 99999;
     // The centre of every TLE: SGP4 propagates Earth orbits only (#607)
     internal const int EarthNaifId = 399;
     private KeplerianElements _meanKeplerianElements;
@@ -453,13 +454,12 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     }
 
     /// <summary>
-    /// Internal method for creating TLE from orbital parameters during the fitting process.
-    /// This method does not validate ElementsType, allowing iterative convergence from osculating to mean elements.
+    /// The fields of a TLE besides its elements, checked by <see cref="Create"/> and, before its fit, by
+    /// <see cref="OrbitalParameters.ToTle"/> (#765: the fit caught their exceptions and threw its own
+    /// <see cref="InvalidOperationException"/>). Returns the designator as written: empty for a null or blank one (#604).
     /// </summary>
-    internal static Tle CreateInternal(OrbitalParameters orbitalParams, string name, int noradId, string cosparId, int revolutionNumberAtEpoch,
-        TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber)
+    internal static string CheckFields(string name, int noradId, string cosparId, int revolutionNumberAtEpoch, int elementSetNumber)
     {
-        if (orbitalParams == null) throw new ArgumentNullException(nameof(orbitalParams));
         if (name == null) throw new ArgumentNullException(nameof(name));
         // A null or blank designator is written as blank columns 10-17, which a TLE may hold (#604)
         if (string.IsNullOrWhiteSpace(cosparId))
@@ -490,6 +490,19 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         {
             throw new ArgumentOutOfRangeException(nameof(elementSetNumber), $"Element set number must be between 0 and {MAX_ELEMENT_SET_NUMBER}.");
         }
+
+        return cosparId;
+    }
+
+    /// <summary>
+    /// Internal method for creating TLE from orbital parameters during the fitting process.
+    /// This method does not validate ElementsType, allowing iterative convergence from osculating to mean elements.
+    /// </summary>
+    internal static Tle CreateInternal(OrbitalParameters orbitalParams, string name, int noradId, string cosparId, int revolutionNumberAtEpoch,
+        TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber)
+    {
+        if (orbitalParams == null) throw new ArgumentNullException(nameof(orbitalParams));
+        cosparId = CheckFields(name, noradId, cosparId, revolutionNumberAtEpoch, elementSetNumber);
 
         // Convert elements to TLE units
         var kep = orbitalParams is Tle tle ? tle.ToMeanKeplerianElements() : orbitalParams.ToKeplerianElements();

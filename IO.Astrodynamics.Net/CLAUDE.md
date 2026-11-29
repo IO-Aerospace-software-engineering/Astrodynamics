@@ -172,7 +172,7 @@ identifiers are `int` everywhere (`ToTle`'s `noradId`, `Tle.Create`) — never `
 - The element set number defaults to `Tle.DefaultElementSetNumber`, 999, on every path (`Tle.Create`, `TleFitOptions`,
   `Omm.ToTle` without `ELEMENT_SET_NO`; #606)
 - Out-of-range identifiers, revolution numbers (> 99999) and element set numbers (> 9999) throw
-  instead of being silently truncated
+  instead of being silently truncated: `ToTle` its identifiers before its fit, `TleFitOptions` its numbers at init (#765)
 - `Tle.Parse`, `ParseAll`, `Load`, `LoadAll`, `TryParse`, `TryLoad` (`IParsable<Tle>`) read TLE text: two- and three-line
   sets mixed, CR/LF, blanks and Space-Track's `0 ` tolerated, a bad set `TleFormatException` at its line and column
 - The `Tle` constructor checks every field of the text before any kernel read and throws `ArgumentException` naming
@@ -862,7 +862,7 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Never call `ToStateVector()` directly on mean KeplerianElements
    - Use `Tle.Create()` only with mean elements of an Earth orbit in TEME (it validates `ElementsType.Mean`, `Frame.TEME` and
      the Earth, NAIF id 399, `ArgumentException` otherwise; `ToTle` refuses an orbit not about the Earth with
-     `InvalidOperationException`, #607)
+     `InvalidOperationException`, #607, and its identifiers before the fit with `Create`'s exceptions, #765)
    - NORAD catalog numbers are `int`, not `ushort`; values above 99999 use Alpha-5 encoding, and
      `NoradCatalogNumber` handles the conversion — never format the field by hand
 8. **CCSDS OMM Handling**: When working with OMM files:
