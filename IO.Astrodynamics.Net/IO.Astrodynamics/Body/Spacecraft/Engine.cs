@@ -64,16 +64,24 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Burns the fuel of <paramref name="deltaV"/> from the tank, at the total mass of its spacecraft (Tsiolkovsky), and
-        /// returns it. Internal since 11.0.0 (decision 49 of #668, decided by S. Guillet, 2026-11-23): public, it took the
-        /// fuel of a finished run outside any run, and threw <see cref="NullReferenceException"/> on a tank of no spacecraft
-        /// (#802). The fuel of a delta-V is <see cref="Tsiolkovsky.DeltaM"/>.
+        /// The fuel of <paramref name="deltaV"/> at the total mass of the spacecraft of the tank (Tsiolkovsky,
+        /// <see cref="Tsiolkovsky.DeltaM"/>), computed without burning it: an impulse checks it against the tank, with its
+        /// burn duration and its windows, before it burns anything (#807, step 3 of #850).
         /// </summary>
-        internal double Ignite(in Vector3 deltaV)
+        internal double FuelOf(in Vector3 deltaV)
         {
-            var fuelBurned = Tsiolkovsky.DeltaM(Isp, FuelTank.Spacecraft.GetTotalMass(), deltaV.Magnitude());
-            FuelTank.Burn(fuelBurned);
-            return fuelBurned;
+            return Tsiolkovsky.DeltaM(Isp, FuelTank.Spacecraft.GetTotalMass(), deltaV.Magnitude());
+        }
+
+        /// <summary>
+        /// Burns <paramref name="fuel"/> kg from the tank, which <see cref="FuelTank.CheckBurn"/> accepted. Internal since
+        /// 11.0.0 (decision 49 of #668, decided by S. Guillet, 2026-11-23): public, it took the fuel of a finished run
+        /// outside any run, and threw <see cref="NullReferenceException"/> on a tank of no spacecraft (#802). It took the
+        /// delta-V and computed its fuel itself before #807, which computes every value of an impulse before it burns.
+        /// </summary>
+        internal void Ignite(double fuel)
+        {
+            FuelTank.Burn(fuel);
         }
     }
 }

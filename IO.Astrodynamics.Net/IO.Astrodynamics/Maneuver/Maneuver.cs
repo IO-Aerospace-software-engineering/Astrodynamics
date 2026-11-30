@@ -153,16 +153,19 @@ namespace IO.Astrodynamics.Maneuver
         public TimeSpan HoldDuration
         {
             get => _holdDuration;
-            private protected set
-            {
-                if (value < TimeSpan.Zero)
-                {
-                    throw new ArgumentOutOfRangeException("holdDuration", value,
-                        "The hold of a maneuver cannot be negative.");
-                }
+            private protected set => _holdDuration = CheckHold(value);
+        }
 
-                _holdDuration = value;
+        // The one check of a hold, which the setter and an execution that computes its hold before it writes it take (#807)
+        private protected static TimeSpan CheckHold(TimeSpan value)
+        {
+            if (value < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException("holdDuration", value,
+                    "The hold of a maneuver cannot be negative.");
             }
+
+            return value;
         }
 
         private TimeSpan _holdDuration;

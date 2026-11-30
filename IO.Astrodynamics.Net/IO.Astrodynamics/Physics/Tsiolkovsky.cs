@@ -27,7 +27,13 @@ public class Tsiolkovsky
     /// decided by S. Guillet, 2026-11-17; truncated to the tick below before 11.0.0).</returns>
     public static TimeSpan DeltaT(double isp, double initialMass, double fuelFlow, double deltaV)
     {
-        return TimeSystem.Time.SecondsToSpan(initialMass / fuelFlow * (1 - System.Math.Exp(-deltaV / (isp * Constants.StandardGravity))));
+        return TimeSystem.Time.SecondsToSpan(DeltaTSeconds(isp, initialMass, fuelFlow, deltaV));
+    }
+
+    // The burn duration in seconds, before its span: the message of a burn a span cannot hold names it (#807)
+    internal static double DeltaTSeconds(double isp, double initialMass, double fuelFlow, double deltaV)
+    {
+        return initialMass / fuelFlow * (1 - System.Math.Exp(-deltaV / (isp * Constants.StandardGravity)));
     }
 
     /// <summary>

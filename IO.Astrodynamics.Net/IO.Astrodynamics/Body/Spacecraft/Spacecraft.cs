@@ -903,6 +903,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
                    (Child != null ? Child.GetTotalMass() : 0.0);
         }
 
+        // The total mass once fuel kg are burnt from tank, computed without burning them, bit for bit the GetTotalMass of the
+        // spacecraft after FuelTank.Burn (the same sum, the tank's quantity less the fuel): the mass an impulse computes its
+        // burn duration from before it burns anything (#807)
+        internal double GetTotalMassAfterBurn(FuelTank tank, double fuel)
+        {
+            return DryOperatingMass + FuelTanks.Sum(x => ReferenceEquals(x, tank) ? x.Quantity - fuel : x.Quantity) +
+                   Payloads.Sum(x => x.Mass) + (Child != null ? Child.GetTotalMass() : 0.0);
+        }
+
         // The mass of the spacecraft without the fuel of its own tanks, kg: dry, payloads and child, a sum, never a
         // difference of masses, which can round an ulp below the dry mass (#801 part 2)
         internal double GetNonFuelMass()

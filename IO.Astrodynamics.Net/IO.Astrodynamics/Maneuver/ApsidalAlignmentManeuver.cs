@@ -87,13 +87,16 @@ namespace IO.Astrodynamics.Maneuver
         protected override Vector3 Execute(StateVector stateVector) => DeltaVAt(stateVector).DeltaV;
 
         /// <inheritdoc />
-        /// <remarks>The intersection burnt at kept in <see cref="IntersectsP"/> and <see cref="IntersectsQ"/>.</remarks>
-        internal override Vector3 ExecuteInRun(StateVector localState)
+        /// <remarks>The intersection burnt at kept in <see cref="IntersectsP"/> and <see cref="IntersectsQ"/>, written with
+        /// the rest of the execution (#807).</remarks>
+        internal override RunExecution PrepareInRun(StateVector localState)
         {
             var (deltaV, isP) = DeltaVAt(localState);
-            IntersectsP = isP;
-            IntersectsQ = !isP;
-            return deltaV;
+            return new RunExecution(deltaV, HoldDuration, () =>
+            {
+                IntersectsP = isP;
+                IntersectsQ = !isP;
+            });
         }
 
         // The delta-V at the nearest intersection, and whether it is P: the pure core of the execution (decision 50 of #668)
