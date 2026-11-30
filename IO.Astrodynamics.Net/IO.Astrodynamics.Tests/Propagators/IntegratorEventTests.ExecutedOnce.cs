@@ -224,7 +224,7 @@ public partial class IntegratorEventTests
     }
 
     // A plan of one time-like impulse at TT 1 100 s from the start, on an engine whose fuel flow of 1e-12 kg/s makes the
-    // burn of its 10 m/s last past the range of a TimeSpan: its execution throws OverflowException after the fuel burned
+    // burn of its 10 m/s last past the range of a TimeSpan: its execution throws OverflowException, no fuel burned (#807)
     private static (Spacecraft Spacecraft, ImpulseManeuver Maneuver, CelestialBody Earth) SlowBurn(int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
@@ -240,11 +240,11 @@ public partial class IntegratorEventTests
     }
 
     /// <summary>
-    /// A detector whose execution throws after the fuel burned (a burn past the range of a <see cref="TimeSpan"/>) is
-    /// disarmed by that call: a later <see cref="IEventDetector.HandleEvent"/>, <see cref="IEventDetector.Evaluate"/> or
-    /// gated evaluation throws <see cref="InvalidOperationException"/> and changes nothing, the fuel that of one burn
-    /// (decision 97 of #668; before, each call burned again: 1 000, 993.213, 986.450, 979.709 kg in the fourth review's
-    /// probe).
+    /// A detector whose execution throws (a burn past the range of a <see cref="TimeSpan"/>) is disarmed by that call: a
+    /// later <see cref="IEventDetector.HandleEvent"/>, <see cref="IEventDetector.Evaluate"/> or gated evaluation throws
+    /// <see cref="InvalidOperationException"/> and changes nothing (decision 97 of #668; before, each call burned again:
+    /// 1 000, 993.213, 986.450, 979.709 kg in the fourth review's probe). The execution that throws changes nothing either,
+    /// no fuel burned, since #807 (step 3 of #850: before, it burned the fuel of one burn and set the ΔV).
     /// </summary>
     [Fact]
     public void ADetectorWhoseExecutionThrows_IsDisarmed()
@@ -252,11 +252,14 @@ public partial class IntegratorEventTests
         var (spacecraft, maneuver, earth) = SlowBurn(-7940);
         var detector = new ManeuverEventDetector(maneuver);
         var state = StaleState(earth);
+        var untouched = Footprint(spacecraft, [maneuver]);
 
         var overflow = Assert.Throws<OverflowException>(() => detector.HandleEvent(state, spacecraft));
         _output.WriteLine($"first call: {overflow.Message}");
-        double oneBurn = maneuver.FuelBurned;
-        Assert.True(oneBurn > 0.0);
+        Assert.IsType<OverflowException>(overflow.InnerException);
+        Assert.Contains(nameof(TimeLikeImpulse), overflow.Message);
+        Assert.Equal(0.0, maneuver.FuelBurned);
+        Assert.Equal(untouched, Footprint(spacecraft, [maneuver]));
 
         var before = Footprint(spacecraft, [maneuver]);
         var handle = Assert.Throws<InvalidOperationException>(() => detector.HandleEvent(state, spacecraft));
@@ -266,16 +269,17 @@ public partial class IntegratorEventTests
         Assert.Contains(AlreadyExecuted, handle.Message);
         Assert.Equal(handle.Message, evaluate.Message);
         Assert.Equal(handle.Message, open.Message);
-        Assert.Equal(1000.0 - oneBurn, spacecraft.GetRemainingFuel());
+        Assert.Equal(1000.0, spacecraft.GetRemainingFuel());
         Assert.Empty(spacecraft.ExecutedManeuvers);
     }
 
     /// <summary>
     /// The same execution in a run, a caller's integrator calling <see cref="IEventDetector.HandleEvent"/> twice on the
-    /// detector of the event it returns and catching what they throw: the first call burns and throws
+    /// detector of the event it returns and catching what they throw: the first call throws
     /// <see cref="OverflowException"/>, the second and the propagation's own call throw
-    /// <see cref="InvalidOperationException"/>, so the run throws, the fuel that of one burn (decision 97 of #668; before,
-    /// three burns, 979.709 kg left, in the fourth review's probe).
+    /// <see cref="InvalidOperationException"/>, so the run throws, no fuel burned (decision 97 of #668; before, three
+    /// burns, 979.709 kg left, in the fourth review's probe; and #807, step 3 of #850: one burn before, the execution that
+    /// throws now changing nothing).
     /// </summary>
     [Theory]
     [MemberData(nameof(CapturingIntegrators))]
@@ -311,8 +315,9 @@ public partial class IntegratorEventTests
         Assert.Equal(2, thrown.Count);
         Assert.IsType<OverflowException>(thrown[0]);
         Assert.Contains(AlreadyExecuted, Assert.IsType<InvalidOperationException>(thrown[1]).Message);
-        Assert.True(maneuver.FuelBurned > 0.0);
-        Assert.Equal(1000.0 - maneuver.FuelBurned, spacecraft.GetRemainingFuel());
+        Assert.Equal(0.0, maneuver.FuelBurned);
+        Assert.Equal(Vector3.Zero, maneuver.DeltaV);
+        Assert.Equal(1000.0, spacecraft.GetRemainingFuel());
         Assert.Empty(spacecraft.ExecutedManeuvers);
     }
 
