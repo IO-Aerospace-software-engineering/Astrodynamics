@@ -421,13 +421,13 @@ public class KernelRegistryTests : IDisposable
         // after the load. SPICE loads X as a text kernel, not a meta-kernel (its data assigns none of KERNELS_TO_LOAD,
         // PATH_SYMBOLS, PATH_VALUES); the unload of X fails on D, and that of D reads the text kernels again without it
         var folder = new DirectoryInfo(Path.Combine(_root.FullName, "Comment"));
-        var gone = WriteFrameKernel(folder, "d.tf", 1999964, "IOA_F02_CMT_D", 45.0);
-        ListedBefore(folder, gone, stem =>
-        {
-            var file = WriteFrameKernel(folder, $"{stem}.tf", 1999965, "IOA_F02_CMT_X", 30.0);
-            File.AppendAllText(file.FullName, "This frame kernel is not meant for KERNELS_TO_LOAD.\n");
-            return file;
-        });
+        var (_, gone) = ListedBefore(folder, stem =>
+            {
+                var file = WriteFrameKernel(folder, $"{stem}.tf", 1999965, "IOA_F02_CMT_X", 30.0);
+                File.AppendAllText(file.FullName, "This frame kernel is not meant for KERNELS_TO_LOAD.\n");
+                return file;
+            },
+            stem => WriteFrameKernel(folder, $"{stem}.tf", 1999964, "IOA_F02_CMT_D", 45.0));
         SpiceApi.Instance.LoadKernels(folder);
         Assert.Equal(30.0, RotationAngleDeg("IOA_F02_CMT_X"), 12);
 
