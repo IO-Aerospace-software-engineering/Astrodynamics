@@ -238,12 +238,14 @@ jobs:
       with:
         dotnet-version: '10.0.x'
 
+    # The package of the local feed, never the project: IOAstrodynamicsReference=Package fails the restore (NU1301)
+    # rather than falling back on the library of the checkout when the feed is missing (#834)
     - name: Restore smoke tests from local feed
-      run: dotnet restore IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj
+      run: dotnet restore IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj -p:IOAstrodynamicsReference=Package
 
     - name: Run smoke tests
       run: >
-        dotnet test IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj
+        dotnet test IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj -p:IOAstrodynamicsReference=Package
         --no-restore --verbosity ${{ inputs.logLevel || 'minimal' }} --configuration Release
 
   # Job 4: Publish to NuGet (only after smoke tests pass on both platforms)

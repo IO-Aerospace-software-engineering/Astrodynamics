@@ -10,6 +10,49 @@
 * Each development must be tested at least at the level of unit tests
 * The code coverage level must always be greater than 95%
 
+## Building the native library
+The .NET library calls CSPICE through a native library built from the C++ layer (`IO.Astrodynamics/`). The native
+libraries are not committed (#772): CI and CD build them for each platform (`build-native` in `ci.yml` and `cd.yml`) and
+the NuGet package carries them. Build the one of your platform before your first .NET test run, and again after each
+change of the native layer (or of a branch that changed it). From the repository root:
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target IO.Astrodynamics
+```
+
+Then copy the library into `IO.Astrodynamics.Net/IO.Astrodynamics/resources/`, where the build copies it to the output
+directory and `SpiceApi` loads it:
+
+| Platform | Built file | Copied as |
+|----------|------------|-----------|
+| Linux x64 | `build/IO.Astrodynamics/libIO.Astrodynamics.so` | `resources/libIO.Astrodynamics.so` |
+| Windows x64 | `build/IO.Astrodynamics/Release/IO.Astrodynamics.dll` | `resources/IO.Astrodynamics.dll` |
+| macOS | `build/IO.Astrodynamics/libIO.Astrodynamics.dylib` | `resources/libIO.Astrodynamics.dylib` |
+
+On macOS, build SOFA first, as `ci.yml` does: in `external-lib/sofa-src`, `cc -O2 -c $(ls *.c | grep -v '^t_')`, then
+`ar rcs ../libsofa_c_osx_arm64.a *.o` (`x86_64` and `libsofa_c_osx_x64.a` on an Intel Mac). Without network access to
+GitHub, give CMake a local GoogleTest with `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=<path>`; `--target IO.Astrodynamics`
+builds the library alone, the C++ tests need GoogleTest.
+
+The files of `resources/` are ignored by Git. A test run whose native library is missing, cannot be loaded or lacks an
+entry point that the P/Invoke declarations of `SpiceApi` name fails with a message that gives these commands
+(`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, checked once per test run) rather than with `DllNotFoundException` or
+`EntryPointNotFoundException`.
+
+The smoke tests (`IO.Astrodynamics.SmokeTests`, not in the solution) reference the library of the checkout when
+`IO.Astrodynamics.Net/local-feed` is absent, and the package of that feed otherwise, as `cd.yml` runs them (#834); from
+`IO.Astrodynamics.Net/`:
+
+```bash
+dotnet test IO.Astrodynamics.SmokeTests
+dotnet pack IO.Astrodynamics -c Release -o local-feed -p:Version=0.0.0-local
+dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=0.0.0-local
+```
+
+`-p:IOAstrodynamicsReference=Project` or `Package` overrides the choice; `Package` without the feed fails the restore
+(NU1301).
+
 ## Documentation
 * Update the pages of `docs/` (the [documentation site](https://docs.io-aerospace.org/)) and the release notes of `docs/contributing/versioning.md` when adding new features or significant API changes
 * Include XML documentation comments on all public APIs

@@ -41,12 +41,23 @@ dotnet test --collect:"XPlat Code Coverage"
 
 # Run the CLI tool
 dotnet run --project IO.Astrodynamics.CLI -- --help
+
+# Smoke tests (not in the solution): against the library of the checkout when local-feed is absent, otherwise against
+# the package of local-feed, as cd.yml runs them (IOAstrodynamicsReference=Package|Project overrides the choice; #834)
+dotnet test IO.Astrodynamics.SmokeTests
+dotnet pack IO.Astrodynamics -c Release -o local-feed -p:Version=0.0.0-local
+dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=0.0.0-local
 ```
 
-C++ build (only needed when the native layer changes):
+Native build, needed before the first .NET test run and after each change of the native layer: the native libraries of
+`IO.Astrodynamics.Net/IO.Astrodynamics/resources/` are not committed (#772; CI and CD build them in `build-native`), and a
+missing or stale one fails the tests with these commands (`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, which checks
+every entry point `SpiceApi` declares, once per run). From the repository root (Windows:
+`build/IO.Astrodynamics/Release/IO.Astrodynamics.dll`; macOS: the SOFA library first, see `CONTRIBUTING.md`):
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
+cp build/IO.Astrodynamics/libIO.Astrodynamics.so IO.Astrodynamics.Net/IO.Astrodynamics/resources/
 ```
 
 ## Architecture

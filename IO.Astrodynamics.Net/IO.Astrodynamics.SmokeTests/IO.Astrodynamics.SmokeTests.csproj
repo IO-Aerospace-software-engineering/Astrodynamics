@@ -10,6 +10,14 @@
              Override via -p:IOAstrodynamicsVersion=8.5.0-preview on the command line.
              Defaults to *-* (latest prerelease from any configured source). -->
         <IOAstrodynamicsVersion Condition="'$(IOAstrodynamicsVersion)' == ''">*-*</IOAstrodynamicsVersion>
+        <!-- What the smoke tests reference (#834): Package, the IO.Astrodynamics package of the local feed
+             IO.Astrodynamics.Net/local-feed (dotnet pack IO.Astrodynamics -o local-feed, or cd.yml, which sets it), or
+             Project, the library of this checkout. By default Package when the local feed exists, Project otherwise, so
+             that a clean checkout restores and runs them; Package without the feed fails the restore (NU1301). -->
+        <IOAstrodynamicsLocalFeed>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\local-feed'))</IOAstrodynamicsLocalFeed>
+        <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == '' And Exists('$(IOAstrodynamicsLocalFeed)')">Package</IOAstrodynamicsReference>
+        <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == ''">Project</IOAstrodynamicsReference>
+        <RestoreAdditionalProjectSources Condition="'$(IOAstrodynamicsReference)' == 'Package'">$(IOAstrodynamicsLocalFeed)</RestoreAdditionalProjectSources>
     </PropertyGroup>
 
     <ItemGroup>
@@ -21,10 +29,17 @@
         </PackageReference>
     </ItemGroup>
 
-    <!-- Consume the NuGet package (NOT a project reference) to validate packaging -->
-    <ItemGroup>
+    <!-- Package: the NuGet package, which validates the packaging (cd.yml) -->
+    <ItemGroup Condition="'$(IOAstrodynamicsReference)' == 'Package'">
         <PackageReference Include="IO.Astrodynamics" Version="$(IOAstrodynamicsVersion)" />
     </ItemGroup>
+
+    <!-- Project: the library of this checkout, its native library in resources/ (CONTRIBUTING.md), and the implicit
+         usings the package's build props would import -->
+    <ItemGroup Condition="'$(IOAstrodynamicsReference)' == 'Project'">
+        <ProjectReference Include="..\IO.Astrodynamics\IO.Astrodynamics.csproj" />
+    </ItemGroup>
+    <Import Project="..\IO.Astrodynamics\build\IO.Astrodynamics.props" Condition="'$(IOAstrodynamicsReference)' == 'Project'" />
 
     <!-- Copy kernel data files needed for smoke tests -->
     <ItemGroup>
