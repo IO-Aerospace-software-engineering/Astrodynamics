@@ -73,28 +73,47 @@ internal static class TestKernelWriter
     }
 
     /// <summary>
-    /// Writes files until the folder lists the one <paramref name="write"/> wrote before <paramref name="listedLast"/>, its
-    /// only other file: a folder is loaded in the order of its listing (<see cref="SpiceApi.KernelFiles"/>,
-    /// <see cref="Directory.EnumerateFileSystemEntries(string)"/>), which is the file system's, alphabetical on NTFS, by
-    /// hash or by creation on others. <paramref name="write"/> is given the stem of the name to write: a letter, from a to
-    /// z in turn, then the attempt, so that one of the first stems sorts before any name and others fall anywhere in a hash
-    /// order.
+    /// Writes pairs of files until the folder lists the one <paramref name="writeFirst"/> wrote before the one
+    /// <paramref name="writeLast"/> wrote, its only two files, and returns them. A folder is loaded in the order of
+    /// <see cref="SpiceApi.KernelFiles"/>, ordinal by name since lot L1 of #668; the helper does not rely on it and checks
+    /// the listing itself (#769), so that a test keeps its arrangement whatever that order: alphabetical, by creation in
+    /// either direction, or by a hash of the names under the file system's seed (ext4), where one fixed name can sort before
+    /// every other. Each attempt writes its own pair of names, given as the stem of the name to write (<c>a</c> then the
+    /// attempt for the first file, <c>b</c> then the attempt for the last, so that the first sorts before the last in
+    /// ordinal order), created first then last on even attempts and last then first on odd ones; a pair listed otherwise
+    /// is deleted. The 45ae482 arrangement of <c>KernelRegistryTests</c>.
     /// </summary>
-    internal static FileInfo ListedBefore(DirectoryInfo folder, FileInfo listedLast, Func<string, FileInfo> write)
+    internal static (FileInfo First, FileInfo Last) ListedBefore(DirectoryInfo folder, Func<string, FileInfo> writeFirst,
+        Func<string, FileInfo> writeLast)
     {
         for (int i = 0; i < 64; i++)
         {
-            var candidate = write($"{(char)('a' + i % 26)}{i}");
-            var listing = SpiceApi.KernelFiles(folder).ToArray();
-            if (listing.Length == 2 && listing[0] == candidate.FullName && listing[1] == listedLast.FullName)
+            string firstStem = $"a{i}";
+            string lastStem = $"b{i}";
+            FileInfo first;
+            FileInfo last;
+            if (i % 2 == 0)
             {
-                return candidate;
+                first = writeFirst(firstStem);
+                last = writeLast(lastStem);
+            }
+            else
+            {
+                last = writeLast(lastStem);
+                first = writeFirst(firstStem);
             }
 
-            candidate.Delete();
+            var listing = SpiceApi.KernelFiles(folder).ToArray();
+            if (listing.Length == 2 && listing[0] == first.FullName && listing[1] == last.FullName)
+            {
+                return (first, last);
+            }
+
+            first.Delete();
+            last.Delete();
         }
 
-        throw new InvalidOperationException($"no name lists a file before {listedLast.FullName}");
+        throw new InvalidOperationException($"no pair of names lists a file before another in {folder.FullName}");
     }
 
     private static void Expect(bool condition, string what)

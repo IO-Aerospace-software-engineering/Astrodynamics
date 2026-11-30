@@ -1224,9 +1224,9 @@ internal static class Program
         var gone = TestKernelWriter.WritePck(moonPck, new DirectoryInfo(Path.Combine(root.FullName, "Deleted")), "d.bpc", 1999952);
         var pck = TestKernelWriter.WritePck(moonPck, new DirectoryInfo(Path.Combine(root.FullName, "Pck")), "p.bpc", 1999953);
         var folder = new DirectoryInfo(Path.Combine(root.FullName, "Batch"));
-        var text = TestKernelWriter.WriteFrameKernel(folder, "x.tf", 1999954, "IOA_F02_MKP_X", 90.0);
-        var metaKernel = TestKernelWriter.ListedBefore(folder, text,
-            stem => TestKernelWriter.WriteMetaKernel(new FileInfo(Path.Combine(folder.FullName, $"{stem}.tm")), pck.FullName));
+        var (metaKernel, text) = TestKernelWriter.ListedBefore(folder,
+            stem => TestKernelWriter.WriteMetaKernel(new FileInfo(Path.Combine(folder.FullName, $"{stem}.tm")), pck.FullName),
+            stem => TestKernelWriter.WriteFrameKernel(folder, $"{stem}.tf", 1999954, "IOA_F02_MKP_X", 90.0));
         SpiceApi.Instance.LoadKernels(gone);
         SpiceApi.Instance.LoadKernels(folder);
         Check(System.Math.Abs(RotationAngleDeg("IOA_F02_MKP_X") - 90.0) < 1e-12, "the text kernel's frame is rotated by 90°");
@@ -1263,8 +1263,8 @@ internal static class Program
             $"FRAME_{classId}_CLASS_ID = {classId}\nFRAME_{classId}_CENTER = 301\n\\begintext\n");
         var p = TestKernelWriter.WritePck(moonPck, new DirectoryInfo(Path.Combine(root.FullName, "Before")), "p.bpc", classId);
         var folder = new DirectoryInfo(Path.Combine(root.FullName, "Pcks"));
-        var d = TestKernelWriter.WritePck(moonPck, folder, "d.bpc", classId + 2);
-        var x = TestKernelWriter.ListedBefore(folder, d, stem => TestKernelWriter.WritePck(moonPck, folder, $"{stem}.bpc", classId + 1));
+        var (x, d) = TestKernelWriter.ListedBefore(folder, stem => TestKernelWriter.WritePck(moonPck, folder, $"{stem}.bpc", classId + 1),
+            stem => TestKernelWriter.WritePck(moonPck, folder, $"{stem}.bpc", classId + 2));
         var q = TestKernelWriter.WritePck(moonPck, new DirectoryInfo(Path.Combine(root.FullName, "After")), "q.bpc", classId, 17);
         SpiceApi.Instance.LoadKernels(frame);
         SpiceApi.Instance.LoadKernels(p);
