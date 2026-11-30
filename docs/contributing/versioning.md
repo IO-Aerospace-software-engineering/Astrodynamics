@@ -64,6 +64,25 @@ Current version information and release notes since 8.0. Breaking changes are ca
   do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
   the mass to propagate given as the template's dry mass, gives the same results as before.
 
+**Fixed**
+
+- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
+  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
+  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
+  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
+  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
+  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
+  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
+  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
+  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
+  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
+  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after, 7.2e-4 m 1 s
+  after; now 8.7e-4 m in the three cases, the read of the states without the extra one. The fraction is measured on the
+  SGP4 states of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120
+  s), keeping a state δ after another reads at worst 1.2e-2 m at δ = 0.02 step and 8.0e-3 m at 0.03 step, 1.0e-3 m at
+  0.05 step, against 8.7e-4 m without it. Migration: none; the workaround of 11.0.0 (states at least a tenth of their
+  spacing apart) reads as before.
+
 ### 11.0.0
 
 Changes since 10.2.0-preview-1: the conformance runner of the six lots of
@@ -10035,15 +10054,6 @@ not listed.
   (fourth round of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)), but a
   subnormal component (below about 2.2e-308) rounds by an absolute 4.9e-324: v = (1, 2, 3)·1e-320 and fl(0.7 v) have a
   sine of 1.1e-4 and pass a separation below that, with a roll set by rounding; give body vectors of a normal magnitude.
-- **Two stored states a few ticks apart** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742), found by the review of #598). The read of the
-  stored states of a propagated spacecraft (`GetEphemeris` from its centre without aberration, through its 8 nearest
-  states) is ill-conditioned when two of them are a few ticks apart: the ISS's SGP4 states every 60 s over one hour,
-  plus one 11 ticks after the last, given to the public `Spacecraft.AddPropagatedStates`, read up to 4.934e3 m off SGP4
-  over the last 90 s (every 15 s; 4.336e3 m at +3570 s), 9.8 m with the extra state 100 µs after the last, 4.6e-4 m
-  with it 1 s after, 7.6e-4 m without it (Linux x64, 2026-11-17): each SGP4 state carries the tick rounding of its epoch, about 0.77 mm per tick
-  at 7.7 km/s, which the near-coincident pair amplifies. The propagations do not meet it: the stored states drop an
-  output closer to an impulse than a tenth of the output step, and `TlePropagator` a grid point that close to the window
-  end (#598, Fixed above). Workaround: give `AddPropagatedStates` states at least a tenth of their spacing apart.
 - **TLEs**. A spacecraft propagated numerically from a TLE ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) integrates about the TLE's Earth, a point mass whose drag, without an atmospheric model,
   is NRLMSISE-00 at nominal space weather ([#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)), and an Earth with a geopotential or an atmosphere in the bodies throws
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that

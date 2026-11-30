@@ -252,7 +252,14 @@ across the jump:
   geometry finders, the conjunctions with an `ILocalizable`) takes the arc that holds its epoch, the later one at tc,
   so that at an impulse it gives the state after it, as `PropagationSolution.GetStateVector`, SPICE (the later segment of
   an SPK) and GMAT's ephemeris give it. It interpolates the 8 states of that arc nearest to its epoch (Lagrange), in the
-  order and arithmetic of the read before 11.0.0: far from the impulses, a read is that of before, to the bit. A read
+  order and arithmetic of the read before 11.0.0: far from the impulses, a read is that of before, to the bit. Of two
+  states nearer each other than a twentieth of the mean spacing of those 8, the one farther from the epoch is left out
+  of the read and the next state outwards taken in its place, the stored states staying as given and a read at a stored
+  epoch returning that state ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)):
+  two nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state, the
+  rounding of the epoch of an SGP4 state for instance (the ISS's SGP4 states every 60 s with one 11 ticks after the
+  last, given to `AddPropagatedStates`, read 5.1 km off SGP4 before #742's fix, 8.7e-4 m after, the read of the states
+  without it). No output of a propagation is that near another, and its reads are unchanged, to the bit. A read
   stays within the stored states: an epoch before the first or after the last throws `InvalidOperationException`, as a
   read past the coverage of SPICE, and so does a read in a gap between the windows given to `AddPropagatedStates`
   (#792, below), where the 8-point polynomial was extrapolated without an error before 11.0.0 (567 km

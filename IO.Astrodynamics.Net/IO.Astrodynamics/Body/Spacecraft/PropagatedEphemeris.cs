@@ -35,7 +35,9 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// The arcs are immutable arrays in epoch order, replaced as a whole under a lock of the writers, so that the reads take
 /// no lock and never sort (#522). A read interpolates the 8 states of its arc nearest to its epoch, found by a binary
 /// search, in the order and arithmetic of the former sort of every stored state (<see cref="Lagrange.InterpolateSorted"/>):
-/// far from the impulses, a read is bit for bit what it was before 11.0.0.
+/// far from the impulses, a read is bit for bit what it was before 11.0.0. Of two states nearer each other than
+/// <see cref="StencilSpacingFraction"/> of the mean spacing of those 8, the one farther from the epoch is left out of the
+/// read (#742); no output of a propagation is that near another.
 /// </para>
 /// <para>
 /// Without an impulse the states make one arc, never filled, as before 11.0.0.
@@ -65,6 +67,28 @@ internal sealed class PropagatedEphemeris
     /// 1.2e-7 s resolution in 2024, 9.5e-7 s until 2136 (review of PR 1 of #554, spk-F2: 16 states over 2.1 µs collided).
     /// </summary>
     internal const double MinimumFillSpacing = 1.0e-6;
+
+    /// <summary>
+    /// The smallest distance of two nodes of a read, as a fraction of the mean spacing of the 8 states of the arc nearest to
+    /// its epoch (<see cref="Lagrange.InterpolateSorted"/>, #742): of two states nearer each other than that, the one farther
+    /// from the epoch is left out of the read and the next state outwards taken in its place; the stored states stay as
+    /// given. Two nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state,
+    /// the rounding of the epoch of an SGP4 state for instance (about 0.77 mm per tick at 7.7 km/s).
+    /// </summary>
+    /// <remarks>
+    /// Measured on the SGP4 states of the ISS and of a GTO (CZ-3C DEB, 39348) every h, 10 to 300 s, with one more state δ
+    /// after a state at the end, in the middle or at the start (Linux x64, 2026-11-30), the reads against SGP4 over 2 h
+    /// around it: at 60 s, a pair 11 ticks apart read 5.1e3 m off, 100 µs apart 10 m. Where the rounding of the states
+    /// limits the grid (10 to 120 s, 8.7e-4 m at worst without the extra state), keeping the extra state reads at worst
+    /// 8.8e-2 m at δ = 0.003 h, 1.8e-2 m at 0.01 h, 1.2e-2 m at 0.02 h, 8.0e-3 m at 0.03 h, then 1.0e-3 m at 0.05 h, 4.2e-3
+    /// m at 0.07 h and 8.8e-4 m at 0.1 h. A twentieth of the mean spacing, 0.043 h for one pair among 8 states, leaves out
+    /// the states that cost centimetres and keeps those beyond, the read never worse than that of the states without the
+    /// one left out. Where the truncation of the grid dominates (the ISS at 300 s, 26 m at the end), a state left out would
+    /// have helped (1.6 m with it): the read keeps the accuracy of the grid. No output of a propagation is that near
+    /// another, at least a tenth of the output step from an impulse (<see cref="DropFraction"/>) and from the window end,
+    /// so their reads are unchanged, to the bit.
+    /// </remarks>
+    internal const double StencilSpacingFraction = 0.05;
 
     /// <summary>An arc bounded by an impulse with fewer stored states than this is filled from the solution.</summary>
     internal const int MinimumArcStates = 4;
@@ -459,7 +483,7 @@ internal sealed class PropagatedEphemeris
             if (k < 0) return null;
         }
 
-        return Lagrange.InterpolateSorted(arcs[k], epoch);
+        return Lagrange.InterpolateSorted(arcs[k], epoch, 8, StencilSpacingFraction);
     }
 
     // Whether a TDB epoch lies within an arc, its ends included
@@ -493,6 +517,6 @@ internal sealed class PropagatedEphemeris
         var snapshot = _snapshot;
         if (snapshot.Arcs.Length == 0)
             throw new InvalidOperationException("No propagated state is stored.");
-        return Lagrange.InterpolateSorted(snapshot.Arcs[snapshot.ArcIndex(epoch)], epoch);
+        return Lagrange.InterpolateSorted(snapshot.Arcs[snapshot.ArcIndex(epoch)], epoch, 8, StencilSpacingFraction);
     }
 }
