@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.0` |
+| NuGet (`IO.Astrodynamics`) | `11.0.1` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.1` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -47,7 +47,11 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 11.0.1
+
+A patch of 11.0.0, step 4 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the runs of a Monte Carlo campaign
+propagate the template's physical model. No API changes; the results of a campaign move when its template carries
+fuel, payloads or a child.
 
 **Changed**
 
@@ -63,6 +67,10 @@ Current version information and release notes since 8.0. Breaking changes are ca
   radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
   do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
   the mass to propagate given as the template's dry mass, gives the same results as before.
+
+**Known limitations**
+
+Those of [11.0.0](#1100), but the Monte Carlo runs ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795)), fixed by this release.
 
 ### 11.0.0
 
