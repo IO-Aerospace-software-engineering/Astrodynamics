@@ -114,9 +114,11 @@ public static class MonteCarloPropagator
 
     /// <summary>
     /// Propagates the runs <paramref name="firstRun"/> to <paramref name="firstRun"/> + n − 1 of a campaign, from their
-    /// initial states, each with a clone of the template spacecraft (NAIF ID <c>BaseNaifId − run</c>) and the settings of
-    /// <see cref="MonteCarloConfiguration.Propagation"/>; the coefficients, when given, replace the drag and reflectivity coefficients of the template,
-    /// run by run. The runs of <see cref="Propagate(MonteCarloConfiguration, IProgress{BatchProgress}, CancellationToken)"/>, exposed internally so that the validation of the propagated
+    /// initial states, each with a spacecraft of the template's physical model (NAIF ID <c>BaseNaifId − run</c>) and the
+    /// settings of <see cref="MonteCarloConfiguration.Propagation"/>: the template's total mass at the start of its own run
+    /// (dry, its own tanks full, payloads, the child's total mass) as its dry mass, without tanks, engines, payloads,
+    /// instruments or child, and the template's area, coefficients, body axes, hard-body radius and COSPAR id (#795); the coefficients, when given,
+    /// replace the drag and reflectivity coefficients of the template, run by run. The runs of <see cref="Propagate(MonteCarloConfiguration, IProgress{BatchProgress}, CancellationToken)"/>, exposed internally so that the validation of the propagated
     /// covariance can read the state of every run at any epoch, in batches.
     /// </summary>
     internal static BatchResult PropagateRuns(MonteCarloConfiguration config, StateVector nominal,
@@ -125,6 +127,10 @@ public static class MonteCarloPropagator
         IProgress<BatchProgress> progress = null, CancellationToken cancellationToken = default)
     {
         var template = config.TemplateSpacecraft;
+
+        // The mass the template's own run is propagated with, its tanks refuelled: without a plan nothing burns, so it
+        // holds over the run (#795: the dry mass alone before)
+        double mass = template.GetMassAtRunStart();
         var tasks = new PropagationTask[initialStates.Count];
         for (int k = 0; k < initialStates.Count; k++)
         {
@@ -138,18 +144,14 @@ public static class MonteCarloPropagator
                 initialStates[k].Epoch,
                 initialStates[k].Frame);
 
-            int naifId = config.BaseNaifId - i;
-            var clock = new Clock($"mc_clk_{i}", template.Clock.Resolution);
-            var sc = new Spacecraft(
-                naifId,
+            var sc = template.CloneAsMassModel(
+                config.BaseNaifId - i,
                 $"MC_{i:D6}",
-                template.DryOperatingMass,
                 runState,
-                template.MaxOperatingMass,
-                clock,
-                template.SectionalArea,
+                mass,
+                new Clock($"mc_clk_{i}", template.Clock.Resolution),
                 coefficients?[k].DragCoefficient ?? template.DragCoefficient,
-                solarRadiationCoefficient: coefficients?[k].ReflectivityCoefficient ?? template.SolarRadiationCoefficient);
+                coefficients?[k].ReflectivityCoefficient ?? template.SolarRadiationCoefficient);
 
             tasks[k] = new PropagationTask(sc, config.Window, config.Propagation);
         }
@@ -164,13 +166,13 @@ public static class MonteCarloPropagator
             throw new ArgumentOutOfRangeException(nameof(config.RunCount), "RunCount must be at least 2.");
         ArgumentNullException.ThrowIfNull(config.TemplateSpacecraft);
 
-        // The runs are built from the orbit, the dry mass, the area and the coefficients of the template: a plan would be
-        // dropped silently, so it throws (decision 41 of #668, decided by S. Guillet, 2026-11-23)
+        // The runs are built from the orbit and the physical model of the template, without its tanks and engines: a plan
+        // would be dropped silently, so it throws (decision 41 of #668, decided by S. Guillet, 2026-11-23)
         if (config.TemplateSpacecraft.Maneuvers.Count > 0)
             throw new ArgumentException(
                 $"The template spacecraft {config.TemplateSpacecraft.Name} has a maneuver plan, which the runs of a Monte " +
-                "Carlo campaign do not execute: each run propagates a spacecraft built from the template's orbit, dry " +
-                "mass, area and coefficients. Clear the plan of the template (SetManeuvers()).", nameof(config));
+                "Carlo campaign do not execute: each run propagates a spacecraft of the template's total mass, area and " +
+                "coefficients, without tanks or engines. Clear the plan of the template (SetManeuvers()).", nameof(config));
 
         // A window of zero length throws at the start of the call, as on every propagation path (decisions 7 and 15 of
         // lot L4 of #668): before, each run failed inside the batch and the campaign returned no statistics and no reason

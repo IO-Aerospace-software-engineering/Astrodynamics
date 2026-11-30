@@ -3358,21 +3358,8 @@ public static class ConjunctionAssessment
     private static Spacecraft CloneSpacecraft(Spacecraft template, StateVector initialState, double mass,
         double dragCoefficient, double reflectivityCoefficient)
     {
-        return new Spacecraft(
-            NextTrialId(),
-            $"{template.Name}_SSA_TRIAL",
-            mass,
-            initialState,
-            System.Math.Max(template.MaxOperatingMass, mass),
-            new Clock($"{template.Clock.Name}_SSA", template.Clock.Resolution),
-            template.SectionalArea,
-            dragCoefficient,
-            template.CosparId,
-            reflectivityCoefficient,
-            template.BodyFront,
-            template.BodyRight,
-            template.BodyUp,
-            template.HardBodyRadius);
+        return template.CloneAsMassModel(NextTrialId(), $"{template.Name}_SSA_TRIAL", initialState, mass,
+            new Clock($"{template.Clock.Name}_SSA", template.Clock.Resolution), dragCoefficient, reflectivityCoefficient);
     }
 
     private static double EstimateFuelCost(Spacecraft spacecraft, double massAtBurn, double deltaVMetersPerSecond)
