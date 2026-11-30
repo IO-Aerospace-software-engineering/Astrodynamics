@@ -22,11 +22,12 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// child, the mass drag and SRP act on), its area and coefficients, its body axes, hard-body radius and COSPAR id. A run
 /// from the nominal state is the template propagated from that state, bit for bit, under both integrators. Before the
 /// fix the run took the dry mass alone: 49.42 m apart after 3 h with drag, a template of 1000 kg dry and 1000 kg of fuel
-/// (the probe of #795, Linux, RK7(8)).
+/// (the probe of #795, Linux, RK7(8)). The NAIF ids of the class: -8950 to -8960.
 /// </summary>
 public class MonteCarloTemplateTests
 {
-    private const int FirstId = -7960;
+    // A block of NAIF ids no other test of the project uses: -8950 to -8960
+    private const int FirstId = -8950;
     private const string CosparId = "2024-001A";
     private const double HardBodyRadius = 3.0;
 
@@ -135,27 +136,39 @@ public class MonteCarloTemplateTests
     }
 
     /// <summary>
-    /// A template whose plan burnt fuel before it was cleared: its own next propagation refuels its tanks, so the run
-    /// takes the mass of the full tanks, which is the mass the template is propagated with.
+    /// A template whose plan burnt fuel before it was cleared, with a child whose own plan burnt fuel too: the template's
+    /// next propagation refuels its own tanks, not the child's, so the run takes the mass of the template's full tanks
+    /// and of the child as it is, which is the mass the template is propagated with.
     /// </summary>
-    [Fact]
-    public void ATemplateWhoseTanksABurnDrew_RunsWithFullTanks()
+    [Theory]
+    [InlineData("RK", FirstId - 4)]
+    [InlineData("VV", FirstId - 6)]
+    public void ATemplateWhoseTanksABurnDrew_RunsWithItsOwnTanksFull(string integrator, int id)
     {
-        // Arrange: an apogee raise at the next perigee, 1.6 h after the start, then the plan cleared
-        var template = Template(FirstId - 4, withChild: false, out var engine);
+        // Arrange: an apogee raise at the next perigee, 1.6 h after the start, for the template and for its child, then
+        // both plans cleared
+        var template = Template(id, withChild: true, out var engine);
+        var child = template.Child;
+        var childEngine = child.AddEngine(new Engine($"mcteng{-(id - 1)}", 300.0, 10.0, child.FuelTanks.Single()));
+        var config = Configuration(template, integrator);
         template.SetManeuvers(new ApogeeHeightManeuver(8378137.0, engine, Epoch.AddMinutes(10.0), TimeSpan.Zero));
-        var config = Configuration(template, "RK");
         template.Propagate(ThreeHours, config.Propagation);
+        child.SetManeuvers(new ApogeeHeightManeuver(8378137.0, childEngine, Epoch.AddMinutes(10.0), TimeSpan.Zero));
+        child.Propagate(ThreeHours, config.Propagation);
         Assert.Single(template.ExecutedManeuvers);
+        Assert.Single(child.ExecutedManeuvers);
         Assert.True(template.FuelTanks.Sum(t => t.Quantity) < 1000.0);
+        double childMass = child.GetTotalMass();
+        Assert.True(childMass < 350.0, $"{childMass}");
         template.SetManeuvers();
+        child.SetManeuvers();
 
         // Act
         var run = RunFromTheNominalState(config);
         var reference = template.Propagate(ThreeHours, config.Propagation);
 
-        // Assert: the tanks of the template full again, the run of its mass
-        Assert.Equal(2200.0, template.GetTotalMass());
+        // Assert: the tanks of the template full again, the child as it was, the run of their mass
+        Assert.Equal(2200.0 + childMass, template.GetTotalMass());
         Assert.Equal(template.GetTotalMass(), run.Spacecraft.GetTotalMass());
         AssertSameStates(reference, run.Solution);
     }
@@ -169,7 +182,7 @@ public class MonteCarloTemplateTests
     public void TheSpacecraftOfARun_IsTheTemplatesPhysicalModel()
     {
         // Arrange
-        var template = Template(FirstId - 5, withChild: true, out _);
+        var template = Template(FirstId - 8, withChild: true, out _);
         var config = Configuration(template, "VV");
 
         // Act
@@ -206,9 +219,9 @@ public class MonteCarloTemplateTests
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
-        var template = new Spacecraft(FirstId - 7, "MCT7967", 100.0,
+        var template = new Spacecraft(FirstId - 10, $"MCT{-(FirstId - 10)}", 100.0,
             Orbit(earth, Matrix.Diagonal(100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2)), 10000.0);
-        template.AddFuelTank(new FuelTank("mctft7967", 50.0, 50.0));
+        template.AddFuelTank(new FuelTank($"mctft{-(FirstId - 10)}", 50.0, 50.0));
         var config = Configuration(template, "VV");
 
         // Act

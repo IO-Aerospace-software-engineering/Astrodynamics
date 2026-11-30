@@ -116,8 +116,8 @@ public static class MonteCarloPropagator
     /// Propagates the runs <paramref name="firstRun"/> to <paramref name="firstRun"/> + n − 1 of a campaign, from their
     /// initial states, each with a spacecraft of the template's physical model (NAIF ID <c>BaseNaifId − run</c>) and the
     /// settings of <see cref="MonteCarloConfiguration.Propagation"/>: the template's total mass at the start of its own run
-    /// (dry, tanks full, payloads, child) as its dry mass, without tanks, engines, payloads, instruments or child, and the
-    /// template's area, coefficients, body axes, hard-body radius and COSPAR id (#795); the coefficients, when given,
+    /// (dry, its own tanks full, payloads, the child's total mass) as its dry mass, without tanks, engines, payloads,
+    /// instruments or child, and the template's area, coefficients, body axes, hard-body radius and COSPAR id (#795); the coefficients, when given,
     /// replace the drag and reflectivity coefficients of the template, run by run. The runs of <see cref="Propagate(MonteCarloConfiguration, IProgress{BatchProgress}, CancellationToken)"/>, exposed internally so that the validation of the propagated
     /// covariance can read the state of every run at any epoch, in batches.
     /// </summary>

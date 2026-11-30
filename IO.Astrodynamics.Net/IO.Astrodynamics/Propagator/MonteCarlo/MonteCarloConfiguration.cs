@@ -20,10 +20,10 @@ public sealed record MonteCarloConfiguration
     /// <summary>
     /// Spacecraft whose initial state, physical properties, and covariance are used as the
     /// nominal reference. Each run propagates, from a perturbed initial state, a spacecraft of the template's physical
-    /// model: its total mass at the start of its own propagation (dry, tanks full, payloads, child) as its dry mass,
-    /// without tanks, engines, payloads, instruments or child, and its area, coefficients, body axes, hard-body radius and
-    /// COSPAR id (#795; the dry mass alone before). A template with a maneuver plan is
-    /// refused by <see cref="MonteCarloPropagator.Propagate(MonteCarloConfiguration, System.Threading.CancellationToken)"/>
+    /// model: its total mass at the start of its own propagation (dry, its own tanks full, payloads, the child's total
+    /// mass) as its dry mass, without tanks, engines, payloads, instruments or child, and its area, coefficients, body
+    /// axes, hard-body radius and COSPAR id (#795; the dry mass alone before). A template with a maneuver plan is refused
+    /// by <see cref="MonteCarloPropagator.Propagate(MonteCarloConfiguration, System.Threading.CancellationToken)"/>
     /// (<see cref="System.ArgumentException"/>, decision 41 of #668): the runs do not execute it.
     /// </summary>
     public required Spacecraft TemplateSpacecraft { get; init; }
