@@ -80,8 +80,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
   one spacecraft interleaved with no exception: two `Spacecraft.Propagate` calls with an apogee raise, started together,
   left the tank at 822.53 kg against 907.36 kg for a run alone in 12 trials of 12 on both integrators (the burn charged
   twice), and a `SetManeuvers` during a run mixed the two plans (`ExecutedManeuvers` reading m1, m1 for the plan
-  [m1, m2] set again mid-run). The guard costs a lock of the plans per run, 31.8 ns alone and 283.9 ns on four threads
-  at once on Linux x64 (`RunGuardCostTests`). The other writes on a spacecraft during a run on it
+  [m1, m2] set again mid-run). The guard costs a lock of the plans per run, 17.4 to 29.0 ns alone and 43.3 to 75.0 ns on
+  four threads at once, against 9.9 to 12.8 ms for a parallel batch of 16 point-mass LEO hours (Linux x64, Windows x64
+  and macOS arm64, CI run 46531463694, `RunGuardCostTests`). The other writes on a spacecraft during a run on it
   (`SetInitialOrbitalParameters`, `AddPropagatedStates`, `AddStateOrientationToIcrf`, `AddFuelTank`, `AddEngine`,
   `AddPayload`, `SetChild`, `SetParent`) and its kernel writers stay documented rules
   ([Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Migration: run a spacecraft from one
