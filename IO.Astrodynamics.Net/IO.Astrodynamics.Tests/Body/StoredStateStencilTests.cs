@@ -66,10 +66,10 @@ public class StoredStateStencilTests
             $"{what}: {(actual.Position - expected.Position).Magnitude():E3} m, {(actual.Velocity - expected.Velocity).Magnitude():E3} m/s");
     }
 
-    // Twice the worst of the reads against SGP4 of this class (8.674e-4 m and 1.007e-6 m/s on Linux x64, 2026-11-30, the
-    // pair at the end: the read of the states without the extra one), rounded up: the interpolation of the 60 s grid and
-    // the rounding of the epochs of SGP4. Before #742, 5.12e3 m with the extra state 11 ticks after the last, 1.01e1 m
-    // 100 µs after
+    // Twice the worst of the reads against SGP4 of this class over Linux x64, Windows x64 and macOS arm64 alike (CI run
+    // 46534531126, 2026-11-30), rounded up: 8.674e-4 m and 1.007e-6 m/s, the pair at the end, the read of the states
+    // without the extra one; the interpolation of the 60 s grid and the rounding of the epochs of SGP4. Before #742,
+    // 5.12e3 m with the extra state 11 ticks after the last, 1.01e1 m 100 µs after
     private const double EndPosition = 1.8e-3;
     private const double EndVelocity = 2.1e-6;
 
