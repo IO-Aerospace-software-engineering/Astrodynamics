@@ -23,7 +23,16 @@ namespace IO.Astrodynamics.Tests;
 /// SPICE read last: a text kernel's assignment replaces the value in the pool (NAIF, Kernel Required Reading, "Kernel
 /// Precedence Rule"). The frame ids 1999989 to 1999999 are not defined by <c>Data/SolarSystem</c>
 /// (<see cref="KernelShadowing"/>), and every kernel is unloaded in <see cref="Dispose"/>.
+/// <para>
+/// The class runs alone, after the test classes that run in parallel (<see cref="KernelLoadingCollection"/>, #779): a test
+/// rewrites a text kernel SPICE holds, and SPICE reads every text kernel still loaded again from its file when another
+/// kernel is unloaded (NAIF, Kernel Required Reading, "Unloading Kernels"; measured with CSPICE N0067: a frame kernel loaded
+/// at 10° and rewritten at 50° reads 10° after the load of another text kernel and 50° after its unload), so the unload of
+/// another class between the rewrite and the reload read the new content early (expected 10°, actual 50°, in 1 of 13 runs
+/// beside the classes that load and unload kernels, measured on 83db96a6).
+/// </para>
 /// </remarks>
+[Collection(nameof(KernelLoadingCollection))]
 public class KernelLoadingTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kernel-loading-");
@@ -417,3 +426,10 @@ public class KernelLoadingTests : IDisposable
         Assert.Equal("path", Assert.Throws<ArgumentException>(() => SpiceApi.Instance.ReloadKernels(missing)).ParamName);
     }
 }
+
+/// <summary>
+/// The collection of <see cref="KernelLoadingTests"/>, run alone after the test classes that run in parallel: no other class
+/// unloads a kernel, which makes SPICE read the text kernels of the class again, while a test holds a rewritten one (#779).
+/// </summary>
+[CollectionDefinition(nameof(KernelLoadingCollection), DisableParallelization = true)]
+public class KernelLoadingCollection;
