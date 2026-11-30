@@ -398,11 +398,31 @@ records, or threw `NullReferenceException` at the burn).
 |----------|------|-------------|
 | `RunCount` | `int` | Number of runs (minimum 2) |
 | `Seed` | `int` | Random seed for reproducibility |
-| `TemplateSpacecraft` | `Spacecraft` | Nominal spacecraft with 6x6 covariance. Each run propagates a spacecraft built from its dry mass, maximum mass, area and drag and radiation coefficients, so a template with a maneuver plan throws `ArgumentException` (`config`) (decision 41 of #668); its fuel, payloads, body axes, hard-body radius and COSPAR id are not carried to the runs ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795), fixed after lot L5) |
+| `TemplateSpacecraft` | `Spacecraft` | Nominal spacecraft with 6x6 covariance. Each run propagates a spacecraft of its physical model ([The spacecraft of a run](#the-spacecraft-of-a-run)), without tanks or engines, so a template with a maneuver plan throws `ArgumentException` (`config`) (decision 41 of #668) |
 | `Window` | `Window` | Propagation time window |
 | `Propagation` | `PropagationOptions` | The settings of every run ([Propagation Options](#propagation-options)); null for `PropagationOptions.Default`. The runs share their bodies, a geopotential included (11.0.0: `CelestialBodiesFactory`, `DeltaT`, `IncludeAtmosphericDrag`, `IncludeSolarRadiationPressure` and `IntegratorFactory` removed, R07 of #668) |
 | `BaseNaifId` | `int` | Base NAIF ID (default -100000) |
 | `BatchOptions` | `BatchOptions` | The parallelism of the runs; null for `BatchOptions.Default` (the token and the progress are parameters of `MonteCarloPropagator.Propagate` since 11.0.0) |
+
+### The spacecraft of a run
+
+Each run propagates a spacecraft of the template's physical model from its sampled state, NAIF id `BaseNaifId − i`
+([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795)): what the dynamics of a run
+read, and what identifies the spacecraft, as the trial spacecraft of the avoidance options of the conjunction analysis.
+
+| Carried | How |
+|---------|-----|
+| Mass | The template's total mass at the start of its own propagation, which refuels its tanks: the dry mass, the initial quantity of each tank, the payloads and the child's total mass, as the run's dry mass. Without a plan nothing burns, so drag and solar radiation pressure act on the mass they act on when the template itself is propagated |
+| Area, drag and radiation coefficients | The template's, or the coefficients sampled for the run |
+| Body axes, hard-body radius, COSPAR id | The template's |
+| Clock | A clock of the template's resolution |
+| Maximum operating mass | The template's, raised to the run's mass when below it (informational) |
+
+The tanks, engines, payloads, instruments, child and plan are not carried: a run executes no maneuver, so they take no
+part in its dynamics but through the mass. A run from the nominal state is the template propagated from that state with
+the same settings, bit for bit under both integrators (`MonteCarloTemplateTests`). Before the fix of #795 a run took the
+dry mass alone and the default axes, hard-body radius and COSPAR id: with drag, a template of 1000 kg dry and 1000 kg of
+fuel ended 49.42 m from its own propagation after 3 h.
 
 ### MonteCarloResult
 

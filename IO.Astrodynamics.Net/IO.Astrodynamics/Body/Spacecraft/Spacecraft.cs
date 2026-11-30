@@ -910,6 +910,39 @@ namespace IO.Astrodynamics.Body.Spacecraft
             return DryOperatingMass + Payloads.Sum(x => x.Mass) + (Child != null ? Child.GetTotalMass() : 0.0);
         }
 
+        // The mass a run of the spacecraft starts with, kg: the re-arm refuels its own tanks (ResetPropagation), not those
+        // of its child, so the dry mass, the initial quantities of its tanks, its payloads and its child, summed in the
+        // order of GetTotalMass, which it equals bit for bit once the tanks are refuelled (#795)
+        internal double GetMassAtRunStart()
+        {
+            return DryOperatingMass + FuelTanks.Sum(x => x.InitialQuantity) + Payloads.Sum(x => x.Mass) +
+                   (Child != null ? Child.GetTotalMass() : 0.0);
+        }
+
+        // A spacecraft of the physical model of this one for a run that executes no plan, the runs of a Monte Carlo
+        // campaign (#795) and the avoidance trials of the conjunction analysis: the given mass as its dry mass, without
+        // tanks, engines, payloads, instruments, child or plan, the area, body axes, hard-body radius and COSPAR id of
+        // this one and the coefficients given; its maximum operating mass, informational, raised to the mass when below it
+        internal Spacecraft CloneAsMassModel(int naifId, string name, StateVector initialState, double mass, Clock clock,
+            double dragCoefficient, double reflectivityCoefficient)
+        {
+            return new Spacecraft(
+                naifId,
+                name,
+                mass,
+                initialState,
+                System.Math.Max(MaxOperatingMass, mass),
+                clock,
+                SectionalArea,
+                dragCoefficient,
+                CosparId,
+                reflectivityCoefficient,
+                BodyFront,
+                BodyRight,
+                BodyUp,
+                HardBodyRadius);
+        }
+
         /// <summary>
         /// The specific impulse of the engines of the spacecraft fired together, s: the sum of the thrusts of every engine of
         /// <see cref="Engines"/> over g0 and over their fuel flows (<see cref="GetTotalFuelFlow"/>), whatever their tanks
