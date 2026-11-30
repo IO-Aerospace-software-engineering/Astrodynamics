@@ -11,8 +11,9 @@
              or cd.yml), or Project, the library of this checkout. By default Package when a version is given
              (-p:IOAstrodynamicsVersion=8.5.0-preview), Project otherwise, so that a clean checkout restores and runs them,
              and a leftover local-feed does not make them test the highest version of nuget.org or the feed.
-             -p:IOAstrodynamicsReference=Package without a version takes *-*, the latest prerelease of either source
-             (cd.yml), and fails the restore without the feed (NU1301). -->
+             -p:IOAstrodynamicsReference=Package without a version takes *-*, the latest prerelease of either source, and
+             fails the restore without the feed (NU1301); cd.yml gives the version it packed as NuGet's exact range,
+             -p:IOAstrodynamicsVersion=[<version>] (#852). -->
         <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == '' And '$(IOAstrodynamicsVersion)' != ''">Package</IOAstrodynamicsReference>
         <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == ''">Project</IOAstrodynamicsReference>
         <IOAstrodynamicsVersion Condition="'$(IOAstrodynamicsVersion)' == ''">*-*</IOAstrodynamicsVersion>
