@@ -215,14 +215,20 @@ jobs:
 
   # Job 3: Smoke-test the NuGet package on all platforms
   smoke-test:
-    needs: package-dotnet
+    needs: [get-version, package-dotnet]
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    # The version CD packed, exactly ([v], NuGet's exact range): with no version the smoke tests took *-*, the latest
+    # prerelease of nuget.org and the feed, so a re-run for an older tag tested nuget.org's newer package (#852)
+    env:
+      PACKAGE_VERSION: ${{ needs.get-version.outputs.version }}
     defaults:
       run:
         working-directory: ./IO.Astrodynamics.Net
+        # bash on the three runners: PowerShell would read the brackets of the exact range
+        shell: bash
 
     steps:
     - uses: actions/checkout@v4
@@ -241,11 +247,26 @@ jobs:
     # The package of the local feed, never the project: IOAstrodynamicsReference=Package fails the restore (NU1301)
     # rather than falling back on the library of the checkout when the feed is missing (#834)
     - name: Restore smoke tests from local feed
-      run: dotnet restore IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj -p:IOAstrodynamicsReference=Package
+      run: >
+        dotnet restore IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj
+        -p:IOAstrodynamicsReference=Package "-p:IOAstrodynamicsVersion=[$PACKAGE_VERSION]"
+
+    # nuget.org may hold a package of the same version (a re-run after publish), and NuGet takes a version from either
+    # source: the restored package must be the one this run packed, byte for byte
+    - name: Verify the restored package is the packed one
+      run: |
+        lower=$(printf '%s' "$PACKAGE_VERSION" | tr '[:upper:]' '[:lower:]')
+        # On Windows: CRLF output and a Windows path, turned into the path of Git Bash
+        packages=$(dotnet nuget locals global-packages --list | tr -d '\r' | sed 's/^global-packages: //')
+        if command -v cygpath > /dev/null; then packages=$(cygpath -u "$packages"); fi
+        restored="$packages/io.astrodynamics/$lower/io.astrodynamics.$lower.nupkg"
+        ls -la "local-feed/IO.Astrodynamics.$PACKAGE_VERSION.nupkg" "$restored"
+        cmp "local-feed/IO.Astrodynamics.$PACKAGE_VERSION.nupkg" "$restored"
 
     - name: Run smoke tests
       run: >
-        dotnet test IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj -p:IOAstrodynamicsReference=Package
+        dotnet test IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj
+        -p:IOAstrodynamicsReference=Package "-p:IOAstrodynamicsVersion=[$PACKAGE_VERSION]"
         --no-restore --verbosity ${{ inputs.logLevel || 'minimal' }} --configuration Release
 
   # Job 4: Publish to NuGet (only after smoke tests pass on both platforms)
