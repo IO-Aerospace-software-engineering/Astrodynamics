@@ -161,8 +161,8 @@ built directly), starts the maneuver chain again from its
 head, the first maneuver of the plan `SetManeuvers` set: it refuels the tanks, swaps in an empty `ExecutedManeuvers`, each maneuver the run executes then swapping in a new list that adds it, so another thread reads the maneuvers executed so far and a list once read never changes (decision 58 of #668), drops the stored states, the
 attitude record (whatever `IsPropagated` says, those added by hand included, decision 38 of #668), the windows of the
 maneuvers and the gates of the previous propagation (#573), and the spacecraft is then `IsPropagated`.
-`MonteCarloPropagator` runs no plan: it propagates spacecraft built from the template's orbit, dry mass, area and
-coefficients, and throws `ArgumentException` (`config`) for a template with a maneuver plan (decision 41 of #668,
+`MonteCarloPropagator` runs no plan: it propagates spacecraft of the template's physical model, its total mass without
+tanks or engines ([The spacecraft of a run](propagators.md#the-spacecraft-of-a-run), #795), and throws `ArgumentException` (`config`) for a template with a maneuver plan (decision 41 of #668,
 decided by S. Guillet, 2026-11-23; before 11.0.0 the plan was dropped silently), and so does `TlePropagator`, which
 SGP4 samples, for a spacecraft with one (decision 40). The reset belongs to `PropagatorBase.Propagate`, once its checks pass (#583, decided by S. Guillet,
 2026-11-17: before 11.0.0 only `Spacecraft.Propagate` reset the spacecraft, so a second run through the builder of 10.x or a

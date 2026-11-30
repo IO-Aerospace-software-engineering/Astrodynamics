@@ -47,6 +47,23 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Changed**
+
+- **The spacecraft of a Monte Carlo run is the template's physical model** ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795), decided by S. Guillet,
+  2026-11-23, lot L5 of #668). Each run of `MonteCarloPropagator` propagates a spacecraft of the template's total mass
+  at the start of its own propagation (the dry mass, the initial quantity of each tank, the payloads and the child's
+  total mass) as its dry mass, without tanks, engines, payloads, instruments or child, with the template's area,
+  coefficients, body axes, hard-body radius and COSPAR id, as the trial spacecraft of the avoidance options. Before, it
+  took the dry mass alone and the default axes, hard-body radius (0) and COSPAR id (none): drag and solar radiation
+  pressure acted on a lighter spacecraft, 49.42 m from the template's own propagation after 3 h with drag for a
+  template of 1000 kg dry and 1000 kg of fuel. A run from the nominal state is now the template propagated from that
+  state, bit for bit under both integrators. The results of a campaign with drag, solar radiation, albedo or thermal
+  radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
+  do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
+  the mass to propagate given as the template's dry mass, gives the same results as before.
+
 ### 11.0.0
 
 Changes since 10.2.0-preview-1: the conformance runner of the six lots of
