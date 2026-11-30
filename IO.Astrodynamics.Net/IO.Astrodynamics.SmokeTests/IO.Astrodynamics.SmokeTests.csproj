@@ -6,17 +6,17 @@
         <Nullable>disable</Nullable>
         <IsPackable>false</IsPackable>
         <TargetFramework>net10.0</TargetFramework>
-        <!-- Version of the IO.Astrodynamics NuGet package to test.
-             Override via -p:IOAstrodynamicsVersion=8.5.0-preview on the command line.
-             Defaults to *-* (latest prerelease from any configured source). -->
-        <IOAstrodynamicsVersion Condition="'$(IOAstrodynamicsVersion)' == ''">*-*</IOAstrodynamicsVersion>
-        <!-- What the smoke tests reference (#834): Package, the IO.Astrodynamics package of the local feed
-             IO.Astrodynamics.Net/local-feed (dotnet pack IO.Astrodynamics -o local-feed, or cd.yml, which sets it), or
-             Project, the library of this checkout. By default Package when the local feed exists, Project otherwise, so
-             that a clean checkout restores and runs them; Package without the feed fails the restore (NU1301). -->
-        <IOAstrodynamicsLocalFeed>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\local-feed'))</IOAstrodynamicsLocalFeed>
-        <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == '' And Exists('$(IOAstrodynamicsLocalFeed)')">Package</IOAstrodynamicsReference>
+        <!-- What the smoke tests reference (#834): Package, the IO.Astrodynamics package of version IOAstrodynamicsVersion
+             from nuget.org and the local feed IO.Astrodynamics.Net/local-feed (dotnet pack IO.Astrodynamics -o local-feed,
+             or cd.yml), or Project, the library of this checkout. By default Package when a version is given
+             (-p:IOAstrodynamicsVersion=8.5.0-preview), Project otherwise, so that a clean checkout restores and runs them,
+             and a leftover local-feed does not make them test the highest version of nuget.org or the feed.
+             -p:IOAstrodynamicsReference=Package without a version takes *-*, the latest prerelease of either source
+             (cd.yml), and fails the restore without the feed (NU1301). -->
+        <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == '' And '$(IOAstrodynamicsVersion)' != ''">Package</IOAstrodynamicsReference>
         <IOAstrodynamicsReference Condition="'$(IOAstrodynamicsReference)' == ''">Project</IOAstrodynamicsReference>
+        <IOAstrodynamicsVersion Condition="'$(IOAstrodynamicsVersion)' == ''">*-*</IOAstrodynamicsVersion>
+        <IOAstrodynamicsLocalFeed>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\local-feed'))</IOAstrodynamicsLocalFeed>
         <RestoreAdditionalProjectSources Condition="'$(IOAstrodynamicsReference)' == 'Package'">$(IOAstrodynamicsLocalFeed)</RestoreAdditionalProjectSources>
     </PropertyGroup>
 

@@ -27,6 +27,16 @@ public class NativeLibraryCheckTests
     }
 
     [Fact]
+    public void TheDeclaredEntryPointsIncludeThoseOfTheTestAssembly()
+    {
+        // CspiceDirect, the CSPICE references of IO.Astrodynamics.Tests, opens a DAF (dafopr_c) through the same library
+        if (typeof(NativeLibraryCheckTests).Assembly.GetName().Name == "IO.Astrodynamics.Tests")
+        {
+            Assert.Contains("dafopr_c", NativeLibraryCheck.DeclaredEntryPoints());
+        }
+    }
+
+    [Fact]
     public void AMissingLibraryIsReportedWithTheBuildCommands()
     {
         var path = Path.Combine(Path.GetTempPath(), "NoSuchDirectory772", NativeLibraryCheck.LibraryFileName);

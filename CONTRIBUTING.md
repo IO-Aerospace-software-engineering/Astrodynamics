@@ -35,23 +35,27 @@ On macOS, build SOFA first, as `ci.yml` does: in `external-lib/sofa-src`, `cc -O
 GitHub, give CMake a local GoogleTest with `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=<path>`; `--target IO.Astrodynamics`
 builds the library alone, the C++ tests need GoogleTest.
 
-The files of `resources/` are ignored by Git. A test run whose native library is missing, cannot be loaded or lacks an
-entry point that the P/Invoke declarations of `SpiceApi` name fails with a message that gives these commands
-(`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, checked once per test run) rather than with `DllNotFoundException` or
-`EntryPointNotFoundException`.
+The files of `resources/` are ignored by Git. When the native library is missing, cannot be loaded or lacks an entry
+point that the P/Invoke declarations of `SpiceApi` (or of the tests' own CSPICE references) name, `NativeLibraryCheckTests`
+of each test project, and every test class that loads the shared kernels, fail with a message that gives these commands
+(`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, checked once per test process); the other tests that reach SPICE fail
+with the runtime's `DllNotFoundException` or `EntryPointNotFoundException`.
 
-The smoke tests (`IO.Astrodynamics.SmokeTests`, not in the solution) reference the library of the checkout when
-`IO.Astrodynamics.Net/local-feed` is absent, and the package of that feed otherwise, as `cd.yml` runs them (#834); from
-`IO.Astrodynamics.Net/`:
+The smoke tests (`IO.Astrodynamics.SmokeTests`, not in the solution) reference the library of the checkout by default,
+and, given a version, that version of the `IO.Astrodynamics` package from `IO.Astrodynamics.Net/local-feed` and
+nuget.org, as `cd.yml` runs them (#834). From `IO.Astrodynamics.Net/`, the first command tests the checkout, the next
+two a package of it (a new version per pack: NuGet keeps the first package of a version in its global cache, so a
+second pack under the same version would not be tested):
 
 ```bash
 dotnet test IO.Astrodynamics.SmokeTests
-dotnet pack IO.Astrodynamics -c Release -o local-feed -p:Version=0.0.0-local
-dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=0.0.0-local
+v=0.0.0-local.$(date +%s)
+dotnet pack IO.Astrodynamics -c Release -o local-feed -p:Version=$v
+dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=$v
 ```
 
-`-p:IOAstrodynamicsReference=Project` or `Package` overrides the choice; `Package` without the feed fails the restore
-(NU1301).
+`-p:IOAstrodynamicsReference=Project` or `Package` overrides the choice; `Package` takes the latest prerelease (`*-*`)
+without a version, and fails the restore without the feed (NU1301).
 
 ## Documentation
 * Update the pages of `docs/` (the [documentation site](https://docs.io-aerospace.org/)) and the release notes of `docs/contributing/versioning.md` when adding new features or significant API changes

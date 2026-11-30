@@ -47,5 +47,6 @@ cp build/IO.Astrodynamics/libIO.Astrodynamics.so IO.Astrodynamics.Net/IO.Astrody
 cd IO.Astrodynamics.Net && dotnet test
 ```
 
-A missing or stale native library fails the tests with these commands. The NuGet package carries the native libraries
+A missing or stale native library fails `NativeLibraryCheckTests`, and the test classes that load the kernels, with
+these commands. The NuGet package carries the native libraries
 of every platform, built by CD: a user of the package builds nothing.

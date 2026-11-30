@@ -19,10 +19,12 @@ namespace IO.Astrodynamics.Tests;
 /// The native libraries are not committed: <c>build-native</c> builds them in CI and CD, and a contributor builds the one
 /// of their platform before the first test run (CONTRIBUTING.md, "Building the native library"). Without it, or with a
 /// library older than <see cref="SpiceApi"/>, the tests would fail with <see cref="DllNotFoundException"/> or
-/// <see cref="EntryPointNotFoundException"/> wherever they first reach SPICE; <see cref="EnsureCurrent"/> throws instead
-/// one message that names the build commands. The test class constructors reach it through
-/// <see cref="TestKernels.EnsureSolarSystem"/>, and <c>NativeLibraryCheckTests</c> states it once per run. The file is
-/// compiled into IO.Astrodynamics.CLI.Tests and IO.Astrodynamics.ConformanceRunner.Tests too.
+/// <see cref="EntryPointNotFoundException"/> wherever they first reach SPICE. The check runs once per test process:
+/// <c>NativeLibraryCheckTests</c> states its message, which names the build commands, in each test project that compiles
+/// this file (IO.Astrodynamics.Tests, IO.Astrodynamics.CLI.Tests, IO.Astrodynamics.ConformanceRunner.Tests), and
+/// <see cref="EnsureCurrent"/> throws it in every test class that loads the shared kernels through
+/// <see cref="TestKernels.EnsureSolarSystem"/>; the other tests that reach SPICE still fail with the runtime's
+/// exception.
 /// </remarks>
 internal static class NativeLibraryCheck
 {
@@ -57,9 +59,14 @@ internal static class NativeLibraryCheck
         }
     }
 
-    /// <summary>The entry points of the native library that the P/Invoke declarations of <see cref="SpiceApi"/> name.</summary>
+    /// <summary>
+    /// The entry points of the native library that the P/Invoke declarations of <see cref="SpiceApi"/> name, and those of
+    /// the test assembly that compiles this file (the CSPICE references of IO.Astrodynamics.Tests, <c>CspiceDirect</c>).
+    /// </summary>
     internal static IReadOnlyList<string> DeclaredEntryPoints() =>
         typeof(SpiceApi).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Concat(typeof(NativeLibraryCheck).Assembly.GetTypes()
+                .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)))
             .Select(m => (Method: m, Import: m.GetCustomAttribute<DllImportAttribute>()))
             .Where(p => p.Import != null && p.Import.Value == "IO.Astrodynamics")
             .Select(p => p.Import.EntryPoint ?? p.Method.Name)
