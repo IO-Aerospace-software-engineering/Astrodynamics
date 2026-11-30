@@ -71,7 +71,7 @@ namespace IO.Astrodynamics.Math
         /// outwards taken in its place, so that of a near-coincident pair the state farther from the date is skipped. Two
         /// nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state (#742:
         /// the tick of the epoch of an SGP4 state, about 0.77 mm at 7.7 km/s, made a read 4.9 km off with two states 11
-        /// ticks apart). When no two consecutive states of the <paramref name="k"/> nearest are that near, none is skipped:
+        /// ticks apart, read every 15 s over the last 90 s; 5.1 km every second over the last 120 s). When no two consecutive states of the <paramref name="k"/> nearest are that near, none is skipped:
         /// the read is bit for bit the former one. The state at <paramref name="date"/>, when one is stored there, is the
         /// first taken and the one returned.
         /// </remarks>

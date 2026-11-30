@@ -259,7 +259,11 @@ across the jump:
   two nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state, the
   rounding of the epoch of an SGP4 state for instance (the ISS's SGP4 states every 60 s with one 11 ticks after the
   last, given to `AddPropagatedStates`, read 5.1 km off SGP4 before #742's fix, 8.7e-4 m after, the read of the states
-  without it). No output of a propagation is that near another, and its reads are unchanged, to the bit. A read
+  without it). Such a read has the accuracy of the states without the one left out, which a state its rounding did not
+  spoil could have bettered where the truncation of a sparse grid dominates (the ISS every 300 s, 26 m at the end
+  with a state 0.003 to 0.03 step after the last left out, 1.6 m with it). The rule reads the mean spacing of the 8, so
+  it also leaves out states of a dense window given beside a sparse one when both are among the 8 nearest. No output
+  of a propagation is that near another, and its reads are unchanged, to the bit. A read
   stays within the stored states: an epoch before the first or after the last throws `InvalidOperationException`, as a
   read past the coverage of SPICE, and so does a read in a gap between the windows given to `AddPropagatedStates`
   (#792, below), where the 8-point polynomial was extrapolated without an error before 11.0.0 (567 km

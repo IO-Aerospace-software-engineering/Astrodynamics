@@ -76,12 +76,20 @@ Current version information and release notes since 8.0. Breaking changes are ca
   whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
   samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
   5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
-  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after, 7.2e-4 m 1 s
-  after; now 8.7e-4 m in the three cases, the read of the states without the extra one. The fraction is measured on the
-  SGP4 states of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120
-  s), keeping a state δ after another reads at worst 1.2e-2 m at δ = 0.02 step and 8.0e-3 m at 0.03 step, 1.0e-3 m at
-  0.05 step, against 8.7e-4 m without it. Migration: none; the workaround of 11.0.0 (states at least a tenth of their
-  spacing apart) reads as before.
+  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
+  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
+  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
+  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
+  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
+  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
+  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
+  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
+  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
+  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
+  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
+  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
+  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
+  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
 
 ### 11.0.0
 

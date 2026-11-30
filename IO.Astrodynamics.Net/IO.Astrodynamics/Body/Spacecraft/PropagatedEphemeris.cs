@@ -76,17 +76,23 @@ internal sealed class PropagatedEphemeris
     /// the rounding of the epoch of an SGP4 state for instance (about 0.77 mm per tick at 7.7 km/s).
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The ceiling: no output of a propagation may be left out. They are at least a tenth of the output step from an
+    /// impulse (<see cref="DropFraction"/>) and from the window end (a closer arc of 3 states is filled), and the mean
+    /// spacing of 8 of them is at most about 1.1 step, so a fraction of 0.05 leaves their reads unchanged, to the bit,
+    /// with a margin of about 2; a tenth would leave none.
+    /// </para>
+    /// <para>
     /// Measured on the SGP4 states of the ISS and of a GTO (CZ-3C DEB, 39348) every h, 10 to 300 s, with one more state δ
     /// after a state at the end, in the middle or at the start (Linux x64, 2026-11-30), the reads against SGP4 over 2 h
     /// around it: at 60 s, a pair 11 ticks apart read 5.1e3 m off, 100 µs apart 10 m. Where the rounding of the states
     /// limits the grid (10 to 120 s, 8.7e-4 m at worst without the extra state), keeping the extra state reads at worst
-    /// 8.8e-2 m at δ = 0.003 h, 1.8e-2 m at 0.01 h, 1.2e-2 m at 0.02 h, 8.0e-3 m at 0.03 h, then 1.0e-3 m at 0.05 h, 4.2e-3
-    /// m at 0.07 h and 8.8e-4 m at 0.1 h. A twentieth of the mean spacing, 0.043 h for one pair among 8 states, leaves out
-    /// the states that cost centimetres and keeps those beyond, the read never worse than that of the states without the
-    /// one left out. Where the truncation of the grid dominates (the ISS at 300 s, 26 m at the end), a state left out would
-    /// have helped (1.6 m with it): the read keeps the accuracy of the grid. No output of a propagation is that near
-    /// another, at least a tenth of the output step from an impulse (<see cref="DropFraction"/>) and from the window end,
-    /// so their reads are unchanged, to the bit.
+    /// 8.8e-2 m at δ = 0.003 h, 1.8e-2 m at 0.01 h, 1.2e-2 m at 0.02 h, 8.0e-3 m at 0.03 h, then 1.0e-3 to 4.2e-3 m from
+    /// 0.045 h to 0.1 h, not decreasing with δ (2.8e-3 m at 0.045 h, the ISS at 60 s in the middle). A twentieth of the
+    /// mean spacing, 0.043 h for one pair among 8 states, leaves out the states that cost centimetres. A read that leaves
+    /// one out has the accuracy of the states without it: where the truncation of the grid dominates (the ISS at 300 s,
+    /// 26 m at the end), the state left out would have helped (1.6 m with it).
+    /// </para>
     /// </remarks>
     internal const double StencilSpacingFraction = 0.05;
 
