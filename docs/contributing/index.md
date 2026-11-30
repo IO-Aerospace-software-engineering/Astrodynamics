@@ -24,6 +24,11 @@ The native C++ layer is a thin bridge to CSPICE. New capabilities belong in the 
 changes when a technical or ergonomic reason calls for it (a CSPICE call the .NET layer cannot make well, an
 error a proxy drops, performance), with its P/Invoke declarations in the same pull request.
 
+Before the first test run of a checkout, build the native library of your platform and copy it into
+`IO.Astrodynamics.Net/IO.Astrodynamics/resources/`: the native libraries are not committed, and the NuGet package
+carries those that CD builds (see
+[Building the native library](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/CONTRIBUTING.md#building-the-native-library)).
+
 ## What A Good Contribution Looks Like
 
 - A feature branch, and a pull request that explains the why rather than restating the diff.

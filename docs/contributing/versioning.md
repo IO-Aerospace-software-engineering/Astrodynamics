@@ -28,8 +28,10 @@ Current version information and release notes since 8.0. Breaking changes are ca
    - `gmat-reference.yml` green if what GMAT reads has changed;
    - the conformance job green on the three platforms;
    - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed`, then
-     `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=<version>`, from `IO.Astrodynamics.Net/`, which
-     no CI job of a pull request runs (#834);
+     `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsReference=Package -p:IOAstrodynamicsVersion=<version>`,
+     from `IO.Astrodynamics.Net/`, which no CI job of a pull request runs; without `local-feed` the smoke tests reference
+     the library of the checkout instead (#834), and the package packs only the native libraries present in
+     `resources/`, which are not committed (#772);
    - no citation left "to be verified".
 3. **After the merge**, tag the merge commit with the version itself, without a `v`: `10.1.0`, or
    `10.2.0-preview-1` for a preview (the suffix of the earlier previews).

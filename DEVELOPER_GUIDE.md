@@ -32,3 +32,21 @@ single-page copy of the guide up to 10.x; since 11.0.0 each of its former sectio
 | Advanced Scenarios | [Tutorials](https://docs.io-aerospace.org/tutorials/), [High-Fidelity Propagation](https://docs.io-aerospace.org/guides/high-fidelity-propagation/), [Cosmographia Export](https://docs.io-aerospace.org/guides/cosmographia-export/) |
 | Disclaimer and Validation | [Validation](https://docs.io-aerospace.org/guides/validation/) |
 | Version Information, Breaking Changes in 8.5.0 and 8.6.0 | [Versioning](https://docs.io-aerospace.org/contributing/versioning/) |
+
+## Building from source
+
+The native library that the .NET library calls (CSPICE through the C++ layer) is not committed: build the one of your
+platform and copy it into `IO.Astrodynamics.Net/IO.Astrodynamics/resources/` before the first test run, as
+[CONTRIBUTING.md, "Building the native library"](CONTRIBUTING.md#building-the-native-library) describes (#772). From the
+repository root, on Linux:
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target IO.Astrodynamics
+cp build/IO.Astrodynamics/libIO.Astrodynamics.so IO.Astrodynamics.Net/IO.Astrodynamics/resources/
+cd IO.Astrodynamics.Net && dotnet test
+```
+
+A missing or stale native library fails `NativeLibraryCheckTests`, and the test classes that load the kernels, with
+these commands. The NuGet package carries the native libraries
+of every platform, built by CD: a user of the package builds nothing.

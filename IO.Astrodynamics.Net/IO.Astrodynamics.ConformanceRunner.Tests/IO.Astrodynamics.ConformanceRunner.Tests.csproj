@@ -53,4 +53,10 @@
         </None>
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- The check of the native library against SpiceApi, once per run (#772) -->
+        <Compile Include="..\IO.Astrodynamics.Tests\NativeLibraryCheck.cs" Link="NativeLibraryCheck.cs" />
+        <Compile Include="..\IO.Astrodynamics.Tests\NativeLibraryCheckTests.cs" Link="NativeLibraryCheckTests.cs" />
+    </ItemGroup>
+
 </Project>

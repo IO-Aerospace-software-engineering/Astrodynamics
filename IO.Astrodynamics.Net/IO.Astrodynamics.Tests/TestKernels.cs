@@ -162,6 +162,8 @@ internal sealed class SharedKernels
     /// </summary>
     internal void Ensure()
     {
+        // A missing or stale native library fails here with the build commands, not with EntryPointNotFoundException (#772)
+        NativeLibraryCheck.EnsureCurrent();
         Anchor.Create();
         lock (SpiceApi.SyncRoot)
         {

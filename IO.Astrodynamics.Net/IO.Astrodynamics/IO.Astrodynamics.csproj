@@ -92,11 +92,17 @@
     <ItemGroup>
       <!-- Native libs use the standard NuGet runtime asset layout: runtimes/{rid}/native/.
            This way they are auto-resolved by MSBuild during `dotnet build` (no RID required)
-           and propagate through transitive references — no companion .targets workaround needed. -->
-      <Content Include="resources\IO.Astrodynamics.dll" Pack="true" PackagePath="runtimes/win-x64/native/">
+           and propagate through transitive references — no companion .targets workaround needed.
+           The native libraries are not committed (#772): CI and CD copy the ones build-native builds into resources/
+           before they build or pack, and a contributor builds the one of their platform (CONTRIBUTING.md). Each is
+           guarded by Exists(), so a checkout without them still builds; the tests then fail with the build commands
+           (IO.Astrodynamics.Tests/NativeLibraryCheck.cs), and CD lists the five files before it packs. -->
+      <Content Include="resources\IO.Astrodynamics.dll" Pack="true" PackagePath="runtimes/win-x64/native/"
+               Condition="Exists('resources\IO.Astrodynamics.dll')">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
-      <Content Include="resources\libIO.Astrodynamics.so" Pack="true" PackagePath="runtimes/linux-x64/native/">
+      <Content Include="resources\libIO.Astrodynamics.so" Pack="true" PackagePath="runtimes/linux-x64/native/"
+               Condition="Exists('resources\libIO.Astrodynamics.so')">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
       <!-- macOS native libs. Both RIDs share a file name, so each arch dylib lives in its

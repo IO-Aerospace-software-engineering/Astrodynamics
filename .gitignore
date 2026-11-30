@@ -2310,7 +2310,11 @@ IO.Astrodynamics.Net/IO.Astrodynamics/code-analysis/TLE_domain.csv
 # macOS SOFA build artifacts (compiled in CI from external-lib/sofa-src, not committed)
 external-lib/libsofa_c_osx_*.a
 external-lib/sofa-src/*.o
-# macOS native dylibs staged into resources/ during packaging (produced by CI)
+# Native libraries staged into resources/ by CI and CD (build-native) and by a contributor's own native build, never
+# committed (#772): a committed copy fell behind the P/Invoke declarations of SpiceApi (EntryPointNotFoundException)
+IO.Astrodynamics.Net/IO.Astrodynamics/resources/libIO.Astrodynamics.so
+IO.Astrodynamics.Net/IO.Astrodynamics/resources/IO.Astrodynamics.dll
+IO.Astrodynamics.Net/IO.Astrodynamics/resources/IO.Astrodynamics.lib
 IO.Astrodynamics.Net/IO.Astrodynamics/resources/libIO.Astrodynamics.dylib
 IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-arm64/
 IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-x64/
