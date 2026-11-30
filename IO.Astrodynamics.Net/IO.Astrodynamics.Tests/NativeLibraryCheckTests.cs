@@ -24,16 +24,8 @@ public class NativeLibraryCheckTests
         Assert.Contains("GetLastErrorProxy", entryPoints);
         Assert.Contains("KernelNameResolvesThroughProxy", entryPoints);
         Assert.DoesNotContain("LaunchProxy", entryPoints);
-    }
-
-    [Fact]
-    public void TheDeclaredEntryPointsIncludeThoseOfTheTestAssembly()
-    {
-        // CspiceDirect, the CSPICE references of IO.Astrodynamics.Tests, opens a DAF (dafopr_c) through the same library
-        if (typeof(NativeLibraryCheckTests).Assembly.GetName().Name == "IO.Astrodynamics.Tests")
-        {
-            Assert.Contains("dafopr_c", NativeLibraryCheck.DeclaredEntryPoints());
-        }
+        // Not the CSPICE symbols of CspiceDirect, which the Windows DLL does not export
+        Assert.DoesNotContain("dafopr_c", entryPoints);
     }
 
     [Fact]

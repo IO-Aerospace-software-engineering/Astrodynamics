@@ -36,7 +36,7 @@ GitHub, give CMake a local GoogleTest with `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST
 builds the library alone, the C++ tests need GoogleTest.
 
 The files of `resources/` are ignored by Git. When the native library is missing, cannot be loaded or lacks an entry
-point that the P/Invoke declarations of `SpiceApi` (or of the tests' own CSPICE references) name, `NativeLibraryCheckTests`
+point that the P/Invoke declarations of `SpiceApi` name, `NativeLibraryCheckTests`
 of each test project, and every test class that loads the shared kernels, fail with a message that gives these commands
 (`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, checked once per test process); the other tests that reach SPICE fail
 with the runtime's `DllNotFoundException` or `EntryPointNotFoundException`.

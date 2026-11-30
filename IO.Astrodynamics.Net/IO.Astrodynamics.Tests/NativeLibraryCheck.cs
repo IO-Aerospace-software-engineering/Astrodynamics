@@ -60,13 +60,12 @@ internal static class NativeLibraryCheck
     }
 
     /// <summary>
-    /// The entry points of the native library that the P/Invoke declarations of <see cref="SpiceApi"/> name, and those of
-    /// the test assembly that compiles this file (the CSPICE references of IO.Astrodynamics.Tests, <c>CspiceDirect</c>).
+    /// The entry points of the native library that the P/Invoke declarations of <see cref="SpiceApi"/> name. The CSPICE
+    /// symbols the tests call directly (<c>CspiceDirect</c>) are left out: the Windows DLL exports the proxies only, and
+    /// those tests run on Linux (the Validation category).
     /// </summary>
     internal static IReadOnlyList<string> DeclaredEntryPoints() =>
         typeof(SpiceApi).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-            .Concat(typeof(NativeLibraryCheck).Assembly.GetTypes()
-                .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)))
             .Select(m => (Method: m, Import: m.GetCustomAttribute<DllImportAttribute>()))
             .Where(p => p.Import != null && p.Import.Value == "IO.Astrodynamics")
             .Select(p => p.Import.EntryPoint ?? p.Method.Name)

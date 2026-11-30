@@ -55,7 +55,7 @@ Native build, needed before the first .NET test run and after each change of the
 `IO.Astrodynamics.Net/IO.Astrodynamics/resources/` are not committed (#772; CI and CD build them in `build-native`), and a
 missing or stale one fails `NativeLibraryCheckTests` of each test project, and every test class that loads the shared
 kernels, with these commands (`IO.Astrodynamics.Tests/NativeLibraryCheck.cs`, which checks every entry point `SpiceApi`
-and the test assembly declare, once per test process; the other tests that reach SPICE fail with the runtime's
+declares, once per test process; the other tests that reach SPICE fail with the runtime's
 `DllNotFoundException` or `EntryPointNotFoundException`). From the repository root (Windows:
 `build/IO.Astrodynamics/Release/IO.Astrodynamics.dll`; macOS: the SOFA library first, see `CONTRIBUTING.md`):
 ```bash
