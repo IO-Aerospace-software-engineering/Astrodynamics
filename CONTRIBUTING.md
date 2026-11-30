@@ -55,7 +55,9 @@ dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsVersion=$v
 ```
 
 `-p:IOAstrodynamicsReference=Project` or `Package` overrides the choice; `Package` takes the latest prerelease (`*-*`)
-without a version, and fails the restore without the feed (NU1301).
+without a version, and fails the restore without the feed (NU1301). `cd.yml` gives the version it packed as NuGet's exact
+range, `-p:IOAstrodynamicsVersion=[<version>]`, and checks that the restored package is the one of its feed, byte for
+byte: a plain version is a minimum, and nuget.org may hold a package of the same version (#852).
 
 ## Documentation
 * Update the pages of `docs/` (the [documentation site](https://docs.io-aerospace.org/)) and the release notes of `docs/contributing/versioning.md` when adding new features or significant API changes
