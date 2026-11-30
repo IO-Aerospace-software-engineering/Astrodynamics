@@ -90,17 +90,27 @@ internal static class TestKernelWriter
         {
             string firstStem = $"a{i}";
             string lastStem = $"b{i}";
-            FileInfo first;
-            FileInfo last;
-            if (i % 2 == 0)
+            FileInfo first = null;
+            FileInfo last = null;
+            try
             {
-                first = writeFirst(firstStem);
-                last = writeLast(lastStem);
+                if (i % 2 == 0)
+                {
+                    first = writeFirst(firstStem);
+                    last = writeLast(lastStem);
+                }
+                else
+                {
+                    last = writeLast(lastStem);
+                    first = writeFirst(firstStem);
+                }
             }
-            else
+            catch
             {
-                last = writeLast(lastStem);
-                first = writeFirst(firstStem);
+                // A writer that fails leaves no file of the pair behind
+                first?.Delete();
+                last?.Delete();
+                throw;
             }
 
             var listing = SpiceApi.KernelFiles(folder).ToArray();

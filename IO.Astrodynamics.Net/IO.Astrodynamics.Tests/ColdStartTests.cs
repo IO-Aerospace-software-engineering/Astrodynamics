@@ -25,7 +25,7 @@ namespace IO.Astrodynamics.Tests;
 /// and <c>tle</c> <see cref="OrbitalParameters.Tle.ToStateVector(TimeSystem.Time)"/> with
 /// <see cref="SolarSystemObjects.PlanetsAndMoons"/>, <c>lagrange</c> <see cref="SpiceApi.ReadEphemeris(TimeSystem.Time, int, int, Frames.Frame, Aberration)"/>
 /// and <c>lagrange-window</c> <see cref="SpiceApi.ReadEphemeris(TimeSystem.Window, int, int, Frames.Frame, Aberration, TimeSpan)"/>
-/// from L1 with <see cref="SolarSystemObjects.Barycenters"/>, and <c>noto</c> the same read from NOTO (398989), whose
+/// from L1 with <see cref="SolarSystemObjects.Barycenters"/>, and <c>noto</c> the read at an epoch from NOTO (398989), whose
 /// observer is an object of the kernels built before the lock (#750, #762), SPICE's missing-data error its outcome. Before #623 thread A read the static class while it held the
 /// lock and the process hung forever.
 /// </para>
