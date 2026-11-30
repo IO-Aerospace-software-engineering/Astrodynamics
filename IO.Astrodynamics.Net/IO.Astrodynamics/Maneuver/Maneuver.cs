@@ -363,6 +363,15 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
+        /// Puts back the gate the maneuver had before an attitude of a run raised it, when the run ends without reaching that
+        /// attitude's activation (#794, step 3 of #850).
+        /// </summary>
+        internal void RestorePropagationGate(Time? gate)
+        {
+            PropagationGate = gate;
+        }
+
+        /// <summary>
         /// Clears what a propagation set on this maneuver: the fuel burned, the windows and the gate of the propagation, so
         /// that <see cref="MinEpoch"/> is again the minimum epoch the maneuver was given (#573), and the centre the run
         /// resolved, so that <see cref="ManeuverCenter"/> is again the one it was given (decision 63 of #668). The next maneuvers of

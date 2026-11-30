@@ -146,6 +146,10 @@ public class UnreachedAttitudeTests
         Assert.True(nadir.PropagationGate!.Value.EqualsExact(apogee.ManeuverWindow!.Value.EndDate));
     }
 
+    /// <summary>
+    /// The stop at +9050 s, after the first attitude's activation and 1450 s before the second's: the end of the step that
+    /// RK7(8) accepts last lies between them (an attitude inside that step counts as reached).
+    /// </summary>
     [Theory]
     [InlineData("RK")]
     [InlineData("VV")]
@@ -155,12 +159,12 @@ public class UnreachedAttitudeTests
         var (spacecraft, engine) = NewSpacecraft(earth);
         var apogee = ApogeeRaise(earth, engine);
         var nadir = Nadir(earth, 9000.0);
-        var prograde = new ProgradeAttitude(Epoch.AddSeconds(9500.0), TimeSpan.FromSeconds(60.0), earth);
+        var prograde = new ProgradeAttitude(Epoch.AddSeconds(10500.0), TimeSpan.FromSeconds(60.0), earth);
         spacecraft.SetManeuvers(apogee, nadir, prograde);
         using var source = new CancellationTokenSource();
 
         Assert.Throws<OperationCanceledException>(() => spacecraft.Propagate(Hours(3.0),
-            RunOptions(kind, StoppingAtmosphere(source, Epoch.AddSeconds(9300.0))), source.Token));
+            RunOptions(kind, StoppingAtmosphere(source, Epoch.AddSeconds(9050.0))), source.Token));
 
         Assert.Equal(new Maneuver.Maneuver[] { apogee, nadir }, spacecraft.ExecutedManeuvers);
         AssertExecuted(nadir, 9000.0, prograde);

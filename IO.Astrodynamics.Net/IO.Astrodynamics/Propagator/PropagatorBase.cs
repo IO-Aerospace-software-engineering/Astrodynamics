@@ -56,6 +56,22 @@ public abstract class PropagatorBase : IPropagator
     // keeps (decision 57 of #668)
     private List<ExecutedManeuver> _executed = new();
 
+    // The attitudes the run scheduled, in the order of their activations, with what they changed: the attitudes a run that
+    // ends without a solution did not reach are withdrawn from them (#794, step 3 of #850)
+    private readonly List<ScheduledAttitude> _scheduledAttitudes = new();
+
+    // The point the run reached, in seconds of the time argument from the start of the window: the base of the segment in
+    // progress and whether a segment is in progress, or the end of the last segment (its event, or the end of the
+    // propagation once the segment loop has ended) (#794)
+    private double _reachedTau;
+    private double _segmentBaseTau;
+    private bool _inSegment;
+
+    // An attitude the run scheduled: its activation in seconds of the time argument, its windows and the gate of the next
+    // maneuver before the run scheduled it
+    private readonly record struct ScheduledAttitude(Attitude Attitude, double ActivationTau, Window? ThrustWindow,
+        Window? ManeuverWindow, Maneuver.Maneuver Next, Time? NextGate);
+
     // The maneuver detectors the current run built, a list of each run's own, disarmed when the run ends, completed,
     // stopped or thrown (decision 95 of #668, #802)
     private List<ManeuverEventDetector> _runDetectors = new();
@@ -778,11 +794,16 @@ public abstract class PropagatorBase : IPropagator
             {
                 return PropagateWithOrientationCache(cacheFrame, cache, cancellationToken, ref reArmed);
             }
-            catch (OperationCanceledException) when (reArmed)
+            catch (Exception) when (reArmed)
             {
-                // A run stopped after the re-arm leaves no stored state and no attitude record (C2 of lot L4 of #668). The
-                // re-arm drops them on every path since decision 38 of #668; this drop covers what code the run called
-                // may have added before the stop
+                // A run that ends without a solution after the re-arm, stopped by its token or thrown, counts as executed
+                // only the attitudes it reached (#794, decision 44 of #668, extended to a thrown run by step 3 of #850, O2
+                // decided by S. Guillet, 2026-11-30)
+                WithdrawUnreachedAttitudes(ReachedTau);
+
+                // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+                // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
+                // the run called may have added before the end, and a run thrown while it stores its states
                 Spacecraft.DropStoredStatesAndAttitudes();
                 throw;
             }
@@ -882,6 +903,9 @@ public abstract class PropagatorBase : IPropagator
         _timeline = new AttitudeTimeline();
         _impulses.Clear();
         _executed = new List<ExecutedManeuver>();
+        _scheduledAttitudes.Clear();
+        _reachedTau = 0.0;
+        _inSegment = false;
         var eventDetectors = BuildEventDetectors();
 
         // 3. Create solution
@@ -943,9 +967,15 @@ public abstract class PropagatorBase : IPropagator
                 rk78.BeginVariationalSegment(context, entryY, entryQ, entryManeuver);
             }
 
+            _segmentBaseTau = segmentBaseTau;
+            _inSegment = true;
             var result = lastAfterImpulse
                 ? Integrator.IntegrateSegment(currentPos, currentVel, currentEpoch, 0.0)
                 : Integrator.IntegrateSegment(currentPos, currentVel, currentEpoch, remaining, eventDetectors);
+            _inSegment = false;
+            _reachedTau = segmentBaseTau + (result.Event is { } reached && !lastAfterImpulse
+                ? reached.EventTime
+                : System.Math.Max(remaining, 0.0));
             if (lastAfterImpulse && result.Segment.Steps.Count == 0)
             {
                 // An integrator implemented outside the library that takes no step for a duration of zero: the step of zero
@@ -1071,6 +1101,10 @@ public abstract class PropagatorBase : IPropagator
                 break;
             }
         }
+
+        // The segment loop has ended: the run reached the end of the propagation, and every attitude it scheduled, within
+        // the slack of the end of the chain, counts as executed whatever follows (#794)
+        _reachedTau = propagationDuration;
 
         // 5. Generate output StateVectors at DeltaT epochs; in RK7(8), from the dynamics of the propagation
         if (endsAtWindowEnd)
@@ -1238,6 +1272,10 @@ public abstract class PropagatorBase : IPropagator
                 return null;
             }
 
+            // What the attitude changes, kept for a run that ends before its activation (#794)
+            _scheduledAttitudes.Add(new ScheduledAttitude(attitude, tau, attitude.ThrustWindow, attitude.ManeuverWindow,
+                attitude.NextManeuver, attitude.NextManeuver?.PropagationGate));
+
             double endTau = tau + attitude.HoldDuration.TotalSeconds;
             var end = After(start, endTau, attitude.HoldDuration);
             // About the Earth the end is the epoch of endTau, rounded to the tick: never before the activation, which
@@ -1262,6 +1300,44 @@ public abstract class PropagatorBase : IPropagator
         }
 
         return maneuver as ImpulseManeuver;
+    }
+
+    /// <summary>
+    /// The point the run reached, in seconds of the time argument from the start of the window (#794, step 3 of #850): inside
+    /// a segment, its base plus the end of the last step the integrator accepted (<see cref="Integrators.Integrator.AcceptedSeconds"/>;
+    /// the base alone for an integrator outside the library, which the propagator stops between its segments); between
+    /// segments, the end of the last one, its event or the end of the propagation; once the segment loop has ended, the end
+    /// of the propagation.
+    /// </summary>
+    private double ReachedTau => _inSegment
+        ? _segmentBaseTau + ((Integrator as Integrators.Integrator)?.AcceptedSeconds ?? 0.0)
+        : _reachedTau;
+
+    /// <summary>
+    /// Withdraws the attitudes the run scheduled whose activation lies past <paramref name="reachedTau"/>, by more than the
+    /// tick of an epoch, the slack of the end of the chain (<see cref="ScheduleAttitudes"/>): each goes back in standby, out
+    /// of <see cref="Spacecraft.ExecutedManeuvers"/>, with the windows and the gate of the next maneuver it had before the
+    /// run scheduled it (#794, decision 44 of #668, decided by S. Guillet, 2026-11-23; extended to a thrown run by step 3 of
+    /// #850). The attitudes are scheduled in the order of their activations, so those past the point are the last ones.
+    /// </summary>
+    private void WithdrawUnreachedAttitudes(double reachedTau)
+    {
+        var withdrawn = new List<Maneuver.Maneuver>();
+        for (int i = _scheduledAttitudes.Count - 1;
+             i >= 0 && _scheduledAttitudes[i].ActivationTau > reachedTau + PropagationSolution.EpochTick;
+             i--)
+        {
+            var scheduled = _scheduledAttitudes[i];
+            scheduled.Attitude.ThrustWindow = scheduled.ThrustWindow;
+            scheduled.Attitude.ManeuverWindow = scheduled.ManeuverWindow;
+            scheduled.Next?.RestorePropagationGate(scheduled.NextGate);
+            withdrawn.Add(scheduled.Attitude);
+        }
+
+        if (withdrawn.Count > 0)
+        {
+            Spacecraft.WithdrawUnreachedAttitudes(withdrawn, withdrawn[^1]);
+        }
     }
 
     // The epoch at tau seconds of the time argument from the start of the window, span after from: about the Earth the TT

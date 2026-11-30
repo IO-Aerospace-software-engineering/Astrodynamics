@@ -1884,6 +1884,20 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
+        /// Withdraws <paramref name="withdrawn"/>, attitudes a run scheduled and never reached, from
+        /// <see cref="ExecutedManeuvers"/> (a new list swapped in, decision 58 of #668) and puts <paramref name="standby"/>,
+        /// the earliest of them, back in standby: a run that ends without a solution counts an attitude as executed only once
+        /// it has reached its activation (#794, decision 44 of #668, extended to a thrown run by step 3 of #850).
+        /// </summary>
+        internal void WithdrawUnreachedAttitudes(IReadOnlyCollection<Maneuver.Maneuver> withdrawn, Maneuver.Maneuver standby)
+        {
+            var removed = new HashSet<Maneuver.Maneuver>(withdrawn, ReferenceEqualityComparer.Instance);
+            var kept = Volatile.Read(ref _executedManeuvers).Where(maneuver => !removed.Contains(maneuver)).ToArray();
+            Volatile.Write(ref _executedManeuvers, Array.AsReadOnly(kept));
+            StandbyManeuver = standby;
+        }
+
+        /// <summary>
         /// Re-arms the spacecraft for a propagation (#583): the solution, the force model, the stored states and the attitude
         /// record are dropped, whatever filled them and whatever <see cref="IsPropagated"/> says (decision 38 of #668,
         /// decided by S. Guillet, 2026-11-23: before 11.0.0 they were dropped only after a numerical propagation, so a first
