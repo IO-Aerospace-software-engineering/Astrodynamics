@@ -227,7 +227,7 @@ jobs:
     defaults:
       run:
         working-directory: ./IO.Astrodynamics.Net
-        # bash on the three runners: PowerShell would read the brackets of the exact range
+        # bash on the three runners: the steps read $PACKAGE_VERSION and use the tools of bash (cmp, tr, sed)
         shell: bash
 
     steps:
@@ -260,8 +260,12 @@ jobs:
         packages=$(dotnet nuget locals global-packages --list | tr -d '\r' | sed 's/^global-packages: //')
         if command -v cygpath > /dev/null; then packages=$(cygpath -u "$packages"); fi
         restored="$packages/io.astrodynamics/$lower/io.astrodynamics.$lower.nupkg"
-        ls -la "local-feed/IO.Astrodynamics.$PACKAGE_VERSION.nupkg" "$restored"
-        cmp "local-feed/IO.Astrodynamics.$PACKAGE_VERSION.nupkg" "$restored"
+        # The packed file by its pattern (the CLI package excluded): pack writes NuGet's normalized version in the name,
+        # 11.0.0 for a tag 11.0.0.0, and the feed holds this run's packages only
+        packed=(local-feed/IO.Astrodynamics.[0-9]*.nupkg)
+        if [ "${#packed[@]}" -ne 1 ] || [ ! -f "${packed[0]}" ]; then echo "Expected one IO.Astrodynamics package in local-feed: ${packed[*]}"; exit 1; fi
+        ls -la "${packed[0]}" "$restored"
+        cmp "${packed[0]}" "$restored"
 
     - name: Run smoke tests
       run: >
