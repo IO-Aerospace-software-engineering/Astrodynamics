@@ -56,11 +56,15 @@ public class RunGuardTests
     }
 
     // The run of a twin spacecraft alone, the reference of a held run
-    private static (PropagationSolution Solution, double Fuel) RunAlone(CelestialBody earth, string kind, double hours = 3.0)
+    private static (PropagationSolution Solution, double Fuel) RunAlone(CelestialBody earth, string kind, double hours = 3.0) =>
+        RunAloneWithTwin(earth, kind, hours) is var (solution, fuel, _) ? (solution, fuel) : default;
+
+    private static (PropagationSolution Solution, double Fuel, Spacecraft Twin) RunAloneWithTwin(CelestialBody earth,
+        string kind, double hours = 3.0)
     {
         var twin = WithApogeeRaise(earth);
         var solution = twin.Propagate(Hours(hours), RunOptions(kind));
-        return (solution, Fuel(twin));
+        return (solution, Fuel(twin), twin);
     }
 
     // Starts a run on another thread, held at 30 min until its atmosphere is released
@@ -97,7 +101,7 @@ public class RunGuardTests
     public void ASecondSpacecraftPropagate_IsRefused_AndTheHeldRunIsARunAlone(string kind)
     {
         var earth = NewEarth();
-        var (expected, expectedFuel) = RunAlone(earth, kind);
+        var (expected, expectedFuel, twin) = RunAloneWithTwin(earth, kind);
         var spacecraft = WithApogeeRaise(earth);
         var (run, hold) = StartHeld(kind, options => spacecraft.Propagate(Hours(3.0), options));
 
@@ -106,7 +110,7 @@ public class RunGuardTests
         var solution = Finish(run, hold);
         AssertRefused(exception, spacecraft);
         AssertSameStates(expected.StateVectors, solution.StateVectors);
-        AssertSameStates(expected.StateVectors, spacecraft.PropagatedStates);
+        AssertSameStates(twin.PropagatedStates.ToArray(), spacecraft.PropagatedStates.ToArray());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
         Assert.Single(spacecraft.ExecutedManeuvers);
     }

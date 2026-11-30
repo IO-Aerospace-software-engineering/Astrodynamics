@@ -91,6 +91,88 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         // The claims of the plans of every spacecraft, taken atomically (decision 46 of #668)
         private static readonly object PlanSync = new();
+
+        // The holder of the run guard (#793, decision 43 of #668, step 3 of #850): the propagator, scenario or batch whose run
+        // holds the spacecraft, null when none; read and written under PlanSync, the lock of SetManeuvers, so that the start of
+        // a run and a change of the plan are ordered
+        private object _runHolder;
+
+        /// <summary>
+        /// Takes the run guard of the spacecraft for <paramref name="holder"/> (#793, decision 43 of #668, step 3 of #850,
+        /// decided by S. Guillet, 2026-11-30): a run on a spacecraft that a run holds, by any path, on any thread, nested in
+        /// that run included, throws <see cref="InvalidOperationException"/> before anything changes.
+        /// </summary>
+        internal void EnterRun(object holder)
+        {
+            lock (PlanSync)
+            {
+                if (_runHolder != null)
+                {
+                    throw RunInProgress();
+                }
+
+                _runHolder = holder;
+            }
+        }
+
+        /// <summary>Returns the run guard <paramref name="holder"/> took; nothing for another holder.</summary>
+        internal void ExitRun(object holder)
+        {
+            lock (PlanSync)
+            {
+                if (ReferenceEquals(_runHolder, holder))
+                {
+                    _runHolder = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes the run guards of <paramref name="spacecraft"/>, each distinct instance once, for <paramref name="holder"/>,
+        /// all or none (O3 of step 3 of #850): a scenario or a batch takes those of all its spacecraft at its start, so one
+        /// busy spacecraft refuses the whole call before anything runs.
+        /// </summary>
+        internal static void EnterRuns(IEnumerable<Spacecraft> spacecraft, object holder)
+        {
+            var distinct = spacecraft.Distinct<Spacecraft>(ReferenceEqualityComparer.Instance).ToArray();
+            lock (PlanSync)
+            {
+                foreach (var each in distinct)
+                {
+                    if (each._runHolder != null)
+                    {
+                        throw each.RunInProgress();
+                    }
+                }
+
+                foreach (var each in distinct)
+                {
+                    each._runHolder = holder;
+                }
+            }
+        }
+
+        /// <summary>Returns the run guards of <paramref name="spacecraft"/> that <paramref name="holder"/> took.</summary>
+        internal static void ExitRuns(IEnumerable<Spacecraft> spacecraft, object holder)
+        {
+            foreach (var each in spacecraft)
+            {
+                each.ExitRun(holder);
+            }
+        }
+
+        /// <summary>Whether <paramref name="holder"/> holds the run guard of the spacecraft.</summary>
+        internal bool IsRunHeldBy(object holder)
+        {
+            lock (PlanSync)
+            {
+                return ReferenceEquals(_runHolder, holder);
+            }
+        }
+
+        private InvalidOperationException RunInProgress() => new(
+            $"Spacecraft {Name} ({NaifId}) is in a run already: a spacecraft takes one run at a time (decision 43 of #668). " +
+            "Wait for that run to return, or propagate another spacecraft.");
         public Spacecraft Parent { get; private set; }
         public Spacecraft Child { get; private set; }
         public Clock Clock { get; }
@@ -1015,6 +1097,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
             var listed = new HashSet<Maneuver.Maneuver>(ReferenceEqualityComparer.Instance);
             lock (PlanSync)
             {
+                // Not during a run on the spacecraft, which reads the plan as it goes (decision 96 of #668, the run guard of
+                // #793, step 3 of #850)
+                if (_runHolder != null)
+                {
+                    throw new InvalidOperationException(
+                        $"The plan of {Name} ({NaifId}) cannot change during a run on it (decision 96 of #668): set it before " +
+                        "the run, or once the run has returned.");
+                }
+
                 for (int i = 0; i < plan.Length; i++)
                 {
                     var maneuver = plan[i] ?? throw new ArgumentException($"The maneuver at index {i} of the plan of {Name} is null.", nameof(maneuvers));
@@ -1382,13 +1473,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// The propagation of a scenario (<see cref="Mission.Scenario.Simulate(PropagationOptions, CancellationToken)"/>):
-        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null.
+        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null (null for none: the propagation
+        /// of a batch task); its run guard held by <paramref name="heldRun"/>, the scenario or the batch, which took the guards
+        /// of all its spacecraft at its start (O3 of step 3 of #850).
         /// </summary>
         internal PropagationSolution Propagate(Window window, PropagationOptions options,
-            IEnumerable<CelestialItem> scenarioBodies, CancellationToken cancellationToken)
+            IEnumerable<CelestialItem> scenarioBodies, object heldRun, CancellationToken cancellationToken)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
-            var propagator = new CentralBodyPropagator(window, this, options, scenarioBodies);
+            var propagator = new CentralBodyPropagator(window, this, options, scenarioBodies) { HeldRun = heldRun };
             return propagator.Propagate(cancellationToken);
         }
 

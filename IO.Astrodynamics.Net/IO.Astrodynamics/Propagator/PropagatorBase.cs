@@ -60,6 +60,12 @@ public abstract class PropagatorBase : IPropagator
     // ends without a solution did not reach are withdrawn from them (#794, step 3 of #850)
     private readonly List<ScheduledAttitude> _scheduledAttitudes = new();
 
+    /// <summary>
+    /// The holder of the run guard of the spacecraft when a scenario or a batch took it for this propagator's run (O3 of
+    /// step 3 of #850: they take the guards of all their spacecraft at their start); null, the run takes it itself.
+    /// </summary>
+    internal object HeldRun { get; init; }
+
     // The point the run reached, in seconds of the time argument from the start of the window: the base of the segment in
     // progress and whether a segment is in progress, or the end of the last segment (its event, or the end of the
     // propagation once the segment loop has ended) (#794)
@@ -776,54 +782,87 @@ public abstract class PropagatorBase : IPropagator
         // another call on the instance (#782, decisions 25 and 28 of lot L4 of #668)
         lock (DynamicsSyncRoot)
         {
-            // The token of the run, read by the integrators of the library at each accepted step and reset after the run,
-            // so that the forces kept by the solution never stop on it (R28 of #668)
-            var hooked = Integrator as Integrators.Integrator;
-            if (hooked != null)
+            // One run at a time per spacecraft (#793, decision 43 of #668, step 3 of #850, decided by S. Guillet, 2026-11-30):
+            // the run guard of the spacecraft, taken inside the lock of the instance, so that the calls of one instance still
+            // serialize (decision 28 of lot L4, O1 (b)), and before the checks and the token, so that the checks and the run
+            // read one plan; a run of the spacecraft through another instance or path, or nested in this one, throws here,
+            // before anything changes. A scenario or a batch holds it already (HeldRun)
+            var heldRun = HeldRun;
+            if (heldRun == null)
             {
-                hooked.Cancellation = cancellationToken;
+                Spacecraft.EnterRun(this);
+            }
+            else if (!Spacecraft.IsRunHeldBy(heldRun))
+            {
+                throw new InvalidOperationException(
+                    $"The run of {Spacecraft.Name} was given a guard it does not hold: its scenario or batch has returned.");
             }
 
-            bool reArmed = false;
-            // The lock is re-entrant, so a run may be nested in a run of this instance on its thread (a caller's integrator
-            // or force calling Propagate): the field is put back when the run ends, so that the detectors the outer run
-            // builds afterwards are disarmed with its own (decision 95 of #668)
-            var outerDetectors = _runDetectors;
-            var runDetectors = _runDetectors = new List<ManeuverEventDetector>();
             try
             {
-                return PropagateWithOrientationCache(cacheFrame, cache, cancellationToken, ref reArmed);
-            }
-            catch (Exception) when (reArmed)
-            {
-                // A run that ends without a solution after the re-arm, stopped by its token or thrown, counts as executed
-                // only the attitudes it reached (#794, decision 44 of #668, extended to a thrown run by step 3 of #850, O2
-                // decided by S. Guillet, 2026-11-30)
-                WithdrawUnreachedAttitudes(ReachedTau);
-
-                // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
-                // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
-                // the run called may have added before the end, and a run thrown while it stores its states
-                Spacecraft.DropStoredStatesAndAttitudes();
-                throw;
+                return PropagateHeld(cacheFrame, cache, cancellationToken);
             }
             finally
             {
-                if (hooked != null)
+                if (heldRun == null)
                 {
-                    hooked.Cancellation = default;
+                    Spacecraft.ExitRun(this);
                 }
-
-                // A maneuver's detector serves the run that built it only: a caller's integrator receives the detectors
-                // within the run, and one kept past it would execute its maneuver outside a run (decision 95 of #668,
-                // decided by S. Guillet, 2026-11-24)
-                foreach (var detector in runDetectors)
-                {
-                    detector.Disarm();
-                }
-
-                _runDetectors = outerDetectors;
             }
+        }
+    }
+
+    // The run, once the guard of the spacecraft is held, under the lock of the instance
+    private PropagationSolution PropagateHeld(Frame cacheFrame, PropagationFrameOrientationCache cache,
+        CancellationToken cancellationToken)
+    {
+        // The token of the run, read by the integrators of the library at each accepted step and reset after the run,
+        // so that the forces kept by the solution never stop on it (R28 of #668)
+        var hooked = Integrator as Integrators.Integrator;
+        if (hooked != null)
+        {
+            hooked.Cancellation = cancellationToken;
+        }
+
+        bool reArmed = false;
+        // The detectors of this run, which it disarms when it ends; the field is put back when the run ends (decision 95 of
+        // #668), a run nested in a run of this instance on its thread being refused by the run guard of the spacecraft since
+        // step 3 of #850
+        var outerDetectors = _runDetectors;
+        var runDetectors = _runDetectors = new List<ManeuverEventDetector>();
+        try
+        {
+            return PropagateWithOrientationCache(cacheFrame, cache, cancellationToken, ref reArmed);
+        }
+        catch (Exception) when (reArmed)
+        {
+            // A run that ends without a solution after the re-arm, stopped by its token or thrown, counts as executed
+            // only the attitudes it reached (#794, decision 44 of #668, extended to a thrown run by step 3 of #850, O2
+            // decided by S. Guillet, 2026-11-30)
+            WithdrawUnreachedAttitudes(ReachedTau);
+
+            // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
+            // the run called may have added before the end, and a run thrown while it stores its states
+            Spacecraft.DropStoredStatesAndAttitudes();
+            throw;
+        }
+        finally
+        {
+            if (hooked != null)
+            {
+                hooked.Cancellation = default;
+            }
+
+            // A maneuver's detector serves the run that built it only: a caller's integrator receives the detectors
+            // within the run, and one kept past it would execute its maneuver outside a run (decision 95 of #668,
+            // decided by S. Guillet, 2026-11-24)
+            foreach (var detector in runDetectors)
+            {
+                detector.Disarm();
+            }
+
+            _runDetectors = outerDetectors;
         }
     }
 
