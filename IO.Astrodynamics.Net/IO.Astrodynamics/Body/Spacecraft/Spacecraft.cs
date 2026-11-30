@@ -62,10 +62,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// a stopped run leaves those executed up to the stop (C2 of lot L4). It lists the definitions, whose values
         /// (<c>DeltaV</c>, <c>FuelBurned</c>, the windows) are those of their last run, reset by the next one (decision 52):
         /// the stable values of a run are its records, <see cref="PropagationSolution.Maneuvers"/>. Before 11.0.0 it was a
-        /// live set that the next run emptied. Until the fix of #794 (decision 44 of #668, decided by S. Guillet, 2026-11-23,
-        /// after lot L5), a stopped run also lists an attitude it scheduled before the stop (at its start, or at the event
-        /// of the impulse before it) whose activation it never reached, that attitude's <c>ThrustWindow</c> and
-        /// <c>ManeuverWindow</c> set and the chain advanced past it; a completed run reaches every attitude it schedules.
+        /// live set that the next run emptied. A run lists an attitude when it schedules it, at its start or at the event of
+        /// the impulse before it, and a run that ends without a solution, stopped or thrown, withdraws those whose activation
+        /// it did not reach, with their windows and the gate they raised (#794, decision 44 of #668, extended to a thrown run
+        /// by step 3 of #850, decided by S. Guillet, 2026-11-30; before, a stopped run listed them); a completed run reaches
+        /// every attitude it schedules.
         /// </summary>
         public IReadOnlyList<Maneuver.Maneuver> ExecutedManeuvers => Volatile.Read(ref _executedManeuvers);
         /// <summary>
@@ -158,15 +159,6 @@ namespace IO.Astrodynamics.Body.Spacecraft
             foreach (var each in spacecraft)
             {
                 each.ExitRun(holder);
-            }
-        }
-
-        /// <summary>Whether <paramref name="holder"/> holds the run guard of the spacecraft.</summary>
-        internal bool IsRunHeldBy(object holder)
-        {
-            lock (PlanSync)
-            {
-                return ReferenceEquals(_runHolder, holder);
             }
         }
 
@@ -1108,12 +1100,14 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// 2026-11-24): a run reads the plan as it goes (its head at the re-arm, each next maneuver when the previous one
         /// ends), so a call from another thread, or from code the run calls (a force, a custom integrator), mixes the two
         /// plans; in the second review of L5a a call that set the plan [m1, m2] again during a run of [m1, m2] left
-        /// <see cref="ExecutedManeuvers"/> reading m1, m1. Set the plan before the run, or after it has returned. Nothing
-        /// checks the rule yet: the run guard of #793, after lot L5, will make this method throw
-        /// <see cref="InvalidOperationException"/> while a run holds the spacecraft.
+        /// <see cref="ExecutedManeuvers"/> reading m1, m1. Set the plan before the run, or after it has returned: this
+        /// method throws <see cref="InvalidOperationException"/> while a run holds the spacecraft, through the run guard of
+        /// #793 (step 3 of #850), a scenario or a batch holding the guards of all their spacecraft until they return.
         /// </para>
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="maneuvers"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">A run holds the spacecraft (decision 96 of #668, #793): the plan is
+        /// left as it was.</exception>
         /// <exception cref="ArgumentException">Naming <c>maneuvers</c>: a maneuver is null; or appears twice, which would
         /// make the chain a cycle (a repeated burn is a new maneuver, #585); or is in the plan of another spacecraft; or
         /// draws on an engine that is not one of this spacecraft's <see cref="Engines"/>, added with <see cref="AddEngine"/>
@@ -1489,9 +1483,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <returns>The solution.</returns>
         /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
         /// carries it.</exception>
-        /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; drag is asked about a central
-        /// body without an atmosphere; or the covariance cannot be propagated (see
-        /// <see cref="PropagationOptions.CovariancePropagation"/>).</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; a run holds it, through another
+        /// propagator, a scenario, a batch or nested in that run (one run at a time per spacecraft, #793, decision 43 of
+        /// #668), and nothing changes; drag is asked about a central body without an atmosphere; or the covariance cannot
+        /// be propagated (see <see cref="PropagationOptions.CovariancePropagation"/>).</exception>
         /// <exception cref="ArgumentException">The settings contradict each other or the inputs (see
         /// <see cref="CentralBodyPropagator(in Window, Spacecraft, PropagationOptions)"/>), or the target orbit of an
         /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685).</exception>

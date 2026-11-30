@@ -16,8 +16,8 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 | Third-body perturbation bodies (Sun, Moon, etc.) | Yes | Stateless — safe to share |
 | `Nrlmsise00Model` | Yes | Thread-safe atmospheric model; its calls are serialized on a lock of the instance, so one configured model shared by parallel propagations serializes their densities (4 threads × 200 000 densities: 5.8 s on one instance, 0.9 s on one per thread). The default atmosphere of an Earth built without a model is one instance per thread |
 | `Nrlmsise00` (the low-level model) | No | Keeps intermediate values and work arrays between calls; `Nrlmsise00Model` serializes its calls to its own instance |
-| `CentralBodyPropagator.Propagate` (and `PropagatorBase.Propagate` of a subclass) on one instance | Serialized per propagator instance | A run holds the lock of the forces of its instance for the whole run, the forces you added included, so two concurrent `Propagate` calls on one instance and the evaluations of its earlier solutions serialize with it (decision 28 of lot L4 of #668); see [The Lock of a Propagator Instance](#the-lock-of-a-propagator-instance) for the rule on code a run calls. Separate instances run concurrently |
-| A run on a `Spacecraft` (`Spacecraft.Propagate`, a `CentralBodyPropagator`, `TlePropagator`, `Scenario.Simulate`, a batch task) | **No**: one run at a time per spacecraft | A run re-arms its spacecraft and writes its stored states, attitude record, tanks and executed maneuvers; nothing stops a second run on the same spacecraft from interleaving with it, through another propagator, `Spacecraft.Propagate`, a scenario or a batch, and it can charge a burn twice with no exception ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)). Run one at a time per spacecraft, and do not change its plan (`SetManeuvers`) during a run on it (decision 96 of #668); see [One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft) |
+| `CentralBodyPropagator.Propagate` (and `PropagatorBase.Propagate` of a subclass) on one instance | Serialized per propagator instance | A run holds the lock of the forces of its instance for the whole run, the forces you added included, so two concurrent `Propagate` calls on one instance and the evaluations of its earlier solutions serialize with it (decision 28 of lot L4 of #668); see [The Lock of a Propagator Instance](#the-lock-of-a-propagator-instance) for the rule on code a run calls. Separate instances on separate spacecraft run concurrently; two instances on one spacecraft refuse the second run ([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)) |
+| A run on a `Spacecraft` (`Spacecraft.Propagate`, a `CentralBodyPropagator`, `TlePropagator`, `Scenario.Simulate`, a batch task) | **No**, checked: one run at a time per spacecraft | A run re-arms its spacecraft and writes its stored states, attitude record, tanks and executed maneuvers. Every run takes the run guard of its spacecraft, so a second run on it while one holds it, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, or nested in the run, throws `InvalidOperationException` before anything changes, and so does `SetManeuvers` ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668); two calls on one propagator instance serialize instead. See [One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft) |
 | The maneuver detectors a custom `IIntegrator` receives (`IEventDetector`, in `IntegrateSegment`) | For its `IntegrateSegment` call only | A run disarms every detector it built when it ends, completed, stopped or thrown, and a later `Evaluate` or `HandleEvent` throws `InvalidOperationException`, changing nothing (decision 95 of #668). The rule holds for the calls that start after the end of the run: a call already in progress on another thread when the run ends completes, and no lock is added to the detector (decision 98 of #668, decided by S. Guillet, 2026-11-24: 12 of 300 runs of a probe whose thread called `HandleEvent` in a loop burned fuel after `Propagate` returned, in the third review of L5a). A detector that has executed its impulse, or started to and thrown, throws `InvalidOperationException` at a later call (decision 97 of #668). Use the detectors on the thread of the call, within it, and leave `HandleEvent` to the propagation; see [Event Detection](../reference/event-detection.md#the-maneuver-detector) |
 | `PropagationSolution.GetStateVector` of an RK7(8) solution | Serialized per propagator instance | Evaluates the forces of the propagation (a shortened RK7(8) step) under the lock of the forces of its propagator, one per instance, shared by the solutions of all its runs and held by each run (#782: before, a lock per solution, so an evaluation of an earlier solution could run concurrently with a later run of the same instance over the same forces). Solutions of different propagators may be queried concurrently: each evaluates the forces of its own propagation, with its own geopotential field since 11.0.0 (before, solutions sharing a `CelestialBody` with a geopotential could not) |
 | `PropagationSolution.GetStateTransitionMatrix`, `GetParameterSensitivity`, `GetCovariance`, `GetExtendedCovariance` (and the internal `InterpolateAt`, `EvaluateVariational`, `EvaluateCovariance`, `EvaluateExtendedCovariance`) | Serialized per propagator instance | Same lock and the same rule as `GetStateVector`: they evaluate the forces of their propagation inside a step |
@@ -32,33 +32,56 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 
 A spacecraft takes one run at a time (decision 43 of #668, decided by S. Guillet, 2026-11-23). Every run re-arms its
 spacecraft before it integrates (stored states and attitude record dropped, tanks refuelled, `ExecutedManeuvers`
-emptied, the plan run again from its first maneuver) and writes its results on it as it goes, and the lock a run holds
-is that of its propagator instance, not of the spacecraft. So two runs on one spacecraft through different paths, two
-`Spacecraft.Propagate` calls, two propagator instances, a `TlePropagator` and a numerical run, a scenario that holds the
-spacecraft and a direct run, interleave with no exception: in the gap analysis of lot L5, two concurrent
-`Spacecraft.Propagate` calls with an apogee raise left the tank at 841.263915 kg in 1 trial of 12, against
-917.541305 kg for a run alone, the burn charged twice, while both returned solutions were those of a run alone
+emptied, the plan run again from its first maneuver) and writes its results on it as it goes. Before the run guard,
+two runs on one spacecraft through different paths interleaved with no exception: two concurrent `Spacecraft.Propagate`
+calls with an apogee raise left the tank at 841.263915 kg in 1 trial of 12 in the gap analysis of lot L5, against
+917.541305 kg for a run alone, and at 822.53 kg against 907.36 kg in 12 trials of 12 started together on 11.0.0 (step 3
+of #850), the burn charged twice, while both returned solutions were those of a run alone
 ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)).
 
-- Run a spacecraft from one thread at a time, and read what a run writes on it (its stored states, attitude record,
-  fuel, `ExecutedManeuvers`) once the run has returned. Two concurrent `Propagate` calls on one propagator instance
-  serialize ([The Lock of a Propagator Instance](#the-lock-of-a-propagator-instance)), but a second instance, or
-  `Spacecraft.Propagate`, on the same spacecraft does not.
-- Propagate separate spacecraft in parallel: a `BatchPropagator` refuses a spacecraft given to two of its tasks
-  (`ArgumentException`, [BatchPropagator Constraints](#batchpropagator-constraints)), a Monte Carlo campaign builds a
-  spacecraft per run from its template, and `Scenario.Simulate` runs its spacecraft one after the other.
-- Do not change the plan of a spacecraft during a run on it (decision 96 of #668, decided by S. Guillet, 2026-11-24):
-  the run reads the plan as it goes, its head at the re-arm and each next maneuver when the previous one ends, so a
-  `SetManeuvers` from another thread, or from code the run calls, mixes the two plans (the plan [m1, m2] set again
-  during a run of [m1, m2] left `ExecutedManeuvers` reading m1, m1 in the second review of L5a). Set it before the run,
-  or once the run has returned.
-- Write the kernels of a spacecraft (`WriteKernels`, `WriteEphemeris`, `WriteOrientation`, a Cosmographia export) once
-  the run has returned: they read the stored states and the attitude record the run is replacing (decisions 43 and 96
-  of #668). `WriteKernels` itself holds the SPICE lock from its load-scope checks to its last load, so two calls on two
-  spacecraft, into one directory or two, serialize and both succeed.
-- Nothing checks the rule yet: a guard that refuses a second run on a spacecraft while one is in progress, with
-  `InvalidOperationException` before anything changes, comes after lot L5 in #793, and the same guard makes
-  `SetManeuvers` throw `InvalidOperationException` while a run holds the spacecraft.
+Since step 3 of #850 (#793, decided by S. Guillet, 2026-11-30), every run takes the **run guard** of its spacecraft,
+and returns it when it ends, completed, stopped or thrown:
+
+- **A second run is refused.** A run on a spacecraft that a run holds, through another propagator instance,
+  `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, on another thread or nested in the run on its own
+  thread (a force or an `IIntegrator` of yours that propagates the spacecraft of its run), throws
+  `InvalidOperationException` ("Spacecraft *name* (*id*) is in a run already: a spacecraft takes one run at a time")
+  before anything changes. It is not queued: a lock that serialized the runs of a spacecraft would hide the misuse and
+  leave the stored result to whichever thread ran last (#793).
+- **Two calls on one propagator instance serialize.** The guard is taken inside the lock of the instance, before the
+  checks of the run and its token, so a second `Propagate` on a running instance waits for the lock as before
+  (decision 28 of lot L4) and takes the guard once the first run has returned it
+  ([The Lock of a Propagator Instance](#the-lock-of-a-propagator-instance)). A run refused by the guard reads nothing
+  else first: a token already cancelled gives the guard's exception.
+- **The plan is not changed during a run** (decision 96 of #668, decided by S. Guillet, 2026-11-24). A run reads the
+  plan as it goes, its head at the re-arm and each next maneuver when the previous one ends, so `SetManeuvers` throws
+  `InvalidOperationException` ("The plan of *name* (*id*) cannot change during a run on it") while a run holds the
+  spacecraft, from another thread or from code the run calls, and the plan is left as it was (in the second review of
+  L5a, the plan [m1, m2] set again during a run of [m1, m2] left `ExecutedManeuvers` reading m1, m1). The guard is read
+  and written under the lock of `SetManeuvers`, so a plan set before the run starts is the plan the run reads.
+- **A scenario and a batch take the guards of all their spacecraft at their start**, all or none (O3 of step 3 of
+  #850): a spacecraft that a run outside them holds makes `Scenario.Simulate` or `BatchPropagator.Propagate` throw
+  `InvalidOperationException` naming it before any star, spacecraft or task runs, and no plan of their spacecraft
+  changes until they return, even before the turn of that spacecraft. `Scenario.Simulate` takes them after the checks
+  of its own arguments (something to simulate, the length of its window) and before its third-body check and its
+  token; `BatchPropagator.Propagate` after its duplicate check and before its token. The runs inside them know that the
+  guard is held through the call that holds it, not through their thread (the tasks of a batch run on pool threads).
+- **A Monte Carlo campaign** propagates a spacecraft built for each run from its template, never the template, so it
+  runs whether or not a run holds the template.
+
+What the guard does not check, the rules that stay documented: the other writes on a spacecraft during a run on it
+(`SetInitialOrbitalParameters`, which a built propagator refuses at its run since #783, `AddPropagatedStates`,
+`SpacecraftFrame.AddStateOrientationToIcrf`, `AddFuelTank`, `AddEngine`, `AddPayload`, `SetChild`, `SetParent`), and
+the reads of what a run writes (its stored states, attitude record, fuel, `ExecutedManeuvers`), which are those of the
+run once it has returned (O4 of step 3 of #850). Write the kernels of a spacecraft (`WriteKernels`, `WriteEphemeris`,
+`WriteOrientation`, a Cosmographia export) once the run has returned: they read the stored states and the attitude
+record the run is replacing (decisions 43 and 96 of #668). `WriteKernels` itself holds the SPICE lock from its
+load-scope checks to its last load, so two calls on two spacecraft, into one directory or two, serialize and both
+succeed.
+
+The guard costs one lock of the plans of all spacecraft per run (a static lock, taken for a test and a write): 31.8 ns
+for a take and a return alone and 283.9 ns on four threads at once, against 12.3 ms for a parallel batch of 16
+point-mass LEO hours in RK7(8) (Linux x64, best of 3, `RunGuardCostTests`, no threshold).
 
 ## The Lock of a Propagator Instance
 
@@ -143,10 +166,13 @@ var config = new MonteCarloConfiguration
 
 ## BatchPropagator Constraints
 
-- **Duplicate detection**: Reusing the same `Spacecraft` instance across tasks throws `ArgumentException`. The
-  check is within one batch: a run of the same spacecraft outside the batch while it runs is not refused, and breaks
-  the rule of [one run at a time per spacecraft](#one-run-at-a-time-per-spacecraft).
-- **Fault isolation**: A failed task does not cancel or corrupt other tasks.
+- **Duplicate detection**: Reusing the same `Spacecraft` instance across tasks throws `ArgumentException`.
+- **A busy spacecraft**: the batch takes the run guards of all its spacecraft at its start, so a spacecraft that a run
+  outside the batch holds throws `InvalidOperationException` naming it before any task runs, and a run of a spacecraft
+  of the batch outside it while the batch runs, or a `SetManeuvers` on it, throws too
+  ([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)).
+- **Fault isolation**: A failed task does not cancel or corrupt other tasks; a busy spacecraft is refused for the whole
+  batch, before any task runs, not as the error of its task.
 - **Integrators**: each task builds its own integrator from its `PropagationOptions`, so one options value serves
   every task.
 

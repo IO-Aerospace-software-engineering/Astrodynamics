@@ -380,7 +380,7 @@ foreach (var r in result.Results)
 `PropagationOptions.CovariancePropagation` propagates the state transition matrix and the covariance of a task; it needs
 `RK78IntegratorOptions`, otherwise the task fails with a `NotSupportedException` in its result.
 
-Key features: fault isolation (a failed task does not corrupt others), a `CancellationToken` that stops the running tasks too ([Cancellation](#cancellation)), an `IProgress<BatchProgress>` for tracking, duplicate `Spacecraft` detection. The token and the progress are parameters, `Propagate(tasks, options, cancellationToken)` and `Propagate(tasks, progress, options, cancellationToken)`; `BatchOptions` holds the parallelism alone, and `PropagateAsync` is removed (11.0.0, R28 of #668). `Propagate(tasks, null)` is ambiguous between the two overloads (CS0121): write `Propagate(tasks, options: null)`.
+Key features: fault isolation (a failed task does not corrupt others), a `CancellationToken` that stops the running tasks too ([Cancellation](#cancellation)), an `IProgress<BatchProgress>` for tracking, duplicate `Spacecraft` detection, and the run guards of all its spacecraft taken at its start, all or none: a spacecraft that a run outside the batch holds throws `InvalidOperationException` before any task runs, not as the error of its task ([One Run at a Time per Spacecraft](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft), #793). The token and the progress are parameters, `Propagate(tasks, options, cancellationToken)` and `Propagate(tasks, progress, options, cancellationToken)`; `BatchOptions` holds the parallelism alone, and `PropagateAsync` is removed (11.0.0, R28 of #668). `Propagate(tasks, null)` is ambiguous between the two overloads (CS0121): write `Propagate(tasks, options: null)`.
 
 Each maneuver draws on a fuel tank of the spacecraft of its task, and a tank belongs to one spacecraft
 (`Spacecraft.AddFuelTank` rejects a tank held by another): distinct spacecraft imply distinct maneuvers and engines. A
@@ -517,25 +517,40 @@ Where the token is read:
 A token already cancelled throws before anything changes. A `Propagate` on a propagator instance that is already running
 waits for the lock of the instance, held for the whole run (decision 28 of lot L4 of #668, decided by S. Guillet,
 2026-11-22), and reads its token only once it holds it: a token cancelled while it waits stops it then, before anything
-changes, and not while it waits. Every path throws `OperationCanceledException` carrying the caller's token: a batch and a Monte Carlo campaign throw one, never an `AggregateException`. The bound is one step: a
+changes, and not while it waits. The run guard of the spacecraft comes before the token (#793, step 3 of #850): a run
+refused because a run of another instance or path holds its spacecraft throws `InvalidOperationException`, even with
+a token already cancelled ([One Run at a Time per Spacecraft](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Every path throws `OperationCanceledException` carrying the caller's token: a batch and a Monte Carlo campaign throw one, never an `AggregateException`. The bound is one step: a
 propagation stopped inside a step makes only the force evaluations left in it (measured: 2 to 4 for RK7(8) about the
 Earth, 8 in SSB mode, none for Velocity-Verlet, whose one evaluation per step is the one in progress, the same on
 Linux x64, Windows x64 and macOS arm64 in the CI of #789, run 45145382114; `CancellationTests`).
 
-What a stopped run leaves (C2 of lot L4):
+What a stopped run leaves (C2 of lot L4), and, since step 3 of #850, a run that throws after its re-arm (O2, decided
+by S. Guillet, 2026-11-30, which extends C2 and decision 44 of #668 to a thrown run: before, a thrown run kept the
+attitudes it had scheduled past the point it reached). For a thrown run the point reached is the same as for a stop,
+the end of the last step accepted inside a segment, the base of the segment for an `IIntegrator` outside the library,
+the event of an impulse whose execution throws, and the end of the propagation for a run that throws after its segment
+loop (in the evaluation of its outputs, or while it stores its states), where every attitude it scheduled counts:
 
 - the spacecraft it stopped in holds no stored state and no attitude record (those added by hand to a spacecraft never
   propagated, `AddPropagatedStates` and `AddStateOrientationToIcrf`, included), is not `IsPropagated`, and keeps nothing
   for the conjunction analysis; a TLE spacecraft reads SGP4 again, any other its initial orbit;
 - its fuel, `ExecutedManeuvers` and standby chain are advanced up to the stop: an impulse executed before it has burnt
-  its fuel, and `ExecutedManeuvers` lists the maneuvers executed up to the stop (decision 58 of #668); until the fix of
-  [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794) (decision 44 of #668, after
-  lot L5), an attitude the run scheduled before the stop (at its start, or at the event of the impulse before it) whose
-  activation it never reached is in that list too, with its `ThrustWindow` and `ManeuverWindow` set and the chain
-  advanced past it (measured on the code before lot L5: a `NadirAttitude` at 3600 s listed after a stop near 300 s); a
-  stopped run returns no solution, so no `ExecutedManeuver` record lists it, and a completed run reaches every attitude
-  it schedules; the next propagation re-arms the spacecraft, on every path, and runs as for a spacecraft never propagated,
-  a next run of the same propagator instance included (#782);
+  its fuel, and `ExecutedManeuvers` lists the maneuvers executed up to the stop (decision 58 of #668). An attitude
+  counts as executed once the run has reached its activation
+  ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), decision 44 of #668, step 3 of
+  #850, decided by S. Guillet, 2026-11-30): the run schedules the attitudes up to the next impulse at its start and at
+  each impulse, and a stopped run withdraws those whose activation lies past the point it reached, each out of
+  `ExecutedManeuvers`, back in standby, without the `ThrustWindow` and `ManeuverWindow` of the run, and the gate it
+  raised on the next maneuver lowered again (before, a `NadirAttitude` at 3600 s was listed after a stop near 300 s,
+  with its windows set and the chain advanced past it). The point reached, in seconds of the time argument, is the end
+  of the last step `VVIntegrator` or `RK78Integrator` accepted, since they read the token right after a step is
+  accepted (an attitude inside that step counts as reached), the base of the segment for an `IIntegrator` outside the
+  library, which the propagator stops between its segments, and the event of an impulse being handled; an activation
+  within one tick (`EpochTick`, 1e-7 s) past it counts, the slack of the end of the chain. A reader of
+  `ExecutedManeuvers` on another thread during the run sees an attitude from the moment the run schedules it, and a
+  stopped run withdraws it; a stopped run returns no solution, so no `ExecutedManeuver` record lists it, and a completed
+  run reaches every attitude it schedules; the next propagation re-arms the spacecraft, on every path, and runs as for
+  a spacecraft never propagated, a next run of the same propagator instance included (#782);
 - in `Scenario.Simulate` and a batch, the stars and spacecraft completed before the stop are complete, the later ones
   untouched; `IsSimulated` stays false, and no summary or result is returned.
 

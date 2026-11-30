@@ -734,7 +734,15 @@ public abstract class PropagatorBase : IPropagator
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
-    /// re-arms it (C2 of lot L4).
+    /// re-arms it (C2 of lot L4). An attitude counts as executed once the run has reached its activation (#794, decision
+    /// 44 of #668): the attitudes the run scheduled past the point it reached are withdrawn, out of
+    /// <see cref="Spacecraft.ExecutedManeuvers"/>, back in standby, without their windows, the gate they raised on the
+    /// next maneuver lowered again. The point reached, in seconds of the time argument: the end of the last step
+    /// <see cref="VVIntegrator"/> or <see cref="RK78Integrator"/> accepted, the base of the segment for an integrator
+    /// outside the library, the event of an impulse being handled, the end of the propagation once the segment loop has
+    /// ended; an activation within <see cref="PropagationSolution.EpochTick"/> past it counts. A run that throws after the
+    /// re-arm leaves the spacecraft the same way (step 3 of #850, O2, decided by S. Guillet, 2026-11-30, which extends C2
+    /// and decision 44 to a thrown run).
     /// </para>
     /// <para>
     /// A maneuver's detector serves the run that built it only (decision 95 of #668, #802, decided by S. Guillet,
@@ -754,16 +762,20 @@ public abstract class PropagatorBase : IPropagator
     /// event.
     /// </para>
     /// <para>
-    /// The plan of the spacecraft is not changed during a run on it (decision 96 of #668, decided by S. Guillet,
-    /// 2026-11-24): the run reads the plan as it goes (<see cref="Spacecraft.SetManeuvers"/>); the run guard of #793,
-    /// after lot L5, will refuse it.
+    /// One run at a time per spacecraft (#793, decisions 43 and 96 of #668, step 3 of #850, decided by S. Guillet,
+    /// 2026-11-30): the run takes the run guard of the spacecraft inside the lock of the instance, before its checks and its
+    /// token, and returns it when it ends; a run of the spacecraft through another instance or path, or nested in this run,
+    /// throws <see cref="InvalidOperationException"/> before anything changes, and so does
+    /// <see cref="Spacecraft.SetManeuvers"/>, since the run reads the plan as it goes; two calls on this instance still
+    /// serialize on its lock.
     /// </para>
     /// </remarks>
     /// <param name="cancellationToken">The token that stops the run; none by default, bit for bit the run without it.</param>
     /// <returns>The solution.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
-    /// <exception cref="InvalidOperationException">The run re-checks what <see cref="Spacecraft.SetManeuvers"/> checks
+    /// <exception cref="InvalidOperationException">A run of another instance or path holds the spacecraft, or this run
+    /// is nested in a run on it (#793): nothing changes. Or the run re-checks what <see cref="Spacecraft.SetManeuvers"/> checks
     /// (decision 46 of #668, decided by S. Guillet, 2026-11-23): the maneuver chain of the spacecraft is a cycle, a guard
     /// of its walks (#585); the constructor checks it too. Or an impulse of the chain has its target orbit in another
     /// frame than the frame the propagator integrates in (GCRF and ICRF counting as one, third review of #685), the
@@ -791,11 +803,6 @@ public abstract class PropagatorBase : IPropagator
             if (heldRun == null)
             {
                 Spacecraft.EnterRun(this);
-            }
-            else if (!Spacecraft.IsRunHeldBy(heldRun))
-            {
-                throw new InvalidOperationException(
-                    $"The run of {Spacecraft.Name} was given a guard it does not hold: its scenario or batch has returned.");
             }
 
             try
