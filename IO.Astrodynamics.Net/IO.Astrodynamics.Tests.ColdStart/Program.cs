@@ -37,6 +37,11 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// <see cref="Barycenters.EarthBarycenter"/> and its GM.</item>
 /// <item><c>lagrange-window</c>: <see cref="SpiceApi.ReadEphemeris(Window, int, int, Frame, Aberration, TimeSpan)"/> from
 /// L1 over 60 s every 30 s; the same read.</item>
+/// <item><c>noto</c> (#762): <see cref="SpiceApi.ReadEphemeris(Time, int, int, Frame, Aberration)"/> of the Earth from
+/// NOTO (398989), whose observer is an object of the kernels built before the lock (#750); the first read of
+/// <see cref="Barycenters.EarthBarycenter"/> and its GM. The kernels hold no SPK of NOTO, so thread A ends with SPICE's
+/// missing-data error, a <see cref="IO.Astrodynamics.Exceptions.SpiceException"/>, which this mode alone takes as its
+/// outcome: the check is that both threads end.</item>
 /// </list>
 /// The mode <c>memory-provider</c> (#680) takes the kernel directory alone and has no thread nor schedule: the library on a
 /// <see cref="MemoryDataProvider"/> set as the global provider, see <see cref="MemoryProviderChild"/>.
@@ -204,6 +209,10 @@ internal static class Program
                 threadA = () => SpiceApi.Instance.ReadEphemeris(window, 391, 399, Frame.ICRF, Aberration.None, TimeSpan.FromSeconds(30.0));
                 threadB = ReadEarthBarycenter;
                 break;
+            case "noto":
+                threadA = () => ExpectMissingData(() => SpiceApi.Instance.ReadEphemeris(epoch, 398989, 399, Frame.ICRF, Aberration.None));
+                threadB = ReadEarthBarycenter;
+                break;
             default:
                 return Usage();
         }
@@ -272,9 +281,25 @@ internal static class Program
         return watch.Elapsed;
     }
 
+    // The outcome of thread A in the mode noto (#762): the kernels hold no SPK of NOTO, so the read ends with SPICE's
+    // missing-data error (SPKINSUFFDATA, a SpiceException); a read that returns or throws anything else is a failure
+    private static void ExpectMissingData(Action read)
+    {
+        try
+        {
+            read();
+        }
+        catch (IO.Astrodynamics.Exceptions.SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("The read from NOTO returned: the kernels of the child hold no SPK of NOTO.");
+    }
+
     private static int Usage()
     {
-        Console.Error.WriteLine("Usage: <kernel directory> <direct|tle|lagrange|lagrange-window> <race|held> [hold in ms, for held], " +
+        Console.Error.WriteLine("Usage: <kernel directory> <direct|tle|lagrange|lagrange-window|noto> <race|held> [hold in ms, for held], " +
                                 "or <kernel directory> memory-provider|conversions-lock|static-bodies-memory|static-bodies-spice|tle-text|two-body-first-propagate|two-body-first-conic");
         return 2;
     }
