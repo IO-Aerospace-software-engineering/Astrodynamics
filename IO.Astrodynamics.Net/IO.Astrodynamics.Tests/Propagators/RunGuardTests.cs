@@ -476,6 +476,25 @@ public class RunGuardTests
         Assert.All(result.Results, task => Assert.Null(task.Error));
     }
 
+    /// <summary>
+    /// A task of no spacecraft fails on its own, the other tasks running, as before the guards of the batch (the review of
+    /// step 3 of #850: taking the guards dereferenced it and failed the whole batch).
+    /// </summary>
+    [Fact]
+    public void ABatchTaskOfNoSpacecraft_FailsOnItsOwn()
+    {
+        var earth = NewEarth();
+        var spacecraft = WithApogeeRaise(earth);
+
+        var result = BatchPropagator.Propagate(
+            [new PropagationTask(null, Hours(1.0), RunOptions("VV")), new PropagationTask(spacecraft, Hours(1.0), RunOptions("VV"))]);
+
+        Assert.NotNull(result.Results[0].Error);
+        Assert.Null(result.Results[1].Error);
+        Assert.True(spacecraft.IsPropagated);
+        spacecraft.SetManeuvers();
+    }
+
     [Fact]
     public void ABatch_HoldsTheGuardsOfAllItsSpacecraft_ItsTasksRunning()
     {

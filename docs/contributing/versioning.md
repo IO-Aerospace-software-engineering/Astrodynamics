@@ -70,8 +70,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
   inside the lock of its instance, before its checks and its token, and `TlePropagator.Propagate`. A run of a spacecraft
   that a run holds, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, on
   another thread or nested in the run, throws `InvalidOperationException` ("Spacecraft *name* (*id*) is in a run
-  already") before anything changes, even with a token already cancelled; two calls on one propagator instance still
-  serialize on its lock (decision 28 of lot L4). `SetManeuvers` throws `InvalidOperationException` while a run holds
+  already") before anything changes, even with a token already cancelled (the argument checks of a propagator's
+  constructor come first); two calls on one `CentralBodyPropagator` instance still serialize on its lock (decision 28 of
+  lot L4), and a second call on a running `TlePropagator` is refused. `SetManeuvers` throws `InvalidOperationException` while a run holds
   the spacecraft, the plan left as it was. `Scenario.Simulate` (after its window check, before its third-body check and
   its token) and `BatchPropagator.Propagate` (after its duplicate check, before its token) take the guards of all their
   spacecraft at their start, all or none: a busy spacecraft refuses the whole call before any star, spacecraft or task

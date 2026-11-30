@@ -148,7 +148,9 @@ public class UnreachedAttitudeTests
 
     /// <summary>
     /// The stop at +9050 s, after the first attitude's activation and 1450 s before the second's: the end of the step that
-    /// RK7(8) accepts last lies between them (an attitude inside that step counts as reached).
+    /// RK7(8) accepts last lies between them (an attitude inside that step counts as reached), as long as its steps after
+    /// the apogee raise stay below 1450 s (at the first draft, a stop at +9300 s and a second attitude at +9500 s, the step
+    /// accepted last spanned the second activation, which the rule counts as reached).
     /// </summary>
     [Theory]
     [InlineData("RK")]

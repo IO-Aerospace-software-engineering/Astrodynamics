@@ -931,6 +931,12 @@ public abstract class PropagatorBase : IPropagator
         // nothing, and before the re-arm, so that an Initialize that throws changes nothing either
         Integrator.Initialize(InitialState);
 
+        // The state of the withdrawal of #794, reset before the re-arm, so that a run that throws right after it never
+        // withdraws the attitudes of the run before (the review of step 3 of #850)
+        _scheduledAttitudes.Clear();
+        _reachedTau = 0.0;
+        _inSegment = false;
+
         // Every check passed: the spacecraft is re-armed, on every path (#583)
         Spacecraft.ResetPropagation();
         reArmed = true;
@@ -949,9 +955,7 @@ public abstract class PropagatorBase : IPropagator
         _timeline = new AttitudeTimeline();
         _impulses.Clear();
         _executed = new List<ExecutedManeuver>();
-        _scheduledAttitudes.Clear();
-        _reachedTau = 0.0;
-        _inSegment = false;
+
         var eventDetectors = BuildEventDetectors();
 
         // 3. Create solution

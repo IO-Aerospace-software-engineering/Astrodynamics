@@ -131,11 +131,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <summary>
         /// Takes the run guards of <paramref name="spacecraft"/>, each distinct instance once, for <paramref name="holder"/>,
         /// all or none (O3 of step 3 of #850): a scenario or a batch takes those of all its spacecraft at its start, so one
-        /// busy spacecraft refuses the whole call before anything runs.
+        /// busy spacecraft refuses the whole call before anything runs. A null spacecraft is skipped: a batch task of none
+        /// fails on its own, as before (the review of step 3 of #850).
         /// </summary>
         internal static void EnterRuns(IEnumerable<Spacecraft> spacecraft, object holder)
         {
-            var distinct = spacecraft.Distinct<Spacecraft>(ReferenceEqualityComparer.Instance).ToArray();
+            var distinct = spacecraft.Where(each => each != null).Distinct<Spacecraft>(ReferenceEqualityComparer.Instance).ToArray();
             lock (PlanSync)
             {
                 foreach (var each in distinct)
@@ -158,7 +159,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         {
             foreach (var each in spacecraft)
             {
-                each.ExitRun(holder);
+                each?.ExitRun(holder);
             }
         }
 
