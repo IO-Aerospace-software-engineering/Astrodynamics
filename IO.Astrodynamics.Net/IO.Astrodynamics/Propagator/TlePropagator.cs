@@ -123,11 +123,30 @@ public class TlePropagator : IPropagator
     /// <see cref="PropagationSolution.Frame"/>; decision 53 of #668).</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
-    /// <exception cref="InvalidOperationException">The spacecraft holds other initial orbital parameters than the TLE the
+    /// <exception cref="InvalidOperationException">A run holds the spacecraft, through this propagator on another thread or
+    /// any other path (one run at a time per spacecraft, #793, decision 43 of #668, step 3 of #850): nothing runs. Or the
+    /// spacecraft holds other initial orbital parameters than the TLE the
     /// propagator was built from, compared by reference (#783, decision 37 of #668; before 11.0.0 the run took its first
     /// sample from the TLE of the construction and the others from the spacecraft's orbit), or it has a maneuver plan,
     /// set after the propagator was built (decision 40 of #668), or SGP4 fails at a sample. Nothing changes.</exception>
     public PropagationSolution Propagate(CancellationToken cancellationToken = default)
+    {
+        // One run at a time per spacecraft (#793, decision 43 of #668, step 3 of #850): the run guard of the spacecraft,
+        // before the checks and the token, as on the numerical path; a numerical run of the spacecraft beside this one would
+        // interleave with its last block
+        Spacecraft.EnterRun(this);
+        try
+        {
+            return PropagateHeld(cancellationToken);
+        }
+        finally
+        {
+            Spacecraft.ExitRun(this);
+        }
+    }
+
+    // The run, once the guard of the spacecraft is held
+    private PropagationSolution PropagateHeld(CancellationToken cancellationToken)
     {
         // The checks of the run, before the token, as on the numerical path
         PropagatorBase.RequireInitialOrbit(Spacecraft, _tle);

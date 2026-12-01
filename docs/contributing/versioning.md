@@ -108,10 +108,88 @@ fuel, payloads or a child.
   radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
   do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
   the mass to propagate given as the template's dry mass, gives the same results as before.
+- **One run at a time per spacecraft, checked** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668, step 3 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), decided by S. Guillet, 2026-11-30;
+  a patch under D1 of #850: the result it removes is wrong). Every run takes the run guard of its spacecraft:
+  `PropagatorBase.Propagate` (so `Spacecraft.Propagate`, a `CentralBodyPropagator`, a scenario's and a batch's runs)
+  inside the lock of its instance, before its checks and its token, and `TlePropagator.Propagate`. A run of a spacecraft
+  that a run holds, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, on
+  another thread or nested in the run, throws `InvalidOperationException` ("Spacecraft *name* (*id*) is in a run
+  already") before anything changes, even with a token already cancelled (the argument checks of a propagator's
+  constructor come first); two calls on one `CentralBodyPropagator` instance still serialize on its lock (decision 28 of
+  lot L4), and a second call on a running `TlePropagator` is refused. `SetManeuvers` throws `InvalidOperationException` while a run holds
+  the spacecraft, the plan left as it was. `Scenario.Simulate` (after its window check, before its third-body check and
+  its token) and `BatchPropagator.Propagate` (after its duplicate check, before its token) take the guards of all their
+  spacecraft at their start, all or none: a busy spacecraft refuses the whole call before any star, spacecraft or task
+  runs, never as the error of its task, and no plan of their spacecraft changes until they return. Before, two runs on
+  one spacecraft interleaved with no exception: two `Spacecraft.Propagate` calls with an apogee raise, started together,
+  left the tank at 822.53 kg against 907.36 kg for a run alone in 12 trials of 12 on both integrators (the burn charged
+  twice), and a `SetManeuvers` during a run mixed the two plans (`ExecutedManeuvers` reading m1, m1 for the plan
+  [m1, m2] set again mid-run). A take and a return of the guard cost 17.4 to 29.0 ns alone and 43.3 to 75.0 ns on four
+  threads at once, contending for the static lock of the plans (`RunGuardCostTests`, Linux x64, Windows x64 and macOS
+  arm64, CI run 46531463694). The other writes on a spacecraft during a run on it
+  (`SetInitialOrbitalParameters`, `AddPropagatedStates`, `AddStateOrientationToIcrf`, `AddFuelTank`, `AddEngine`,
+  `AddPayload`, `SetChild`, `SetParent`) and its kernel writers stay documented rules
+  ([Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Migration: run a spacecraft from one
+  call at a time and set its plan before the run or once it has returned; to propagate one orbit in parallel, build a
+  spacecraft per run; a caller that ran a spacecraft held by a scenario or a batch waits for it to return.
+
+**Fixed**
+
+- **A stopped or thrown run counts an attitude only once it has reached its activation**
+  ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), decision 44 of #668, step 3 of #850). A run schedules the
+  attitudes of its chain up to the next impulse at its start and at each impulse; a run that ends without a solution
+  now withdraws those whose activation lies past the point it reached: out of `ExecutedManeuvers`, back in standby,
+  without the `ThrustWindow` and `ManeuverWindow` of the run, and the gate it raised on the next maneuver lowered again
+  (its `MinEpoch` the one it was given). The point reached, in seconds of the time argument, is the end of the last step
+  `VVIntegrator` or `RK78Integrator` accepted, the base of the segment for an `IIntegrator` outside the library, the
+  event of an impulse being handled, and the end of the propagation once the segment loop has ended; an activation
+  within one tick past it counts. The rule, and C2 of lot L4 (no stored state, no attitude record), now hold for a run
+  that throws after its re-arm as for a stopped one (O2, decided by S. Guillet, 2026-11-30, extending decision 44 and C2
+  of #668). Before, a `NadirAttitude` at +3600 s was listed after a stop near +300 s on both integrators, with its
+  windows set and the gate of the apogee raise after it raised. A completed run, and a run with a live token, are
+  unchanged, bit for bit.
+- **An impulse is executed all or nothing** ([#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807), step 3 of #850). Its execution computes
+  every value that can throw (its delta-V and the side results of its maneuver, the fuel against its tank, the burn
+  duration and its windows, the delta-V in ICRF) before it writes anything, then burns, records and chains. Before, an
+  engine of 1e-12 kg/s threw `OverflowException` with 92.64 kg burnt, `DeltaV` and `FuelBurned` set and no windows; a
+  tank too small threw `InsufficientFuelException` with `DeltaV` and its frame set; a `PhasingManeuver` wrote its hold
+  before its burn. The exceptions keep their types: `InsufficientFuelException` with the message of the tank,
+  `OverflowException` for a burn a `TimeSpan` cannot hold and `ArgumentOutOfRangeException` for one whose windows leave
+  the years 1 to 9999, the last two naming the maneuver, the engine, its fuel flow and the duration, the exception of
+  the arithmetic as inner exception. A burn that succeeds is unchanged, bit for bit (the burn duration from the mass
+  after the burn plus its fuel, as before).
 
 **Known limitations**
 
 Those of [11.0.0](#1100), but the Monte Carlo runs ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795)), fixed by this release.
+
+**Fixed**
+
+- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
+  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
+  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
+  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
+  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
+  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
+  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
+  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
+  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
+  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
+  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
+  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
+  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
+  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
+  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
+  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
+  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
+  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
+  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
+  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
+  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
+  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
+  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
+  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
 
 ### 11.0.0
 
@@ -10084,15 +10162,6 @@ not listed.
   (fourth round of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)), but a
   subnormal component (below about 2.2e-308) rounds by an absolute 4.9e-324: v = (1, 2, 3)·1e-320 and fl(0.7 v) have a
   sine of 1.1e-4 and pass a separation below that, with a roll set by rounding; give body vectors of a normal magnitude.
-- **Two stored states a few ticks apart** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742), found by the review of #598). The read of the
-  stored states of a propagated spacecraft (`GetEphemeris` from its centre without aberration, through its 8 nearest
-  states) is ill-conditioned when two of them are a few ticks apart: the ISS's SGP4 states every 60 s over one hour,
-  plus one 11 ticks after the last, given to the public `Spacecraft.AddPropagatedStates`, read up to 4.934e3 m off SGP4
-  over the last 90 s (every 15 s; 4.336e3 m at +3570 s), 9.8 m with the extra state 100 µs after the last, 4.6e-4 m
-  with it 1 s after, 7.6e-4 m without it (Linux x64, 2026-11-17): each SGP4 state carries the tick rounding of its epoch, about 0.77 mm per tick
-  at 7.7 km/s, which the near-coincident pair amplifies. The propagations do not meet it: the stored states drop an
-  output closer to an impulse than a tenth of the output step, and `TlePropagator` a grid point that close to the window
-  end (#598, Fixed above). Workaround: give `AddPropagatedStates` states at least a tenth of their spacing apart.
 - **TLEs**. A spacecraft propagated numerically from a TLE ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) integrates about the TLE's Earth, a point mass whose drag, without an atmospheric model,
   is NRLMSISE-00 at nominal space weather ([#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)), and an Earth with a geopotential or an atmosphere in the bodies throws
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that

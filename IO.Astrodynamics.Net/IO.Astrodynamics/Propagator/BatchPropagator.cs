@@ -74,6 +74,8 @@ public static class BatchPropagator
     /// <returns>Aggregated batch result.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tasks"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="tasks"/> contains duplicate Spacecraft instances.</exception>
+    /// <exception cref="InvalidOperationException">A run outside the batch holds the spacecraft of a task: no task runs
+    /// (see <see cref="Propagate(IReadOnlyList{PropagationTask}, IProgress{BatchProgress}, BatchOptions, CancellationToken)"/>).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
     public static BatchResult Propagate(IReadOnlyList<PropagationTask> tasks, BatchOptions options = null,
@@ -103,6 +105,9 @@ public static class BatchPropagator
     /// <returns>Aggregated batch result.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tasks"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="tasks"/> contains duplicate Spacecraft instances.</exception>
+    /// <exception cref="InvalidOperationException">A run outside the batch holds the spacecraft of a task (one run at a
+    /// time per spacecraft, #793, decision 43 of #668): the batch takes the run guards of all its spacecraft at its start,
+    /// all or none (O3 of step 3 of #850), and no task runs.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
     public static BatchResult Propagate(IReadOnlyList<PropagationTask> tasks, IProgress<BatchProgress> progress,
@@ -111,6 +116,28 @@ public static class BatchPropagator
         if (tasks == null) throw new ArgumentNullException(nameof(tasks));
 
         ValidateNoDuplicateSpacecraft(tasks);
+
+        // The run guards of all its spacecraft, all or none (O3 of step 3 of #850, decided by S. Guillet, 2026-11-30): after
+        // the duplicate check and before the token, as a run takes its guard before its token; a busy spacecraft refuses the
+        // batch before any task runs, and no plan of its spacecraft changes until it returns. Its tasks run on pool threads,
+        // so they know the guard is held by the holder they are given, not by their thread
+        var held = new object();
+        var spacecraft = tasks.Select(task => task.Spacecraft).ToArray();
+        Body.Spacecraft.Spacecraft.EnterRuns(spacecraft, held);
+        try
+        {
+            return PropagateHeld(tasks, progress, options, held, cancellationToken);
+        }
+        finally
+        {
+            Body.Spacecraft.Spacecraft.ExitRuns(spacecraft, held);
+        }
+    }
+
+    // The batch, once the guards of its spacecraft are held by held
+    private static BatchResult PropagateHeld(IReadOnlyList<PropagationTask> tasks, IProgress<BatchProgress> progress,
+        BatchOptions options, object held, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         if (tasks.Count == 0)
@@ -135,7 +162,7 @@ public static class BatchPropagator
             var task = tasks[index];
             try
             {
-                var solution = task.Spacecraft.Propagate(task.Window, task.Options, cancellationToken);
+                var solution = task.Spacecraft.Propagate(task.Window, task.Options, null, held, cancellationToken);
                 results[index] = new PropagationResult(task.Spacecraft, solution, null);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

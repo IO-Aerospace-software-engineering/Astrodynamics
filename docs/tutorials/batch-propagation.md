@@ -8,7 +8,10 @@ cancellation, and thread safety requirements.
 
 `BatchPropagator` propagates a list of spacecraft simultaneously, distributing
 work across CPU cores. Each spacecraft runs in its own thread with independent
-fault isolation --- if one propagation fails, the others continue.
+fault isolation --- if one propagation fails, the others continue. A spacecraft
+takes one run at a time: the batch holds the run guards of all its spacecraft
+from its start to its return, so a spacecraft that a run outside the batch holds
+refuses the whole batch before any task runs (see below).
 
 This is useful for catalog maintenance, constellation analysis, and any
 workflow that processes many objects over the same time window.
@@ -87,6 +90,14 @@ include:
 
 Check `r.Error` for the exception details and `r.Spacecraft` to identify
 which object failed.
+
+A spacecraft that a run outside the batch holds (another thread propagating it,
+a scenario that holds it) is not a task failure: `BatchPropagator.Propagate`
+takes the run guards of all its spacecraft at its start, all or none, and
+throws `InvalidOperationException` naming the busy spacecraft before any task
+runs. While the batch runs, a run of one of its spacecraft outside it, or a
+`SetManeuvers` on it, throws the same way (#793; see
+[Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)).
 
 ## Progress reporting and cancellation
 

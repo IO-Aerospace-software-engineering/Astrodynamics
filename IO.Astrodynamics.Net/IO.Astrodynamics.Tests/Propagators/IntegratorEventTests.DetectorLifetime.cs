@@ -279,8 +279,9 @@ public partial class IntegratorEventTests
     /// <summary>
     /// A run nested in a run of the same propagator, on its thread (the lock of the run is re-entrant): a caller's
     /// integrator calls <see cref="PropagatorBase.Propagate"/> again in the first segment, with a token already cancelled.
-    /// The detectors the outer run builds after the nested run, that of the second impulse, are disarmed when the outer run
-    /// ends, as those it built before (decision 95 of #668, decided by S. Guillet, 2026-11-24).
+    /// The nested run is refused by the run guard of the spacecraft, which the outer run holds (#793, step 3 of #850:
+    /// before, the token stopped it), and the detectors the outer run builds after it, that of the second impulse, are
+    /// disarmed when the outer run ends, as those it built before (decision 95 of #668, decided by S. Guillet, 2026-11-24).
     /// </summary>
     [Theory]
     [MemberData(nameof(CapturingIntegrators))]
@@ -296,7 +297,8 @@ public partial class IntegratorEventTests
             Before = call =>
             {
                 if (call != 1) return;
-                Assert.ThrowsAny<OperationCanceledException>(() => propagator.Propagate(source.Token));
+                var refused = Assert.Throws<InvalidOperationException>(() => propagator.Propagate(source.Token));
+                Assert.Contains("one run at a time", refused.Message);
                 nested = true;
             }
         };

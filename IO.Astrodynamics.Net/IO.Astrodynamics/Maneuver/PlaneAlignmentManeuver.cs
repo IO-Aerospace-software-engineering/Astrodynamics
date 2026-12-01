@@ -142,8 +142,9 @@ namespace IO.Astrodynamics.Maneuver
         protected override Vector3 Execute(StateVector stateVector) => DeltaVAt(stateVector, NodeAt(stateVector)).DeltaV;
 
         /// <inheritdoc />
-        /// <remarks>The node the run locked, and the relative inclination kept.</remarks>
-        internal override Vector3 ExecuteInRun(StateVector localState)
+        /// <remarks>The node the run locked, and the relative inclination kept, written with the rest of the execution
+        /// (#807).</remarks>
+        internal override RunExecution PrepareInRun(StateVector localState)
         {
             if (IsAscendingNode is null)
             {
@@ -151,8 +152,7 @@ namespace IO.Astrodynamics.Maneuver
             }
 
             var (deltaV, relativeInclination) = DeltaVAt(localState, IsAscendingNode.Value);
-            RelativeInclination = relativeInclination;
-            return deltaV;
+            return new RunExecution(deltaV, HoldDuration, () => RelativeInclination = relativeInclination);
         }
 
         // The delta-V at a node, and the relative inclination: the pure core of the execution (decision 50 of #668)

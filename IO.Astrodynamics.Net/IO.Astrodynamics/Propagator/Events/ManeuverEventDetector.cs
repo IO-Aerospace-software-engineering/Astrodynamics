@@ -195,7 +195,7 @@ internal sealed class ManeuverEventDetector : IEventDetector, IGatedEventDetecto
         }
 
         // The detector disarms itself as the execution starts, so that its impulse executes once at most (decision 97 of
-        // #668), an execution that throws after the fuel burned included (the fourth review of L5a)
+        // #668), an execution that throws included (the fourth review of L5a), which burns nothing since #807
         _executed = true;
         var (sv, so) = _maneuver.TryExecute(stateAtEvent);
         return new EventResult(sv, so, EventAction.StopAndRestart, null);
