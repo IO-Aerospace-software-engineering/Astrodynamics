@@ -62,10 +62,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// a stopped run leaves those executed up to the stop (C2 of lot L4). It lists the definitions, whose values
         /// (<c>DeltaV</c>, <c>FuelBurned</c>, the windows) are those of their last run, reset by the next one (decision 52):
         /// the stable values of a run are its records, <see cref="PropagationSolution.Maneuvers"/>. Before 11.0.0 it was a
-        /// live set that the next run emptied. Until the fix of #794 (decision 44 of #668, decided by S. Guillet, 2026-11-23,
-        /// after lot L5), a stopped run also lists an attitude it scheduled before the stop (at its start, or at the event
-        /// of the impulse before it) whose activation it never reached, that attitude's <c>ThrustWindow</c> and
-        /// <c>ManeuverWindow</c> set and the chain advanced past it; a completed run reaches every attitude it schedules.
+        /// live set that the next run emptied. A run lists an attitude when it schedules it, at its start or at the event of
+        /// the impulse before it, and a run that ends without a solution, stopped or thrown, withdraws those whose activation
+        /// it did not reach, with their windows and the gate they raised (#794, decision 44 of #668, extended to a thrown run
+        /// by step 3 of #850, decided by S. Guillet, 2026-11-30; before, a stopped run listed them); a completed run reaches
+        /// every attitude it schedules.
         /// </summary>
         public IReadOnlyList<Maneuver.Maneuver> ExecutedManeuvers => Volatile.Read(ref _executedManeuvers);
         /// <summary>
@@ -91,6 +92,80 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         // The claims of the plans of every spacecraft, taken atomically (decision 46 of #668)
         private static readonly object PlanSync = new();
+
+        // The holder of the run guard (#793, decision 43 of #668, step 3 of #850): the propagator, scenario or batch whose run
+        // holds the spacecraft, null when none; read and written under PlanSync, the lock of SetManeuvers, so that the start of
+        // a run and a change of the plan are ordered
+        private object _runHolder;
+
+        /// <summary>
+        /// Takes the run guard of the spacecraft for <paramref name="holder"/> (#793, decision 43 of #668, step 3 of #850,
+        /// decided by S. Guillet, 2026-11-30): a run on a spacecraft that a run holds, by any path, on any thread, nested in
+        /// that run included, throws <see cref="InvalidOperationException"/> before anything changes.
+        /// </summary>
+        internal void EnterRun(object holder)
+        {
+            lock (PlanSync)
+            {
+                if (_runHolder != null)
+                {
+                    throw RunInProgress();
+                }
+
+                _runHolder = holder;
+            }
+        }
+
+        /// <summary>Returns the run guard <paramref name="holder"/> took; nothing for another holder.</summary>
+        internal void ExitRun(object holder)
+        {
+            lock (PlanSync)
+            {
+                if (ReferenceEquals(_runHolder, holder))
+                {
+                    _runHolder = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes the run guards of <paramref name="spacecraft"/>, each distinct instance once, for <paramref name="holder"/>,
+        /// all or none (O3 of step 3 of #850): a scenario or a batch takes those of all its spacecraft at its start, so one
+        /// busy spacecraft refuses the whole call before anything runs. A null spacecraft is skipped: a batch task of none
+        /// fails on its own, as before (the review of step 3 of #850).
+        /// </summary>
+        internal static void EnterRuns(IEnumerable<Spacecraft> spacecraft, object holder)
+        {
+            var distinct = spacecraft.Where(each => each != null).Distinct<Spacecraft>(ReferenceEqualityComparer.Instance).ToArray();
+            lock (PlanSync)
+            {
+                foreach (var each in distinct)
+                {
+                    if (each._runHolder != null)
+                    {
+                        throw each.RunInProgress();
+                    }
+                }
+
+                foreach (var each in distinct)
+                {
+                    each._runHolder = holder;
+                }
+            }
+        }
+
+        /// <summary>Returns the run guards of <paramref name="spacecraft"/> that <paramref name="holder"/> took.</summary>
+        internal static void ExitRuns(IEnumerable<Spacecraft> spacecraft, object holder)
+        {
+            foreach (var each in spacecraft)
+            {
+                each?.ExitRun(holder);
+            }
+        }
+
+        private InvalidOperationException RunInProgress() => new(
+            $"Spacecraft {Name} ({NaifId}) is in a run already: a spacecraft takes one run at a time (decision 43 of #668). " +
+            "Wait for that run to return, or propagate another spacecraft.");
         public Spacecraft Parent { get; private set; }
         public Spacecraft Child { get; private set; }
         public Clock Clock { get; }
@@ -903,6 +978,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
                    (Child != null ? Child.GetTotalMass() : 0.0);
         }
 
+        // The total mass once fuel kg are burnt from tank, computed without burning them, bit for bit the GetTotalMass of the
+        // spacecraft after FuelTank.Burn (the same sum, the tank's quantity less the fuel): the mass an impulse computes its
+        // burn duration from before it burns anything (#807)
+        internal double GetTotalMassAfterBurn(FuelTank tank, double fuel)
+        {
+            return DryOperatingMass + FuelTanks.Sum(x => ReferenceEquals(x, tank) ? x.Quantity - fuel : x.Quantity) +
+                   Payloads.Sum(x => x.Mass) + (Child != null ? Child.GetTotalMass() : 0.0);
+        }
+
         // The mass of the spacecraft without the fuel of its own tanks, kg: dry, payloads and child, a sum, never a
         // difference of masses, which can round an ulp below the dry mass (#801 part 2)
         internal double GetNonFuelMass()
@@ -1017,12 +1101,14 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// 2026-11-24): a run reads the plan as it goes (its head at the re-arm, each next maneuver when the previous one
         /// ends), so a call from another thread, or from code the run calls (a force, a custom integrator), mixes the two
         /// plans; in the second review of L5a a call that set the plan [m1, m2] again during a run of [m1, m2] left
-        /// <see cref="ExecutedManeuvers"/> reading m1, m1. Set the plan before the run, or after it has returned. Nothing
-        /// checks the rule yet: the run guard of #793, after lot L5, will make this method throw
-        /// <see cref="InvalidOperationException"/> while a run holds the spacecraft.
+        /// <see cref="ExecutedManeuvers"/> reading m1, m1. Set the plan before the run, or after it has returned: this
+        /// method throws <see cref="InvalidOperationException"/> while a run holds the spacecraft, through the run guard of
+        /// #793 (step 3 of #850), a scenario or a batch holding the guards of all their spacecraft until they return.
         /// </para>
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="maneuvers"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">A run holds the spacecraft (decision 96 of #668, #793): the plan is
+        /// left as it was.</exception>
         /// <exception cref="ArgumentException">Naming <c>maneuvers</c>: a maneuver is null; or appears twice, which would
         /// make the chain a cycle (a repeated burn is a new maneuver, #585); or is in the plan of another spacecraft; or
         /// draws on an engine that is not one of this spacecraft's <see cref="Engines"/>, added with <see cref="AddEngine"/>
@@ -1039,6 +1125,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
             var listed = new HashSet<Maneuver.Maneuver>(ReferenceEqualityComparer.Instance);
             lock (PlanSync)
             {
+                // Not during a run on the spacecraft, which reads the plan as it goes (decision 96 of #668, the run guard of
+                // #793, step 3 of #850)
+                if (_runHolder != null)
+                {
+                    throw new InvalidOperationException(
+                        $"The plan of {Name} ({NaifId}) cannot change during a run on it (decision 96 of #668): set it before " +
+                        "the run, or once the run has returned.");
+                }
+
                 for (int i = 0; i < plan.Length; i++)
                 {
                     var maneuver = plan[i] ?? throw new ArgumentException($"The maneuver at index {i} of the plan of {Name} is null.", nameof(maneuvers));
@@ -1389,9 +1484,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <returns>The solution.</returns>
         /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
         /// carries it.</exception>
-        /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; drag is asked about a central
-        /// body without an atmosphere; or the covariance cannot be propagated (see
-        /// <see cref="PropagationOptions.CovariancePropagation"/>).</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; a run holds it, through another
+        /// propagator, a scenario, a batch or nested in that run (one run at a time per spacecraft, #793, decision 43 of
+        /// #668), and nothing changes; drag is asked about a central body without an atmosphere; or the covariance cannot
+        /// be propagated (see <see cref="PropagationOptions.CovariancePropagation"/>).</exception>
         /// <exception cref="ArgumentException">The settings contradict each other or the inputs (see
         /// <see cref="CentralBodyPropagator(in Window, Spacecraft, PropagationOptions)"/>), or the target orbit of an
         /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685).</exception>
@@ -1406,13 +1502,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// The propagation of a scenario (<see cref="Mission.Scenario.Simulate(PropagationOptions, CancellationToken)"/>):
-        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null.
+        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null (null for none: the propagation
+        /// of a batch task); its run guard held by <paramref name="heldRun"/>, the scenario or the batch, which took the guards
+        /// of all its spacecraft at its start (O3 of step 3 of #850).
         /// </summary>
         internal PropagationSolution Propagate(Window window, PropagationOptions options,
-            IEnumerable<CelestialItem> scenarioBodies, CancellationToken cancellationToken)
+            IEnumerable<CelestialItem> scenarioBodies, object heldRun, CancellationToken cancellationToken)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
-            var propagator = new CentralBodyPropagator(window, this, options, scenarioBodies);
+            var propagator = new CentralBodyPropagator(window, this, options, scenarioBodies) { HeldRun = heldRun };
             return propagator.Propagate(cancellationToken);
         }
 
@@ -1905,6 +2003,20 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 maneuvers: maneuvers);
 
             return new Opm(header, metadata, data);
+        }
+
+        /// <summary>
+        /// Withdraws <paramref name="withdrawn"/>, attitudes a run scheduled and never reached, from
+        /// <see cref="ExecutedManeuvers"/> (a new list swapped in, decision 58 of #668) and puts <paramref name="standby"/>,
+        /// the earliest of them, back in standby: a run that ends without a solution counts an attitude as executed only once
+        /// it has reached its activation (#794, decision 44 of #668, extended to a thrown run by step 3 of #850).
+        /// </summary>
+        internal void WithdrawUnreachedAttitudes(IReadOnlyCollection<Maneuver.Maneuver> withdrawn, Maneuver.Maneuver standby)
+        {
+            var removed = new HashSet<Maneuver.Maneuver>(withdrawn, ReferenceEqualityComparer.Instance);
+            var kept = Volatile.Read(ref _executedManeuvers).Where(maneuver => !removed.Contains(maneuver)).ToArray();
+            Volatile.Write(ref _executedManeuvers, Array.AsReadOnly(kept));
+            StandbyManeuver = standby;
         }
 
         /// <summary>

@@ -67,13 +67,21 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         internal void Burn(double requiredMass)
         {
+            CheckBurn(requiredMass);
+            Quantity -= requiredMass;
+        }
+
+        /// <summary>
+        /// Throws <see cref="InsufficientFuelException"/>, the exception of <see cref="Burn"/>, when the tank holds less than
+        /// <paramref name="requiredMass"/>, burning nothing: an impulse checks its fuel before it changes anything (#807).
+        /// </summary>
+        internal void CheckBurn(double requiredMass)
+        {
             if (requiredMass > Quantity)
             {
                 throw new InsufficientFuelException(
                     $"The tank {Name} holds {Quantity} kg of fuel, the burn needs {requiredMass} kg.", requiredMass, Quantity);
             }
-
-            Quantity -= requiredMass;
         }
 
         /// <summary>

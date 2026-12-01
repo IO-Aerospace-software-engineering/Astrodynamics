@@ -178,10 +178,20 @@ namespace IO.Astrodynamics.Maneuver
         protected abstract Vector3 Execute(StateVector stateVector);
 
         /// <summary>
-        /// The delta-V as the propagation executes the impulse, at its event: <see cref="Execute"/> by default; the library
-        /// maneuvers that keep a side result of the execution write it here (decision 50 of #668).
+        /// The delta-V as the propagation executes the impulse, at its event, with the hold of the maneuver after it and the
+        /// side results of the execution, computed without writing anything (#807, step 3 of #850): <see cref="Execute"/>
+        /// and the hold of the maneuver by default; the library maneuvers that keep a side result of the execution (decision
+        /// 50 of #668) return it in <see cref="RunExecution.Commit"/>, which <see cref="TryExecute"/> runs once every value
+        /// that can throw is computed. Before #807 they wrote it here, before the fuel was burnt (<c>ExecuteInRun</c>).
         /// </summary>
-        internal virtual Vector3 ExecuteInRun(StateVector localState) => Execute(localState);
+        internal virtual RunExecution PrepareInRun(StateVector localState) => new(Execute(localState), HoldDuration, null);
+
+        /// <summary>
+        /// What an execution of the impulse writes, computed before anything is written (#807): its delta-V, the hold of
+        /// its maneuver window, and the side results of the maneuver, written by <paramref name="Commit"/> (none when
+        /// null), which throws nothing.
+        /// </summary>
+        internal readonly record struct RunExecution(Vector3 DeltaV, TimeSpan Hold, Action Commit);
 
         /// <summary>
         /// An impulse toward <paramref name="targetOrbit"/>, about its observer, burning on <paramref name="engine"/>, at
@@ -270,17 +280,27 @@ namespace IO.Astrodynamics.Maneuver
             // This call handles direct invocations (e.g., unit tests).
             ComputeEventValueInRun(localSv);
 
-            //Compute the deltaV, in the frame of the state, which it records before the ignition, so that a burn that throws
-            //leaves the two in step (#763)
-            DeltaV = ExecuteInRun(localSv);
-            DeltaVFrame = stateVector.Frame;
+            // All or nothing (#807, step 3 of #850, decided by S. Guillet, 2026-11-30): every value that can throw is computed
+            // first, the delta-V, the side results of the maneuver, the fuel against the tank, the burn duration, the windows
+            // and the delta-V in ICRF; then the burn, the record and the chain are written in a block that throws nothing, so
+            // an execution that throws leaves the tank, the maneuver, the executed maneuvers and the chain as they were.
+            // Before, the fuel was burnt, then the duration could throw (OverflowException with the fuel gone, #807), and the
+            // delta-V and its frame were written before the ignition so that a burn that threw left the two in step (#763):
+            // they are now written together, in the commit, and not at all by an execution that throws
+            var execution = PrepareInRun(localSv);
+            var deltaV = execution.DeltaV;
+            var hold = CheckHold(execution.Hold);
+            var engine = Engine;
+            var tank = engine.FuelTank;
 
-            //Burn required fuel, if not enought fuel an exception will be thrown
-            FuelBurned = Engine.Ignite(DeltaV);
+            //The fuel of the burn, at the total mass before it, checked against the tank: the exception of the tank's burn,
+            //before anything is burnt
+            double fuelBurned = engine.FuelOf(deltaV);
+            tank.CheckBurn(fuelBurned);
 
             //The state after the impulse, a new state: the given one is left unchanged (#588), since it may be the initial
             //orbital parameters of the spacecraft or the state that Keplerian elements cache
-            var after = new StateVector(stateVector.Position, stateVector.Velocity + DeltaV, stateVector.Observer, stateVector.Epoch,
+            var after = new StateVector(stateVector.Position, stateVector.Velocity + deltaV, stateVector.Observer, stateVector.Epoch,
                 stateVector.Frame, stateVector.Covariance);
 
             //Compute thrust windows and maneuver windows.
@@ -292,23 +312,67 @@ namespace IO.Astrodynamics.Maneuver
             //maneuver window sets the earliest epoch of the next maneuver in the chain.
             //They count TDB seconds from the epoch of the state; a propagation about the Earth counts them again in TT
             //seconds from the time argument of its event, and replaces the gate of the next maneuver with that end (#547).
-            var thrustDuration = Tsiolkovsky.DeltaT(Engine.Isp, Engine.FuelTank.Spacecraft.GetTotalMass() + FuelBurned, Engine.FuelFlow, DeltaV.Magnitude());
-            ThrustLead = ThrustLeadFraction(DeltaV.Magnitude(), Engine.Isp);
-            ThrustWindow = new Window(stateVector.Epoch - thrustDuration * ThrustLead, thrustDuration);
-            ManeuverWindow = new Window(ThrustWindow.Value.StartDate, HoldDuration).Hull(ThrustWindow.Value);
+            //The mass of the duration is the total mass after the burn plus its fuel, bit for bit the operand of before #807,
+            //which read it once the fuel was burnt
+            double massBeforeBurn = tank.Spacecraft.GetTotalMassAfterBurn(tank, fuelBurned) + fuelBurned;
+            TimeSpan thrustDuration;
+            try
+            {
+                thrustDuration = Tsiolkovsky.DeltaT(engine.Isp, massBeforeBurn, engine.FuelFlow, deltaV.Magnitude());
+            }
+            catch (OverflowException e)
+            {
+                throw new OverflowException(BurnOutOfRangeMessage(engine, deltaV, massBeforeBurn), e);
+            }
 
-            //Set next maneuver: the plan's spacecraft, the propagated one in a run (decisions 46 and 48 of #668); none for an
-            //impulse in no plan
-            PlanOwner?.ChainStandbyManeuver(this.NextManeuver, ManeuverWindow.Value.EndDate);
+            double thrustLead = ThrustLeadFraction(deltaV.Magnitude(), engine.Isp);
+            Window thrustWindow;
+            Window maneuverWindow;
+            try
+            {
+                thrustWindow = new Window(stateVector.Epoch - thrustDuration * thrustLead, thrustDuration);
+                maneuverWindow = new Window(thrustWindow.StartDate, hold).Hull(thrustWindow);
+            }
+            catch (ArgumentOutOfRangeException e)
+            {
+                throw new ArgumentOutOfRangeException(BurnOutOfRangeMessage(engine, deltaV, massBeforeBurn), e);
+            }
 
-            //return computed state vector and state orientation
             //The front along the delta-V, in ICRF whatever the frame of the state (#529, #535); a zero delta-V (a target
             //already reached) keeps the identity, as the attitude record holds for no attitude, bit for bit as before 11.0.0,
             //through the internal path of Vector3.To, which throws for a zero target (review of #680's known limitation)
             var deltaVInIcrf = stateVector.Frame == Frames.Frame.ICRF
-                ? DeltaV
-                : DeltaV.Rotate(stateVector.Frame.ToFrame(Frames.Frame.ICRF, stateVector.Epoch).Rotation);
-            return (after, new StateOrientation(GetBodyAxis(BodyAxis.Front).ToOrIdentity(deltaVInIcrf), Vector3.Zero, stateVector.Epoch, Frames.Frame.ICRF));
+                ? deltaV
+                : deltaV.Rotate(stateVector.Frame.ToFrame(Frames.Frame.ICRF, stateVector.Epoch).Rotation);
+            var orientation = new StateOrientation(GetBodyAxis(BodyAxis.Front).ToOrIdentity(deltaVInIcrf), Vector3.Zero,
+                stateVector.Epoch, Frames.Frame.ICRF);
+
+            //The commit, which throws nothing: the burn, which the tank accepted, the values of the execution, and the next
+            //maneuver of the plan's spacecraft, the propagated one in a run (decisions 46 and 48 of #668), none for an impulse
+            //in no plan
+            engine.Ignite(fuelBurned);
+            DeltaV = deltaV;
+            DeltaVFrame = stateVector.Frame;
+            FuelBurned = fuelBurned;
+            execution.Commit?.Invoke();
+            ThrustLead = thrustLead;
+            ThrustWindow = thrustWindow;
+            ManeuverWindow = maneuverWindow;
+            PlanOwner?.ChainStandbyManeuver(this.NextManeuver, maneuverWindow.EndDate);
+
+            return (after, orientation);
+        }
+
+        // The message of a burn whose duration a TimeSpan cannot hold, or whose windows leave the calendar of a Time (#807, O5
+        // of step 3 of #850): the maneuver, the engine and its fuel flow, and the duration of the burn in seconds
+        private string BurnOutOfRangeMessage(Engine engine, in Vector3 deltaV, double massBeforeBurn)
+        {
+            double seconds = Tsiolkovsky.DeltaTSeconds(engine.Isp, massBeforeBurn, engine.FuelFlow, deltaV.Magnitude());
+            return FormattableString.Invariant(
+                       $"The burn of the {GetType().Name} on the engine {engine.Name} (fuel flow {engine.FuelFlow:R} kg/s, Isp {engine.Isp:R} s) ") +
+                   FormattableString.Invariant($"lasts {seconds:R} s for {deltaV.Magnitude():R} m/s: ") +
+                   "its thrust and maneuver windows cannot be represented (a TimeSpan holds about 9.2e11 s, a Time the years 1 " +
+                   "to 9999). Nothing was burnt or recorded. Check the fuel flow of the engine.";
         }
 
         /// <summary>

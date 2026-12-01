@@ -56,6 +56,28 @@ public abstract class PropagatorBase : IPropagator
     // keeps (decision 57 of #668)
     private List<ExecutedManeuver> _executed = new();
 
+    // The attitudes the run scheduled, in the order of their activations, with what they changed: the attitudes a run that
+    // ends without a solution did not reach are withdrawn from them (#794, step 3 of #850)
+    private readonly List<ScheduledAttitude> _scheduledAttitudes = new();
+
+    /// <summary>
+    /// The holder of the run guard of the spacecraft when a scenario or a batch took it for this propagator's run (O3 of
+    /// step 3 of #850: they take the guards of all their spacecraft at their start); null, the run takes it itself.
+    /// </summary>
+    internal object HeldRun { get; init; }
+
+    // The point the run reached, in seconds of the time argument from the start of the window: the base of the segment in
+    // progress and whether a segment is in progress, or the end of the last segment (its event, or the end of the
+    // propagation once the segment loop has ended) (#794)
+    private double _reachedTau;
+    private double _segmentBaseTau;
+    private bool _inSegment;
+
+    // An attitude the run scheduled: its activation in seconds of the time argument, its windows and the gate of the next
+    // maneuver before the run scheduled it
+    private readonly record struct ScheduledAttitude(Attitude Attitude, double ActivationTau, Window? ThrustWindow,
+        Window? ManeuverWindow, Maneuver.Maneuver Next, Time? NextGate);
+
     // The maneuver detectors the current run built, a list of each run's own, disarmed when the run ends, completed,
     // stopped or thrown (decision 95 of #668, #802)
     private List<ManeuverEventDetector> _runDetectors = new();
@@ -712,7 +734,15 @@ public abstract class PropagatorBase : IPropagator
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
-    /// re-arms it (C2 of lot L4).
+    /// re-arms it (C2 of lot L4). An attitude counts as executed once the run has reached its activation (#794, decision
+    /// 44 of #668): the attitudes the run scheduled past the point it reached are withdrawn, out of
+    /// <see cref="Spacecraft.ExecutedManeuvers"/>, back in standby, without their windows, the gate they raised on the
+    /// next maneuver lowered again. The point reached, in seconds of the time argument: the end of the last step
+    /// <see cref="VVIntegrator"/> or <see cref="RK78Integrator"/> accepted, the base of the segment for an integrator
+    /// outside the library, the event of an impulse being handled, the end of the propagation once the segment loop has
+    /// ended; an activation within <see cref="PropagationSolution.EpochTick"/> past it counts. A run that throws after the
+    /// re-arm leaves the spacecraft the same way (step 3 of #850, O2, decided by S. Guillet, 2026-11-30, which extends C2
+    /// and decision 44 to a thrown run).
     /// </para>
     /// <para>
     /// A maneuver's detector serves the run that built it only (decision 95 of #668, #802, decided by S. Guillet,
@@ -732,16 +762,20 @@ public abstract class PropagatorBase : IPropagator
     /// event.
     /// </para>
     /// <para>
-    /// The plan of the spacecraft is not changed during a run on it (decision 96 of #668, decided by S. Guillet,
-    /// 2026-11-24): the run reads the plan as it goes (<see cref="Spacecraft.SetManeuvers"/>); the run guard of #793,
-    /// after lot L5, will refuse it.
+    /// One run at a time per spacecraft (#793, decisions 43 and 96 of #668, step 3 of #850, decided by S. Guillet,
+    /// 2026-11-30): the run takes the run guard of the spacecraft inside the lock of the instance, before its checks and its
+    /// token, and returns it when it ends; a run of the spacecraft through another instance or path, or nested in this run,
+    /// throws <see cref="InvalidOperationException"/> before anything changes, and so does
+    /// <see cref="Spacecraft.SetManeuvers"/>, since the run reads the plan as it goes; two calls on this instance still
+    /// serialize on its lock.
     /// </para>
     /// </remarks>
     /// <param name="cancellationToken">The token that stops the run; none by default, bit for bit the run without it.</param>
     /// <returns>The solution.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
-    /// <exception cref="InvalidOperationException">The run re-checks what <see cref="Spacecraft.SetManeuvers"/> checks
+    /// <exception cref="InvalidOperationException">A run of another instance or path holds the spacecraft, or this run
+    /// is nested in a run on it (#793): nothing changes. Or the run re-checks what <see cref="Spacecraft.SetManeuvers"/> checks
     /// (decision 46 of #668, decided by S. Guillet, 2026-11-23): the maneuver chain of the spacecraft is a cycle, a guard
     /// of its walks (#585); the constructor checks it too. Or an impulse of the chain has its target orbit in another
     /// frame than the frame the propagator integrates in (GCRF and ICRF counting as one, third review of #685), the
@@ -760,49 +794,82 @@ public abstract class PropagatorBase : IPropagator
         // another call on the instance (#782, decisions 25 and 28 of lot L4 of #668)
         lock (DynamicsSyncRoot)
         {
-            // The token of the run, read by the integrators of the library at each accepted step and reset after the run,
-            // so that the forces kept by the solution never stop on it (R28 of #668)
-            var hooked = Integrator as Integrators.Integrator;
-            if (hooked != null)
+            // One run at a time per spacecraft (#793, decision 43 of #668, step 3 of #850, decided by S. Guillet, 2026-11-30):
+            // the run guard of the spacecraft, taken inside the lock of the instance, so that the calls of one instance still
+            // serialize (decision 28 of lot L4, O1 (b)), and before the checks and the token, so that the checks and the run
+            // read one plan; a run of the spacecraft through another instance or path, or nested in this one, throws here,
+            // before anything changes. A scenario or a batch holds it already (HeldRun)
+            var heldRun = HeldRun;
+            if (heldRun == null)
             {
-                hooked.Cancellation = cancellationToken;
+                Spacecraft.EnterRun(this);
             }
 
-            bool reArmed = false;
-            // The lock is re-entrant, so a run may be nested in a run of this instance on its thread (a caller's integrator
-            // or force calling Propagate): the field is put back when the run ends, so that the detectors the outer run
-            // builds afterwards are disarmed with its own (decision 95 of #668)
-            var outerDetectors = _runDetectors;
-            var runDetectors = _runDetectors = new List<ManeuverEventDetector>();
             try
             {
-                return PropagateWithOrientationCache(cacheFrame, cache, cancellationToken, ref reArmed);
-            }
-            catch (OperationCanceledException) when (reArmed)
-            {
-                // A run stopped after the re-arm leaves no stored state and no attitude record (C2 of lot L4 of #668). The
-                // re-arm drops them on every path since decision 38 of #668; this drop covers what code the run called
-                // may have added before the stop
-                Spacecraft.DropStoredStatesAndAttitudes();
-                throw;
+                return PropagateHeld(cacheFrame, cache, cancellationToken);
             }
             finally
             {
-                if (hooked != null)
+                if (heldRun == null)
                 {
-                    hooked.Cancellation = default;
+                    Spacecraft.ExitRun(this);
                 }
-
-                // A maneuver's detector serves the run that built it only: a caller's integrator receives the detectors
-                // within the run, and one kept past it would execute its maneuver outside a run (decision 95 of #668,
-                // decided by S. Guillet, 2026-11-24)
-                foreach (var detector in runDetectors)
-                {
-                    detector.Disarm();
-                }
-
-                _runDetectors = outerDetectors;
             }
+        }
+    }
+
+    // The run, once the guard of the spacecraft is held, under the lock of the instance
+    private PropagationSolution PropagateHeld(Frame cacheFrame, PropagationFrameOrientationCache cache,
+        CancellationToken cancellationToken)
+    {
+        // The token of the run, read by the integrators of the library at each accepted step and reset after the run,
+        // so that the forces kept by the solution never stop on it (R28 of #668)
+        var hooked = Integrator as Integrators.Integrator;
+        if (hooked != null)
+        {
+            hooked.Cancellation = cancellationToken;
+        }
+
+        bool reArmed = false;
+        // The detectors of this run, which it disarms when it ends; the field is put back when the run ends (decision 95 of
+        // #668), a run nested in a run of this instance on its thread being refused by the run guard of the spacecraft since
+        // step 3 of #850
+        var outerDetectors = _runDetectors;
+        var runDetectors = _runDetectors = new List<ManeuverEventDetector>();
+        try
+        {
+            return PropagateWithOrientationCache(cacheFrame, cache, cancellationToken, ref reArmed);
+        }
+        catch (Exception) when (reArmed)
+        {
+            // A run that ends without a solution after the re-arm, stopped by its token or thrown, counts as executed
+            // only the attitudes it reached (#794, decision 44 of #668, extended to a thrown run by step 3 of #850, O2
+            // decided by S. Guillet, 2026-11-30)
+            WithdrawUnreachedAttitudes(ReachedTau);
+
+            // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
+            // the run called may have added before the end, and a run thrown while it stores its states
+            Spacecraft.DropStoredStatesAndAttitudes();
+            throw;
+        }
+        finally
+        {
+            if (hooked != null)
+            {
+                hooked.Cancellation = default;
+            }
+
+            // A maneuver's detector serves the run that built it only: a caller's integrator receives the detectors
+            // within the run, and one kept past it would execute its maneuver outside a run (decision 95 of #668,
+            // decided by S. Guillet, 2026-11-24)
+            foreach (var detector in runDetectors)
+            {
+                detector.Disarm();
+            }
+
+            _runDetectors = outerDetectors;
         }
     }
 
@@ -864,6 +931,12 @@ public abstract class PropagatorBase : IPropagator
         // nothing, and before the re-arm, so that an Initialize that throws changes nothing either
         Integrator.Initialize(InitialState);
 
+        // The state of the withdrawal of #794, reset before the re-arm, so that a run that throws right after it never
+        // withdraws the attitudes of the run before (the review of step 3 of #850)
+        _scheduledAttitudes.Clear();
+        _reachedTau = 0.0;
+        _inSegment = false;
+
         // Every check passed: the spacecraft is re-armed, on every path (#583)
         Spacecraft.ResetPropagation();
         reArmed = true;
@@ -882,6 +955,7 @@ public abstract class PropagatorBase : IPropagator
         _timeline = new AttitudeTimeline();
         _impulses.Clear();
         _executed = new List<ExecutedManeuver>();
+
         var eventDetectors = BuildEventDetectors();
 
         // 3. Create solution
@@ -943,9 +1017,15 @@ public abstract class PropagatorBase : IPropagator
                 rk78.BeginVariationalSegment(context, entryY, entryQ, entryManeuver);
             }
 
+            _segmentBaseTau = segmentBaseTau;
+            _inSegment = true;
             var result = lastAfterImpulse
                 ? Integrator.IntegrateSegment(currentPos, currentVel, currentEpoch, 0.0)
                 : Integrator.IntegrateSegment(currentPos, currentVel, currentEpoch, remaining, eventDetectors);
+            _inSegment = false;
+            _reachedTau = segmentBaseTau + (result.Event is { } reached && !lastAfterImpulse
+                ? reached.EventTime
+                : System.Math.Max(remaining, 0.0));
             if (lastAfterImpulse && result.Segment.Steps.Count == 0)
             {
                 // An integrator implemented outside the library that takes no step for a duration of zero: the step of zero
@@ -1071,6 +1151,10 @@ public abstract class PropagatorBase : IPropagator
                 break;
             }
         }
+
+        // The segment loop has ended: the run reached the end of the propagation, and every attitude it scheduled, within
+        // the slack of the end of the chain, counts as executed whatever follows (#794)
+        _reachedTau = propagationDuration;
 
         // 5. Generate output StateVectors at DeltaT epochs; in RK7(8), from the dynamics of the propagation
         if (endsAtWindowEnd)
@@ -1238,6 +1322,10 @@ public abstract class PropagatorBase : IPropagator
                 return null;
             }
 
+            // What the attitude changes, kept for a run that ends before its activation (#794)
+            _scheduledAttitudes.Add(new ScheduledAttitude(attitude, tau, attitude.ThrustWindow, attitude.ManeuverWindow,
+                attitude.NextManeuver, attitude.NextManeuver?.PropagationGate));
+
             double endTau = tau + attitude.HoldDuration.TotalSeconds;
             var end = After(start, endTau, attitude.HoldDuration);
             // About the Earth the end is the epoch of endTau, rounded to the tick: never before the activation, which
@@ -1262,6 +1350,44 @@ public abstract class PropagatorBase : IPropagator
         }
 
         return maneuver as ImpulseManeuver;
+    }
+
+    /// <summary>
+    /// The point the run reached, in seconds of the time argument from the start of the window (#794, step 3 of #850): inside
+    /// a segment, its base plus the end of the last step the integrator accepted (<see cref="Integrators.Integrator.AcceptedSeconds"/>;
+    /// the base alone for an integrator outside the library, which the propagator stops between its segments); between
+    /// segments, the end of the last one, its event or the end of the propagation; once the segment loop has ended, the end
+    /// of the propagation.
+    /// </summary>
+    private double ReachedTau => _inSegment
+        ? _segmentBaseTau + ((Integrator as Integrators.Integrator)?.AcceptedSeconds ?? 0.0)
+        : _reachedTau;
+
+    /// <summary>
+    /// Withdraws the attitudes the run scheduled whose activation lies past <paramref name="reachedTau"/>, by more than the
+    /// tick of an epoch, the slack of the end of the chain (<see cref="ScheduleAttitudes"/>): each goes back in standby, out
+    /// of <see cref="Spacecraft.ExecutedManeuvers"/>, with the windows and the gate of the next maneuver it had before the
+    /// run scheduled it (#794, decision 44 of #668, decided by S. Guillet, 2026-11-23; extended to a thrown run by step 3 of
+    /// #850). The attitudes are scheduled in the order of their activations, so those past the point are the last ones.
+    /// </summary>
+    private void WithdrawUnreachedAttitudes(double reachedTau)
+    {
+        var withdrawn = new List<Maneuver.Maneuver>();
+        for (int i = _scheduledAttitudes.Count - 1;
+             i >= 0 && _scheduledAttitudes[i].ActivationTau > reachedTau + PropagationSolution.EpochTick;
+             i--)
+        {
+            var scheduled = _scheduledAttitudes[i];
+            scheduled.Attitude.ThrustWindow = scheduled.ThrustWindow;
+            scheduled.Attitude.ManeuverWindow = scheduled.ManeuverWindow;
+            scheduled.Next?.RestorePropagationGate(scheduled.NextGate);
+            withdrawn.Add(scheduled.Attitude);
+        }
+
+        if (withdrawn.Count > 0)
+        {
+            Spacecraft.WithdrawUnreachedAttitudes(withdrawn, withdrawn[^1]);
+        }
     }
 
     // The epoch at tau seconds of the time argument from the start of the window, span after from: about the Earth the TT

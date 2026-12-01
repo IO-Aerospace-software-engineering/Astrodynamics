@@ -68,6 +68,7 @@ public sealed class VVIntegrator : Integrator
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
+        AcceptedSeconds = 0.0;
         int estimatedSteps = (int)(durationSeconds / DeltaTs) + 2;
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
 
@@ -119,6 +120,7 @@ public sealed class VVIntegrator : Integrator
             // Store accepted step
             var accepted = new AcceptedStep(t, h, pos, vel, newPos, newVel, startAccel, accel);
             segment.AddStep(accepted);
+            AcceptedSeconds = t + h;
 
             // The token of the run, at each accepted step (R28 of #668)
             Cancellation.ThrowIfCancellationRequested();

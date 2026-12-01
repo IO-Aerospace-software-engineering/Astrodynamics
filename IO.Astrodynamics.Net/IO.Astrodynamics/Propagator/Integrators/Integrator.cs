@@ -47,6 +47,15 @@ public abstract class Integrator : IIntegrator
     /// </summary>
     internal CancellationToken Cancellation { get; set; }
 
+    /// <summary>
+    /// The end of the last step <see cref="VVIntegrator"/> or <see cref="RK78Integrator"/> accepted in the segment in
+    /// progress, in seconds of the time argument from its base; 0 at its start, and always 0 for a subclass outside the
+    /// library. A run that ends inside a segment, stopped by the token those integrators read right after a step is
+    /// accepted or thrown, has reached the base of the segment plus this, which decides the attitudes it counts as
+    /// executed (#794, step 3 of #850).
+    /// </summary>
+    internal double AcceptedSeconds { get; private protected set; }
+
     public Integrator(IEnumerable<ForceBase> forces)
     {
         _forces = new List<ForceBase>(forces);

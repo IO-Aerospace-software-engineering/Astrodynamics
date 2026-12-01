@@ -144,7 +144,10 @@ namespace IO.Astrodynamics.Mission
         /// <returns>The summary of the simulation.</returns>
         /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
         /// carries it.</exception>
-        /// <exception cref="InvalidOperationException">There is nothing to simulate; or a propagation throws it (see
+        /// <exception cref="InvalidOperationException">There is nothing to simulate; or a run holds one of its spacecraft
+        /// (one run at a time per spacecraft, #793, decision 43 of #668: the simulation takes the run guards of all its
+        /// spacecraft at its start, after its window check and before its third-body check and its token, all or none,
+        /// O3 of step 3 of #850), and nothing runs; or a propagation throws it (see
         /// <see cref="Body.Spacecraft.Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/>).</exception>
         /// <exception cref="ArgumentException">The window of the scenario has zero length, whatever the scenario holds
         /// (stars alone included), checked before anything runs (decisions 7 and 18 of lot L4 of #668); or
@@ -161,34 +164,48 @@ namespace IO.Astrodynamics.Mission
             // Before any star is propagated, whatever the scenario holds (decisions 7 and 18 of lot L4 of #668)
             Propagator.PropagatorBase.RequireWindowLength(Window);
 
-            if (options.ThirdBodies != null && _celestialBodies.Count > 0)
+            // The run guards of all its spacecraft, all or none (O3 of step 3 of #850, decided by S. Guillet, 2026-11-30):
+            // after the checks of the scenario's own arguments, before the third-body check, which reads the spacecraft, and
+            // the token, as a run takes its guard before its checks and its token; a busy spacecraft refuses the simulation
+            // before anything runs, and no plan of its spacecraft changes until it returns
+            var held = new object();
+            var spacecrafts = _spacecrafts.ToArray();
+            Body.Spacecraft.Spacecraft.EnterRuns(spacecrafts, held);
+            try
             {
-                foreach (var spacecraft in _spacecrafts)
+                if (options.ThirdBodies != null && _celestialBodies.Count > 0)
                 {
-                    RequireSameThirdBodies(options.ThirdBodies, spacecraft);
+                    foreach (var spacecraft in spacecrafts)
+                    {
+                        RequireSameThirdBodies(options.ThirdBodies, spacecraft);
+                    }
                 }
-            }
 
-            // Before anything changes, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
-            cancellationToken.ThrowIfCancellationRequested();
-            IsSimulated = false;
-            foreach (var star in _stars)
-            {
+                // Before anything changes, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
                 cancellationToken.ThrowIfCancellationRequested();
-                star.Propagate(Window, StarStep(options.OutputStep));
-            }
+                IsSimulated = false;
+                foreach (var star in _stars)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    star.Propagate(Window, StarStep(options.OutputStep));
+                }
 
-            // The summary of each spacecraft from the records of its solution, in scenario order (decision 59 of #668)
-            var summaries = new List<Body.Spacecraft.SpacecraftSummary>(_spacecrafts.Count);
-            foreach (var spacecraft in _spacecrafts)
+                // The summary of each spacecraft from the records of its solution, in scenario order (decision 59 of #668)
+                var summaries = new List<Body.Spacecraft.SpacecraftSummary>(spacecrafts.Length);
+                foreach (var spacecraft in spacecrafts)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var solution = spacecraft.Propagate(Window, options, _celestialBodies, held, cancellationToken);
+                    summaries.Add(new Body.Spacecraft.SpacecraftSummary(spacecraft, solution.Maneuvers));
+                }
+
+                IsSimulated = true;
+                return new ScenarioSummary(Window, summaries.AsReadOnly());
+            }
+            finally
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var solution = spacecraft.Propagate(Window, options, _celestialBodies, cancellationToken);
-                summaries.Add(new Body.Spacecraft.SpacecraftSummary(spacecraft, solution.Maneuvers));
+                Body.Spacecraft.Spacecraft.ExitRuns(spacecrafts, held);
             }
-
-            IsSimulated = true;
-            return new ScenarioSummary(Window, summaries.AsReadOnly());
         }
 
         // The list of the options and the bodies of the scenario name the same bodies with the same models, the central
