@@ -21,7 +21,7 @@ public class BodyInformationCommand
             CliValues.NoMore(unexpected);
             var format = CliOutput.Format(output.Format, tabular: false);
             CliKernels.Load(kernels.Kernels);
-            var celestialBody = new CelestialBody(CliValues.Object(body, "body"));
+            var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
             EphemerisCommand.Write(format, celestialBody.ToString(), CliOutput.Body(celestialBody));
         });
     }

@@ -82,7 +82,7 @@ public class PropagateCommand
             // The centre without models: its geopotential and atmosphere are the fallbacks of the options (implementer
             // choice 16 of decision 100), and a TLE starts from its SGP4 state at the window start on its own Earth (#675),
             // which the options fill
-            var initialOrbit = CliOrbit.Read(orbit, id => new CelestialBody(id));
+            var initialOrbit = CliOrbit.Read(orbit, id => Helpers.CreateCelestialBody(id, orbit.Center, "--center"));
             var centerId = initialOrbit is Tle ? PlanetsAndMoons.Earth.NaifId : initialOrbit.Observer.NaifId;
             settings.CheckCenter(centerId);
 
@@ -92,7 +92,7 @@ public class PropagateCommand
                 throw new CliInputException($"--body: {centerId} is the centre of the orbit, which acts already; give the other bodies only.");
             }
 
-            var bodies = bodyIds.Select(x => new CelestialBody(x)).ToList();
+            var bodies = bodyIds.Select((x, i) => Helpers.CreateCelestialBody(x, body[i], "--body")).ToList();
 
             var clock = new Clock($"clock{name}", 65536);
             var spacecraft = new Spacecraft(SpacecraftId, name, settings.Mass, initialOrbit, settings.Mass, clock, settings.Area, settings.DragCoefficient);
