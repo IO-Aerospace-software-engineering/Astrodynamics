@@ -1332,9 +1332,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// loaded last). Two spacecraft are written into one directory with the first handle alive; one spacecraft per
         /// directory is the simplest layout, since the files of a spacecraft and of an instrument of another can share a
         /// name: a frame or instrument kernel of the directory that the call would replace must define what the call writes
-        /// in its place, read from its assignments (internal <see cref="Kernels.TextKernelDefinitions"/>: each frame with
-        /// its centre, each body, each instrument with its field-of-view frame), so the same spacecraft written again
-        /// replaces its own files, and the kernel of another object is refused (#869, step 8b of #850, D6 of #850, decided
+        /// in its place, by name, read from its assignments (internal <see cref="Kernels.TextKernelDefinitions"/>: each
+        /// frame and the frame a TK frame is relative to, each body, each instrument's field-of-view frame), so the same
+        /// spacecraft written again replaces its own files, its ids changed or not, and the kernel of another object is refused (#869, step 8b of #850, D6 of #850, decided
         /// by S. Guillet, 2026-12-01: a spacecraft A_B written over A_B.tf, the frame kernel of the instrument B of a
         /// spacecraft A, left A_B.ti naming a frame no file of the directory defined). A file that defines no frame, body
         /// or instrument is replaced. The codes of its frame kernels follow the rule of the names: a body code or a frame
@@ -1454,34 +1454,28 @@ namespace IO.Astrodynamics.Body.Spacecraft
             }
         }
 
-        // A frame or instrument kernel of the directory that the call would replace must define what the call writes there:
-        // the same object written again. Another object's kernel (the instrument B of a spacecraft A in A_B.tf, which a
+        // A frame or instrument kernel of the directory that the call would replace must define, by name, what the call
+        // writes there: the same object written again, its ids changed or not (every file of the set is replaced together). Another object's kernel (the instrument B of a spacecraft A in A_B.tf, which a
         // spacecraft A_B would replace with its own frame kernel, leaving A_B.ti naming a frame no file defines) is refused
         // before anything is written, created or loaded (#869, step 8b of #850, D6 of #850, decided by S. Guillet,
         // 2026-12-01). A file that defines no frame, body or instrument is no object's kernel and is replaced
         private void ThrowIfReplacingAnotherObjectsKernel(SpacecraftKernels files)
         {
-            IReadOnlySet<string> FrameKernel(IEnumerable<Kernels.KernelSetNames.Definition> definitions) =>
-                definitions.SelectMany(x => x.Space == Kernels.KernelSetNames.Space.Body
-                    ? new[] { Kernels.TextKernelDefinitions.Body(x.Name, x.Code) }
-                    : new[] { Kernels.TextKernelDefinitions.Frame(x.Name, x.Code), Kernels.TextKernelDefinitions.FrameCenter(x.Code, NaifId) })
-                    .ToHashSet(StringComparer.Ordinal);
-
+            IReadOnlySet<string> Of(params string[] definitions) => definitions.ToHashSet(StringComparer.Ordinal);
+            string spacecraftFrame = Frame.Name;
             var written = new List<(FileInfo File, string Kind, IReadOnlySet<string> Definitions)>
             {
-                (files.Frame, "frame kernel of the spacecraft", FrameKernel(Kernels.KernelSetNames.OfSpacecraft(this)))
+                (files.Frame, "frame kernel of the spacecraft",
+                    Of(Kernels.TextKernelDefinitions.Body(Name), Kernels.TextKernelDefinitions.Body(spacecraftFrame), Kernels.TextKernelDefinitions.Frame(spacecraftFrame)))
             };
             foreach (var instrument in files.Instruments)
             {
                 string frame = Name.ToUpperInvariant() + "_" + instrument.Instrument.Name.ToUpperInvariant();
                 written.Add((instrument.Frame, $"frame kernel of its instrument '{instrument.Instrument.Name}'",
-                    FrameKernel(Kernels.KernelSetNames.OfInstrument(this, instrument.Instrument.Name, instrument.Instrument.NaifId, instrument.Instrument))));
+                    Of(Kernels.TextKernelDefinitions.Frame(frame), Kernels.TextKernelDefinitions.Body(frame),
+                        Kernels.TextKernelDefinitions.RelativeFrame(frame, spacecraftFrame))));
                 written.Add((instrument.Kernel, $"instrument kernel of its instrument '{instrument.Instrument.Name}'",
-                    new HashSet<string>(StringComparer.Ordinal)
-                    {
-                        Kernels.TextKernelDefinitions.Instrument(instrument.Instrument.NaifId),
-                        Kernels.TextKernelDefinitions.InstrumentFrame(instrument.Instrument.NaifId, frame)
-                    }));
+                    Of(Kernels.TextKernelDefinitions.Instrument(frame))));
             }
 
             foreach (var (file, kind, definitions) in written)

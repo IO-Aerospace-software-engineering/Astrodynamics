@@ -10,14 +10,15 @@ using System.Text.RegularExpressions;
 namespace IO.Astrodynamics.Kernels;
 
 /// <summary>
-/// The objects a frame or instrument kernel defines, read from its assignments (#869, step 8b of #850, D6 of #850,
-/// decided by S. Guillet, 2026-12-01): each frame (<c>FRAME_&lt;id&gt;_NAME</c>, <c>FRAME_&lt;name&gt;</c>) with its
-/// centre (<c>FRAME_&lt;id&gt;_CENTER</c>), each body (<c>NAIF_BODY_NAME</c>, <c>NAIF_BODY_CODE</c>), each instrument
-/// (<c>INS&lt;id&gt;_…</c>) with its field-of-view frame (<c>INS&lt;id&gt;_FOV_FRAME</c>), the names upper-cased as SPICE
-/// reads them. <see cref="Body.Spacecraft.Spacecraft.WriteKernels"/> compares the definitions of a kernel it would replace
+/// The objects a frame or instrument kernel defines, by name, read from its assignments (#869, step 8b of #850, D6 of
+/// #850, decided by S. Guillet, 2026-12-01): each frame (<c>FRAME_&lt;id&gt;_NAME</c>, <c>FRAME_&lt;name&gt;</c>), the
+/// frame a TK frame is relative to (<c>TKFRAME_&lt;id&gt;_RELATIVE</c>, the spacecraft frame of an instrument's), each
+/// body (<c>NAIF_BODY_NAME</c> paired with <c>NAIF_BODY_CODE</c>), each instrument (<c>INS&lt;id&gt;_…</c>) with its
+/// field-of-view frame (<c>INS&lt;id&gt;_FOV_FRAME</c>), the names upper-cased as SPICE reads them. <see cref="Body.Spacecraft.Spacecraft.WriteKernels"/> compares the definitions of a kernel it would replace
 /// with those of the kernel it writes there: a kernel of the same object (the same spacecraft written again) has the same
 /// ones, a kernel of another object (the instrument B of a spacecraft A in <c>A_B.tf</c>, which a spacecraft A_B would
-/// replace) other ones.
+/// replace; the instrument Y of a spacecraft S_X against the instrument X_Y of a spacecraft S, one frame S_X_Y relative
+/// to S_X_FRAME or to S_FRAME) other ones.
 /// </summary>
 /// <remarks>
 /// The text between <c>\begindata</c> and <c>\begintext</c> is read as SPICE's text kernel syntax (Kernel Required
@@ -28,66 +29,85 @@ namespace IO.Astrodynamics.Kernels;
 internal static class TextKernelDefinitions
 {
     private static readonly Regex FrameIdKeyword = new(@"^FRAME_(-?\d+)_(NAME|CENTER|CLASS|CLASS_ID)$", RegexOptions.CultureInvariant);
+    private static readonly Regex RelativeKeyword = new(@"^TKFRAME_(.+)_RELATIVE$", RegexOptions.CultureInvariant);
     private static readonly Regex InstrumentKeyword = new(@"^INS(-?\d+)_(.+)$", RegexOptions.CultureInvariant);
 
-    /// <summary>The definition of a frame of name <paramref name="name"/> and id <paramref name="id"/>.</summary>
-    internal static string Frame(string name, long id) => $"frame {name.ToUpperInvariant()} = {id.ToString(CultureInfo.InvariantCulture)}";
+    /// <summary>The definition of a frame named <paramref name="name"/>.</summary>
+    internal static string Frame(string name) => $"the frame {name.ToUpperInvariant()}";
 
-    /// <summary>The definition of the centre <paramref name="center"/> of the frame of id <paramref name="id"/>.</summary>
-    internal static string FrameCenter(long id, long center) =>
-        $"centre of the frame {id.ToString(CultureInfo.InvariantCulture)} = {center.ToString(CultureInfo.InvariantCulture)}";
+    /// <summary>The definition of the frame <paramref name="name"/> as a TK frame relative to <paramref name="relative"/>.</summary>
+    internal static string RelativeFrame(string name, string relative) =>
+        $"the frame {name.ToUpperInvariant()} relative to {relative.ToUpperInvariant()}";
 
-    /// <summary>The definition of a body of name <paramref name="name"/> and code <paramref name="code"/>.</summary>
-    internal static string Body(string name, long code) => $"body {name.ToUpperInvariant()} = {code.ToString(CultureInfo.InvariantCulture)}";
+    /// <summary>The definition of a body named <paramref name="name"/>.</summary>
+    internal static string Body(string name) => $"the body {name.ToUpperInvariant()}";
 
-    /// <summary>The definition of an instrument of id <paramref name="id"/>.</summary>
-    internal static string Instrument(long id) => $"instrument {id.ToString(CultureInfo.InvariantCulture)}";
-
-    /// <summary>The definition of the field-of-view frame of the instrument of id <paramref name="id"/>.</summary>
-    internal static string InstrumentFrame(long id, string frame) =>
-        $"field-of-view frame of the instrument {id.ToString(CultureInfo.InvariantCulture)} = {frame.ToUpperInvariant()}";
+    /// <summary>The definition of an instrument whose field of view is in the frame <paramref name="frame"/>, or of none.</summary>
+    internal static string Instrument(string frame) =>
+        frame == null ? "an instrument of no field-of-view frame" : $"an instrument of field-of-view frame {frame.ToUpperInvariant()}";
 
     /// <summary>
-    /// The definitions of the text kernel <paramref name="text"/>, in the forms of <see cref="Frame"/>,
-    /// <see cref="FrameCenter"/>, <see cref="Body"/>, <see cref="Instrument"/> and <see cref="InstrumentFrame"/>.
+    /// The definitions of the text kernel <paramref name="text"/>, by name, in the forms of <see cref="Frame"/>,
+    /// <see cref="RelativeFrame"/>, <see cref="Body"/> and <see cref="Instrument"/>: the objects it defines, whatever
+    /// their codes, so that the same spacecraft written again with other ids (instruments added in another order, another
+    /// NAIF id) defines the same ones, every file of its set replaced together.
     /// </summary>
     internal static IReadOnlySet<string> Read(string text)
     {
         var variables = Variables(text);
         var definitions = new HashSet<string>(StringComparer.Ordinal);
+        var frameNames = new Dictionary<long, string>();
+        var instruments = new Dictionary<long, string>();
         foreach (var (name, values) in variables)
         {
             var frameId = FrameIdKeyword.Match(name);
-            if (frameId.Success && long.TryParse(frameId.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long id))
+            if (frameId.Success)
             {
-                if (frameId.Groups[2].Value == "NAME" && values is [{ IsString: true } frameName])
+                if (frameId.Groups[2].Value == "NAME" && values is [{ IsString: true } frameName] &&
+                    long.TryParse(frameId.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long id))
                 {
-                    definitions.Add(Frame(frameName.Text, id));
-                }
-                else if (frameId.Groups[2].Value == "CENTER" && values is [{ IsString: false } center] && TryInteger(center, out long centerId))
-                {
-                    definitions.Add(FrameCenter(id, centerId));
+                    frameNames[id] = frameName.Text;
+                    definitions.Add(Frame(frameName.Text));
                 }
 
                 continue;
             }
 
             if (name.StartsWith("FRAME_", StringComparison.Ordinal) && name.Length > 6 && values is [{ IsString: false } code] &&
-                TryInteger(code, out long codeId))
+                TryInteger(code, out _))
             {
-                definitions.Add(Frame(name[6..], codeId));
+                definitions.Add(Frame(name[6..]));
                 continue;
             }
 
             var instrument = InstrumentKeyword.Match(name);
             if (instrument.Success && long.TryParse(instrument.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long instrumentId))
             {
-                definitions.Add(Instrument(instrumentId));
+                instruments.TryAdd(instrumentId, null);
                 if (instrument.Groups[2].Value == "FOV_FRAME" && values is [{ IsString: true } fovFrame])
                 {
-                    definitions.Add(InstrumentFrame(instrumentId, fovFrame.Text));
+                    instruments[instrumentId] = fovFrame.Text;
                 }
             }
+        }
+
+        // A TK frame relative to another, keyed by its id (as the writers write it) or by its name
+        foreach (var (name, values) in variables)
+        {
+            var relative = RelativeKeyword.Match(name);
+            if (relative.Success && values is [{ IsString: true } relativeTo])
+            {
+                string key = relative.Groups[1].Value;
+                string frame = long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long id)
+                    ? frameNames.TryGetValue(id, out var named) ? named : key
+                    : key;
+                definitions.Add(RelativeFrame(frame, relativeTo.Text));
+            }
+        }
+
+        foreach (var fovFrame in instruments.Values)
+        {
+            definitions.Add(Instrument(fovFrame));
         }
 
         // NAIF_BODY_NAME and NAIF_BODY_CODE pair by position (NAIF IDs Required Reading, "Masking and Defining Names")
@@ -95,9 +115,9 @@ internal static class TextKernelDefinitions
         var bodyCodes = variables.TryGetValue("NAIF_BODY_CODE", out var codesAssigned) ? codesAssigned : [];
         for (int i = 0; i < System.Math.Min(bodyNames.Count, bodyCodes.Count); i++)
         {
-            if (bodyNames[i].IsString && !bodyCodes[i].IsString && TryInteger(bodyCodes[i], out long bodyCode))
+            if (bodyNames[i].IsString && !bodyCodes[i].IsString && TryInteger(bodyCodes[i], out _))
             {
-                definitions.Add(Body(CompressBlanks(bodyNames[i].Text), bodyCode));
+                definitions.Add(Body(CompressBlanks(bodyNames[i].Text)));
             }
         }
 

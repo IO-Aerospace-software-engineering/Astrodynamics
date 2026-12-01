@@ -494,7 +494,7 @@ public sealed class WriteKernelsTests : IDisposable
     /// spacecraft WK9401 (#869's case: before, it was replaced, and WK9401_CAM.ti named a frame no file defined); the
     /// instrument CAM of a spacecraft WK9404 over WK9404_CAM.tf, the frame kernel of a spacecraft WK9404_CAM; the
     /// instrument X_Y of a spacecraft WK9405 over WK9405_X_Y.tf, the frame kernel of the instrument Y of a spacecraft
-    /// WK9405_X, given the same id, so that the two kernels differ by the centre of the frame only. Each is written into
+    /// WK9405_X, given the same id, so that the two kernels differ by the frame the TK frame is relative to only. Each is written into
     /// another directory (one spacecraft per directory).
     /// </summary>
     [Theory]
@@ -506,11 +506,11 @@ public sealed class WriteKernelsTests : IDisposable
         var (first, second, file, expected) = kind switch
         {
             "spacecraft-over-instrument" => (Propagated(-9401, "VV"), Propagated(-9402, "VV", "WK9401_CAM"), "WK9401_CAM.tf",
-                "body WK9401_CAM = -9401001"),
+                "the frame WK9401_CAM relative to WK9401_FRAME"),
             "instrument-over-spacecraft" => (Propagated(-9403, "VV", "WK9404_CAM"), Propagated(-9404, "VV"), "WK9404_CAM.tf",
-                "body WK9404_CAM = -9403"),
+                "the frame WK9404_CAM_FRAME"),
             _ => (Propagated(-9406, "VV", "WK9405_X", ("Y", -9407999)), Propagated(-9405, "VV", null, ("X_Y", -9407999)), "WK9405_X_Y.tf",
-                "centre of the frame -9407999 = -9406")
+                "the frame WK9405_X_Y relative to WK9405_X_FRAME")
         };
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
         first.WriteKernels(target).Dispose();
@@ -524,6 +524,26 @@ public sealed class WriteKernelsTests : IDisposable
 
         using var written = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "own")));
         Assert.Contains(written.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// The same spacecraft written again into its directory, its instruments added in another order, so that their ids
+    /// are swapped, defines the same objects by name: its files are replaced, every one together (#869). Before the
+    /// review of step 8b, the codes were compared and the rewrite refused.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_TheSameSpacecraftWithItsInstrumentsRenumbered_ReplacesItsFiles()
+    {
+        var first = Propagated(-9409, "VV", null, ("A", -9409100), ("B", -9409101));
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "renumbered"));
+        first.WriteKernels(target).Dispose();
+        var again = Propagated(-9409, "VV", null, ("B", -9409100), ("A", -9409101));
+
+        using var kernels = again.WriteKernels(target);
+
+        var a = kernels.Instruments.Single(x => x.Instrument.Name == "A");
+        Assert.Matches(@"FRAME_WK9409_A\s+= -9409101", File.ReadAllText(a.Frame.FullName));
+        Assert.Contains(a.Frame.FullName, Loaded());
     }
 
     /// <summary>
@@ -574,6 +594,7 @@ public sealed class WriteKernelsTests : IDisposable
             var exception = Assert.Throws<InvalidOperationException>(() => b.WriteKernels(secondTarget).Dispose());
             Assert.Contains(first, exception.Message);
             Assert.Contains(second, exception.Message);
+            Assert.Contains("give one of them another id", exception.Message);
             Assert.False(secondTarget.Exists);
         }
         finally

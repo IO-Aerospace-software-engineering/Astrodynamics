@@ -195,7 +195,7 @@ public class CosmographiaExporter
         if (conflict != null)
         {
             throw new InvalidOperationException(
-                $"The Cosmographia export cannot write its kernels: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Rename one of them.");
+                $"The Cosmographia export cannot write its kernels: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. To export them, {Kernels.KernelSetNames.Remedy(conflict.Value.First, conflict.Value.Second)}.");
         }
     }
 

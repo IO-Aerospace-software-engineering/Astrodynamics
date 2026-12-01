@@ -106,20 +106,22 @@ orbit.
   `AddRectangularInstrument` and `AddEllipticalInstrument` throw `ArgumentException` naming `naifId` for the NAIF id of
   the instrument's own managed spacecraft (its frame id keeps the `ArgumentOutOfRangeException` of #676). Before, both
   frame kernels defined the code, `FRAME_-200000_CLASS` 4 and 3 for an instrument given the frame id -200000 of another
-  spacecraft, and SPICE read its name, class and centre from whichever kernel it loaded last. The default instrument
-  ids, NaifId × 1000 − n, meet none of these. Migration: give the instrument another id, or the spacecraft another NAIF
+  spacecraft, and SPICE read its name, class and centre from whichever kernel it loaded last. Two default instrument
+  ids, NaifId × 1000 − n, never meet each other nor a frame id, but one can be the NAIF id of another spacecraft (the
+  first instrument of `-8`, `-8001`, and a spacecraft `-8001`). Migration: give the instrument another id, or the spacecraft another NAIF
   id.
 - **`Spacecraft.WriteKernels` refuses to replace another object's kernel in its directory**
   ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869), step 8b of #850, D6 of #850,
   decided by S. Guillet, 2026-12-01; a patch under D1 of #850). `WriteKernels` throws `InvalidOperationException`, before
   anything is written, created or loaded, when a frame kernel (`.tf`) or an instrument kernel (`.ti`) of its directory
-  that one of its files would replace defines another object than the call writes in its place: its frames
-  (`FRAME_<name>`, `FRAME_<id>_NAME`) with their centres (`FRAME_<id>_CENTER`), its bodies (`NAIF_BODY_NAME`,
-  `NAIF_BODY_CODE`) and its instruments (`INS<id>_…`, `INS<id>_FOV_FRAME`), read from its assignments (internal
-  `Kernels/TextKernelDefinitions`). Before, a spacecraft `A_B` written into the directory of a spacecraft `A` with an
+  that one of its files would replace defines another object than the call writes in its place, compared by name: its
+  frames (`FRAME_<name>`, `FRAME_<id>_NAME`) and the frame a TK frame is relative to (`TKFRAME_<id>_RELATIVE`), its
+  bodies (`NAIF_BODY_NAME` paired with `NAIF_BODY_CODE`) and its instruments (`INS<id>_…`, `INS<id>_FOV_FRAME`), read
+  from its assignments (internal `Kernels/TextKernelDefinitions`). Before, a spacecraft `A_B` written into the directory of a spacecraft `A` with an
   instrument `B`, once the first handle was disposed, replaced `A_B.tf`, the instrument's frame kernel, with its own, and
   `A_B.ti` named a frame no file of the directory defined; a later load of the directory defined the body `A_B` as the
-  spacecraft. The same spacecraft written again into its directory replaces its own files, as before; a file that
+  spacecraft. The same spacecraft written again into its directory replaces its own files, as before, its ids changed or
+  not (every file of the set is replaced together); a file that
   defines no frame, body or instrument is replaced; the layout of R14 stays flat. Migration: write the spacecraft into
   another directory (one spacecraft per directory), or remove the file.
 
@@ -148,7 +150,12 @@ Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of
 [#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825),
 [#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826),
 [#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869),
-[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)), fixed by this release.
+[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)), fixed by this release, and:
+
+- **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
+  the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
+  that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
+  (an instrument added since that took the same default id). Remove those files, or write into a clean directory.
 
 ### 11.0.2
 

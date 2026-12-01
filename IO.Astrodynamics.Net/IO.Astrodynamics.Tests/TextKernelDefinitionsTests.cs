@@ -13,7 +13,7 @@ using Spacecraft = IO.Astrodynamics.Body.Spacecraft.Spacecraft;
 namespace IO.Astrodynamics.Tests;
 
 /// <summary>
-/// The internal <see cref="TextKernelDefinitions"/> (#869, step 8b of #850): the frames, centres, bodies and instruments a
+/// The internal <see cref="TextKernelDefinitions"/> (#869, step 8b of #850): the frames, relative frames, bodies and instruments a
 /// frame or instrument kernel defines, read from its assignments in SPICE's text kernel syntax (Kernel Required Reading,
 /// "Text Kernel Specifications"). The references are the kernels the library's writers write, read back to the
 /// definitions of <see cref="KernelSetNames"/>, and hand-written kernels of the syntax's forms.
@@ -27,8 +27,8 @@ public class TextKernelDefinitionsTests
 
     /// <summary>
     /// The frame kernel of a spacecraft and those of its instrument, as the writers write them, define what
-    /// <see cref="Spacecraft.WriteKernels"/> compares them with: the frames, their centre, the bodies, the instrument and
-    /// its field-of-view frame, upper-cased.
+    /// <see cref="Spacecraft.WriteKernels"/> compares them with, by name: the frames, the frame a TK frame is relative to,
+    /// the bodies, the instrument's field-of-view frame, upper-cased.
     /// </summary>
     [Fact]
     public void Read_TheKernelsOfTheWriters_GivesTheirDefinitions()
@@ -47,11 +47,11 @@ public class TextKernelDefinitionsTests
             camera.WriteFrame(instrumentFrame);
             camera.WriteKernel(instrumentKernel);
 
-            Assert.Equal(new[] { "body KD9430 = -9430", "body KD9430_FRAME = -9430000", "centre of the frame -9430000 = -9430", "frame KD9430_FRAME = -9430000" },
+            Assert.Equal(new[] { "the body KD9430", "the body KD9430_FRAME", "the frame KD9430_FRAME" },
                 TextKernelDefinitions.Read(File.ReadAllText(frame.FullName)).Order(System.StringComparer.Ordinal));
-            Assert.Equal(new[] { "body KD9430_CAM = -9430001", "centre of the frame -9430001 = -9430", "frame KD9430_CAM = -9430001" },
+            Assert.Equal(new[] { "the body KD9430_CAM", "the frame KD9430_CAM", "the frame KD9430_CAM relative to KD9430_FRAME" },
                 TextKernelDefinitions.Read(File.ReadAllText(instrumentFrame.FullName)).Order(System.StringComparer.Ordinal));
-            Assert.Equal(new[] { "field-of-view frame of the instrument -9430001 = KD9430_CAM", "instrument -9430001" },
+            Assert.Equal(new[] { "an instrument of field-of-view frame KD9430_CAM" },
                 TextKernelDefinitions.Read(File.ReadAllText(instrumentKernel.FullName)).Order(System.StringComparer.Ordinal));
         }
         finally
@@ -63,7 +63,8 @@ public class TextKernelDefinitionsTests
     /// <summary>
     /// The syntax: the data sections only, <c>=</c> replacing and <c>+=</c> appending, lists in parentheses separated by
     /// blanks or commas, quoted strings with <c>''</c> for a quote, CR/LF lines, body names trimmed and their blanks
-    /// compressed, a frame name upper-cased from <c>FRAME_&lt;name&gt;</c> as from <c>FRAME_&lt;id&gt;_NAME</c>.
+    /// compressed, a frame name upper-cased from <c>FRAME_&lt;name&gt;</c> as from <c>FRAME_&lt;id&gt;_NAME</c>, the frame of
+    /// a <c>TKFRAME_&lt;id|name&gt;_RELATIVE</c> by its name when the kernel names its id, by its key otherwise.
     /// </summary>
     [Fact]
     public void Read_TheSyntaxOfATextKernel()
@@ -73,14 +74,14 @@ public class TextKernelDefinitionsTests
                             "NAIF_BODY_NAME = ( '  my   sat ', 'O''Brien' )\r\nNAIF_BODY_CODE = ( -5,-6 )\r\n" +
                             "NAIF_BODY_NAME += 'Third'\r\nNAIF_BODY_CODE += -7\r\n" +
                             "FRAME_my_frame = -5000\r\nFRAME_-5000_NAME = 'MY_FRAME'\r\nFRAME_-5000_CLASS = 3\r\nFRAME_-5000_CENTER = -5\r\n" +
-                            "TKFRAME_-5000_ANGLES = ( 0.1 0.2, 0.3 )\r\nINS-5001_FOV_FRAME = 'my_frame'\r\nINS-5001_BORESIGHT = ( 0 0 1 )\r\n" +
+                            "TKFRAME_-5000_ANGLES = ( 0.1 0.2, 0.3 )\r\nTKFRAME_-5000_RELATIVE = 'j2000'\r\nTKFRAME_OTHER_RELATIVE = 'x'\r\nTKFRAME_-77_RELATIVE = 'Y'\r\nINS-5001_FOV_FRAME = 'my_frame'\r\nINS-5001_BORESIGHT = ( 0 0 1 )\r\n" +
                             "SCLK_KERNEL_ID = ( @1957-01-01/00:00:00.0 )\r\n" +
                             "\\begintext\r\nFRAME_AFTER = -2\r\n";
 
         Assert.Equal(new[]
             {
-                "body MY SAT = -5", "body O'BRIEN = -6", "body THIRD = -7", "centre of the frame -5000 = -5",
-                "field-of-view frame of the instrument -5001 = MY_FRAME", "frame MY_FRAME = -5000", "instrument -5001"
+                "an instrument of field-of-view frame MY_FRAME", "the body MY SAT", "the body O'BRIEN", "the body THIRD",
+                "the frame -77 relative to Y", "the frame MY_FRAME", "the frame MY_FRAME relative to J2000", "the frame OTHER relative to X"
             },
             TextKernelDefinitions.Read(text).Order(System.StringComparer.Ordinal));
     }
@@ -108,8 +109,8 @@ public class TextKernelDefinitionsTests
     public void Read_ValuesOfTheWrongKind_DefineNothing()
     {
         const string text = "\\begindata\nFRAME_-5_NAME = 5\nFRAME_-5_CENTER = 'X'\nFRAME_-6_CENTER = 1.5\nFRAME_X = 'Y'\nFRAME_ = -3\n" +
-                            "NAIF_BODY_NAME = ( 'A', 3, 'C' )\nNAIF_BODY_CODE = ( 'B', -2 )\nINS-9_FOV_FRAME = 4\n";
+                            "NAIF_BODY_NAME = ( 'A', 3, 'C' )\nNAIF_BODY_CODE = ( 'B', -2 )\nINS-9_FOV_FRAME = 4\nTKFRAME_-5_RELATIVE = 3\n";
 
-        Assert.Equal(new[] { "instrument -9" }, TextKernelDefinitions.Read(text));
+        Assert.Equal(new[] { "an instrument of no field-of-view frame" }, TextKernelDefinitions.Read(text));
     }
 }

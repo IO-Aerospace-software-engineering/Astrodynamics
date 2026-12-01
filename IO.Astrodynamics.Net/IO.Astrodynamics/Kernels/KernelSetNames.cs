@@ -128,6 +128,13 @@ internal static class KernelSetNames
         first.Space == second.Space && (first.Name == second.Name) != (first.Code == second.Code);
 
     /// <summary>
+    /// The remedy of a conflict, after "or" or as a sentence: another name for a name defined twice, another id (of an
+    /// instrument, or the NAIF id of a spacecraft) for a code.
+    /// </summary>
+    internal static string Remedy(Definition first, Definition second) =>
+        first.Name == second.Name ? "rename one of them" : "give one of them another id (an instrument's id, or a spacecraft's NAIF id)";
+
+    /// <summary>
     /// The sentence of a conflict: the two objects, the name they define and their codes, or the code they define and
     /// their names.
     /// </summary>

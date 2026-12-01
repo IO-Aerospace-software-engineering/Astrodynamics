@@ -144,7 +144,7 @@ public sealed class SpacecraftKernels : IDisposable
                     if (definition != null && SpiceApi.Instance.HoldsRecord(record))
                     {
                         throw new InvalidOperationException(
-                            $"The kernels of {owner} cannot be written: {Kernels.KernelSetNames.Describe(loaded, definition)}, loaded by the SpacecraftKernels of {record.Name}. Dispose that handle (or unload {record.Name}) first, or rename one of them.");
+                            $"The kernels of {owner} cannot be written: {Kernels.KernelSetNames.Describe(loaded, definition)}, loaded by the SpacecraftKernels of {record.Name}. Dispose that handle (or unload {record.Name}) first, or {Kernels.KernelSetNames.Remedy(loaded, definition)}.");
                     }
                 }
             }

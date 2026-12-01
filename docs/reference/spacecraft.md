@@ -425,20 +425,25 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   call defines under another name is refused, so that SPICE does not read the name, and for a frame its class and
   centre, from whichever kernel it loaded last: an instrument given the frame id of another spacecraft (NaifId × 1000)
   or its NAIF id, a spacecraft whose frame id is the NAIF id of another (`-1` and `-1000`), two instruments of two
-  spacecraft given one id; the message names both objects, the code and its two names. The default instrument ids,
-  NaifId × 1000 − n, meet none of these.
+  spacecraft given one id; the message names both objects, the code and its two names. Two default instrument ids,
+  NaifId × 1000 − n, never meet each other nor a frame id, but one can be the NAIF id of another spacecraft (the first
+  instrument of `-8`, `-8001`, and a spacecraft `-8001`).
 
   Two spacecraft can be written into one directory, the first handle alive. A file of the directory that the call would
   replace is checked too, before anything is written, created or loaded
   ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869), step 8b of #850, D6 of #850,
   decided by S. Guillet, 2026-12-01): a frame kernel (`.tf`) or an instrument kernel (`.ti`) there must define what the
-  call writes in its place, read from its assignments (each frame, `FRAME_<name>` and `FRAME_<id>_NAME`, with its
-  centre, `FRAME_<id>_CENTER`; each body, `NAIF_BODY_NAME` and `NAIF_BODY_CODE`; each instrument, `INS<id>_…`, with
-  its `INS<id>_FOV_FRAME`), so the same spacecraft written again into its directory replaces its own files, and the
+  call writes in its place, by name, read from its assignments (each frame, `FRAME_<name>` and `FRAME_<id>_NAME`, and
+  the frame a TK frame is relative to, `TKFRAME_<id>_RELATIVE`; each body, `NAIF_BODY_NAME` paired with
+  `NAIF_BODY_CODE`; each instrument, `INS<id>_…`, with its `INS<id>_FOV_FRAME`), so the same spacecraft written again
+  into its directory replaces its own files, its ids changed or not (its instruments added in another order, another
+  NAIF id: every file of the set is replaced together), and the
   kernel of another object is refused with `InvalidOperationException` naming the file, what it defines and what the
   call would write: a spacecraft `A_B` written into the directory of a spacecraft `A` with an instrument `B`, whose
   `A_B.tf` (the instrument's frame `A_B`) it would replace with its own frame kernel, leaving `A_B.ti` naming a frame no
-  file of the directory defines (before, replaced once the first handle was disposed). A file that defines no frame,
+  file of the directory defines (before, replaced once the first handle was disposed); or the instrument `X_Y` of a
+  spacecraft `S` over the frame kernel of the instrument `Y` of a spacecraft `S_X`, one frame `S_X_Y` relative to
+  `S_FRAME` or to `S_X_FRAME`. A file that defines no frame,
   body or instrument is replaced. One spacecraft per directory remains the simplest layout; the layout stays flat (R14).
   The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.

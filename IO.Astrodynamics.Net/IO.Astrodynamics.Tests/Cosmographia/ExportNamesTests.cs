@@ -194,6 +194,7 @@ public class ExportNamesTests
         Assert.Contains(name, exception.Message);
         Assert.Contains(first, exception.Message);
         Assert.Contains(second, exception.Message);
+        Assert.Contains("rename one of them", exception.Message);
     }
 
     /// <summary>
@@ -238,6 +239,7 @@ public class ExportNamesTests
         Assert.Contains(code, exception.Message);
         Assert.Contains(first, exception.Message);
         Assert.Contains(second, exception.Message);
+        Assert.Contains("give one of them another id", exception.Message);
     }
 
     private static Spacecraft WithInstrument(Spacecraft spacecraft, string name, int id)

@@ -76,7 +76,8 @@ names give the same files or define one name or code in its kernels (steps 8 and
   would name, and for a frame class and centre, from whichever kernel it loads last: an instrument given the frame id
   of another spacecraft (NaifId × 1000) or its NAIF id, a spacecraft whose frame id is the NAIF id of another (`-1` and
   `-1000`), two instruments of two spacecraft given one id; the message names both objects, the code and its two names.
-  The default instrument ids, NaifId × 1000 − n, meet none of these.
+  Two default instrument ids, NaifId × 1000 − n, never meet each other nor a frame id, but one can be the NAIF id of
+  another spacecraft (the first instrument of `-8`, `-8001`, and a spacecraft `-8001`).
 
 Rename one of the objects, or give an instrument another id. An instrument named `FRAME`, or given the NAIF id of its
 spacecraft, is refused when it is added to its spacecraft
