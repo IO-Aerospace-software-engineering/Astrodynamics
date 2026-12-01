@@ -29,6 +29,14 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
 - **Objects.** A NAIF identifier (`399`, `-1000`, a negative number given bare) or a name SPICE knows, built in or given
   by the loaded kernels (`EARTH`, `Moon`, `DSS-13`, `SOLAR SYSTEM BARYCENTER`), read by `SpiceApi.TryGetNaifId`
   (`bodn2c_c`, choice 12 of #668). An identifier is not checked: the spacecraft a propagation wrote has no name.
+  The objects of `ephemeris` and `angular-separation`, and the object of `sub-point`, are built as
+  `SpiceApi.ReadEphemeris` by identifiers builds its observer: a site of a body SPICE names, NOTO and NEW NORCIA read by
+  their identifier, a barycentre (`3`, `EARTH BARYCENTER`, `0`), a Lagrange point (391 to 395) or a body
+  (`CelestialItem.Create`), a spacecraft from its kernels for a negative identifier
+  ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842): a barycentre exited with
+  code 2 before). The arguments that need a celestial body, the body of `celestial-body-info`, `orientation` and
+  `sub-point`, `--body` and `--center`, refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded
+  kernel gives them a frame, with exit code 2 and a message that names the argument and what was given.
 - **Values.** A number in invariant culture, a dot as decimal separator and no thousands separator, finite, in SI units and
   radians, or followed by a unit of its dimension: `km` for a length, `km/s` for a speed, `deg` for an angle
   (`400000km`, `7.5km/s`, `51.6deg`); `m`, `m/s`, `rad`, `kg` and `m2` are read too.

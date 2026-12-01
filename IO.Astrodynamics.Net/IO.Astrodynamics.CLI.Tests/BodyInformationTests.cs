@@ -102,27 +102,30 @@ public class BodyInformationsTests
     }
 
     /// <summary>
-    /// A barycentre (#818) and NOTO (#760), which are no body and have no frame: the library's argument error, an input
-    /// error of the tool (exit code 2) with the library's message, by identifier and by name. Before the fix the library
-    /// threw <see cref="System.InvalidOperationException"/> "frame can't be defined", exit code 1.
+    /// A barycentre (#818) and NOTO (#760), which are no body and have no frame: an input error of the tool (exit code 2),
+    /// by identifier and by name, in celestial-body-info, orientation and the body of sub-point, which names what was given
+    /// (#842; from #818 to #842 the library's message, which named library calls). Before #818 the library threw
+    /// <see cref="System.InvalidOperationException"/> "frame can't be defined", exit code 1.
     /// </summary>
     [Theory]
-    [InlineData(3, "EARTH BARYCENTER")]
-    [InlineData(398989, "NOTO")]
-    public void BarycenterOrNoto_IsTheLibrarysArgumentError(int id, string name)
+    [InlineData(3, "EARTH BARYCENTER", "a barycentre")]
+    [InlineData(398989, "NOTO", "a station of the kernels without a frame")]
+    public void BarycenterOrNoto_IsAnInputError(int id, string name, string kind)
     {
         using (Configuration.Lock())
         {
             CliRun.Ok("celestial-body-info", "399", "-K", "Data");
-            var fromLibrary = Assert.Throws<ArgumentException>(() => new Body.CelestialBody(id));
-            Assert.Equal(2, CliRun.ExitCodeOf(fromLibrary));
-            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", id.ToString(), "-K", "Data"));
-            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "celestial-body-info", name, "-K", "Data"));
-            // orientation and the body of sub-point build it as a body too: the same error, exit code 2 (1 before)
-            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "orientation", id.ToString(), "-K", "Data",
+            // The library refuses them as bodies
+            Assert.Equal(2, CliRun.ExitCodeOf(Assert.Throws<ArgumentException>(() => new Body.CelestialBody(id))));
+            string Expected(string argument, string given) =>
+                $"Error: {argument}: {given} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it.{Environment.NewLine}";
+            Assert.Equal(Expected("body", id.ToString()), CliRun.Fails(2, "celestial-body-info", id.ToString(), "-K", "Data"));
+            Assert.Equal(Expected("body", $"'{name}' ({id})"), CliRun.Fails(2, "celestial-body-info", name, "-K", "Data"));
+            // orientation and the body of sub-point need a body too: the same error, exit code 2 (1 before #818)
+            Assert.Equal(Expected("object", id.ToString()), CliRun.Fails(2, "orientation", id.ToString(), "-K", "Data",
                 "--begin", new TimeSystem.Time(2023, 01, 01, 1, 0, 0, TimeSystem.TimeScale.TDB).ToString(),
                 "--end", new TimeSystem.Time(2023, 01, 01, 1, 1, 0, TimeSystem.TimeScale.TDB).ToString(), "--step", "00:01:00"));
-            Assert.Equal(CliRun.ErrorLine(fromLibrary), CliRun.Fails(2, "sub-point", "301", id.ToString(), "-K", "Data", "--epoch", "0.0"));
+            Assert.Equal(Expected("body", id.ToString()), CliRun.Fails(2, "sub-point", "301", id.ToString(), "-K", "Data", "--epoch", "0.0"));
         }
     }
 }

@@ -32,7 +32,7 @@ public class OrbitalParametersConverterCommand
 
             CliKernels.Load(kernels.Kernels);
             var outputFrame = CliValues.Frame(targetFrame, "--target-frame");
-            var input = CliOrbit.Read(orbit, id => new CelestialBody(id));
+            var input = CliOrbit.Read(orbit, id => Helpers.CreateCelestialBody(id, orbit.Center, "--center"));
 
             // At the epoch and in the frame asked, then of the kind asked, labelled in the scale of the epoch written
             var epoch = outputEpoch ?? input.Epoch;

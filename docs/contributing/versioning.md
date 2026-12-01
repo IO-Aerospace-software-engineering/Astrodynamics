@@ -47,6 +47,24 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **The CLI reads a barycentre and a Lagrange point** ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), step 7 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), the Known limitation of 11.0.0 and 11.0.1). The objects of `ephemeris` and
+  `angular-separation`, and the object of `sub-point`, are built as `SpiceApi.ReadEphemeris` by identifiers builds its
+  observer, through `CelestialItem.Create`: `ephemeris 3 10`, `ephemeris 399 3`, `sub-point 3 399` and
+  `angular-separation 399 3 10` give the states and positions of `spkezr_c`, bit for bit, where they exited with code 2
+  ("is a barycenter, not a celestial body", `new CelestialBody` since #818), and so do the Lagrange points 391 to 395,
+  which were built as bodies SPICE does not name (exit code 2). The arguments that need a celestial body (the body of
+  `celestial-body-info`, `orientation` and `sub-point`, `--body` of `propagate`, `--center` of `propagate` and
+  `orbital-parameters-converter`) refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded kernel
+  gives them a frame, with exit code 2 as before and a message that names the argument and what was given
+  (`body: 'EARTH BARYCENTER' (3) is a barycentre, not a celestial body; ...`), where the library's message named library
+  calls (`new Barycenter(3)`, `CelestialItem.Create(3)`), a Lagrange point was "no name in SPICE", and a centre was
+  reported under `--orbit`. The library is unchanged. Migration: none.
+
 ### 11.0.1
 
 A patch of 11.0.0, step 4 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the runs of a Monte Carlo campaign

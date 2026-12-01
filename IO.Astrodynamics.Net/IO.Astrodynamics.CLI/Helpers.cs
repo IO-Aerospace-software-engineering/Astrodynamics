@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.CLI.Cli;
 using IO.Astrodynamics.CLI.Commands;
 using IO.Astrodynamics.CLI.Commands.Parameters;
 using IO.Astrodynamics.Coordinates;
@@ -56,11 +57,13 @@ public class Helpers
     }
 
     /// <summary>
-    /// A celestial body, or for a negative identifier the kernel-backed spacecraft, which reads its SPK (#542): a managed
-    /// spacecraft has no state, its ephemeris was a NullReferenceException. An identifier of the form of a site
-    /// (<see cref="SpiceApi.IsSiteId"/>) that reaches it, one whose body SPICE does not name (NOTO, NEW NORCIA), is the
-    /// object of the kernels read by its identifier (#750: before, a <see cref="CelestialBody"/>, which has no frame for it),
-    /// the object <see cref="CelestialItem.Create"/> builds for it since #760.
+    /// The celestial item of an identifier, as <see cref="SpiceApi.ReadEphemeris(Time, int, int, Frame, Aberration)"/> builds
+    /// its observer: for an identifier of the form of a site (<see cref="SpiceApi.IsSiteId"/>) that reaches it, one whose
+    /// body SPICE does not name (NOTO, NEW NORCIA), the object of the kernels read by its identifier (#750); for any other
+    /// identifier of 0 or more, the item <see cref="CelestialItem.Create"/> builds, a barycentre (0 to 9), a Lagrange point
+    /// (391 to 395) or a body (#842: before, <c>new CelestialBody</c>, which refuses a barycentre since #818 and does not
+    /// build a Lagrange point SPICE does not name); for a negative identifier the kernel-backed spacecraft, which reads its
+    /// SPK (#542: a managed spacecraft has no state, its ephemeris was a NullReferenceException).
     /// </summary>
     /// <param name="objectId">The NAIF identifier.</param>
     /// <param name="epoch">An epoch the SPK of a spacecraft covers, which its constructor reads.</param>
@@ -73,15 +76,63 @@ public class Helpers
 
         if (int.IsPositive(objectId))
         {
-            return new CelestialBody(objectId);
+            return CelestialItem.Create(objectId);
         }
 
         return new Spacecraft(objectId, $"spc{objectId}", epoch);
     }
 
     /// <summary>
+    /// The celestial body of an argument that needs one (the body of <c>celestial-body-info</c>, <c>orientation</c> and
+    /// <c>sub-point</c>, <c>--body</c> and <c>--center</c>): <c>new CelestialBody(objectId)</c>, but for an identifier
+    /// <see cref="CelestialItem.Create"/> builds as another item, a barycentre (0 to 9), a Lagrange point (391 to 395) or an
+    /// object of the kernels (NOTO and NEW NORCIA without a frame, <see cref="SpiceApi.IsKernelObjectId"/>), an input error
+    /// that names the argument and what was given (#842: the library's error named library calls, and a Lagrange point
+    /// SPICE does not name was "no name in SPICE"); the commands that read such an item (<c>ephemeris</c>,
+    /// <c>angular-separation</c>, the object of <c>sub-point</c>) build it with <see cref="CreateCelestialItem"/>.
+    /// </summary>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
+    /// <exception cref="CliInputException">A barycentre, a Lagrange point or an object of the kernels.</exception>
+    internal static CelestialBody CreateCelestialBody(int objectId, string text, string argument)
+    {
+        string kind;
+        switch (objectId)
+        {
+            case >= 0 and < 10:
+                kind = "a barycentre";
+                break;
+            case >= 391 and <= 395:
+                kind = "a Lagrange point";
+                break;
+            default:
+                if (!SpiceApi.IsKernelObjectId(objectId))
+                {
+                    return new CelestialBody(objectId);
+                }
+
+                // NOTO and NEW NORCIA: a body when a loaded kernel gives them a frame (OBJECT_398989_FRAME), as for the
+                // library; an identifier SPICE does not name throws the library's ArgumentException (naifId)
+                if (CelestialItem.Create(objectId) is CelestialBody body)
+                {
+                    return body;
+                }
+
+                kind = "a station of the kernels without a frame";
+                break;
+        }
+
+        var given = text.Trim();
+        var id = objectId.ToString(CultureInfo.InvariantCulture);
+        throw new CliInputException(
+            $"{argument}: {(given == id ? id : $"'{given}' ({id})")} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it.");
+    }
+
+    /// <summary>
     /// The reader of the orientation of an object relative to <paramref name="referenceFrame"/>, at an epoch: that of a
-    /// celestial body, or, for a negative identifier, the CK of the spacecraft (#542).
+    /// celestial body (<see cref="CreateCelestialBody"/>, <paramref name="text"/> the argument as given), or, for a negative
+    /// identifier, the CK of the spacecraft (#542).
     /// </summary>
     /// <remarks>
     /// A spacecraft is read by its NAIF identifier alone, as the CLI names it: the CK of its structure (the identifier
@@ -93,11 +144,11 @@ public class Helpers
     /// tell, and an SPK; the managed spacecraft built before had an empty attitude record, the identity, whatever its CK.
     /// An epoch the CK does not cover throws <see cref="InvalidOperationException"/>.
     /// </remarks>
-    internal static Func<Time, StateOrientation> CreateOrientationReader(int objectId, Frame referenceFrame)
+    internal static Func<Time, StateOrientation> CreateOrientationReader(int objectId, string text, Frame referenceFrame)
     {
         if (int.IsPositive(objectId))
         {
-            var celestialBody = new CelestialBody(objectId);
+            var celestialBody = CreateCelestialBody(objectId, text, "object");
             return epoch => celestialBody.GetOrientation(referenceFrame, epoch);
         }
 
