@@ -316,13 +316,16 @@ public class DefaultIntegratorFiguresTests
                 Assert.Equal(initialCovariance.HasValue, spacecraft.PropagatedStates[^1].Covariance.HasValue);
             }
 
-            // Assert: the solution kept holds at least its arrays of accepted steps, on the median of the runs
+            // Assert: the solution kept holds at least its arrays of accepted steps, on the median of the runs. The total is
+            // the sum of the medians of its two parts, each read by its own drop: on Windows x64 three runs in five read
+            // high in one part or the other (CI run 46639683266: totals 0.642, 0.829, 0.579, 0.803 and 0.579 MB), so the
+            // median of the totals is not robust where the medians of the parts are
             var totals = solutions.Zip(forceModels, (solution, forceModel) => solution + forceModel).ToArray();
             long stepArrays = (long)steps.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<AcceptedStep>();
             _output.WriteLine($"MEASURE #790 memory of the last propagation, LEO day, EGM2008 10x10, Moon, Sun, drag, " +
-                              $"{name}: {Megabytes(Median(totals))} MB, of which LastPropagation " +
+                              $"{name}: {Megabytes(Median(solutions) + Median(forceModels))} MB, of which LastPropagation " +
                               $"{Megabytes(Median(solutions))} MB and LastForceModel {Megabytes(Median(forceModels))} MB, " +
-                              $"the medians of {MemoryRepetitions} runs ({string.Join(", ", totals.Select(Megabytes))} MB; " +
+                              $"the medians of {MemoryRepetitions} runs (totals {string.Join(", ", totals.Select(Megabytes))} MB; " +
                               $"LastPropagation {string.Join(", ", solutions.Select(Megabytes))} MB); {steps.Steps} steps, " +
                               $"a capacity of {steps.Capacity} steps");
             Assert.True(Median(solutions) >= stepArrays,
