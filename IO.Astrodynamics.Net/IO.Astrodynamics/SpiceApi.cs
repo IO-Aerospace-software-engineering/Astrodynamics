@@ -1080,6 +1080,19 @@ public class SpiceApi
     }
 
     /// <summary>
+    /// Whether the registry still holds <paramref name="record"/>, a record of a scoped load
+    /// (<see cref="LoadKernelFilesScoped"/>), by reference: false once a user's unload, a writer that replaced its file or
+    /// the scoped unload removed it.
+    /// </summary>
+    internal bool HoldsRecord(KernelFile record)
+    {
+        lock (lockObject)
+        {
+            return _kernels.Any(x => x.Files.Any(f => ReferenceEquals(f, record)));
+        }
+    }
+
+    /// <summary>
     /// Loads each file by its own path, in the order given, one entry of <see cref="GetLoadedKernels"/> each, and returns
     /// the records it registered, which <see cref="UnloadKernelFilesScoped"/> unloads (decision 80 of #668). The caller
     /// checked that no entry holds the files nor their directory (<see cref="ThrowIfKernelSetTargetHeld"/>), so each file is

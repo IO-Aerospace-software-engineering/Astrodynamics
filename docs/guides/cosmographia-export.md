@@ -55,12 +55,34 @@ that SPICE holds, a meta-kernel's included (#799, decision 103 of
 export under SPICE's load, whose text kernels stayed in the kernel pool with the old content, and a later unload that
 read them again failed). Unload it before the export, and load the new one after it.
 
-Two limits remain. Two spacecraft, sites or stars of one name are written onto the same files, the last one winning
-with no exception ([#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823)): give each
-object of a scenario its own name. The trajectory plot of a spacecraft reads the period of its initial orbit, which
-throws `InvalidOperationException` for an open orbit
-([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824)); since 11.0.0 the previous
-export is left as it was.
+The export refuses too, with `InvalidOperationException` before anything is deleted or written, two objects whose
+names give the same files or define one name in its kernels (step 8 of
+[#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850)):
+
+- two spacecraft, two sites or two stars whose names have one upper-cased form (invariant culture), which write the
+  same directory or file under `Spacecrafts`, `Sites` or `Stars` on a case-insensitive file system, and the same files
+  on any when the names are equal ([#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823);
+  before, the last one written won with no exception);
+- two objects whose frame kernels define one body or frame name
+  ([#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825)), which SPICE and Cosmographia
+  would read from whichever kernel they load last: a spacecraft `S` defines the body `S` and its frame `S_FRAME`, an
+  instrument `I` of it the frame `S_I`, a site `T` the body `T` and its frame `T_TOPO`, all upper-cased, so a spacecraft
+  `A` with an instrument `B` and a spacecraft `A_B`, a spacecraft `A` and a spacecraft `A_FRAME`, or a site and a
+  spacecraft of one name, are refused; the message names both objects and the name. A body name and a frame name are
+  two name spaces: a spacecraft `X_TOPO` and a site `X` are exported.
+
+Rename one of the objects. An instrument named `FRAME` is refused when it is added to its spacecraft
+([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812)).
+
+`observations.json` lists the observations (`InstrumentPointingToAttitude`) of every spacecraft of the scenario, and
+holds no item for a scenario without one, since the loader file requires it
+([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826); before, each spacecraft
+rewrote the file, which kept the last one's only, and none was written without a spacecraft). The trajectory plot of a
+spacecraft spans the period of its initial orbit, its lead a tenth of it; an open initial orbit, a parabola or a
+hyperbola, has no period, and its plot spans the window of the scenario, as does an ellipse of the near-parabolic band
+whose period a `TimeSpan` cannot hold
+([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824); before, the export threw
+`InvalidOperationException` at the period, and `astro propagate` with an escape orbit exited with code 1).
 
 The layout adds to the output directory `/<Mission>_<Scenario>/Spacecrafts/<name>/Orientation/<name>.ck` for the CK of
 a spacecraft, usually the longest kernel: 31 characters plus the mission and scenario names and twice the spacecraft

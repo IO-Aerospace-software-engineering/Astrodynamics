@@ -165,20 +165,6 @@ public class ExportCheckTests
     }
 
     /// <summary>
-    /// The catalog that throws (the trajectory plot of a spacecraft on an open orbit reads its period, #824, not fixed)
-    /// leaves the previous export as it was: the catalog is written into the scratch directory too, after the kernels and
-    /// before the previous export is replaced (#799(b)).
-    /// </summary>
-    [Fact]
-    public async Task Export_WhoseCatalogThrows_LeavesThePreviousExport()
-    {
-        var earth = TestHelpers.EarthAtJ2000;
-        var hyperbola = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 12000.0, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
-
-        await RefusedAsync(Simulated(orbit: hyperbola));
-    }
-
-    /// <summary>
     /// An export that passes its checks replaces the previous export, the file beside it kept, and leaves nothing in its
     /// scratch root nor loaded.
     /// </summary>

@@ -38,6 +38,13 @@ public class CosmographiaExporter
     /// its kernels under <c>Spacecrafts</c>, <c>Sites</c> and <c>Stars</c>, and the Cosmographia catalog files.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The catalog lists the observations of every spacecraft in one <c>observations.json</c>, which holds no item for a
+    /// scenario without one (#826: before, each spacecraft rewrote it, and none was written without a spacecraft), and
+    /// plots the trajectory of a spacecraft over the period of its initial orbit, or over the window of the scenario for an
+    /// orbit without a period a <see cref="TimeSpan"/> holds (#824: before, an open orbit threw).
+    /// </para>
+    /// <para>
     /// The export checks its names first, then writes its kernels and its catalog into a new scratch directory, and only
     /// then replaces the previous export, so a check, a writer or the catalog that throws leaves the previous export and
     /// the output directory as they were (#799(b), decision 74 of #668, decided by S. Guillet, 2026-11-23; before, the
@@ -46,6 +53,7 @@ public class CosmographiaExporter
     /// of each spacecraft is loaded from it while its CK is written and unloaded after (the sequence of
     /// <see cref="Spacecraft.WriteKernels"/>, R14 of #668; its frame kernel too before 11.0.0, which changed no byte of
     /// the CK), so the export leaves the kernels SPICE holds as they were.
+    /// </para>
     /// </remarks>
     /// <param name="scenario">The simulated scenario.</param>
     /// <param name="outputDirectory">The directory of the export.</param>
@@ -59,8 +67,13 @@ public class CosmographiaExporter
     /// one, or SPICE holds a file of it, from <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> or a meta-kernel (#799(c),
     /// decisions 102 and 103 of #668, decided by S. Guillet, 2026-11-25: before, the export deleted it under SPICE's load,
     /// whose text kernels stayed in the pool with the old content); unload it first.
-    /// Or a kernel writer or the catalog throws (a kernel variable SPICE cannot read, a spacecraft without stored states or
-    /// attitude record, a star of fewer than three stored states, the period of an open orbit). Nothing is deleted.</exception>
+    /// Or two spacecraft, two sites or two stars have names of one invariant upper-cased form, which give the same files
+    /// (#823, step 8 of #850: before, the last one written won); or two objects define one body or frame name in the frame
+    /// kernels of the export (#825: a spacecraft A with an instrument B and a spacecraft A_B, a spacecraft A and a
+    /// spacecraft A_FRAME, a site and a spacecraft of one name), which SPICE would read from whichever kernel it loads
+    /// last. Nothing is deleted or written.
+    /// Or a kernel writer throws (a kernel variable SPICE cannot read, a spacecraft without stored states or attitude
+    /// record, a star of fewer than three stored states). Nothing is deleted.</exception>
     /// <exception cref="ArgumentException">A kernel of the export would have a full path longer than the 255 characters
     /// (UTF-8 bytes) of a kernel name SPICE takes, which <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> could not load: under the output
     /// directory (parameter <c>outputDirectory</c>), or under the new directory of the system temporary directory
@@ -80,6 +93,7 @@ public class CosmographiaExporter
         // The names first: a name that leaves its directory would make every path below meaningless (#799(a), #822)
         var exportName = ExportName(scenario);
         CheckNames(scenario, exportName);
+        CheckUniqueNames(scenario);
         var missionOutputPath = Path.Combine(outputDirectory.FullName, exportName);
         foreach (var kernel in KernelPaths(scenario))
         {
@@ -160,6 +174,44 @@ public class CosmographiaExporter
         }
     }
 
+    /// <summary>
+    /// Checks that no two objects of the scenario write the same files or define one name in the kernels of the export
+    /// (#823, #825, step 8 of #850): the spacecraft, the sites and the stars, each kind in its directory, by the invariant
+    /// upper-cased form of their names, which a case-insensitive file system and the kernels read as one; then the body
+    /// and frame names the frame kernels of the spacecraft, their instruments and the sites define
+    /// (<see cref="Kernels.KernelSetNames"/>).
+    /// </summary>
+    private static void CheckUniqueNames(Scenario scenario)
+    {
+        CheckUniqueFileNames(scenario.Spacecrafts.Select(x => (x.Name, $"the spacecraft '{x.Name}'")), "Spacecrafts");
+        CheckUniqueFileNames(scenario.Sites.Select(x => (x.Name, $"the site '{x.Name}'")), "Sites");
+        CheckUniqueFileNames(scenario.Stars.Select(x => (x.Name, $"the star '{x.Name}'")), "Stars");
+
+        var conflict = Kernels.KernelSetNames.FindConflict(scenario.Spacecrafts.SelectMany(Kernels.KernelSetNames.Of)
+            .Concat(scenario.Sites.SelectMany(Kernels.KernelSetNames.Of)));
+        if (conflict != null)
+        {
+            throw new InvalidOperationException(
+                $"The Cosmographia export cannot write its kernels: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Rename one of them.");
+        }
+    }
+
+    // Two objects of one kind whose names have one invariant upper-cased form write the same files under the directory
+    // of their kind: the same name on any file system, two names that differ in case on a case-insensitive one
+    private static void CheckUniqueFileNames(IEnumerable<(string Name, string Owner)> objects, string directory)
+    {
+        var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, owner) in objects)
+        {
+            string upper = name.ToUpperInvariant();
+            if (!named.TryAdd(upper, owner))
+            {
+                throw new InvalidOperationException(
+                    $"The Cosmographia export cannot write {named[upper]} and {owner}: their names have one upper-cased form, {upper}, and give the same files under {directory}, the last one written winning. Give each object its own name.");
+            }
+        }
+    }
+
     private async Task ExportSites(Scenario scenario, DirectoryInfo outputDirectory)
     {
         var sitesByBody = scenario.Sites.GroupBy(x => x.CelestialBody);
@@ -219,61 +271,62 @@ public class CosmographiaExporter
         ObservationRootObject observationJson = new ObservationRootObject();
         observationJson.name = $"{scenario.Mission.Name}_{scenario.Name}";
         observationJson.version = "1.0";
+
+        // One item per instrument of every spacecraft that ran an InstrumentPointingToAttitude, written once after the loop,
+        // an empty list without any: the loader requires the file (#826; before, each spacecraft rewrote it, and none was
+        // written without a spacecraft)
+        var items = new List<ObservationItems>();
         foreach (var spacecraft in scenario.Spacecrafts)
         {
             var maneuvers = spacecraft.ExecutedManeuvers.OfType<InstrumentPointingToAttitude>().ToArray();
-            var maneuversGroupedByInstruments = maneuvers.GroupBy(x => x.Instrument);
-            var maneuverByInstruments = maneuversGroupedByInstruments as IGrouping<Instrument, InstrumentPointingToAttitude>[] ?? maneuversGroupedByInstruments.ToArray();
-            observationJson.items = new ObservationItems[maneuverByInstruments.Count()];
-            int idx = 0;
-            foreach (var maneuverByInstrument in maneuverByInstruments)
+            foreach (var maneuverByInstrument in maneuvers.GroupBy(x => x.Instrument))
             {
-                observationJson.items[idx] = new ObservationItems();
-                observationJson.items[idx].obsClass = "observation";
-                observationJson.items[idx].name = $"{spacecraft.Name.ToUpperInvariant()}_{maneuverByInstrument.Key.Name.ToUpperInvariant()}_OBSERVATIONS";
-                observationJson.items[idx].startTime = scenario.Window.StartDate.ToString();
-                observationJson.items[idx].endTime = scenario.Window.EndDate.ToString();
-                observationJson.items[idx].center = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
-                observationJson.items[idx].trajectoryFrame = new ObservationTrajectoryFrame();
-                observationJson.items[idx].trajectoryFrame.type = "BodyFixed";
-                observationJson.items[idx].trajectoryFrame.body = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
+                var item = new ObservationItems();
+                items.Add(item);
+                item.obsClass = "observation";
+                item.name = $"{spacecraft.Name.ToUpperInvariant()}_{maneuverByInstrument.Key.Name.ToUpperInvariant()}_OBSERVATIONS";
+                item.startTime = scenario.Window.StartDate.ToString();
+                item.endTime = scenario.Window.EndDate.ToString();
+                item.center = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
+                item.trajectoryFrame = new ObservationTrajectoryFrame();
+                item.trajectoryFrame.type = "BodyFixed";
+                item.trajectoryFrame.body = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
 
-                observationJson.items[idx].bodyFrame = new ObservationBodyFrame();
-                observationJson.items[idx].bodyFrame.type = "BodyFixed";
-                observationJson.items[idx].bodyFrame.body = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
+                item.bodyFrame = new ObservationBodyFrame();
+                item.bodyFrame.type = "BodyFixed";
+                item.bodyFrame.body = CatalogBodyName(spacecraft.InitialOrbitalParameters.Observer.Name);
 
-                observationJson.items[idx].geometry = new ObservationGeometry();
-                observationJson.items[idx].geometry.type = "Observations";
-                observationJson.items[idx].geometry.sensor = $"{spacecraft.Name.ToUpperInvariant()}_{maneuverByInstrument.Key.Name.ToUpperInvariant()}";
-                observationJson.items[idx].geometry.footprintColor = _instrumentColors[maneuverByInstrument.Key];
-                observationJson.items[idx].geometry.footprintOpacity = 0.4;
-                observationJson.items[idx].geometry.showResWithColor = false;
-                observationJson.items[idx].geometry.sideDivisions = 125;
-                observationJson.items[idx].geometry.alongTrackDivisions = 500;
-                observationJson.items[idx].geometry.shadowVolumeScaleFactor = 1.75;
-                observationJson.items[idx].geometry.fillInObservations = false;
+                item.geometry = new ObservationGeometry();
+                item.geometry.type = "Observations";
+                item.geometry.sensor = $"{spacecraft.Name.ToUpperInvariant()}_{maneuverByInstrument.Key.Name.ToUpperInvariant()}";
+                item.geometry.footprintColor = _instrumentColors[maneuverByInstrument.Key];
+                item.geometry.footprintOpacity = 0.4;
+                item.geometry.showResWithColor = false;
+                item.geometry.sideDivisions = 125;
+                item.geometry.alongTrackDivisions = 500;
+                item.geometry.shadowVolumeScaleFactor = 1.75;
+                item.geometry.fillInObservations = false;
 
-                observationJson.items[idx].geometry.groups = new ObservationGroup[maneuverByInstrument.Count()];
+                item.geometry.groups = new ObservationGroup[maneuverByInstrument.Count()];
                 int groupIdx = 0;
                 foreach (var maneuver in maneuverByInstrument)
                 {
-                    observationJson.items[idx].geometry.groups[groupIdx] = new ObservationGroup();
+                    item.geometry.groups[groupIdx] = new ObservationGroup();
                     if (maneuver.ManeuverWindow != null)
                     {
-                        observationJson.items[idx].geometry.groups[groupIdx].startTime = maneuver.ManeuverWindow.Value.StartDate.ToString();
-                        observationJson.items[idx].geometry.groups[groupIdx].endTime = maneuver.ManeuverWindow.Value.EndDate.ToString();
+                        item.geometry.groups[groupIdx].startTime = maneuver.ManeuverWindow.Value.StartDate.ToString();
+                        item.geometry.groups[groupIdx].endTime = maneuver.ManeuverWindow.Value.EndDate.ToString();
                     }
 
-                    observationJson.items[idx].geometry.groups[groupIdx].obsRate = 0;
+                    item.geometry.groups[groupIdx].obsRate = 0;
                     groupIdx++;
                 }
-
-                idx++;
             }
-
-            await using var fileStream = File.Create(Path.Combine(outputDirectory.FullName, "observations.json"));
-            await JsonSerializer.SerializeAsync(fileStream, observationJson, CosmographiaJsonContext.Default.ObservationRootObject);
         }
+
+        observationJson.items = items.ToArray();
+        await using var fileStream = File.Create(Path.Combine(outputDirectory.FullName, "observations.json"));
+        await JsonSerializer.SerializeAsync(fileStream, observationJson, CosmographiaJsonContext.Default.ObservationRootObject);
     }
 
     private async Task ExportSensors(Scenario scenario, DirectoryInfo outputDirectory)
@@ -359,9 +412,10 @@ public class CosmographiaExporter
             spacecraftJson.items[idx].label.color = GetSpacecraftColor(spacecraft);
             spacecraftJson.items[idx].trajectoryPlot = new SpacecraftTrajectoryPlot();
             spacecraftJson.items[idx].trajectoryPlot.color = spacecraftJson.items[idx].label.color;
-            spacecraftJson.items[idx].trajectoryPlot.duration = string.Create(CultureInfo.InvariantCulture, $"{spacecraft.InitialOrbitalParameters.Period().TotalDays} d");
+            double plotDays = TrajectoryPlotDuration(spacecraft.InitialOrbitalParameters, scenario.Window).TotalDays;
+            spacecraftJson.items[idx].trajectoryPlot.duration = string.Create(CultureInfo.InvariantCulture, $"{plotDays} d");
             spacecraftJson.items[idx].trajectoryPlot.fade = 1;
-            spacecraftJson.items[idx].trajectoryPlot.lead = string.Create(CultureInfo.InvariantCulture, $"{spacecraft.InitialOrbitalParameters.Period().TotalDays * 0.1} d");
+            spacecraftJson.items[idx].trajectoryPlot.lead = string.Create(CultureInfo.InvariantCulture, $"{plotDays * 0.1} d");
             spacecraftJson.items[idx].trajectoryPlot.visible = true;
             spacecraftJson.items[idx].trajectoryPlot.lineWidth = 3;
 
@@ -370,6 +424,30 @@ public class CosmographiaExporter
 
         await using var fileStream = File.Create(Path.Combine(outputDirectory.FullName, "spacecrafts.json"));
         await JsonSerializer.SerializeAsync(fileStream, spacecraftJson, CosmographiaJsonContext.Default.SpacecraftRootObject);
+    }
+
+    /// <summary>
+    /// The span of the trajectory plot of a spacecraft (#824, step 8 of #850): the period of its initial orbit, as before,
+    /// when it is an ellipse whose period a <see cref="TimeSpan"/> holds; otherwise, an open orbit (a parabola or a
+    /// hyperbola, which has no period) or an ellipse of the near-parabolic band whose period overflows, the window of the
+    /// scenario, the span of its trajectory in the export. Before, the export threw at the period.
+    /// </summary>
+    internal static TimeSpan TrajectoryPlotDuration(OrbitalParameters.OrbitalParameters initialOrbit, Window window)
+    {
+        double a = initialOrbit.SemiMajorAxis();
+        if (double.IsFinite(a) && a > 0.0)
+        {
+            try
+            {
+                return initialOrbit.Period();
+            }
+            catch (OverflowException)
+            {
+                // A period of 29 227 years or more (#455): the window instead
+            }
+        }
+
+        return window.Length;
     }
 
     /// <summary>
