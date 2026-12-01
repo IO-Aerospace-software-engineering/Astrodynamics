@@ -1313,7 +1313,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// files written in it, and SPICE must hold none of the files it writes, from a load of the library, a meta-kernel's
         /// or a live <see cref="SpacecraftKernels"/> (decisions 80 and 102 of #668): unload them first, or Dispose the
         /// handle; and no body or frame name its frame kernels define may be defined under another id by a set of another
-        /// call whose frame kernel SPICE still holds from that call's load (#825, step 8 of #850: the instrument B of a
+        /// call while SPICE holds, from that call's load, the frame kernel that defines it (#825, step 8 of #850: the instrument B of a
         /// spacecraft A and a spacecraft A_B both define the body A_B, which SPICE would read from whichever frame kernel it
         /// loaded last). Two spacecraft are written into one directory with the first handle alive; one spacecraft per
         /// directory is the advice, since the files of a spacecraft and of an instrument of another can share a name.

@@ -416,8 +416,9 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   loaded last; the message names both objects, the name and the frame kernel of the set that holds it. The names are
   those of the frame kernels, upper-cased in the invariant culture: a spacecraft `S` defines the body `S` and its frame
   `S_FRAME`, as a frame and as a body, an instrument `I` the frame `S_I`, as a frame and as a body; a body name and a
-  frame name are two name spaces. A set counts while SPICE holds its frame kernel from the call's own load: once the
-  handle is disposed, or the file unloaded by the user, the second spacecraft is written; the same spacecraft written
+  frame name are two name spaces. A name counts while SPICE holds, from the call's own load, the frame kernel that
+  defines it (the spacecraft's `<name>.tf` for its names, `<name>_<instrument>.tf` for an instrument's): once the handle
+  is disposed, or that file unloaded by the user, the second spacecraft is written; the same spacecraft written
   again elsewhere defines its names under the same ids and is written. Two spacecraft can be written into one
   directory, the first handle alive; one spacecraft per directory is the advice, since a spacecraft `A_B` and the
   instrument `B` of a spacecraft `A` write the same file `A_B.tf`, which the second call replaces once the first handle

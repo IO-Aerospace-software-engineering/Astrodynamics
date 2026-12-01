@@ -79,8 +79,8 @@ holds no item for a scenario without one, since the loader file requires it
 ([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826); before, each spacecraft
 rewrote the file, which kept the last one's only, and none was written without a spacecraft). The trajectory plot of a
 spacecraft spans the period of its initial orbit, its lead a tenth of it; an open initial orbit, a parabola or a
-hyperbola, has no period, and its plot spans the window of the scenario, as does an ellipse of the near-parabolic band
-whose period a `TimeSpan` cannot hold
+hyperbola, has no period, and its plot spans the window of the scenario, as does an ellipse whose period a `TimeSpan`
+cannot hold (29 227 years or more: the near-parabolic band, for instance)
 ([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824); before, the export threw
 `InvalidOperationException` at the period, and `astro propagate` with an escape orbit exited with code 1).
 

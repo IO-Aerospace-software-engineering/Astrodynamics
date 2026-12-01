@@ -82,12 +82,12 @@ change only for a scenario of several spacecraft with observations, without a sp
   ([#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825), step 8 of #850; a patch under
   D1 of #850). `WriteKernels` throws `InvalidOperationException`, before anything is written, created or loaded, when a
   body or frame name of the spacecraft's frame kernels is defined under another id by the set of another `WriteKernels`
-  call whose frame kernel SPICE still holds from that call's load: the instrument `B` of a spacecraft `A` and a
+  call while SPICE holds, from that call's load, the frame kernel that defines it: the instrument `B` of a spacecraft `A` and a
   spacecraft `A_B`, written into two directories, both defined the body `A_B`, and SPICE read whichever frame kernel it
   loaded last (in one directory, the second call was already refused while the first handle lived: decision 80 of #668,
   the file `A_B.tf` held). The same spacecraft written again elsewhere defines its names under the same ids and is
-  written; once the first handle is disposed, or its frame kernel unloaded by the user, the second spacecraft is
-  written. Migration: dispose the first handle, or rename one of the objects.
+  written; once the first handle is disposed, or the frame kernel that defines the name (`A_B.tf`, the instrument's)
+  unloaded by the user, the second spacecraft is written. Migration: dispose the first handle, or rename one of the objects.
 
 **Fixed**
 
@@ -100,7 +100,7 @@ change only for a scenario of several spacecraft with observations, without a sp
 - **The trajectory plot of an open orbit in the Cosmographia export**
   ([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824)). The plot of a spacecraft
   spans the period of its initial orbit, as before, when it is an ellipse; for an open orbit (a parabola or a
-  hyperbola), which has no period, and for an ellipse of the near-parabolic band whose period a `TimeSpan` cannot hold,
+  hyperbola), which has no period, and for an ellipse whose period a `TimeSpan` cannot hold (29 227 years or more: the near-parabolic band, for instance),
   it spans the window of the scenario, its lead a tenth of it. Before, the export threw `InvalidOperationException`
   (`OverflowException` for the band) at `Period()`, the previous export left as it was since #799, and `astro propagate`
   of an escape orbit exited with code 1. Migration: none.
@@ -118,6 +118,10 @@ Those of [11.0.2](#1102), but the Cosmographia export and the names of a kernel 
   the same names in its directory: once the handle of a spacecraft `A` with an instrument `B` is disposed, a spacecraft
   `A_B` written into the same directory replaces `A_B.tf`, `A`'s instrument frame kernel, with its own frame kernel, and
   a later load of the directory defines the body `A_B` as the spacecraft. Write one spacecraft per directory.
+- **Codes composed across the objects of a set** ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)). The export and `WriteKernels` check the names
+  their frame kernels define, not the codes: an instrument given the id of another spacecraft's frame (NaifId × 1000)
+  makes both frame kernels define that frame id, SPICE reading whichever it loads last. Keep the default instrument ids,
+  NaifId × 1000 − n, or ids no other object of the set uses.
 
 ### 11.0.2
 

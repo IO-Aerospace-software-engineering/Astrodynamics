@@ -86,7 +86,8 @@ internal static class CultureKernelSet
     /// tr-TR); <c>EXPORT-COMPOSED</c>, the export of a spacecraft "ai825" with an instrument "bi" and a spacecraft
     /// "AI825_BI"; <c>WRITE-KERNELS-COMPOSED</c>, <see cref="Spacecraft.WriteKernels"/> of a spacecraft "CI825_DI" while
     /// the set of a spacecraft "ci825" with an instrument "di" is loaded. Each gives <c>REFUSED</c> for the
-    /// <see cref="ArgumentException"/> or <see cref="InvalidOperationException"/> of the check, <c>ACCEPTED</c> otherwise.
+    /// <see cref="ArgumentException"/> or <see cref="InvalidOperationException"/> of the check (its message), <c>OTHER</c> for
+    /// another exception of those types, <c>ACCEPTED</c> otherwise.
     /// The solar system kernels must be loaded.
     /// </summary>
     internal static async Task<IReadOnlyList<(string Case, string Result)>> NameChecksAsync(DirectoryInfo output)
@@ -127,9 +128,9 @@ internal static class CultureKernelSet
                 await new CosmographiaExporter().ExportAsync(scenario, output);
                 return "ACCEPTED";
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException exception)
             {
-                return "REFUSED";
+                return Refused(exception);
             }
         }
 
@@ -138,9 +139,9 @@ internal static class CultureKernelSet
             NewSpacecraft(-1812, "sat812").AddCircularInstrument("frame", 0.25, Vector3.VectorZ, Vector3.VectorX);
             results.Add(("INSTRUMENT-FRAME", "ACCEPTED"));
         }
-        catch (ArgumentException)
+        catch (ArgumentException exception)
         {
-            results.Add(("INSTRUMENT-FRAME", "REFUSED"));
+            results.Add(("INSTRUMENT-FRAME", Refused(exception)));
         }
 
         results.Add(("EXPORT-TWINS", await Export("Twins", NewSpacecraft(-1823, "sati823"), NewSpacecraft(-1824, "SATI823"))));
@@ -160,14 +161,21 @@ internal static class CultureKernelSet
 
                 results.Add(("WRITE-KERNELS-COMPOSED", "ACCEPTED"));
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException exception)
             {
-                results.Add(("WRITE-KERNELS-COMPOSED", "REFUSED"));
+                results.Add(("WRITE-KERNELS-COMPOSED", Refused(exception)));
             }
         }
 
         return results;
     }
+
+    // REFUSED for the refusal of the name checks (#812, #823, #825), whose messages say "both define" or "one upper-cased
+    // form", OTHER for another exception, so that a refusal for another cause does not pass for the check's
+    private static string Refused(Exception exception) =>
+        exception.Message.Contains("both define", StringComparison.Ordinal) || exception.Message.Contains("one upper-cased form", StringComparison.Ordinal)
+            ? "REFUSED"
+            : "OTHER";
 
     /// <summary>Writes the kernels of <see cref="Files"/> into <paramref name="directory"/>.</summary>
     internal static void Write(Spacecraft spacecraft, Site site, DirectoryInfo directory)

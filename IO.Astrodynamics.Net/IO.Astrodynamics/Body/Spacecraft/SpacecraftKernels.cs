@@ -32,10 +32,11 @@ public sealed record InstrumentKernelFiles(Instrument Instrument, FileInfo Frame
 /// handle's record left SPICE (a user's unload, a writer that replaced it) is not the handle's and stays.
 /// </para>
 /// <para>
-/// While SPICE holds its frame kernels from its own load, the handle's set defines the body and frame names of its
-/// spacecraft and instruments for <see cref="Spacecraft.WriteKernels"/>, which refuses a spacecraft that would define one
-/// of them under another id (#825, step 8 of #850); after <see cref="Dispose"/>, or a user's unload of the frame kernel,
-/// it defines none.
+/// The handle's set defines the body and frame names of its spacecraft and instruments for
+/// <see cref="Spacecraft.WriteKernels"/>, which refuses a spacecraft that would define one of them under another id (#825,
+/// step 8 of #850): each name while SPICE holds, from the handle's own load, the frame kernel that defines it (the
+/// spacecraft's for its body and frame names, an instrument's for its frame name). After <see cref="Dispose"/> the set
+/// defines none; a user's unload of one of its frame kernels drops the names of that kernel only.
 /// </para>
 /// <para>
 /// No finalizer: an undisposed handle leaves its kernels loaded for the life of the process, as
@@ -122,7 +123,7 @@ public sealed class SpacecraftKernels : IDisposable
 
     /// <summary>
     /// Throws when a name of <paramref name="definitions"/> is defined under another code by a set of
-    /// <see cref="Spacecraft.WriteKernels"/> whose frame kernel SPICE still holds from the set's own load (#825, step 8 of
+    /// <see cref="Spacecraft.WriteKernels"/> while SPICE holds, from the set's own load, the frame kernel that defines it (#825, step 8 of
     /// #850): both loaded, SPICE would read whichever frame kernel it loaded last. The same name under the same code (the
     /// same spacecraft written again) is one definition. Called under the lock of SPICE, before anything is written.
     /// </summary>

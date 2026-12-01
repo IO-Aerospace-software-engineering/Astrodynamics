@@ -429,7 +429,7 @@ public class CosmographiaExporter
     /// <summary>
     /// The span of the trajectory plot of a spacecraft (#824, step 8 of #850): the period of its initial orbit, as before,
     /// when it is an ellipse whose period a <see cref="TimeSpan"/> holds; otherwise, an open orbit (a parabola or a
-    /// hyperbola, which has no period) or an ellipse of the near-parabolic band whose period overflows, the window of the
+    /// hyperbola, which has no period) or an ellipse whose period a <see cref="TimeSpan"/> cannot hold (the near-parabolic band, for instance), the window of the
     /// scenario, the span of its trajectory in the export. Before, the export threw at the period.
     /// </summary>
     internal static TimeSpan TrajectoryPlotDuration(OrbitalParameters.OrbitalParameters initialOrbit, Window window)
