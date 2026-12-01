@@ -74,8 +74,23 @@ internal sealed class VariationalSegmentData
         EntryQ = entryQ.ToArray();
         EntryManeuver = entryManeuver;
         int capacity = System.Math.Max(estimatedStepCount, 1);
-        _y = new double[capacity * yLength];
-        _q = new double[capacity * covarianceLength];
+        _y = new double[ArrayLength(capacity, yLength)];
+        _q = new double[ArrayLength(capacity, covarianceLength)];
+    }
+
+    // The length of an array of steps × values per step, computed in long (#768: the int product wrapped to a negative
+    // size, an OverflowException); beyond the largest array .NET allocates, an InvalidOperationException naming the steps
+    private static int ArrayLength(long steps, int valuesPerStep)
+    {
+        long length = steps * valuesPerStep;
+        if (length > Array.MaxLength)
+        {
+            throw new InvalidOperationException(
+                $"The variational data of {steps} steps of {valuesPerStep} values exceed the largest array .NET " +
+                $"allocates ({Array.MaxLength} elements): the segment takes too many steps.");
+        }
+
+        return (int)length;
     }
 
     /// <summary>Number of elements of Y.</summary>
@@ -94,6 +109,9 @@ internal sealed class VariationalSegmentData
     /// <summary>The maneuver that starts the segment, null for the first segment.</summary>
     internal ManeuverRecord? EntryManeuver { get; }
 
+    /// <summary>The capacity of the arrays, in steps (#768).</summary>
+    internal int StepCapacity => _y.Length / YLength;
+
     /// <summary>Number of accepted steps stored.</summary>
     internal int StepCount { get; private set; }
 
@@ -102,10 +120,17 @@ internal sealed class VariationalSegmentData
     /// </summary>
     internal void Append(ReadOnlySpan<double> y, ReadOnlySpan<double> q)
     {
-        if ((StepCount + 1) * YLength > _y.Length)
+        if ((long)(StepCount + 1) * YLength > _y.Length)
         {
-            Array.Resize(ref _y, 2 * _y.Length);
-            Array.Resize(ref _q, 2 * _q.Length);
+            // Doubled, in long, up to the largest array .NET allocates (#768)
+            long capacity = System.Math.Min(2L * StepCount, Array.MaxLength / YLength);
+            if (capacity <= StepCount)
+            {
+                ArrayLength(StepCount + 1L, YLength);
+            }
+
+            Array.Resize(ref _y, ArrayLength(capacity, YLength));
+            Array.Resize(ref _q, ArrayLength(capacity, CovarianceLength));
         }
 
         y.CopyTo(_y.AsSpan(StepCount * YLength, YLength));

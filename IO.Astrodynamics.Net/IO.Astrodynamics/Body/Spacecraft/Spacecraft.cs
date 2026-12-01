@@ -1705,10 +1705,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// leaves nothing to replay. The conjunction analysis reads the covariance at the TCA from it, or replays its
         /// variational equations (step 10, E2). It keeps the accepted steps, the forces of the propagation and their
         /// ephemeris cache alive until the next propagation (with <see cref="LastForceModel"/> 0.58 MB for one day in LEO
-        /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9, and at 1e-11 on Linux and Windows (1.11 MB on
-        /// macOS arm64), and 1.04 to 1.07 MB with an initial covariance propagated in the run, a covariance per output
-        /// state; measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and macOS arm64, lot L4 of #668,
-        /// <c>DefaultIntegratorFiguresTests</c>, no threshold).
+        /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9 as at 1e-11, its 1456-step array of 0.222 MB
+        /// reserved whatever the tolerance, and 1.07 MB with an initial covariance propagated in the run, a covariance per
+        /// output state; measured by the protocol of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no
+        /// threshold; the 1.11 MB that macOS arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol).
         /// </summary>
         internal PropagationSolution LastPropagation { get; set; }
 

@@ -118,6 +118,21 @@ var fixedStep = new RK78Integrator(fixedStepSizeSeconds: 30.0);
 
 When created with a fixed step size, `AdaptiveMode` is `false` and the integrator uses constant steps.
 
+### The buffers of a segment
+
+Each segment stores its accepted steps (160 B each) and, with the variational equations, Y = [Φ | Ψ] and Q at each step
+(36 to 48 doubles, and 21 more with process noise), in arrays that grow by doubling. Their initial capacity is the
+duration of the segment over the current step (the initial step at the start and after each event), at most 4096 steps,
+plus 16, in adaptive mode, and the step count of the segment plus 2, at most 65536 steps, in fixed mode
+([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)): any initial step runs, its
+memory following the steps taken, and a propagation whose estimate is below these bounds (a day from the 60 s default:
+1440 steps) keeps the capacity of 11.0.0. The capacity does not enter the arithmetic, so the results do not depend on it.
+In fixed mode, a segment whose steps an array cannot hold (more than about 2.1e9 steps, or 2.1e9 doubles of Y or Q) is
+refused before any step with an `ArgumentException` naming the fixed step and the duration: 1e-5 s over a day, or over
+600 s with Φ. Until #768 was fixed the adaptive estimate was not bounded: an initial step of 1e-5 s over 600 s asked for 9.6 GB of
+steps, and with Φ threw `OverflowException` (2e-4 s: `OutOfMemoryException`), and over a day threw
+`ArgumentOutOfRangeException` before any step.
+
 ### Properties
 
 | Property | Description |

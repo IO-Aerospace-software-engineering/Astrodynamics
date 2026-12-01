@@ -241,6 +241,68 @@ public sealed class RK78Integrator : Integrator
     }
 
     /// <summary>
+    /// The largest initial capacity, in steps, of the buffers of a segment in adaptive mode, before the 16 steps of margin
+    /// (#768): the estimate there, the duration over the current step, has nothing to do with the steps the controller
+    /// takes, which grows the step by up to <c>maxFactor</c> per step, and the buffers grow by doubling. 4096 keeps the
+    /// estimate of every propagation whose current step divides its segment into 4096 steps or fewer (a day at the 60 s
+    /// default initial step: 1440), so their buffers are those of 11.0.0.
+    /// </summary>
+    internal const int AdaptiveCapacityLimit = 4096;
+
+    /// <summary>
+    /// The largest initial capacity, in steps, of the buffers of a segment in fixed mode (#768): the step count of the
+    /// segment, which the integrator takes unless an event ends it, up to 65536 steps (10 MB of accepted steps), the
+    /// buffers growing by doubling beyond.
+    /// </summary>
+    internal const int FixedCapacityLimit = 65536;
+
+    // The doubles the variational equations store per accepted step in their widest array: Y, or Q with process noise
+    private int VariationalDoublesPerStep =>
+        System.Math.Max(_variational.YLength, _variational.HasProcessNoise ? VariationalEquations.CovarianceLength : 0);
+
+    /// <summary>
+    /// The initial capacity, in steps, of the buffers of a segment of <paramref name="durationSeconds"/> from a current
+    /// step of <paramref name="stepSeconds"/> (#768): in adaptive mode the duration over the step, at most
+    /// <see cref="AdaptiveCapacityLimit"/>, plus 16; in fixed mode the step count of the segment, the duration over the
+    /// step plus 2, at most <see cref="FixedCapacityLimit"/>. The estimate is computed in double, so a step far below the
+    /// segment neither overflows an <c>int</c> nor reserves memory for steps the integrator does not take. The capacity
+    /// does not enter the arithmetic: results do not depend on it.
+    /// </summary>
+    /// <param name="adaptive">Whether the integrator controls its step.</param>
+    /// <param name="durationSeconds">The duration of the segment, in seconds of the time argument.</param>
+    /// <param name="stepSeconds">The current step: the initial step after <see cref="Initialize"/>, or the fixed step.</param>
+    /// <param name="doublesPerStep">The doubles of the widest variational array per step, 0 without the variational
+    /// equations.</param>
+    /// <exception cref="ArgumentException">In fixed mode, the steps of the segment cannot be stored: their count, or that
+    /// count times <paramref name="doublesPerStep"/>, exceeds the largest array .NET allocates.</exception>
+    internal static int InitialStepCapacity(bool adaptive, double durationSeconds, double stepSeconds, int doublesPerStep)
+    {
+        double quotient = durationSeconds / stepSeconds;
+        if (!(quotient > 0.0))
+        {
+            quotient = 0.0;
+        }
+
+        if (adaptive)
+        {
+            return (int)System.Math.Min(System.Math.Floor(quotient), AdaptiveCapacityLimit) + 16;
+        }
+
+        double steps = System.Math.Floor(quotient) + 2.0;
+        long storable = doublesPerStep > 0 ? Array.MaxLength / doublesPerStep : Array.MaxLength;
+        if (steps > storable)
+        {
+            throw new ArgumentException(
+                $"The fixed step of {stepSeconds:R} s divides the segment of {durationSeconds:R} s into {steps:R} steps; " +
+                $"at most {storable} steps of a segment can be stored" +
+                (doublesPerStep > 0 ? $" with the variational equations ({doublesPerStep} doubles per step)" : "") +
+                ". Take a longer fixed step or the adaptive mode.", nameof(durationSeconds));
+        }
+
+        return (int)System.Math.Min(steps, FixedCapacityLimit);
+    }
+
+    /// <summary>
     /// Integrate a full segment from the given start state.
     /// The integrator runs free with adaptive (or fixed) step control.
     /// Each accepted step is stored as an AcceptedStep for dense output.
@@ -251,9 +313,8 @@ public sealed class RK78Integrator : Integrator
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
-        int estimatedSteps = AdaptiveMode
-            ? (int)(durationSeconds / _currentH) + 16
-            : (int)(durationSeconds / _currentH) + 2;
+        int estimatedSteps = InitialStepCapacity(AdaptiveMode, durationSeconds, _currentH,
+            _variationalSegmentPending ? VariationalDoublesPerStep : 0);
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
         var variational = StartVariationalSegment(segment, estimatedSteps, startPosition, startVelocity);
 

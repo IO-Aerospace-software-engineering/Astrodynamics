@@ -47,6 +47,38 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **An RK7(8) initial step far below the steps taken** ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)). The buffers of a segment (its
+  accepted steps and, with the variational equations, Y and Q) were sized from the duration of the segment over the
+  initial step: an initial step of 1e-5 s over 600 s asked for 9.6 GB of steps, with Φ threw `OverflowException` (the
+  `int` size of Y wrapped) and at 2e-4 s `OutOfMemoryException`, and over a day threw `ArgumentOutOfRangeException`
+  before any step. In adaptive mode the initial capacity is now at most 4096 + 16 steps, the arrays growing by doubling
+  in `long` arithmetic; those runs complete, within 7.6e-9 m and 3.1e-15 (Φ, relative) after 600 s of the run from the
+  default initial step at 1e-11. In fixed mode the capacity stays the step count of the segment (at most 65536 steps
+  reserved up front), and a fixed step whose segment an array cannot hold (1e-5 s over a day, or over 600 s with Φ)
+  throws `ArgumentException` naming the step and the duration before any step. Results are bit for bit: the capacity
+  does not enter the arithmetic, and a propagation whose estimate is below the bounds (a day from the 60 s default)
+  keeps the capacity of 11.0.0. See [Integrators](../reference/integrators.md#the-buffers-of-a-segment).
+- **The memory kept with the last propagation, measured again**
+  ([#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
+  [#786](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/786)). `DefaultIntegratorFiguresTests.LastPropagation_Memory` read each figure as the difference of
+  two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
+  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the smallest
+  of three runs of each case, printing the capacity of the step arrays beside the step count. The 1.11 MB that macOS
+  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.58 MB on every platform
+  (0.24 MB for the solution, whose 1456-step array of 0.222 MB is reserved whatever the tolerance, and 0.34 MB for the
+  force model), and 1.07 MB with a covariance propagated; the conjunction assessment reference and the XML of
+  `Spacecraft.LastPropagation` are corrected. The first propagation of a process keeps no more (#786, closed without a
+  change of the library): in a fresh process it keeps the 0.578 MB of the next ones, and a heap snapshot after both
+  references are dropped holds no solution, segment or step array, so the warm-up run of the test is removed.
+
+**Known limitations**
+
+Those of [11.0.1](#1101), but the initial step of RK7(8) ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)), fixed by this release.
+
 ### 11.0.1
 
 A patch of 11.0.0, step 4 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the runs of a Monte Carlo campaign
