@@ -107,7 +107,7 @@ number, a space or a lowercase `t` for the `T`, a decimal comma, a missing secon
 date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which gave a time alone the day of the read
 and `1.5` or `1,5` 5 January of the current year.
 
-`TIME_SYSTEM`, `REF_FRAME` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> EME2000 </REF_FRAME>` EME2000, and
+`TIME_SYSTEM` and `REF_FRAME` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> EME2000 </REF_FRAME>` EME2000, and
 `Metadata.TimeSystem` and `Metadata.ReferenceFrame` keep the text as read, which the writer writes back. Before the fix of #749
 a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
 naming the value and the validator warning.

@@ -91,7 +91,7 @@ date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which 
 and `1.5` or `1,5` 5 January of the current year.
 
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> TEME </REF_FRAME>` TEME, and
-`Metadata.TimeSystem` and `Metadata.ReferenceFrame` keep the text as read, which the writer writes back. Before the fix of #749
+`Metadata.TimeSystem`, `Metadata.ReferenceFrame` and `Metadata.MeanElementTheory` keep the text as read, which the writer writes back. Before the fix of #749
 a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
 naming the value and the validator warning.
 
