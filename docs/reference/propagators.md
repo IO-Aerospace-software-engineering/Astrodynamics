@@ -514,10 +514,11 @@ Where the token is read:
 | `Scenario.Simulate` | Once the settings are checked, before anything changes; before each star and each spacecraft; inside each propagation |
 | `BatchPropagator.Propagate`, `MonteCarloPropagator.Propagate` | Before anything runs; before each task; inside each running propagation (before 11.0.0 the token of `BatchOptions` was read before each task only, and a running task ran to its end) |
 
-A token already cancelled throws before anything changes. A `Propagate` on a propagator instance that is already running
-waits for the lock of the instance, held for the whole run (decision 28 of lot L4 of #668, decided by S. Guillet,
-2026-11-22), and reads its token only once it holds it: a token cancelled while it waits stops it then, before anything
-changes, and not while it waits. The run guard of the spacecraft comes before the token (#793, step 3 of #850): a run
+A token already cancelled throws before anything changes. A `Propagate` on a `PropagatorBase` instance (a
+`CentralBodyPropagator`) that is already running waits for the lock of the instance, held for the whole run (decision
+28 of lot L4 of #668, decided by S. Guillet, 2026-11-22), and reads its token only once it holds it: a token cancelled
+while it waits stops it then, before anything changes, and not while it waits. A `TlePropagator` has no instance lock:
+a second `Propagate` on a running one is refused by the run guard below, and does not wait. The run guard of the spacecraft comes before the token (#793, step 3 of #850): a run
 refused because a run of another instance or path holds its spacecraft throws `InvalidOperationException`, even with
 a token already cancelled (the argument checks of the propagator's constructor, which `Spacecraft.Propagate` builds
 first, come before it) ([One Run at a Time per Spacecraft](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Every path throws `OperationCanceledException` carrying the caller's token: a batch and a Monte Carlo campaign throw one, never an `AggregateException`. The bound is one step: a

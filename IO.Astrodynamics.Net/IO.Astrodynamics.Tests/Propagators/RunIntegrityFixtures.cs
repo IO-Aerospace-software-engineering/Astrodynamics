@@ -76,6 +76,37 @@ internal static class RunIntegrityFixtures
         return (spacecraft, engine);
     }
 
+    /// <summary>
+    /// SSB mode: the spacecraft of <see cref="NewSpacecraft"/> about the solar system barycentre, at the same place about
+    /// an Earth whose atmosphere is <paramref name="atmosphere"/>, listed as a third body so that its atmosphere gives the
+    /// drag and the maneuvers take it as their centre; and the settings of a run of it.
+    /// </summary>
+    internal static (Spacecraft Spacecraft, Engine Engine, CelestialBody Earth, Func<string, PropagationOptions> Options)
+        NewSsbSpacecraft(IAtmosphericModel atmosphere, double fuel = 1000.0, double fuelFlow = 10.0)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, atmosphericModel: atmosphere ?? new HoldingAtmosphere(null));
+        var ssb = Barycenters.SolarSystemBarycenter;
+        var earthState = earth.GetGeometricStateRelativeTo(Epoch, ssb);
+        var state = new StateVector(earthState.Position + new Vector3(6700000.0, 0.0, 0.0),
+            earthState.Velocity + new Vector3(0.0, 8000.0, 0.0), ssb, Epoch, Frames.Frame.ICRF);
+        int id = NextId();
+        var spacecraft = new Spacecraft(id, $"RI{-id}", 100.0, state, 10000.0, new Clock($"riclk{-id}", 65536), 10.0, 2.2);
+        var tank = new FuelTank($"ft{-id}", 1000.0, fuel, "model", "sn");
+        spacecraft.AddFuelTank(tank);
+        var engine = new Engine($"eng{-id}", 300.0, fuelFlow, tank, "model", "sn");
+        spacecraft.AddEngine(engine);
+        PropagationOptions Options(string kind) => new()
+        {
+            Integrator = Integrator(kind),
+            OutputStep = Output,
+            ThirdBodies = [earth],
+            AtmosphericDrag = true,
+            CovariancePropagation = CovariancePropagationOptions.None
+        };
+
+        return (spacecraft, engine, earth, Options);
+    }
+
     /// <summary>An apogee raise to 9000 km at the first perigee after 600 s, about 1.7 h after the start (13:42 TDB).</summary>
     internal static ApogeeHeightManeuver ApogeeRaise(CelestialBody earth, Engine engine) =>
         new(9000000.0, engine, Epoch.AddSeconds(600.0), TimeSpan.Zero, earth);

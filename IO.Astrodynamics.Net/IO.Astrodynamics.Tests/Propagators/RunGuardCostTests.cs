@@ -28,9 +28,11 @@ public class RunGuardCostTests
     }
 
     /// <summary>
-    /// The cost of the guard, published with no threshold: an enter and an exit on one spacecraft, alone and on four
-    /// threads at once on four spacecraft (the guard is read and written under the static plan lock of
-    /// <see cref="Spacecraft"/>), and a parallel batch of 16 point-mass LEO hours, against which it is to be read.
+    /// The cost of the guard, published with no threshold: a take and a return of the guard (<c>EnterRun</c>,
+    /// <c>ExitRun</c>), 250 000 pairs on one spacecraft alone and on four threads at once, each on its own spacecraft, so
+    /// the four contend for the static plan lock of <see cref="Spacecraft"/>; and, as the scale of a run, the time of a
+    /// parallel batch of 16 point-mass LEO hours, which takes the guards of its spacecraft once at its start, its runs
+    /// taking none of their own, so its time does not measure the guard per run.
     /// </summary>
     [Fact]
     public void TheCostOfTheGuard_IsMeasured()

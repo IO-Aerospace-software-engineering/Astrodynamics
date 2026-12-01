@@ -283,7 +283,7 @@ public partial class IntegratorEventTests
     /// </summary>
     [Theory]
     [MemberData(nameof(CapturingIntegrators))]
-    public void ADetectorWhoseExecutionThrowsInARun_BurnsOnce(string wrapper, string inner)
+    public void ADetectorWhoseExecutionThrowsInARun_BurnsNothing(string wrapper, string inner)
     {
         var (spacecraft, maneuver, earth) = SlowBurn(wrapper == "Bare" ? (inner == "VV" ? -7943 : -7944) : (inner == "VV" ? -7945 : -7946));
         var thrown = new List<Exception>();

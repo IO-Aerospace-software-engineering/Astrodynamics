@@ -198,6 +198,50 @@ public class UnreachedAttitudeTests
         AssertWithdrawn(spacecraft, nadir);
     }
 
+    /// <summary>
+    /// SSB mode (the integration about the Sun, in TDB seconds, the maneuvers about the Earth): a leading attitude past the
+    /// stop is withdrawn, and so are the attitudes chained after an impulse past it, the impulse kept.
+    /// </summary>
+    [Theory]
+    [InlineData("RK")]
+    [InlineData("VV")]
+    public void InSsbMode_TheAttitudesPastTheStopAreWithdrawn(string kind)
+    {
+        // A leading attitude at +3600 s, the stop near +300 s
+        using (var source = new CancellationTokenSource())
+        {
+            var (spacecraft, engine, earth, options) = NewSsbSpacecraft(StoppingAtmosphere(source, Epoch.AddSeconds(300.0)));
+            var nadir = Nadir(earth, 3600.0);
+            var apogee = ApogeeRaise(earth, engine);
+            spacecraft.SetManeuvers(nadir, apogee);
+
+            Assert.Throws<OperationCanceledException>(() => spacecraft.Propagate(Hours(2.0), options(kind), source.Token));
+
+            AssertLeftAsAStoppedRun(spacecraft);
+            Assert.Empty(spacecraft.ExecutedManeuvers);
+            AssertWithdrawn(spacecraft, nadir);
+            AssertGateNotRaised(apogee);
+        }
+
+        // Attitudes chained after the impulse, the stop at +7200 s after it
+        using (var source = new CancellationTokenSource())
+        {
+            var (spacecraft, engine, earth, options) = NewSsbSpacecraft(StoppingAtmosphere(source, Epoch.AddSeconds(7200.0)));
+            var apogee = ApogeeRaise(earth, engine);
+            var nadir = Nadir(earth, 9000.0);
+            var prograde = new ProgradeAttitude(Epoch.AddSeconds(9500.0), TimeSpan.FromSeconds(60.0), earth);
+            spacecraft.SetManeuvers(apogee, nadir, prograde);
+
+            Assert.Throws<OperationCanceledException>(() => spacecraft.Propagate(Hours(3.0), options(kind), source.Token));
+
+            Assert.Same(apogee, Assert.Single(spacecraft.ExecutedManeuvers));
+            Assert.True(Fuel(spacecraft) < 1000.0);
+            AssertWithdrawn(spacecraft, nadir);
+            AssertGateNotRaised(prograde);
+            Assert.True(nadir.PropagationGate!.Value.EqualsExact(apogee.ManeuverWindow!.Value.EndDate));
+        }
+    }
+
     #endregion
 
     #region A thrown run (O2: the same rule)

@@ -82,10 +82,13 @@ record the run is replacing (decisions 43 and 96 of #668). `WriteKernels` itself
 load-scope checks to its last load, so two calls on two spacecraft, into one directory or two, serialize and both
 succeed.
 
-The guard costs one lock of the plans of all spacecraft per run (a static lock, taken for a test and a write): 17.4 to
-29.0 ns for a take and a return alone and 43.3 to 75.0 ns on four threads at once, against 9.9 to 12.8 ms for a
-parallel batch of 16 point-mass LEO hours in RK7(8), below 0.01 % of a run (best of 3 on Linux x64, Windows x64 and
-macOS arm64, CI run 46531463694 of step 3 of #850, `RunGuardCostTests`, no threshold).
+The guard costs a take and a return per run, each under the lock of the plans of all spacecraft (a static lock, held
+for a test and a write). `RunGuardCostTests` measures a take and a return of the guard (`EnterRun`, `ExitRun`), 250 000
+pairs on one spacecraft alone and on four threads at once, each on its own spacecraft, so the four contend for that
+lock: 17.4 to 29.0 ns per pair alone and 43.3 to 75.0 ns on four threads. It also times a parallel batch of 16
+point-mass LEO hours in RK7(8), 9.9 to 12.8 ms, as the scale of a run; that batch takes the guards of its 16 spacecraft
+once at its start, and its runs take none of their own, so its time does not measure the guard per run (best of 3 on
+Linux x64, Windows x64 and macOS arm64, CI run 46531463694 of step 3 of #850, no threshold).
 
 ## The Lock of a Propagator Instance
 

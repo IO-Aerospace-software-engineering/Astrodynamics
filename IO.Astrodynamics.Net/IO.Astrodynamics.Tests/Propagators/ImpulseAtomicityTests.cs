@@ -121,6 +121,30 @@ public class ImpulseAtomicityTests
         AssertUntouched(spacecraft, apogee, null, 1.0);
     }
 
+    /// <summary>
+    /// SSB mode (the integration about the Sun, the impulse about the Earth): a burn longer than a <see cref="TimeSpan"/>
+    /// and a tank too small change nothing either.
+    /// </summary>
+    [Theory]
+    [InlineData("RK")]
+    [InlineData("VV")]
+    public void InSsbMode_AnExecutionThatThrows_ChangesNothing(string kind)
+    {
+        var (slow, slowEngine, slowEarth, slowOptions) = NewSsbSpacecraft(null, fuelFlow: 1e-12);
+        var slowBurn = ApogeeRaise(slowEarth, slowEngine);
+        var nadir = new NadirAttitude(default, TimeSpan.FromSeconds(60.0), slowEarth);
+        slow.SetManeuvers(slowBurn, nadir);
+        var overflow = Assert.Throws<OverflowException>(() => slow.Propagate(Hours(3.0), slowOptions(kind)));
+        Assert.IsType<OverflowException>(overflow.InnerException);
+        AssertUntouched(slow, slowBurn, nadir, 1000.0);
+
+        var (small, smallEngine, smallEarth, smallOptions) = NewSsbSpacecraft(null, fuel: 1.0);
+        var apogee = ApogeeRaise(smallEarth, smallEngine);
+        small.SetManeuvers(apogee);
+        Assert.Throws<InsufficientFuelException>(() => small.Propagate(Hours(3.0), smallOptions(kind)));
+        AssertUntouched(small, apogee, null, 1.0);
+    }
+
     /// <summary>A <see cref="PhasingManeuver"/> whose burn throws keeps the hold of before the run, 0: its hold is a value
     /// of its execution, written with the rest.</summary>
     [Theory]

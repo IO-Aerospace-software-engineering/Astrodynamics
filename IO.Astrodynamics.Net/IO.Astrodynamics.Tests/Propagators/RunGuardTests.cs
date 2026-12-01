@@ -199,6 +199,33 @@ public class RunGuardTests
         Assert.Equal(sampling.Result.StateVectors.Count, spacecraft.PropagatedStates.Count());
     }
 
+    /// <summary>
+    /// One <see cref="TlePropagator"/> run twice at once: it has no instance lock, so the second call is refused by the run
+    /// guard of the spacecraft, and the first stores its samples as a run alone.
+    /// </summary>
+    [Fact]
+    public void ATlePropagatorRunTwiceAtOnce_RefusesTheSecondCall()
+    {
+        var tle = new HoldingTle();
+        int id = NextId();
+        var spacecraft = new Spacecraft(id, $"RI{-id}", 100.0, tle, 10000.0, new Clock($"riclk{-id}", 65536));
+        var window = new Window(tle.Epoch, tle.Epoch.AddHours(1.0));
+        var sampler = new TlePropagator(window, spacecraft, Output);
+        var alone = new TlePropagator(window, spacecraft, Output).Propagate();
+        var storedAlone = spacecraft.PropagatedStates.ToArray();
+        tle.HoldAt(10);
+        var first = Task.Run(() => sampler.Propagate());
+        Assert.True(tle.Reached.Wait(HookTimeout));
+
+        var exception = Record.Exception(() => sampler.Propagate());
+
+        tle.Release.Set();
+        Assert.True(first.Wait(HookTimeout));
+        AssertRefused(exception, spacecraft);
+        AssertSameStates(alone.StateVectors, first.Result.StateVectors);
+        AssertSameStates(storedAlone, spacecraft.PropagatedStates.ToArray());
+    }
+
     // A TLE whose SGP4 call of a given rank holds until released, once armed: the seam of a held TlePropagator run
     private sealed class HoldingTle() : Tle("ISS",
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
