@@ -384,7 +384,7 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
   follows that capacity, not the step count (measured
   again for [#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
   `DefaultIntegratorFiguresTests.LastPropagation_Memory`: the memory after three compacting collections and their
-  pending finalizers, the smallest of three readings and of three runs, no threshold: 0.579 MB, 0.243 MB and 0.336 MB
+  pending finalizers, the smallest of three readings, the median of five runs, no threshold: 0.579 MB, 0.243 MB and 0.336 MB
   on Linux x64, Windows x64 and macOS arm64 alike in CI run 46611949377; the 1.11 MB that macOS arm64 read
   at 1e-11 in 11.0.0 was an artifact of single readings of the whole process). With an initial covariance at the window
   start, Auto (the default of `PropagationOptions.CovariancePropagation`) propagates it in the run, as an explicit

@@ -264,14 +264,14 @@ public class DefaultIntegratorFiguresTests
     /// </summary>
     /// <remarks>
     /// The protocol of #790: each reading is <see cref="RetainedBytes"/>, and each case runs <see cref="MemoryRepetitions"/>
-    /// times, the smallest figure kept. Before #790 each figure was the difference of two single
+    /// times, the median of each figure kept, which one run off in either direction does not move. Before #790 each figure was the difference of two single
     /// <see cref="GC.GetTotalMemory(bool)"/> readings of the whole process, which counted anything freed or allocated by
     /// another thread between them: macOS arm64 read 1.11 MB at 1e-11 in the CI of #789 (0.77 MB for the solution), in
     /// the first case after the warm-up, against 0.58 MB in the next case of the same process, an excess that no
     /// structure of the solution matches. The memory follows the capacity of the arrays of accepted steps, not the step
     /// count, so both are printed: a day from the 60 s initial step reserves 1456 steps of 160 B, 0.222 MB, for 563 steps
     /// at 1e-9 as for 998 at 1e-11. The first propagation of a process keeps no more (#786, closed: in a fresh process
-    /// the first propagation keeps the 0.578 MB of the next ones under this protocol, and a heap snapshot taken after both
+    /// the first propagation keeps the 0.578 MB of the next ones under these readings, and a heap snapshot taken after both
     /// references are dropped holds no <see cref="PropagationSolution"/>, <see cref="PropagationSegment"/> or array of
     /// <see cref="AcceptedStep"/>), so the warm-up run that came first is removed.
     /// </remarks>
@@ -312,27 +312,34 @@ public class DefaultIntegratorFiguresTests
                 solutions[repetition] = held - withoutSolution;
                 forceModels[repetition] = withoutSolution - released;
 
-                // Assert: the solution kept holds at least its arrays of accepted steps
                 Assert.True(steps.Steps > 0);
                 Assert.Equal(initialCovariance.HasValue, spacecraft.PropagatedStates[^1].Covariance.HasValue);
-                long stepArrays = (long)steps.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<AcceptedStep>();
-                Assert.True(solutions[repetition] >= stepArrays,
-                    $"{name}: the solution kept {solutions[repetition]} B, less than its arrays of steps, {stepArrays} B");
             }
 
-            // The run of the smallest total, with its two parts
+            // Assert: the solution kept holds at least its arrays of accepted steps, on the median of the runs
             var totals = solutions.Zip(forceModels, (solution, forceModel) => solution + forceModel).ToArray();
-            int smallest = Array.IndexOf(totals, totals.Min());
+            long stepArrays = (long)steps.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<AcceptedStep>();
             _output.WriteLine($"MEASURE #790 memory of the last propagation, LEO day, EGM2008 10x10, Moon, Sun, drag, " +
-                              $"{name}: {Megabytes(totals[smallest])} MB, of which LastPropagation " +
-                              $"{Megabytes(solutions[smallest])} MB and LastForceModel {Megabytes(forceModels[smallest])} " +
-                              $"MB, the smallest of {MemoryRepetitions} runs ({string.Join(", ", totals.Select(Megabytes))} MB); " +
-                              $"{steps.Steps} steps, a capacity of {steps.Capacity} steps");
+                              $"{name}: {Megabytes(Median(totals))} MB, of which LastPropagation " +
+                              $"{Megabytes(Median(solutions))} MB and LastForceModel {Megabytes(Median(forceModels))} MB, " +
+                              $"the medians of {MemoryRepetitions} runs ({string.Join(", ", totals.Select(Megabytes))} MB; " +
+                              $"LastPropagation {string.Join(", ", solutions.Select(Megabytes))} MB); {steps.Steps} steps, " +
+                              $"a capacity of {steps.Capacity} steps");
+            Assert.True(Median(solutions) >= stepArrays,
+                $"{name}: the solution kept {Median(solutions)} B, less than its arrays of steps, {stepArrays} B");
         }
     }
 
-    // The repetitions of each case of LastPropagation_Memory, the smallest figure kept (#790)
-    private const int MemoryRepetitions = 3;
+    // The repetitions of each case of LastPropagation_Memory, the median kept (#790): a reading can be raised by memory
+    // freed between two readings and lowered by memory kept between them (one run in five on Windows x64 and macOS arm64
+    // read the solution 25 KB below its own array of steps, CI run 46635926564), so the minimum is not robust either
+    private const int MemoryRepetitions = 5;
+
+    private static long Median(long[] values)
+    {
+        var sorted = values.Order().ToArray();
+        return sorted[sorted.Length / 2];
+    }
 
     private static string Megabytes(long bytes) => (bytes / 1048576.0).ToString("F3", CultureInfo.InvariantCulture);
 

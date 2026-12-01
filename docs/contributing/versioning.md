@@ -67,8 +67,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
   ([#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
   [#786](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/786)). `DefaultIntegratorFiguresTests.LastPropagation_Memory` read each figure as the difference of
   two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
-  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the smallest
-  of three runs of each case, printing the capacity of the step arrays beside the step count. The 1.11 MB that macOS
+  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the median
+  of five runs of each case (a run can read low as well as high), printing the capacity of the step arrays beside the
+  step count. The 1.11 MB that macOS
   arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.579 MB on Linux x64, Windows
   x64 and macOS arm64 alike (CI run 46611949377, where single runs read up to 0.670 MB on Windows)
   (0.24 MB for the solution, whose array of 1456 steps, 0.222 MB, is reserved from the 60 s initial step for any count
