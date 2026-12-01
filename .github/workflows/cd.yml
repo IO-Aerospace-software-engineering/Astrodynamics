@@ -39,24 +39,15 @@ jobs:
         echo "version=$VERSION" >> $GITHUB_OUTPUT
 
   # Job 1: Build and test C++ native library on all platforms.
-  # Both macOS arches build on the Apple Silicon runner: arm64 natively, x64 by
-  # cross-compiling (GitHub's Intel macOS runners are retired/capacity-starved).
+  # Both macOS arches build in one job on the Apple Silicon runner: arm64 natively, x64 by cross-compiling (GitHub's
+  # Intel macOS runners are retired/capacity-starved). One macOS job rather than two, since a macOS arm64 runner is not
+  # always acquired (#874): arm64 in build/, x64 in build-x64/, each uploaded under its own artifact name.
   build-native:
     needs: get-version
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-          - os: windows-latest
-          - os: macos-15        # Apple Silicon — native arm64
-            osx_arch: arm64
-            osx_cc_arch: arm64
-            cmake_extra: -DCMAKE_OSX_ARCHITECTURES=arm64 -DOSX_ARCH=arm64
-          - os: macos-15        # Apple Silicon — cross-compiled x64
-            osx_arch: x64
-            osx_cc_arch: x86_64
-            cmake_extra: -DCMAKE_OSX_ARCHITECTURES=x86_64 -DOSX_ARCH=x86_64
+        os: [ubuntu-latest, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     # The published dylibs require macOS 14.0 (the minos of 10.2.0-preview-1); on the macos-15 runner they would
     # otherwise require macOS 15. Read by the cc of SOFA and by CMake (CMAKE_OSX_DEPLOYMENT_TARGET).
@@ -66,20 +57,39 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    # SOFA has no prebuilt macOS archive: compile it from vendored source (for the
-    # target arch) into the static lib the CMake APPLE branch links.
-    - name: Build SOFA (macOS)
-      if: matrix.osx_arch
+    # SOFA has no prebuilt macOS archive: compile it from vendored source, once per target arch, into the static libs
+    # the CMake APPLE branch links (libsofa_c_osx_arm64.a, libsofa_c_osx_x64.a).
+    - name: Build SOFA (macOS arm64 and x64)
+      if: runner.os == 'macOS'
       run: |
         cd external-lib/sofa-src
         # Compile library routines only; skip any t_*.c test drivers (they define main()).
-        cc -arch ${{ matrix.osx_cc_arch }} -O2 -c $(ls *.c | grep -v '^t_')
-        ar rcs ../libsofa_c_osx_${{ matrix.osx_arch }}.a *.o
+        sources=()
+        for f in ./*.c; do
+          case "$f" in ./t_*) ;; *) sources+=("$f") ;; esac
+        done
+        for arch in arm64 x64; do
+          if [ "$arch" = x64 ]; then cc_arch=x86_64; else cc_arch=arm64; fi
+          rm -f ./*.o
+          cc -arch "$cc_arch" -O2 -c "${sources[@]}"
+          ar rcs "../libsofa_c_osx_$arch.a" ./*.o
+        done
+        rm -f ./*.o
 
     - name: Configure CMake
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} ${{ matrix.cmake_extra }}
+      if: runner.os != 'macOS'
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     - name: Build C++
+      if: runner.os != 'macOS'
+      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -j 2
+
+    - name: Configure CMake (macOS arm64)
+      if: runner.os == 'macOS'
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_OSX_ARCHITECTURES=arm64 -DOSX_ARCH=arm64
+
+    - name: Build C++ (macOS arm64)
+      if: runner.os == 'macOS'
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -j 2
 
     - name: C++ Tests (Linux)
@@ -92,7 +102,7 @@ jobs:
     - name: C++ Tests (macOS arm64)
       working-directory: ${{github.workspace}}/build/IO.Astrodynamics.Tests
       run: ./IO.Astrodynamics.Tests
-      if: matrix.osx_arch == 'arm64'
+      if: runner.os == 'macOS'
 
     - name: C++ Tests (Windows)
       working-directory: ${{github.workspace}}\build\IO.Astrodynamics.Tests\Release
@@ -108,13 +118,31 @@ jobs:
         retention-days: 5
       if: matrix.os == 'ubuntu-latest'
 
-    - name: Upload native library (macOS)
+    - name: Upload native library (macOS arm64)
       uses: actions/upload-artifact@v4
       with:
-        name: native-osx-${{ matrix.osx_arch }}
+        name: native-osx-arm64
         path: build/IO.Astrodynamics/libIO.Astrodynamics.dylib
         retention-days: 5
-      if: matrix.osx_arch
+      if: runner.os == 'macOS'
+
+    # The x64 dylib after the arm64 one is tested and uploaded, so that a failure of the cross-compile leaves those as
+    # the arm64 job of its own did.
+    - name: Configure CMake (macOS x64)
+      if: runner.os == 'macOS'
+      run: cmake -B ${{github.workspace}}/build-x64 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_OSX_ARCHITECTURES=x86_64 -DOSX_ARCH=x86_64
+
+    - name: Build C++ (macOS x64)
+      if: runner.os == 'macOS'
+      run: cmake --build ${{github.workspace}}/build-x64 --config ${{env.BUILD_TYPE}} -j 2
+
+    - name: Upload native library (macOS x64)
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-osx-x64
+        path: build-x64/IO.Astrodynamics/libIO.Astrodynamics.dylib
+        retention-days: 5
+      if: runner.os == 'macOS'
 
     - name: Upload native library (Windows)
       uses: actions/upload-artifact@v4
