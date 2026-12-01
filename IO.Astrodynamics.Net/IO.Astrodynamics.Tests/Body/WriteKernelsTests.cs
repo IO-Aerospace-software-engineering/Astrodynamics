@@ -54,7 +54,7 @@ public sealed class WriteKernelsTests : IDisposable
     }
 
     // A spacecraft with two instruments and a nadir attitude, an apogee raise and a TRIAD after it, propagated 1 h, the burn about 45 min in
-    private static Spacecraft Propagated(int naifId, string integrator, string name = null)
+    private static Spacecraft Propagated(int naifId, string integrator, string name = null, params (string Name, int Id)[] instruments)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);
         var sun = new CelestialBody(Stars.Sun);
@@ -66,6 +66,11 @@ public sealed class WriteKernelsTests : IDisposable
         var engine = spacecraft.AddEngine(new Engine("eng", 300.0, 10.0, tank));
         spacecraft.AddCircularInstrument("CAM", 0.5, Vector3.VectorZ, Vector3.VectorY, new Vector3(0.3, 0.5, 0.2));
         spacecraft.AddRectangularInstrument("SPEC", 0.3, 0.2, Vector3.VectorZ, Vector3.VectorX, new Vector3(0.0, System.Math.PI / 2.0, 0.0));
+        foreach (var (instrumentName, id) in instruments)
+        {
+            spacecraft.AddCircularInstrument(instrumentName, 0.4, Vector3.VectorZ, Vector3.VectorX, naifId: id);
+        }
+
         spacecraft.SetManeuvers(new NadirAttitude(Min, TimeSpan.Zero, earth),
             new ApogeeHeightManeuver(7200000.0, engine, Start.AddSeconds(100.0), TimeSpan.Zero, earth),
             new TriadAttitude(Spacecraft.Front, new CelestialAttitudeTarget(earth), Spacecraft.Up, new CelestialAttitudeTarget(sun), Start.AddSeconds(100.0),
@@ -479,6 +484,120 @@ public sealed class WriteKernelsTests : IDisposable
         using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")));
 
         Assert.Contains(b.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// A set written into a directory over a frame or instrument kernel of another object (#869, step 8b of #850, D6 of
+    /// #850, decided by S. Guillet, 2026-12-01): refused before anything is written, created or loaded, the files of the
+    /// directory unchanged, once the first set's handle is disposed (while it lives, the file SPICE holds refuses it,
+    /// decision 80 of #668). The spacecraft WK9401_CAM over WK9401_CAM.tf, the frame kernel of the instrument CAM of a
+    /// spacecraft WK9401 (#869's case: before, it was replaced, and WK9401_CAM.ti named a frame no file defined); the
+    /// instrument CAM of a spacecraft WK9404 over WK9404_CAM.tf, the frame kernel of a spacecraft WK9404_CAM; the
+    /// instrument X_Y of a spacecraft WK9405 over WK9405_X_Y.tf, the frame kernel of the instrument Y of a spacecraft
+    /// WK9405_X, given the same id, so that the two kernels differ by the centre of the frame only. Each is written into
+    /// another directory (one spacecraft per directory).
+    /// </summary>
+    [Theory]
+    [InlineData("spacecraft-over-instrument")]
+    [InlineData("instrument-over-spacecraft")]
+    [InlineData("instrument-over-instrument")]
+    public void WriteKernels_OverAnotherObjectsKernelOfItsDirectory_IsRefused_AndWrittenElsewhere(string kind)
+    {
+        var (first, second, file, expected) = kind switch
+        {
+            "spacecraft-over-instrument" => (Propagated(-9401, "VV"), Propagated(-9402, "VV", "WK9401_CAM"), "WK9401_CAM.tf",
+                "body WK9401_CAM = -9401001"),
+            "instrument-over-spacecraft" => (Propagated(-9403, "VV", "WK9404_CAM"), Propagated(-9404, "VV"), "WK9404_CAM.tf",
+                "body WK9404_CAM = -9403"),
+            _ => (Propagated(-9406, "VV", "WK9405_X", ("Y", -9407999)), Propagated(-9405, "VV", null, ("X_Y", -9407999)), "WK9405_X_Y.tf",
+                "centre of the frame -9407999 = -9406")
+        };
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
+        first.WriteKernels(target).Dispose();
+        var firstFile = File.ReadAllBytes(Path.Combine(target.FullName, file));
+
+        AssertRefusedUnchanged(second, target, file);
+        Assert.Equal(firstFile, File.ReadAllBytes(Path.Combine(target.FullName, file)));
+        var exception = Assert.Throws<InvalidOperationException>(() => second.WriteKernels(target).Dispose());
+        Assert.Contains("another object", exception.Message);
+        Assert.Contains(expected, exception.Message);
+
+        using var written = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "own")));
+        Assert.Contains(written.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// A file of a name the set writes that defines no frame, body or instrument is no object's kernel: replaced (#869).
+    /// </summary>
+    [Fact]
+    public void WriteKernels_OverAFileThatDefinesNoObject_ReplacesIt()
+    {
+        var spacecraft = Propagated(-9408, "VV");
+        var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "plain"));
+        File.WriteAllText(Path.Combine(target.FullName, "WK9408.tf"), "Notes, no kernel.\n");
+        File.WriteAllText(Path.Combine(target.FullName, "WK9408_CAM.ti"), "KPL/IK\n\\begindata\n\\begintext\n");
+
+        using var kernels = spacecraft.WriteKernels(target);
+
+        Assert.Contains("FRAME_WK9408_FRAME", File.ReadAllText(kernels.Frame.FullName));
+        Assert.Contains(kernels.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// Codes composed across the sets of two calls (#870, step 8b of #850): an instrument given the frame id of another
+    /// spacecraft (NaifId × 1000), or its NAIF id; a spacecraft whose frame id is the NAIF id of another; two instruments
+    /// of two spacecraft given one id. Both sets loaded, SPICE would read the name of the code, and of a frame its class
+    /// and centre, from whichever frame kernel it loaded last: the second call is refused while the first set is loaded,
+    /// in another directory, before anything is written, created or loaded, and written once the first handle is disposed.
+    /// </summary>
+    [Theory]
+    [InlineData("instrument-frame-id", "frame id -9411000", "the instrument 'X' of the spacecraft 'WK9410'", "the frame of the spacecraft 'WK9411'")]
+    [InlineData("instrument-naif-id", "body code -9413", "the instrument 'X' of the spacecraft 'WK9412'", "the spacecraft 'WK9413'")]
+    [InlineData("spacecraft-frame-id", "body code -94000", "the frame of the spacecraft 'WK94'", "the spacecraft 'WK94000'")]
+    [InlineData("instrument-instrument", "frame id -9419999", "the instrument 'X' of the spacecraft 'WK9418'", "the instrument 'Y' of the spacecraft 'WK9420'")]
+    public void WriteKernels_OfACodeAnotherLoadedSetDefines_IsRefused_UntilThatSetIsUnloaded(string kind, string code, string first, string second)
+    {
+        var (a, b) = kind switch
+        {
+            "instrument-frame-id" => (Propagated(-9410, "VV", null, ("X", -9411000)), Propagated(-9411, "VV")),
+            "instrument-naif-id" => (Propagated(-9412, "VV", null, ("X", -9413)), Propagated(-9413, "VV")),
+            "spacecraft-frame-id" => (Propagated(-94, "VV"), Propagated(-94000, "VV")),
+            _ => (Propagated(-9418, "VV", null, ("X", -9419999)), Propagated(-9420, "VV", null, ("Y", -9419999)))
+        };
+        var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
+        var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
+
+        var kernels = a.WriteKernels(firstTarget);
+        try
+        {
+            AssertRefusedUnchanged(b, secondTarget, code);
+            var exception = Assert.Throws<InvalidOperationException>(() => b.WriteKernels(secondTarget).Dispose());
+            Assert.Contains(first, exception.Message);
+            Assert.Contains(second, exception.Message);
+            Assert.False(secondTarget.Exists);
+        }
+        finally
+        {
+            kernels.Dispose();
+        }
+
+        using var written = b.WriteKernels(secondTarget);
+        Assert.Contains(written.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// Two sets of distinct names and codes, in two directories, both loaded (#870): written.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_TwoSetsOfDistinctCodes_InTwoDirectories_AreBothWritten()
+    {
+        var first = Propagated(-9421, "VV", null, ("X", -9421500));
+        var second = Propagated(-9422, "VV", null, ("Y", -9422500));
+        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")));
+        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")));
+        var loaded = Loaded();
+        Assert.Contains(a.Frame.FullName, loaded);
+        Assert.Contains(b.Frame.FullName, loaded);
     }
 
     [Fact]

@@ -16,11 +16,15 @@ namespace IO.Astrodynamics.Kernels;
 /// (SiteFrameTemplate.tf, SiteKernelFrameTemplate.tf). Two definitions of one name, with two codes, make SPICE read
 /// whichever kernel it loads last: an instrument named FRAME against its spacecraft's own frame (#812), the instrument B
 /// of a spacecraft A against a spacecraft A_B (#825). A body name and a frame name are two name spaces of SPICE, so the
-/// body X_TOPO of a spacecraft and the frame X_TOPO of a site X define no name twice.
+/// body X_TOPO of a spacecraft and the frame X_TOPO of a site X define no name twice. Each code is defined by one
+/// object too (#870, step 8b of #850): a NAIF body code (<c>NAIF_BODY_CODE</c>) or a frame id
+/// (<c>FRAME_&lt;id&gt;_NAME</c>) of two objects makes SPICE read the name, and for a frame its class and centre, from
+/// whichever kernel it loads last: an instrument given the id of another spacecraft's frame (NaifId × 1000), or the NAIF
+/// id of another spacecraft, or of its own; a spacecraft whose frame id is the NAIF id of another; two sites of one id.
 /// </summary>
 /// <remarks>
 /// Checked where the set is known, before anything is written: <see cref="Spacecraft"/>'s <c>Add*Instrument</c> for the
-/// names of one spacecraft, <see cref="Spacecraft.WriteKernels"/> against the sets it loaded that SPICE still holds, and
+/// names and codes of one spacecraft, <see cref="Spacecraft.WriteKernels"/> against the sets it loaded that SPICE still holds, and
 /// the Cosmographia export across the objects of its scenario. A kernel-backed spacecraft defines no name of its own
 /// here: the library writes none of its kernels.
 /// </remarks>
@@ -55,8 +59,9 @@ internal static class KernelSetNames
         int frameId = spacecraft.Frame.Id!.Value;
         string frameOwner = $"the frame of the spacecraft '{spacecraft.Name}'";
         yield return new Definition(Space.Body, spacecraft.Name.ToUpperInvariant(), spacecraft.NaifId, $"the spacecraft '{spacecraft.Name}'", spacecraft);
-        yield return new Definition(Space.Body, frame, frameId, frameOwner, spacecraft);
+        // The frame before the body of its name, so that a code both define is reported as the frame id (#870)
         yield return new Definition(Space.Frame, frame, frameId, frameOwner, spacecraft);
+        yield return new Definition(Space.Body, frame, frameId, frameOwner, spacecraft);
     }
 
     /// <summary>
@@ -68,8 +73,8 @@ internal static class KernelSetNames
     {
         string name = spacecraft.Name.ToUpperInvariant() + "_" + instrumentName.ToUpperInvariant();
         string owner = $"the instrument '{instrumentName}' of the spacecraft '{spacecraft.Name}'";
-        yield return new Definition(Space.Body, name, instrumentId, owner, source);
         yield return new Definition(Space.Frame, name, instrumentId, owner, source);
+        yield return new Definition(Space.Body, name, instrumentId, owner, source);
     }
 
     /// <summary>The names the frame kernels of <paramref name="spacecraft"/> and of each of its instruments define.</summary>
@@ -88,17 +93,26 @@ internal static class KernelSetNames
     }
 
     /// <summary>
-    /// The first name two sources of <paramref name="definitions"/> define in one name space, in the order given, or null.
+    /// The first definition of <paramref name="definitions"/> that conflicts with an earlier one of another source, in the
+    /// order given, or null: two sources that define one name in one name space (#825), or one code in one code space
+    /// (#870: a NAIF body code, <c>NAIF_BODY_CODE</c>, or a frame id, <c>FRAME_&lt;id&gt;_NAME</c>), whatever the other.
     /// </summary>
     internal static (Definition First, Definition Second)? FindConflict(IEnumerable<Definition> definitions)
     {
-        var defined = new Dictionary<(Space, string), Definition>();
+        var names = new Dictionary<(Space, string), Definition>();
+        var codes = new Dictionary<(Space, int), Definition>();
         foreach (var definition in definitions)
         {
-            if (!defined.TryAdd((definition.Space, definition.Name), definition) &&
-                !ReferenceEquals(defined[(definition.Space, definition.Name)].Source, definition.Source))
+            if (!names.TryAdd((definition.Space, definition.Name), definition) &&
+                !ReferenceEquals(names[(definition.Space, definition.Name)].Source, definition.Source))
             {
-                return (defined[(definition.Space, definition.Name)], definition);
+                return (names[(definition.Space, definition.Name)], definition);
+            }
+
+            if (!codes.TryAdd((definition.Space, definition.Code), definition) &&
+                !ReferenceEquals(codes[(definition.Space, definition.Code)].Source, definition.Source))
+            {
+                return (codes[(definition.Space, definition.Code)], definition);
             }
         }
 
@@ -106,9 +120,21 @@ internal static class KernelSetNames
     }
 
     /// <summary>
-    /// The sentence of a conflict: the two objects, the name they define and their codes.
+    /// Whether two definitions of two sets conflict: one name of one name space under two codes (#825), or one code of
+    /// one code space under two names (#870). The same name under the same code (the same object written again) is one
+    /// definition.
+    /// </summary>
+    internal static bool Conflict(Definition first, Definition second) =>
+        first.Space == second.Space && (first.Name == second.Name) != (first.Code == second.Code);
+
+    /// <summary>
+    /// The sentence of a conflict: the two objects, the name they define and their codes, or the code they define and
+    /// their names.
     /// </summary>
     internal static string Describe(Definition first, Definition second) =>
-        $"{first.Owner} and {second.Owner} both define the {(first.Space == Space.Body ? "body" : "frame")} name {first.Name} " +
-        $"(as {first.Code} and {second.Code}), and SPICE reads whichever frame kernel it loads last";
+        first.Name == second.Name
+            ? $"{first.Owner} and {second.Owner} both define the {(first.Space == Space.Body ? "body" : "frame")} name {first.Name} " +
+              $"(as {first.Code} and {second.Code}), and SPICE reads whichever frame kernel it loads last"
+            : $"{first.Owner} and {second.Owner} both define the {(first.Space == Space.Body ? "body code" : "frame id")} {first.Code} " +
+              $"(as {first.Name} and {second.Name}), and SPICE reads whichever frame kernel it loads last";
 }

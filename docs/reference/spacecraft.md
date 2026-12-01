@@ -419,10 +419,28 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   frame name are two name spaces. A name counts while SPICE holds, from the call's own load, the frame kernel that
   defines it (the spacecraft's `<name>.tf` for its names, `<name>_<instrument>.tf` for an instrument's): once the handle
   is disposed, or that file unloaded by the user, the second spacecraft is written; the same spacecraft written
-  again elsewhere defines its names under the same ids and is written. Two spacecraft can be written into one
-  directory, the first handle alive; one spacecraft per directory is the advice, since a spacecraft `A_B` and the
-  instrument `B` of a spacecraft `A` write the same file `A_B.tf`, which the second call replaces once the first handle
-  is disposed ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869)). The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
+  again elsewhere defines its names under the same ids and is written. The codes follow the same rule
+  ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870), step 8b of #850): a body code
+  (`NAIF_BODY_CODE`) or a frame id (`FRAME_<id>_NAME`) of the spacecraft's frame kernels that a loaded set of another
+  call defines under another name is refused, so that SPICE does not read the name, and for a frame its class and
+  centre, from whichever kernel it loaded last: an instrument given the frame id of another spacecraft (NaifId × 1000)
+  or its NAIF id, a spacecraft whose frame id is the NAIF id of another (`-1` and `-1000`), two instruments of two
+  spacecraft given one id; the message names both objects, the code and its two names. The default instrument ids,
+  NaifId × 1000 − n, meet none of these.
+
+  Two spacecraft can be written into one directory, the first handle alive. A file of the directory that the call would
+  replace is checked too, before anything is written, created or loaded
+  ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869), step 8b of #850, D6 of #850,
+  decided by S. Guillet, 2026-12-01): a frame kernel (`.tf`) or an instrument kernel (`.ti`) there must define what the
+  call writes in its place, read from its assignments (each frame, `FRAME_<name>` and `FRAME_<id>_NAME`, with its
+  centre, `FRAME_<id>_CENTER`; each body, `NAIF_BODY_NAME` and `NAIF_BODY_CODE`; each instrument, `INS<id>_…`, with
+  its `INS<id>_FOV_FRAME`), so the same spacecraft written again into its directory replaces its own files, and the
+  kernel of another object is refused with `InvalidOperationException` naming the file, what it defines and what the
+  call would write: a spacecraft `A_B` written into the directory of a spacecraft `A` with an instrument `B`, whose
+  `A_B.tf` (the instrument's frame `A_B`) it would replace with its own frame kernel, leaving `A_B.ti` naming a frame no
+  file of the directory defines (before, replaced once the first handle was disposed). A file that defines no frame,
+  body or instrument is replaced. One spacecraft per directory remains the simplest layout; the layout stays flat (R14).
+  The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.
 
   For a spacecraft `Sat` with an instrument `Cam`, propagated:
@@ -571,7 +589,7 @@ var tank = new FuelTank("MainTank", capacity: 1000.0, initialQuantity: 800.0,
 
 | Property | Description |
 |----------|-------------|
-| `NaifId` | NAIF instrument ID: negative, and not the spacecraft frame's id NaifId × 1000, which the instrument FK would define relative to itself (SPICE(BADFRAMESPEC2), #676); NAIF's convention is NaifId × 1000 − n, n from 1 to 999 (NAIF IDs Required Reading, "Instruments"), the default of the `Add*Instrument` methods |
+| `NaifId` | NAIF instrument ID: negative, not the spacecraft frame's id NaifId × 1000, which the instrument FK would define relative to itself (SPICE(BADFRAMESPEC2), #676), and not the spacecraft's NAIF id on a managed spacecraft ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)); NAIF's convention is NaifId × 1000 − n, n from 1 to 999 (NAIF IDs Required Reading, "Instruments"), the default of the `Add*Instrument` methods |
 | `Name` | Instrument name, unique on its spacecraft on its invariant upper-cased form, and not `FRAME` in any case on a managed spacecraft, whose own frame is `<SPACECRAFT>_FRAME` ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812)) |
 | `Model` | Instrument model identifier, informational (no kernel reads it); null when none was given |
 | `FieldOfView` | Half-angle in the plane of the boresight and the reference vector, the IK's `FOV_REF_ANGLE` (rad): finite and positive |
@@ -603,8 +621,13 @@ the three library shapes, under the rules below, and the kernel writers write it
   -1001, then -1001002, the gaps the given ids leave filled first. When none is left, the call throws
   `InvalidOperationException`: pass `naifId`. A given id outside the convention is accepted (mission kernels use them),
   but not the spacecraft frame's id, NaifId × 1000 (`ArgumentOutOfRangeException`, #676), nor the id of another
-  instrument of the spacecraft (`ArgumentException` naming `naifId`). A default id writes the kernels of the same id
-  given explicitly, byte for byte.
+  instrument of the spacecraft (`ArgumentException` naming `naifId`), nor, on a managed spacecraft, the spacecraft's NAIF
+  id ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870), step 8b of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): both frame kernels would map
+  that body code, the instrument's to `<SPACECRAFT>_<INSTRUMENT>`, SPICE naming the spacecraft from whichever it loads
+  last; `ArgumentException` naming `naifId`; before, accepted). A default id writes the kernels of the same id
+  given explicitly, byte for byte. The ids of the instruments of other spacecraft are checked where their kernels meet:
+  `WriteKernels` and the Cosmographia export (below).
 - **A kernel-backed spacecraft requires the id** (decision 73 of #668): `gftfov` reads the instrument kernel loaded under
   it, and a default id could read another instrument of the mission's kernel. Without one the call throws
   `ArgumentNullException` naming `naifId`.
