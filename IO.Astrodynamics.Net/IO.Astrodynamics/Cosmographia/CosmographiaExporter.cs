@@ -46,9 +46,10 @@ public class CosmographiaExporter
     /// </para>
     /// <para>
     /// The export checks its names first, then writes its kernels and its catalog into a new scratch directory, and only
-    /// then replaces the previous export, so a check, a writer or the catalog that throws leaves the previous export and
-    /// the output directory as they were (#799(b), decision 74 of #668, decided by S. Guillet, 2026-11-23; before, the
-    /// previous export was deleted first). A failure while the previous export is deleted or the new one copied leaves part
+    /// then replaces the previous export, so a check or a kernel writer that throws leaves the previous export and the
+    /// output directory as they were (#799(b), decision 74 of #668, decided by S. Guillet, 2026-11-23; before, the
+    /// previous export was deleted first). The catalog is written there too, after the kernels and before the previous
+    /// export is replaced; since #824 no input makes it throw. A failure while the previous export is deleted or the new one copied leaves part
     /// of either. The scratch directory, under the system temporary directory, is deleted in every case; the clock kernel
     /// of each spacecraft is loaded from it while its CK is written and unloaded after (the sequence of
     /// <see cref="Spacecraft.WriteKernels"/>, R14 of #668; its frame kernel too before 11.0.0, which changed no byte of

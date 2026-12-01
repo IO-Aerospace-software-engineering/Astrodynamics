@@ -42,8 +42,9 @@ constructors of the objects do not check it: rename the object before the export
 
 The export then writes its kernels and its catalog into a new scratch directory, and replaces the previous export only
 once everything is written: a writer that throws (a kernel variable SPICE cannot read, a spacecraft without stored states
-or attitude record, a star of fewer than three stored states) or the catalog that throws leaves the previous export as it
-was (#799; before 11.0.0 the previous export was deleted first). A failure while the previous export is deleted or the new
+or attitude record, a star of fewer than three stored states) leaves the previous export as it was (#799; before 11.0.0
+the previous export was deleted first). The catalog is written into the scratch directory too, before the previous
+export is replaced; since #824 no input makes it throw. A failure while the previous export is deleted or the new
 one copied, a full disk for instance, leaves part of either. The scratch directory is deleted in every case, and the
 export leaves the kernels SPICE holds as they were: the clock kernel it loads while it writes a CK is unloaded after
 (the sequence of `Spacecraft.WriteKernels`; the frame kernel was loaded too before 11.0.0, which changed no byte).

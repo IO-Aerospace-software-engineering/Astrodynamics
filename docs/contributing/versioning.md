@@ -77,7 +77,10 @@ change only for a scenario of several spacecraft with observations, without a sp
   21d0e648), and SPICE and Cosmographia read a name from whichever kernel they loaded last. A body name and a frame name
   are two name spaces, so a spacecraft `X_TOPO` and a site `X` are exported. The names are compared in the invariant
   culture whatever the culture of the thread (checked under tr-TR, where "sati" upper-cases to "SATİ", in the child
-  process of `KernelWriterCultureTests`). Migration: rename one of the objects.
+  process of `KernelWriterCultureTests`). Two spacecraft, sites or stars whose names differ only in case are refused on
+  every file system, so an export is the same on Linux, macOS and Windows: before, a case-sensitive file system wrote
+  them apart (two stars `star823` and `Star823` gave two SPKs, which a case-insensitive one merged into one). Migration:
+  rename one of the objects.
 - **`Spacecraft.WriteKernels` refuses a name a loaded set defines under another id**
   ([#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825), step 8 of #850; a patch under
   D1 of #850). `WriteKernels` throws `InvalidOperationException`, before anything is written, created or loaded, when a

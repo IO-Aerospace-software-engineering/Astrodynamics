@@ -23,7 +23,7 @@ namespace IO.Astrodynamics.Tests.Cosmographia;
 /// The checks of <see cref="CosmographiaExporter.ExportAsync"/> before it replaces a previous export (#799(a)(b), #822,
 /// decisions 74 and 105 of #668): a name that is not a portable file name, the mission and scenario names included, is
 /// refused with <see cref="InvalidOperationException"/> before anything is deleted or written; the kernels and the catalog
-/// are written into the scratch directory first, so a writer or the catalog that throws leaves the previous export as it
+/// are written into the scratch directory first, so a kernel writer that throws leaves the previous export as it
 /// was. Before, the export deleted <c>&lt;Mission&gt;_&lt;Scenario&gt;</c> first, wrote a name holding a '/' into nested
 /// directories, and a scenario named <c>/..</c> deleted the whole output directory.
 /// </summary>

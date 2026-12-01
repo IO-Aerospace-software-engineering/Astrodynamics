@@ -572,7 +572,7 @@ var tank = new FuelTank("MainTank", capacity: 1000.0, initialQuantity: 800.0,
 | Property | Description |
 |----------|-------------|
 | `NaifId` | NAIF instrument ID: negative, and not the spacecraft frame's id NaifId × 1000, which the instrument FK would define relative to itself (SPICE(BADFRAMESPEC2), #676); NAIF's convention is NaifId × 1000 − n, n from 1 to 999 (NAIF IDs Required Reading, "Instruments"), the default of the `Add*Instrument` methods |
-| `Name` | Instrument name, unique on its spacecraft on its invariant upper-cased form |
+| `Name` | Instrument name, unique on its spacecraft on its invariant upper-cased form, and not `FRAME` in any case on a managed spacecraft, whose own frame is `<SPACECRAFT>_FRAME` ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812)) |
 | `Model` | Instrument model identifier, informational (no kernel reads it); null when none was given |
 | `FieldOfView` | Half-angle in the plane of the boresight and the reference vector, the IK's `FOV_REF_ANGLE` (rad): finite and positive |
 | `CrossAngle` | Half-angle across that plane, the IK's `FOV_CROSS_ANGLE` (rad): finite and positive ([#715](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/715)); `EllipticalInstrument` and `RectangularInstrument` |
