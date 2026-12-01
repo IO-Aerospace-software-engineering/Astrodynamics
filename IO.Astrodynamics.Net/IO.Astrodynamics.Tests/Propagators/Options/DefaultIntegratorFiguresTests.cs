@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -30,8 +31,8 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// 2026-11-23): beside them its timings and its GC.GetTotalMemory readings counted their work too (CI of #789 at
 /// 84c38667: covariance Auto 0.96 to 6.7 times, memory 0.87 to 5.0 MB). Measured alone in the CI of #789 at aefd6c2b on
 /// Linux x64, Windows x64 and macOS arm64, the published ranges: covariance Auto 1.4 to 1.5 times about the point-mass
-/// Earth, 7.4 to 8.7 times with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode; 0.58 MB kept per LEO day at the
-/// defaults, 1.04 to 1.07 MB with an initial covariance under Auto; the SSB mode about 1 ms per propagated hour at 1e-9,
+/// Earth, 7.4 to 8.7 times with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode; the memory kept per LEO day is
+/// measured by the protocol of #790 (<see cref="LastPropagation_Memory"/>); the SSB mode about 1 ms per propagated hour at 1e-9,
 /// 64 to 76 ms at 1e-12, 0.6 to 0.9 ms for Velocity-Verlet.
 /// </summary>
 [Collection(nameof(DefaultIntegratorFiguresCollection))]
@@ -259,61 +260,127 @@ public class DefaultIntegratorFiguresTests
     /// the Moon, the Sun and drag, at 1e-11 and at the defaults, and at the defaults with an initial covariance, which Auto
     /// propagates in the run (decision 17 of lot L4), so that the solution kept carries a covariance per output: the memory
     /// an explicit request always kept, the case of the replay for the conjunction analysis. Published without a threshold
-    /// (decision 12 of lot L4).
+    /// (decision 12 of lot L4); the test asserts only that the solution kept holds at least its arrays of accepted steps.
     /// </summary>
-    // Outside the measuring method, so that no reference to the solution or its segments is left in a local or a register of
-    // that method, which kept part of the solution alive across the collections (measured: 0.03 MB instead of 0.72 MB
-    // released with an initial covariance when the steps were read there)
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static int StepsOfLastPropagation(Spacecraft spacecraft) =>
-        spacecraft.LastPropagation.Segments.Sum(segment => segment.Steps.Count);
-
+    /// <remarks>
+    /// The protocol of #790: each reading is <see cref="RetainedBytes"/>, and each case runs <see cref="MemoryRepetitions"/>
+    /// times, the median of each figure kept, which one run off in either direction does not move. Before #790 each figure was the difference of two single
+    /// <see cref="GC.GetTotalMemory(bool)"/> readings of the whole process, which counted anything freed or allocated by
+    /// another thread between them: macOS arm64 read 1.11 MB at 1e-11 in the CI of #789 (0.77 MB for the solution), in
+    /// the first case after the warm-up, against 0.58 MB in the next case of the same process, an excess that no
+    /// structure of the solution matches. The memory follows the capacity of the arrays of accepted steps, not the step
+    /// count, so both are printed: a day from the 60 s initial step reserves 1456 steps of 160 B, 0.222 MB, for 563 steps
+    /// at 1e-9 as for 998 at 1e-11. The first propagation of a process keeps no more (#786, closed: in a fresh process
+    /// the first propagation keeps the 0.578 MB of the next ones under these readings, and a heap snapshot taken after both
+    /// references are dropped holds no <see cref="PropagationSolution"/>, <see cref="PropagationSegment"/> or array of
+    /// <see cref="AcceptedStep"/>), so the warm-up run that came first is removed.
+    /// </remarks>
     [Fact]
     public void LastPropagation_Memory()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
             GeopotentialModelParameters.Egm2008(10));
         var window = new Window(Start, Start.AddDays(1.0));
-        // A first propagation of the process leaves part of its solution held elsewhere (lazy shared data), so a warm-up run
-        // comes first and is not printed
         var covariance = Matrix.Diagonal(100.0, 100.0, 100.0, 1e-4, 1e-4, 1e-4);
         foreach (var (name, tolerance, initialCovariance) in new (string, double, Matrix?)[]
                  {
-                     (null, 1e-9, null), ("RK7(8) 1e-11", 1e-11, null), ("RK7(8) 1e-9 (default)", 1e-9, null),
+                     ("RK7(8) 1e-11", 1e-11, null), ("RK7(8) 1e-9 (default)", 1e-9, null),
                      ("RK7(8) 1e-9 (default), initial covariance, Auto", 1e-9, covariance)
                  })
         {
-            // Arrange
-            var spacecraft = NewSpacecraft(TutorialLeo(earth, initialCovariance));
             var options = Options(new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance })
                 with
                 {
                     ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true
                 };
-            spacecraft.Propagate(window, options);
-            int steps = StepsOfLastPropagation(spacecraft);
-
-            // Act: the memory held with the last propagation, then without it
-            long held = GC.GetTotalMemory(true);
-            spacecraft.LastPropagation = null;
-            long withoutSolution = GC.GetTotalMemory(true);
-            spacecraft.LastForceModel = null;
-            long released = GC.GetTotalMemory(true);
-            GC.KeepAlive(spacecraft);
-
-            // Assert
-            Assert.True(steps > 0);
-            Assert.Equal(initialCovariance.HasValue, spacecraft.PropagatedStates[^1].Covariance.HasValue);
-            if (name == null)
+            var solutions = new long[MemoryRepetitions];
+            var forceModels = new long[MemoryRepetitions];
+            (int Steps, int Capacity) steps = default;
+            for (int repetition = 0; repetition < MemoryRepetitions; repetition++)
             {
-                continue;
+                // Arrange
+                var spacecraft = NewSpacecraft(TutorialLeo(earth, initialCovariance));
+                steps = PropagateAndCountSteps(spacecraft, window, options);
+
+                // Act: the memory held with the last propagation, then without it
+                long held = RetainedBytes();
+                spacecraft.LastPropagation = null;
+                long withoutSolution = RetainedBytes();
+                spacecraft.LastForceModel = null;
+                long released = RetainedBytes();
+                GC.KeepAlive(spacecraft);
+                solutions[repetition] = held - withoutSolution;
+                forceModels[repetition] = withoutSolution - released;
+
+                Assert.True(steps.Steps > 0);
+                Assert.Equal(initialCovariance.HasValue, spacecraft.PropagatedStates[^1].Covariance.HasValue);
             }
 
-            _output.WriteLine($"MEASURE #668 L4 memory of the last propagation, LEO day, EGM2008 10x10, Moon, Sun, drag, " +
-                              $"{name}: {(held - released) / 1048576.0:F3} MB, of which LastPropagation " +
-                              $"{(held - withoutSolution) / 1048576.0:F3} MB and LastForceModel " +
-                              $"{(withoutSolution - released) / 1048576.0:F3} MB ({steps} steps)");
+            // Assert: the solution kept holds at least its arrays of accepted steps, on the median of the runs. The total is
+            // the sum of the medians of its two parts, each read by its own drop: on Windows x64 three runs in five read
+            // high in one part or the other (CI run 46639683266: totals 0.642, 0.829, 0.579, 0.803 and 0.579 MB), so the
+            // median of the totals is not robust where the medians of the parts are
+            var totals = solutions.Zip(forceModels, (solution, forceModel) => solution + forceModel).ToArray();
+            long stepArrays = (long)steps.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<AcceptedStep>();
+            _output.WriteLine($"MEASURE #790 memory of the last propagation, LEO day, EGM2008 10x10, Moon, Sun, drag, " +
+                              $"{name}: {Megabytes(Median(solutions) + Median(forceModels))} MB, of which LastPropagation " +
+                              $"{Megabytes(Median(solutions))} MB and LastForceModel {Megabytes(Median(forceModels))} MB, " +
+                              $"the medians of {MemoryRepetitions} runs (totals {string.Join(", ", totals.Select(Megabytes))} MB; " +
+                              $"LastPropagation {string.Join(", ", solutions.Select(Megabytes))} MB); {steps.Steps} steps, " +
+                              $"a capacity of {steps.Capacity} steps");
+            Assert.True(Median(solutions) >= stepArrays,
+                $"{name}: the solution kept {Median(solutions)} B, less than its arrays of steps, {stepArrays} B");
         }
+    }
+
+    // The repetitions of each case of LastPropagation_Memory, the median kept (#790): a reading can be raised by memory
+    // freed between two readings and lowered by memory kept between them (one run in five on Windows x64 and macOS arm64
+    // read the solution 25 KB below its own array of steps, CI run 46635926564), so the minimum is not robust either
+    private const int MemoryRepetitions = 5;
+
+    private static long Median(long[] values)
+    {
+        var sorted = values.Order().ToArray();
+        return sorted[sorted.Length / 2];
+    }
+
+    private static string Megabytes(long bytes) => (bytes / 1048576.0).ToString("F3", CultureInfo.InvariantCulture);
+
+    // The propagation and the reading of its steps, outside the measuring method, so that no reference to the solution or
+    // its segments is left in a local, a stack slot or a register of that method, which kept part of the solution alive
+    // across the collections: 0.03 MB instead of 0.72 MB released with an initial covariance when the steps were read
+    // there, and in a Debug build, whose code keeps the discarded solution that Propagate returns in a stack slot of the
+    // caller, 24 B for the solution when Propagate was called there (review of #790)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (int Steps, int Capacity) PropagateAndCountSteps(Spacecraft spacecraft, Window window,
+        PropagationOptions options)
+    {
+        spacecraft.Propagate(window, options);
+        return (spacecraft.LastPropagation.Segments.Sum(segment => segment.Steps.Count),
+            spacecraft.LastPropagation.Segments.Sum(segment => segment.StepCapacity));
+    }
+
+    /// <summary>
+    /// The bytes the process holds once the collector has reclaimed what it can (#790): three blocking, compacting
+    /// collections of every generation, each followed by the finalizers it queued, then the heap size, the smallest of
+    /// three such readings, so that an object another thread frees or allocates between two readings of a figure, or a
+    /// late finalization, is not counted as the memory measured.
+    /// </summary>
+    private static long RetainedBytes()
+    {
+        long smallest = long.MaxValue;
+        for (int reading = 0; reading < 3; reading++)
+        {
+            for (int collection = 0; collection < 3; collection++)
+            {
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+            }
+
+            smallest = System.Math.Min(smallest, GC.GetTotalMemory(true));
+        }
+
+        return smallest;
     }
 }
 

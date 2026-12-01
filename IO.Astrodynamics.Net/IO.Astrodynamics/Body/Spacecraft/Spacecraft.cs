@@ -1803,10 +1803,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// leaves nothing to replay. The conjunction analysis reads the covariance at the TCA from it, or replays its
         /// variational equations (step 10, E2). It keeps the accepted steps, the forces of the propagation and their
         /// ephemeris cache alive until the next propagation (with <see cref="LastForceModel"/> 0.58 MB for one day in LEO
-        /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9, and at 1e-11 on Linux and Windows (1.11 MB on
-        /// macOS arm64), and 1.04 to 1.07 MB with an initial covariance propagated in the run, a covariance per output
-        /// state; measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and macOS arm64, lot L4 of #668,
-        /// <c>DefaultIntegratorFiguresTests</c>, no threshold).
+        /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9 as at 1e-11, its array of 1456 steps, 0.222 MB,
+        /// reserved from the 60 s initial step for up to 1456 steps, and 1.07 MB with an initial covariance propagated in the run, a covariance per
+        /// output state; measured by the protocol of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no
+        /// threshold, 0.579 MB and 1.069 MB on Linux x64, Windows x64 and macOS arm64 alike in CI run 46639683266; the
+        /// 1.11 MB that macOS arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol).
         /// </summary>
         internal PropagationSolution LastPropagation { get; set; }
 
@@ -1815,8 +1816,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// integrator settings, orientation cache, mass and coefficients of each segment), without its steps, for the
         /// avoidance options of the conjunction assessment (#402); null after another integrator or none. About 0.34 MB for
         /// one day in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun, kept until the next propagation (0.35 MB
-        /// with a covariance propagated; measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and macOS
-        /// arm64, lot L4 of #668, <c>DefaultIntegratorFiguresTests</c>).
+        /// with a covariance propagated; 0.336 MB and 0.350 MB on Linux x64, Windows x64 and macOS arm64 by the protocol of
+        /// #790 in CI run 46639683266, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>).
         /// </summary>
         internal PropagationForceModel LastForceModel { get; set; }
 

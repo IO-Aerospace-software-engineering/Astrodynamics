@@ -105,6 +105,11 @@ public sealed class PropagationSegment
     }
 
     /// <summary>
+    /// The capacity of the list of accepted steps, in steps: the memory the segment holds for them (#768, #790).
+    /// </summary>
+    internal int StepCapacity => _steps.Capacity;
+
+    /// <summary>
     /// Add an accepted step to this segment; internal since 11.0.0 (decision 55 of #668).
     /// </summary>
     internal void AddStep(in AcceptedStep step)

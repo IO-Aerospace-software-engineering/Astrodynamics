@@ -51,6 +51,34 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Fixed**
 
+- **An RK7(8) initial step far below the steps taken** ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)). The buffers of a segment (its
+  accepted steps and, with the variational equations, Y and Q) were sized from the duration of the segment over the
+  initial step: an initial step of 1e-5 s over 600 s asked for 9.6 GB of steps, with Φ threw `OverflowException` (the
+  `int` size of Y wrapped) and at 2e-4 s `OutOfMemoryException`, and over a day threw `ArgumentOutOfRangeException`
+  before any step. In adaptive mode the initial capacity is now at most 4096 + 16 steps, the arrays growing by doubling
+  in `long` arithmetic; those runs complete, within 7.51e-9 m and 3.07e-15 (Φ, relative) after 600 s of the run from
+  the default initial step at 1e-11 on Linux x64, Windows x64 and macOS arm64 (CI run 46611949377). In fixed mode the capacity stays the duration over the step plus 2 (at most 65536 steps
+  reserved up front), and a fixed step whose steps over the window an array cannot hold (1e-5 s over a day, or over
+  600 s with Φ) is refused when the propagator is built, before the run re-arms the spacecraft, with `ArgumentException`
+  naming `options` (or `integrator`), the step, the duration and the step count. Results are bit for bit: the capacity
+  does not enter the arithmetic, and a propagation whose estimate is below the bounds (a day from the 60 s default)
+  keeps the capacity of 11.0.0. See [Integrators](../reference/integrators.md#the-buffers-of-a-segment).
+- **The memory kept with the last propagation, measured again**
+  ([#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
+  [#786](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/786)). `DefaultIntegratorFiguresTests.LastPropagation_Memory` read each figure as the difference of
+  two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
+  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the median
+  of five runs of each part (a run can read low as well as high), printing the capacity of the step arrays beside the
+  step count. The 1.11 MB that macOS
+  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.579 MB on Linux x64, Windows
+  x64 and macOS arm64 alike (CI run 46639683266, where single runs read from 0.565 MB on Linux to 0.829 MB on Windows)
+  (0.24 MB for the solution, whose array of 1456 steps, 0.222 MB, is reserved from the 60 s initial step for any count
+  up to 1456 steps, 563 at 1e-9 and 998 at 1e-11, and 0.34 MB for the force model), and 1.07 MB with a covariance
+  propagated (1.069 MB); the conjunction assessment reference and the XML of `Spacecraft.LastPropagation` are
+  corrected. The first
+  propagation of a process keeps no more (#786, closed by this release without a change of the library): in a fresh
+  process it keeps the 0.578 MB of the next ones, and a heap snapshot after both references are dropped holds no
+  solution, segment or step array, so the warm-up run of the test is removed.
 - **The CLI reads a barycentre and a Lagrange point** ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), step 7 of
   [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), the Known limitation of 11.0.0 and 11.0.1). The objects of `ephemeris` and
   `angular-separation`, and the object of `sub-point`, are built as `SpiceApi.ReadEphemeris` by identifiers builds its
@@ -65,6 +93,39 @@ Current version information and release notes since 8.0. Breaking changes are ca
   (`body: 'EARTH BARYCENTER' (3) is a barycentre, not a celestial body; ...`), where the library's message named library
   calls (`new Barycenter(3)`, `CelestialItem.Create(3)`), a Lagrange point was "no name in SPICE", and a centre of
   those kinds was reported under `--orbit` (any other centre the library refuses still is). The library is unchanged. Migration: none.
+- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
+  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
+  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
+  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
+  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
+  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
+  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
+  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
+  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
+  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
+  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
+  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
+  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
+  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
+  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
+  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
+  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
+  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
+  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
+  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
+  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
+  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
+  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
+  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
+
+**Known limitations**
+
+Those of [11.0.1](#1101), but the initial step of RK7(8) ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)), the barycentres of the CLI ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)) and the runs on one spacecraft and the inputs that fail in the run ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), [#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807)), fixed by this release, and:
+
+- **The step of Velocity-Verlet** ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)). `VVIntegrator` sizes the steps of a segment from the duration over its
+  step in `int`, reserved up front: a `VVIntegratorOptions.Step` of one tick over a day throws
+  `ArgumentOutOfRangeException` before any step, and a step of 1 µs over 600 s asks for 96 GB. Keep a step of the order
+  of a second (the default, 1 s).
 
 ### 11.0.1
 
@@ -142,32 +203,6 @@ fuel, payloads or a child.
 
 Those of [11.0.0](#1100), but the Monte Carlo runs ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795)), fixed by this release.
 
-**Fixed**
-
-- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
-  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
-  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
-  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
-  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
-  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
-  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
-  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
-  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
-  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
-  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
-  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
-  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
-  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
-  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
-  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
-  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
-  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
-  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
-  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
-  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
-  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
-  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
-  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
 
 ### 11.0.0
 
