@@ -51,9 +51,9 @@ libraries with the same `build-native` job, packs and tests the packages on Linu
 platforms and publishes them.
 
 The workflow `rerun-not-acquired.yml` re-runs the failed jobs of a CI or CD run once, when the run failed at its first
-attempt and one of its failed or cancelled jobs carries GitHub's annotation "The job was not acquired by Runner of type
-hosted even after multiple attempts", unless a later run of the same branch and event superseded it. Any other failure
-is left to the author. It runs as it is on the default branch (`workflow_run`), so a change to it takes effect once
+attempt and every one of its failed or cancelled jobs carries GitHub's annotation "The job was not acquired by Runner of
+type hosted even after multiple attempts", unless a later run of the same branch and event superseded it. Any other
+failure is left to the author, a test failure beside a job without a runner included. It runs as it is on the default branch (`workflow_run`), so a change to it takes effect once
 merged.
 
 ## What A Good Contribution Looks Like

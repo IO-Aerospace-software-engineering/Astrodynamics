@@ -4,12 +4,12 @@ name: Re-run jobs without a runner
 # annotation "The job was not acquired by Runner of type hosted even after multiple attempts", its dependent jobs are
 # skipped and the run fails without testing anything (#874; 15 of 178 macOS jobs from 2026-11-28 to 2026-12-01).
 #
-# When a run of the CI or the CD fails at its first attempt and one of its failed or cancelled jobs carries that
+# When a run of the CI or the CD fails at its first attempt and every one of its failed or cancelled jobs carries that
 # annotation, this workflow re-runs the failed jobs of the run once (POST rerun-failed-jobs: the failed and cancelled
-# jobs and their dependents, in attempt 2), and does nothing otherwise: a run that failed for another reason, a run
-# cancelled (by hand, or superseded under the concurrency group of ci.yml), a second attempt, a run that a later run of
-# the same workflow, branch and event has superseded (a re-run of it would cancel that later run under the concurrency
-# group of ci.yml).
+# jobs and their dependents, in attempt 2), and does nothing otherwise: a run with a job that failed or was cancelled
+# for another reason (a test failure is never re-run, even beside a job without a runner), a run cancelled (by hand,
+# or superseded under the concurrency group of ci.yml), a second attempt, a run that a later run of the same workflow,
+# branch and event has superseded (a re-run of it would cancel that later run under the concurrency group of ci.yml).
 #
 # workflow_run runs this file as it is on the default branch only: a change to it takes effect once merged.
 
@@ -55,6 +55,7 @@ jobs:
           --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
                 | "\(.check_run_url | split("/") | last)\t\(.name)"')
         found=0
+        other=0
         while IFS=$'\t' read -r check_run name; do
           [ -n "$check_run" ] || continue
           messages=$(gh api "repos/$REPOSITORY/check-runs/$check_run/annotations?per_page=100" --jq '.[].message')
@@ -62,11 +63,14 @@ jobs:
             echo "Not acquired: $name (check run $check_run)"
             found=1
           else
-            echo "Failed or cancelled with a runner, or for another reason: $name (check run $check_run)"
+            echo "Failed or cancelled for another reason: $name (check run $check_run)"
+            other=1
           fi
         done <<< "$jobs"
-        if [ "$found" = 1 ]; then
+        if [ "$found" = 1 ] && [ "$other" = 0 ]; then
           echo "rerun=true" >> "$GITHUB_OUTPUT"
+        elif [ "$found" = 1 ]; then
+          echo "::notice::Run $RUN_ID has a job GitHub did not acquire and a job that failed for another reason: nothing re-run."
         else
           echo "No job of run $RUN_ID carries the annotation: nothing re-run."
         fi
