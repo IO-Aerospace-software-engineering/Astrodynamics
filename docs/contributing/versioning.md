@@ -26,7 +26,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
    - `long-validation.yml` green on the tree being released, or on a tree that differs from it only in comments
      and documentation;
    - `gmat-reference.yml` green if what GMAT reads has changed;
-   - the conformance job green on the three platforms;
+   - the conformance suite green on the three platforms (the `conformance` job on Linux and Windows, the macOS
+     `build-dotnet` job on macOS);
    - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed`, then
      `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsReference=Package -p:IOAstrodynamicsVersion=<version>`,
      from `IO.Astrodynamics.Net/`, which no CI job of a pull request runs; without `local-feed` the smoke tests reference
