@@ -153,16 +153,19 @@ namespace IO.Astrodynamics.Maneuver
         public TimeSpan HoldDuration
         {
             get => _holdDuration;
-            private protected set
-            {
-                if (value < TimeSpan.Zero)
-                {
-                    throw new ArgumentOutOfRangeException("holdDuration", value,
-                        "The hold of a maneuver cannot be negative.");
-                }
+            private protected set => _holdDuration = CheckHold(value);
+        }
 
-                _holdDuration = value;
+        // The one check of a hold, which the setter and an execution that computes its hold before it writes it take (#807)
+        private protected static TimeSpan CheckHold(TimeSpan value)
+        {
+            if (value < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException("holdDuration", value,
+                    "The hold of a maneuver cannot be negative.");
             }
+
+            return value;
         }
 
         private TimeSpan _holdDuration;
@@ -355,6 +358,15 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         /// <param name="gate">The end of the window of the previous maneuver of the chain, in TT seconds from its event.</param>
         internal void SetPropagationGate(Time gate)
+        {
+            PropagationGate = gate;
+        }
+
+        /// <summary>
+        /// Puts back the gate the maneuver had before an attitude of a run raised it, when the run ends without reaching that
+        /// attitude's activation (#794, step 3 of #850).
+        /// </summary>
+        internal void RestorePropagationGate(Time? gate)
         {
             PropagationGate = gate;
         }

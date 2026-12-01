@@ -270,10 +270,11 @@ The plan of a spacecraft is not changed during a run on it (decision 96 of #668,
 run reads the plan as it goes, its head at the re-arm and each next maneuver when the previous one ends, so a
 `SetManeuvers` from another thread, or from code the run calls (a force, a custom integrator), mixes the two plans (in
 the second review of L5a, the plan [m1, m2] set again during a run of [m1, m2] left `ExecutedManeuvers` reading m1,
-m1). Set the plan before the run, or once it has returned. Nothing checks the rule yet: the run guard of
-[#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), after lot L5, will make
-`SetManeuvers` throw `InvalidOperationException` while a run holds the spacecraft
-([Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)).
+m1). Set the plan before the run, or once it has returned: `SetManeuvers` throws `InvalidOperationException` while a
+run holds the spacecraft, the plan left as it was, through the run guard of
+[#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793) (step 3 of #850; a scenario and a
+batch hold the guards of all their spacecraft until they return;
+[Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)).
 
 The `Maneuver` hierarchy is closed (decision 48): its constructor is `private protected`, so a user maneuver derives
 from `ImpulseManeuver` (its delta-V in the protected `Execute`, its g-function, crossing direction and preconditions) or
@@ -285,7 +286,21 @@ internal, and so is `Engine.Ignite` (decision 49): called as previews they chang
 executed it, and the re-arm of the next run clears it: `DeltaV`, `FuelBurned`, `ThrustWindow`, `ManeuverWindow`,
 `MinEpoch` (back to the minimum epoch the maneuver was given), the node of a `PlaneAlignmentManeuver`
 (`IsAscendingNode`, `EventCrossingDirection`) and the hold of a `PhasingManeuver`. `Attitude.StateOrientation` is
-removed: the attitude of a run is in the attitude record. A stopped run leaves the values it wrote up to the stop.
+removed: the attitude of a run is in the attitude record. A stopped run leaves the values it wrote up to the stop, but
+those of an attitude whose activation it did not reach ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794),
+[Cancellation](propagators.md#cancellation)).
+
+**An impulse is executed all or nothing** ([#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807),
+step 3 of #850, decided by S. Guillet, 2026-11-30): its execution computes every value that can throw (its delta-V and
+the side results of its maneuver, the fuel against its tank, the burn duration and its windows, the delta-V in ICRF)
+before it writes anything, then burns, records and chains. An execution that throws leaves the tank, the maneuver (its
+`DeltaV`, `FuelBurned`, windows, the hold of a `PhasingManeuver`), `ExecutedManeuvers` and the gate of the next
+maneuver as they were: a tank too small throws its `InsufficientFuelException` with nothing burnt or recorded (before,
+`DeltaV` was set), and a burn whose duration a `TimeSpan` cannot hold (about 9.2e11 s, a fuel flow of 1e-12 kg/s for a
+few m/s) throws `OverflowException`, one whose windows leave the years 1 to 9999 `ArgumentOutOfRangeException`, each
+naming the maneuver, the engine, its fuel flow and the duration, the exception of the arithmetic as inner exception
+(before, the fuel was burnt, `DeltaV` and `FuelBurned` set, and the windows not). The delta-V and its frame, which #763
+wrote before the ignition so that a burn that threw left the two in step, are written together with the rest.
 
 ### The chain of a run
 

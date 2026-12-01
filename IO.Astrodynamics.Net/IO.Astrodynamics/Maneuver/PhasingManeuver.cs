@@ -99,12 +99,12 @@ namespace IO.Astrodynamics.Maneuver
         protected override Vector3 Execute(StateVector stateVector) => DeltaVAt(stateVector).DeltaV;
 
         /// <inheritdoc />
-        /// <remarks>The hold of the maneuver set to 0.9 N T₂.</remarks>
-        internal override Vector3 ExecuteInRun(StateVector localState)
+        /// <remarks>The hold of the maneuver 0.9 N T₂, written with the rest of the execution (#807): an execution that
+        /// throws keeps the hold of before it.</remarks>
+        internal override RunExecution PrepareInRun(StateVector localState)
         {
             var (deltaV, hold) = DeltaVAt(localState);
-            HoldDuration = hold;
-            return deltaV;
+            return new RunExecution(deltaV, CheckHold(hold), () => HoldDuration = hold);
         }
 
         /// <summary>

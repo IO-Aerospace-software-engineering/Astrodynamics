@@ -254,6 +254,7 @@ public sealed class RK78Integrator : Integrator
         int estimatedSteps = AdaptiveMode
             ? (int)(durationSeconds / _currentH) + 16
             : (int)(durationSeconds / _currentH) + 2;
+        AcceptedSeconds = 0.0;
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
         var variational = StartVariationalSegment(segment, estimatedSteps, startPosition, startVelocity);
 
@@ -359,6 +360,7 @@ public sealed class RK78Integrator : Integrator
                 }
 
                 // The token of the run, at each accepted step, never between rejections (R28 of #668, C1 of lot L4)
+                AcceptedSeconds = t + h;
                 Cancellation.ThrowIfCancellationRequested();
 
                 t += h;
@@ -412,6 +414,7 @@ public sealed class RK78Integrator : Integrator
                 }
 
                 // The token of the run, at each accepted step (R28 of #668)
+                AcceptedSeconds = t + h;
                 Cancellation.ThrowIfCancellationRequested();
 
                 t += h;

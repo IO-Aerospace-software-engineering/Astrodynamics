@@ -67,6 +67,57 @@ fuel, payloads or a child.
   radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
   do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
   the mass to propagate given as the template's dry mass, gives the same results as before.
+- **One run at a time per spacecraft, checked** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668, step 3 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), decided by S. Guillet, 2026-11-30;
+  a patch under D1 of #850: the result it removes is wrong). Every run takes the run guard of its spacecraft:
+  `PropagatorBase.Propagate` (so `Spacecraft.Propagate`, a `CentralBodyPropagator`, a scenario's and a batch's runs)
+  inside the lock of its instance, before its checks and its token, and `TlePropagator.Propagate`. A run of a spacecraft
+  that a run holds, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, on
+  another thread or nested in the run, throws `InvalidOperationException` ("Spacecraft *name* (*id*) is in a run
+  already") before anything changes, even with a token already cancelled (the argument checks of a propagator's
+  constructor come first); two calls on one `CentralBodyPropagator` instance still serialize on its lock (decision 28 of
+  lot L4), and a second call on a running `TlePropagator` is refused. `SetManeuvers` throws `InvalidOperationException` while a run holds
+  the spacecraft, the plan left as it was. `Scenario.Simulate` (after its window check, before its third-body check and
+  its token) and `BatchPropagator.Propagate` (after its duplicate check, before its token) take the guards of all their
+  spacecraft at their start, all or none: a busy spacecraft refuses the whole call before any star, spacecraft or task
+  runs, never as the error of its task, and no plan of their spacecraft changes until they return. Before, two runs on
+  one spacecraft interleaved with no exception: two `Spacecraft.Propagate` calls with an apogee raise, started together,
+  left the tank at 822.53 kg against 907.36 kg for a run alone in 12 trials of 12 on both integrators (the burn charged
+  twice), and a `SetManeuvers` during a run mixed the two plans (`ExecutedManeuvers` reading m1, m1 for the plan
+  [m1, m2] set again mid-run). A take and a return of the guard cost 17.4 to 29.0 ns alone and 43.3 to 75.0 ns on four
+  threads at once, contending for the static lock of the plans (`RunGuardCostTests`, Linux x64, Windows x64 and macOS
+  arm64, CI run 46531463694). The other writes on a spacecraft during a run on it
+  (`SetInitialOrbitalParameters`, `AddPropagatedStates`, `AddStateOrientationToIcrf`, `AddFuelTank`, `AddEngine`,
+  `AddPayload`, `SetChild`, `SetParent`) and its kernel writers stay documented rules
+  ([Thread Safety](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Migration: run a spacecraft from one
+  call at a time and set its plan before the run or once it has returned; to propagate one orbit in parallel, build a
+  spacecraft per run; a caller that ran a spacecraft held by a scenario or a batch waits for it to return.
+
+**Fixed**
+
+- **A stopped or thrown run counts an attitude only once it has reached its activation**
+  ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), decision 44 of #668, step 3 of #850). A run schedules the
+  attitudes of its chain up to the next impulse at its start and at each impulse; a run that ends without a solution
+  now withdraws those whose activation lies past the point it reached: out of `ExecutedManeuvers`, back in standby,
+  without the `ThrustWindow` and `ManeuverWindow` of the run, and the gate it raised on the next maneuver lowered again
+  (its `MinEpoch` the one it was given). The point reached, in seconds of the time argument, is the end of the last step
+  `VVIntegrator` or `RK78Integrator` accepted, the base of the segment for an `IIntegrator` outside the library, the
+  event of an impulse being handled, and the end of the propagation once the segment loop has ended; an activation
+  within one tick past it counts. The rule, and C2 of lot L4 (no stored state, no attitude record), now hold for a run
+  that throws after its re-arm as for a stopped one (O2, decided by S. Guillet, 2026-11-30, extending decision 44 and C2
+  of #668). Before, a `NadirAttitude` at +3600 s was listed after a stop near +300 s on both integrators, with its
+  windows set and the gate of the apogee raise after it raised. A completed run, and a run with a live token, are
+  unchanged, bit for bit.
+- **An impulse is executed all or nothing** ([#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807), step 3 of #850). Its execution computes
+  every value that can throw (its delta-V and the side results of its maneuver, the fuel against its tank, the burn
+  duration and its windows, the delta-V in ICRF) before it writes anything, then burns, records and chains. Before, an
+  engine of 1e-12 kg/s threw `OverflowException` with 92.64 kg burnt, `DeltaV` and `FuelBurned` set and no windows; a
+  tank too small threw `InsufficientFuelException` with `DeltaV` and its frame set; a `PhasingManeuver` wrote its hold
+  before its burn. The exceptions keep their types: `InsufficientFuelException` with the message of the tank,
+  `OverflowException` for a burn a `TimeSpan` cannot hold and `ArgumentOutOfRangeException` for one whose windows leave
+  the years 1 to 9999, the last two naming the maneuver, the engine, its fuel flow and the duration, the exception of
+  the arithmetic as inner exception. A burn that succeeds is unchanged, bit for bit (the burn duration from the mass
+  after the burn plus its fuel, as before).
 
 **Known limitations**
 
