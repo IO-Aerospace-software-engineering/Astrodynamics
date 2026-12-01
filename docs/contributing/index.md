@@ -29,6 +29,33 @@ Before the first test run of a checkout, build the native library of your platfo
 carries those that CD builds (see
 [Building the native library](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/CONTRIBUTING.md#building-the-native-library)).
 
+## Continuous Integration
+
+The CI (`.github/workflows/ci.yml`) runs on each pull request to `main` or `develop`, and on pushes to `develop`,
+`release/*` and `hotfix/*`. Its jobs:
+
+- `docs`: the documented versions (`tools/ci/check-versions.sh`) and `mkdocs build --strict`;
+- `build-native`, on Linux, Windows and macOS: the native library built and its C++ tests run. The macOS job builds
+  both architectures on the Apple Silicon runner, arm64 natively and x64 by cross-compiling, and runs the C++ tests of
+  the arm64 build; it uploads the artifacts `native-linux`, `native-windows`, `native-osx-arm64` and `native-osx-x64`;
+- `build-dotnet`, on Linux, Windows and macOS arm64, with the native library of its platform: the .NET tests (the
+  `Validation` category on Linux only), the spelling of the public names on Linux, and on macOS the conformance suite
+  after the tests;
+- `conformance`, on Linux and Windows: the conformance suite (see [Validation](../guides/validation.md)), its report
+  kept as the artifact `conformance-report-<os>`, as the macOS `build-dotnet` job keeps `conformance-report-macos-15`.
+
+A run of a pull request asks for two macOS runners (#874: GitHub's macOS arm64 pool does not always acquire a job,
+which then fails the run), and a new push to the pull request cancels the run of its previous commit (a concurrency
+group per pull request; pushes and manual runs are never cancelled). The CD (`cd.yml`, on a tag) builds the native
+libraries with the same `build-native` job, packs and tests the packages on Linux, smoke-tests them on the three
+platforms and publishes them.
+
+The workflow `rerun-not-acquired.yml` re-runs the failed jobs of a CI or CD run once, when the run failed at its first
+attempt and every one of its failed or cancelled jobs carries GitHub's annotation "The job was not acquired by Runner of
+type hosted even after multiple attempts", unless a later run of the same branch and event superseded it. Any other
+failure is left to the author, a test failure beside a job without a runner included. It runs as it is on the default branch (`workflow_run`), so a change to it takes effect once
+merged.
+
 ## What A Good Contribution Looks Like
 
 - A feature branch, and a pull request that explains the why rather than restating the diff.

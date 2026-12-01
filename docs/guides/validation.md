@@ -181,9 +181,10 @@ The 98 cases the suite then held pass on each. On the main of the time, the prop
 the model's GM in the central term, 003 is 15.2 m from its golden (y), beyond its `abs_tol` of
 4 m but within its `rel_tol` of 1e-4 (OR rule, ratio 0.092); 001 and 002 pass on `abs_tol`.
 
-The `conformance` job of the CI runs the latest version of the suite on Linux, Windows and macOS
-arm64 and keeps each report as an artifact. The suite is private: the job reads it with the
-secret `CONFORMANCE_TESTS_TOKEN` and is skipped without it.
+The CI runs the latest version of the suite on Linux, Windows and macOS arm64 (the `conformance`
+job on Linux and Windows, the macOS `build-dotnet` job after its tests on macOS) and keeps each
+report as an artifact. The suite is private: the CI reads it with the secret
+`CONFORMANCE_TESTS_TOKEN` and skips it without it.
 
 ### Lot 2: Drag, SRP, HEO and Other Central Bodies
 
