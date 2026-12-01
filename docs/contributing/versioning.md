@@ -56,8 +56,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
   initial step: an initial step of 1e-5 s over 600 s asked for 9.6 GB of steps, with Φ threw `OverflowException` (the
   `int` size of Y wrapped) and at 2e-4 s `OutOfMemoryException`, and over a day threw `ArgumentOutOfRangeException`
   before any step. In adaptive mode the initial capacity is now at most 4096 + 16 steps, the arrays growing by doubling
-  in `long` arithmetic; those runs complete, within 7.6e-9 m and 3.1e-15 (Φ, relative) after 600 s of the run from the
-  default initial step at 1e-11. In fixed mode the capacity stays the duration over the step plus 2 (at most 65536 steps
+  in `long` arithmetic; those runs complete, within 7.51e-9 m and 3.07e-15 (Φ, relative) after 600 s of the run from
+  the default initial step at 1e-11 on Linux x64, Windows x64 and macOS arm64 (CI run 46611949377). In fixed mode the capacity stays the duration over the step plus 2 (at most 65536 steps
   reserved up front), and a fixed step whose steps over the window an array cannot hold (1e-5 s over a day, or over
   600 s with Φ) is refused when the propagator is built, before the run re-arms the spacecraft, with `ArgumentException`
   naming `options` (or `integrator`), the step, the duration and the step count. Results are bit for bit: the capacity
@@ -69,10 +69,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
   two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
   collections of every generation and their pending finalizers, the smallest of three readings, and keeps the smallest
   of three runs of each case, printing the capacity of the step arrays beside the step count. The 1.11 MB that macOS
-  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.58 MB on every platform
+  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.579 MB on Linux x64, Windows
+  x64 and macOS arm64 alike (CI run 46611949377, where single runs read up to 0.670 MB on Windows)
   (0.24 MB for the solution, whose array of 1456 steps, 0.222 MB, is reserved from the 60 s initial step for any count
   up to 1456 steps, 563 at 1e-9 and 998 at 1e-11, and 0.34 MB for the force model), and 1.07 MB with a covariance
-  propagated; the conjunction assessment reference and the XML of `Spacecraft.LastPropagation` are corrected. The first
+  propagated (1.069 MB); the conjunction assessment reference and the XML of `Spacecraft.LastPropagation` are
+  corrected. The first
   propagation of a process keeps no more (#786, closed by this release without a change of the library): in a fresh
   process it keeps the 0.578 MB of the next ones, and a heap snapshot after both references are dropped holds no
   solution, segment or step array, so the warm-up run of the test is removed.

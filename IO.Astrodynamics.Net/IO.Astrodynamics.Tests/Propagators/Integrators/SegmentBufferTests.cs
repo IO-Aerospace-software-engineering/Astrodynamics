@@ -111,8 +111,10 @@ public class SegmentBufferTests
         _output.WriteLine($"MEASURE #768 initial step {initialStep:E0} s, {mode}, 600 s at {Tolerance:E0}: {steps} steps " +
                           $"(capacity {solution.Segments.Sum(s => s.StepCapacity)}), against the default initial step " +
                           $"{distance:E2} m, Φ {phi:E2}");
-        Assert.True(distance < 1e-3, $"{distance:E2} m");
-        Assert.True(phi < 1e-6, $"Φ {phi:E2}");
+        // Twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second significant digit (CI run
+        // 46611949377 at 03fd44e: 7.51e-9 m and 3.07e-15 at 1e-5 s, 3.84e-9 m and 1.23e-15 at 2e-4 s, on every platform)
+        Assert.True(distance < 1.6e-8, $"{distance:E2} m");
+        Assert.True(phi < 6.2e-15, $"Φ {phi:E2}");
         if (mode == "Covariance")
         {
             var covariance = solution.GetCovariance(end);
@@ -125,10 +127,13 @@ public class SegmentBufferTests
     /// steps over 600 s, and over a day an <see cref="ArgumentOutOfRangeException"/> of the list before any step
     /// (8.64e9 steps saturated to <see cref="int.MaxValue"/>, plus 16 wrapped).
     /// </summary>
+    // The thresholds: twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second significant
+    // digit (CI run 46611949377 at 03fd44e: 5.47e-7 m over 600 s on every platform; over a day 7.55e-5 m on Linux x64,
+    // 7.25e-5 m on Windows x64, 7.15e-5 m on macOS arm64)
     [Theory]
-    [InlineData(600.0)]
-    [InlineData(86400.0)]
-    public void TinyInitialStep_WithoutVariationalEquations_Completes(double seconds)
+    [InlineData(600.0, 1.1e-6)]
+    [InlineData(86400.0, 1.6e-4)]
+    public void TinyInitialStep_WithoutVariationalEquations_Completes(double seconds, double threshold)
     {
         // Arrange
         var window = new Window(Start, Start.AddSeconds(seconds));
@@ -145,7 +150,7 @@ public class SegmentBufferTests
         _output.WriteLine($"MEASURE #768 initial step 1E-05 s, no variational equations, {seconds} s at {Tolerance:E0}: " +
                           $"{solution.Segments.Sum(s => s.Steps.Count)} steps, against the default initial step " +
                           $"{distance:E2} m");
-        Assert.True(distance < 1e-3, $"{distance:E2} m");
+        Assert.True(distance < threshold, $"{distance:E2} m");
     }
 
     // The buffers of each segment hold at most the bounded estimate, or the steps taken when the segment outgrew it

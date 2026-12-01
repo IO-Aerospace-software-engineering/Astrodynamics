@@ -1708,7 +1708,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9 as at 1e-11, its array of 1456 steps, 0.222 MB,
         /// reserved from the 60 s initial step for up to 1456 steps, and 1.07 MB with an initial covariance propagated in the run, a covariance per
         /// output state; measured by the protocol of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no
-        /// threshold; the 1.11 MB that macOS arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol).
+        /// threshold, 0.579 MB and 1.069 MB on Linux x64, Windows x64 and macOS arm64 alike in CI run 46611949377; the
+        /// 1.11 MB that macOS arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol).
         /// </summary>
         internal PropagationSolution LastPropagation { get; set; }
 
@@ -1717,8 +1718,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// integrator settings, orientation cache, mass and coefficients of each segment), without its steps, for the
         /// avoidance options of the conjunction assessment (#402); null after another integrator or none. About 0.34 MB for
         /// one day in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun, kept until the next propagation (0.35 MB
-        /// with a covariance propagated; measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and macOS
-        /// arm64, lot L4 of #668, <c>DefaultIntegratorFiguresTests</c>).
+        /// with a covariance propagated; 0.336 MB and 0.350 MB on Linux x64, Windows x64 and macOS arm64 by the protocol of
+        /// #790 in CI run 46611949377, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>).
         /// </summary>
         internal PropagationForceModel LastForceModel { get; set; }
 

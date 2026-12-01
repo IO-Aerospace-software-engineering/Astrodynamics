@@ -384,11 +384,13 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
   follows that capacity, not the step count (measured
   again for [#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
   `DefaultIntegratorFiguresTests.LastPropagation_Memory`: the memory after three compacting collections and their
-  pending finalizers, the smallest of three readings and of three runs, no threshold; the 1.11 MB that macOS arm64 read
+  pending finalizers, the smallest of three readings and of three runs, no threshold: 0.579 MB, 0.243 MB and 0.336 MB
+  on Linux x64, Windows x64 and macOS arm64 alike in CI run 46611949377; the 1.11 MB that macOS arm64 read
   at 1e-11 in 11.0.0 was an artifact of single readings of the whole process). With an initial covariance at the window
   start, Auto (the default of `PropagationOptions.CovariancePropagation`) propagates it in the run, as an explicit
   request did, and the solution kept carries a covariance per output state: the same day then keeps 1.07 MB, 0.72 MB
-  for its solution and 0.35 MB for its force model (the same test, 60 s outputs), what an explicit request always kept;
+  for its solution and 0.35 MB for its force model (1.069, 0.719 and 0.350 MB, the same test and run, 60 s outputs),
+  what an explicit request always kept;
   with `CovariancePropagationOptions.None`, the 0.58 MB above. A propagation by Velocity-Verlet keeps nothing beyond its
   output states.
 - With both covariances, Pc is the Foster 2D probability of the combined covariance: CARA's `Pc2D`, the integral of the
