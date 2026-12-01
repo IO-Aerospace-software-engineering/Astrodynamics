@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.1` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.1` |
+| NuGet (`IO.Astrodynamics`) | `11.0.2` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -47,106 +47,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 11.0.2
 
-**Fixed**
-
-- **An RK7(8) initial step far below the steps taken** ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)). The buffers of a segment (its
-  accepted steps and, with the variational equations, Y and Q) were sized from the duration of the segment over the
-  initial step: an initial step of 1e-5 s over 600 s asked for 9.6 GB of steps, with Φ threw `OverflowException` (the
-  `int` size of Y wrapped) and at 2e-4 s `OutOfMemoryException`, and over a day threw `ArgumentOutOfRangeException`
-  before any step. In adaptive mode the initial capacity is now at most 4096 + 16 steps, the arrays growing by doubling
-  in `long` arithmetic; those runs complete, within 7.51e-9 m and 3.07e-15 (Φ, relative) after 600 s of the run from
-  the default initial step at 1e-11 on Linux x64, Windows x64 and macOS arm64 (CI run 46611949377). In fixed mode the capacity stays the duration over the step plus 2 (at most 65536 steps
-  reserved up front), and a fixed step whose steps over the window an array cannot hold (1e-5 s over a day, or over
-  600 s with Φ) is refused when the propagator is built, before the run re-arms the spacecraft, with `ArgumentException`
-  naming `options` (or `integrator`), the step, the duration and the step count. Results are bit for bit: the capacity
-  does not enter the arithmetic, and a propagation whose estimate is below the bounds (a day from the 60 s default)
-  keeps the capacity of 11.0.0. See [Integrators](../reference/integrators.md#the-buffers-of-a-segment).
-- **The memory kept with the last propagation, measured again**
-  ([#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
-  [#786](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/786)). `DefaultIntegratorFiguresTests.LastPropagation_Memory` read each figure as the difference of
-  two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
-  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the median
-  of five runs of each part (a run can read low as well as high), printing the capacity of the step arrays beside the
-  step count. The 1.11 MB that macOS
-  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.579 MB on Linux x64, Windows
-  x64 and macOS arm64 alike (CI run 46639683266, where single runs read from 0.565 MB on Linux to 0.829 MB on Windows)
-  (0.24 MB for the solution, whose array of 1456 steps, 0.222 MB, is reserved from the 60 s initial step for any count
-  up to 1456 steps, 563 at 1e-9 and 998 at 1e-11, and 0.34 MB for the force model), and 1.07 MB with a covariance
-  propagated (1.069 MB); the conjunction assessment reference and the XML of `Spacecraft.LastPropagation` are
-  corrected. The first
-  propagation of a process keeps no more (#786, closed by this release without a change of the library): in a fresh
-  process it keeps the 0.578 MB of the next ones, and a heap snapshot after both references are dropped holds no
-  solution, segment or step array, so the warm-up run of the test is removed.
-- **The CLI reads a barycentre and a Lagrange point** ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), step 7 of
-  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), the Known limitation of 11.0.0 and 11.0.1). The objects of `ephemeris` and
-  `angular-separation`, and the object of `sub-point`, are built as `SpiceApi.ReadEphemeris` by identifiers builds its
-  observer, through `CelestialItem.Create`: `ephemeris 3 10`, `ephemeris 399 3`, `sub-point 3 399` and
-  `angular-separation 399 3 10` give the states and positions of `spkezr_c`, bit for bit, where they exited with code 2
-  ("is a barycenter, not a celestial body", `new CelestialBody` since #818), and so do the Lagrange points 391 to 395
-  whose SPK covers J2000 TDB, which `CelestialItem.Create` reads, where they were built as bodies SPICE does not name
-  (exit code 2). The arguments that need a celestial body (the body of
-  `celestial-body-info`, `orientation` and `sub-point`, `--body` of `propagate`, `--center` of `propagate` and
-  `orbital-parameters-converter`) refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded kernel
-  gives them a frame, with exit code 2 as before and a message that names the argument and what was given
-  (`body: 'EARTH BARYCENTER' (3) is a barycentre, not a celestial body; ...`), where the library's message named library
-  calls (`new Barycenter(3)`, `CelestialItem.Create(3)`), a Lagrange point was "no name in SPICE", and a centre of
-  those kinds was reported under `--orbit` (any other centre the library refuses still is). The library is unchanged. Migration: none.
-- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
-  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
-  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
-  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
-  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
-  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
-  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
-  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
-  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
-  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
-  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
-  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
-  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
-  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
-  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
-  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
-  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
-  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
-  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
-  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
-  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
-  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
-  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
-  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
-
-**Known limitations**
-
-Those of [11.0.1](#1101), but the initial step of RK7(8) ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)), the barycentres of the CLI ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)) and the runs on one spacecraft and the inputs that fail in the run ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), [#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807)), fixed by this release, and:
-
-- **The step of Velocity-Verlet** ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)). `VVIntegrator` sizes the steps of a segment from the duration over its
-  step in `int`, reserved up front: a `VVIntegratorOptions.Step` of one tick over a day throws
-  `ArgumentOutOfRangeException` before any step, and a step of 1 µs over 600 s asks for 96 GB. Keep a step of the order
-  of a second (the default, 1 s).
-
-### 11.0.1
-
-A patch of 11.0.0, step 4 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the runs of a Monte Carlo campaign
-propagate the template's physical model. No API changes; the results of a campaign move when its template carries
-fuel, payloads or a child.
+A patch of 11.0.1, steps 3, 5, 6 and 7 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), released together (D5 of #850): one run at a time per
+spacecraft, a stopped or thrown run that counts an attitude only once reached and an impulse executed all or nothing
+(#855), the read of stored states a few ticks apart (#860), the buffers of an RK7(8) segment whatever its initial step
+and the memory kept with the last propagation measured again (#865), and the barycentres and Lagrange points of the CLI
+(#866). No API added; a run of a spacecraft that a run holds, and `SetManeuvers` during a run, now throw (a patch under
+D1 of #850); the results of a completed propagation are unchanged, bit for bit, and so is every read of stored states
+that holds no near-coincident pair.
 
 **Changed**
 
-- **The spacecraft of a Monte Carlo run is the template's physical model** ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795), decided by S. Guillet,
-  2026-11-23, lot L5 of #668). Each run of `MonteCarloPropagator` propagates a spacecraft of the template's total mass
-  at the start of its own propagation (the dry mass, the initial quantity of each tank, the payloads and the child's
-  total mass) as its dry mass, without tanks, engines, payloads, instruments or child, with the template's area,
-  coefficients, body axes, hard-body radius and COSPAR id, as the trial spacecraft of the avoidance options. Before, it
-  took the dry mass alone and the default axes, hard-body radius (0) and COSPAR id (none): drag and solar radiation
-  pressure acted on a lighter spacecraft, 49.42 m from the template's own propagation after 3 h with drag for a
-  template of 1000 kg dry and 1000 kg of fuel. A run from the nominal state is now the template propagated from that
-  state, bit for bit under both integrators. The results of a campaign with drag, solar radiation, albedo or thermal
-  radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
-  do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
-  the mass to propagate given as the template's dry mass, gives the same results as before.
 - **One run at a time per spacecraft, checked** ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668, step 3 of
   [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), decided by S. Guillet, 2026-11-30;
   a patch under D1 of #850: the result it removes is wrong). Every run takes the run guard of its spacecraft:
@@ -198,11 +110,128 @@ fuel, payloads or a child.
   the years 1 to 9999, the last two naming the maneuver, the engine, its fuel flow and the duration, the exception of
   the arithmetic as inner exception. A burn that succeeds is unchanged, bit for bit (the burn duration from the mass
   after the burn plus its fuel, as before).
+- **Two stored states a few ticks apart made a read of the stored states kilometres off** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)).
+  The read of the stored states of a spacecraft (`GetEphemeris` from its centre without aberration, and every read
+  through `GetGeometricStateRelativeTo`) interpolates the 8 states of its arc nearest to the epoch, and
+  `AddPropagatedStates` takes states at any spacing: two of them a few ticks apart made Lagrange basis polynomials of
+  the order of h/δ, which amplified the rounding of each state. The read now leaves out, of two states nearer each
+  other than a twentieth of the mean spacing of those 8, the one farther from the epoch, and takes the next state
+  outwards in its place; the stored states stay as given, a read at a stored epoch returns that state, and a read
+  whose 8 states hold no such pair is unchanged, to the bit, every read of a propagation's outputs, `TlePropagator`'s
+  samples included. The ISS's SGP4 states every 60 s over one hour, plus one 11 ticks after the last, read up to
+  5.12e3 m off SGP4 (reads every second over the last 120 s and between the two states, Linux x64, 2026-11-30;
+  4.934e3 m every 15 s over the last 90 s in the issue), 1.01e1 m with the extra state 100 µs after; now 8.7e-4 m, the
+  read of the states without the extra one. A read whose stencil held such a pair now has the accuracy of the states
+  without the one left out, which a state that its rounding did not spoil could have bettered: 8.7e-4 m with the extra
+  state 1 s after the last (7.2e-4 m before), and where the truncation of a sparse grid dominates more (the ISS every
+  300 s with a state 0.003 to 0.03 step after one, 26 m at the end, 16 m at the start, against 1.6 m and 1.3 m before).
+  The rule reads the mean spacing, so it also leaves out states of a dense window beside a sparse one when both are
+  among the 8 nearest (a window given at a step more than about 20 times shorter than its neighbours'). The fraction is the
+  largest that leaves every output of a propagation in its stencil, with a margin of about 2 (they are at least a
+  tenth of the output step apart, and the mean spacing of 8 of them at most 1.1 step), and measured on the SGP4 states
+  of the ISS and of a GTO every 10 to 300 s: where the rounding of the states limits the grid (10 to 120 s, 8.7e-4 m
+  without the extra state), keeping a state δ after another read at worst 1.8e-2 m at δ = 0.01 step, 1.2e-2 m at 0.02
+  step, 8.0e-3 m at 0.03 step, and 1.0e-3 to 4.2e-3 m from 0.045 to 0.1 step, not decreasing with δ. Migration: none;
+  the workaround of 11.0.0 (states at least a tenth of their spacing apart) reads as before. A read near a state the
+  rule leaves out reads as without that state; to keep it, give the states more evenly spaced.
+- **An RK7(8) initial step far below the steps taken** ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)). The buffers of a segment (its
+  accepted steps and, with the variational equations, Y and Q) were sized from the duration of the segment over the
+  initial step: an initial step of 1e-5 s over 600 s asked for 9.6 GB of steps, with Φ threw `OverflowException` (the
+  `int` size of Y wrapped) and at 2e-4 s `OutOfMemoryException`, and over a day threw `ArgumentOutOfRangeException`
+  before any step. In adaptive mode the initial capacity is now at most 4096 + 16 steps, the arrays growing by doubling
+  in `long` arithmetic; those runs complete, within 7.51e-9 m and 3.07e-15 (Φ, relative) after 600 s of the run from
+  the default initial step at 1e-11 on Linux x64, Windows x64 and macOS arm64 (CI run 46611949377). In fixed mode the capacity stays the duration over the step plus 2 (at most 65536 steps
+  reserved up front), and a fixed step whose steps over the window an array cannot hold (1e-5 s over a day, or over
+  600 s with Φ) is refused when the propagator is built, before the run re-arms the spacecraft, with `ArgumentException`
+  naming `options` (or `integrator`), the step, the duration and the step count. Results are bit for bit: the capacity
+  does not enter the arithmetic, and a propagation whose estimate is below the bounds (a day from the 60 s default)
+  keeps the capacity of 11.0.0. See [Integrators](../reference/integrators.md#the-buffers-of-a-segment).
+- **The memory kept with the last propagation, measured again**
+  ([#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
+  [#786](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/786)). `DefaultIntegratorFiguresTests.LastPropagation_Memory` read each figure as the difference of
+  two single `GC.GetTotalMemory` readings of the whole process; it now reads the memory after three compacting
+  collections of every generation and their pending finalizers, the smallest of three readings, and keeps the median
+  of five runs of each part (a run can read low as well as high), printing the capacity of the step arrays beside the
+  step count. The 1.11 MB that macOS
+  arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol: a LEO day keeps 0.579 MB on Linux x64, Windows
+  x64 and macOS arm64 alike (CI run 46639683266, where single runs read from 0.565 MB on Linux to 0.829 MB on Windows)
+  (0.24 MB for the solution, whose array of 1456 steps, 0.222 MB, is reserved from the 60 s initial step for any count
+  up to 1456 steps, 563 at 1e-9 and 998 at 1e-11, and 0.34 MB for the force model), and 1.07 MB with a covariance
+  propagated (1.069 MB); the conjunction assessment reference and the XML of `Spacecraft.LastPropagation` are
+  corrected. The first
+  propagation of a process keeps no more (#786, closed by this release without a change of the library): in a fresh
+  process it keeps the 0.578 MB of the next ones, and a heap snapshot after both references are dropped holds no
+  solution, segment or step array, so the warm-up run of the test is removed.
+- **The CLI reads a barycentre and a Lagrange point** ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), step 7 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), the Known limitation of 11.0.0 and 11.0.1). The objects of `ephemeris` and
+  `angular-separation`, and the object of `sub-point`, are built as `SpiceApi.ReadEphemeris` by identifiers builds its
+  observer, through `CelestialItem.Create`: `ephemeris 3 10`, `ephemeris 399 3`, `sub-point 3 399` and
+  `angular-separation 399 3 10` give the states and positions of `spkezr_c`, bit for bit, where they exited with code 2
+  ("is a barycenter, not a celestial body", `new CelestialBody` since #818), and so do the Lagrange points 391 to 395
+  whose SPK covers J2000 TDB, which `CelestialItem.Create` reads, where they were built as bodies SPICE does not name
+  (exit code 2). The arguments that need a celestial body (the body of
+  `celestial-body-info`, `orientation` and `sub-point`, `--body` of `propagate`, `--center` of `propagate` and
+  `orbital-parameters-converter`) refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded kernel
+  gives them a frame, with exit code 2 as before and a message that names the argument and what was given
+  (`body: 'EARTH BARYCENTER' (3) is a barycentre, not a celestial body; ...`), where the library's message named library
+  calls (`new Barycenter(3)`, `CelestialItem.Create(3)`), a Lagrange point was "no name in SPICE", and a centre of
+  those kinds was reported under `--orbit` (any other centre the library refuses still is). The library is unchanged. Migration: none.
+
+**Known limitations**
+
+Those of [11.0.1](#1101), but the stored states a few ticks apart ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)), the initial step of RK7(8)
+([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)), the runs on one spacecraft and the inputs that fail in the run ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), [#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), [#807](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/807)) and the
+barycentres of the CLI ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)), fixed by this release, and:
+
+- **The step of Velocity-Verlet** ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)). `VVIntegrator` sizes the steps of a segment from the duration over its
+  step in `int`, reserved up front: a `VVIntegratorOptions.Step` of one tick over a day throws
+  `ArgumentOutOfRangeException` before any step, and a step of 1 µs over 600 s asks for 96 GB. Keep a step of the order
+  of a second (the default, 1 s).
+- **An SPK written from two stored states a few ticks apart** ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858)). `Spacecraft.WriteEphemeris` writes every
+  stored state of an arc, and SPICE's type-9 read is ill-conditioned by such a pair as the managed read was before
+  #742: the ISS's SGP4 states every 60 s over one hour plus one 11 ticks after the last, given to
+  `AddPropagatedStates`, read 6.790e3 m off SGP4 through the SPK, 8.674e-4 m through the managed read. The propagations
+  do not meet it. Workaround: give `AddPropagatedStates` states at least a tenth of their spacing apart.
+- **`MemoryDataProvider` and `Lagrange.Interpolate` keep the former stencil** ([#859](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/859)). The rule of #742 applies
+  to the stored states of a spacecraft only: the public `Lagrange.Interpolate` and the reads of a `MemoryDataProvider`
+  through it are still ill-conditioned by two states a few ticks apart (5.116e3 m off SGP4 in the case above).
+  Workaround: states at least a tenth of their spacing apart.
+- **A read beside an added window of a much shorter step** ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861)). Windows given to `AddPropagatedStates` at
+  different steps join one arc; a read just outside a window of a much shorter step than its neighbours takes its 8
+  states on one side and extrapolates them (the ISS every 60 s with a window over [3600, 3660] s every 0.5 s: 4.86e3 m
+  off SGP4 28 s before it). The propagations do not meet it. Workaround: windows of comparable steps.
+- **A Lagrange point is built from its state at J2000 TDB** ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862)). `CelestialItem.Create(391..395)`, and so
+  an observer of `SpiceApi.ReadEphemeris` by identifiers and the objects of the CLI since #842, read the point's state
+  at J2000 TDB when it is built: an SPK that covers the epochs asked but not J2000 throws `InvalidOperationException`
+  naming J2000.
+- **The elements of a state about an observer of GM 0** ([#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863)). `ToKeplerianElements()` of a state about a
+  Lagrange point throws `ArgumentOutOfRangeException` naming `eccentricity` (Infinity), not the observer's GM; the CLI
+  reaches it with a Lagrange point as the observer of `ephemeris --as keplerian`.
+
+### 11.0.1
+
+A patch of 11.0.0, step 4 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the runs of a Monte Carlo campaign
+propagate the template's physical model. No API changes; the results of a campaign move when its template carries
+fuel, payloads or a child.
+
+**Changed**
+
+- **The spacecraft of a Monte Carlo run is the template's physical model** ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795), decided by S. Guillet,
+  2026-11-23, lot L5 of #668). Each run of `MonteCarloPropagator` propagates a spacecraft of the template's total mass
+  at the start of its own propagation (the dry mass, the initial quantity of each tank, the payloads and the child's
+  total mass) as its dry mass, without tanks, engines, payloads, instruments or child, with the template's area,
+  coefficients, body axes, hard-body radius and COSPAR id, as the trial spacecraft of the avoidance options. Before, it
+  took the dry mass alone and the default axes, hard-body radius (0) and COSPAR id (none): drag and solar radiation
+  pressure acted on a lighter spacecraft, 49.42 m from the template's own propagation after 3 h with drag for a
+  template of 1000 kg dry and 1000 kg of fuel. A run from the nominal state is now the template propagated from that
+  state, bit for bit under both integrators. The results of a campaign with drag, solar radiation, albedo or thermal
+  radiation pressure move when its template carries fuel, payloads or a child; those of a template of its dry mass alone
+  do not move (the reference campaigns of the long validation among them). Migration: none; the workaround of 11.0.0,
+  the mass to propagate given as the template's dry mass, gives the same results as before.
 
 **Known limitations**
 
 Those of [11.0.0](#1100), but the Monte Carlo runs ([#795](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/795)), fixed by this release.
-
 
 ### 11.0.0
 
@@ -10175,6 +10204,15 @@ not listed.
   (fourth round of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668)), but a
   subnormal component (below about 2.2e-308) rounds by an absolute 4.9e-324: v = (1, 2, 3)·1e-320 and fl(0.7 v) have a
   sine of 1.1e-4 and pass a separation below that, with a roll set by rounding; give body vectors of a normal magnitude.
+- **Two stored states a few ticks apart** ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742), found by the review of #598). The read of the
+  stored states of a propagated spacecraft (`GetEphemeris` from its centre without aberration, through its 8 nearest
+  states) is ill-conditioned when two of them are a few ticks apart: the ISS's SGP4 states every 60 s over one hour,
+  plus one 11 ticks after the last, given to the public `Spacecraft.AddPropagatedStates`, read up to 4.934e3 m off SGP4
+  over the last 90 s (every 15 s; 4.336e3 m at +3570 s), 9.8 m with the extra state 100 µs after the last, 4.6e-4 m
+  with it 1 s after, 7.6e-4 m without it (Linux x64, 2026-11-17): each SGP4 state carries the tick rounding of its epoch, about 0.77 mm per tick
+  at 7.7 km/s, which the near-coincident pair amplifies. The propagations do not meet it: the stored states drop an
+  output closer to an impulse than a tenth of the output step, and `TlePropagator` a grid point that close to the window
+  end (#598, Fixed above). Workaround: give `AddPropagatedStates` states at least a tenth of their spacing apart.
 - **TLEs**. A spacecraft propagated numerically from a TLE ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) integrates about the TLE's Earth, a point mass whose drag, without an atmospheric model,
   is NRLMSISE-00 at nominal space weather ([#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)), and an Earth with a geopotential or an atmosphere in the bodies throws
   `ArgumentException` (bodies of one identifier must have the same models, [#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)); give a TEME state on an Earth that
