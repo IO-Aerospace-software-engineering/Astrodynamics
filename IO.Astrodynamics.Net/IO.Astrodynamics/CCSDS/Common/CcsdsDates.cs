@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 #nullable enable
 using System;
+using System.Globalization;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.TimeSystem;
 
@@ -30,6 +31,17 @@ namespace IO.Astrodynamics.Ccsds;
 /// </remarks>
 internal static class CcsdsDates
 {
+    /// <summary>
+    /// The text of <paramref name="value"/>, the date of a CCSDS writer: <c>yyyy-MM-ddTHH:mm:ss.fffffff</c>, the seven
+    /// fraction digits of the 100 ns tick, which the CCSDS readers read back to the tick (#748). The CCSDS date takes any
+    /// number of fraction digits (the NDM/XML 4.0.0 <c>epochType</c>, <c>(\.\d*)?</c>); the OPM and OMM writers wrote six
+    /// before #748, the tick lost (a date read back up to 0.9 µs early), the CDM writer seven already.
+    /// </summary>
+    /// <param name="value">The clock reading to write, its kind ignored: the caller gives the reading it means
+    /// (<see cref="ToUtc"/>, <see cref="InTimeSystem"/>).</param>
+    internal static string Format(DateTime value) =>
+        value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture);
+
     /// <summary>
     /// The UTC date of <paramref name="value"/>, a date the standard states in UTC.
     /// </summary>

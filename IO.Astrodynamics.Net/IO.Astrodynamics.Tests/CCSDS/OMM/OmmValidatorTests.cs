@@ -651,6 +651,46 @@ public class OmmValidatorTests
         Assert.Contains(result.Infos, i => i.Path == "Metadata.ObjectId");
     }
 
+    // UNKNOWN, trimmed and in any letter case, is CCSDS's value for an unknown designator, which Tle.ToOmm writes for blank
+    // columns 10-17 (#604) and Omm.ToTle reads back as them: no information message (#764; before, "does not match
+    // standard international designator format")
+    [Theory]
+    [InlineData("UNKNOWN")]
+    [InlineData("unknown")]
+    [InlineData(" Unknown\t")]
+    public void Validate_UnknownObjectId_NoInfo(string objectId)
+    {
+        var metadata = OmmMetadata.CreateForSgp4("TEST SAT", objectId);
+        var meanElements = MeanElements.CreateWithMeanMotion(
+            epoch: new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc),
+            meanMotion: 15.5,
+            eccentricity: 0.001,
+            inclination: 51.6,
+            raan: 100.0,
+            argOfPericenter: 200.0,
+            meanAnomaly: 50.0);
+        var omm = new Omm(new CcsdsHeader(DateTime.UtcNow, "TEST"), metadata, new OmmData(meanElements));
+
+        var result = _validator.Validate(omm);
+
+        Assert.True(result.IsValid);
+        Assert.DoesNotContain(result.Infos, i => i.Path == "Metadata.ObjectId");
+    }
+
+    // A value that merely contains UNKNOWN is still reported
+    [Theory]
+    [InlineData("UNKNOWN-1")]
+    [InlineData("NOT UNKNOWN")]
+    public void Validate_ObjectIdOtherThanUnknown_ReturnsInfo(string objectId)
+    {
+        var metadata = OmmMetadata.CreateForSgp4("TEST SAT", objectId);
+        var meanElements = MeanElements.CreateWithMeanMotion(new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc), 15.5,
+            0.001, 51.6, 100.0, 200.0, 50.0);
+        var omm = new Omm(new CcsdsHeader(DateTime.UtcNow, "TEST"), metadata, new OmmData(meanElements));
+
+        Assert.Contains(_validator.Validate(omm).Infos, i => i.Path == "Metadata.ObjectId");
+    }
+
     #endregion
 
     #region XSD Schema Validation Tests

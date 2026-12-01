@@ -395,8 +395,7 @@ public class Omm
     {
         // UNKNOWN (trimmed, any case), or no value, is the blank designator of a TLE (#604); OmmMetadata refuses an empty
         // OBJECT_ID (#708), so only UNKNOWN reaches here from an OMM
-        if (string.IsNullOrWhiteSpace(objectId) ||
-            string.Equals(objectId.Trim(), OmmMetadata.UnknownObjectId, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(objectId) || OmmMetadata.IsUnknownObjectId(objectId))
             return null;
 
         // Remove hyphen if present

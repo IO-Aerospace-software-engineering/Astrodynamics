@@ -511,7 +511,7 @@ internal sealed class CdmWriter
     // local time converted (#617; before, ToUniversalTime() read a date without a kind as local time)
     private static string FormatDateTime(DateTime value)
     {
-        return CcsdsDates.ToUtc(value).ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture);
+        return CcsdsDates.Format(CcsdsDates.ToUtc(value)) + "Z";
     }
 
     // The shortest round-trip form, shared with the OPM and OMM writers (#728; G17 before, exact as well)

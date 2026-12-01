@@ -193,4 +193,23 @@ public class TleBlankDesignatorTests
 
         Assert.DoesNotContain(omm.Validate().Errors, e => e.Path == "Metadata.ObjectId");
     }
+
+    /// <summary>
+    /// The OMM of a blank designator validates without the information message of a malformed designator: the
+    /// <c>OBJECT_ID = UNKNOWN</c> it carries is CCSDS's value for an unknown designator (#764; before, "OBJECT_ID 'UNKNOWN'
+    /// does not match standard international designator format", with <c>WarnOnMissingOptionalFields</c>, on by default).
+    /// </summary>
+    [Fact]
+    public void ToOmm_BlankDesignator_ValidatesWithoutTheDesignatorInfo()
+    {
+        var omm = new Tle("11801", "1 11801U          80230.29629788  .01431103  00000-0  14311-1      13",
+            "2 11801  46.7916 230.4354 7318036  47.4722  10.4117  2.28537848    13").ToOmm();
+
+        var result = omm.Validate();
+
+        Assert.Equal("UNKNOWN", omm.Metadata.ObjectId);
+        Assert.True(result.IsValid);
+        Assert.DoesNotContain(result.Infos, i => i.Path == "Metadata.ObjectId");
+        Assert.DoesNotContain(result.Warnings, i => i.Path == "Metadata.ObjectId");
+    }
 }

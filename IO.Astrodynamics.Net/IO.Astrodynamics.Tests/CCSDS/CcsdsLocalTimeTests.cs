@@ -44,7 +44,7 @@ namespace IO.Astrodynamics.Tests.CCSDS;
 public class CcsdsLocalTimeTests
 {
     private const string ClockCdm = "2010-03-13T22:37:52.6180000Z";
-    private const string ClockOdm = "2010-03-13T22:37:52.618000";
+    private const string ClockOdm = "2010-03-13T22:37:52.6180000";
     private static readonly DateTime Clock = new(2010, 3, 13, 22, 37, 52, 618, DateTimeKind.Unspecified);
     private readonly ITestOutputHelper _output;
 
@@ -55,8 +55,8 @@ public class CcsdsLocalTimeTests
     }
 
     [Theory]
-    [InlineData("Europe/Paris", 3600, "2010-03-13T21:37:52.6180000Z", "2010-03-13T21:37:52.618000")]
-    [InlineData("America/New_York", -18000, "2010-03-14T03:37:52.6180000Z", "2010-03-14T03:37:52.618000")]
+    [InlineData("Europe/Paris", 3600, "2010-03-13T21:37:52.6180000Z", "2010-03-13T21:37:52.6180000")]
+    [InlineData("America/New_York", -18000, "2010-03-14T03:37:52.6180000Z", "2010-03-14T03:37:52.6180000")]
     public void Writers_OutsideUtc_FollowTheKindOfEachDate(string zone, int offsetSeconds, string localCdm, string localOdm)
     {
         var cdm = CdmTests.CreateManualEncounterCase().ToCdm(new CdmExportOptions
@@ -88,7 +88,7 @@ public class CcsdsLocalTimeTests
         {
             var utc = Clock.AddSeconds(-offset);
             localCdm = utc.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture);
-            localOdm = utc.ToString("yyyy-MM-ddTHH:mm:ss.ffffff", CultureInfo.InvariantCulture);
+            localOdm = utc.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture);
         }
         else
         {

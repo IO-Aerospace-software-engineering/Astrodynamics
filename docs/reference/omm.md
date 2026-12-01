@@ -90,6 +90,11 @@ number, a space or a lowercase `t` for the `T`, a decimal comma, a missing secon
 date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which gave a time alone the day of the read
 and `1.5` or `1,5` 5 January of the current year.
 
+`TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> TEME </REF_FRAME>` TEME, and
+`Metadata.TimeSystem` and `Metadata.ReferenceFrame` keep the text as read, which the writer writes back. Before the fix of #749
+a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
+naming the value and the validator warning.
+
 A term of the covariance (`CX_X` ... `CZ_DOT_Z_DOT`, km², km²/s, km²/s²) whose value in m², m²/s or m²/s², its product by
 1e6, is beyond the range of a `double` (above about 1.8e302) throws `OmmParseException` naming the keyword and the text,
 and `new CovarianceMatrix(...)` and its factories `ArgumentOutOfRangeException` naming the term
@@ -150,6 +155,10 @@ Each real value is written in its shortest round-trip form (`"R"`, invariant cul
 in fixed-point form kept 14 decimals and 15 significant digits at most: an eccentricity of 0.00012345678901234567 was
 written 0.00012345678901, up to 4.9e-11 of a value below 1e-3 lost.
 
+The dates are written with the seven fraction digits of the 100 ns tick of their `DateTime`
+(`2024-01-15T12:00:00.1234567`), as the CDM writer writes them, and read back to the tick ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748)). Before the fix
+of #748 they were written to the microsecond, the tick lost: a date read back up to 0.9 µs early.
+
 The dates of the document follow the kind of their `DateTime`
 ([#617](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/617), decided by S. Guillet,
 2026-11-17). `EPOCH` and `REF_FRAME_EPOCH` are in `TIME_SYSTEM` (CCSDS 502.0-B-3): a date of kind `Utc` or `Unspecified` is written as
@@ -195,7 +204,7 @@ written as its clock reading under every time system. The library's own conversi
 
 OMM uses full COSPAR IDs such as `1998-067A`. TLE uses abbreviated IDs such as `98067A`. The conversion layer handles this automatically when calling `ToTle()`.
 
-A TLE without an international designator (blank columns 10-17 of line 1, as 11801 and 88888 of Vallado's `SGP4-VER.TLE`) is carried through: `Tle.Create` takes a null or blank `cosparId` and writes eight blanks there, `Tle.ToOmm` writes `OBJECT_ID = UNKNOWN` (the element is mandatory in the ODM; CCSDS's value for an unknown designator, confirmed by S. Guillet, 2026-11-18), and `Omm.ToTle` reads `UNKNOWN`, trimmed and in any letter case, back as the blank columns ([#604](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/604), decided by S. Guillet, 2026-11-18). The fit of `OrbitalParameters.ToTle` writes a null or blank `cosparId` as the same blank columns. Before 11.0.0 `Create` threw `ArgumentException` (`cosparId`), `ToTle` "TLE conversion using Equinoctial elements failed" (`InvalidOperationException`), `ToOmm` "Object ID is required." (`objectId`), and `ToTle` wrote `UNKNOWN ` in the designator columns. An empty `OBJECT_ID` is still refused by the reader and `OmmMetadata`, as #708 decided (2026-11-16): the decision of #604 also reads an empty value as the blank columns, but no OMM holds one, and the reader keeps refusing it (closed by S. Guillet, 2026-11-29).
+A TLE without an international designator (blank columns 10-17 of line 1, as 11801 and 88888 of Vallado's `SGP4-VER.TLE`) is carried through: `Tle.Create` takes a null or blank `cosparId` and writes eight blanks there, `Tle.ToOmm` writes `OBJECT_ID = UNKNOWN` (the element is mandatory in the ODM; CCSDS's value for an unknown designator, confirmed by S. Guillet, 2026-11-18), and `Omm.ToTle` reads `UNKNOWN`, trimmed and in any letter case, back as the blank columns ([#604](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/604), decided by S. Guillet, 2026-11-18). The fit of `OrbitalParameters.ToTle` writes a null or blank `cosparId` as the same blank columns. Before 11.0.0 `Create` threw `ArgumentException` (`cosparId`), `ToTle` "TLE conversion using Equinoctial elements failed" (`InvalidOperationException`), `ToOmm` "Object ID is required." (`objectId`), and `ToTle` wrote `UNKNOWN ` in the designator columns. An empty `OBJECT_ID` is still refused by the reader and `OmmMetadata`, as #708 decided (2026-11-16): the decision of #604 also reads an empty value as the blank columns, but no OMM holds one, and the reader keeps refusing it (closed by S. Guillet, 2026-11-29). `Omm.Validate()` takes `UNKNOWN`, trimmed and in any letter case, as that value and reports no information message for it ([#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764); before, "OBJECT_ID 'UNKNOWN' does not match standard international designator format (YYYY-NNNP)." for every OMM of a blank designator, with `WarnOnMissingOptionalFields`, on by default).
 
 ## Example
 

@@ -281,8 +281,8 @@ public class Opm
             if (!HasCovariance || string.IsNullOrEmpty(Data.Covariance.ReferenceFrame))
                 return true;
 
-            // Compare covariance frame with metadata frame (case-insensitive)
-            return string.Equals(Data.Covariance.ReferenceFrame, Metadata.ReferenceFrame,
+            // Compare covariance frame with metadata frame, both trimmed and in any letter case (#749)
+            return string.Equals(Data.Covariance.ReferenceFrame.Trim(), Metadata.ReferenceFrame.Trim(),
                 StringComparison.OrdinalIgnoreCase);
         }
     }

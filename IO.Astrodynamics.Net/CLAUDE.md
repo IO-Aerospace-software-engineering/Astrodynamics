@@ -200,7 +200,7 @@ OMM: meanMotion = 15.49309423 rev/day
 - `MeanMotionDot` and `MeanMotionDDot` hold the TLE fields ṅ/2 and n̈/6 (OMM's
   `MEAN_MOTION_DOT`, `MEAN_MOTION_DDOT`); `Tle.Create` writes the UTC of the epoch and the nearest value of each field
   (#479, #480, #600 to #602)
-- OPM and OMM epochs are read in their `TIME_SYSTEM` (#485); the writers write a date of kind `Utc` or `Unspecified` as its clock reading in `TIME_SYSTEM`, one of kind `Local` as its UTC under `TIME_SYSTEM = UTC` and throw `ArgumentException` under any other (`CREATION_DATE` always UTC), and the CDM writer takes `Unspecified` as UTC (#617)
+- OPM and OMM epochs are read in their `TIME_SYSTEM` (#485); the writers write a date of kind `Utc` or `Unspecified` as its clock reading in `TIME_SYSTEM`, one of kind `Local` as its UTC under `TIME_SYSTEM = UTC` and throw `ArgumentException` under any other (`CREATION_DATE` always UTC), and the CDM writer takes `Unspecified` as UTC (#617); every date written with the seven fraction digits of the tick, read back to the tick (#748), and `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` parsed trimmed, in any case (#749)
 
 **Osculating vs Mean Accessors in TLE**
 | Accessor | Returns | Use Case |

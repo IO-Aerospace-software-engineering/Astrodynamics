@@ -1,7 +1,6 @@
 // Copyright 2023. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
-using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -443,11 +442,8 @@ internal class OpmWriter
         return CcsdsDates.InTimeSystem(value, metadata.TimeSystemEnum, metadata.TimeSystem, keyword, "opm");
     }
 
-    private static string FormatDateTime(DateTime dateTime)
-    {
-        // CCSDS datetime format: yyyy-MM-ddTHH:mm:ss.ffffff
-        return dateTime.ToString("yyyy-MM-ddTHH:mm:ss.ffffff", CultureInfo.InvariantCulture);
-    }
+    // The seven fraction digits of the tick, read back to the tick (#748; six before, the tick lost)
+    private static string FormatDateTime(DateTime dateTime) => CcsdsDates.Format(dateTime);
 
     // The shortest round-trip form, read back bit for bit (#728; before, 14 decimals of a fixed-point value)
     private static string FormatDouble(double value) => CcsdsValues.Format(value);
