@@ -57,7 +57,7 @@ export under SPICE's load, whose text kernels stayed in the kernel pool with the
 read them again failed). Unload it before the export, and load the new one after it.
 
 The export refuses too, with `InvalidOperationException` before anything is deleted or written, two objects whose
-names give the same files or define one name in its kernels (step 8 of
+names give the same files or define one name or code in its kernels (steps 8 and 8b of
 [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850)):
 
 - two spacecraft, two sites or two stars whose names have one upper-cased form (invariant culture), which write the
@@ -70,10 +70,19 @@ names give the same files or define one name in its kernels (step 8 of
   instrument `I` of it the frame `S_I`, a site `T` the body `T` and its frame `T_TOPO`, all upper-cased, so a spacecraft
   `A` with an instrument `B` and a spacecraft `A_B`, a spacecraft `A` and a spacecraft `A_FRAME`, or a site and a
   spacecraft of one name, are refused; the message names both objects and the name. A body name and a frame name are
-  two name spaces: a spacecraft `X_TOPO` and a site `X` are exported.
+  two name spaces: a spacecraft `X_TOPO` and a site `X` are exported;
+- two objects whose frame kernels define one body code (`NAIF_BODY_CODE`) or one frame id (`FRAME_<id>_NAME`)
+  ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870), step 8b of #850), which SPICE
+  would name, and for a frame class and centre, from whichever kernel it loads last: an instrument given the frame id
+  of another spacecraft (NaifId × 1000) or its NAIF id, a spacecraft whose frame id is the NAIF id of another (`-1` and
+  `-1000`), two instruments of two spacecraft given one id; the message names both objects, the code and its two names.
+  Two default instrument ids, NaifId × 1000 − n, never meet each other nor a frame id, but one can be the NAIF id of
+  another spacecraft (the first instrument of `-8`, `-8001`, and a spacecraft `-8001`).
 
-Rename one of the objects. An instrument named `FRAME` is refused when it is added to its spacecraft
-([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812)).
+Rename one of the objects, or give an instrument another id. An instrument named `FRAME`, or given the NAIF id of its
+spacecraft, is refused when it is added to its spacecraft
+([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812),
+[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)).
 
 `observations.json` lists the observations (`InstrumentPointingToAttitude`) of every spacecraft of the scenario, and
 holds no item for a scenario without one, since the loader file requires it

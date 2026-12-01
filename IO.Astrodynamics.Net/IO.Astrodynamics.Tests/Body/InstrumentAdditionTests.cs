@@ -243,6 +243,34 @@ public class InstrumentAdditionTests
     }
 
     /// <summary>
+    /// An instrument given the NAIF id of its spacecraft maps that body code to the instrument's name too, beside the
+    /// spacecraft's, so that SPICE names the spacecraft from whichever frame kernel it loads last (#870, step 8b of #850):
+    /// refused before the instrument is built, naming <c>naifId</c>. Its neighbour goes in; on a kernel-backed spacecraft,
+    /// whose frame kernel the library does not write, the id goes in.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void IdOfTheSpacecraft_ThrowsNamingNaifId(string shape)
+    {
+        int id = NextId();
+        var spacecraft = NewSpacecraft(id);
+
+        var exception = Assert.Throws<ArgumentException>(() => Add(spacecraft, shape, "Cam", id));
+
+        Assert.Equal("naifId", exception.ParamName);
+        Assert.Contains($"body code {id}", exception.Message);
+        Assert.Contains($"the spacecraft '{spacecraft.Name}'", exception.Message);
+        Assert.Contains($"the instrument 'Cam' of the spacecraft '{spacecraft.Name}'", exception.Message);
+        Assert.Empty(spacecraft.Instruments);
+
+        Assert.Equal(id - 1, Add(spacecraft, shape, "Cam", id - 1).NaifId);
+
+        TestKernels.EnsureLro();
+        var lro = new Spacecraft(-85, "LRO", new Time(2023, 12, 15, 0, 5, 0, TimeScale.UTC));
+        Assert.Equal(-85, Add(lro, shape, "Cam", -85).NaifId);
+    }
+
+    /// <summary>
     /// A kernel-backed spacecraft requires the id, under which <c>gftfov</c> reads the instrument kernel of the mission
     /// (decision 73): a default id could read another instrument of that kernel.
     /// </summary>

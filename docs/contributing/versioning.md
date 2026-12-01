@@ -49,11 +49,13 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Step 8 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia export
-and one naming rule across the kernels of a set. No API added; an instrument named `FRAME`, an export of two objects
-whose names give the same files or define one name in its kernels, and `Spacecraft.WriteKernels` of a name a loaded set
-defines under another id now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an export
-change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial orbit.
+Steps 8 and 8b of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+export and one rule of names and codes across the kernels of a set. No API added; an instrument named `FRAME` or given
+the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
+its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
+object's kernel of its directory now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an
+export change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial
+orbit.
 
 **Changed**
 
@@ -92,6 +94,37 @@ change only for a scenario of several spacecraft with observations, without a sp
   written; once the first handle is disposed, or the frame kernel that defines the name (`A_B.tf`, the instrument's)
   unloaded by the user, the second spacecraft is written. Migration: dispose the first handle, or rename one of the objects.
 
+- **Codes composed across the objects of a kernel set are refused**
+  ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870), step 8b of #850; a patch under
+  D1 of #850). The rule of the names of #825 covers the codes the frame kernels define (internal
+  `Kernels/KernelSetNames`): a NAIF body code (`NAIF_BODY_CODE`) or a frame id (`FRAME_<id>_NAME`) is defined by one
+  object of a set. `CosmographiaExporter.ExportAsync` throws `InvalidOperationException` before anything is deleted or
+  written, and `Spacecraft.WriteKernels` before anything is written, created or loaded while a loaded set of another call
+  defines the code under another name, for an instrument given the frame id of another spacecraft (NaifId × 1000) or its
+  NAIF id, a spacecraft whose frame id is the NAIF id of another (`-1` and `-1000`), or two instruments of two
+  spacecraft given one id; the message names both objects, the code and its two names. `AddCircularInstrument`,
+  `AddRectangularInstrument` and `AddEllipticalInstrument` throw `ArgumentException` naming `naifId` for the NAIF id of
+  the instrument's own managed spacecraft (its frame id keeps the `ArgumentOutOfRangeException` of #676). Before, both
+  frame kernels defined the code, `FRAME_-200000_CLASS` 4 and 3 for an instrument given the frame id -200000 of another
+  spacecraft, and SPICE read its name, class and centre from whichever kernel it loaded last. Two default instrument
+  ids, NaifId × 1000 − n, never meet each other nor a frame id, but one can be the NAIF id of another spacecraft (the
+  first instrument of `-8`, `-8001`, and a spacecraft `-8001`). Migration: give the instrument another id, or the spacecraft another NAIF
+  id.
+- **`Spacecraft.WriteKernels` refuses to replace another object's kernel in its directory**
+  ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869), step 8b of #850, D6 of #850,
+  decided by S. Guillet, 2026-12-01; a patch under D1 of #850). `WriteKernels` throws `InvalidOperationException`, before
+  anything is written, created or loaded, when a frame kernel (`.tf`) or an instrument kernel (`.ti`) of its directory
+  that one of its files would replace defines another object than the call writes in its place, compared by name: its
+  frames (`FRAME_<name>`, `FRAME_<id>_NAME`) and the frame a TK frame is relative to (`TKFRAME_<id>_RELATIVE`), its
+  bodies (`NAIF_BODY_NAME` paired with `NAIF_BODY_CODE`) and its instruments (`INS<id>_…`, `INS<id>_FOV_FRAME`), read
+  from its assignments (internal `Kernels/TextKernelDefinitions`). Before, a spacecraft `A_B` written into the directory of a spacecraft `A` with an
+  instrument `B`, once the first handle was disposed, replaced `A_B.tf`, the instrument's frame kernel, with its own, and
+  `A_B.ti` named a frame no file of the directory defined; a later load of the directory defined the body `A_B` as the
+  spacecraft. The same spacecraft written again into its directory replaces its own files, as before, its ids changed or
+  not (every file of the set is replaced together); a file that
+  defines no frame, body or instrument is replaced; the layout of R14 stays flat. Migration: write the spacecraft into
+  another directory (one spacecraft per directory), or remove the file.
+
 **Fixed**
 
 - **The observations of every spacecraft in the Cosmographia export**
@@ -110,21 +143,19 @@ change only for a scenario of several spacecraft with observations, without a sp
 
 **Known limitations**
 
-Those of [11.0.2](#1102), but the Cosmographia export and the names of a kernel set
+Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of a kernel set
 ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812),
 [#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823),
 [#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824),
 [#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825),
-[#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)), fixed by this release, and:
+[#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826),
+[#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869),
+[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)), fixed by this release, and:
 
-- **Two spacecraft written into one directory** ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869)). `Spacecraft.WriteKernels` replaces the files of
-  the same names in its directory: once the handle of a spacecraft `A` with an instrument `B` is disposed, a spacecraft
-  `A_B` written into the same directory replaces `A_B.tf`, `A`'s instrument frame kernel, with its own frame kernel, and
-  a later load of the directory defines the body `A_B` as the spacecraft. Write one spacecraft per directory.
-- **Codes composed across the objects of a set** ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)). The export and `WriteKernels` check the names
-  their frame kernels define, not the codes: an instrument given the id of another spacecraft's frame (NaifId × 1000)
-  makes both frame kernels define that frame id, SPICE reading whichever it loads last. Keep the default instrument ids,
-  NaifId × 1000 − n, or ids no other object of the set uses.
+- **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
+  the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
+  that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
+  (an instrument added since that took the same default id). Remove those files, or write into a clean directory.
 
 ### 11.0.2
 

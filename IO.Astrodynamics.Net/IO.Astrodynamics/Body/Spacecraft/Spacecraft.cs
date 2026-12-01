@@ -494,7 +494,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException"><paramref name="naifId"/> is null and no id NaifId × 1000 − n,
         /// n in [1, 999], is free (or an int): pass <paramref name="naifId"/>.</exception>
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
-        /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
+        /// instrument of the spacecraft, or, on a managed spacecraft, its NAIF id, whose body code both frame kernels would
+        /// map (#870, step 8b of #850); <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
         /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
         /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
@@ -535,7 +536,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException"><paramref name="naifId"/> is null and no id NaifId × 1000 − n,
         /// n in [1, 999], is free (or an int): pass <paramref name="naifId"/>.</exception>
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
-        /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
+        /// instrument of the spacecraft, or, on a managed spacecraft, its NAIF id, whose body code both frame kernels would
+        /// map (#870, step 8b of #850); <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
         /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
         /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
@@ -577,7 +579,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException"><paramref name="naifId"/> is null and no id NaifId × 1000 − n,
         /// n in [1, 999], is free (or an int): pass <paramref name="naifId"/>.</exception>
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
-        /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
+        /// instrument of the spacecraft, or, on a managed spacecraft, its NAIF id, whose body code both frame kernels would
+        /// map (#870, step 8b of #850); <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
         /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
         /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
@@ -635,11 +638,22 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 ? null
                 : Kernels.KernelSetNames.FindConflict(Kernels.KernelSetNames.OfSpacecraft(this)
                     .Concat(Kernels.KernelSetNames.OfInstrument(this, name, id, new object())));
-            if (conflict != null)
+            if (conflict != null && conflict.Value.First.Name == conflict.Value.Second.Name)
             {
                 throw new ArgumentException(
                     $"The instrument name {name} cannot be given on {Name}: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Give the instrument another name.",
                     nameof(name));
+            }
+
+            // Nor a code it defines: an instrument given the NAIF id of its spacecraft would map the body code of the
+            // spacecraft to the instrument's name too, and SPICE name the spacecraft from whichever kernel it loads last
+            // (#870, step 8b of #850; the spacecraft's frame id keeps the ArgumentOutOfRangeException of the constructor of the
+            // instrument, #676)
+            if (conflict != null && id != Frame.Id)
+            {
+                throw new ArgumentException(
+                    $"The instrument id {id} cannot be given on {Name}: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Give the instrument another id.",
+                    nameof(naifId));
             }
 
             return id;
@@ -1316,7 +1330,16 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// call while SPICE holds, from that call's load, the frame kernel that defines it (#825, step 8 of #850: the instrument B of a
         /// spacecraft A and a spacecraft A_B both define the body A_B, which SPICE would read from whichever frame kernel it
         /// loaded last). Two spacecraft are written into one directory with the first handle alive; one spacecraft per
-        /// directory is the advice, since the files of a spacecraft and of an instrument of another can share a name.
+        /// directory is the simplest layout, since the files of a spacecraft and of an instrument of another can share a
+        /// name: a frame or instrument kernel of the directory that the call would replace must define what the call writes
+        /// in its place, by name, read from its assignments (internal <see cref="Kernels.TextKernelDefinitions"/>: each
+        /// frame and the frame a TK frame is relative to, each body, each instrument's field-of-view frame), so the same
+        /// spacecraft written again replaces its own files, its ids changed or not, and the kernel of another object is refused (#869, step 8b of #850, D6 of #850, decided
+        /// by S. Guillet, 2026-12-01: a spacecraft A_B written over A_B.tf, the frame kernel of the instrument B of a
+        /// spacecraft A, left A_B.ti naming a frame no file of the directory defined). A file that defines no frame, body
+        /// or instrument is replaced. The codes of its frame kernels follow the rule of the names: a body code or a frame
+        /// id that a loaded set of another call defines under another name is refused (#870: an instrument given the frame
+        /// id or the NAIF id of another spacecraft, a spacecraft whose frame id is the NAIF id of another).
         /// </para>
         /// <para>
         /// The files are written into a new subdirectory of the directory, the clock kernel loaded only while the CK is
@@ -1341,8 +1364,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// can write (an arc of one state, which <see cref="WriteEphemeris"/> refuses with <see cref="ArgumentException"/>,
         /// decision 87 of #668); its attitude record is empty (#546); a name makes a kernel variable SPICE cannot read or is
         /// not a portable file name; the directory is, or lies inside, a loaded directory; SPICE holds a file the call
-        /// would write; or a loaded set of another call defines one of its body or frame names under another id (#825).
-        /// Nothing is written, created or loaded.</exception>
+        /// would write; a loaded set of another call defines one of its body or frame names under another id (#825), or
+        /// one of its body codes or frame ids under another name (#870); or a frame or instrument kernel of the directory
+        /// that a file of the call would replace defines another object (#869). Nothing is written, created or loaded.</exception>
         /// <exception cref="ArgumentException">A file, or a file of the subdirectory the call writes in first, would have
         /// a full path longer than the 255 characters (UTF-8 bytes) of a kernel name SPICE takes (parameter
         /// <c>directory</c>, #673); nothing is written, created or loaded.</exception>
@@ -1388,6 +1412,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             {
                 SpiceApi.Instance.ThrowIfKernelSetTargetHeld(target, files.Files, $"the spacecraft '{Name}'");
                 SpacecraftKernels.ThrowIfDefinedByLoadedSets(names, $"the spacecraft '{Name}'");
+                ThrowIfReplacingAnotherObjectsKernel(files);
                 bool created = !Directory.Exists(target.FullName);
                 Directory.CreateDirectory(target.FullName);
                 while (Directory.Exists(Path.Combine(target.FullName, scratchName)) || File.Exists(Path.Combine(target.FullName, scratchName)))
@@ -1426,6 +1451,46 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 var kernels = new SpacecraftKernels(files.Clock, files.Frame, files.Ephemeris, files.Orientation, files.Instruments, loaded);
                 kernels.RegisterNames(names);
                 return kernels;
+            }
+        }
+
+        // A frame or instrument kernel of the directory that the call would replace must define, by name, what the call
+        // writes there: the same object written again, its ids changed or not (every file of the set is replaced together). Another object's kernel (the instrument B of a spacecraft A in A_B.tf, which a
+        // spacecraft A_B would replace with its own frame kernel, leaving A_B.ti naming a frame no file defines) is refused
+        // before anything is written, created or loaded (#869, step 8b of #850, D6 of #850, decided by S. Guillet,
+        // 2026-12-01). A file that defines no frame, body or instrument is no object's kernel and is replaced
+        private void ThrowIfReplacingAnotherObjectsKernel(SpacecraftKernels files)
+        {
+            IReadOnlySet<string> Of(params string[] definitions) => definitions.ToHashSet(StringComparer.Ordinal);
+            string spacecraftFrame = Frame.Name;
+            var written = new List<(FileInfo File, string Kind, IReadOnlySet<string> Definitions)>
+            {
+                (files.Frame, "frame kernel of the spacecraft",
+                    Of(Kernels.TextKernelDefinitions.Body(Name), Kernels.TextKernelDefinitions.Body(spacecraftFrame), Kernels.TextKernelDefinitions.Frame(spacecraftFrame)))
+            };
+            foreach (var instrument in files.Instruments)
+            {
+                string frame = Name.ToUpperInvariant() + "_" + instrument.Instrument.Name.ToUpperInvariant();
+                written.Add((instrument.Frame, $"frame kernel of its instrument '{instrument.Instrument.Name}'",
+                    Of(Kernels.TextKernelDefinitions.Frame(frame), Kernels.TextKernelDefinitions.Body(frame),
+                        Kernels.TextKernelDefinitions.RelativeFrame(frame, spacecraftFrame))));
+                written.Add((instrument.Kernel, $"instrument kernel of its instrument '{instrument.Instrument.Name}'",
+                    Of(Kernels.TextKernelDefinitions.Instrument(frame))));
+            }
+
+            foreach (var (file, kind, definitions) in written)
+            {
+                if (!System.IO.File.Exists(file.FullName))
+                {
+                    continue;
+                }
+
+                var existing = Kernels.TextKernelDefinitions.Read(System.IO.File.ReadAllText(file.FullName));
+                if (existing.Count > 0 && !existing.SetEquals(definitions))
+                {
+                    throw new InvalidOperationException(
+                        $"The kernels of the spacecraft '{Name}' cannot be written into {file.DirectoryName}: {file.Name} there is the kernel of another object, which defines {Kernels.TextKernelDefinitions.Describe(existing)}, and the {kind} would replace it with {Kernels.TextKernelDefinitions.Describe(definitions)}. Write the spacecraft into another directory (one spacecraft per directory), or remove {file.FullName} first.");
+                }
             }
         }
 

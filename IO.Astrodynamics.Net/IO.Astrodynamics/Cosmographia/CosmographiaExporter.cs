@@ -71,7 +71,9 @@ public class CosmographiaExporter
     /// Or two spacecraft, two sites or two stars have names of one invariant upper-cased form, which give the same files
     /// (#823, step 8 of #850: before, the last one written won); or two objects define one body or frame name in the frame
     /// kernels of the export (#825: a spacecraft A with an instrument B and a spacecraft A_B, a spacecraft A and a
-    /// spacecraft A_FRAME, a site and a spacecraft of one name), which SPICE would read from whichever kernel it loads
+    /// spacecraft A_FRAME, a site and a spacecraft of one name), or one body code or frame id (#870, step 8b of #850: an
+    /// instrument given the frame id or the NAIF id of another spacecraft, a spacecraft whose frame id is the NAIF id of
+    /// another, two instruments of two spacecraft given one id), which SPICE would read from whichever kernel it loads
     /// last. Nothing is deleted or written.
     /// Or a kernel writer throws (a kernel variable SPICE cannot read, a spacecraft without stored states or attitude
     /// record, a star of fewer than three stored states). Nothing is deleted.</exception>
@@ -179,8 +181,8 @@ public class CosmographiaExporter
     /// Checks that no two objects of the scenario write the same files or define one name in the kernels of the export
     /// (#823, #825, step 8 of #850): the spacecraft, the sites and the stars, each kind in its directory, by the invariant
     /// upper-cased form of their names, which a case-insensitive file system and the kernels read as one; then the body
-    /// and frame names the frame kernels of the spacecraft, their instruments and the sites define
-    /// (<see cref="Kernels.KernelSetNames"/>).
+    /// and frame names and codes the frame kernels of the spacecraft, their instruments and the sites define
+    /// (<see cref="Kernels.KernelSetNames"/>, #870).
     /// </summary>
     private static void CheckUniqueNames(Scenario scenario)
     {
@@ -193,7 +195,7 @@ public class CosmographiaExporter
         if (conflict != null)
         {
             throw new InvalidOperationException(
-                $"The Cosmographia export cannot write its kernels: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Rename one of them.");
+                $"The Cosmographia export cannot write its kernels: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. To export them, {Kernels.KernelSetNames.Remedy(conflict.Value.First, conflict.Value.Second)}.");
         }
     }
 

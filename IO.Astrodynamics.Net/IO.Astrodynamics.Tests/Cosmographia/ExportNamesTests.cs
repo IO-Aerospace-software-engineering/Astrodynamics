@@ -194,6 +194,58 @@ public class ExportNamesTests
         Assert.Contains(name, exception.Message);
         Assert.Contains(first, exception.Message);
         Assert.Contains(second, exception.Message);
+        Assert.Contains("rename one of them", exception.Message);
+    }
+
+    /// <summary>
+    /// Codes composed across the objects of the export (#870, step 8b of #850): an instrument given the frame id of another
+    /// spacecraft (NaifId × 1000), or its NAIF id; a spacecraft whose frame id is the NAIF id of another; two instruments
+    /// of two spacecraft given one id. The kernels of the export would define the code twice, with two names, and SPICE
+    /// reads the name, and for a frame its class and centre, from whichever it loads last: refused before anything is
+    /// deleted or written, the message naming both objects and the code. Before, exported.
+    /// </summary>
+    [Theory]
+    [InlineData("instrument-frame-id", "frame id -8871000", "the instrument 'CAM' of the spacecraft 'A870'", "the frame of the spacecraft 'B870'")]
+    [InlineData("instrument-naif-id", "body code -8871", "the instrument 'CAM' of the spacecraft 'A870'", "the spacecraft 'B870'")]
+    [InlineData("spacecraft-frame-id", "body code -88000", "the frame of the spacecraft 'A870'", "the spacecraft 'B870'")]
+    [InlineData("instrument-instrument", "frame id -8872999", "the instrument 'CAM' of the spacecraft 'A870'", "the instrument 'EYE' of the spacecraft 'B870'")]
+    public async Task Export_OfCodesComposedAcrossItsObjects_IsRefusedBeforeAnything(string kind, string code, string first, string second)
+    {
+        var scenario = NewScenario();
+        switch (kind)
+        {
+            case "instrument-frame-id":
+                scenario.AddSpacecraft(WithInstrument(NewSpacecraft(-8870, "A870"), "CAM", -8871000));
+                scenario.AddSpacecraft(NewSpacecraft(-8871, "B870"));
+                break;
+            case "instrument-naif-id":
+                scenario.AddSpacecraft(WithInstrument(NewSpacecraft(-8870, "A870"), "CAM", -8871));
+                scenario.AddSpacecraft(NewSpacecraft(-8871, "B870"));
+                break;
+            case "spacecraft-frame-id":
+                scenario.AddSpacecraft(NewSpacecraft(-88, "A870"));
+                scenario.AddSpacecraft(NewSpacecraft(-88000, "B870"));
+                break;
+            default:
+                scenario.AddSpacecraft(WithInstrument(NewSpacecraft(-8870, "A870"), "CAM", -8872999));
+                scenario.AddSpacecraft(WithInstrument(NewSpacecraft(-8871, "B870"), "EYE", -8872999));
+                break;
+        }
+
+        Simulate(scenario);
+
+        var exception = await RefusedAsync(scenario);
+
+        Assert.Contains(code, exception.Message);
+        Assert.Contains(first, exception.Message);
+        Assert.Contains(second, exception.Message);
+        Assert.Contains("give one of them another id", exception.Message);
+    }
+
+    private static Spacecraft WithInstrument(Spacecraft spacecraft, string name, int id)
+    {
+        spacecraft.AddCircularInstrument(name, 0.2, Vector3.VectorZ, Vector3.VectorX, naifId: id);
+        return spacecraft;
     }
 
     /// <summary>
