@@ -47,7 +47,7 @@ public enum VariationalMode
 /// </remarks>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser]
-[SimpleJob(RunStrategy.Monitoring, launchCount: 1, warmupCount: 2, iterationCount: 10)]
+[SteadyStateJob(RunStrategy.Monitoring, launchCount: 1, iterationCount: 10)]
 public class CovariancePropagationBenchmarks
 {
     internal static readonly Time Epoch = new(2021, 3, 20, 12, 0, 0, TimeScale.TDB);
@@ -164,7 +164,7 @@ public class CovariancePropagationBenchmarks
 /// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser]
-[SimpleJob(RunStrategy.Monitoring, launchCount: 1, warmupCount: 2, iterationCount: 10)]
+[SteadyStateJob(RunStrategy.Monitoring, launchCount: 1, iterationCount: 10)]
 public class ConjunctionCovarianceBenchmarks
 {
     private Spacecraft _protected = null!;
