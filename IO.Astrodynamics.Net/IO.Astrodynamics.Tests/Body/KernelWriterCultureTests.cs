@@ -276,6 +276,33 @@ public class KernelWriterCultureTests
     }
 
     /// <summary>
+    /// The name checks of a set of kernels (#812, #823, #825, step 8 of #850) compare the invariant upper-cased names,
+    /// whatever the culture of the thread: under tr-TR, "sati823" and "SATI823" are one name, as the writers write it
+    /// (#798), though the culture upper-cases the first to "SATİ823"; an instrument "frame", a spacecraft "ai825" with an
+    /// instrument "bi" against a spacecraft "AI825_BI", in an export and across two loaded sets of
+    /// <see cref="IO.Astrodynamics.Body.Spacecraft.Spacecraft.WriteKernels"/>, are refused there as in any culture.
+    /// </summary>
+    [Fact]
+    public void NameChecks_InTurkish_CompareTheInvariantNames()
+    {
+        var root = Directory.CreateTempSubdirectory("culture-names_");
+        try
+        {
+            var lines = RunChild("tr-TR", "names", Path.Combine(root.FullName, "tr-TR"));
+            Assert.Equal("U+0130", lines["CULTURE"].Split(' ')[4]);
+
+            Assert.Equal("REFUSED", lines["NAME INSTRUMENT-FRAME"]);
+            Assert.Equal("REFUSED", lines["NAME EXPORT-TWINS"]);
+            Assert.Equal("REFUSED", lines["NAME EXPORT-COMPOSED"]);
+            Assert.Equal("REFUSED", lines["NAME WRITE-KERNELS-COMPOSED"]);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>
     /// Runs the child with the mode, the culture and the output directory, requires it to exit 0 within
     /// <see cref="ChildTimeout"/>, and returns its lines keyed by their words before the last (<c>CULTURE</c> by its
     /// first word).

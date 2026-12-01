@@ -213,6 +213,36 @@ public class InstrumentAdditionTests
     }
 
     /// <summary>
+    /// An instrument named FRAME, in any case, makes the frame and body name &lt;SC&gt;_FRAME of the spacecraft's own frame,
+    /// which both frame kernels would define with two ids, SPICE reading whichever it loads last (#812, step 8 of #850):
+    /// refused before the instrument is built, naming <c>name</c>. A name that only holds FRAME is another name; on a
+    /// kernel-backed spacecraft, whose frame kernel the library does not write, the name goes in.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void NameThatMakesTheSpacecraftFrameName_ThrowsNamingName(string shape)
+    {
+        var spacecraft = NewSpacecraft();
+        foreach (var name in new[] { "Frame", "FRAME", "frame" })
+        {
+            var exception = Assert.Throws<ArgumentException>(() => Add(spacecraft, shape, name));
+
+            Assert.Equal("name", exception.ParamName);
+            Assert.Contains($"{spacecraft.Name.ToUpperInvariant()}_FRAME", exception.Message);
+            Assert.Contains($"the frame of the spacecraft '{spacecraft.Name}'", exception.Message);
+            Assert.Empty(spacecraft.Instruments);
+        }
+
+        Add(spacecraft, shape, "Frames");
+        Add(spacecraft, shape, "Frame_Cam");
+        Assert.Equal(2, spacecraft.Instruments.Count);
+
+        TestKernels.EnsureLro();
+        var lro = new Spacecraft(-85, "LRO", new Time(2023, 12, 15, 0, 5, 0, TimeScale.UTC));
+        Assert.Equal(-85002, Add(lro, shape, "Frame", -85002).NaifId);
+    }
+
+    /// <summary>
     /// A kernel-backed spacecraft requires the id, under which <c>gftfov</c> reads the instrument kernel of the mission
     /// (decision 73): a default id could read another instrument of that kernel.
     /// </summary>

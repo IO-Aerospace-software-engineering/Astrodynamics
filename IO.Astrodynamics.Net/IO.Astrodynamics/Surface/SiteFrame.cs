@@ -59,7 +59,7 @@ public class SiteFrame : Frame
     /// file is kept as it was and nothing is written (#799(c), decision 103 of #668).</exception>
     public void Write(FileInfo outputFile)
     {
-        var kernelFrameName = Site.IsSpiceBacked ? SpiceApi.KernelFrameNameOf(Id!.Value) : null;
+        var kernelFrameName = KernelFrameNameDefined();
         var frameName = kernelFrameName ?? Name;
         Kernels.TextKernelNames.Check("FRAME_" + frameName.ToUpperInvariant(), $"the site '{Site.Name}'");
         string matrix = kernelFrameName != null ? KernelFrameMatrix(kernelFrameName) : null;
@@ -78,6 +78,15 @@ public class SiteFrame : Frame
             .Replace("{colat}", (-(Constants.HalfPi - Site.Planetodetic.Latitude)).ToString(CultureInfo.InvariantCulture));
         SpiceApi.Instance.WriteTextKernel(outputFile, data);
     }
+
+    /// <summary>
+    /// The name of the frame <see cref="Write"/> defines: the name the loaded kernels give the frame id of a site from the
+    /// kernels, or the name of this frame (#690). Read from SPICE for a site from the kernels.
+    /// </summary>
+    internal string KernelFrameName() => KernelFrameNameDefined() ?? Name;
+
+    // The name the loaded kernels give the frame id of a site from the kernels; null for another site, or when none does
+    private string KernelFrameNameDefined() => Site.IsSpiceBacked ? SpiceApi.KernelFrameNameOf(Id!.Value) : null;
 
     // The rotation from the kernel frame of the site to the frame of its body, as SPICE reads it, in column order: column i
     // the axis i of the kernel frame in the frame of the body. Read at J2000 TDB and 6 h later, half a turn of the Earth:

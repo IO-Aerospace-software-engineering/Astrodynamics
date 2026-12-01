@@ -496,7 +496,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
         /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
-        /// and write the same file on a case-insensitive file system), or is empty; the field of view is not a finite
+        /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
+        /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
+        /// frame kernel the library does not write), or is empty; the field of view is not a finite
         /// positive number, the boresight or the reference vector has a component that is not finite or a magnitude of 0,
         /// or the reference vector is parallel to the boresight: the fields CSPICE's <c>getfov</c> rejects (#707); or an
         /// Euler angle of <paramref name="orientation"/> is not finite (#715).</exception>
@@ -535,7 +537,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
         /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
-        /// and write the same file on a case-insensitive file system), or is empty; the field of view is not a finite
+        /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
+        /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
+        /// frame kernel the library does not write), or is empty; the field of view is not a finite
         /// positive number, the boresight or the reference vector has a component that is not finite or a magnitude of 0,
         /// or the reference vector is parallel to the boresight: the fields CSPICE's <c>getfov</c> rejects (#707); or an
         /// Euler angle of <paramref name="orientation"/> is not finite (#715).</exception>
@@ -575,7 +579,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentException">Naming the parameter: <paramref name="naifId"/> is the id of another
         /// instrument of the spacecraft; <paramref name="name"/> has the invariant upper-cased form of the name of another
         /// of its instruments (decision 74 of #668: both kernels would assign FRAME_&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;,
-        /// and write the same file on a case-insensitive file system), or is empty; the field of view is not a finite
+        /// and write the same file on a case-insensitive file system), is FRAME in any case, whose frame
+        /// &lt;SPACECRAFT&gt;_FRAME is the spacecraft's own (#812, step 8 of #850; a kernel-backed spacecraft excepted, whose
+        /// frame kernel the library does not write), or is empty; the field of view is not a finite
         /// positive number, the boresight or the reference vector has a component that is not finite or a magnitude of 0,
         /// or the reference vector is parallel to the boresight: the fields CSPICE's <c>getfov</c> rejects (#707); or an
         /// Euler angle of <paramref name="orientation"/> is not finite (#715).</exception>
@@ -592,7 +598,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         // The checks of Add*Instrument, before the instrument is built, in the order of lot L5b (decisions 72 to 74 of
         // #668, decided by S. Guillet, 2026-11-23): a kernel-backed spacecraft requires the id, then the id (given, or the
-        // smallest free NaifId × 1000 − n), then a duplicate id, then a name of the invariant upper-cased form of another's.
+        // smallest free NaifId × 1000 − n), then a duplicate id, then a name of the invariant upper-cased form of another's, then a name
+        // whose frame the spacecraft's own frame kernel defines (#812).
         // The value checks stay in the constructor of Instrument. Returns the id of the instrument to build
         private int InstrumentIdToAdd(int? naifId, string name)
         {
@@ -618,6 +625,20 @@ namespace IO.Astrodynamics.Body.Spacecraft
             {
                 throw new ArgumentException(
                     $"The instrument name {name} has the upper-cased form of the name of the instrument {sameName.Name} ({sameName.NaifId}) of {Name}: both frame kernels would assign FRAME_{Name.ToUpperInvariant()}_{upper}, and both kernels would be the same file on a case-insensitive file system. Give the instrument another name.",
+                    nameof(name));
+            }
+
+            // The instrument's frame <SPACECRAFT>_<INSTRUMENT> must be no name the spacecraft's own frame kernel defines: an
+            // instrument named FRAME would define the spacecraft's frame <SPACECRAFT>_FRAME again under its own id, and SPICE
+            // read whichever kernel it loads last (#812, step 8 of #850)
+            var conflict = upper == null
+                ? null
+                : Kernels.KernelSetNames.FindConflict(Kernels.KernelSetNames.OfSpacecraft(this)
+                    .Concat(Kernels.KernelSetNames.OfInstrument(this, name, id, new object())));
+            if (conflict != null)
+            {
+                throw new ArgumentException(
+                    $"The instrument name {name} cannot be given on {Name}: {Kernels.KernelSetNames.Describe(conflict.Value.First, conflict.Value.Second)}. Give the instrument another name.",
                     nameof(name));
             }
 
@@ -1291,8 +1312,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// must not be, or lie inside, a loaded directory of <see cref="SpiceApi.GetLoadedKernels"/>, which would take the
         /// files written in it, and SPICE must hold none of the files it writes, from a load of the library, a meta-kernel's
         /// or a live <see cref="SpacecraftKernels"/> (decisions 80 and 102 of #668): unload them first, or Dispose the
-        /// handle. Two spacecraft are written into one directory with the first handle alive; one spacecraft per directory
-        /// is the advice, since the files of a spacecraft and of an instrument of another can share a name.
+        /// handle; and no body or frame name its frame kernels define may be defined under another id by a set of another
+        /// call while SPICE holds, from that call's load, the frame kernel that defines it (#825, step 8 of #850: the instrument B of a
+        /// spacecraft A and a spacecraft A_B both define the body A_B, which SPICE would read from whichever frame kernel it
+        /// loaded last). Two spacecraft are written into one directory with the first handle alive; one spacecraft per
+        /// directory is the advice, since the files of a spacecraft and of an instrument of another can share a name.
         /// </para>
         /// <para>
         /// The files are written into a new subdirectory of the directory, the clock kernel loaded only while the CK is
@@ -1316,8 +1340,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed; it stores no state, or no arc an SPK
         /// can write (an arc of one state, which <see cref="WriteEphemeris"/> refuses with <see cref="ArgumentException"/>,
         /// decision 87 of #668); its attitude record is empty (#546); a name makes a kernel variable SPICE cannot read or is
-        /// not a portable file name; the directory is, or lies inside, a loaded directory; or SPICE holds a file the call
-        /// would write. Nothing is written, created or loaded.</exception>
+        /// not a portable file name; the directory is, or lies inside, a loaded directory; SPICE holds a file the call
+        /// would write; or a loaded set of another call defines one of its body or frame names under another id (#825).
+        /// Nothing is written, created or loaded.</exception>
         /// <exception cref="ArgumentException">A file, or a file of the subdirectory the call writes in first, would have
         /// a full path longer than the 255 characters (UTF-8 bytes) of a kernel name SPICE takes (parameter
         /// <c>directory</c>, #673); nothing is written, created or loaded.</exception>
@@ -1346,6 +1371,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 instrument.CheckKernelNames();
             }
 
+            // The names its frame kernels define, checked against the loaded sets under the lock (#825)
+            var names = Kernels.KernelSetNames.Of(this).ToArray();
+
             // The paths SPICE takes, in the directory and in the subdirectory the files are written in first
             var target = new DirectoryInfo(directory.FullName);
             string scratchName = Path.GetRandomFileName();
@@ -1359,6 +1387,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             lock (SpiceApi.SyncRoot)
             {
                 SpiceApi.Instance.ThrowIfKernelSetTargetHeld(target, files.Files, $"the spacecraft '{Name}'");
+                SpacecraftKernels.ThrowIfDefinedByLoadedSets(names, $"the spacecraft '{Name}'");
                 bool created = !Directory.Exists(target.FullName);
                 Directory.CreateDirectory(target.FullName);
                 while (Directory.Exists(Path.Combine(target.FullName, scratchName)) || File.Exists(Path.Combine(target.FullName, scratchName)))
@@ -1394,7 +1423,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 }
 
                 var loaded = SpiceApi.Instance.LoadKernelFilesScoped(files.Files);
-                return new SpacecraftKernels(files.Clock, files.Frame, files.Ephemeris, files.Orientation, files.Instruments, loaded);
+                var kernels = new SpacecraftKernels(files.Clock, files.Frame, files.Ephemeris, files.Orientation, files.Instruments, loaded);
+                kernels.RegisterNames(names);
+                return kernels;
             }
         }
 

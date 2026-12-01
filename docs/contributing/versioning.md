@@ -47,6 +47,85 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+Step 8 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia export
+and one naming rule across the kernels of a set. No API added; an instrument named `FRAME`, an export of two objects
+whose names give the same files or define one name in its kernels, and `Spacecraft.WriteKernels` of a name a loaded set
+defines under another id now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an export
+change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial orbit.
+
+**Changed**
+
+- **An instrument named `FRAME` is refused** ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812), step 8 of #850; a patch under D1 of #850).
+  `AddCircularInstrument`, `AddRectangularInstrument` and `AddEllipticalInstrument` throw `ArgumentException` naming
+  `name` for a name whose invariant upper-cased form is `FRAME`: its frame `<SPACECRAFT>_FRAME` is the spacecraft's own,
+  which the spacecraft's and the instrument's frame kernels defined under two ids (`FRAME_SAT_FRAME = -1001000` and
+  `-1001001`, the body name `SAT_FRAME` twice), SPICE reading whichever it loaded last. A kernel-backed spacecraft,
+  whose frame kernel the library does not write, takes the name. Migration: give the instrument another name.
+- **The Cosmographia export refuses two objects of one file name or one kernel name**
+  ([#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823),
+  [#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825), step 8 of #850; a patch under
+  D1 of #850). `CosmographiaExporter.ExportAsync` throws `InvalidOperationException` before anything is deleted or
+  written for two spacecraft, two sites or two stars whose names have one invariant upper-cased form, which write the
+  same files (on a case-insensitive file system; the same name on any), and for two objects whose frame kernels define
+  one body or frame name, upper-cased (internal `Kernels/KernelSetNames`: a spacecraft `S` the body `S` and the frame
+  `S_FRAME`, as a frame and as a body; an instrument `I` the frame `S_I`, as a frame and as a body; a site `T` the body
+  `T` and its frame, `T_TOPO` or its kernel frame's name): a spacecraft `A` with an instrument `B` and a spacecraft
+  `A_B`, a spacecraft `A` and a spacecraft `A_FRAME`, a site and a spacecraft of one name. Before, the last object
+  written won with no exception (one set of files, the frame kernel and SPK of the second spacecraft, measured on
+  21d0e648), and SPICE and Cosmographia read a name from whichever kernel they loaded last. A body name and a frame name
+  are two name spaces, so a spacecraft `X_TOPO` and a site `X` are exported. The names are compared in the invariant
+  culture whatever the culture of the thread (checked under tr-TR, where "sati" upper-cases to "SATİ", in the child
+  process of `KernelWriterCultureTests`). Two spacecraft, sites or stars whose names differ only in case are refused on
+  every file system, so an export is the same on Linux, macOS and Windows: before, a case-sensitive file system wrote
+  them apart (two stars `star823` and `Star823` gave two SPKs, which a case-insensitive one merged into one). Migration:
+  rename one of the objects.
+- **`Spacecraft.WriteKernels` refuses a name a loaded set defines under another id**
+  ([#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825), step 8 of #850; a patch under
+  D1 of #850). `WriteKernels` throws `InvalidOperationException`, before anything is written, created or loaded, when a
+  body or frame name of the spacecraft's frame kernels is defined under another id by the set of another `WriteKernels`
+  call while SPICE holds, from that call's load, the frame kernel that defines it: the instrument `B` of a spacecraft `A` and a
+  spacecraft `A_B`, written into two directories, both defined the body `A_B`, and SPICE read whichever frame kernel it
+  loaded last (in one directory, the second call was already refused while the first handle lived: decision 80 of #668,
+  the file `A_B.tf` held). The same spacecraft written again elsewhere defines its names under the same ids and is
+  written; once the first handle is disposed, or the frame kernel that defines the name (`A_B.tf`, the instrument's)
+  unloaded by the user, the second spacecraft is written. Migration: dispose the first handle, or rename one of the objects.
+
+**Fixed**
+
+- **The observations of every spacecraft in the Cosmographia export**
+  ([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)). `observations.json` lists
+  the instrument observations (`InstrumentPointingToAttitude`) of every spacecraft of the scenario, written once; a
+  scenario without a spacecraft writes it with no item. Before, each spacecraft rewrote the file, which kept the last
+  one's observations only, and a scenario without a spacecraft wrote none, though the loader file requires it. Migration:
+  none.
+- **The trajectory plot of an open orbit in the Cosmographia export**
+  ([#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824)). The plot of a spacecraft
+  spans the period of its initial orbit, as before, when it is an ellipse; for an open orbit (a parabola or a
+  hyperbola), which has no period, and for an ellipse whose period a `TimeSpan` cannot hold (29 227 years or more: the near-parabolic band, for instance),
+  it spans the window of the scenario, its lead a tenth of it. Before, the export threw `InvalidOperationException`
+  (`OverflowException` for the band) at `Period()`, the previous export left as it was since #799, and `astro propagate`
+  of an escape orbit exited with code 1. Migration: none.
+
+**Known limitations**
+
+Those of [11.0.2](#1102), but the Cosmographia export and the names of a kernel set
+([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812),
+[#823](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/823),
+[#824](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/824),
+[#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825),
+[#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)), fixed by this release, and:
+
+- **Two spacecraft written into one directory** ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869)). `Spacecraft.WriteKernels` replaces the files of
+  the same names in its directory: once the handle of a spacecraft `A` with an instrument `B` is disposed, a spacecraft
+  `A_B` written into the same directory replaces `A_B.tf`, `A`'s instrument frame kernel, with its own frame kernel, and
+  a later load of the directory defines the body `A_B` as the spacecraft. Write one spacecraft per directory.
+- **Codes composed across the objects of a set** ([#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)). The export and `WriteKernels` check the names
+  their frame kernels define, not the codes: an instrument given the id of another spacecraft's frame (NaifId × 1000)
+  makes both frame kernels define that frame id, SPICE reading whichever it loads last. Keep the default instrument ids,
+  NaifId × 1000 − n, or ids no other object of the set uses.
+
 ### 11.0.2
 
 A patch of 11.0.1, steps 3, 5, 6 and 7 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), released together (D5 of #850): one run at a time per

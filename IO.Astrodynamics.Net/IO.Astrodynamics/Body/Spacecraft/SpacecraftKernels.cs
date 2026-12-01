@@ -32,13 +32,27 @@ public sealed record InstrumentKernelFiles(Instrument Instrument, FileInfo Frame
 /// handle's record left SPICE (a user's unload, a writer that replaced it) is not the handle's and stays.
 /// </para>
 /// <para>
+/// The handle's set defines the body and frame names of its spacecraft and instruments for
+/// <see cref="Spacecraft.WriteKernels"/>, which refuses a spacecraft that would define one of them under another id (#825,
+/// step 8 of #850): each name while SPICE holds, from the handle's own load, the frame kernel that defines it (the
+/// spacecraft's for its body and frame names, an instrument's for its frame name). After <see cref="Dispose"/> the set
+/// defines none; a user's unload of one of its frame kernels drops the names of that kernel only.
+/// </para>
+/// <para>
 /// No finalizer: an undisposed handle leaves its kernels loaded for the life of the process, as
 /// <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> does, and never takes the SPICE lock from the finalizer thread.
 /// </para>
 /// </remarks>
 public sealed class SpacecraftKernels : IDisposable
 {
+    // The handles not yet disposed whose names WriteKernels registered, read and written under the lock of SPICE
+    // (SpiceApi.SyncRoot), which WriteKernels holds from its checks to its last load (#825)
+    private static readonly List<SpacecraftKernels> NamedSets = new();
+
     private readonly IReadOnlyList<SpiceApi.KernelFile> _loaded;
+
+    // The names the frame kernels of the set define, each with the record of the frame kernel that defines it (#825)
+    private IReadOnlyList<(Kernels.KernelSetNames.Definition Definition, SpiceApi.KernelFile Record)> _names = [];
     private int _disposed;
 
     internal SpacecraftKernels(FileInfo clock, FileInfo frame, FileInfo ephemeris, FileInfo orientation,
@@ -81,6 +95,61 @@ public sealed class SpacecraftKernels : IDisposable
     public bool IsLoaded => Volatile.Read(ref _disposed) == 0;
 
     /// <summary>
+    /// Registers the names the frame kernels of the set define (<see cref="Kernels.KernelSetNames"/>), each counted while
+    /// SPICE holds the record of the handle's own load of its frame kernel: <paramref name="definitions"/> of the
+    /// spacecraft by <see cref="Frame"/>, those of an instrument by its frame kernel. Called by
+    /// <see cref="Spacecraft.WriteKernels"/> under the lock of SPICE, once the set is loaded.
+    /// </summary>
+    internal void RegisterNames(IEnumerable<Kernels.KernelSetNames.Definition> definitions)
+    {
+        SpiceApi.KernelFile RecordOf(FileInfo file) => _loaded.FirstOrDefault(x => string.Equals(x.Name, file.FullName, StringComparison.Ordinal));
+        var names = new List<(Kernels.KernelSetNames.Definition, SpiceApi.KernelFile)>();
+        foreach (var definition in definitions)
+        {
+            var file = definition.Source is Instrument instrument ? Instruments.First(x => ReferenceEquals(x.Instrument, instrument)).Frame : Frame;
+            var record = RecordOf(file);
+            if (record != null)
+            {
+                names.Add((definition, record));
+            }
+        }
+
+        lock (SpiceApi.SyncRoot)
+        {
+            _names = names;
+            NamedSets.Add(this);
+        }
+    }
+
+    /// <summary>
+    /// Throws when a name of <paramref name="definitions"/> is defined under another code by a set of
+    /// <see cref="Spacecraft.WriteKernels"/> while SPICE holds, from the set's own load, the frame kernel that defines it (#825, step 8 of
+    /// #850): both loaded, SPICE would read whichever frame kernel it loaded last. The same name under the same code (the
+    /// same spacecraft written again) is one definition. Called under the lock of SPICE, before anything is written.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A name is defined under another code by a loaded set.</exception>
+    internal static void ThrowIfDefinedByLoadedSets(IReadOnlyCollection<Kernels.KernelSetNames.Definition> definitions, string owner)
+    {
+        lock (SpiceApi.SyncRoot)
+        {
+            // A set whose frame kernels SPICE no longer holds from its load (a user's unload) defines nothing any more
+            NamedSets.RemoveAll(x => !x._names.Any(n => SpiceApi.Instance.HoldsRecord(n.Record)));
+            foreach (var set in NamedSets)
+            {
+                foreach (var (loaded, record) in set._names)
+                {
+                    var definition = definitions.FirstOrDefault(x => x.Space == loaded.Space && x.Name == loaded.Name && x.Code != loaded.Code);
+                    if (definition != null && SpiceApi.Instance.HoldsRecord(record))
+                    {
+                        throw new InvalidOperationException(
+                            $"The kernels of {owner} cannot be written: {Kernels.KernelSetNames.Describe(loaded, definition)}, loaded by the SpacecraftKernels of {record.Name}. Dispose that handle (or unload {record.Name}) first, or rename one of them.");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Unloads the files the call loaded, those SPICE still holds from it, in one pass, and leaves them on disk. A second
     /// call does nothing.
     /// </summary>
@@ -94,6 +163,10 @@ public sealed class SpacecraftKernels : IDisposable
             return;
         }
 
-        SpiceApi.Instance.UnloadKernelFilesScoped(_loaded);
+        lock (SpiceApi.SyncRoot)
+        {
+            NamedSets.Remove(this);
+            SpiceApi.Instance.UnloadKernelFilesScoped(_loaded);
+        }
     }
 }

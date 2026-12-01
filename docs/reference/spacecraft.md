@@ -408,9 +408,22 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   files, and a failed load unloads what the call loaded. A load of the directory, or of a directory above it, made while
   the handle lives furnishes nothing for the handle's files and does not take them over: `Dispose` unloads them all,
   and that entry of `GetLoadedKernels` is replaced by its other files; load them again after `Dispose` to keep them.
-  Two spacecraft can be written into one directory, the first handle alive; one spacecraft per directory is the
-  advice, since a spacecraft `A_B` and the instrument `B` of a spacecraft `A` write the same file. The call is not made
-  during a run on the spacecraft (one run at a time per spacecraft, decision 43), which the run guard does not check.
+  It refuses too, with `InvalidOperationException` before anything is written, created or loaded, a spacecraft whose
+  frame kernels define a body or frame name that a loaded set of another call defines under another id
+  ([#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825), step 8 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850)): the instrument `B` of a
+  spacecraft `A` and a spacecraft `A_B` both define the body `A_B`, and SPICE would read whichever frame kernel it
+  loaded last; the message names both objects, the name and the frame kernel of the set that holds it. The names are
+  those of the frame kernels, upper-cased in the invariant culture: a spacecraft `S` defines the body `S` and its frame
+  `S_FRAME`, as a frame and as a body, an instrument `I` the frame `S_I`, as a frame and as a body; a body name and a
+  frame name are two name spaces. A name counts while SPICE holds, from the call's own load, the frame kernel that
+  defines it (the spacecraft's `<name>.tf` for its names, `<name>_<instrument>.tf` for an instrument's): once the handle
+  is disposed, or that file unloaded by the user, the second spacecraft is written; the same spacecraft written
+  again elsewhere defines its names under the same ids and is written. Two spacecraft can be written into one
+  directory, the first handle alive; one spacecraft per directory is the advice, since a spacecraft `A_B` and the
+  instrument `B` of a spacecraft `A` write the same file `A_B.tf`, which the second call replaces once the first handle
+  is disposed ([#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869)). The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
+  which the run guard does not check.
 
   For a spacecraft `Sat` with an instrument `Cam`, propagated:
 
@@ -559,7 +572,7 @@ var tank = new FuelTank("MainTank", capacity: 1000.0, initialQuantity: 800.0,
 | Property | Description |
 |----------|-------------|
 | `NaifId` | NAIF instrument ID: negative, and not the spacecraft frame's id NaifId × 1000, which the instrument FK would define relative to itself (SPICE(BADFRAMESPEC2), #676); NAIF's convention is NaifId × 1000 − n, n from 1 to 999 (NAIF IDs Required Reading, "Instruments"), the default of the `Add*Instrument` methods |
-| `Name` | Instrument name, unique on its spacecraft on its invariant upper-cased form |
+| `Name` | Instrument name, unique on its spacecraft on its invariant upper-cased form, and not `FRAME` in any case on a managed spacecraft, whose own frame is `<SPACECRAFT>_FRAME` ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812)) |
 | `Model` | Instrument model identifier, informational (no kernel reads it); null when none was given |
 | `FieldOfView` | Half-angle in the plane of the boresight and the reference vector, the IK's `FOV_REF_ANGLE` (rad): finite and positive |
 | `CrossAngle` | Half-angle across that plane, the IK's `FOV_CROSS_ANGLE` (rad): finite and positive ([#715](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/715)); `EllipticalInstrument` and `RectangularInstrument` |
@@ -598,6 +611,11 @@ the three library shapes, under the rules below, and the kernel writers write it
 - **The name** is unique on the spacecraft on its invariant upper-cased form (decision 74 of #668): "Cam" and "CAM" both
   write the kernel variable `FRAME_<SPACECRAFT>_CAM`, and the same file on a case-insensitive file system, so the second
   throws `ArgumentException` naming `name`. The writers upper-case the names in the invariant culture too, whatever the culture of the thread (#798, decision 101 of #668).
+  Nor is it `FRAME`, in any case ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812),
+  step 8 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850)): the instrument frame
+  `<SPACECRAFT>_FRAME` would be the spacecraft's own frame, which both frame kernels would define under two ids, SPICE
+  reading whichever it loads last; `ArgumentException` naming `name`. A kernel-backed spacecraft, whose frame kernel the
+  library does not write, takes the name. Before, the name was accepted.
 - **The model** is optional and informational: it reaches no kernel.
 
 The checks of the id and the name run in that order before the instrument is built, so a rejected call adds nothing.
