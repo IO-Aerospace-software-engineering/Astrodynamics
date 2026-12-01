@@ -84,6 +84,35 @@ public class PropagateTests
         }
     }
 
+    /// <summary>
+    /// An escape orbit (#824, step 8 of #850): a hyperbola at 6800 km and 12 km/s is propagated and exported, its
+    /// trajectory plot spanning the window, 600 s, as an orbit without a period has none. Before, the export threw
+    /// <see cref="InvalidOperationException"/> at the period of the initial orbit, exit code 1.
+    /// </summary>
+    [Fact]
+    public async Task PropagateAnEscapeOrbit_ExportsItsTrajectoryPlotOverTheWindow()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-escape-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "out");
+            using (await Configuration.LockAsync())
+            {
+                var res = CliRun.Ok(Propagate("E824", output, "state", "6800000.0 0.0 0.0 0.0 12000.0 0.0", "ICRF", "0.0", "600.0", Legacy));
+                Assert.Equal(Written(output), res);
+            }
+
+            using var spacecrafts = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output, "MissionE824_ScenarioE824", "spacecrafts.json")));
+            var plot = spacecrafts.RootElement.GetProperty("items")[0].GetProperty("trajectoryPlot");
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{600.0 / 86400.0} d"), plot.GetProperty("duration").GetString());
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{600.0 / 86400.0 * 0.1} d"), plot.GetProperty("lead").GetString());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [Theory]
     [InlineData("circular, i 30, node 40 (suite 155)", "P452C")]
     [InlineData("equatorial, e 0.05, lop 120 (suite 156)", "P452E")]

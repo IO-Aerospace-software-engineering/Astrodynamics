@@ -37,6 +37,11 @@ namespace IO.Astrodynamics.Tests.Culture;
 /// Cosmographia into the output directory (<see cref="CultureKernelSet.ExportAsync"/>), then writes <c>EXPORT OK</c>.
 /// </para>
 /// <para>
+/// The mode <c>names</c> takes no argument: it runs the name checks of <see cref="CultureKernelSet.NameChecksAsync"/>
+/// (#812, #823, #825) in the culture, writing into the output directory, and writes <c>NAME &lt;case&gt; REFUSED</c> or
+/// <c>ACCEPTED</c> for each.
+/// </para>
+/// <para>
 /// Exit codes: 0 done; 1 an exception (on the standard error); 2 wrong arguments.
 /// </para>
 /// </remarks>
@@ -73,6 +78,13 @@ internal static class Program
                         [args[6], args[7], args[8]], int.Parse(args[9], CultureInfo.InvariantCulture), args[10]);
                     await CultureKernelSet.ExportAsync(spacecraft, site, output);
                     Console.WriteLine("EXPORT OK");
+                    return 0;
+                case "names" when args.Length == 4:
+                    foreach (var (name, result) in await CultureKernelSet.NameChecksAsync(output))
+                    {
+                        Console.WriteLine($"NAME {name} {result}");
+                    }
+
                     return 0;
                 default:
                     Console.Error.WriteLine($"Unknown mode or wrong arguments: {string.Join(' ', args.Skip(1))}");

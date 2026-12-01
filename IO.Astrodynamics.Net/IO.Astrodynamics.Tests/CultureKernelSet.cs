@@ -1,5 +1,6 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
@@ -76,6 +77,96 @@ internal static class CultureKernelSet
             Integrator = new VVIntegratorOptions { Step = System.TimeSpan.FromSeconds(10.0) }, OutputStep = System.TimeSpan.FromSeconds(10.0)
         });
         await new CosmographiaExporter().ExportAsync(scenario, directory);
+    }
+
+    /// <summary>
+    /// The name checks of a set of kernels (#812, #823, #825, step 8 of #850), each run in the culture of the thread, by
+    /// case: <c>INSTRUMENT-FRAME</c>, an instrument named "frame" added to a spacecraft; <c>EXPORT-TWINS</c>, the export of
+    /// two spacecraft named "sati823" and "SATI823", one name in the invariant culture ("SATİ823" and "SATI823" under
+    /// tr-TR); <c>EXPORT-COMPOSED</c>, the export of a spacecraft "ai825" with an instrument "bi" and a spacecraft
+    /// "AI825_BI"; <c>WRITE-KERNELS-COMPOSED</c>, <see cref="Spacecraft.WriteKernels"/> of a spacecraft "CI825_DI" while
+    /// the set of a spacecraft "ci825" with an instrument "di" is loaded. Each gives <c>REFUSED</c> for the
+    /// <see cref="ArgumentException"/> or <see cref="InvalidOperationException"/> of the check, <c>ACCEPTED</c> otherwise.
+    /// The solar system kernels must be loaded.
+    /// </summary>
+    internal static async Task<IReadOnlyList<(string Case, string Result)>> NameChecksAsync(DirectoryInfo output)
+    {
+        var results = new List<(string, string)>();
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb);
+        var start = TimeSystem.Time.J2000Tdb.AddYears(21);
+        var window = new TimeSystem.Window(start, start.AddMinutes(10.0));
+        var options = new PropagationOptions
+        {
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(60.0)
+        };
+        Spacecraft NewSpacecraft(int id, string name, params string[] instruments)
+        {
+            var spacecraft = new Spacecraft(id, name, 1000.0,
+                new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 2000.0,
+                new Clock(name + "_clock", 256));
+            foreach (var instrument in instruments)
+            {
+                spacecraft.AddCircularInstrument(instrument, 0.25, Vector3.VectorZ, Vector3.VectorX);
+            }
+
+            return spacecraft;
+        }
+
+        async Task<string> Export(string name, params Spacecraft[] spacecraft)
+        {
+            var scenario = new Scenario(name, new IO.Astrodynamics.Mission.Mission("Names"), window);
+            scenario.AddCelestialItem(earth);
+            foreach (var item in spacecraft)
+            {
+                scenario.AddSpacecraft(item);
+            }
+
+            scenario.Simulate(options);
+            try
+            {
+                await new CosmographiaExporter().ExportAsync(scenario, output);
+                return "ACCEPTED";
+            }
+            catch (InvalidOperationException)
+            {
+                return "REFUSED";
+            }
+        }
+
+        try
+        {
+            NewSpacecraft(-1812, "sat812").AddCircularInstrument("frame", 0.25, Vector3.VectorZ, Vector3.VectorX);
+            results.Add(("INSTRUMENT-FRAME", "ACCEPTED"));
+        }
+        catch (ArgumentException)
+        {
+            results.Add(("INSTRUMENT-FRAME", "REFUSED"));
+        }
+
+        results.Add(("EXPORT-TWINS", await Export("Twins", NewSpacecraft(-1823, "sati823"), NewSpacecraft(-1824, "SATI823"))));
+        results.Add(("EXPORT-COMPOSED", await Export("Composed", NewSpacecraft(-1825, "ai825", "bi"), NewSpacecraft(-1826, "AI825_BI"))));
+
+        var loaded = NewSpacecraft(-1827, "ci825", "di");
+        var other = NewSpacecraft(-1828, "CI825_DI");
+        loaded.Propagate(window, options);
+        other.Propagate(window, options);
+        using (loaded.WriteKernels(output.CreateSubdirectory("loaded")))
+        {
+            try
+            {
+                using (other.WriteKernels(output.CreateSubdirectory("other")))
+                {
+                }
+
+                results.Add(("WRITE-KERNELS-COMPOSED", "ACCEPTED"));
+            }
+            catch (InvalidOperationException)
+            {
+                results.Add(("WRITE-KERNELS-COMPOSED", "REFUSED"));
+            }
+        }
+
+        return results;
     }
 
     /// <summary>Writes the kernels of <see cref="Files"/> into <paramref name="directory"/>.</summary>

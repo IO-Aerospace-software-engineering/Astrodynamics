@@ -226,7 +226,19 @@ public sealed class WriteKernelsTests : IDisposable
     private void AssertRefusedUnchanged(Spacecraft spacecraft, DirectoryInfo target, string expected)
     {
         var before = Snapshot(target);
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target));
+        SpacecraftKernels written = null;
+        InvalidOperationException exception;
+        try
+        {
+            exception = Assert.Throws<InvalidOperationException>(() => written = spacecraft.WriteKernels(target));
+        }
+        finally
+        {
+            // A call the check let through leaves no set loaded for the next tests, whose unloads would fail on it once the
+            // class deletes its directory
+            written?.Dispose();
+        }
+
         Assert.Contains(expected, exception.Message);
         var after = Snapshot(target);
         Assert.Equal(before.Exists, after.Exists);
@@ -402,6 +414,71 @@ public sealed class WriteKernelsTests : IDisposable
         }
 
         Assert.DoesNotContain(b.Orientation.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// Names composed across spacecraft (#825, step 8 of #850): the instrument CAM of a spacecraft WK9316 and a spacecraft
+    /// WK9316_CAM both define the body WK9316_CAM, with two ids, so that SPICE reads whichever frame kernel it loads last.
+    /// While the first set is loaded, the second is refused before anything is written, created or loaded, in another
+    /// directory too (the files do not collide there); once the first handle is disposed, it is written.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_OfANameAnotherLoadedSetDefines_IsRefused_UntilThatSetIsUnloaded()
+    {
+        var first = Propagated(-9316, "VV");
+        var second = Propagated(-9317, "VV", "WK9316_CAM");
+        var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
+        var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
+
+        var a = first.WriteKernels(firstTarget);
+        try
+        {
+            AssertRefusedUnchanged(second, secondTarget, "WK9316_CAM");
+            SpacecraftKernels written = null;
+            InvalidOperationException exception;
+            try
+            {
+                exception = Assert.Throws<InvalidOperationException>(() => written = second.WriteKernels(secondTarget));
+            }
+            finally
+            {
+                written?.Dispose();
+            }
+
+            Assert.Contains("the instrument 'CAM' of the spacecraft 'WK9316'", exception.Message);
+            Assert.Contains("the spacecraft 'WK9316_CAM'", exception.Message);
+            Assert.False(secondTarget.Exists);
+
+            // The first spacecraft written again elsewhere defines its names with the same ids: written
+            using (first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first-again"))))
+            {
+            }
+        }
+        finally
+        {
+            a.Dispose();
+        }
+
+        using var b = second.WriteKernels(secondTarget);
+        Assert.Contains(b.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// A loaded set whose instrument frame kernel the user unloaded no longer defines the name: the second set is written
+    /// (#825). The names of a set count while SPICE holds the frame kernel of the handle's own load.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_OfANameWhoseKernelTheUserUnloaded_IsWritten()
+    {
+        var first = Propagated(-9318, "VV");
+        var second = Propagated(-9319, "VV", "WK9318_SPEC");
+        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")));
+        var spec = a.Instruments.Single(x => x.Instrument.Name == "SPEC");
+        SpiceApi.Instance.UnloadKernels(spec.Frame);
+
+        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")));
+
+        Assert.Contains(b.Frame.FullName, Loaded());
     }
 
     [Fact]
