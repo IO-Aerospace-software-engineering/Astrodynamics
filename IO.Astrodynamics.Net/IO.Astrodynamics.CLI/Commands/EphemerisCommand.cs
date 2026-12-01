@@ -108,7 +108,7 @@ public class EphemerisCommand
             }
 
             var celestialItem = Helpers.CreateCelestialItem(objectId, at);
-            var celestialBody = new CelestialBody(CliValues.Object(body, "body"));
+            var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
             var planetocentric = celestialItem.SubObserverPoint(celestialBody, at, correction);
 
             switch (kind)

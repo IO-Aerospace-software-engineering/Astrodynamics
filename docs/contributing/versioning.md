@@ -78,10 +78,24 @@ Current version information and release notes since 8.0. Breaking changes are ca
   propagation of a process keeps no more (#786, closed by this release without a change of the library): in a fresh
   process it keeps the 0.578 MB of the next ones, and a heap snapshot after both references are dropped holds no
   solution, segment or step array, so the warm-up run of the test is removed.
+- **The CLI reads a barycentre and a Lagrange point** ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842), step 7 of
+  [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), the Known limitation of 11.0.0 and 11.0.1). The objects of `ephemeris` and
+  `angular-separation`, and the object of `sub-point`, are built as `SpiceApi.ReadEphemeris` by identifiers builds its
+  observer, through `CelestialItem.Create`: `ephemeris 3 10`, `ephemeris 399 3`, `sub-point 3 399` and
+  `angular-separation 399 3 10` give the states and positions of `spkezr_c`, bit for bit, where they exited with code 2
+  ("is a barycenter, not a celestial body", `new CelestialBody` since #818), and so do the Lagrange points 391 to 395
+  whose SPK covers J2000 TDB, which `CelestialItem.Create` reads, where they were built as bodies SPICE does not name
+  (exit code 2). The arguments that need a celestial body (the body of
+  `celestial-body-info`, `orientation` and `sub-point`, `--body` of `propagate`, `--center` of `propagate` and
+  `orbital-parameters-converter`) refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded kernel
+  gives them a frame, with exit code 2 as before and a message that names the argument and what was given
+  (`body: 'EARTH BARYCENTER' (3) is a barycentre, not a celestial body; ...`), where the library's message named library
+  calls (`new Barycenter(3)`, `CelestialItem.Create(3)`), a Lagrange point was "no name in SPICE", and a centre of
+  those kinds was reported under `--orbit` (any other centre the library refuses still is). The library is unchanged. Migration: none.
 
 **Known limitations**
 
-Those of [11.0.1](#1101), but the initial step of RK7(8) ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)), fixed by this release, and:
+Those of [11.0.1](#1101), but the initial step of RK7(8) ([#768](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/768)) and the barycentres of the CLI ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842)), fixed by this release, and:
 
 - **The step of Velocity-Verlet** ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)). `VVIntegrator` sizes the steps of a segment from the duration over its
   step in `int`, reserved up front: a `VVIntegratorOptions.Step` of one tick over a day throws

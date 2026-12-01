@@ -33,7 +33,7 @@ public class OrientationCommand
             CliKernels.Load(kernels.Kernels);
             var objectId = CliValues.Object(@object, "object");
             var referenceFrame = CliValues.Frame(frame, "--frame");
-            var orientationAt = Helpers.CreateOrientationReader(objectId, referenceFrame);
+            var orientationAt = Helpers.CreateOrientationReader(objectId, @object, referenceFrame);
 
             // The epochs of the reads: start + i·step within the window, in the scale of its start (#563), the points of
             // Window.Sample (decision 9 of #668)
