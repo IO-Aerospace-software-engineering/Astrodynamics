@@ -80,7 +80,7 @@ internal sealed class VariationalSegmentData
 
     // The length of an array of steps × values per step, computed in long (#768: the int product wrapped to a negative
     // size, an OverflowException); beyond the largest array .NET allocates, an InvalidOperationException naming the steps
-    private static int ArrayLength(long steps, int valuesPerStep)
+    internal static int ArrayLength(long steps, int valuesPerStep)
     {
         long length = steps * valuesPerStep;
         if (length > Array.MaxLength)

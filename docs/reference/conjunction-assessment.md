@@ -379,8 +379,9 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 - Memory: to replay it, a `Spacecraft` propagated in RK7(8) keeps its last propagation (the accepted steps, the forces
   and their ephemeris cache) until it is propagated again, 0.58 MB for one day in LEO with EGM2008 10×10, the Moon, the
   Sun and drag, its solution and its force model together, 0.24 MB and 0.34 MB, at the 1e-9 of the default as at 1e-11:
-  the solution holds an array of 1456 accepted steps of 160 B (0.222 MB), reserved from the 60 s initial step whatever
-  the tolerance (563 steps at 1e-9, 998 at 1e-11), so the memory follows that capacity, not the step count (measured
+  the solution holds an array of 1456 accepted steps of 160 B (0.222 MB), reserved from the 60 s initial step for any
+  count up to 1456 steps (563 at 1e-9, 998 at 1e-11; at 1e-13, 2087 steps, it doubles to 2912 steps, 0.444 MB), so the memory
+  follows that capacity, not the step count (measured
   again for [#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
   `DefaultIntegratorFiguresTests.LastPropagation_Memory`: the memory after three compacting collections and their
   pending finalizers, the smallest of three readings and of three runs, no threshold; the 1.11 MB that macOS arm64 read

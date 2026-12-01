@@ -300,8 +300,7 @@ public class DefaultIntegratorFiguresTests
             {
                 // Arrange
                 var spacecraft = NewSpacecraft(TutorialLeo(earth, initialCovariance));
-                spacecraft.Propagate(window, options);
-                steps = StepsOfLastPropagation(spacecraft);
+                steps = PropagateAndCountSteps(spacecraft, window, options);
 
                 // Act: the memory held with the last propagation, then without it
                 long held = RetainedBytes();
@@ -337,13 +336,19 @@ public class DefaultIntegratorFiguresTests
 
     private static string Megabytes(long bytes) => (bytes / 1048576.0).ToString("F3", CultureInfo.InvariantCulture);
 
-    // Outside the measuring method, so that no reference to the solution or its segments is left in a local or a register of
-    // that method, which kept part of the solution alive across the collections (measured: 0.03 MB instead of 0.72 MB
-    // released with an initial covariance when the steps were read there)
+    // The propagation and the reading of its steps, outside the measuring method, so that no reference to the solution or
+    // its segments is left in a local, a stack slot or a register of that method, which kept part of the solution alive
+    // across the collections: 0.03 MB instead of 0.72 MB released with an initial covariance when the steps were read
+    // there, and in a Debug build, whose code keeps the discarded solution that Propagate returns in a stack slot of the
+    // caller, 24 B for the solution when Propagate was called there (review of #790)
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static (int Steps, int Capacity) StepsOfLastPropagation(Spacecraft spacecraft) =>
-        (spacecraft.LastPropagation.Segments.Sum(segment => segment.Steps.Count),
+    private static (int Steps, int Capacity) PropagateAndCountSteps(Spacecraft spacecraft, Window window,
+        PropagationOptions options)
+    {
+        spacecraft.Propagate(window, options);
+        return (spacecraft.LastPropagation.Segments.Sum(segment => segment.Steps.Count),
             spacecraft.LastPropagation.Segments.Sum(segment => segment.StepCapacity));
+    }
 
     /// <summary>
     /// The bytes the process holds once the collector has reclaimed what it can (#790): three blocking, compacting

@@ -163,28 +163,54 @@ public class SegmentBufferTests
     }
 
     /// <summary>
-    /// A fixed step whose segment holds more steps than an array can store is refused before any step, with an
-    /// <see cref="ArgumentException"/> naming the step and the duration: 1e-5 s over a day (8.64e9 steps, more than an
-    /// <c>int</c>), and with Φ over 600 s (6e7 steps × 36 doubles of Y).
+    /// A fixed step whose segment holds more steps than an array can store is refused when the propagator is built, before
+    /// the run re-arms the spacecraft, with an <see cref="ArgumentException"/> naming the options, the step and the
+    /// duration: 1e-5 s over a day (8.64e9 steps, more than an <c>int</c>), and with Φ over 600 s (6e7 steps × 36 doubles
+    /// of Y). The states a former propagation stored are kept.
     /// </summary>
     [Theory]
-    [InlineData(86400.0, null)]
-    [InlineData(600.0, "STM")]
-    [InlineData(600.0, "Covariance")]
-    public void FixedStep_ThatCannotBeStored_Throws(double seconds, string mode)
+    [InlineData(86400.0, null, "8640000000")]
+    [InlineData(600.0, "STM", "60000000")]
+    [InlineData(600.0, "Covariance", "60000000")]
+    public void FixedStep_ThatCannotBeStored_Throws(double seconds, string mode, string count)
     {
-        // Arrange
+        // Arrange: a spacecraft propagated once
+        var spacecraft = NewSpacecraft(mode == "Covariance");
+        spacecraft.Propagate(TenMinutes, new PropagationOptions { CovariancePropagation = CovariancePropagationOptions.None });
+        var stored = spacecraft.PropagatedStates.ToArray();
         var window = new Window(Start, Start.AddSeconds(seconds));
-        var integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(1e-5) };
+        var options = new PropagationOptions
+        {
+            Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(1e-5) },
+            OutputStep = TimeSpan.FromSeconds(60.0), CovariancePropagation = Variational(mode)
+        };
 
         // Act
-        var exception = Assert.Throws<ArgumentException>(() => Propagate(window, integrator, mode));
+        var exception = Assert.Throws<ArgumentException>(() => spacecraft.Propagate(window, options));
 
         // Assert
         _output.WriteLine(exception.Message);
-        Assert.Equal("durationSeconds", exception.ParamName);
+        Assert.Equal("options", exception.ParamName);
         Assert.Contains("fixed step of 1E-05 s", exception.Message);
-        Assert.Contains($"segment of {seconds:R} s", exception.Message);
+        // The duration is the TT seconds of the window between its TDB labels, within a tick of its length
+        Assert.Contains($"into {count} steps", exception.Message);
+        var kept = spacecraft.PropagatedStates.ToArray();
+        Assert.Equal(stored.Length, kept.Length);
+        Assert.True(stored.Zip(kept).All(pair => ReferenceEquals(pair.First, pair.Second)));
+    }
+
+    /// <summary>
+    /// The constructor of an integrator instance refuses the same fixed step, naming the integrator.
+    /// </summary>
+    [Fact]
+    public void FixedStep_ThatCannotBeStored_ThroughAnIntegratorInstance_Throws()
+    {
+        var spacecraft = NewSpacecraft(false);
+        var integrator = new RK78Integrator(1e-5);
+        var exception = Assert.Throws<ArgumentException>(() =>
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
+                TimeSpan.FromSeconds(60.0)));
+        Assert.Equal("integrator", exception.ParamName);
     }
 
     /// <summary>
@@ -246,11 +272,12 @@ public class SegmentBufferTests
     [Fact]
     public void InitialStepCapacity_Fixed_TheLargestStorableSegment_IsAccepted()
     {
-        // Array.MaxLength / 36 steps, the step count of the duration over the step plus 2
+        // Array.MaxLength / 36 steps, ⌈duration / step⌉: the last step shortened
         long storable = Array.MaxLength / 36;
+        Assert.Equal(RK78Integrator.FixedCapacityLimit, RK78Integrator.InitialStepCapacity(false, storable, 1.0, 36));
         Assert.Equal(RK78Integrator.FixedCapacityLimit,
-            RK78Integrator.InitialStepCapacity(false, storable - 2, 1.0, 36));
-        Assert.Throws<ArgumentException>(() => RK78Integrator.InitialStepCapacity(false, storable - 1, 1.0, 36));
+            RK78Integrator.InitialStepCapacity(false, storable - 0.5, 1.0, 36));
+        Assert.Throws<ArgumentException>(() => RK78Integrator.InitialStepCapacity(false, storable + 0.5, 1.0, 36));
     }
 
     /// <summary>
@@ -268,6 +295,11 @@ public class SegmentBufferTests
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new VariationalSegmentData(36, false, 60000015, entryY, ReadOnlySpan<double>.Empty, null));
         Assert.Contains("60000015 steps", exception.Message);
+
+        // The largest array: Array.MaxLength / 36 steps of 36 values fit, one step more does not
+        long storable = Array.MaxLength / 36;
+        Assert.Equal((int)(storable * 36), VariationalSegmentData.ArrayLength(storable, 36));
+        Assert.Throws<InvalidOperationException>(() => VariationalSegmentData.ArrayLength(storable + 1, 36));
 
         // The doubling: from one step to five, every step kept
         var data = new VariationalSegmentData(36, true, 1, entryY, new double[21], null);

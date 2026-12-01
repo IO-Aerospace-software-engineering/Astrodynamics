@@ -54,6 +54,9 @@ public class CentralBodyPropagator : PropagatorBase
     /// covariance is propagated (Auto or asked for) from a covariance that is not positive semi-definite, or asked for
     /// without a valid covariance at the start of the window.</exception>
     /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet.</exception>
+    /// <exception cref="ArgumentException">A fixed RK7(8) step divides the window into more steps than an array can store
+    /// (with the variational equations, more than their doubles per step allow), naming <paramref name="options"/>, before
+    /// any run (#768).</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options = null)
         : this(window, spacecraft, PlanOptions(window, spacecraft, options, null))
     {
@@ -74,6 +77,7 @@ public class CentralBodyPropagator : PropagatorBase
         : this(window, spacecraft, plan.Integrator, plan.OutputStep, plan.Forces)
     {
         EnableCovariancePropagation(plan.CovariancePropagation);
+        RequireStorableFixedSteps("options");
         ResolvedOptions = plan.Resolved;
         CovarianceAbsence = plan.CovarianceAbsence;
     }
@@ -396,6 +400,8 @@ public class CentralBodyPropagator : PropagatorBase
     /// <exception cref="InvalidOperationException">The covariance is asked for, and the initial orbital parameters carry
     /// none, carry it at another epoch than the start of the window, or carry one that is not symmetric and positive
     /// semi-definite.</exception>
+    /// <exception cref="ArgumentException">A fixed-step <see cref="RK78Integrator"/> divides the window into more steps
+    /// than an array can store, naming <paramref name="integrator"/>, before any run (#768).</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT,
         CovariancePropagationOptions options = null)
         : this(window, spacecraft, integrator, RequirePositiveStep(deltaT, nameof(deltaT)),
@@ -403,6 +409,15 @@ public class CentralBodyPropagator : PropagatorBase
     {
         integrator.Initialize(InitialState);
         EnableCovariancePropagation(options);
+        RequireStorableFixedSteps(nameof(integrator));
+    }
+
+    // A fixed-step RK7(8) whose steps over the window cannot be stored is refused when the propagator is built, before a
+    // run re-arms the spacecraft (#768)
+    private void RequireStorableFixedSteps(string paramName)
+    {
+        (Integrator as RK78Integrator)?.RequireStorableFixedSteps(
+            TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
     }
 
     // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly,
