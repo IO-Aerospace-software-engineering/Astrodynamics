@@ -126,7 +126,7 @@ public class Helpers
         var given = text.Trim();
         var id = objectId.ToString(CultureInfo.InvariantCulture);
         throw new CliInputException(
-            $"{argument}: {(given == id ? id : $"'{given}' ({id})")} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it.");
+            $"{argument}: {(given == id ? id : $"'{given}' ({id})")} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it from its SPK.");
     }
 
     /// <summary>

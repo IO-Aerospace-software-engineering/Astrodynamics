@@ -118,7 +118,7 @@ public class BodyInformationsTests
             // The library refuses them as bodies
             Assert.Equal(2, CliRun.ExitCodeOf(Assert.Throws<ArgumentException>(() => new Body.CelestialBody(id))));
             string Expected(string argument, string given) =>
-                $"Error: {argument}: {given} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it.{Environment.NewLine}";
+                $"Error: {argument}: {given} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it from its SPK.{Environment.NewLine}";
             Assert.Equal(Expected("body", id.ToString()), CliRun.Fails(2, "celestial-body-info", id.ToString(), "-K", "Data"));
             Assert.Equal(Expected("body", $"'{name}' ({id})"), CliRun.Fails(2, "celestial-body-info", name, "-K", "Data"));
             // orientation and the body of sub-point need a body too: the same error, exit code 2 (1 before #818)
