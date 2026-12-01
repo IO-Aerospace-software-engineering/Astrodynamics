@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Engines;
 using IO.Astrodynamics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -23,7 +24,7 @@ namespace IO.Astrodynamics.Performance;
 /// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser(true)]
-[MediumRunJob]
+[SteadyStateJob(RunStrategy.Throughput, launchCount: 2, iterationCount: 15)]
 public class VVBenchmarks
 {
     private static readonly Time LeoEpoch = new(2025, 8, 25, 11, 55, 44, TimeScale.UTC);

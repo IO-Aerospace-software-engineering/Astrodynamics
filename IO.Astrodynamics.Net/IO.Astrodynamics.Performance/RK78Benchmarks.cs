@@ -3,6 +3,7 @@
 using System;
 using System.IO;
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Engines;
 using IO.Astrodynamics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -29,7 +30,7 @@ namespace IO.Astrodynamics.Performance;
 [SkewnessColumn]
 [KurtosisColumn]
 [StatisticalTestColumn]
-[MediumRunJob]
+[SteadyStateJob(RunStrategy.Throughput, launchCount: 2, iterationCount: 15)]
 public class RK78Benchmarks
 {
     // Epochs from conformance test cases
