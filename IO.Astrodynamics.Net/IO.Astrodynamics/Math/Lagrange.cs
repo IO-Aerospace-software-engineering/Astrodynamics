@@ -61,12 +61,26 @@ namespace IO.Astrodynamics.Math
         /// <see cref="Interpolate(StateVector[], Time, int)"/> over states already in strictly increasing epoch order, without
         /// sorting them: the <paramref name="k"/> nearest are found by a binary search and a merge outwards, in the order the
         /// stable sort by distance gives them (the earlier state first at equal distances), so that the result is bit for bit
-        /// that of <see cref="Interpolate(StateVector[], Time, int)"/> on the same states (#522, #540).
+        /// that of <see cref="Interpolate(StateVector[], Time, int)"/> on the same states (#522, #540), unless two of them are
+        /// nearer each other than <paramref name="spacingFraction"/> of their mean spacing (#742).
         /// </summary>
+        /// <remarks>
+        /// The stencil keeps its nodes at least <paramref name="spacingFraction"/> times h apart, h the mean spacing of the
+        /// <paramref name="k"/> nearest states (the span of their epochs over k − 1): taken in the order of their distance
+        /// to <paramref name="date"/>, a state nearer than that to a state already taken is skipped, and the next one
+        /// outwards taken in its place, so that of a near-coincident pair the state farther from the date is skipped. Two
+        /// nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state (#742:
+        /// the tick of the epoch of an SGP4 state, about 0.77 mm at 7.7 km/s, made a read 4.9 km off with two states 11
+        /// ticks apart, read every 15 s over the last 90 s; 5.1 km every second over the last 120 s). When no two consecutive states of the <paramref name="k"/> nearest are that near, none is skipped:
+        /// the read is bit for bit the former one. The state at <paramref name="date"/>, when one is stored there, is the
+        /// first taken and the one returned.
+        /// </remarks>
         /// <param name="sorted">The states, in strictly increasing epoch order; at least one.</param>
         /// <param name="date">The epoch of the interpolation.</param>
         /// <param name="k">The number of states of the polynomial.</param>
-        internal static StateVector InterpolateSorted(IReadOnlyList<StateVector> sorted, Time date, int k = 8)
+        /// <param name="spacingFraction">The smallest distance of two nodes, as a fraction of the mean spacing of the
+        /// <paramref name="k"/> nearest states; 0 keeps every state.</param>
+        internal static StateVector InterpolateSorted(IReadOnlyList<StateVector> sorted, Time date, int k = 8, double spacingFraction = 0.0)
         {
             int count = sorted.Count;
             int lo = 0, hi = count;
@@ -91,8 +105,59 @@ namespace IO.Astrodynamics.Math
                 }
             }
 
+            // The k nearest are the states left + 1 to right - 1: none skipped unless two consecutive ones are too near
+            if (spacingFraction > 0.0 && nearest.Count > 2)
+            {
+                double minimum = spacingFraction * Gap(sorted[left + 1], sorted[right - 1]) / (nearest.Count - 1);
+                for (int i = left + 1; i < right - 1; i++)
+                {
+                    if (Gap(sorted[i], sorted[i + 1]) < minimum)
+                    {
+                        return InterpolateNearest(SpacedStencil(sorted, date, lo, k, minimum), date);
+                    }
+                }
+            }
+
             return InterpolateNearest(nearest, date);
         }
+
+        // The k states nearest to the date, in the order of their distance (the earlier first at equal distances), each at
+        // least minimum seconds from those taken before it; lo is the first state at or after the date
+        private static List<StateVector> SpacedStencil(IReadOnlyList<StateVector> sorted, in Time date, int lo, int k, double minimum)
+        {
+            int count = sorted.Count;
+            int left = lo - 1, right = lo;
+            var stencil = new List<StateVector>(k);
+            while (stencil.Count < k && (left >= 0 || right < count))
+            {
+                StateVector candidate;
+                if (right >= count || (left >= 0 && Distance(sorted[left], date) <= Distance(sorted[right], date)))
+                {
+                    candidate = sorted[left--];
+                }
+                else
+                {
+                    candidate = sorted[right++];
+                }
+
+                bool spaced = true;
+                foreach (var node in stencil)
+                {
+                    if (Gap(node, candidate) < minimum)
+                    {
+                        spaced = false;
+                        break;
+                    }
+                }
+
+                if (spaced) stencil.Add(candidate);
+            }
+
+            return stencil;
+        }
+
+        // The seconds between two states, in the arithmetic of the distances
+        private static double Gap(StateVector a, StateVector b) => System.Math.Abs((b.Epoch - a.Epoch).TotalSeconds);
 
         // The distance of the former sort, in the same arithmetic
         private static double Distance(StateVector sv, in Time date) => System.Math.Abs((sv.Epoch - date).TotalSeconds);
