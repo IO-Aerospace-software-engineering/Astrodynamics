@@ -50,10 +50,10 @@ public class StarOccultationTests
     private static readonly Window SearchWindow = new(S.AddSeconds(-3.0 * 3600.0), S.AddSeconds(3.0 * 3600.0));
     private const double Arcsec = System.Math.PI / 180.0 / 3600.0;
 
-    // The worst edge over the 20 cases is 2.86 µs on Linux x64, Windows x64 and macOS arm64 alike (CI run 46894854663,
-    // 2026-12-02, against the reference redone with sincpt for #828; 100 pc, 0.1″/yr, LT exit), 24 ticks of a TDB epoch
-    // near 8.3e8 s, within the search's 1 µs tolerance; the bound is twice it, rounded up (4.8e-6 s from the 2.38 µs of
-    // CI run 43086661602 before #828)
+    // The worst edge over the 20 cases is 2.86 µs on Linux x64 and Windows x64 (100 pc, 0.1″/yr, LT exit), 2.74 µs on
+    // macOS arm64 (20 pc, 0.1″/yr, LT exit), CI run 46894854663, 2026-12-02, against the reference redone with sincpt for
+    // #828: 24 ticks of a TDB epoch near 8.3e8 s, within the search's 1 µs tolerance; the bound is twice the worst,
+    // rounded up (4.8e-6 s from the 2.38 µs of CI run 43086661602 before #828)
     private const double EdgeLimit = 5.8e-6;
 
     // The angle (Separation) of the direction of Star.GetEphemeris to the reference: at most 1.71e-16 rad on Linux x64 and

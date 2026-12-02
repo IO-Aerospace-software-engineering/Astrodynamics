@@ -107,8 +107,8 @@ read there too, before the start of de440s beyond about 54 pc, which threw once 
 ## Accuracy
 
 Against `gfoclt` converged to 1e-9 s (`tools/occultation_reference`), each row the same on Linux x64, Windows x64
-and macOS arm64 (CI run 43773937161, 2026-11-15; the point behind an ellipsoid and the star, CI run 46894854663,
-2026-12-02):
+and macOS arm64 but the star's (CI run 43773937161, 2026-11-15; the point behind an ellipsoid and the star, CI run
+46894854663, 2026-12-02):
 
 | Scenario | Worst edge |
 |----------|-----------:|
@@ -117,7 +117,7 @@ and macOS arm64 (CI run 43773937161, 2026-11-15; the point behind an ellipsoid a
 | Eclipse 001 with the light time (`LT`, `CN`, `XLT`, `XCN`), two ellipsoids | 1.3e-6 s |
 | A point behind an ellipsoid with the light time: LRO behind the Moon from the Earth and from DSS-13, the Moon behind the Earth from eclipse 001 (`None`, `LT`, `CN`, `XLT`, `XCN`; [#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), CI run 46894854663, 2026-12-02) | 4.5e-6 s |
 | Eclipse 001 of a propagated spacecraft, against GMAT R2026a's `EclipseLocator` (epochs to the millisecond) | 4.8e-4 s |
-| A star at 20 and 100 pc behind the Moon from DSS-13, with and without μα* = 0.1″/yr of proper motion, `None`, `LT`, `CN`, `XLT`, `XCN`, against `tools/occultation_reference/star_occultation_reference.py` (2026-11-11; its star moved along its straight line since #718, 2026-11-16; with the light time `sincpt`'s test of a point, as `gfoclt`, since #828, CI run 46894854663, 2026-12-02; its directions 1.30e-16 rad) | 2.86e-6 s |
+| A star at 20 and 100 pc behind the Moon from DSS-13, with and without μα* = 0.1″/yr of proper motion, `None`, `LT`, `CN`, `XLT`, `XCN`, against `tools/occultation_reference/star_occultation_reference.py` (2026-11-11; its star moved along its straight line since #718, 2026-11-16; with the light time `sincpt`'s test of a point, as `gfoclt`, since #828, CI run 46894854663, 2026-12-02; its directions 1.30e-16 rad) | 2.86e-6 s (2.74e-6 s on macOS arm64) |
 
 A point behind an ellipsoid with the light time is checked against the same references (`gfoclt` converged to 1e-9 s,
 and `gfoclt` in the process at its default): LRO behind the Moon over 12 h seen from the Earth's center and from DSS-13
