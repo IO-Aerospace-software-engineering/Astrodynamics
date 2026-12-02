@@ -36,10 +36,10 @@ public class QuaternionSlerpTests
     private static readonly Vector3 StartAxis = new Vector3(1.0, 2.0, 3.0).Normalize();
     private static readonly Vector3 DeltaAxis = new Vector3(-2.0, 1.0, 0.5).Normalize();
 
-    // The worst angle between the SLERP and the closed form over t = 0.01 to 0.99 and the five rotations of #736, measured
-    // MEASURE on Linux x64 (local, to be replaced by twice the worst of Linux x64, Windows x64 and macOS arm64 read from the
-    // CI logs of this PR)
-    private const double ClosedFormTolerance = 1e-15;
+    // The worst angle between the SLERP and the closed form over t = 0.01 to 0.99 and the five rotations of #736: 4.126e-16
+    // rad at 179° on Linux x64 and Windows x64, 3.478e-16 on macOS arm64 (CI run 46857335461, 2026-12-02); twice the worst,
+    // rounded up at the second significant digit
+    private const double ClosedFormTolerance = 8.3e-16;
 
     [Fact]
     public void Slerp_IsTheClosedForm_AtEveryAngle()

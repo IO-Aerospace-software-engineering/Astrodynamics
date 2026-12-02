@@ -152,9 +152,10 @@ A conversion goes through TAI, so a time has a calendar in another scale only wh
 a calendar, 0001-01-01 to 9999-12-31, both in TAI and in that scale. Within about 70 s of those limits (the 37 s of
 TAI − UTC near 9999, the 32.184 s of TT − TAI and the 19 s of TAI − GPS near either) a time may have none, and so has
 `default(Time)`, 0001-01-01T00:00:00 TDB, in every scale but TDB: `ConvertTo` and its shortcuts then throw
-`InvalidOperationException` naming the time and the scale, `DateTime`'s own `ArgumentOutOfRangeException` (`ticks`)
-as inner exception ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817); before, that
-exception itself). `astro time-converter` reports it as an error of its input, exit code 2.
+`InvalidOperationException` naming the time and the scale, `DateTime`'s own `ArgumentOutOfRangeException` as inner
+exception ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817); before, that
+exception itself: "Ticks must be between DateTime.MinValue.Ticks and DateTime.MaxValue.Ticks", or "The added or
+subtracted value results in an un-representable DateTime"). `astro time-converter` reports it as an error of its input, exit code 2.
 
 ### Arithmetic Methods
 

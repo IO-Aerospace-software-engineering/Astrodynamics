@@ -129,8 +129,9 @@ public class TimeConversionSolverTests
         // Assert: the other scales are computed, and a golden without TT passes
         Assert.Equal(Seconds(tai), outputs["tai_s"]);
         Assert.Equal(Seconds(tai, -19.0), outputs["gps_s"]);
-        Assert.IsType<ArgumentOutOfRangeException>(outputs["tt_s"]);
-        Assert.IsType<ArgumentOutOfRangeException>(outputs["tdb_s"]);
+        // The library's exception naming the time and the scale (#817; DateTime's ArgumentOutOfRangeException before)
+        Assert.IsType<InvalidOperationException>(outputs["tt_s"]);
+        Assert.IsType<InvalidOperationException>(outputs["tdb_s"]);
         string taiSeconds = Seconds(tai).ToString("R", CultureInfo.InvariantCulture);
         Assert.True(OutputComparer.Compare(caseInput, outputs, JsonDocument.Parse($"{{\"tai_s\": {taiSeconds}}}").RootElement,
             defaults).Single().Passed);

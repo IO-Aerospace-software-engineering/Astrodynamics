@@ -141,7 +141,8 @@ centre as if they were, their angles taken as TEME's and their mean motion from 
 orbit about another centre for an Earth orbit and failed in its fit). Rotate mean elements to TEME with
 `ToFrame(Frame.TEME)` before `Create`, or give `ToTle` the osculating state, which it rotates to TEME itself.
 
-The fields its columns cannot hold are refused before any line is written, each under its own name: `Create` throws
+The eccentricity, B*, n̈/6, ṅ/2 and the classification are refused, when their columns cannot hold them, before any line
+is written, each under its own name: `Create` throws
 `ArgumentException` (`meanElements`) for mean elements of an eccentricity of 1 or more, a TLE holding the mean elements
 of an ellipse, as `Omm.ToTle` since #759 ([#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844);
 before, a mean hyperbola was written e = 0.9999999, a TLE of another orbit), and `ArgumentOutOfRangeException` naming

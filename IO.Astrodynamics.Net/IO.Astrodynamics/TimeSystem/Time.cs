@@ -657,8 +657,8 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// <see cref="TimeScale"/>.</exception>
     /// <exception cref="InvalidOperationException">This time has no calendar in <paramref name="scale"/>: its instant in
     /// TAI or in <paramref name="scale"/> lies outside <see cref="DateTime"/>'s range, the message naming the time and the
-    /// scale (#817; before, <see cref="DateTime"/>'s own <see cref="ArgumentOutOfRangeException"/>, parameter
-    /// <c>ticks</c>).</exception>
+    /// scale, <see cref="DateTime"/>'s <see cref="ArgumentOutOfRangeException"/> as inner exception (#817; before, that
+    /// exception itself).</exception>
     public Time ConvertTo(TimeScale scale)
     {
         RequireScale(scale, nameof(scale));

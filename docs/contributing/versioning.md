@@ -194,7 +194,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   range of a calendar, 0001-01-01 to 9999-12-31, in TAI (through which they convert) or in the target scale: within
   about 70 s of those limits, and `default(Time)`, 0001-01-01T00:00:00 TDB, in every scale but TDB. Before,
   `DateTime`'s own `ArgumentOutOfRangeException` "Ticks must be between DateTime.MinValue.Ticks and
-  DateTime.MaxValue.Ticks. (Parameter 'ticks')", which `astro time-converter` printed with exit code 1; it reports the
+  DateTime.MaxValue.Ticks. (Parameter 'ticks')" (or "The added or subtracted value results in an un-representable
+  DateTime."), which `astro time-converter` printed with exit code 1; it reports the
   library's message as an error of its input, exit code 2. Migration: catch `InvalidOperationException`, or keep a
   time more than 70 s from both limits.
 - **The shape checks of `Matrix`**
@@ -249,8 +250,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   ([#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736), step 11 of #850). Between two
   rotations less than 1.62° apart (a dot product of the unit quaternions above 1 − 1e-4 in single precision), the
   public `Slerp` is the rotation by t θ about the axis of q1 q0⁻¹ composed with q0, Shoemake's q0 (q0⁻¹ q1)^t, by the
-  axis and the angle (the internal `SlerpByAxisAngle` of #561), within 4.2e-16 rad of the closed form from 0.01° to
-  179°. Before, it was a normalised linear interpolation there, up to 9.06e-8 rad off at 1.62° and t = 0.21 (2.1e-8 at
+  axis and the angle (the internal `SlerpByAxisAngle` of #561), within 4.13e-16 rad of the closed form from 0.01° to
+  179° on Linux x64, Windows x64 and macOS arm64 (CI run 46857335461). Before, it was a normalised linear interpolation there, up to 9.06e-8 rad off at 1.62° and t = 0.21 (2.1e-8 at
   1°). From 1.62° on, the result is unchanged, bit for bit. The library's own interpolations, by `SlerpByAxisAngle`
   since #561, do not move. Migration: none.
 - **`CelestialBody.ToString` prints the type of every body**

@@ -422,7 +422,8 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// time scale (#479), to the nearest 1e-8 day with the carry into the next day and year (#600); an eccentricity below
     /// 1 as the nearest value of [0, 0.9999999] (#602), one of 1 or more refused (#844); B* and n̈/6 as a five-digit
     /// mantissa and a one-digit exponent, zero below 5e-11 (#601); a value that rounds to zero, −0.0 included, without a
-    /// sign (#480). Every field is checked before any line is written (#843).
+    /// sign (#480). The eccentricity, B*, n̈/6, ṅ/2 and the classification are checked before any line is written
+    /// (#843, #844).
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when meanElements or name is null.</exception>
     /// <exception cref="ArgumentException">Thrown when meanElements are not mean elements, are not in <see cref="Frame.TEME"/>
