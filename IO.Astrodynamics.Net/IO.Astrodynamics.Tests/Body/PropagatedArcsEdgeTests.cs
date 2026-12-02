@@ -82,9 +82,9 @@ public class PropagatedArcsEdgeTests
     internal const double OutputAtTheImpulse = 1.5e-6;
 
     /// <summary>The read at a Velocity-Verlet output a tick before an impulse against that output, m: the Lagrange of the
-    /// earlier arc, whose closing state is at its label (#572, #638; on 2026-11-10, up to half a tick of motion, 3.96e-4 m
-    /// on this chain, the test allowing it). Worst 1.50e-8 m on Linux x64 (the chain of four, 10 s), the same before and
-    /// after #638: twice the worst over the three platforms (MEASURE lines of the CI, 2026-12-02).</summary>
+    /// earlier arc, whose closing state is at its label (#572; on 2026-11-10, up to half a tick of motion, 3.96e-4 m on
+    /// this chain, #638, the test allowing it). Worst 1.50e-8 m on Linux x64 (the chain of four, 10 s), the read of
+    /// the interpolation alone: twice the worst over the three platforms (MEASURE lines of the CI, 2026-12-02).</summary>
     internal const double OutputBeforeTheImpulse = 3.0e-8;
 
     /// <summary>The SPK at the end of a propagation that ends at, or just after, an impulse, against the solution there, m and
@@ -721,8 +721,8 @@ public class PropagatedArcsEdgeTests
     /// tick before the impulse reads the earlier arc, whose closing state, the state before the impulse at the end of its
     /// segment, carries the label of the impulse; Velocity-Verlet integrates its step to the tick of that label (#572), so
     /// the closing state is at its label and the read is the output to the interpolation (on 2026-11-10 the label was up
-    /// to half a tick off the end of the segment, 0.46, 0.08 and 0.03 tick here, the read 3.96e-4 m off at 8.6 km/s; #638,
-    /// whose fix reaches an integrator outside the library, ClosingStateLabelTests).
+    /// to half a tick off the end of the segment, 0.46, 0.08 and 0.03 tick here, the read 3.96e-4 m off at 8.6 km/s, #638;
+    /// the label offset measured 0 on 1 995 events of both integrators, 2026-12-02).
     /// </summary>
     [Theory]
     [InlineData("Apogee|VVd|10|Propagate|ICRF|Earth", 1, 0, 0)]

@@ -1130,16 +1130,9 @@ public abstract class PropagatorBase : IPropagator
                 }
 
                 // The state before the maneuver, for the arcs of the stored states (#540); in covariance mode, with the
-                // covariance at the event. The maneuver leaves the state it executes on unchanged (#588). It closes its arc
-                // at the label of the event, the nearest tick of its instant, so its position is carried to that label
-                // along its velocity (#638), its velocity left at the instant: the library's integrators put the event on
-                // the tick of its label (Velocity-Verlet, #572; RK7(8), the grid of its labels), an offset of 0, bit for
-                // bit; an IIntegrator outside the library reports its own event time, up to half a tick off its label,
-                // half a tick of motion (4e-4 m in LEO) before, a dt²/2 now (below 1e-14 m), the velocity a dt off
-                double labelOffset = TimeArgument.SecondsBetween(currentEpoch, eventEpoch) - evt.EventTime;
-                var stateBefore = new StateVector(evt.EventPosition + evt.EventVelocity * labelOffset, evt.EventVelocity,
-                    InitialState.Observer, eventEpoch, InitialState.Frame,
-                    _covarianceModel != null ? CovarianceOf(eventY, eventQ) : null);
+                // covariance at the event. The maneuver leaves the state it executes on unchanged (#588)
+                var stateBefore = new StateVector(evt.EventPosition, evt.EventVelocity, InitialState.Observer, eventEpoch,
+                    InitialState.Frame, _covarianceModel != null ? CovarianceOf(eventY, eventQ) : null);
 
                 // Delegate to the event detector, the mass before it for the record of an impulse
                 var detector = eventDetectors[evt.DetectorIndex];

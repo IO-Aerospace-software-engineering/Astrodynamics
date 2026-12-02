@@ -15,7 +15,10 @@ namespace IO.Astrodynamics.Tests.Math;
 /// The references come from <c>tools/normalize_angle/normalize_angle_reference.py</c> (mpmath 1.4.1): x − 2π⌊x / 2π⌋ at
 /// 60 digits rounded once, a remainder that rounds to fl(2π) written 0 and both zeros +0.0, the rule of the issue's
 /// choice 4. Each is compared bit for bit, the sign of zero included, but a remainder below 1e-10 rad after k turns,
-/// within the 1.4e-26 k rad of 2π that <c>Constants.TwoPiHigh</c> and <c>Constants.TwoPiLow</c> leave out.
+/// within the 1.4e-26 k rad of 2π that <c>Constants.TwoPiHigh</c> and <c>Constants.TwoPiLow</c> leave out and the rounding
+/// of k <c>TwoPiLow</c>. Beyond one turn the result is within one ulp of the nearest double (44 of 100 000 random angles
+/// up to 2.6e7 rad one ulp off, a replay in double against mpmath, 2026-12-02); the points of several turns below come
+/// out nearest.
 /// </remarks>
 public class NormalizeAngleReferenceTests
 {
@@ -77,9 +80,12 @@ public class NormalizeAngleReferenceTests
         }
         else
         {
-            // A remainder below 1e-10 rad after k turns carries the 1.4e-26 k rad of 2π that the two doubles leave
+            // A remainder below 1e-10 rad after k turns carries the 1.4e-26 k rad of 2π that the two doubles leave and the
+            // rounding of k TwoPiLow
             double turns = System.Math.Abs(System.Math.Floor(angle / IO.Astrodynamics.Constants.TwoPi));
-            Assert.InRange(actual - expected, -1.5e-26 * turns, 1.5e-26 * turns);
+            double low = turns * IO.Astrodynamics.Constants.TwoPiLow;
+            double bound = 1.5e-26 * turns + (System.Math.BitIncrement(low) - low);
+            Assert.InRange(actual - expected, -bound, bound);
         }
     }
 
@@ -100,17 +106,29 @@ public class NormalizeAngleReferenceTests
         Assert.True(once * IO.Astrodynamics.Constants.Rad2Deg < 360.0);
     }
 
-    // Beyond 2^22 turns (2.6e7 rad) k TwoPiHigh rounds: the remainder is within the spacing of the angle of the double
-    // nearest x mod 2π (#471; the references of tools/normalize_angle/normalize_angle_reference.py)
+    // Beyond 2^22 turns (2.6e7 rad) k TwoPiHigh rounds, and from 2^53 rad the remainder of the double 2π is taken: the
+    // remainder is in [0, 2π), within the spacing of the angle of the double nearest x mod 2π (#471; the references of
+    // tools/normalize_angle/normalize_angle_reference.py --large; before the review of #471, 1e17 and beyond left [0, 2π),
+    // -730.89 for -1e20)
     [Theory]
     [InlineData(1e9, 0.5773954235013852)]
     [InlineData(-9.5e9, 3.9395214375062206)]
     [InlineData(1e15, 2.1096981170701126)]
+    [InlineData(1e17, 3.624696570084906)]
+    [InlineData(-1e20, 0.7013521577153454)]
+    [InlineData(1.152921504606847e18, 4.12186531403986)]
+    [InlineData(1e300, 4.099312823027354)]
+    [InlineData(1.7e308, 5.645600998671502)]
+    [InlineData(-1.7e308, 0.6375843085080845)]
     public void NormalizeAngle_BeyondTwoToThe22Turns_IsWithinTheSpacingOfTheAngle(double angle, double expected)
     {
         double actual = SpecialFunctions.NormalizeAngle(angle);
+        Assert.InRange(actual, 0.0, IO.Astrodynamics.Constants.TwoPi);
+        Assert.True(actual < IO.Astrodynamics.Constants.TwoPi);
         double spacing = System.Math.BitIncrement(System.Math.Abs(angle)) - System.Math.Abs(angle);
-        Assert.True(System.Math.Abs(actual - expected) <= spacing, $"{actual:R} against {expected:R}");
+        double difference = System.Math.Abs(actual - expected);
+        Assert.True(System.Math.Min(difference, IO.Astrodynamics.Constants.TwoPi - difference) <= spacing,
+            $"{actual:R} against {expected:R}");
     }
 
     [Theory]

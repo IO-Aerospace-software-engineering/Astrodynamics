@@ -10,7 +10,9 @@ both zeros are +0.0. The points:
                      and k fl(2 pi) + d for a few small d (one turn more or less than the quotient by fl(2 pi) gives), each double
                      once.
 
-Each pair is printed as a C# InlineData of the shortest round-trip forms ("R").
+Each pair is printed as a C# InlineData of the shortest round-trip forms ("R"); the angles beyond 2^22 turns of
+NormalizeAngleReferenceTests (1e9, -9.5e9, 1e15, and from 2^53, where the remainder of the double 2 pi is taken, 1e17,
+-1e20, 2^60, 1e300, +-1.7e308) are printed by --large.
 
 Run: python3 -I normalize_angle_reference.py (needs mpmath 1.4.1).
 """
@@ -23,9 +25,12 @@ TWO_PI_DOUBLE = 6.283185307179586
 
 
 def reference(x):
-    xm = mp.mpf(x)
-    r = xm - 2 * mp.pi * mp.floor(xm / (2 * mp.pi))
-    d = float(r)
+    # 60 digits beyond those of the integer part, so that the turns of a large angle are removed exactly
+    digits = 60 + (int(mp.log10(abs(mp.mpf(x)))) if x != 0 else 0)
+    with mp.workdps(max(60, digits)):
+        xm = mp.mpf(x)
+        r = xm - 2 * mp.pi * mp.floor(xm / (2 * mp.pi))
+        d = float(r)
     return 0.0 if d >= TWO_PI_DOUBLE else d + 0.0
 
 
@@ -55,8 +60,12 @@ def points():
     return unique
 
 
+LARGE = [1e9, -9.5e9, 1e15, 1e17, -1e20, 2.0 ** 60, 1e300, 1.7e308, -1.7e308]
+
+
 def main():
-    for x in points():
+    import sys
+    for x in (LARGE if "--large" in sys.argv else points()):
         print(f"        [InlineData({x!r}, {reference(x)!r})]")
 
 

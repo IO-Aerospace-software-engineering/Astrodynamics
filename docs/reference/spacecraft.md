@@ -226,13 +226,7 @@ across the jump:
 
 - **An arc** holds the state after the impulse that opens it, the output states strictly inside it and the state before
   the impulse that closes it, both at the impulse's epoch: the states of the integrator at the event, before and after
-  the maneuver. That epoch is the label of the event, the nearest tick of its instant: the library's integrators put
-  the event on that tick, while an `IIntegrator` outside the library may report it up to half a tick off. The state
-  before is carried to the label along its velocity, so that its position is that of its label
-  ([#638](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/638): bit for bit with the
-  library's integrators; with another, up to half a tick of motion off before, 0.3 mm in LEO, which a read in the last
-  output step of the arc took; its velocity is left at the instant, a few 1e-7 m/s at most), and the state after starts
-  the next segment at that label. An output closer to an impulse than a tenth of the output step is not stored, the impulse's state is:
+  the maneuver. An output closer to an impulse than a tenth of the output step is not stored, the impulse's state is:
   beside it, two nodes that close make the interpolation ill-conditioned (Velocity-Verlet puts an output at tc or one
   tick after it; an output 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s outputs). The first and the last
   output, the ends of the window, are always stored: an impulse within 2 µs of the start or of the end keeps them in an
