@@ -328,10 +328,24 @@ public readonly record struct Matrix
         return res;
     }
 
+    // This matrix square, or InvalidOperationException naming its shape: the instance is at fault, not an argument
+    private void RequireSquare(string what)
+    {
+        if (Rows != Columns)
+        {
+            throw new InvalidOperationException($"{what}; this one is {Rows} × {Columns}.");
+        }
+    }
+
+    /// <summary>
+    /// The inverse of this square matrix, by Crout's LU decomposition with partial pivoting.
+    /// </summary>
+    /// <remarks>The matrix is assumed invertible: a singular one gives terms that are not finite.</remarks>
+    /// <exception cref="InvalidOperationException">This matrix is not square, checked before any term is read (#775;
+    /// before, <see cref="IndexOutOfRangeException"/>, or a matrix of the shape for more rows than columns).</exception>
     public Matrix Inverse()
     {
-        // assumes determinant is not 0
-        // that is, the matrix does have an inverse
+        RequireSquare("Only a square matrix has an inverse");
         int n = Rows;
         double[,] result = new double[Rows, Columns];
 
@@ -356,8 +370,17 @@ public readonly record struct Matrix
     }
 
 
+    /// <summary>
+    /// Crout's LU decomposition of this square matrix with partial pivoting.
+    /// </summary>
+    /// <param name="lum">The lower and upper factors in one array, the unit diagonal of the lower one implied.</param>
+    /// <param name="perm">The row permutation.</param>
+    /// <returns>+1 or −1 for an even or odd number of row permutations, the sign of the determinant's product.</returns>
+    /// <exception cref="InvalidOperationException">This matrix is not square, checked before any term is read
+    /// (#775).</exception>
     public int Decompose(out double[,] lum, out int[] perm)
     {
+        RequireSquare("Only a square matrix has an LU decomposition");
         // Crout's LU decomposition for matrix determinant and inverse
         // stores combined lower & upper in lum[][]
         // stores row permuations into perm[]
@@ -493,8 +516,19 @@ public readonly record struct Matrix
     }
 
 
+    /// <summary>
+    /// The quaternion of this 3 × 3 rotation matrix (Shepperd's choice of the largest of the four squares).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">This matrix is not 3 × 3, checked before any term is read (#775;
+    /// before, <see cref="IndexOutOfRangeException"/>, or the quaternion of the upper-left block of a larger
+    /// matrix).</exception>
     public Quaternion ToQuaternion()
     {
+        if (Rows != 3 || Columns != 3)
+        {
+            throw new InvalidOperationException($"Only a 3 × 3 matrix is a rotation with a quaternion; this one is {Rows} × {Columns}.");
+        }
+
         double q0, q1, q2, q3;
         double trace = Data[0, 0] + Data[1, 1] + Data[2, 2];  // Sum of diagonal elements
         double s;
@@ -989,11 +1023,33 @@ public readonly record struct Matrix
     /// <param name="blockRows">Number of rows to extract.</param>
     /// <param name="blockColumns">Number of columns to extract.</param>
     /// <returns>A new matrix containing the extracted sub-block.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A start is outside [0, <see cref="Rows"/>] or [0,
+    /// <see cref="Columns"/>], or a size is negative or reaches past the matrix from its start, the exception naming the
+    /// parameter, checked before any term is read (#775; before, negative starts and sizes were taken, and the message was
+    /// passed as the parameter name).</exception>
     public Matrix SubMatrix(int startRow, int startColumn, int blockRows, int blockColumns)
     {
-        if (startRow + blockRows > Rows || startColumn + blockColumns > Columns)
+        if (startRow < 0 || startRow > Rows)
         {
-            throw new ArgumentOutOfRangeException("Sub-matrix exceeds matrix dimensions.");
+            throw new ArgumentOutOfRangeException(nameof(startRow), startRow, $"The starting row must be in [0, {Rows}].");
+        }
+
+        if (startColumn < 0 || startColumn > Columns)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startColumn), startColumn, $"The starting column must be in [0, {Columns}].");
+        }
+
+        // Rows - startRow cannot overflow: both are in [0, Rows]
+        if (blockRows < 0 || blockRows > Rows - startRow)
+        {
+            throw new ArgumentOutOfRangeException(nameof(blockRows), blockRows,
+                $"The number of rows must be in [0, {Rows - startRow}] from row {startRow} of a matrix of {Rows} rows.");
+        }
+
+        if (blockColumns < 0 || blockColumns > Columns - startColumn)
+        {
+            throw new ArgumentOutOfRangeException(nameof(blockColumns), blockColumns,
+                $"The number of columns must be in [0, {Columns - startColumn}] from column {startColumn} of a matrix of {Columns} columns.");
         }
 
         var result = new Matrix(blockRows, blockColumns);

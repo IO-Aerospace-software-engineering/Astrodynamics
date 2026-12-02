@@ -105,10 +105,10 @@ of 10.x (decision 113 of #668, decided by S. Guillet, 2026-11-26):
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `TleFitOptions.RevolutionNumberAtEpoch` | 0 | The revolution number at epoch, 0 to 99999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
-| `TleFitOptions.Classification` | `TleClassification.Unclassified` | The security classification of the object |
-| `TleFitOptions.BStar` | 0.0001 | The B* drag term, in 1/earth radii, the initial value of the fit and the field written |
-| `TleFitOptions.MeanMotionDot` | 0 | ṅ/2, in revolutions/day², as OMM's `MEAN_MOTION_DOT` |
-| `TleFitOptions.MeanMotionDDot` | 0 | n̈/6, in revolutions/day³, as OMM's `MEAN_MOTION_DDOT` |
+| `TleFitOptions.Classification` | `TleClassification.Unclassified` | The security classification of the object; a value that is not a member of `TleClassification` throws `ArgumentOutOfRangeException` naming the property at init (#843) |
+| `TleFitOptions.BStar` | 0.0001 | The B* drag term, in 1/earth radii, the initial value of the fit and the field written; a value that is not finite or rounds to 1e9 or more in magnitude throws `ArgumentOutOfRangeException` naming the property at init (#843) |
+| `TleFitOptions.MeanMotionDot` | 0 | ṅ/2, in revolutions/day², as OMM's `MEAN_MOTION_DOT`; a value that is not finite or rounds to 1 or more in magnitude throws `ArgumentOutOfRangeException` naming the property at init (#843) |
+| `TleFitOptions.MeanMotionDDot` | 0 | n̈/6, in revolutions/day³, as OMM's `MEAN_MOTION_DDOT`; a value that is not finite or rounds to 1e9 or more in magnitude throws `ArgumentOutOfRangeException` naming the property at init (#843) |
 | `TleFitOptions.ElementSetNumber` | `Tle.DefaultElementSetNumber` (999) | The element set number, 0 to 9999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
 | `TleFitOptions.MaxIterations` | 15 | The maximum number of iterations of the fit; a negative value throws `ArgumentOutOfRangeException` at init |
 
@@ -128,8 +128,8 @@ epoch `getelm_c` reads plus those seconds (#599). Against Vallado's code in this
 The epoch is the UTC instant of the field, exact: the day fraction is read in decimal and rounded to the 100 ns tick
 (#603). `Create` and `ToTle` write the UTC of the elements' epoch, whatever its time scale (#479), each field the
 nearest value its columns hold: the epoch to the 1e-8 day with the carry into the next day and year (#600), B* and n̈/6
-as a five-digit mantissa and a one-digit exponent, zero below 5e-11 (#601), e in [0, 0.9999999] (#602), a zero without
-a sign (#480). Without an element set number, `Create`, the `TleFitOptions` of `ToTle` and `Omm.ToTle` (an OMM
+as a five-digit mantissa and a one-digit exponent, zero below 5e-11 (#601), an e below 1 in [0, 0.9999999] (#602), a
+zero without a sign (#480). Without an element set number, `Create`, the `TleFitOptions` of `ToTle` and `Omm.ToTle` (an OMM
 without `ELEMENT_SET_NO`) write `Tle.DefaultElementSetNumber`, 999, as CelesTrak and Space-Track publish (#606, decided
 by S. Guillet, 2026-11-17; before 11.0.0, `Create` and `ToTle` wrote 9999).
 
@@ -140,6 +140,19 @@ frame (#607, decided by S. Guillet, 2026-11-17; before 11.0.0, `Create` wrote el
 centre as if they were, their angles taken as TEME's and their mean motion from their centre's GM, and `ToTle` took an
 orbit about another centre for an Earth orbit and failed in its fit). Rotate mean elements to TEME with
 `ToFrame(Frame.TEME)` before `Create`, or give `ToTle` the osculating state, which it rotates to TEME itself.
+
+The fields its columns cannot hold are refused before any line is written, each under its own name: `Create` throws
+`ArgumentException` (`meanElements`) for mean elements of an eccentricity of 1 or more, a TLE holding the mean elements
+of an ellipse, as `Omm.ToTle` since #759 ([#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844);
+before, a mean hyperbola was written e = 0.9999999, a TLE of another orbit), and `ArgumentOutOfRangeException` naming
+`bStar` or `meanMotionDDot` for a value that is not finite or, rounded to its five digits, is 1e9 or more in magnitude
+(the exponent a single digit), `meanMotionDot` for one that is not finite or, rounded to its eight decimals, is 1 or
+more in magnitude, and `classification` for a value that is not a member of `TleClassification`
+([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843); before, the formatter's
+exception naming `value`, or the line check's `ArgumentException` naming `line1`). `TleFitOptions` checks the same
+values at init, naming the property, so `ToTle` meets none of them after its fit, and `Omm.ToTle` reports a `BSTAR`,
+`MEAN_MOTION_DOT` or `MEAN_MOTION_DDOT` its field cannot hold as `InvalidOperationException` naming the keyword, as it
+does `MEAN_MOTION` and `ECCENTRICITY`.
 
 `ToTle` checks its `name`, `noradId` and `cosparId` as `Create` does, after its centre and before its fit:
 `ArgumentNullException` (`name`), `ArgumentOutOfRangeException` (`noradId`, outside 0 to 339999) and `ArgumentException`

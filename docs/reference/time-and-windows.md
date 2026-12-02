@@ -148,6 +148,14 @@ not enter the managed conversions.
 | `ToGps()` | Convert to GPS time |
 | `ToJulianDate()` | Get the Julian date |
 
+A conversion goes through TAI, so a time has a calendar in another scale only when its instant lies within the range of
+a calendar, 0001-01-01 to 9999-12-31, both in TAI and in that scale. Within about 70 s of those limits (the 37 s of
+TAI − UTC near 9999, the 32.184 s of TT − TAI and the 19 s of TAI − GPS near either) a time may have none, and so has
+`default(Time)`, 0001-01-01T00:00:00 TDB, in every scale but TDB: `ConvertTo` and its shortcuts then throw
+`InvalidOperationException` naming the time and the scale, `DateTime`'s own `ArgumentOutOfRangeException` (`ticks`)
+as inner exception ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817); before, that
+exception itself). `astro time-converter` reports it as an error of its input, exit code 2.
+
 ### Arithmetic Methods
 
 | Method | Description |
@@ -192,7 +200,8 @@ as `SortedSet` did. Within UTC, TAI, TT and GPS the order is that of the calenda
 more apart, but two consecutive TDB ticks can convert to one TAI tick (TDB − TT, rounded to the tick, gains one there,
 about every 300 s near its steepest), and then they are one instant, equal to each other and to that TAI time, so that
 equality stays transitive. A UTC time is never equal to a TAI time in an inserted leap second (UTC 23:59:60 has no
-`Time`). The default time is 0001-01-01T00:00:00 TDB, the earliest TDB calendar.
+`Time`). The default time is 0001-01-01T00:00:00 TDB, the earliest TDB calendar, which has no calendar in the other
+scales ([Conversion Methods](#conversion-methods)).
 
 To tell two labels of one instant apart, use `EqualsExact` (the calendar and the scale), or `Time.ExactComparer` for a
 `Dictionary` or a `HashSet`. Within TDB, `-` still counts the ticks of the calendars, so two equal consecutive TDB ticks

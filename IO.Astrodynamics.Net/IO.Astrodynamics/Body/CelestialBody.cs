@@ -810,6 +810,12 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// flattening and J2 to J4, every number in the shortest form that parses back to its property in the invariant
     /// culture (#681: the radii were printed to 7 significant digits, the equatorial radius of the Earth 0.4 m off).
     /// </summary>
+    /// <remarks>
+    /// The type is Planet, Moon, Asteroid, Barycenter, Star, Lagrange point, Site for a site of a body SPICE names (body ×
+    /// 1000 + site, as #651 classifies it), or Unknown for an identifier no category holds (#746: both printed an empty
+    /// type before). A body built from custom parameters, which has no body-fixed frame, prints an empty fixed frame (#746:
+    /// <see cref="NullReferenceException"/> before).
+    /// </remarks>
     public override string ToString()
     {
         string bodyType = string.Empty;
@@ -837,10 +843,21 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
         {
             bodyType = "Lagrange point";
         }
+        else if (SpiceApi.IsSiteOfNamedBody(NaifId))
+        {
+            // A site of a body SPICE names, body × 1000 + site, as #651 classifies it (#746: an empty type before)
+            bodyType = "Site";
+        }
+        else
+        {
+            // An identifier no category holds, as a body built from custom parameters may have (#746)
+            bodyType = "Unknown";
+        }
 
+        // A body built from custom parameters has no body-fixed frame: an empty field (#746: NullReferenceException before)
         return $"{"Type :",TITLE_WIDTH} {bodyType,-VALUE_WIDTH}{Environment.NewLine}" +
                base.ToString() +
-               $"{"Fixed frame :",TITLE_WIDTH} {Frame.Name,-VALUE_WIDTH}{Environment.NewLine}" +
+               $"{"Fixed frame :",TITLE_WIDTH} {Frame?.Name,-VALUE_WIDTH}{Environment.NewLine}" +
                $"{"Equatorial radius (m) :",TITLE_WIDTH} {EquatorialRadius.ToString(CultureInfo.InvariantCulture),-VALUE_WIDTH}{Environment.NewLine}" +
                $"{"Polar radius (m) :",TITLE_WIDTH} {PolarRadius.ToString(CultureInfo.InvariantCulture),-VALUE_WIDTH}{Environment.NewLine}" +
                $"{"Flattening :",TITLE_WIDTH} {Flattening.ToString(CultureInfo.InvariantCulture),-VALUE_WIDTH}{Environment.NewLine}" +

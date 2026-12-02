@@ -237,7 +237,10 @@ public class Omm
     /// message names each keyword at fault with its value; see <see cref="IsTleCompatible"/>), or when required mean motion
     /// is not available, or when a value cannot be represented in its TLE field (the NORAD catalog ID above 339999, the
     /// revolution number above 99999, <c>MEAN_MOTION</c> above the 99.99999999 rev/day of its 11 characters, #729;
-    /// <c>ECCENTRICITY</c> of 1 or more, #759: a mean motion defines an ellipse, and the field holds a value below 1).
+    /// <c>ECCENTRICITY</c> of 1 or more, #759: a mean motion defines an ellipse, and the field holds a value below 1;
+    /// <c>BSTAR</c> or <c>MEAN_MOTION_DDOT</c> of 1e9 or more in magnitude once rounded to five digits, and
+    /// <c>MEAN_MOTION_DOT</c> of 1 or more once rounded to eight decimals, #843: before, the exception of
+    /// <see cref="OrbitalParameters.Tle.Create"/> naming <c>value</c> or <c>line1</c>).
     /// </exception>
     /// <remarks>
     /// <para>
@@ -362,6 +365,14 @@ public class Omm
         var bStar = tleParams.BStar.Value;
         var nDot = tleParams.MeanMotionDot;
         var nDDot = tleParams.MeanMotionDDot ?? 0.0;
+        // A value its TLE field cannot hold is reported under its keyword, as MEAN_MOTION and ECCENTRICITY (#843: before,
+        // the exception of Tle.Create naming value or line1)
+        RequireTleField(bStar, "BSTAR", static v => OrbitalParameters.Tle.CheckExponentField(v, "bStar"),
+            "a five-digit mantissa and a one-digit exponent, below 1e9 in magnitude");
+        RequireTleField(nDot, "MEAN_MOTION_DOT", static v => OrbitalParameters.Tle.CheckMeanMotionDotField(v, "meanMotionDot"),
+            "a sign and eight decimals, below 1 rev/day² in magnitude");
+        RequireTleField(nDDot, "MEAN_MOTION_DDOT", static v => OrbitalParameters.Tle.CheckExponentField(v, "meanMotionDDot"),
+            "a five-digit mantissa and a one-digit exponent, below 1e9 in magnitude");
         // One default with Tle.Create and the TLE Configuration (#606)
         var elementSetNumber = tleParams.ElementSetNumber ?? OrbitalParameters.Tle.DefaultElementSetNumber;
 
@@ -376,6 +387,22 @@ public class Omm
             nDot,
             nDDot,
             elementSetNumber);
+    }
+
+    // The value of a keyword checked by the check of its Tle.Create parameter, reported as InvalidOperationException naming
+    // the keyword (#843)
+    private static void RequireTleField(double value, string keyword, Func<double, double> check, string field)
+    {
+        try
+        {
+            check(value);
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            throw new InvalidOperationException(
+                $"{keyword} {value.ToString("R", CultureInfo.InvariantCulture)} cannot be represented in a TLE: its field holds " +
+                $"{field}.", e);
+        }
     }
 
     /// <summary>

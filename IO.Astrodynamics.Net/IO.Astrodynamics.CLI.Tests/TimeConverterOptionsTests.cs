@@ -128,6 +128,27 @@ public class TimeConverterOptionsTests
         }
     }
 
+    /// <summary>
+    /// An epoch without a calendar in the target scale, within about 70 s of the limits of a calendar, is an input error
+    /// naming the epoch and the scale (#817: before, DateTime's "Ticks must be between DateTime.MinValue.Ticks and
+    /// DateTime.MaxValue.Ticks. (Parameter 'ticks')", exit code 1).
+    /// </summary>
+    [Theory]
+    [InlineData("9999-12-31T23:59:59Z", "tdb", "TDB")]
+    [InlineData("9999-12-31T23:59:59Z", "tai", "TAI")]
+    [InlineData("0001-01-01T00:00:00 TDB", "utc", "UTC")]
+    [InlineData("0001-01-01T00:00:00 TDB", "local", "UTC")]
+    public void AnEpochWithoutACalendarInTheScale_IsAnInputError(string epoch, string to, string scale)
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(2, "time-converter", epoch, "--to", to);
+            Assert.StartsWith("Error: ", error);
+            Assert.Contains($"has no calendar in {scale}", error);
+            Assert.DoesNotContain("Ticks", error);
+        }
+    }
+
     private static string[] Args(string epoch, string? to, string? format, bool toTdb, bool toUtc, bool toSeconds)
     {
         var args = new List<string> { "time-converter", epoch };

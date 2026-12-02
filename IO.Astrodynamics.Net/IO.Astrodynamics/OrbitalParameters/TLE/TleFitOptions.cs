@@ -30,19 +30,57 @@ public sealed record TleFitOptions
                 $"The revolution number at epoch must be between 0 and {Tle.MAX_REVOLUTIONS_AT_EPOCH} to fit the 5-character TLE field.");
     }
 
+    private readonly TleClassification _classification = TleClassification.Unclassified;
+
     /// <summary>The security classification of the object (default <c>Unclassified</c>).</summary>
-    public TleClassification Classification { get; init; } = TleClassification.Unclassified;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown at init for a value that is not a member of
+    /// <see cref="TleClassification"/>, naming the property (#843; before, <see cref="OrbitalParameters.ToTle"/> threw the
+    /// line check's <see cref="ArgumentException"/> naming <c>line1</c> after its fit).</exception>
+    public TleClassification Classification
+    {
+        get => _classification;
+        init => _classification = Tle.CheckClassification(value, nameof(Classification));
+    }
+
+    private readonly double _bStar = 0.0001;
 
     /// <summary>The B* drag term, in 1/earth radii (default 0.0001), the initial value of the fit and the field written.</summary>
-    public double BStar { get; init; } = 0.0001;
+    /// <exception cref="ArgumentOutOfRangeException">Thrown at init for a value that is not finite or, rounded to its five
+    /// digits, is 1e9 or more in magnitude, which its field (a one-digit exponent) cannot hold, naming the property (#843;
+    /// before, the fit failed with "TLE conversion ... failed").</exception>
+    public double BStar
+    {
+        get => _bStar;
+        init => _bStar = Tle.CheckExponentField(value, nameof(BStar));
+    }
+
+    private readonly double _meanMotionDot;
 
     /// <summary>The first-derivative field, ṅ/2, in revolutions/day² (default 0.0), as OMM's <c>MEAN_MOTION_DOT</c>
     /// (#605).</summary>
-    public double MeanMotionDot { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown at init for a value that is not finite or, rounded to eight
+    /// decimals, is 1 or more in magnitude, which its field cannot hold, naming the property (#843; before,
+    /// <see cref="OrbitalParameters.ToTle"/> threw the line check's <see cref="ArgumentException"/> naming <c>line1</c> after
+    /// its fit).</exception>
+    public double MeanMotionDot
+    {
+        get => _meanMotionDot;
+        init => _meanMotionDot = Tle.CheckMeanMotionDotField(value, nameof(MeanMotionDot));
+    }
+
+    private readonly double _meanMotionDDot;
 
     /// <summary>The second-derivative field, n̈/6, in revolutions/day³ (default 0.0), as OMM's <c>MEAN_MOTION_DDOT</c>
     /// (#605).</summary>
-    public double MeanMotionDDot { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown at init for a value that is not finite or, rounded to its five
+    /// digits, is 1e9 or more in magnitude, which its field (a one-digit exponent) cannot hold, naming the property (#843;
+    /// before, <see cref="OrbitalParameters.ToTle"/> threw the formatter's exception naming <c>value</c> after its
+    /// fit).</exception>
+    public double MeanMotionDDot
+    {
+        get => _meanMotionDDot;
+        init => _meanMotionDDot = Tle.CheckExponentField(value, nameof(MeanMotionDDot));
+    }
 
     private readonly int _elementSetNumber = Tle.DefaultElementSetNumber;
 

@@ -173,6 +173,10 @@ identifiers are `int` everywhere (`ToTle`'s `noradId`, `Tle.Create`) — never `
   `Omm.ToTle` without `ELEMENT_SET_NO`; #606)
 - Out-of-range identifiers, revolution numbers (> 99999) and element set numbers (> 9999) throw
   instead of being silently truncated: `ToTle` its identifiers before its fit, `TleFitOptions` its numbers at init (#765)
+- `Tle.Create` refuses mean elements of e ≥ 1 (`ArgumentException`, `meanElements`, #844) and, before any line is written,
+  a B* or n̈/6 that is not finite or rounds to 1e9 or more in magnitude, a ṅ/2 that is not finite or rounds to 1 or more,
+  and a classification outside `TleClassification` (`ArgumentOutOfRangeException` naming the parameter); `TleFitOptions`
+  checks them at init naming the property, `Omm.ToTle` names the keyword (#843)
 - `Tle.Parse`, `ParseAll`, `Load`, `LoadAll`, `TryParse`, `TryLoad` (`IParsable<Tle>`) read TLE text: two- and three-line
   sets mixed, CR/LF, blanks and Space-Track's `0 ` tolerated, a bad set `TleFormatException` at its line and column
 - The `Tle` constructor checks every field of the text before any kernel read and throws `ArgumentException` naming

@@ -646,9 +646,19 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// The round trip through TAI of a TDB time rounds TDB − TT to the nearest 100 ns tick twice, at two arguments of the
     /// series, so it can move the time by a tick (1 of the 935 041 TT instants every 0.05 day from 1972 to 2100, #625;
     /// 2 when the conversions truncated, #510); a conversion to the scale of the time is the identity.
+    /// <para>
+    /// A time has a calendar in another scale only when its instant lies within <see cref="DateTime"/>'s range in that
+    /// scale and in TAI, through which it is converted: 0001-01-01 to 9999-12-31. Within about 70 s of those limits (the
+    /// 37 s of TAI − UTC near 9999, the 32.184 s of TT − TAI and the 19 s of TAI − GPS near either) it may have none, and
+    /// so has <c>default(Time)</c>, 0001-01-01T00:00:00 TDB, in every scale but TDB (#817).
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="scale"/> is not a member of
     /// <see cref="TimeScale"/>.</exception>
+    /// <exception cref="InvalidOperationException">This time has no calendar in <paramref name="scale"/>: its instant in
+    /// TAI or in <paramref name="scale"/> lies outside <see cref="DateTime"/>'s range, the message naming the time and the
+    /// scale (#817; before, <see cref="DateTime"/>'s own <see cref="ArgumentOutOfRangeException"/>, parameter
+    /// <c>ticks</c>).</exception>
     public Time ConvertTo(TimeScale scale)
     {
         RequireScale(scale, nameof(scale));
@@ -657,13 +667,25 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
             return this;
         }
 
-        var tai = new DateTime(TimeScaleConversions.TaiTicks(this));
-        return new Time(TimeScaleConversions.FromTai(tai, scale), scale);
+        try
+        {
+            var tai = new DateTime(TimeScaleConversions.TaiTicks(this));
+            return new Time(TimeScaleConversions.FromTai(tai, scale), scale);
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            // The scale is a member of TimeScale: the calendar arithmetic of the conversion left DateTime's range (#817)
+            throw new InvalidOperationException(
+                $"The time {this} has no calendar in {scale}: its instant lies outside the range of a calendar, 0001-01-01 to " +
+                "9999-12-31, in TAI or in that scale.", e);
+        }
     }
 
     /// <summary>
     /// This time in GPS time.
     /// </summary>
+    /// <exception cref="InvalidOperationException">This time has no calendar in that scale, as
+    /// <see cref="ConvertTo"/> throws it (#817).</exception>
     public Time ToGps()
     {
         return ConvertTo(TimeScale.GPS);
@@ -672,6 +694,8 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// <summary>
     /// This time in TAI.
     /// </summary>
+    /// <exception cref="InvalidOperationException">This time has no calendar in that scale, as
+    /// <see cref="ConvertTo"/> throws it (#817).</exception>
     public Time ToTai()
     {
         return ConvertTo(TimeScale.TAI);
@@ -680,6 +704,8 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// <summary>
     /// This time in TT (<c>ToTDT</c> before 11.0.0).
     /// </summary>
+    /// <exception cref="InvalidOperationException">This time has no calendar in that scale, as
+    /// <see cref="ConvertTo"/> throws it (#817).</exception>
     public Time ToTT()
     {
         return ConvertTo(TimeScale.TT);
@@ -688,6 +714,8 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// <summary>
     /// This time in UTC.
     /// </summary>
+    /// <exception cref="InvalidOperationException">This time has no calendar in that scale, as
+    /// <see cref="ConvertTo"/> throws it (#817).</exception>
     public Time ToUtc()
     {
         return ConvertTo(TimeScale.UTC);
@@ -696,6 +724,8 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// <summary>
     /// This time in TDB.
     /// </summary>
+    /// <exception cref="InvalidOperationException">This time has no calendar in that scale, as
+    /// <see cref="ConvertTo"/> throws it (#817).</exception>
     public Time ToTdb()
     {
         return ConvertTo(TimeScale.TDB);
