@@ -87,7 +87,7 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
 
         private static string Odm(DateTime value)
         {
-            return value.ToString("yyyy-MM-ddTHH:mm:ss.ffffff", CultureInfo.InvariantCulture);
+            return value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture);
         }
 
         // The EPOCH, REF_FRAME_EPOCH and MAN_EPOCH_IGNITION of an OPM are in TIME_SYSTEM (CCSDS 502.0-B-3): a local time

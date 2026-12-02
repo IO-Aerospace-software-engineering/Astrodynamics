@@ -32,7 +32,8 @@ public class OmmMetadata
     public string ReferenceFrame { get; }
 
     /// <summary>
-    /// Gets the reference frame as an enum value (if recognized).
+    /// Gets the reference frame as an enum value (if recognized), parsed from <see cref="ReferenceFrame"/> trimmed and in
+    /// any letter case, the text kept as read for the writer (#749).
     /// </summary>
     public CcsdsReferenceFrame? ReferenceFrameEnum { get; }
 
@@ -47,7 +48,8 @@ public class OmmMetadata
     public string TimeSystem { get; }
 
     /// <summary>
-    /// Gets the time system as an enum value (if recognized).
+    /// Gets the time system as an enum value (if recognized), parsed from <see cref="TimeSystem"/> trimmed and in any
+    /// letter case, the text kept as read for the writer (#749).
     /// </summary>
     public CcsdsTimeSystem? TimeSystemEnum { get; }
 
@@ -64,7 +66,16 @@ public class OmmMetadata
     internal const string UnknownObjectId = "UNKNOWN";
 
     /// <summary>
-    /// Gets the mean element theory as an enum value (if recognized).
+    /// Whether <paramref name="objectId"/> is <see cref="UnknownObjectId"/>, trimmed and in any letter case: the rule by
+    /// which <see cref="Omm.ToTle"/> reads it as blank columns and the validator does not report it as a malformed
+    /// designator (#604, #764).
+    /// </summary>
+    internal static bool IsUnknownObjectId(string objectId) =>
+        objectId != null && string.Equals(objectId.Trim(), UnknownObjectId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gets the mean element theory as an enum value (if recognized), parsed from <see cref="MeanElementTheory"/> trimmed
+    /// and in any letter case, the text kept as read for the writer (#749).
     /// </summary>
     public MeanElementTheory? MeanElementTheoryEnum { get; }
 
@@ -179,31 +190,34 @@ public class OmmMetadata
             comments: comments);
     }
 
+    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
     private static CcsdsReferenceFrame? TryParseReferenceFrame(string value)
     {
         foreach (CcsdsReferenceFrame frame in Enum.GetValues<CcsdsReferenceFrame>())
         {
-            if (GetEnumDescription(frame).Equals(value, StringComparison.OrdinalIgnoreCase))
+            if (GetEnumDescription(frame).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
                 return frame;
         }
         return null;
     }
 
+    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
     private static CcsdsTimeSystem? TryParseTimeSystem(string value)
     {
         foreach (CcsdsTimeSystem ts in Enum.GetValues<CcsdsTimeSystem>())
         {
-            if (GetEnumDescription(ts).Equals(value, StringComparison.OrdinalIgnoreCase))
+            if (GetEnumDescription(ts).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
                 return ts;
         }
         return null;
     }
 
+    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
     private static MeanElementTheory? TryParseMeanElementTheory(string value)
     {
         foreach (MeanElementTheory theory in Enum.GetValues<MeanElementTheory>())
         {
-            if (GetEnumDescription(theory).Equals(value, StringComparison.OrdinalIgnoreCase))
+            if (GetEnumDescription(theory).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
                 return theory;
         }
         return null;

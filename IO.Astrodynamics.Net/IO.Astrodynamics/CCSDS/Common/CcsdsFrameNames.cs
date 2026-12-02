@@ -39,7 +39,7 @@ internal static class CcsdsFrameNames
     /// <summary>
     /// The frame of a <c>REF_FRAME</c>: CCSDS <c>ICRF</c>, <c>GCRF</c> and <c>EME2000</c> onto <see cref="Frame.ICRF"/> (the
     /// ~23 mas frame bias of EME2000 ignored), <c>TEME</c> onto <see cref="Frame.TEME"/>, <c>ITRF93</c> onto the SPICE frame
-    /// of that name, any other value the frame of its name.
+    /// of that name, any other value the frame of its name, trimmed (#749).
     /// </summary>
     /// <param name="frame">The parsed frame, null when the value is none of <see cref="CcsdsReferenceFrame"/>.</param>
     /// <param name="name">The value of <c>REF_FRAME</c> as the message gives it.</param>
@@ -51,6 +51,6 @@ internal static class CcsdsFrameNames
         CcsdsReferenceFrame.GCRF => Frame.ICRF,
         CcsdsReferenceFrame.TEME => Frame.TEME,
         CcsdsReferenceFrame.ITRF93 => new Frame("ITRF93"),
-        _ => new Frame(name)
+        _ => new Frame(name.Trim())
     };
 }

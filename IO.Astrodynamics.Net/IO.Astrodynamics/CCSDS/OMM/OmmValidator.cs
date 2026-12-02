@@ -401,8 +401,10 @@ internal class OmmValidator
             }
         }
 
-        // Validate object ID format (should be international designator format for cataloged objects)
-        if (!string.IsNullOrWhiteSpace(metadata.ObjectId) && WarnOnMissingOptionalFields)
+        // Validate object ID format (should be international designator format for cataloged objects); UNKNOWN, trimmed and in
+        // any letter case, is CCSDS's value for an unknown designator, which Tle.ToOmm writes for blank columns (#604, #764)
+        if (!string.IsNullOrWhiteSpace(metadata.ObjectId) && !OmmMetadata.IsUnknownObjectId(metadata.ObjectId) &&
+            WarnOnMissingOptionalFields)
         {
             if (!IsValidInternationalDesignator(metadata.ObjectId))
             {

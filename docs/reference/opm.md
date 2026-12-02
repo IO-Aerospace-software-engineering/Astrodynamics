@@ -107,6 +107,11 @@ number, a space or a lowercase `t` for the `T`, a decimal comma, a missing secon
 date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which gave a time alone the day of the read
 and `1.5` or `1,5` 5 January of the current year.
 
+`TIME_SYSTEM` and `REF_FRAME` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> EME2000 </REF_FRAME>` EME2000, and
+`Metadata.TimeSystem` and `Metadata.ReferenceFrame` keep the text as read, which the writer writes back. Before the fix of #749
+a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
+naming the value and the validator warning.
+
 A state vector component (`X` ... `Z_DOT`, km, km/s) whose value in m or m/s, its product by 1000, is beyond the range of
 a `double` (above about 1.8e305), and a covariance term (`CX_X` ... `CZ_DOT_Z_DOT`) whose product by 1e6 is, throw
 `OpmParseException` naming the keyword and the text, as the CDM reader refuses such a value
@@ -153,6 +158,10 @@ Each real value is written in its shortest round-trip form (`"R"`, invariant cul
 ([#728](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/728)). Before 11.0.0 a value written
 in fixed-point form kept 14 decimals and 15 significant digits at most: an eccentricity of 0.00012345678901234567 was
 written 0.00012345678901, up to 4.9e-11 of a value below 1e-3 lost.
+
+The dates are written with the seven fraction digits of the 100 ns tick of their `DateTime`
+(`2024-01-15T12:00:00.1234567`), as the CDM writer writes them, and read back to the tick ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748)). Before the fix
+of #748 they were written to the microsecond, the tick lost: a date read back up to 0.9 µs early.
 
 The dates of the document follow the kind of their `DateTime`
 ([#617](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/617), decided by S. Guillet,

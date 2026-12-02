@@ -50,13 +50,15 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8 and 8b of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
-export and one rule of names and codes across the kernels of a set. No API added; an instrument named `FRAME` or given
+Steps 8, 8b and 9 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
+`TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message.
+No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
 object's kernel of its directory now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an
 export change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial
-orbit.
+orbit; the OPM and OMM writers write their dates with seven fraction digits, one more than before.
 
 **Changed**
 
@@ -141,6 +143,28 @@ orbit.
   it spans the window of the scenario, its lead a tenth of it. Before, the export threw `InvalidOperationException`
   (`OverflowException` for the band) at `Period()`, the previous export left as it was since #799, and `astro propagate`
   of an escape orbit exited with code 1. Migration: none.
+- **The dates of the OPM and OMM to the tick** ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), step 9 of #850). The OPM and OMM writers write `EPOCH`,
+  `REF_FRAME_EPOCH`, `MAN_EPOCH_IGNITION` and `CREATION_DATE` with the seven fraction digits of the 100 ns tick of their
+  `DateTime`, as the CDM writer (one helper, internal `CcsdsDates.Format`), and a date read back is the date written,
+  to the tick. Before, they wrote six digits and a date read back up to 0.9 µs early: 2024-01-15T12:00:00.1234567 was
+  written `12:00:00.123456`, read 0.7 µs early, about 7 mm of a LEO's motion. The NDM/XML 4.0.0 `epochType` takes any
+  number of fraction digits and the readers read seven exactly (checked against the embedded schemas, unqualified and
+  wrapped in an `ndm` or not). The files hold one more digit in each date. Migration: none; a consumer that parses
+  the dates with a fixed six-digit format reads seven.
+- **`TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed** ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), step 9 of #850). `OpmMetadata` and
+  `OmmMetadata` parse `TIME_SYSTEM` and `REF_FRAME`, and `OmmMetadata` `MEAN_ELEMENT_THEORY`, trimmed and in any letter
+  case, the rule of #679 for `CENTER_NAME` and `IsTleCompatible`; `TimeSystem`, `ReferenceFrame` and
+  `MeanElementTheory` keep the text as read, which the writers write back. A `REF_FRAME` none of the CCSDS frames is
+  the frame of its trimmed name, and the OPM compares `COV_REF_FRAME` with `REF_FRAME` trimmed
+  (`CovarianceReferenceFrameConsistent`, the validator's warning). Before, `<TIME_SYSTEM> UTC </TIME_SYSTEM>` was an
+  unknown time system: `TimeSystemEnum` null, `ToStateVector`, `GetEpoch`, `ToMeanElements` and `ToTle` throwing
+  `InvalidOperationException` "TIME_SYSTEM ' UTC ' cannot be converted to an epoch", and the validator warning (the
+  schema types the three as `xsd:string`, so it passed). Migration: none.
+- **`OBJECT_ID = UNKNOWN` valid without a message** ([#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764), step 9 of #850). `Omm.Validate()` reports no
+  information message for `UNKNOWN`, trimmed and in any letter case, the value `Tle.ToOmm` writes for a blank designator
+  (#604) and `Omm.ToTle` reads back as one (one rule, internal `OmmMetadata.IsUnknownObjectId`). Before, every OMM of a
+  blank designator was reported "OBJECT_ID 'UNKNOWN' does not match standard international designator format
+  (YYYY-NNNP)." with `WarnOnMissingOptionalFields`, on by default; the OMM was valid. Migration: none.
 
 **Known limitations**
 
@@ -151,8 +175,11 @@ Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of
 [#825](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/825),
 [#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826),
 [#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869),
-[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)), fixed by this release, and:
+[#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)) and the dates and keywords of
+the OPM and OMM ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)), fixed by this release, and:
 
+- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
+  second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.
 - **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set

@@ -161,7 +161,7 @@ namespace IO.Astrodynamics.Tests.CCSDS.OMM
 
             string Text(string keyword) => System.Xml.Linq.XDocument.Parse(xml).Descendants()
                 .Single(e => e.Name.LocalName == keyword).Value;
-            string Odm(DateTime value) => value.ToString("yyyy-MM-ddTHH:mm:ss.ffffff", System.Globalization.CultureInfo.InvariantCulture);
+            string Odm(DateTime value) => value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", System.Globalization.CultureInfo.InvariantCulture);
             var expected = Odm(kind == DateTimeKind.Local ? given.ToUniversalTime() : given);
             Assert.Equal(expected, Text("EPOCH"));
             Assert.Equal(expected, Text("REF_FRAME_EPOCH"));
