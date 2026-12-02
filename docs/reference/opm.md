@@ -250,9 +250,11 @@ propagation: 1 212 km and 1 137 m/s off the propagated state one burn later. Eve
 the frame of the spacecraft's initial orbital parameters, which the export does not change: there is no frame argument. `REF_FRAME` carries the CCSDS name of that frame, `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0) and the frame's own name otherwise (`ECLIPJ2000`, `TEME`, ...; [#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), decided by S. Guillet, 2026-11-18). Each `MAN_REF_FRAME` carries the CCSDS name of the frame its delta-V is in, that of the propagation: the same frame, except `ICRF` for a TLE or an osculating TEME spacecraft, which is propagated in ICRF ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) while its state is written in TEME ([#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841); `TEME` before 11.0.0, on components in ICRF). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
 The Keplerian elements are those of `OpmKeplerianElements.FromKeplerianElements` with the true anomaly, each angle
 written as its value in [0, 360), inside the schema's [-360, 360). `FromKeplerianElements` writes 0 for an angle of
-2π, which the [0, 2π) normalization of `KeplerianElements` gives for a negative angle below half the ulp of 2π, where it
+2π, which the [0, 2π) normalization of `KeplerianElements` gave for a negative angle below half the ulp of 2π, where it
 wrote 360 before 11.0.0, which the schema rejects; the elements of `ToOpm`, computed from a state, never reach 2π, so
 its output is unchanged ([#708](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/708)); an angle inside [0, 360) is written as before, bit for bit.
+Since [#471](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/471) the elements store such an
+angle as 0 themselves (`SpecialFunctions.NormalizeAngle`, [Keplerian elements](keplerian-elements.md#properties)).
 
 The covariance of the initial state (`StateVector.Covariance`, m², m²/s, m²/s²) is exported, in km², km²/s and km²/s², when
 the OPM is written at the initial epoch (the default, or the same instant in any time scale) (#551). At another epoch the

@@ -122,9 +122,13 @@ public class KeplerEquationTests
         // Act: the internal solver, and KeplerianElements given by M
         var solved = points.Select(p => Solve(p, earth)).ToList();
 
-        // Assert: E bit for bit through both paths, and ν from the published TrueAnomaly()
+        // Assert: E bit for bit through both paths, and ν from the published TrueAnomaly(); M = fl(2π), which no
+        // KeplerianElements normalize to since #471 (a remainder that rounds to fl(2π) is 0), through the solver alone
+        // but at e = 1 − 1e-6 exactly, whose M the constructor keeps
         Assert.Equal(4631, points.Count);
-        Assert.All(solved, s => Assert.True(s.ThroughTheElements, $"e = {s.Point.Eccentricity}, M = {s.Point.M:R}"));
+        Assert.All(solved, s => Assert.Equal(
+            s.Point.M != IO.Astrodynamics.Constants.TwoPi || s.Point.Eccentricity == LargestEllipticEccentricity,
+            s.ThroughTheElements));
         Assert.Equal(11, solved.Count(s => s.Point.M == IO.Astrodynamics.Constants.TwoPi));
         AssertWithin("ellipse", solved, EllipseFloor, EllipseReducedFloor, EllipseTrueAnomalyFloor);
     }
@@ -541,12 +545,12 @@ public class KeplerEquationTests
     }
 
     // KeplerianElements whose M is that of the point, or null: their constructor keeps M on an open orbit, in [0, 2π)
-    // and at e = 1 − 1e-6 exactly, normalizes it otherwise, fl(2π) to 0, and gives fl(2π) itself for a negative M of
-    // 1e-17 (SpecialFunctions.NormalizeAngle, #453)
+    // and at e = 1 − 1e-6 exactly, and normalizes it otherwise, fl(2π) to 0, a negative M of 1e-17 too since #471 (it
+    // gave fl(2π) itself before), so that M = fl(2π) reaches the solver only (SpecialFunctions.NormalizeAngle)
     private static KeplerianElements ElementsOf(ReferencePoint p, CelestialBody earth)
     {
-        double[] given = p.M == IO.Astrodynamics.Constants.TwoPi ? [p.M, -1e-17] : [p.M];
-        return given.Select(m => Elements(p.Eccentricity, m, earth)).FirstOrDefault(elements => elements.MeanAnomaly() == p.M);
+        var elements = Elements(p.Eccentricity, p.M, earth);
+        return elements.MeanAnomaly() == p.M ? elements : null;
     }
 
     // The points at e = 1 − 1e-6, and those alone, reached through KeplerianElements, whose constructor keeps their M
@@ -629,13 +633,11 @@ public class KeplerEquationTests
     }
 
     // ν from E as EllipticalTrueAnomaly and TrueAnomaly() compute it (OrbitalParameters), for the mean anomalies that
-    // KeplerianElements normalizes
-    private static double TrueAnomalyOf(double anomaly, double e)
-    {
-        double nu = 2 * System.Math.Atan(System.Math.Sqrt((1 + e) / (1 - e)) * System.Math.Tan(anomaly / 2)) %
-                    IO.Astrodynamics.Constants.TwoPi;
-        return nu < 0 ? nu + IO.Astrodynamics.Constants.TwoPi : nu;
-    }
+    // KeplerianElements normalizes: reduced to [0, 2π) by SpecialFunctions.NormalizeAngle (#471; % fl(2π) and a turn of
+    // fl(2π) before)
+    private static double TrueAnomalyOf(double anomaly, double e) =>
+        IO.Astrodynamics.Math.SpecialFunctions.NormalizeAngle(
+            2 * System.Math.Atan(System.Math.Sqrt((1 + e) / (1 - e)) * System.Math.Tan(anomaly / 2)));
 
     // The error of an angle in [0, 2π) against an exact one, across 0 = 2π: x − fl(2π) is exact for x ≥ π
     // (Sterbenz's lemma, cited in KeplerEquation)

@@ -382,16 +382,16 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
         [InlineData(false)]
         public void FromKeplerianElements_AngleAtTwoPi_WritesItsValueInZeroTo360(bool useTrueAnomaly)
         {
-            // KeplerianElements normalizes its angles to [0, 2π) by x % 2π + 2π for x < 0, which for -1e-17 rad gives 2π
-            // exactly (1e-17 is below half the ulp of 2π, 4.4e-16), that is 360° (2π × 180/π rounds to 360): an angle
-            // outside angleRange, which the elements' range check (#708) refuses. FromKeplerianElements writes each angle as
-            // its value in [0, 360): 0 for 2π. Before #708 it wrote 360, which the schema rejects
+            // KeplerianElements normalized its angles to [0, 2π) by x % 2π + 2π for x < 0, which for -1e-17 rad gave fl(2π)
+            // (1e-17 is below half the ulp of 2π, 4.4e-16), that is 360° (2π × 180/π rounds to 360): an angle outside
+            // angleRange, which the elements' range check (#708) refuses. FromKeplerianElements writes each angle as its value
+            // in [0, 360): 0 for 2π (#708; 360 before, which the schema rejects), and since #471 the elements store a
+            // remainder that rounds to fl(2π) as 0
             var earth = new IO.Astrodynamics.Body.CelestialBody(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.Earth);
             var epoch = IO.Astrodynamics.TimeSystem.Time.J2000Tdb;
             var kep = new IO.Astrodynamics.OrbitalParameters.KeplerianElements(6778137.0, 0.001, 0.9, -1e-17, -1e-17, -1e-17,
                 earth, epoch, IO.Astrodynamics.Frames.Frame.ICRF);
-            Assert.Equal(IO.Astrodynamics.Constants.TwoPi, kep.AscendingNode());
-            Assert.Equal(360.0, kep.AscendingNode() * IO.Astrodynamics.Constants.Rad2Deg);
+            Assert.Equal(0.0, kep.AscendingNode());
 
             var elements = OpmKeplerianElements.FromKeplerianElements(kep, useTrueAnomaly);
             Assert.Equal(0.0, elements.RightAscensionOfAscendingNode);

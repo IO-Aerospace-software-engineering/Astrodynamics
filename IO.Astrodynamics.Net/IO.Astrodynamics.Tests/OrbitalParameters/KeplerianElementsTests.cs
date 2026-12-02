@@ -68,6 +68,39 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             LabelAssert.Equal(ke, ke2);
         }
 
+        // The references of the goldens below (#473): the closed forms of the doubles the tests give, at 60 digits
+        // (tools/keplerian_elements/keplerian_elements_reference.py, mpmath; the GM of gm_de440.tpc as the library reads
+        // it); the goldens before were snapshots of older code, compared to 3 or 6 decimals, the velocity of the state
+        // 6.0e-6 m/s and the true anomaly at 300° 3.46e-11 rad off. The bounds are twice the worst departure over Linux
+        // x64, Windows x64 and macOS arm64 (MEASURE lines of the CI, 2026-12-02): the true anomaly 1.1e-16 rad, the
+        // position 1.9e-9 m, the velocity 1.5e-12 m/s, the eccentricity vector 9.7e-17, the angular momentum 0 (its bound
+        // two ulps, 1 m²/s), the energy 1.9e-8 J/kg, the apsis vectors 3.6e-12 m
+        private const double TrueAnomalyBound = 2.3e-16;
+        private const double PositionBound = 3.8e-9;
+        private const double VelocityBound = 3.0e-12;
+        private const double EccentricityVectorBound = 2.0e-16;
+        private const double AngularMomentumBound = 1.0;
+        private const double EnergyBound = 3.8e-8;
+        private const double ApsisBound = 7.3e-12;
+
+        private void AssertNear(string name, double expected, double actual, double bound)
+        {
+            _output.WriteLine($"MEASURE {name}: {actual - expected:E3} (bound {bound:E2})");
+            Assert.True(System.Math.Abs(actual - expected) <= bound, $"{name}: {actual:R} against {expected:R}");
+        }
+
+        // The two-body state of the elements of ToStateVector, with the Earth GM of gm_de440.tpc (#473); CSPICE conics
+        // (spiceypy 8.4.0, N0067) agrees within 1.9e-9 m and 2.1e-12 m/s
+        private void AssertReferenceState(StateVector sv)
+        {
+            AssertNear("state x", -6116559.469556896, sv.Position.X, PositionBound);
+            AssertNear("state y", -1546174.6986767196, sv.Position.Y, PositionBound);
+            AssertNear("state z", 2521950.1574303145, sv.Position.Z, PositionBound);
+            AssertNear("state vx", -807.8383055390901, sv.Velocity.X, VelocityBound);
+            AssertNear("state vy", -5477.646279568224, sv.Velocity.Y, VelocityBound);
+            AssertNear("state vz", -5297.633405398261, sv.Velocity.Z, VelocityBound);
+        }
+
         [Fact]
         public void ToStateVector()
         {
@@ -81,12 +114,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 TimeSystem.Time.CreateTdb(663724800.00001490), Frames.Frame.ICRF);
             StateVector sv = ke.ToStateVector();
             LabelAssert.Equal(TimeSystem.Time.CreateTdb(663724800.00001490), sv.Epoch);
-            Assert.Equal(-6116559.4695568951, sv.Position.X, 3);
-            Assert.Equal(-1546174.6986767196, sv.Position.Y, 3);
-            Assert.Equal(2521950.1574303135, sv.Position.Z, 3);
-            Assert.Equal(-807.83831153459232, sv.Velocity.X, 3);
-            Assert.Equal(-5477.6462810837966, sv.Velocity.Y, 3);
-            Assert.Equal(-5297.6334029262234, sv.Velocity.Z, 3);
+            AssertReferenceState(sv);
         }
 
         [Fact]
@@ -101,12 +129,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 4.541224977546975E+01 * IO.Astrodynamics.Constants.Deg2Rad, earth,
                 TimeSystem.Time.CreateTdb(663724800.00001490), Frames.Frame.ICRF);
             StateVector sv = ke.ToStateVector(TimeSystem.Time.CreateTdb(663724800.00001490));
-            Assert.Equal(-6116559.4695568951, sv.Position.X, 3);
-            Assert.Equal(-1546174.6986767196, sv.Position.Y, 3);
-            Assert.Equal(2521950.1574303135, sv.Position.Z, 3);
-            Assert.Equal(-807.83831153459232, sv.Velocity.X, 3);
-            Assert.Equal(-5477.6462810837966, sv.Velocity.Y, 3);
-            Assert.Equal(-5297.6334029262234, sv.Velocity.Z, 3);
+            AssertReferenceState(sv);
         }
 
         [Fact]
@@ -143,8 +166,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, earth,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
-            double v = ke.TrueAnomaly();
-            Assert.Equal(33.34284399634042, v * IO.Astrodynamics.Constants.Rad2Deg);
+            AssertNear("TrueAnomaly10 nu", 0.5819424097149646, ke.TrueAnomaly(), TrueAnomalyBound);
         }
 
         [Fact]
@@ -183,8 +205,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 300.0 * IO.Astrodynamics.Constants.Deg2Rad, earth,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
-            double v = ke.TrueAnomaly();
-            Assert.Equal(241.18499907498312, v * IO.Astrodynamics.Constants.Rad2Deg, 6);
+            AssertNear("TrueAnomaly300 nu", 4.209472340243379, ke.TrueAnomaly(), TrueAnomalyBound);
         }
 
         [Fact]
@@ -196,10 +217,10 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 0.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
             Vector3 ev = ke.EccentricityVector();
-            Assert.Equal(0.09180000000000033, ev.Magnitude(), 3);
-            Assert.Equal(0.09180000000000033, ev.X, 3);
-            Assert.Equal(0.0, ev.Y, 3);
-            Assert.Equal(0.0, ev.Z, 3);
+            AssertNear("ExcentricityVector |e|", 0.0918, ev.Magnitude(), EccentricityVectorBound);
+            AssertNear("ExcentricityVector x", 0.0918, ev.X, EccentricityVectorBound);
+            Assert.Equal(0.0, ev.Y);
+            Assert.Equal(0.0, ev.Z);
         }
 
         [Fact]
@@ -254,7 +275,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             Vector3 sa = ke.SpecificAngularMomentum();
             Assert.Equal(0.0, sa.X);
             Assert.Equal(0.0, sa.Y);
-            Assert.Equal(4458039255280901.5, sa.Z);
+            AssertNear("SpecificAngularMomentum z", 4458039255280901.5, sa.Z, AngularMomentumBound);
         }
 
         [Fact]
@@ -268,7 +289,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 46.029 * IO.Astrodynamics.Constants.Deg2Rad, earth,
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
             double energy = ke.SpecificOrbitalEnergy();
-            Assert.Equal(-29305357.070616387, energy, 6);
+            AssertNear("SpecificOrbitalEnergy", -29305357.070616376, energy, EnergyBound);
         }
 
         [Fact]
@@ -282,10 +303,10 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
             var pv = ke.PerigeeVector();
-            Assert.Equal(10000.0, pv.Magnitude(), 9);
-            Assert.Equal(659.6961052988253, pv.X, 3);
-            Assert.Equal(9213.804796489718, pv.Y, 3);
-            Assert.Equal(3830.2222155948903, pv.Z, 3);
+            AssertNear("PerigeeVector |r|", 10000.0, pv.Magnitude(), ApsisBound);
+            AssertNear("PerigeeVector x", 659.6961052988247, pv.X, ApsisBound);
+            AssertNear("PerigeeVector y", 9213.804796489718, pv.Y, ApsisBound);
+            AssertNear("PerigeeVector z", 3830.22221559489, pv.Z, ApsisBound);
         }
 
         [Fact]
@@ -299,10 +320,10 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
             var av = ke.ApogeeVector();
-            Assert.Equal(30000.0, av.Magnitude(), 9);
-            Assert.Equal(-1979.0883158964757, av.X, 3);
-            Assert.Equal(-27641.41438946915, av.Y, 3);
-            Assert.Equal(-11490.66664678467, av.Z, 3);
+            AssertNear("ApogeeVector |r|", 30000.0, av.Magnitude(), ApsisBound);
+            AssertNear("ApogeeVector x", -1979.0883158964741, av.X, ApsisBound);
+            AssertNear("ApogeeVector y", -27641.414389469155, av.Y, ApsisBound);
+            AssertNear("ApogeeVector z", -11490.66664678467, av.Z, ApsisBound);
         }
 
         [Fact]
@@ -336,8 +357,11 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             m = km180.MeanAnomaly(v180);
             Assert.Equal(180.0, m * IO.Astrodynamics.Constants.Rad2Deg);
 
+            // The round trip M → ν → M of 270° is the given M to the rounding of the two conversions: one ulp at 4.7 rad
+            // (8.9e-16) since #471, whose turn added to the negative M of Kepler's equation is no longer 2.4e-16 low; the
+            // exact 270° of before was that bias cancelling the rounding
             m = km270.MeanAnomaly(v270);
-            Assert.Equal(270.0, m * IO.Astrodynamics.Constants.Rad2Deg);
+            Assert.Equal(270.0 * IO.Astrodynamics.Constants.Deg2Rad, m, 1.8e-15);
         }
 
         [Fact]

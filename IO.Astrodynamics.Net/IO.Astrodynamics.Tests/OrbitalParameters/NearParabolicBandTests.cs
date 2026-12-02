@@ -38,11 +38,18 @@ public class NearParabolicBandTests
     // 1e-8 relative). Outside it, Kepler's equation of the conic, unchanged: 1.895e-7 of |r| and 9.477e-8 of |v| on the
     // three at e = 1 − 1.1e-6 before the periapsis (3.1 m), where KeplerianElements keeps the mean anomaly in [0, 2π)
     // (#471), 9.4e-10 and 4.7e-10 on the hyperbola side. The times to a radius, ticks of Time: 4.589e-8 s to ν = 1 rad
-    // and 4.551e-8 s to 2e7 m on the three (Barker's times were up to 1.5e-3 s off the conic's)
+    // and 4.551e-8 s to 2e7 m on the three (Barker's times were up to 1.5e-3 s off the conic's). With #471 the mean
+    // anomaly is reduced to [0, 2π) without the bias of the double 2π: at e = 1 − 1.1e-6 before the periapsis it lies
+    // near 2π, where doubles are 8.9e-16 apart and dν/dM ≈ 1e9, so the state is a draw of that rounding, metres either
+    // way: ν0 = −1.5 moved from 3.11, 1.89 and 0.17 m to 0.52, 4.49 and 0.80 m (dt = −3600, 600 and 86400 s), 4.507e-7
+    // of |r| and 2.254e-7 of |v| on Linux x64, a re-measurement of an intended change of results; over 200 such states
+    // against 60 digits (a probe of tools/near_parabolic, 2026-12-02, not a committed test) the mean error went from
+    // 2.29 to 1.58 m at −3600 s and stayed 1.87 to 1.88 m at 600 s (worst 5.33 and 5.35 m), no degradation. Twice the
+    // worst over Linux x64, Windows x64 and macOS arm64 (MEASURE lines of the CI, 2026-12-02)
     private const double MotionPositionBound = 1.4e-14;
     private const double MotionVelocityBound = 7.3e-15;
-    private const double OutsidePositionBound = 3.8e-7;
-    private const double OutsideVelocityBound = 1.9e-7;
+    private const double OutsidePositionBound = 9.1e-7;
+    private const double OutsideVelocityBound = 4.6e-7;
     private const double TimeToNu1Bound = 9.2e-8;
     private const double TimeTo2e7Bound = 9.2e-8;
 
@@ -1013,8 +1020,11 @@ public class NearParabolicBandTests
             for (int k = 0; k < 4; k++)
             {
                 Measure($"#477 {name} angle {k} error (rad)", actual[k] - angles[k]);
-                // Worst 1.1e-16 rad on Linux x64, Windows x64 and macOS arm64 (CI run 44225490669); twice the worst
-                Assert.InRange(actual[k] - angles[k], -2.3e-16, 2.3e-16);
+                // Worst 1.1e-16 rad on Linux x64, Windows x64 and macOS arm64 (CI run 44225490669); since #471, the
+                // argument of periapsis of case 2 (5.05 rad) one ulp off, 8.9e-16 rad on Linux x64: the turn added to its
+                // atan2 angle rounded once to the nearest double, no longer 2.4e-16 low (before, the bias cancelled the
+                // rounding of atan2 there). Twice the worst over the three platforms (MEASURE lines of the CI, 2026-12-02)
+                Assert.InRange(actual[k] - angles[k], -1.8e-15, 1.8e-15);
             }
         }
     }

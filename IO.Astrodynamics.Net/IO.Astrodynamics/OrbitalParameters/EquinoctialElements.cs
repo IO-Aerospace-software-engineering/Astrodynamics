@@ -388,9 +388,9 @@ namespace IO.Astrodynamics.OrbitalParameters
             ? L0
             : System.Math.Atan2(System.Math.Sin(L0), System.Math.Cos(L0));
 
-        // An angle of at most a few turns in [0, 2π] (2π only for a tiny negative angle), +0.0 for a zero of either
-        // sign, which a TLE would print as -0.0000 (#452)
-        private static double WithinOneTurn(double angle) => SpecialFunctions.NormalizeAngle(angle) + 0.0;
+        // An angle of at most a few turns in [0, 2π), +0.0 for a zero of either sign, which a TLE would print as -0.0000
+        // (#452, #471)
+        private static double WithinOneTurn(double angle) => SpecialFunctions.NormalizeAngle(angle);
 
         /// <summary>
         /// Converts the current instance to Keplerian elements.

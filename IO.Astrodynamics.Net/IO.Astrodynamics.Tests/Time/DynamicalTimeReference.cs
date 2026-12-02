@@ -13,9 +13,11 @@ namespace IO.Astrodynamics.Tests.Time;
 /// double, so it is not quantized by an absolute epoch in double (1.2e-7 s near 2025).
 /// </summary>
 /// <remarks>
-/// The framework's TDB − TT series is within 1.2423 µs of the leap seconds kernel's formula from 1972 to 2100 (measured
-/// on 935 041 instants, design of #501, §9), so a difference of two instants through a TDB tag can differ from this
-/// reference by 2.49 µs at most; a difference between UTC, TAI, TT and GPS tags is exact in both.
+/// The framework's TDB − TT series is within 1.0055 µs of the leap seconds kernel's formula from 1972 to 2100, and within
+/// 1.0553 µs once rounded to the tick (20 000 001 instants, 2026-12-02, #659; <c>docs/reference/time-and-windows.md</c>,
+/// "TDB − TT"; the 1.2423 µs quoted before carried rounding noise), so a difference of two instants with one end
+/// through the series can differ from this reference by <see cref="SeriesDeparture"/>, one with both ends through it by
+/// <see cref="SeriesBound"/>; a difference between UTC, TAI, TT and GPS tags is exact in both.
 /// </remarks>
 internal static class DynamicalTimeReference
 {
@@ -25,8 +27,11 @@ internal static class DynamicalTimeReference
     private const double M1 = 1.99096871e-7;
     private static readonly long J2000Ticks = TimeSystem.Time.J2000Calendar.Ticks;
 
-    /// <summary>The bound of a difference through a TDB tag: twice the largest departure of the two series.</summary>
-    internal const double SeriesBound = 2.49e-6;
+    /// <summary>The largest departure of the two series, at the tick: 1.0553 µs rounded up (#659).</summary>
+    internal const double SeriesDeparture = 1.06e-6;
+
+    /// <summary>The bound of a difference with both ends through the series: twice <see cref="SeriesDeparture"/>.</summary>
+    internal const double SeriesBound = 2.0 * SeriesDeparture;
 
     /// <summary>
     /// The bound of a difference between two TDB tags <paramref name="seconds"/> apart, which carries the change of the
@@ -36,11 +41,11 @@ internal static class DynamicalTimeReference
     /// Both series are A sin(M + e sin M) of the mean anomaly of the Earth, with A, e and the rate of M a few 1e-4
     /// apart, so their departure is, to 1e-10 s, a trigonometric polynomial of the annual and semi-annual frequencies.
     /// By Bernstein's inequality its rate is at most the semi-annual angular frequency (2 M1) times its largest value
-    /// (1.2423 µs, half of <see cref="SeriesBound"/>): 4.95e-13 s per second, 1.78e-9 s over an hour. The largest rate
-    /// sampled from 1972 to 2100 is 2.0e-13 s per second (computed, 2026-11-01).
+    /// (<see cref="SeriesDeparture"/>): 4.22e-13 s per second, 1.52e-9 s over an hour. The largest rate sampled from 1972
+    /// to 2100 is 2.0e-13 s per second (computed, 2026-11-01).
     /// </remarks>
     internal static double SeriesChangeBound(double seconds) =>
-        2.0 * M1 * (SeriesBound / 2.0) * System.Math.Abs(seconds);
+        2.0 * M1 * SeriesDeparture * System.Math.Abs(seconds);
 
     /// <summary>The TT seconds from <paramref name="from"/> to <paramref name="to"/>.</summary>
     internal static double TtSecondsBetween(TimeSystem.Time from, TimeSystem.Time to)

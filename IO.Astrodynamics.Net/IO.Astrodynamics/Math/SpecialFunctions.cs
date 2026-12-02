@@ -57,18 +57,59 @@ namespace IO.Astrodynamics.Math
         }
 
         /// <summary>
-        /// Normalizes an angle to the range [0, 2π).
-        /// This method ensures that the angle is always non-negative and within the specified range.
-        /// If the input angle is negative, it adds 2π to bring it into the desired range.
+        /// Normalizes an angle to the range [0, 2π): the double nearest the angle modulo 2π, an angle already in
+        /// [0, 2π) unchanged.
         /// </summary>
-        /// <param name="angle"></param>
-        /// <returns></returns>
+        /// <remarks>
+        /// The turns are removed with 2π held in two doubles (<c>Constants.TwoPiHigh</c> and <c>Constants.TwoPiLow</c>,
+        /// internal) and Knuth's TwoSum, so the result is the nearest double of the exact remainder for an angle below
+        /// 2^22 turns (2.6e7 rad), but for the 1.4e-26 rad per turn that the two doubles leave of 2π, which moves the last
+        /// bits of a remainder below about 1e-10 rad only, and within the spacing of the angle beyond 2^22 turns (#471). Before, the remainder and the
+        /// turn added were those of <see cref="Constants.TwoPi"/>, the double 2.449e-16 below 2π: an angle given negative
+        /// came back 2.449e-16 low, and one reduced by k turns k × 2.449e-16 high (1.3e-12 rad on the mean anomaly of a
+        /// LEO after a year). A remainder that rounds to <see cref="Constants.TwoPi"/>, within 6.9e-16 of 2π, is 0: the
+        /// result stays below 360° in degrees, and the function is idempotent; a zero of either sign is +0.0.
+        /// </remarks>
+        /// <param name="angle">The angle, in radians.</param>
+        /// <returns>The angle in [0, 2π), NaN for an angle that is not finite.</returns>
         public static double NormalizeAngle(double angle)
         {
-            angle %= Constants.TwoPi;
-            if (angle < 0)
-                angle += Constants.TwoPi;
-            return angle;
+            if (angle >= 0.0 && angle < Constants.TwoPi)
+            {
+                return angle + 0.0;
+            }
+
+            // The quotient by the double 2π rounds, so the turn count can be one off at a multiple of 2π: a remainder
+            // below 0 takes one turn less; one that rounds to 2π or above one turn more, unless that remainder is below 0,
+            // in which case the first rounded to fl(2π) and is 0
+            double turns = System.Math.Floor(angle / Constants.TwoPi);
+            double remainder = RemoveTurns(angle, turns);
+            if (remainder < 0.0)
+            {
+                remainder = RemoveTurns(angle, turns - 1.0);
+            }
+            else if (remainder >= Constants.TwoPi)
+            {
+                double next = RemoveTurns(angle, turns + 1.0);
+                if (next >= 0.0)
+                {
+                    remainder = next;
+                }
+            }
+
+            return remainder >= Constants.TwoPi ? 0.0 : remainder + 0.0;
+        }
+
+        // angle − 2π turns rounded once: the TwoSum of the angle and −turns TwoPiHigh (exact for |turns| < 2^22), whose
+        // rounding error t joins the low part (D. E. Knuth, The Art of Computer Programming, vol. 2, 3rd ed., 1997,
+        // section 4.2.2, theorem B, to be verified by S. Guillet)
+        private static double RemoveTurns(double angle, double turns)
+        {
+            double p = -turns * Constants.TwoPiHigh;
+            double s = angle + p;
+            double b = s - angle;
+            double t = (angle - (s - b)) + (p - b);
+            return s + (t - turns * Constants.TwoPiLow);
         }
 
         /// <summary>
