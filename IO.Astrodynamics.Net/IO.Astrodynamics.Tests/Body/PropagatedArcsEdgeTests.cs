@@ -81,6 +81,12 @@ public class PropagatedArcsEdgeTests
     /// chain of four, 60 s; CI run 41651463194).</summary>
     internal const double OutputAtTheImpulse = 1.5e-6;
 
+    /// <summary>The read at a Velocity-Verlet output a tick before an impulse against that output, m: the Lagrange of the
+    /// earlier arc, whose closing state is at its label (#572; on 2026-11-10, up to half a tick of motion, 3.96e-4 m on
+    /// this chain, #638, the test allowing it). Worst 1.50e-8 m on Linux x64 (the chain of four, 10 s), the read of
+    /// the interpolation alone: twice the worst over the three platforms (MEASURE lines of the CI, 2026-12-02).</summary>
+    internal const double OutputBeforeTheImpulse = 3.0e-8;
+
     /// <summary>The SPK at the end of a propagation that ends at, or just after, an impulse, against the solution there, m and
     /// m/s, and at the start and the end of a window with an impulse within 2 µs of either. Worst 9.31e-10 m, the same on the
     /// three platforms, and 1.29e-12 / 1.29e-12 / 9.09e-13 m/s (the impulse at the end, RK7(8), 10 s; CI run 41651463194).</summary>
@@ -713,9 +719,10 @@ public class PropagatedArcsEdgeTests
     /// after it, 1.19e-7 s in the ET double, when they truncated): the output is not stored, the states of the impulse
     /// are; the read at an output at or after the impulse is the state after it, against the output state. An output a
     /// tick before the impulse reads the earlier arc, whose closing state, the state before the impulse at the end of its
-    /// segment, carries the label of the impulse: the nearest tick of that end, up to half a tick from it (0.46, 0.08 and
-    /// 0.03 tick here), so the read is off the output by |v| times that residual, half a tick of motion at most (3.96e-4 m
-    /// at 8.6 km/s).
+    /// segment, carries the label of the impulse; Velocity-Verlet integrates its step to the tick of that label (#572), so
+    /// the closing state is at its label and the read is the output to the interpolation (on 2026-11-10 the label was up
+    /// to half a tick off the end of the segment, 0.46, 0.08 and 0.03 tick here, the read 3.96e-4 m off at 8.6 km/s, #638;
+    /// the label offset measured 0 on 1 995 events of both integrators, 2026-12-02).
     /// </summary>
     [Theory]
     [InlineData("Apogee|VVd|10|Propagate|ICRF|Earth", 1, 0, 0)]
@@ -737,7 +744,7 @@ public class PropagatedArcsEdgeTests
             var read = run.Spacecraft.GetEphemeris(output.Epoch, run.ReadCenter, Frame.ICRF, Aberration.None);
             double error = (read.Position - output.Position).Magnitude();
             if (output.Epoch < tc)
-                worstBefore = System.Math.Max(worstBefore, error / (output.Velocity.Magnitude() * 0.5e-7));
+                worstBefore = System.Math.Max(worstBefore, error);
             else
                 worst = System.Math.Max(worst, error);
         }
@@ -745,7 +752,7 @@ public class PropagatedArcsEdgeTests
         int atTc = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Contains(o.Epoch));
         int tickAfter = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
         int tickBefore = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
-        _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:F3} of half a tick of motion");
+        _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:E3} m");
         Assert.True(atImpulses > 0);
         Assert.Equal(expectedAtTc, atTc);
         Assert.Equal(expectedTickAfter, tickAfter);
@@ -753,7 +760,7 @@ public class PropagatedArcsEdgeTests
         // Both states of each impulse are stored at its epoch
         foreach (var tc in run.ImpulseEpochs) Assert.Equal(2, stored.Count(x => x.Epoch == tc));
         Assert.True(worst <= OutputAtTheImpulse, $"read - output {worst:E3} m");
-        Assert.True(worstBefore <= 1.0, $"read - output before the impulse {worstBefore:F3} of half a tick of motion");
+        Assert.True(worstBefore <= OutputBeforeTheImpulse, $"read - output before the impulse {worstBefore:E3} m");
     }
 
     /// <summary>

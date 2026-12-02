@@ -39,6 +39,18 @@ var flyby = KeplerianElements.Parabolic(6800e3, 0.5, 0.3, 0.2, 0.0, earth, epoch
 Console.WriteLine($"{transfer.TrueAnomaly()} rad, {transfer.MeanAnomaly()} rad; q = {flyby.PerigeeRadius()} m");
 ```
 
+The angles Ω, ω and M of an ellipse are brought into [0, 2π) by `SpecialFunctions.NormalizeAngle`, and so are Ω, ω, ν,
+the true anomaly of elements and the longitudes of every `OrbitalParameters`
+([#471](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/471)): 2π is held in two doubles, so
+a turn added to a negative angle (a node, an argument or an anomaly of a state in (π, 2π), a negative angle given to the
+constructor) gives the double nearest the angle modulo 2π, the turns removed (`AtEpoch`, the longitudes) within one
+ulp of it, and a remainder within 6.9e-16 of 2π, which rounds to the double `Constants.TwoPi`, is 0, below 360° in
+degrees. Before, the turn was the double 2π, 2.449e-16 below 2π: an angle
+in (π, 2π) of a state, or given negative, came back about 2.4e-16 low, the mean anomaly of `AtEpoch` k × 2.449e-16
+high after k turns (1.3e-12 rad for a LEO after a year), and an angle in [−6.9e-16, 0) was fl(2π), 360° in degrees,
+which `MeanElements` refuses. The change is at the rounding level: one ulp of an angle, about 1e-15 relative on a
+state after the apoapsis at high e.
+
 ## Properties
 
 | Property | Description |

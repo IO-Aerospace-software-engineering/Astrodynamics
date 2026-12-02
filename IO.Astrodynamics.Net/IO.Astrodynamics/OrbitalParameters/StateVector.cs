@@ -257,13 +257,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                 return _ascendingNode.Value;
             }
 
-            var omega = System.Math.Atan2(n.Y, n.X);
-            if (omega < 0.0)
-            {
-                omega += Constants.TwoPi;
-            }
-
-            _ascendingNode = omega;
+            _ascendingNode = SpecialFunctions.NormalizeAngle(System.Math.Atan2(n.Y, n.X));
 
 
             return _ascendingNode.Value;
@@ -295,7 +289,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                 _periapsisArgument = System.Math.Atan2(e.Y, e.X);
                 if (Inclination() > Constants.HalfPi)
                 {
-                    _periapsisArgument = Constants.TwoPi - _periapsisArgument;
+                    _periapsisArgument = SpecialFunctions.NormalizeAngle(-_periapsisArgument.Value);
                     return _periapsisArgument!.Value;
                 }
             }
@@ -390,13 +384,7 @@ namespace IO.Astrodynamics.OrbitalParameters
             var omega = AscendingNodeVector();
             var v = AngleInOrbitPlane(omega, sv.Position);
 
-            v -= ArgumentOfPeriapsis();
-            if (v < 0.0)
-            {
-                v += Constants.TwoPi;
-            }
-
-            return v % Constants.TwoPi;
+            return SpecialFunctions.NormalizeAngle(v - ArgumentOfPeriapsis());
         }
 
         /// <summary>
@@ -435,7 +423,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         {
             var hHat = SpecificAngularMomentum().NormalizeOrZero();
             double angle = System.Math.Atan2(hHat.Dot(from.Cross(to)), from.Dot(to));
-            return angle < 0.0 ? angle + Constants.TwoPi : angle;
+            return SpecialFunctions.NormalizeAngle(angle);
         }
 
         #region Operators

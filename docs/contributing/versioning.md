@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14 and 15 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15 and 16 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -60,7 +60,9 @@ conversions of a time at the limits of a calendar, the shape checks of `Matrix`,
 and the type `CelestialBody.ToString` prints for a site; the mass of the two-body avoidance trial, that of the
 propagated paths; the light time of the occultation search with a point against an ellipsoid, that of `gfoclt`; the
 illumination of a site measured from the geodetic normal, whatever the site; the cancellations near e = 1 of the
-perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit.
+perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit;
+angles brought into [0, 2π) without the bias of the double 2π (step 16, whose goldens of `KeplerianElementsTests`, #473, and bound of the TDB − TT departure in the tests, #659,
+change the tests only).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -268,6 +270,37 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   2.2e-11 relative off at e = 0.9999995 against 50 digits (`tools/conic_state/perigee_clamp_reference.py`), 1.7e-16
   now. Only a fit that reaches the constraint can move, at the rounding level; below e = 0.5, bit for bit. Migration:
   none.
+- **Angles brought into [0, 2π) without the bias of the double 2π**
+  ([#471](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/471), step 16 of #850).
+  `SpecialFunctions.NormalizeAngle` removes the turns with 2π held in two doubles (`Constants.TwoPiHigh` and
+  `Constants.TwoPiLow`, internal, the constants of the Kepler solver of #453) and Knuth's TwoSum: one turn added or
+  removed gives the double nearest the angle modulo 2π (100 000 random angles in (−2π, 0) against 60 digits,
+  `tools/normalize_angle`), more turns within one ulp of it (44 of 100 000 up to 2.6e7 rad one ulp off), and from
+  2^53 rad, where the turn count of the quotient can be several turns off, the remainder of the double 2π, within half
+  the spacing of the angle; a remainder that rounds to `Constants.TwoPi`, within 6.9e-16 of 2π, is 0, so the result
+  stays below 360° and the function is idempotent, and a zero is +0.0. The angles of the orbital elements go through it:
+  Ω, ω and M given to `KeplerianElements`, Ω, ω and ν of a `StateVector`, `TrueAnomaly()`, the mean anomaly of
+  `TrueAnomalyToMeanAnomaly`, the true anomaly of the near-parabolic band, `TrueLongitude()` and `MeanLongitude()`.
+  Before, the remainder and the turn were those of the double 2π, 2.449e-16 below 2π: Ω, ω and ν of a state came back
+  2.5e-16 to 3.4e-16 rad low on average in [π, 4) (600 states at e = 0.7277 and 0.99 against 60 digits,
+  `tools/normalize_angle/state_angles_reference.py`; +1.1e-16 to +1.9e-16 now, the nearest doubles, 1.99e-16 above on
+  that grid), up to 1.5e-16 low in [4, 2π) (within 2.4e-17 now); a negative angle given to the elements 2.449e-16 low;
+  the mean anomaly of `AtEpoch` k × 2.449e-16 high after k turns (1.3e-12 rad for a LEO after a year); and an angle in
+  [−6.9e-16, 0) was fl(2π), 360° in degrees, which `MeanElements` refused. What moves, at the rounding level (an ulp of
+  an angle, about 1e-15 relative of a state after the apoapsis at high e): the angles above where they lie in (π, 2π) or
+  come from a negative or reduced angle, the states built from them, and the epoch of `ToStateVector(ν)`
+  (`EpochAtMeanAnomaly`). One value moves by 2π: `ArgumentOfPeriapsis()` of an equatorial retrograde state, 2π − atan2
+  before, up to 3π, now in [0, 2π) (7.39063 rad before, 1.10745 rad now, for r = (7000 km, 0, 0), v = (−1000, −7800, 0)
+  m/s). Where the anomaly lies near 2π at e → 1, its state is a draw of the rounding of M there (doubles 8.9e-16 apart,
+  dν/dM ≈ 1e9 at e = 1 − 1.1e-6 before the periapsis): metres before and after, the mean error over 200 such states
+  against 60 digits 2.29 m before and 1.58 m now 3600 s earlier, 1.87 and 1.88 m 600 s later. Angles given in [0, 2π),
+  the open orbits' mean anomaly and the frame, coordinate, site and maneuver angles are unchanged, bit for bit. The
+  goldens and bounds this moves are recaptured: `KeplerianElementsTests.TrueAnomalyToMeanAnomaly` (270° exactly before,
+  the bias cancelling the rounding; one ulp, 8.9e-16 rad, now), `KeplerianFactoriesTests` (ν + fl(2π) before, the
+  nearest double now), `NearParabolicBandTests` (#477's ω of case 2 one ulp, 8.9e-16 rad; #753 outside the band
+  4.507e-7 of |r| from 1.895e-7), `EquinoctialElementsSingularityTests` (`AtATrueAnomaly`, e 0.9, 1.31e-14 of |r| from
+  3.61e-15, within the median of 8.85e-15 over 401 epochs its comment records), and `KeplerEquationTests`, whose ν
+  mirrored the former reduction and whose M = fl(2π) no longer comes from elements given −1e-17. Migration: none.
 - **The illumination of a site from the geodetic normal, whatever the site**
   ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654), step 14 of #850, D9, decided by
   S. Guillet, 2026-12-02). `Site.FindIlluminationWindows`, and so `FindDayWindows` and the day windows of `Launch`,

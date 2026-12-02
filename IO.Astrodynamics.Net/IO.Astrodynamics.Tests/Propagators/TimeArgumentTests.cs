@@ -39,7 +39,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// Over an hour from 2021-03-20 12:00 TDB, TDB − TT changes by 2.8e-7 s, 2.2 mm of a LEO: the Kepler bound below, ten
 /// times smaller, tells the two time arguments apart, and so does the bound of the length (1.8e-9 s between two TDB
 /// tags, the change of the departure of the two series over the hour, <see cref="DynamicalTimeReference.SeriesChangeBound"/>).
-/// A window from a TDB tag to a UTC tag carries the departure of the series at its TDB end, up to 1.2 µs, and is checked
+/// A window from a TDB tag to a UTC tag carries the departure of the series at its TDB end, up to 1.06 µs, and is checked
 /// to that resolution only.
 /// </para>
 /// </remarks>
@@ -88,13 +88,13 @@ public class TimeArgumentTests
         var solution = Spacecraft(-5011, initial).Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = Step, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the TT seconds between the instants, exact in ticks without a TDB tag, within the change of the
-        // departure of the two series between two TDB tags (1.8e-9 s over the hour), within the departure itself from a
-        // TDB tag to a UTC tag (2.49e-6 s); the propagation of the leap second runs to its 3 601 s past its grid of
+        // departure of the two series between two TDB tags (1.5e-9 s over the hour), within the departure itself at the
+        // TDB end from a TDB tag to a UTC tag (1.06e-6 s, #659); the propagation of the leap second runs to its 3 601 s past its grid of
         // 3 600 s, the window end replacing the last grid point, 1 s before it (#741: the outputs stopped at 3 600 s)
         double reference = DynamicalTimeReference.TtSecondsBetween(window.StartDate, window.EndDate);
         double integrated = WindowEndAssert.IntegratedSeconds(solution);
         double bound = tags == "TDB" ? DynamicalTimeReference.SeriesChangeBound(reference)
-            : tags.Contains("TDB") ? DynamicalTimeReference.SeriesBound : 1e-9;
+            : tags.Contains("TDB") ? DynamicalTimeReference.SeriesDeparture : 1e-9;
         _output.WriteLine($"{tags}, {(rk78 ? "RK7(8)" : "Velocity-Verlet")}: {integrated:R} s integrated, " +
                           $"{integrated - reference:E3} s from the reference");
         Assert.Same(PropagationTimeArgument.Tt, solution.TimeArgument);

@@ -40,8 +40,9 @@ public class KeplerianFactoriesTests
     {
         var ke = KeplerianElements.FromTrueAnomaly(a, e, 0.5, 0.3, 0.2, nu, _earth, Epoch, Frames.Frame.ICRF);
 
-        // The true anomaly as given, an angle in [0, 2π) as the true anomaly computed from M (#668, R23)
-        Assert.Equal(nu < 0.0 ? nu + IO.Astrodynamics.Constants.TwoPi : nu, ke.TrueAnomaly());
+        // The true anomaly as given, an angle in [0, 2π) as the true anomaly computed from M (#668, R23): ν + 2π rounded
+        // once for a negative ν (SpecialFunctions.NormalizeAngle, #471; ν + fl(2π), 2.449e-16 lower, before)
+        Assert.Equal(nu < 0.0 ? IO.Astrodynamics.Math.SpecialFunctions.NormalizeAngle(nu) : nu, ke.TrueAnomaly());
 
         // M of the closed forms: tan(E/2) = √((1 − e)/(1 + e)) tan(ν/2), M = E − e sin E for an ellipse (in [0, 2π));
         // tanh(H/2) = √((e − 1)/(e + 1)) tan(ν/2), M = e sinh H − H for a hyperbola

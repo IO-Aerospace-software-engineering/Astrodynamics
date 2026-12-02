@@ -284,26 +284,21 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
 
         if (IsElliptical())
         {
-            _trueAnomaly = EllipticalTrueAnomaly() % Constants.TwoPi;
+            _trueAnomaly = SpecialFunctions.NormalizeAngle(EllipticalTrueAnomaly());
         }
         else if (IsParabolic())
         {
-            _trueAnomaly = ParabolicTrueAnomaly() % Constants.TwoPi;
+            _trueAnomaly = SpecialFunctions.NormalizeAngle(ParabolicTrueAnomaly());
         }
         else if (IsHyperbolic())
         {
-            _trueAnomaly = HyperbolicTrueAnomaly() % Constants.TwoPi;
+            _trueAnomaly = SpecialFunctions.NormalizeAngle(HyperbolicTrueAnomaly());
         }
         else
         {
             // Only a non-finite eccentricity takes no branch: no conic has it (#476; the message of an empty Nullable before)
             throw new InvalidOperationException(
                 $"No conic has the eccentricity e = {Eccentricity():R}: the true anomaly is undefined.");
-        }
-
-        if (_trueAnomaly < 0)
-        {
-            _trueAnomaly += Constants.TwoPi;
         }
 
         return _trueAnomaly.Value;
@@ -534,7 +529,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     {
         if (trueAnomaly < 0.0)
         {
-            trueAnomaly += Constants.TwoPi;
+            trueAnomaly = SpecialFunctions.NormalizeAngle(trueAnomaly);
         }
 
         // On an open orbit the mean anomaly is not an angle: it grows without bound, negative before the periapsis, so it
@@ -547,8 +542,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             }
 
             // Kepler's equation in the forms that do not cancel near the periapsis at e → 1 (#484)
-            var res = KeplerEquation.EllipticMeanAnomaly(eccentricAnomaly, eccentricity) % Constants.TwoPi;
-            return res < 0 ? res + Constants.TwoPi : res;
+            return SpecialFunctions.NormalizeAngle(KeplerEquation.EllipticMeanAnomaly(eccentricAnomaly, eccentricity));
         }
         else if (eccentricity > 1)
         {
@@ -667,12 +661,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         double time = TimeFromPeriapsis(EccentricAnomaly()) + elapsed;
         double universal = UniversalKepler.Solve(time, q, e, gm);
         var (barker, trueAnomaly) = UniversalKepler.Anomalies(universal, q, e);
-        trueAnomaly %= Constants.TwoPi;
-        if (trueAnomaly < 0.0)
-        {
-            trueAnomaly += Constants.TwoPi;
-        }
-
+        trueAnomaly = SpecialFunctions.NormalizeAngle(trueAnomaly);
         return (barker + System.Math.Pow(barker, 3) / 3.0, trueAnomaly);
     }
 
@@ -1113,7 +1102,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// orbit plane (#687).</exception>
     public double TrueLongitude()
     {
-        _trueLongitude ??= (AscendingNode() + ArgumentOfPeriapsis() + TrueAnomaly()) % Constants.TwoPi;
+        _trueLongitude ??= SpecialFunctions.NormalizeAngle(AscendingNode() + ArgumentOfPeriapsis() + TrueAnomaly());
         return _trueLongitude.Value;
     }
 
@@ -1129,7 +1118,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// orbit plane (#687).</exception>
     public double TrueLongitude(Time epoch)
     {
-        return (AscendingNode() + ArgumentOfPeriapsis() + TrueAnomaly(epoch)) % Constants.TwoPi;
+        return SpecialFunctions.NormalizeAngle(AscendingNode() + ArgumentOfPeriapsis() + TrueAnomaly(epoch));
     }
 
     /// <summary>
@@ -1140,7 +1129,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// orbit plane (#687).</exception>
     public double MeanLongitude()
     {
-        _meanLongitude ??= (AscendingNode() + ArgumentOfPeriapsis() + MeanAnomaly()) % Constants.TwoPi;
+        _meanLongitude ??= SpecialFunctions.NormalizeAngle(AscendingNode() + ArgumentOfPeriapsis() + MeanAnomaly());
         return _meanLongitude.Value;
     }
 

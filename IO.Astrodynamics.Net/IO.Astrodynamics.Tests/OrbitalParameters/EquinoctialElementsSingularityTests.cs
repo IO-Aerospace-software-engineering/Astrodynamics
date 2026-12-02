@@ -303,10 +303,14 @@ public class EquinoctialElementsSingularityTests
         // re-measurement of an intended change of results, not a relaxation: twice the worst, rounded up, 6.4e-16 for the
         // position and 2.4e-16 for the velocity. That failure stopped the test before the group large L on macOS arm64,
         // whose bounds are unchanged (5.39e-16 and 4.50e-16 on Linux x64 and Windows x64 in that run, and on macOS arm64 in
-        // CI run 44327047861), to be confirmed on macOS arm64 by the next CI run
+        // CI run 44327047861), to be confirmed on macOS arm64 by the next CI run. With #471 the mean anomaly of ν and the
+        // difference of EpochAtMeanAnomaly are reduced to [0, 2π) without the bias of the double 2π, another draw of the
+        // rounding of the epoch of ν, as foreseen above: e 0.9, 1.31e-14 and 6.91e-15 (equatorial, lop 250, L 300) on
+        // Linux x64, within the 401 epochs' median and worst above, the bounds from 7.3e-15 and 3.8e-15 to 2.7e-14 and
+        // 1.4e-14 (twice the worst over Linux x64, Windows x64 and macOS arm64, MEASURE lines of the CI, 2026-12-02)
         var bounds = new Dictionary<string, (double Position, double Velocity)>
         {
-            ["e <= 0.05"] = (3.3e-15, 3.1e-15), ["e 0.9"] = (7.3e-15, 3.8e-15), ["hyperbola"] = (6.4e-16, 2.4e-16),
+            ["e <= 0.05"] = (3.3e-15, 3.1e-15), ["e 0.9"] = (2.7e-14, 1.4e-14), ["hyperbola"] = (6.4e-16, 2.4e-16),
             ["large L"] = (1.1e-15, 9.8e-16)
         };
         Assert.Equal(58, cases.Count);

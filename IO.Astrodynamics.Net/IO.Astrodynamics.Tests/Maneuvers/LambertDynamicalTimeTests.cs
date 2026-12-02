@@ -77,10 +77,10 @@ public class LambertDynamicalTimeTests
 
     // The framework's time of flight against the reference's: when both tags are TDB, or neither is, the change of the
     // two series over the 40 min, below 1e-9 s, plus two ticks of the TDB conversions of the epochs about the Moon; a
-    // TDB tag and another, the departure of the two series at one end, 1.2423 µs at most (DynamicalTimeReference),
-    // plus a tick
+    // TDB tag and another, the departure of the two series at one end (DynamicalTimeReference.SeriesDeparture), plus a
+    // tick
     private static double ElapsedBound(string fromTag, string toTag) =>
-        (fromTag == "TDB") == (toTag == "TDB") ? 2.1e-7 : 1.2423e-6 + 1e-7;
+        (fromTag == "TDB") == (toTag == "TDB") ? 2.1e-7 : DynamicalTimeReference.SeriesDeparture + 1e-7;
 
     private static TimeSystem.Time Tagged(TimeSystem.Time utc, string tag) => tag switch
     {

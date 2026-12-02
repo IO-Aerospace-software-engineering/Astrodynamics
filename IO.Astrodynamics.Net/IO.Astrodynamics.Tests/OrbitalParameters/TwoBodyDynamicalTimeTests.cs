@@ -216,12 +216,20 @@ public class TwoBodyDynamicalTimeTests
         : DynamicalTimeReference.TdbSecondsBetween(from, to);
 
     // The elapsed time between the reference series and the framework's: exact between UTC, TAI and TT tags about the
-    // Earth and between TDB tags about the Moon; through the series otherwise (DynamicalTimeReference.SeriesBound). The
+    // Earth and between TDB tags about the Moon; through the series otherwise, at one end (DynamicalTimeReference.
+    // SeriesDeparture) or at both (SeriesBound, #659). The
     // mean anomaly after 10 days, 950 rad in LEO, resolves 1.1e-13 rad, 1e-10 s of motion: 1e-9 s for the exact pairs
     private static double Bound(string body, string fromTag, string toTag)
     {
-        bool throughTheSeries = body == "Earth" ? fromTag == "TDB" || toTag == "TDB" : fromTag != "TDB" || toTag != "TDB";
-        return throughTheSeries ? DynamicalTimeReference.SeriesBound : 1e-9;
+        int ends = body == "Earth"
+            ? (fromTag == "TDB" ? 1 : 0) + (toTag == "TDB" ? 1 : 0)
+            : (fromTag != "TDB" ? 1 : 0) + (toTag != "TDB" ? 1 : 0);
+        return ends switch
+        {
+            0 => 1e-9,
+            1 => DynamicalTimeReference.SeriesDeparture,
+            _ => DynamicalTimeReference.SeriesBound
+        };
     }
 
     // The elapsed time that took the mean anomaly of the elements to the given one, the whole turns taken from the
