@@ -333,8 +333,11 @@ In SSB mode the solution's dense output carried, before 11.0.0, the noise of the
 which lost about eight digits there (#576), and the RK7(8) step sequence, so the noise, differed per platform: the reads
 against the solution, 2.1e-4 to 3.4e-4 m within ±150 s of the impulse and 3.3e-8 to 2.0e-6 m/s at tc − 1 µs over Linux,
 Windows and macOS arm64 (CI run 41651463194), were measured, not asserted. With the direct difference near the Earth they
-are asserted again: 1.6e-4 m and 5.4e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike, the error of RK7(8) at the
-SSB tolerance of 1e-9 (limits twice the worst, CI run 44225490669). The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
+are asserted again: 1.6e-4 m and 5.4e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike at the SSB tolerance of
+1e-9 (CI run 44225490669); at 1e-10 since #752, the tightest tolerance the floor of #389 allows (below it the step
+control follows the quantized epoch of the third bodies, millimetres of the Earth's position), 1.8e-4 m and 4.4e-8 m/s
+on the three (CI run 46982366452), up to 2.1e-4 m and 3.7e-7 m/s over step sequences one to 13 ulps of tolerance apart
+(limits twice those). The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
 acceleration of the Sun and the Earth (point masses, kernel GMs, the Earth from the Sun of `spkezr` at the impulse),
 whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s near 2 963 s, and of the heliocentric
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
@@ -504,7 +507,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   attitude read from the CK.
 - **Accuracy** (CSPICE N0067 in the test process on the kernels the library writes, against the closed forms of the
   attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, Velocity-Verlet
-  and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9), an epoch after
+  and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
   2025-01-19, `AttitudeRecordTests`; the worst over Linux x64, Windows x64 and macOS arm64, CI run 41522747911,
   2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three):
 
@@ -514,11 +517,11 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   | The instrument axes against `pxform(instrument, J2000)` | 6.1e-10 rad (2024), 1.3e-9 rad (2026) |
   | The attitude at the entries against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |
   | Between the entries, against the law (the interpolation residual at 10 s outputs) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
-  | A discrete attitude against its closed form | 4.8e-16 rad; 3.5e-12 rad in SSB mode |
+  | A discrete attitude against its closed form | 4.8e-16 rad; 3.5e-12 rad in SSB mode, 4.0e-16 rad since the TRIAD after an impulse is a sampled law (#539; CI run 46982366452) |
   | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 2.3e-5 rad/s |
   | The stored states against the solution rotated to ICRF by `pxform`, at the outputs | 0, in every frame and in SSB mode |
-  | The positions between the outputs against the solution (RK7(8), whose dense output resolves them) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0) |
-  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame | 3.9e-3 m, 1.0e-5 m/s (2024); 8.8e-3 m, 2.1e-5 m/s (2026); 2.35e-3 m, 5.9e-6 m/s in SSB mode, 2.6e-3 m across an impulse (CI run 41651463194; across an impulse the worst on Linux, in the Validation category; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
+  | The positions between the outputs against the solution (RK7(8), whose dense output resolves them) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0). In SSB mode at 1e-10 (#752), 2.2e-4 m, 3.3e-4 m across an impulse (CI run 46982366452, the three platforms), the floor of #389 rather than the tolerance: 2.3e-3 m at 1e-12, where the step control follows that floor |
+  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame | 3.9e-3 m, 1.0e-5 m/s (2024); 8.8e-3 m, 2.1e-5 m/s (2026); 2.35e-3 m, 5.9e-6 m/s in SSB mode, 2.6e-3 m across an impulse (1.6e-3 m at 1e-10 since #752, CI run 46982366452; CI run 41651463194; across an impulse the worst on Linux, in the Validation category; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
   | The managed occultation of the Sun by the Earth from GALACTIC, against its ICRF twin and `gfoclt` on the SPK | within one tick (100 ns); 4.0e-7 s |
 
   The angular velocity of the CK's model is the rate of the SLERP of each interval, its mean at the samples, linear in
@@ -526,8 +529,8 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   accuracies: the library's angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, 9.9e-13 rad/s
   (1.5e-12 rad/s in 2026), and its positions against `spkezr` on its SPK, two interpolations of the same stored states,
   7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8 segment of the
-  native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m in SSB mode; the
-  worst on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
+  native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m in SSB mode, 1.6e-3 m
+  at 1e-10 since #752, CI run 46982366452; the worst on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
 
   The interpolation residual grows as the square of the output step: on the orbit of the tests (a = 6 778 km,
   e = 0.001, i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and
