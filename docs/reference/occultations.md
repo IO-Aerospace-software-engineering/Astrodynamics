@@ -46,8 +46,8 @@ point otherwise, and `OccultationType` to `Any`. A body modeled as `ShapeType.El
 - **Managed.** Otherwise the library searches: a propagated spacecraft, a spacecraft from a TLE, a site observer, two
   natural bodies. A site observer is the library's whatever the site (lot L6 of #668, choice 4): before 11.0.0
   `Site.FindWindowsOnOccultationConstraint` gave a site, a spacecraft target and a front body of the kernels to
-  `gfoclt`, whose edges differ from the library's by up to 5.0e-7 s geometric and 6.2e-4 s with the light time (LRO
-  behind the Moon from DSS-13; see Accuracy). It reads the states and the orientations (the kernels through the shared lock of `SpiceApi`), never writes a
+  `gfoclt`, whose edges differ from the library's by up to 5.0e-7 s geometric and 1.3e-6 s with the light time (LRO
+  behind the Moon from DSS-13; see Accuracy; 6.2e-4 s before #828). It reads the states and the orientations (the kernels through the shared lock of `SpiceApi`), never writes a
   kernel, and keeps no state, so searches on separate propagations may run concurrently.
 
 The managed search follows the method of CSPICE's `zzocced`: a linear map turns one ellipsoid into the unit sphere,
@@ -86,7 +86,18 @@ found. On a closed-form margin of period 5400 s, every window was found down to 
 and 22.5 min, every gap down to 0.3 µs, 1 µs and 10 µs (#668, `OccultationFinderResolutionTests`, Linux x64).
 
 **Aberration.** `None`, or the light time (`LT`, `CN`, `XLT`, `XCN`) as `gfoclt`: each body's position and frame at its
-corrected epoch. The stellar aberration of the `+S` corrections is ignored, as `gfoclt` does. A `Star` is a direction,
+corrected epoch. The stellar aberration of the `+S` corrections is ignored, as `gfoclt` does. Two ellipsoids are each
+read at the light time of their center, as `gfoclt` reads them (`zzocced`). A point against an ellipsoid, the point
+behind it or in front of it, is decided as `gfoclt` decides it, by `sincpt` on the ray toward the point
+([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828)): the ellipsoid is read at the
+light time of the point where that ray meets it, its limb at a contact, where the light of the point passes it. With
+`CN` and `XCN` that light time is converged, so the contacts are those of the light passing the limb; with `LT` and
+`XLT` it is `sincpt`'s single step from the ellipsoid at the light time of its center (the intercept, or the point of
+the ray nearest the ellipsoid when the ray misses it), which can leave a contact later than with `CN`: from a LEO, 2.4 ms
+for the entries of the Moon behind the Earth, the exits within a few microseconds. Before #828 the ellipsoid was read
+at the light time of its center, the contacts off by 1.2e-4 s (`CN`) to 5.9e-4 s (`XLT`) for LRO behind the Moon seen
+from the Earth, 6.2e-4 s from DSS-13, 2.0e-3 s for a star behind the Moon from DSS-13 and 0.14 s for the Moon behind the
+Earth seen from a LEO. A `Star` is a direction,
 read at the epoch whatever the correction, as the [field-of-view search](spacecraft.md) reads it: its catalog position
 moved by its proper motion to the epoch is the direction of the light that reaches the barycenter then (as SOFA's
 `iauPmsafe` reads a catalog, confirmed by S. Guillet, 2026-11-11), so no light time is applied to it (#533). Before, it was read
@@ -95,24 +106,32 @@ read there too, before the start of de440s beyond about 54 pc, which threw once 
 
 ## Accuracy
 
-Against `gfoclt` converged to 1e-9 s (`tools/occultation_reference`), the first four rows the same on Linux x64, Windows
-x64 and macOS arm64 (CI run 43773937161, 2026-11-15):
+Against `gfoclt` converged to 1e-9 s (`tools/occultation_reference`), each row the same on Linux x64, Windows x64
+and macOS arm64 but the star's (CI run 43773937161, 2026-11-15; the point behind an ellipsoid and the star, CI run
+46894854663, 2026-12-02):
 
 | Scenario | Worst edge |
 |----------|-----------:|
 | LEO, GEO eclipse season, grazing LEO, LRO behind the Moon, solar eclipses from the Earth and from DSS-13 and DSS-65 (geometric, 100 ns tolerance) | 1.2e-7 s |
 | The same at the default tolerance, against `gfoclt` at its default | 6.0e-7 s |
-| Eclipse 001 with the light time (`LT`, `CN`, `XLT`, `XCN`) | 1.3e-6 s |
+| Eclipse 001 with the light time (`LT`, `CN`, `XLT`, `XCN`), two ellipsoids | 1.3e-6 s |
+| A point behind an ellipsoid with the light time: LRO behind the Moon from the Earth and from DSS-13, the Moon behind the Earth from eclipse 001 (`None`, `LT`, `CN`, `XLT`, `XCN`; [#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), CI run 46894854663, 2026-12-02) | 4.5e-6 s |
 | Eclipse 001 of a propagated spacecraft, against GMAT R2026a's `EclipseLocator` (epochs to the millisecond) | 4.8e-4 s |
-| A star at 20 and 100 pc behind the Moon from DSS-13, with and without μα* = 0.1″/yr of proper motion, `None`, `LT`, `CN`, `XLT`, `XCN`, against the closed form of `tools/occultation_reference/star_occultation_reference.py` (2026-11-11; its star moved along its straight line since #718, 2026-11-16, Linux x64: 1.91e-6 s for 0.1″/yr, its directions 1.30e-16 rad) | 2.38e-6 s (1.43e-6 s without `XLT` and `XCN`) |
+| A star at 20 and 100 pc behind the Moon from DSS-13, with and without μα* = 0.1″/yr of proper motion, `None`, `LT`, `CN`, `XLT`, `XCN`, against `tools/occultation_reference/star_occultation_reference.py` (2026-11-11; its star moved along its straight line since #718, 2026-11-16; with the light time `sincpt`'s test of a point, as `gfoclt`, since #828, CI run 46894854663, 2026-12-02; its directions 1.30e-16 rad) | 2.86e-6 s (2.74e-6 s on macOS arm64) |
 
-With the light time, a spacecraft of the kernels taking part, the library's search and `gfoclt` differ by more:
-LRO behind the Moon over 12 h at a 60 s step, the same windows with each edge within 5.0e-7 s geometric, 3.7e-4 s with
-`LT`, 1.2e-4 s with `CN` and 6.2e-4 s with `XLT` from DSS-13 (3.5e-4 s, 1.2e-4 s and 5.9e-4 s from the Earth, `gfoclt`
-searching there). The states agree (`GetEphemeris` equals `spkezr` to 0 m); at the library's edges the margin is below
-1e-12 rad, at `gfoclt`'s about 4e-10 rad, so the two light-time models differ, and which one is right is open
-([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), under **Known limitations** of
-11.0.0).
+A point behind an ellipsoid with the light time is checked against the same references (`gfoclt` converged to 1e-9 s,
+and `gfoclt` in the process at its default): LRO behind the Moon over 12 h seen from the Earth's center and from DSS-13
+(7 windows) and the Moon, a point, behind the Earth seen from eclipse 001 (8 windows), `None`, `LT`, `CN`, `XLT` and
+`XCN`, every edge within 4.5e-6 s of `gfoclt` (1.6e-6 s for LRO, 1.2e-6 s for the Moon but with `XCN`; the same on
+Linux x64, Windows x64 and macOS arm64, CI run 46894854663, 2026-12-02). `CelestialItem.IsOcculted` changes state within 20 µs
+of each contact of LRO from the Earth. Before
+[#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828) the library read the ellipsoid at
+the light time of its center and `gfoclt` at that of the point of the ray: the states agreed (`GetEphemeris` equals
+`spkezr` to 0 m), the contacts not, by 3.5e-4 s (`LT`), 1.2e-4 s (`CN`) and 5.9e-4 s (`XLT`) for LRO from the Earth,
+3.7e-4 s, 1.2e-4 s and 6.2e-4 s from DSS-13, and 0.14 s for the Moon from eclipse 001. A sphere of the Moon read at the
+light time of the point of the ray nearest its center, converged, gives `gfoclt`'s contacts of LRO within 1.9e-6 s, and
+read at the light time of its center those of the library before #828 within 2e-6 s (an independent check, CSPICE's
+states and a bisection to the resolution of an ET, 2026-12-02): `gfoclt`'s is the light that passes the limb.
 
 The last row includes the difference of the Earth GM of the two trajectories (the kernel's, GMAT's 398600.4415
 km³/s²), 3.2e-4 s after 12 h; measured again with the TT time argument of the propagation

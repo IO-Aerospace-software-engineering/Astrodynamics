@@ -59,6 +59,13 @@ public class OccultationSearchValidationTests
     private const double LightTimeReferenceThreshold = 2.7e-6;
     private const double LightTimeGfocltThreshold = 3.0e-6;
 
+    // A point behind an ellipsoid (#828), geometric and with the light time: twice the worst of LRO from the Earth and
+    // from DSS-13 and of the Moon from eclipse 001, the same figures on Linux x64, Windows x64 and macOS arm64 (CI run
+    // 46894854663, 2026-12-02), rounded up at the second digit: 4.530e-6 s against the reference at 1e-9 s, 4.200e-6 s
+    // against gfoclt at 1e-6 s, both the Moon from eclipse 001 with XCN (1.6e-6 s at most elsewhere)
+    private const double PointReferenceThreshold = 9.1e-6;
+    private const double PointGfocltThreshold = 8.4e-6;
+
     private static readonly TimeSpan FineTolerance = TimeSpan.FromTicks(1);
 
     private static readonly Lazy<Dictionary<string, double[][]>> Reference = new(() =>
@@ -134,6 +141,22 @@ public class OccultationSearchValidationTests
     private void Compare(string scenario, string referenceFrame, Window window, ILocalizable observer, CelestialBody target, CelestialBody front, OccultationType type,
         Aberration aberration, TimeSpan step, TimeSpan gfocltStep, Frames.Frame frontFrame, int count, bool publicPath = false)
     {
+        bool lightTime = aberration != Aberration.None;
+        var (worstReference, worstGfoclt) = Measure(scenario, referenceFrame, window, observer, target, ShapeType.Ellipsoid, front, type, aberration, step,
+            gfocltStep, frontFrame, count, publicPath);
+        Assert.True(worstReference < (lightTime ? LightTimeReferenceThreshold : ReferenceThreshold), $"{worstReference:E2} s");
+        Assert.True(worstGfoclt < (lightTime ? LightTimeGfocltThreshold : GfocltThreshold), $"{worstGfoclt:E2} s");
+    }
+
+    /// <summary>
+    /// The worst edges of the managed search against both references, <c>gfoclt</c> at 1e-9 s with the managed search at
+    /// 100 ns, and <c>gfoclt</c> in the process at 1e-6 s with the managed search at its default; the front body an
+    /// ellipsoid, the target an ellipsoid or a point.
+    /// </summary>
+    private (double Reference, double Gfoclt) Measure(string scenario, string referenceFrame, Window window, ILocalizable observer, ILocalizable target,
+        ShapeType targetShape, ILocalizable front, OccultationType type, Aberration aberration, TimeSpan step, TimeSpan gfocltStep, Frames.Frame frontFrame,
+        int count, bool publicPath = false)
+    {
         var reference = Reference.Value[$"{scenario} {CspiceName(type)} {CspiceName(aberration)} {referenceFrame}"];
         Assert.Equal(count, reference.Length);
 
@@ -142,23 +165,21 @@ public class OccultationSearchValidationTests
             var options = new OccultationSearchOptions { FrontFrame = frontFrame, ConvergenceTolerance = tolerance };
             if (!publicPath)
             {
-                return OccultationSearch.Managed(window, observer, target, ShapeType.Ellipsoid, front, ShapeType.Ellipsoid, type, aberration, step, options);
+                return OccultationSearch.Managed(window, observer, target, targetShape, front, ShapeType.Ellipsoid, type, aberration, step, options);
             }
 
             return (observer is Site site
-                ? site.FindOccultationWindows(window, target, front, options with { Step = step, Aberration = aberration, TargetShape = ShapeType.Ellipsoid, FrontShape = ShapeType.Ellipsoid, OccultationType = type })
-                : observer.FindOccultationWindows(window, target, front, options with { Step = step, Aberration = aberration, TargetShape = ShapeType.Ellipsoid, FrontShape = ShapeType.Ellipsoid, OccultationType = type })).ToArray();
+                ? site.FindOccultationWindows(window, target, front, options with { Step = step, Aberration = aberration, TargetShape = targetShape, FrontShape = ShapeType.Ellipsoid, OccultationType = type })
+                : observer.FindOccultationWindows(window, target, front, options with { Step = step, Aberration = aberration, TargetShape = targetShape, FrontShape = ShapeType.Ellipsoid, OccultationType = type })).ToArray();
         }
 
         double worstReference = WorstEdge(Search(FineTolerance), reference);
-        var gfoclt = SpiceApi.Instance.FindWindowsOnOccultationConstraint(window, observer.NaifId, target.NaifId, ShapeType.Ellipsoid, front.NaifId, ShapeType.Ellipsoid,
-            type, aberration, gfocltStep, frontFrame, null).ToArray();
+        var gfoclt = SpiceApi.Instance.FindWindowsOnOccultationConstraint(window, observer.NaifId, target.NaifId, targetShape, front.NaifId, ShapeType.Ellipsoid,
+            targetShape == ShapeType.Point ? OccultationType.Any : type, aberration, gfocltStep, frontFrame, null).ToArray();
         double worstGfoclt = WorstEdge(Search(OccultationSearchOptions.DefaultConvergenceTolerance), gfoclt);
         _output.WriteLine($"MEASURE #277 {scenario}, {type}, {aberration}, {referenceFrame}, step {step.TotalSeconds} s, {count} windows: " +
                           $"worst |managed (100 ns) - gfoclt (1e-9 s)| {worstReference:E3} s, |managed (1 us) - gfoclt (1 us)| {worstGfoclt:E3} s");
-        bool lightTime = aberration != Aberration.None;
-        Assert.True(worstReference < (lightTime ? LightTimeReferenceThreshold : ReferenceThreshold), $"{worstReference:E2} s");
-        Assert.True(worstGfoclt < (lightTime ? LightTimeGfocltThreshold : GfocltThreshold), $"{worstGfoclt:E2} s");
+        return (worstReference, worstGfoclt);
     }
 
     private void CompareEarthSun(string scenario, int naifId, Window window, OccultationType type, Aberration aberration, TimeSpan step, TimeSpan gfocltStep,
@@ -266,6 +287,93 @@ public class OccultationSearchValidationTests
     {
         Compare("dss13_2005", "IAU_MOON", Eclipse2005Window, new Site(13, "DSS-13", TestHelpers.EarthAtJ2000), TestHelpers.Sun, TestHelpers.MoonAtJ2000, type,
             aberration, TimeSpan.FromSeconds(360.0), TimeSpan.FromSeconds(10.0), null, 1, true);
+    }
+
+    /// <summary>
+    /// A point behind an ellipsoid with the light time (#828): the managed search reads the ellipsoid at the light time
+    /// of the point where the ray of the point meets it, as <c>gfoclt</c>'s <c>sincpt</c> does, its limb at the contacts.
+    /// LRO behind the Moon seen from the Earth's center (the managed search on a kernel observer) and from DSS-13 (the
+    /// public method of a site, always the library's search), 7 windows over 12 h at a 60 s step; the Moon, a point,
+    /// behind the Earth seen from eclipse 001, 8 windows at a 60 s step. Before #828 the ellipsoid was read at the light
+    /// time of its center: 3.5e-4 s (LT), 1.2e-4 s (CN) and 5.9e-4 s (XLT) off for LRO from the Earth, 3.7e-4 s, 1.2e-4 s
+    /// and 6.2e-4 s from DSS-13, 0.14 s for the Moon from eclipse 001.
+    /// </summary>
+    [Theory]
+    [InlineData("lro_point_earth", Aberration.None)]
+    [InlineData("lro_point_earth", Aberration.LT)]
+    [InlineData("lro_point_earth", Aberration.CN)]
+    [InlineData("lro_point_earth", Aberration.XLT)]
+    [InlineData("lro_point_earth", Aberration.XCN)]
+    [InlineData("lro_point_dss13", Aberration.None)]
+    [InlineData("lro_point_dss13", Aberration.LT)]
+    [InlineData("lro_point_dss13", Aberration.CN)]
+    [InlineData("lro_point_dss13", Aberration.XLT)]
+    [InlineData("lro_point_dss13", Aberration.XCN)]
+    [InlineData("eclipse_001_moon_point", Aberration.None)]
+    [InlineData("eclipse_001_moon_point", Aberration.LT)]
+    [InlineData("eclipse_001_moon_point", Aberration.CN)]
+    [InlineData("eclipse_001_moon_point", Aberration.XLT)]
+    [InlineData("eclipse_001_moon_point", Aberration.XCN)]
+    [InlineData("eclipse_001_moon_point", Aberration.LtS)]
+    public void PointBehindAnEllipsoid_LightTime_MatchesCspice(string scenario, Aberration aberration)
+    {
+        bool moonPoint = scenario == "eclipse_001_moon_point";
+        ILocalizable observer = scenario switch
+        {
+            "lro_point_earth" => TestHelpers.EarthAtJ2000,
+            "lro_point_dss13" => new Site(13, "DSS-13", TestHelpers.EarthAtJ2000),
+            _ => new Spacecraft(-470001, "eclipse_001", epoch: Eclipse001Window.StartDate)
+        };
+        ILocalizable target = moonPoint ? TestHelpers.MoonAtJ2000 : new Spacecraft(-85, "LRO", epoch: LroWindow.StartDate);
+        ILocalizable front = moonPoint ? TestHelpers.EarthAtJ2000 : TestHelpers.MoonAtJ2000;
+        var (worstReference, worstGfoclt) = Measure(scenario, moonPoint ? "IAU_EARTH" : "IAU_MOON", moonPoint ? Eclipse001Window : LroWindow, observer, target,
+            ShapeType.Point, front, OccultationType.Any, aberration, TimeSpan.FromSeconds(60.0), TimeSpan.FromSeconds(moonPoint ? 10.0 : 60.0),
+            moonPoint ? IauEarth : null, moonPoint ? 8 : 7, scenario == "lro_point_dss13");
+        Assert.True(worstReference < PointReferenceThreshold, $"{worstReference:E2} s");
+        Assert.True(worstGfoclt < PointGfocltThreshold, $"{worstGfoclt:E2} s");
+    }
+
+    /// <summary>
+    /// <see cref="CelestialItem.IsOcculted(CelestialItem, OrbitalParameters.OrbitalParameters, Aberration)"/> reads the
+    /// geometry of the search (#828): LRO from the Earth's center changes state 20 µs on either side of each contact of
+    /// <c>gfoclt</c> (1e-9 s) inside the window, the stellar aberration of the "+S" corrections ignored as the search and
+    /// <c>gfoclt</c> ignore it. With the Moon at the light time of its center, the contacts were 1.2e-4 s (CN) to 5.9e-4 s
+    /// (XLT) away, beyond those 20 µs; with the ray stellar-aberrated and not the Moon, 10 s.
+    /// </summary>
+    [Theory]
+    [InlineData(Aberration.LT)]
+    [InlineData(Aberration.CN)]
+    [InlineData(Aberration.XLT)]
+    [InlineData(Aberration.XCN)]
+    [InlineData(Aberration.LtS)]
+    [InlineData(Aberration.CnS)]
+    [InlineData(Aberration.XltS)]
+    [InlineData(Aberration.XcnS)]
+    public void IsOcculted_PointBehindAnEllipsoid_ChangesAtTheContactsOfGfoclt(Aberration aberration)
+    {
+        var lro = new Spacecraft(-85, "LRO", epoch: LroWindow.StartDate);
+        var moon = TestHelpers.MoonAtJ2000;
+        var earth = TestHelpers.EarthAtJ2000;
+        var reference = Reference.Value[$"lro_point_earth ANY {CspiceName(aberration)} IAU_MOON"];
+        Assert.Equal(7, reference.Length);
+
+        OccultationType? Type(double seconds) =>
+            lro.IsOcculted(moon, new StateVector(IO.Astrodynamics.Math.Vector3.Zero, IO.Astrodynamics.Math.Vector3.Zero, earth, TimeSystem.Time.CreateTdb(seconds), Frames.Frame.ICRF), aberration);
+
+        for (int i = 0; i < reference.Length; i++)
+        {
+            if (i > 0)
+            {
+                Assert.Equal(OccultationType.None, Type(reference[i][0] - 2.0e-5));
+                Assert.Equal(OccultationType.Full, Type(reference[i][0] + 2.0e-5));
+            }
+
+            if (i < reference.Length - 1)
+            {
+                Assert.Equal(OccultationType.Full, Type(reference[i][1] - 2.0e-5));
+                Assert.Equal(OccultationType.None, Type(reference[i][1] + 2.0e-5));
+            }
+        }
     }
 
     // The decided golden of eclipse 001: GMAT R2026a's EclipseLocator, run "icrf" of the study of conformance-tests (two-body,

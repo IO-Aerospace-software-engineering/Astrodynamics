@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11 and 12 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12 and 13 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -58,7 +58,7 @@ phasing maneuver of 0 revolutions or of a true longitude that is not finite, an 
 0 with drag or radiation pressure); the fields of a TLE checked under their names and a mean hyperbola refused, the
 conversions of a time at the limits of a calendar, the shape checks of `Matrix`, the exact public `Quaternion.Slerp`
 and the type `CelestialBody.ToString` prints for a site; the mass of the two-body avoidance trial, that of the
-propagated paths.
+propagated paths; the light time of the occultation search with a point against an ellipsoid, that of `gfoclt`.
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -212,6 +212,24 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
 
 **Fixed**
 
+- **The light time of the occultation search with a point against an ellipsoid**
+  ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
+  S. Guillet, 2026-12-02). With `LT`, `CN`, `XLT` or `XCN`, the library's occultation search
+  (`FindOccultationWindows` where `gfoclt` does not search: a site observer, a propagated or TLE spacecraft, a star)
+  and `CelestialItem.IsOcculted` (the stellar aberration of the `+S` corrections ignored for both bodies there, as the
+  search ignores it; its light time of the point still taken from the observer of its state, so it changes at the
+  contacts of the search for a position at that observer) read an ellipsoid against a point, the point behind it or in front of it, at the light
+  time of the point where the ray toward the point meets it, its limb at a contact, as `gfoclt` reads it (`sincpt`'s
+  `zzsfxcor`: one step for `LT` and `XLT`, converged for `CN` and `XCN`), where they read it at the light time of its
+  center: the light of the point passes the limb, not the center. The windows move by the distance the ellipsoid
+  travels between the two light times: LRO behind the Moon by up to 3.5e-4 s (`LT`), 1.2e-4 s (`CN`) and 5.9e-4 s
+  (`XLT`) seen from the Earth, 3.7e-4 s, 1.2e-4 s and 6.2e-4 s from DSS-13 (a site observer always takes this search),
+  a star behind the Moon from DSS-13 by up to 2.0e-3 s, the Moon behind the Earth from a LEO by up to 0.14 s; each edge
+  now within 4.5e-6 s of `gfoclt` (1.6e-6 s for LRO; `OccultationSearchValidationTests`, `ObserverWindowSearchTests`),
+  the star's within 2.9e-6 s of its reference, redone with `sincpt` (`tools/occultation_reference`). Nothing moves without a
+  correction (bit for bit), nor for two ellipsoids (an eclipse), each read at the light time of its center as
+  `gfoclt` reads them. Migration: none.
+
 - **The observations of every spacecraft in the Cosmographia export**
   ([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)). `observations.json` lists
   the instrument observations (`InstrumentPointingToAttitude`) of every spacecraft of the scenario, written once; a
@@ -302,7 +320,8 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 `Quaternion` arguments ([#775](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/775),
 [#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736)) and the type of a site in
 `CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)) and the
-mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838)),
+mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838))
+and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap

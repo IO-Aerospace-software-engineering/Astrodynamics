@@ -38,6 +38,9 @@ internal sealed class ApparentPositionReader
     private const int ConvergedIterations = 5;
     private const double ConvergenceThreshold = 1e-17;
 
+    // ZZSFXCOR's iterations for the converged Newtonian light time of a surface point
+    private const int SurfaceConvergedIterations = 10;
+
     private readonly ILocalizable _observer;
     private readonly int _iterations;
     private readonly double _lightTimeSign;
@@ -101,15 +104,7 @@ internal sealed class ApparentPositionReader
                 // The states are read at the corrected epoch rounded to the 100 ns of a Time, and carried to the exact
                 // one by their velocity: a 50 ns error would move the Earth by 1.5 mm, and a grazing contact by 1 µs
                 double shift = _lightTimeSign * lightTime;
-                var corrected = Shift(epoch, shift, out double residual);
-                var target = StateAtCorrectedEpoch(item, corrected, Reference, shift);
-                position = target.Position + target.Velocity * residual - observerPosition;
-                if (Reference.NaifId != 0)
-                {
-                    referenceAtEpoch ??= ReferenceFromBarycenter(epoch);
-                    var reference = Reference.GetGeometricStateFromICRF(corrected).ToStateVector();
-                    position += reference.Position + reference.Velocity * residual - referenceAtEpoch.Position;
-                }
+                position = PositionAtShift(item, epoch, observerPosition, shift, ref referenceAtEpoch);
 
                 double previous = lightTime;
                 lightTime = position.Magnitude() / Constants.SpeedOfLight;
@@ -134,6 +129,52 @@ internal sealed class ApparentPositionReader
             }
 
             position = StellarAberration(position, _lightTimeSign > 0.0 ? velocity.Inverse() : velocity);
+        }
+
+        return position;
+    }
+
+    /// <summary>Whether the correction has a light time.</summary>
+    internal bool CorrectsLightTime => _iterations > 0;
+
+    /// <summary>
+    /// The iterations of <c>zzsfxcor</c> (CSPICE N0067, read from its source) on the light time of the point where a ray
+    /// meets a body: one for LT and XLT, up to ten for CN and XCN; 0 without light time.
+    /// </summary>
+    internal int SurfaceIterations => _iterations == 0 ? 0 : _iterations == 1 ? 1 : SurfaceConvergedIterations;
+
+    /// <summary>
+    /// The position of <paramref name="item"/> at the epoch minus <paramref name="lightTime"/> (plus it for the
+    /// transmission cases) from the observer at <paramref name="epoch"/>, in ICRF, read as <see cref="Position"/> reads
+    /// each iteration, and the epoch of its body-fixed frame, that corrected epoch.
+    /// </summary>
+    /// <param name="item">The body.</param>
+    /// <param name="epoch">The epoch.</param>
+    /// <param name="observer">The observer's geometric state relative to <see cref="Reference"/> at the epoch.</param>
+    /// <param name="referenceAtEpoch">The state of the reference body from the solar system barycenter at the epoch,
+    /// read once and shared by the readings of one epoch.</param>
+    /// <param name="lightTime">The light time, s, not negative.</param>
+    /// <param name="orientationEpoch">The epoch of the body's orientation.</param>
+    internal Vector3 PositionAtLightTime(ILocalizable item, in Time epoch, StateVector observer, ref StateVector referenceAtEpoch, double lightTime,
+        out Time orientationEpoch)
+    {
+        double shift = _lightTimeSign * lightTime;
+        orientationEpoch = Shift(epoch, shift);
+        return PositionAtShift(item, epoch, observer.Position, shift, ref referenceAtEpoch);
+    }
+
+    // The target at the epoch plus shift minus the observer at the epoch: the states are read at the corrected epoch
+    // rounded to the 100 ns of a Time, and carried to the exact one by their velocity
+    private Vector3 PositionAtShift(ILocalizable item, in Time epoch, in Vector3 observerPosition, double shift, ref StateVector referenceAtEpoch)
+    {
+        var corrected = Shift(epoch, shift, out double residual);
+        var target = StateAtCorrectedEpoch(item, corrected, Reference, shift);
+        var position = target.Position + target.Velocity * residual - observerPosition;
+        if (Reference.NaifId != 0)
+        {
+            referenceAtEpoch ??= ReferenceFromBarycenter(epoch);
+            var reference = Reference.GetGeometricStateFromICRF(corrected).ToStateVector();
+            position += reference.Position + reference.Velocity * residual - referenceAtEpoch.Position;
         }
 
         return position;

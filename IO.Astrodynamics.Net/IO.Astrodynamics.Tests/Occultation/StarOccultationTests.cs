@@ -30,9 +30,12 @@ namespace IO.Astrodynamics.Tests.Occultation;
 /// which moves the last digit of the parallaxes and directions and no edge), minus DSS-13 from the barycenter at t (a catalog
 /// position is the direction of the light that reaches the barycenter at its epoch, as SOFA's <c>iauPmsafe</c> reads
 /// it, confirmed by S. Guillet, 2026-11-11; the field-of-view search reads a star so since #517, as <c>gfrfov</c> reads
-/// a ray); the Moon from <c>spkpos</c> with the correction, a sphere of 1737.4 km; the entry and the exit the zeros of
-/// asin(R/d) − sep, by bisection to 1e-9 s. The direction of <see cref="Star.GetEphemeris"/>: the star minus DSS-13 at
-/// the epoch, rotated by <c>stelab</c> for +S.
+/// a ray); the Moon a sphere of 1737.4 km; the entry and the exit, by bisection to 1e-9 s, the zeros of asin(R/d) − sep
+/// without correction, the Moon from <c>spkpos</c>, and with the light time the changes of <c>sincpt</c>'s finding the
+/// point where the ray toward the star meets the Moon, with the correction: <c>gfoclt</c>'s test of a point behind an
+/// ellipsoid, the Moon at the light time of that point (#828; before, the Moon of <c>spkpos</c> with the correction, at
+/// the light time of its center, the edges up to 2.0e-3 s off). The direction of <see cref="Star.GetEphemeris"/>: the
+/// star minus DSS-13 at the epoch, rotated by <c>stelab</c> for +S.
 /// </para>
 /// <para>
 /// <b>The case</b> (#533's): the star on the Moon's LT direction from DSS-13 at S = 2026-03-01 12:00 TDB, at 20 pc and at
@@ -47,11 +50,11 @@ public class StarOccultationTests
     private static readonly Window SearchWindow = new(S.AddSeconds(-3.0 * 3600.0), S.AddSeconds(3.0 * 3600.0));
     private const double Arcsec = System.Math.PI / 180.0 / 3600.0;
 
-    // The worst edge over the 20 cases is 2.38 µs on Linux x64, Windows x64 and macOS arm64 alike (CI run 43086661602,
-    // 2026-11-11; XLT entry, 20 tick spacings of a TDB epoch near 8.3e8 s), 1.43 µs without XLT and XCN (20 pc, CN),
-    // within the search's 1 µs tolerance and the light-time iteration of the Moon (#533 measured 1.4 µs with the same
-    // reference); the bound is twice it, rounded up
-    private const double EdgeLimit = 4.8e-6;
+    // The worst edge over the 20 cases is 2.86 µs on Linux x64 and Windows x64 (100 pc, 0.1″/yr, LT exit), 2.74 µs on
+    // macOS arm64 (20 pc, 0.1″/yr, LT exit), CI run 46894854663, 2026-12-02, against the reference redone with sincpt for
+    // #828: 24 ticks of a TDB epoch near 8.3e8 s, within the search's 1 µs tolerance; the bound is twice the worst,
+    // rounded up (4.8e-6 s from the 2.38 µs of CI run 43086661602 before #828)
+    private const double EdgeLimit = 5.8e-6;
 
     // The angle (Separation) of the direction of Star.GetEphemeris to the reference: at most 1.71e-16 rad on Linux x64 and
     // Windows x64, 2.15e-16 rad on macOS arm64 (CI run 43086661602, 2026-11-11), against 3.0e-5 rad (6.2″) for 0.1″/yr at
@@ -87,25 +90,25 @@ public class StarOccultationTests
         (distancePc, properMotion, aberration) switch
         {
             (20.0, 0.0, Aberration.None) => (825636696.6894515, 825639975.673676),
-            (20.0, 0.0, Aberration.LT) => (825636730.4999154, 825640007.2576585),
-            (20.0, 0.0, Aberration.CN) => (825636730.5013449, 825640007.2589674),
-            (20.0, 0.0, Aberration.XLT) => (825636662.8887165, 825639944.0466852),
-            (20.0, 0.0, Aberration.XCN) => (825636662.8901455, 825639944.0479977),
+            (20.0, 0.0, Aberration.LT) => (825636730.5008178, 825640007.2586033),
+            (20.0, 0.0, Aberration.CN) => (825636730.5009794, 825640007.2586274),
+            (20.0, 0.0, Aberration.XLT) => (825636662.8907533, 825639944.0483389),
+            (20.0, 0.0, Aberration.XCN) => (825636662.8905108, 825639944.0483389),
             (20.0, 0.1, Aberration.None) => (825636696.6894431, 825639975.6736832),
-            (20.0, 0.1, Aberration.LT) => (825636730.499907, 825640007.2576659),
-            (20.0, 0.1, Aberration.CN) => (825636730.5013368, 825640007.2589748),
-            (20.0, 0.1, Aberration.XLT) => (825636662.8887081, 825639944.0466924),
-            (20.0, 0.1, Aberration.XCN) => (825636662.890137, 825639944.0480049),
+            (20.0, 0.1, Aberration.LT) => (825636730.5008094, 825640007.2586107),
+            (20.0, 0.1, Aberration.CN) => (825636730.5009713, 825640007.2586348),
+            (20.0, 0.1, Aberration.XLT) => (825636662.8907449, 825639944.048346),
+            (20.0, 0.1, Aberration.XCN) => (825636662.8905025, 825639944.048346),
             (100.0, 0.0, Aberration.None) => (825636696.68943, 825639975.6736946),
-            (100.0, 0.0, Aberration.LT) => (825636730.4998941, 825640007.2576776),
-            (100.0, 0.0, Aberration.CN) => (825636730.5013239, 825640007.2589865),
-            (100.0, 0.0, Aberration.XLT) => (825636662.8886945, 825639944.0467033),
-            (100.0, 0.0, Aberration.XCN) => (825636662.8901236, 825639944.0480161),
+            (100.0, 0.0, Aberration.LT) => (825636730.5007966, 825640007.2586193),
+            (100.0, 0.0, Aberration.CN) => (825636730.5009584, 825640007.2586462),
+            (100.0, 0.0, Aberration.XLT) => (825636662.8907313, 825639944.048357),
+            (100.0, 0.0, Aberration.XCN) => (825636662.8904889, 825639944.048357),
             (100.0, 0.1, Aberration.None) => (825636696.6894217, 825639975.6737018),
-            (100.0, 0.1, Aberration.LT) => (825636730.499886, 825640007.257685),
-            (100.0, 0.1, Aberration.CN) => (825636730.5013156, 825640007.2589939),
-            (100.0, 0.1, Aberration.XLT) => (825636662.888686, 825639944.0467107),
-            (100.0, 0.1, Aberration.XCN) => (825636662.890115, 825639944.0480232),
+            (100.0, 0.1, Aberration.LT) => (825636730.5007885, 825640007.2586267),
+            (100.0, 0.1, Aberration.CN) => (825636730.5009501, 825640007.2586539),
+            (100.0, 0.1, Aberration.XLT) => (825636662.890723, 825639944.0483642),
+            (100.0, 0.1, Aberration.XCN) => (825636662.8904805, 825639944.0483642),
             _ => throw new ArgumentOutOfRangeException()
         };
 
