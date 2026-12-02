@@ -510,7 +510,8 @@ public static class ConjunctionAssessment
     /// its last propagation, <see cref="Spacecraft.LastForceModel"/>): its forces, its integrator and step settings
     /// (RK7(8) or Velocity-Verlet), its orientation cache, under its lock, with the mass of the trajectory at the burn
     /// less the fuel of the option. Without such a propagation (not propagated, TLE, SPICE kernel), the option is the
-    /// two-body orbit of the state after the burn, as before (<see cref="TrajectorySource.TwoBody"/>).
+    /// two-body orbit of the state after the burn, as before (<see cref="TrajectorySource.TwoBody"/>), its trial of the
+    /// same mass, the mass at the burn less the fuel of the option, never below the mass without fuel (#838).
     /// </summary>
     /// <remarks>
     /// The covariance of the protected participant is the one the analysis resolves for it at the burn (given there by
@@ -608,8 +609,11 @@ public static class ConjunctionAssessment
             StateSamplingSource protectedSource;
             if (_forceModel == null)
             {
-                // Not propagated: its ephemeris is the two-body orbit of the state after the burn
-                trial = CloneSpacecraft(_spacecraft, postBurn);
+                // Not propagated: its ephemeris is the two-body orbit of the state after the burn, which the mass does not
+                // move; its mass that of the propagated paths, the mass at the burn less the fuel of the option, never
+                // below the mass without fuel, so its CDM writes the mass after the burn (#838: the dry mass before)
+                trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(MassAt(burnEpoch) - fuelCost, _spacecraft.GetNonFuelMass()),
+                    _spacecraft.DragCoefficient, _spacecraft.SolarRadiationCoefficient);
                 protectedSource = CreateLocalizableStateSource(trial, _observer);
             }
             else
@@ -3345,12 +3349,6 @@ public static class ConjunctionAssessment
         // The epoch of the event as the propagation labelled it, the base of the next segment
         stepEnd = trajectory.TimeArgument.EpochAt(segment.BaseEpoch, eventTime);
         return stepEnd > stepStart;
-    }
-
-    private static Spacecraft CloneSpacecraft(Spacecraft template, StateVector initialState)
-    {
-        return CloneSpacecraft(template, initialState, template.DryOperatingMass, template.DragCoefficient,
-            template.SolarRadiationCoefficient);
     }
 
     // The trial spacecraft of an avoidance option: the template with the given mass, without tanks or engines, and the

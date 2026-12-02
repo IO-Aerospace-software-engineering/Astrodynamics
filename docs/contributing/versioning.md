@@ -50,14 +50,15 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10 and 11 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11 and 12 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
 phasing maneuver of 0 revolutions or of a true longitude that is not finite, an undefined orbital direction, a mass of
 0 with drag or radiation pressure); the fields of a TLE checked under their names and a mean hyperbola refused, the
 conversions of a time at the limits of a calendar, the shape checks of `Matrix`, the exact public `Quaternion.Slerp`
-and the type `CelestialBody.ToString` prints for a site.
+and the type `CelestialBody.ToString` prints for a site; the mass of the two-body avoidance trial, that of the
+propagated paths.
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -260,6 +261,24 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   CelestialBody(399013)`, DSS-13), and `Unknown` for an identifier no category holds; a body built from custom
   parameters, which has no body-fixed frame, prints an empty fixed frame. Before, both printed an empty type, and
   `ToString` of a body built from custom parameters threw `NullReferenceException` on its frame. Migration: none.
+- **The two-body avoidance trial takes the mass of the propagated paths**
+  ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838), step 12 of #850). On the
+  two-body path of `ConjunctionAssessment.EvaluateAvoidance` (a protected spacecraft without a propagation,
+  `TrajectorySource.TwoBody`), the trial spacecraft of an option takes `Math.Max(massAtBurn − cost, nonFuelMass)`, the
+  spacecraft's total mass less the fuel of the option, never below its mass without fuel (dry, payloads and child), as
+  the propagated paths since #801 part 2; a spacecraft without an engine keeps a cost of 0, its trial its total mass.
+  Before, it took the dry mass whatever the fuel and the payloads, so the CDM of the option
+  (`PostManeuverEncounter.ToCdm()`) wrote `MASS` 120 kg for both options of a spacecraft of 120 kg dry with 0.01 kg of
+  fuel and an engine of 220 s, where the feasible option of 0.05 m/s has 120.0072187562574 kg after its burn (the
+  infeasible one of 0.25 m/s keeps 120 kg), and its `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` followed. What moves:
+  the `MASS`, `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` of object 1 in the CDM of every two-body option of a
+  spacecraft that carries fuel, payloads or a child, feasible options included (553.8074569381334 kg and 530 kg in
+  place of 500 kg for 500 kg dry, 33.3 kg of fuel, a payload of 30 kg and an engine of 0.3 s), and
+  `PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass()` with them. Nothing else moves: the two-body orbit does
+  not read the mass, so the TCA, the miss distance, the Pc, the cost, the fuel on board, the score and the order of
+  the options are bit for bit; a spacecraft of dry mass only, and every propagated path (Velocity-Verlet, RK7(8),
+  RK7(8) with a propagated covariance), give the same CDM byte for byte (checked on the five spacecraft of
+  `AvoidanceFuelTests` on the four paths, the NAIF ids of the trials aside). Migration: none.
 
 **Known limitations**
 
@@ -281,8 +300,9 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 `DateTime` ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817)), the `Matrix` and
 `Quaternion` arguments ([#775](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/775),
 [#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736)) and the type of a site in
-`CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)), fixed
-by this release, and:
+`CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)) and the
+mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838)),
+fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
   second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.

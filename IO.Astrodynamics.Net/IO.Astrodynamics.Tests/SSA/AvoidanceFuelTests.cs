@@ -87,32 +87,24 @@ public class AvoidanceFuelTests
         Assert.All(infeasible, o => Assert.True(o.FuelCostEstimateKilograms > o.FuelAvailableKilograms));
         Assert.All(infeasible, o => Assert.True(o.RankingScore >= 2e9, $"{o.RankingScore}"));
 
-        var export = new CdmExportOptions { AllowStaleCovariance = true };
-        if (path == TwoBody)
-        {
-            // The two-body trial keeps the dry mass whatever the fuel (decision 118 of #668, #838)
-            Assert.All(study.Options, o => Assert.Equal(120.0, o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass()));
-            return;
-        }
-
-        // A feasible option keeps its mass, the mass at the burn less its fuel; an infeasible one spends the fuel on board
-        // only: its trial is the dry mass exactly, and so is the MASS of its CDM (119.99609442582809 kg before)
-        Assert.All(feasible, o => Assert.Equal(craft.GetTotalMass() - o.FuelCostEstimateKilograms,
-            o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass()));
-        Assert.All(infeasible, o =>
-        {
-            Assert.Equal(120.0, o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass());
-            Assert.Equal(120.0, o.PostManeuverEncounter.ToCdm(export).Segments[0].Data!.AdditionalParameters!.MassKilograms);
-        });
-        Assert.Equal(TrajectorySource.Propagated, study.Options[0].Trajectory);
+        // A feasible option keeps its mass, the mass at the burn less its fuel (120.0072 kg); an infeasible one spends the
+        // fuel on board only: its trial is the dry mass exactly (119.99609442582809 kg before #801 part 2 on the propagated
+        // paths), and so are the MASS of its CDM and its area-over-mass terms; on every path, the two-body one included
+        // (#838: its trial took the dry mass whatever the fuel, 120 kg for both magnitudes)
+        AssertTrialMass(feasible, o => craft.GetTotalMass() - o.FuelCostEstimateKilograms, craft);
+        Assert.All(feasible, o => Assert.True(o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass() > 120.0));
+        AssertTrialMass(infeasible, _ => 120.0, craft);
+        Assert.Equal(path == TwoBody ? TrajectorySource.TwoBody : TrajectorySource.Propagated, study.Options[0].Trajectory);
         Assert.Equal(path == Rk78Covariance ? CovarianceSource.Propagated : CovarianceSource.InitialStateHeldInRtn,
             encounter.EncounterState.ProtectedCovariance.Source);
     }
 
     [Theory]
+    [InlineData(TwoBody, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(VelocityVerlet, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(Rk78, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(Rk78Covariance, 500.0, 33.3, 0.0, 0.0)]
+    [InlineData(TwoBody, 500.0, 33.3, 30.0, 10.0)]
     [InlineData(VelocityVerlet, 500.0, 33.3, 30.0, 10.0)]
     [InlineData(Rk78, 500.0, 33.3, 30.0, 10.0)]
     [InlineData(Rk78Covariance, 500.0, 33.3, 30.0, 10.0)]
@@ -141,17 +133,41 @@ public class AvoidanceFuelTests
         double nonFuelMass = dry + payload + child;
         double massAtBurn = craft.GetTotalMass();
         Assert.All(study.Options.Take(6), o =>
-        {
-            Assert.Equal(Tsiolkovsky(massAtBurn, 0.05, 0.3), o.FuelCostEstimateKilograms, 1e-12);
-            Assert.Equal(massAtBurn - o.FuelCostEstimateKilograms, o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass());
-        });
+            Assert.Equal(Tsiolkovsky(massAtBurn, 0.05, 0.3), o.FuelCostEstimateKilograms, 1e-12));
+        AssertTrialMass(study.Options.Take(6), o => massAtBurn - o.FuelCostEstimateKilograms, craft);
         Assert.All(study.Options.Skip(6), o =>
         {
             Assert.Equal(Tsiolkovsky(massAtBurn, 0.25, 0.3), o.FuelCostEstimateKilograms, 1e-12);
             Assert.Equal(fuel, o.FuelAvailableKilograms);
             Assert.True(o.FuelCostEstimateKilograms > o.FuelAvailableKilograms);
-            Assert.Equal(nonFuelMass, o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass());
         });
+        AssertTrialMass(study.Options.Skip(6), _ => nonFuelMass, craft);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EvaluateAvoidance_TwoBody_ADryOnlySpacecraft_KeepsItsDryMass(bool withEngine)
+    {
+        // Arrange: no fuel and no payload, without an engine (no tank) or with an engine on an empty tank; the trial took
+        // the dry mass before #838 and takes max(total − cost, mass without fuel), the dry mass again
+        var craft = withEngine
+            ? NewProtected(120.0, 0.0, 220.0)
+            : new Spacecraft(Interlocked.Decrement(ref _nextId), "AvoidanceFuelDryOnly", 120.0, ProtectedStart());
+
+        // Act
+        var study = Evaluate(craft, TwoBody, new[] { 0.05, 0.25 }, out _);
+
+        // Assert: the dry mass exactly in the trial and in its CDM, for both magnitudes; with an engine every option
+        // infeasible (no fuel on board), without one a cost of 0
+        Assert.Equal(12, study.Options.Count);
+        Assert.All(study.Options, o =>
+        {
+            Assert.Equal(TrajectorySource.TwoBody, o.Trajectory);
+            Assert.Equal(0.0, o.FuelAvailableKilograms);
+            Assert.Equal(withEngine, o.FuelCostEstimateKilograms > 0.0);
+        });
+        AssertTrialMass(study.Options, _ => 120.0, craft);
     }
 
     [Theory]
@@ -226,13 +242,32 @@ public class AvoidanceFuelTests
         // Act
         var study = Evaluate(craft, path, new[] { 0.05, 0.25 }, out _);
 
-        // Assert: a cost of 0, the fuel on board the tank, every option feasible
+        // Assert: a cost of 0, the fuel on board the tank, every option feasible, its trial the mass at the burn on both
+        // paths (the two-body trial took the dry mass, 120 kg, before #838)
         Assert.Equal(12, study.Options.Count);
         Assert.All(study.Options, o =>
         {
             Assert.Equal(0.0, o.FuelCostEstimateKilograms);
             Assert.Equal(0.01, o.FuelAvailableKilograms);
             Assert.True(o.RankingScore < 2e9, $"{o.RankingScore}");
+        });
+        AssertTrialMass(study.Options, _ => craft.GetTotalMass(), craft);
+    }
+
+    // The trial spacecraft of each option has the expected mass exactly, and its CDM writes that mass and the
+    // area-over-mass terms of it, the exporter's expressions on the coefficients and the area of the spacecraft
+    private static void AssertTrialMass(System.Collections.Generic.IEnumerable<AvoidanceOption> options,
+        Func<AvoidanceOption, double> expectedMass, Spacecraft craft)
+    {
+        var export = new CdmExportOptions { AllowStaleCovariance = true };
+        Assert.All(options, o =>
+        {
+            double mass = expectedMass(o);
+            Assert.Equal(mass, o.PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass());
+            var parameters = o.PostManeuverEncounter.ToCdm(export).Segments[0].Data!.AdditionalParameters!;
+            Assert.Equal(mass, parameters.MassKilograms);
+            Assert.Equal(craft.DragCoefficient * craft.SectionalArea / mass, parameters.CdAreaOverMass);
+            Assert.Equal(craft.SolarRadiationCoefficient * craft.SectionalArea / mass, parameters.CrAreaOverMass);
         });
     }
 
