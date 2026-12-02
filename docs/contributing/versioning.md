@@ -277,8 +277,9 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   `PostManeuverEncounter.ProtectedSpacecraft.GetTotalMass()` with them. Nothing else moves: the two-body orbit does
   not read the mass, so the TCA, the miss distance, the Pc, the cost, the fuel on board, the score and the order of
   the options are bit for bit; a spacecraft of dry mass only, and every propagated path (Velocity-Verlet, RK7(8),
-  RK7(8) with a propagated covariance), give the same CDM byte for byte (checked on the five spacecraft of
-  `AvoidanceFuelTests` on the four paths, the NAIF ids of the trials aside). Migration: none.
+  RK7(8) with a propagated covariance), give the same CDM byte for byte (compared once, outside the suite, on the CDMs of every option before and after
+  the change for the five spacecraft of `AvoidanceFuelTests` on the four paths, the NAIF ids of the trials aside; the
+  suite asserts the trial mass and the three CDM terms on every path). Migration: none.
 
 **Known limitations**
 

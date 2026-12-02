@@ -163,7 +163,7 @@ tanks' sum exactly when no burn of the plan follows the burn (the two-body path 
 `FuelCostEstimateKilograms` exceeds it is **infeasible**: it is evaluated and kept, its post-maneuver encounter computed
 with the fuel on board only, its trial spacecraft never lighter than its mass without fuel (the dry mass, the payloads
 and the child, a sum), on every path, and so the `MASS` and the area-to-mass ratios of its CDM; it ranks after every
-feasible option (2e9 added to its score). The result of a feasible option is unchanged (#801 part 2, decision 116
+feasible option (2e9 added to its score). #801 part 2 left the result of a feasible option unchanged (decision 116
 of #668, decided by S. Guillet, 2026-11-28; before 11.0.0 the trial of a propagated option took the mass at the burn less
 the whole estimate, below the dry mass when the burn needed more fuel than the tanks held: 119.996 kg for a spacecraft
 of 120 kg dry with 0.01 kg of fuel and a burn of 0.25 m/s at 220 s, and an infeasible option could rank first).
