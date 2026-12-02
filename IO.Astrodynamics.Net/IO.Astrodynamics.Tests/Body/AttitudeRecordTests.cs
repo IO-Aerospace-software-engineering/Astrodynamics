@@ -225,7 +225,7 @@ public class AttitudeRecordTests
     /// design, #544); 1e-9 takes seconds. Since the direct difference near the Earth (#576, #544) 1e-12 takes 5 210 steps
     /// for an hour of LEO (2 093 091 before; <c>SsbModeThirdBodyTests</c>); the SSB thresholds of these tests were set on
     /// the three platforms at 1e-9, which stays until they are measured again at 1e-12.</summary>
-    internal const double SsbRk78Tolerance = 1e-9;
+    internal const double SsbRk78Tolerance = 1e-10;
 
     private const double Length = 3600.0;
     private static readonly TimeSpan Step = TimeSpan.FromSeconds(10.0);

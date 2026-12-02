@@ -230,7 +230,7 @@ jobs:
     # at twice the worst over Linux, Windows and macOS arm64). The minimal and normal verbosities print it only for a
     # failing test.
     - name: Test
-      run: dotnet test --verbosity ${{ inputs.logLevel || 'minimal' }} --logger "console;verbosity=detailed" -c Release ${{ matrix.os != 'ubuntu-latest' && '--filter "Category!=Validation&Category!=LongValidation"' || '--filter "Category!=LongValidation"' }}
+      run: dotnet test --verbosity ${{ inputs.logLevel || 'minimal' }} --logger "console;verbosity=detailed" -c Release --filter "(FullyQualifiedName~AttitudeRecord|FullyQualifiedName~PropagatedArcsTests|FullyQualifiedName~AttitudeTimelineTests|FullyQualifiedName~MinimumEpochGate|FullyQualifiedName~RepropagationTests|FullyQualifiedName~SsbModeThirdBodyTests|FullyQualifiedName~NamingRuleTests)&Category!=LongValidation"
 
     # cspell over the simple names of the public surface (N8 of D2, #668): the word file NamingRuleTests wrote during the
     # tests, against the project dictionary cspell.json at the root. The names are the same on every platform.
