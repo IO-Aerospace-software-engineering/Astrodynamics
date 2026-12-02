@@ -975,13 +975,16 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <summary>
     /// Get perigee radius
     /// </summary>
-    /// <returns>The perigee radius q, m: a (1 − e) of the semi-major axis; within 1e-6 of e = 1 (<see cref="IsParabolic"/>)
-    /// the perigee radius of the band, given or derived when the elements are built, and h²/(μ (1 + e)) for a
-    /// <see cref="StateVector"/>, which takes it for 0.5 ≤ e ≤ 2 too (#758).</returns>
+    /// <returns>The perigee radius q, m: the perigee radius the elements carry, those the library builds from a state
+    /// (<see cref="ToKeplerianElements()"/>, <see cref="AtEpoch"/>) carrying the state's, or else a (1 − e) of the
+    /// semi-major axis; within 1e-6 of e = 1 (<see cref="IsParabolic"/>) the perigee radius of the band, given or derived
+    /// when the elements are built; of a <see cref="StateVector"/>, h²/(μ (1 + e)) within 1e-6 of e = 1 and for
+    /// 0.5 ≤ e ≤ 2 (#758).</returns>
     /// <remarks>Of a <see cref="StateVector"/> with 0.5 ≤ e ≤ 2, h²/(μ (1 + e)) (#758): its semi-major axis,
     /// −μ/(2ξ), cancels as e → 1 (about ε v²/(2|ξ|) relative, 2e-10 at |e − 1| = 5e-7), and a (1 − e) carried that
     /// rounding, 7.4e-10 relative at e = 0.999999 against the conic of the double state at 50 digits; h²/μ does not
-    /// cancel, and q is within 1e-14 of it. Below e = 0.5 and above e = 2, a (1 − e), bit for bit.</remarks>
+    /// cancel, and q is within 1.3e-15 relative of it times cos φ, φ the flight-path angle (h = r × v carries the
+    /// rounding of r and v divided by cos φ). Below e = 0.5 and above e = 2, a (1 − e), bit for bit.</remarks>
     public double PerigeeRadius()
     {
         if (_perigeeRadius.HasValue)

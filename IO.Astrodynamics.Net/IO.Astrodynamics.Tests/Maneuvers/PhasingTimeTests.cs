@@ -27,9 +27,11 @@ public class PhasingTimeTests
     private const string ReferenceFile = "Data/KeplerEquationReference/phasing_time_reference.json";
     private static readonly Lazy<IReadOnlyList<ReferenceCase>> Reference = new(Load);
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of the CI), rounded up to two digits
-    private const double TimeBound = 1.0e-15;
-    private const double PeriodUlps = 2.0;
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of CI run 46931758033, 2026-12-02),
+    // rounded up to two digits, the same on the three: t 4.772e-16 relative near e = 1 (E − e sin E: 1.081e-10); t2
+    // 1.022 ulp of t1 (E − e sin E: 0.674)
+    private const double TimeBound = 9.6e-16;
+    private const double PeriodUlps = 2.1;
 
     private readonly ITestOutputHelper _output;
 

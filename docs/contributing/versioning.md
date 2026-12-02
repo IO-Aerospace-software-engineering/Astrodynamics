@@ -240,10 +240,10 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   which cancels as e → 1, and the state of its elements took p = (a (1 − e))(1 + e) from it: q was 7.4e-10 relative
   off the conic of the double state at e = 0.999999 (50 digits, `tools/conic_state/state_round_trip_reference.py`), and
   the round trip state → `ToKeplerianElements()` → `ToStateVector()` lost 7e-10 of |r|. Now q is within 1.3e-15
-  relative times the cosine of the flight-path angle, and the round trip within 1.3e-15 of |r| times
-  min(1, |1 + e cos ν|), the rounding of the conversion. What moves: `PerigeeRadius()` of a state with 0.5 ≤ e ≤ 2,
-  and the state of its elements and of its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch, an
-  unpropagated spacecraft's orbit), at the rounding level away from e = 1 and by up to 7e-10 relative near it; the
+  relative times the cosine of the flight-path angle, and the round trip within 2.3e-15 of |r| times
+  min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64 and macOS arm64). What moves: `PerigeeRadius()` of a state with 0.5 ≤ e ≤ 2,
+  the perigee radius and the state of its elements (the osculating set of `Tle.ToKeplerianElements()` included) and of
+  its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch, an unpropagated spacecraft's orbit), at the rounding level away from e = 1 and by up to 7e-10 relative near it; the
   elements the caller gives, their state, the semi-major axis of a state (−μ/(2ξ)), its mean motion, its period and
   `ToEquinoctial()` do not move, nor anything below e = 0.5 and above e = 2, bit for bit. Migration: none.
 - **The time to the phase of a phasing maneuver near e = 1**

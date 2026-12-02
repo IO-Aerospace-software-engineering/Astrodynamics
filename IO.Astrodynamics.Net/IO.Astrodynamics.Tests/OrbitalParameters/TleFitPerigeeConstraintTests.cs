@@ -25,8 +25,9 @@ public class TleFitPerigeeConstraintTests
     private const string ReferenceFile = "Data/ConicStateReference/perigee_clamp_reference.json";
     private static readonly Lazy<IReadOnlyList<ReferenceCase>> Reference = new(Load);
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of the CI), rounded up to two digits
-    private const double RelativeBound = 1.0e-15;
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of CI run 46931758033, 2026-12-02),
+    // rounded up to two digits, the same on the three: P 1.675e-16, a 1.725e-16 (1 − e·e: 2.223e-11)
+    private const double RelativeBound = 3.5e-16;
 
     private readonly ITestOutputHelper _output;
 
@@ -73,7 +74,7 @@ public class TleFitPerigeeConstraintTests
             }
         }
 
-        // Assert: within the rounding (1 − e·e: 5e-11 relative near e = 1)
+        // Assert: within the rounding (1 − e·e: 2.2e-11 relative near e = 1)
         Measure("worst P relative error", worstP);
         Measure("worst a relative error", worstA);
         Measure("worst relative error of the former products", worstFormer);
