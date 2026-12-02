@@ -209,9 +209,10 @@ namespace IO.Astrodynamics.Mission
                 }
 
                 // A spacecraft of mass 0 with a force that divides by its mass, refused before anything runs, as its own run
-                // refuses it before anything changes (#813, step 10 of #850)
+                // refuses it before anything changes (#813, step 10 of #850); a kernel-backed spacecraft, which takes no run,
+                // left to its own refusal
                 var massForces = options.MassDependentForces();
-                foreach (var spacecraft in spacecrafts)
+                foreach (var spacecraft in spacecrafts.Where(item => !item.IsSpiceBacked))
                 {
                     Propagator.PropagatorBase.RequirePositiveMass(spacecraft, spacecraft.GetMassAtRunStart(), massForces);
                 }

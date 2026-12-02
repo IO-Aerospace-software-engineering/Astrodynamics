@@ -878,11 +878,12 @@ public abstract class PropagatorBase : IPropagator
     }
 
     // The forces of the integrator that divide by the total mass of a spacecraft (drag, solar, albedo and thermal radiation
-    // pressure), checked against the mass they read at the start of the run (#813, step 10 of #850): the mass of the
-    // integrator's context when it evaluates its forces with one (EvaluateForcesWith: an avoidance option, the
-    // non-linearity index), otherwise that of the spacecraft each force was built for, the run's spacecraft with its tanks
-    // refuelled by the re-arm, another spacecraft as it is now. A custom IIntegrator, whose forces the run cannot read, is
-    // not checked
+    // pressure), checked against the masses they are evaluated with from the start of the run (#813, step 10 of #850):
+    // when the integrator evaluates its forces with a context (EvaluateForcesWith: an avoidance option, the non-linearity
+    // index), the mass of that context, which the integration reads, and that of the run's spacecraft, which the RK7(8)
+    // solution records for its dense output and its variational replay (the library's callers give both the same mass);
+    // otherwise that of the spacecraft each force was built for, the run's spacecraft with its tanks refuelled by the
+    // re-arm, another spacecraft as it is now. A custom IIntegrator, whose forces the run cannot read, is not checked
     private void RequireMassForTheForces()
     {
         if (Integrator is not Integrators.Integrator withForces)
@@ -899,6 +900,7 @@ public abstract class PropagatorBase : IPropagator
         if (withForces.ForceContext is { } context)
         {
             RequirePositiveMass(Spacecraft, context.TotalMass, ForceNames(massForces));
+            RequirePositiveMass(Spacecraft, Spacecraft.GetMassAtRunStart(), ForceNames(massForces));
             return;
         }
 

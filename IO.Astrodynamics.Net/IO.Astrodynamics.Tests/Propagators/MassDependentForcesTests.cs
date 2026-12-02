@@ -169,15 +169,17 @@ public class MassDependentForcesTests
 
     /// <summary>
     /// An integrator that evaluates its forces with a context (internal <c>EvaluateForcesWith</c>: the propagation of an
-    /// avoidance option, of the non-linearity index) is checked against the mass of that context, which its forces read,
-    /// not the mass of the spacecraft they were built for: a context of mass 0 is refused, a context above 0 runs a
-    /// spacecraft of mass 0.
+    /// avoidance option, of the non-linearity index) is checked against the mass of that context, which its forces read in
+    /// the integration, and against the mass of the run's spacecraft, which the RK7(8) solution records for its dense
+    /// output (the library's callers give both the same mass): either of them 0 is refused, both above 0 run.
     /// </summary>
     [Theory]
     [InlineData("RK", 0.0, 100.0, false)]
     [InlineData("VV", 0.0, 100.0, false)]
-    [InlineData("RK", 100.0, 0.0, true)]
-    [InlineData("VV", 100.0, 0.0, true)]
+    [InlineData("RK", 100.0, 0.0, false)]
+    [InlineData("VV", 100.0, 0.0, false)]
+    [InlineData("RK", 100.0, 100.0, true)]
+    [InlineData("VV", 100.0, 100.0, true)]
     public void AnIntegratorWithAContext_IsCheckedAgainstTheMassOfItsContext(string kind, double contextMass,
         double spacecraftMass, bool propagated)
     {
@@ -300,6 +302,32 @@ public class MassDependentForcesTests
         Assert.False(star.IsPropagated);
         Assert.False(heavy.IsPropagated);
         Assert.False(empty.IsPropagated);
+        Assert.False(scenario.IsSimulated);
+    }
+
+    /// <summary>
+    /// A kernel-backed spacecraft, of mass 0 by default, takes no run: <see cref="Scenario.Simulate"/> leaves it to its own
+    /// refusal, "Cannot propagate a kernel-backed spacecraft.", not the mass check, whose advice would only lead to it.
+    /// </summary>
+    [Fact]
+    public void Scenario_AKernelBackedSpacecraft_KeepsItsOwnRefusal()
+    {
+        // Arrange
+        TestKernels.EnsureLro();
+        // An epoch the LRO kernels cover (that of WindowSearchAngleGuardTests)
+        var epoch = TimeSystem.Time.CreateTdb(755870700.0);
+        var window = new Window(epoch, epoch.AddSeconds(120.0));
+        var scenario = new Scenario("mass813lro", new IO.Astrodynamics.Mission.Mission("mass813lro"), window);
+        var lro = new Spacecraft(-85, "LRO", epoch: epoch);
+        scenario.AddSpacecraft(lro);
+
+        // Act
+        var exception = Record.Exception(() => scenario.Simulate(Options("RK", "drag")));
+
+        // Assert
+        Assert.Equal(0.0, lro.GetTotalMass());
+        var refused = Assert.IsType<InvalidOperationException>(exception);
+        Assert.Contains("kernel-backed", refused.Message);
         Assert.False(scenario.IsSimulated);
     }
 

@@ -73,8 +73,8 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    A spacecraft of total mass 0 at the start of its run (its dry mass, the initial quantity of its tanks, its payloads
    and its child) propagated with a force that divides by that mass, drag, solar, albedo or thermal radiation pressure,
    throws `InvalidOperationException` naming the spacecraft and the forces, before anything changes, on every path that
-   builds a numerical propagation: in the run's checks after the engines of the plan and before the token, a forced
-   mass of the force model (an avoidance option) checked as its forces read it; in `Scenario.Simulate` for every
+   builds a numerical propagation: in the run's checks after the engines of the plan and before the token (for an
+   avoidance option, whose integrator evaluates its forces with the trial's mass, that mass); in `Scenario.Simulate` for every
    spacecraft after the third-body check, before anything runs; in `MonteCarloPropagator.Propagate` for the template
    before anything is sampled; a batch reports it as the error of the task
    ([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; before, an
