@@ -98,6 +98,13 @@ public abstract class ForceBase
     internal virtual ForceParameters Parameters => ForceParameters.None;
 
     /// <summary>
+    /// The spacecraft whose total mass the acceleration divides by (the area-to-mass ratio of drag and of solar, albedo
+    /// and thermal radiation pressure), null for a force that reads no mass: a run refuses a total mass of 0 of that
+    /// spacecraft before anything changes (#813, step 10 of #850).
+    /// </summary>
+    internal virtual Body.Spacecraft.Spacecraft MassDivisor => null;
+
+    /// <summary>
     /// Number of calls to <see cref="AccumulateStatePartials"/> and <see cref="AccumulateParameterPartials"/>: the proof
     /// that a propagation without the variational equations evaluates no partial (D6). Not synchronized, like the
     /// partials path itself.

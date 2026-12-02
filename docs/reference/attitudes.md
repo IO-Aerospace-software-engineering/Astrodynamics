@@ -331,6 +331,12 @@ Computes direction from the spacecraft orbital state. Predefined static instance
 | `OrbitalDirectionTarget.Normal` | h = r x v | Orbital angular momentum |
 | `OrbitalDirectionTarget.AntiNormal` | -h | Anti-normal |
 
+`new OrbitalDirectionTarget(direction)` builds the same targets; a value that is not a member of `OrbitalDirection`,
+`(OrbitalDirection)99`, throws `ArgumentOutOfRangeException` (`direction`) in the constructor
+([#811](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/811), step 10 of #850; before, the
+target was built and threw at its first `GetDirection`, inside the propagation of its attitude), as
+`CelestialAttitudeTarget` refuses an unknown aberration.
+
 ### CelestialAttitudeTarget
 
 Wraps an `ILocalizable` (celestial body, site) for use as an attitude target.

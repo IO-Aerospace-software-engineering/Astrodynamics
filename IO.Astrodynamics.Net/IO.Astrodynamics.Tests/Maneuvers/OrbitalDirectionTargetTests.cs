@@ -197,4 +197,20 @@ public class OrbitalDirectionTargetTests
         Assert.Throws<InvalidOperationException>(() => OrbitalDirectionTarget.Normal.GetDirection(sv));
         Assert.Throws<InvalidOperationException>(() => OrbitalDirectionTarget.AntiNormal.GetDirection(sv));
     }
+    /// <summary>
+    /// A value that is not a member of <see cref="OrbitalDirection"/> is refused where it is given (#811, step 10 of
+    /// #850), as <see cref="CelestialAttitudeTarget"/> refuses an unknown aberration (#806): the target was built, and
+    /// threw only at its first <c>GetDirection</c>, inside the propagation of its attitude.
+    /// </summary>
+    [Theory]
+    [InlineData(99)]
+    [InlineData(-1)]
+    [InlineData(6)]
+    public void Constructor_UndefinedDirection_ThrowsArgumentOutOfRangeException(int value)
+    {
+        var exception = Record.Exception(() => new OrbitalDirectionTarget((OrbitalDirection)value));
+
+        var rejected = Assert.IsType<ArgumentOutOfRangeException>(exception);
+        Assert.Equal("direction", rejected.ParamName);
+    }
 }

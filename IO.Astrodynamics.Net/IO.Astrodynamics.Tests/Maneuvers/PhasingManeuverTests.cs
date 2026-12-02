@@ -43,6 +43,35 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             Assert.Equal((uint)2, maneuver.RevolutionNumber);
         }
 
+        /// <summary>
+        /// A revolution number of 0 and a true longitude that is not finite are refused by the constructors, naming the
+        /// parameter (#810, step 10 of #850). Before, they were accepted, and the burn threw
+        /// <see cref="ArgumentException"/> naming <c>seconds</c> inside the run, from the hold 0.9 N T₂ of an infinite or NaN
+        /// T₂.
+        /// </summary>
+        [Theory]
+        [InlineData("orbit", 0.0, 0u, "revolutionNumber")]
+        [InlineData("longitude", 0.0, 0u, "revolutionNumber")]
+        [InlineData("longitude", double.NaN, 1u, "trueLongitude")]
+        [InlineData("longitude", double.PositiveInfinity, 1u, "trueLongitude")]
+        [InlineData("longitude", double.NegativeInfinity, 1u, "trueLongitude")]
+        public void Constructors_RefuseRevolutionNumber0AndANonFiniteTrueLongitude(string constructor, double trueLongitude,
+            uint revolutions, string parameter)
+        {
+            // Arrange
+            var target = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.5, TestHelpers.EarthAtJ2000,
+                TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+
+            // Act
+            var exception = Record.Exception(() => constructor == "orbit"
+                ? new PhasingManeuver(target, revolutions)
+                : new PhasingManeuver(trueLongitude, revolutions, maneuverCenter: TestHelpers.EarthAtJ2000));
+
+            // Assert
+            var rejected = Assert.IsType<ArgumentOutOfRangeException>(exception);
+            Assert.Equal(parameter, rejected.ParamName);
+        }
+
         [Fact]
         public void Execute()
         {

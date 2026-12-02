@@ -22,6 +22,10 @@ namespace IO.Astrodynamics.Propagator.Forces;
 public class AlbedoRadiationPressure : ForceBase
 {
     private readonly Spacecraft _spacecraft;
+
+    // The area-to-mass ratio divides by the total mass of the spacecraft (#813)
+    internal override Spacecraft MassDivisor => _spacecraft;
+
     private readonly CelestialBody _reflectingBody;
     private readonly CelestialBody _sun = Stars.SunBody;
     private readonly double _albedo;

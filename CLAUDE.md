@@ -167,7 +167,7 @@ The C# blocks of this file and of `IO.Astrodynamics.Net/CLAUDE.md` are compiled 
 - Third bodies (`ThirdBodyPerturbation`): Battin's form where the spacecraft is far from the perturbing body, the direct difference −μ ((r − d)/|r − d|³ + d/|d|³) where |r − d| < |d|/2 (SSB mode near a planet, near the Moon about the Earth), whose Battin 1 + q lost eight digits (#576, #544): a few ε of the exact acceleration everywhere, Battin's bit for bit elsewhere
 - SRP reflectivity Cr comes from `Spacecraft.SolarRadiationCoefficient` (typically 1.0 to 2.0; finite and not negative; default 1.0)
 - SRP uses **continuous shadow fraction** (partial/annular eclipses scale SRP proportionally)
-- Both forces use **dynamic mass** via `GetTotalMass()` (dry + fuel + payload)
+- Both forces use **dynamic mass** via `GetTotalMass()` (dry + fuel + payload); a run in which drag, solar, albedo or thermal radiation pressure takes part throws `InvalidOperationException` before anything changes when that mass is 0 at the start of the run (#813, step 10 of #850: the run's checks after the engines and before the token, `Scenario.Simulate` before anything runs, `MonteCarloPropagator` before it samples; a mass of 0 without them is legal)
 
 ### Time Argument
 

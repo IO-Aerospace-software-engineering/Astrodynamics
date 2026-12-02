@@ -55,6 +55,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <exception cref="ArgumentNullException"><paramref name="targetOrbit"/> is null.</exception>
         /// <exception cref="ArgumentException">The observer of <paramref name="targetOrbit"/> is not a celestial
         /// item.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="revolutionNumber"/> is 0 (#810).</exception>
         /// <remarks>
         /// Takes no hold (decision 51 of #668): the run sets it. The frame of the target is checked by
         /// <see cref="Spacecraft.SetManeuvers"/> and by the propagation (decision 65 of #668; the constructor checked it
@@ -63,7 +64,7 @@ namespace IO.Astrodynamics.Maneuver
         public PhasingManeuver(OrbitalParameters.OrbitalParameters targetOrbit, uint revolutionNumber, Engine engine = null, Time minEpoch = default) :
             base(targetOrbit, engine, minEpoch, TimeSpan.Zero)
         {
-            RevolutionNumber = revolutionNumber;
+            RevolutionNumber = RequireRevolutions(revolutionNumber);
         }
 
         /// <summary>
@@ -81,11 +82,32 @@ namespace IO.Astrodynamics.Maneuver
         /// <param name="minEpoch">The earliest epoch of the burn; default(Time) for none.</param>
         /// <param name="maneuverCenter">The centre of the maneuver, the body the true longitudes are measured about; null
         /// for the centre the run infers, the observer of the initial orbit (required in SSB mode).</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="trueLongitude"/> is not finite, or
+        /// <paramref name="revolutionNumber"/> is 0 (#810).</exception>
         public PhasingManeuver(double trueLongitude, uint revolutionNumber, Engine engine = null, Time minEpoch = default,
             CelestialItem maneuverCenter = null) : base(engine, minEpoch, TimeSpan.Zero, maneuverCenter)
         {
+            if (!double.IsFinite(trueLongitude))
+            {
+                throw new ArgumentOutOfRangeException(nameof(trueLongitude), trueLongitude,
+                    "The true longitude of the target must be a finite number of radians.");
+            }
+
             TargetTrueLongitude = trueLongitude;
-            RevolutionNumber = revolutionNumber;
+            RevolutionNumber = RequireRevolutions(revolutionNumber);
+        }
+
+        // The phasing orbit takes T₂ = T₁ − t(Δθ) / N, so N is at least 1 (#810, step 10 of #850): before, 0 was accepted
+        // and the burn threw ArgumentException naming seconds inside the run, from the hold 0.9 N T₂ of an infinite T₂
+        private static uint RequireRevolutions(uint revolutionNumber)
+        {
+            if (revolutionNumber == 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(revolutionNumber), revolutionNumber,
+                    "The number of revolutions of the phasing orbit must be 1 or more.");
+            }
+
+            return revolutionNumber;
         }
 
         /// <summary>

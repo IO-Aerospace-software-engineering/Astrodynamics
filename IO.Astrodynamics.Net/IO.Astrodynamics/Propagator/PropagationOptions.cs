@@ -123,6 +123,17 @@ public sealed record PropagationOptions
     /// </summary>
     public bool ThermalRadiationPressure { get; init; }
 
+    // The forces of these settings that divide by the total mass of the spacecraft, by their names (#813)
+    internal IReadOnlyList<string> MassDependentForces()
+    {
+        var forces = new List<string>(4);
+        if (AtmosphericDrag) forces.Add(nameof(AtmosphericDrag));
+        if (SolarRadiationPressure) forces.Add(nameof(SolarRadiationPressure));
+        if (AlbedoRadiationPressure) forces.Add(nameof(AlbedoRadiationPressure));
+        if (ThermalRadiationPressure) forces.Add(nameof(ThermalRadiationPressure));
+        return forces;
+    }
+
     /// <summary>
     /// The geopotential of the central body, null by default for the body's: a fallback (see the remarks of the type).
     /// Each run builds its own field from the model, over its shared coefficients, so propagations sharing a body never

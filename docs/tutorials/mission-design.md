@@ -110,6 +110,11 @@ scenario.AddSpacecraft(spacecraft);
 var summary = scenario.Simulate();
 ```
 
+A scenario holds one spacecraft per NAIF identifier: `AddSpacecraft` of the same instance again does nothing, and of
+another spacecraft of an identifier the scenario holds throws `ArgumentException` (`spacecraft`)
+([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804); before, it was ignored with no
+exception, neither simulated nor listed).
+
 `Simulate` propagates all spacecraft in the scenario, in turn, applies maneuvers,
 and returns a summary with ephemeris data. Without settings it runs the defaults
 of `PropagationOptions`: RK7(8) at 1e-9, an output every 60 s, the bodies of the

@@ -241,6 +241,15 @@ new ThermalRadiationPressure(spacecraft, emittingBody)
 | Earth | 254 | 0.95 |
 | Moon | 270 | 0.95 |
 
+### The mass the forces divide by
+
+`AtmosphericDrag`, `SolarRadiationPressure`, `AlbedoRadiationPressure` and `ThermalRadiationPressure` divide the
+sectional area by the total mass of the spacecraft (`GetTotalMass`: dry mass, fuel, payloads and child). A propagation
+in which one of them takes part throws `InvalidOperationException`, before anything changes, when that mass is 0 at the
+start of the run, the tanks refuelled by the re-arm
+([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; the paths and
+the place of the check in [Propagators](propagators.md)). A spacecraft of mass 0 is propagated without them.
+
 ## Atmosphere Models
 
 | Model | Description |

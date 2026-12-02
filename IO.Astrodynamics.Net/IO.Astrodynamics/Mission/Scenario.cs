@@ -87,11 +87,35 @@ namespace IO.Astrodynamics.Mission
         /// <summary>
         /// Add spacecraft to scenario
         /// </summary>
-        /// <param name="spacecraft"></param>
-        /// <exception cref="ArgumentNullException"></exception>
+        /// <param name="spacecraft">The spacecraft.</param>
+        /// <remarks>
+        /// The scenario holds one spacecraft per NAIF identifier (#804, step 10 of #850): the same instance added again is
+        /// a no-op, and a different spacecraft of an identifier the scenario holds is refused, since two spacecraft of one
+        /// identifier cannot both be simulated and written under it. Before, it was ignored with no exception: neither
+        /// simulated nor listed in <see cref="Spacecrafts"/> and the summary.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="spacecraft"/> is null.</exception>
+        /// <exception cref="ArgumentException">The scenario holds another spacecraft of the NAIF identifier of
+        /// <paramref name="spacecraft"/>; the scenario is unchanged.</exception>
         public void AddSpacecraft(Body.Spacecraft.Spacecraft spacecraft)
         {
             if (spacecraft == null) throw new ArgumentNullException(nameof(spacecraft));
+            // By identifier whatever the runtime type, which the equality of the set compares too (a subclass of
+            // Spacecraft of the same identifier is another spacecraft of it)
+            var held = _spacecrafts.FirstOrDefault(item => item.NaifId == spacecraft.NaifId);
+            if (held != null)
+            {
+                if (ReferenceEquals(held, spacecraft))
+                {
+                    return;
+                }
+
+                throw new ArgumentException(
+                    $"The scenario already holds the spacecraft {held.Name} of NAIF identifier {held.NaifId}, and " +
+                    $"{spacecraft.Name} has the same identifier: a scenario simulates one spacecraft per identifier. Give " +
+                    "each spacecraft its own NAIF identifier.", nameof(spacecraft));
+            }
+
             _spacecrafts.Add(spacecraft);
         }
 
@@ -147,7 +171,10 @@ namespace IO.Astrodynamics.Mission
         /// <exception cref="InvalidOperationException">There is nothing to simulate; or a run holds one of its spacecraft
         /// (one run at a time per spacecraft, #793, decision 43 of #668: the simulation takes the run guards of all its
         /// spacecraft at its start, after its window check and before its third-body check and its token, all or none,
-        /// O3 of step 3 of #850), and nothing runs; or a propagation throws it (see
+        /// O3 of step 3 of #850), and nothing runs; or a spacecraft starts its run with a total mass of 0 while
+        /// <paramref name="options"/> turn on drag, solar, albedo or thermal radiation pressure, which divide by it,
+        /// checked after the third-body check and before the token, and nothing runs (#813, step 10 of #850); or a
+        /// propagation throws it (see
         /// <see cref="Body.Spacecraft.Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/>).</exception>
         /// <exception cref="ArgumentException">The window of the scenario has zero length, whatever the scenario holds
         /// (stars alone included), checked before anything runs (decisions 7 and 18 of lot L4 of #668); or
@@ -179,6 +206,14 @@ namespace IO.Astrodynamics.Mission
                     {
                         RequireSameThirdBodies(options.ThirdBodies, spacecraft);
                     }
+                }
+
+                // A spacecraft of mass 0 with a force that divides by its mass, refused before anything runs, as its own run
+                // refuses it before anything changes (#813, step 10 of #850)
+                var massForces = options.MassDependentForces();
+                foreach (var spacecraft in spacecrafts)
+                {
+                    Propagator.PropagatorBase.RequirePositiveMass(spacecraft, spacecraft.GetMassAtRunStart(), massForces);
                 }
 
                 // Before anything changes, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)

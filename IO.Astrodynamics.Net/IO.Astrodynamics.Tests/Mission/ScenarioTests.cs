@@ -810,6 +810,37 @@ namespace IO.Astrodynamics.Tests.Mission
             await Assert.ThrowsAsync<InvalidOperationException>(async () => scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) }));
         }
 
+        /// <summary>
+        /// A scenario holds one spacecraft per NAIF identifier (#804, step 10 of #850): a different spacecraft of an
+        /// identifier it holds throws <see cref="ArgumentException"/> naming <c>spacecraft</c>, the scenario unchanged,
+        /// and the same instance added again is a no-op. Before, the second spacecraft was ignored with no exception, so
+        /// that it was neither simulated nor listed.
+        /// </summary>
+        [Fact]
+        public void AddSpacecraft_OfAnIdentifierHeld_ThrowsUnlessItIsTheSameInstance()
+        {
+            // Arrange
+            var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(60.0));
+            var scenario = new Scenario("scn804", new Astrodynamics.Mission.Mission("mission804"), window);
+            var orbit = new KeplerianElements(7000000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000,
+                TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var first = new Spacecraft(-8804, "FIRST804", 100.0, orbit, 1000.0, new Clock("clk8804a", 65536));
+            var second = new Spacecraft(-8804, "SECOND804", 100.0, orbit, 1000.0, new Clock("clk8804b", 65536));
+            scenario.AddSpacecraft(first);
+
+            // Act
+            var exception = Record.Exception(() => scenario.AddSpacecraft(second));
+            var again = Record.Exception(() => scenario.AddSpacecraft(first));
+
+            // Assert
+            var refused = Assert.IsType<ArgumentException>(exception);
+            Assert.Equal("spacecraft", refused.ParamName);
+            Assert.Contains("FIRST804", refused.Message);
+            Assert.Contains("SECOND804", refused.Message);
+            Assert.Null(again);
+            Assert.Same(first, Assert.Single(scenario.Spacecrafts));
+        }
+
         [Fact]
         public async Task DeepSpaceMoon3Days()
         {

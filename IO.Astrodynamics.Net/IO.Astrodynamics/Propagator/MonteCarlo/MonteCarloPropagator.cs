@@ -34,6 +34,9 @@ public static class MonteCarloPropagator
     /// dropped silently).</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown, before any run is propagated, when the NAIF ID of a run,
     /// <see cref="MonteCarloConfiguration.BaseNaifId"/> − i, is not in [-2147483, -1] (#676).</exception>
+    /// <exception cref="InvalidOperationException">Thrown, before anything is sampled, when the template spacecraft
+    /// starts its run with a total mass of 0 while <see cref="MonteCarloConfiguration.Propagation"/> turns on drag, solar,
+    /// albedo or thermal radiation pressure, which divide by it (#813).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
     public static MonteCarloResult Propagate(MonteCarloConfiguration config, CancellationToken cancellationToken = default)
@@ -64,6 +67,9 @@ public static class MonteCarloPropagator
     /// (decisions 7 and 15 of lot L4 of #668), or when the template spacecraft has a maneuver plan, which the runs do not
     /// execute, naming <c>config</c> (decision 41 of #668, decided by S. Guillet, 2026-11-23; before 11.0.0 it was
     /// dropped silently).</exception>
+    /// <exception cref="InvalidOperationException">Thrown, before anything is sampled, when the template spacecraft
+    /// starts its run with a total mass of 0 while <see cref="MonteCarloConfiguration.Propagation"/> turns on drag, solar,
+    /// albedo or thermal radiation pressure, which divide by it (#813).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
     /// carries it.</exception>
     public static MonteCarloResult Propagate(MonteCarloConfiguration config, IProgress<BatchProgress> progress,
@@ -177,5 +183,11 @@ public static class MonteCarloPropagator
         // A window of zero length throws at the start of the call, as on every propagation path (decisions 7 and 15 of
         // lot L4 of #668): before, each run failed inside the batch and the campaign returned no statistics and no reason
         PropagatorBase.RequireWindowLength(config.Window);
+
+        // The runs propagate a spacecraft of the template's mass at the start of its run: a mass of 0 with a force that
+        // divides by it fails every run, refused before anything is sampled (#813, step 10 of #850; before, the campaign
+        // returned no statistics and no reason)
+        PropagatorBase.RequirePositiveMass(config.TemplateSpacecraft, config.TemplateSpacecraft.GetMassAtRunStart(),
+            (config.Propagation ?? PropagationOptions.Default).MassDependentForces());
     }
 }

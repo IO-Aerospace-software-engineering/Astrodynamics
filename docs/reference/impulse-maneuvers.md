@@ -144,7 +144,12 @@ Each impulse takes its target first, then the optional `engine`, `minEpoch`, `ho
 spacecraft and a null `maneuverCenter` the observer of its initial orbit, both inferred by the run
 ([The engine and the centre](#the-engine-and-the-centre)); `minEpoch` defaults to default(Time), no minimum, and
 `holdDuration` to zero (every parameter after the target is optional). The target-orbit forms take no `maneuverCenter`: their centre is the observer of the target,
-which must be a celestial item (`ArgumentException`, `targetOrbit`, for a site). `PhasingManeuver` takes no hold.
+which must be a celestial item (`ArgumentException`, `targetOrbit`, for a site). `PhasingManeuver` takes no hold; both
+its constructors throw `ArgumentOutOfRangeException` naming `revolutionNumber` for 0 revolutions, and the true-longitude
+form naming `trueLongitude` for a longitude that is not finite
+([#810](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/810), step 10 of #850; before, they
+were accepted and the burn threw `ArgumentException` naming `seconds` inside the run, from the hold 0.9 N T₂ of an
+infinite or NaN T₂).
 
 ```csharp-signature
 ApogeeHeightManeuver(double apogeeRadius, Engine engine, Time minEpoch, TimeSpan holdDuration, CelestialItem maneuverCenter)

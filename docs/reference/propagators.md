@@ -70,6 +70,18 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    `InvalidOperationException` "Solution contains no segments", `TlePropagator` returned one sample at the start, and a
    scenario of stars alone propagated them and reported itself simulated), and in `Star.Propagate` before its step,
    the states the star held kept (before, the one state of the start replaced them).
+   A spacecraft of total mass 0 at the start of its run (its dry mass, the initial quantity of its tanks, its payloads
+   and its child) propagated with a force that divides by that mass, drag, solar, albedo or thermal radiation pressure,
+   throws `InvalidOperationException` naming the spacecraft and the forces, before anything changes, on every path that
+   builds a numerical propagation: in the run's checks after the engines of the plan and before the token, a forced
+   mass of the force model (an avoidance option) checked as its forces read it; in `Scenario.Simulate` for every
+   spacecraft after the third-body check, before anything runs; in `MonteCarloPropagator.Propagate` for the template
+   before anything is sampled; a batch reports it as the error of the task
+   ([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; before, an
+   RK7(8) run threw `ArgumentOutOfRangeException` naming `seconds` in its integration after the re-arm, and a
+   Velocity-Verlet run stored NaN states with no exception). A mass of 0 without those forces is propagated. A custom
+   `IIntegrator`, whose forces the run cannot read, is not checked
+   ([Force models](force-models.md#the-mass-the-forces-divide-by)).
 
 ### Supported Perturbations
 
