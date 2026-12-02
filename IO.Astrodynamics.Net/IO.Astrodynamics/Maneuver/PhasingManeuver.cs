@@ -150,13 +150,7 @@ namespace IO.Astrodynamics.Maneuver
                 deltaTrueAnomaly += Constants.TwoPi;
             }
 
-            double e = stateVector.Eccentricity();
-
-            double E = OrbitalParameters.OrbitalParameters.EllipticAnomaly(deltaTrueAnomaly, e);
-            double t1 = stateVector.Period().TotalSeconds;
-            double t = t1 / Constants.TwoPi * (E - e * System.Math.Sin(E));
-
-            double t2 = t1 - t / RevolutionNumber;
+            double t2 = PhasingPeriod(stateVector.Period().TotalSeconds, deltaTrueAnomaly, stateVector.Eccentricity(), RevolutionNumber);
 
             double u = stateVector.Observer.GM;
 
@@ -171,5 +165,23 @@ namespace IO.Astrodynamics.Maneuver
 
             return (stateVector.Velocity.NormalizeOrZero() * dv, Time.SecondsToSpan(t2 * RevolutionNumber * 0.9));
         }
+
+        /// <summary>
+        /// The time from the periapsis to the true anomaly <paramref name="phase"/> on an ellipse of period
+        /// <paramref name="period"/> and eccentricity <paramref name="e"/>, t1 / (2π) (E − e sin E), E the eccentric
+        /// anomaly of the phase in (−π, π).
+        /// </summary>
+        /// <remarks>Kepler's equation by the library's one form, <see cref="KeplerEquation.EllipticMeanAnomaly"/> (#756):
+        /// (1 − e) E + e (E − sin E) for 0.5 ≤ e &lt; 1, where E − e sin E cancelled near the periapsis at e → 1 (#484:
+        /// 1.9e-10 of M at e = 0.999999); below e = 0.5, E − e sin E as before, bit for bit.</remarks>
+        internal static double TimeToPhase(double period, double phase, double e) =>
+            period / Constants.TwoPi * KeplerEquation.EllipticMeanAnomaly(OrbitalParameters.OrbitalParameters.EllipticAnomaly(phase, e), e);
+
+        /// <summary>
+        /// The period t2 = t1 − t / N of the phasing orbit of <paramref name="revolutions"/> revolutions, t the
+        /// <see cref="TimeToPhase"/> of the phase on the orbit of period t1 = <paramref name="period"/>.
+        /// </summary>
+        internal static double PhasingPeriod(double period, double phase, double e, uint revolutions) =>
+            period - TimeToPhase(period, phase, e) / revolutions;
     }
 }

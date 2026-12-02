@@ -158,8 +158,9 @@ public class KeplerPeriapsisTests
     {
         // Arrange: the states of the previous test rounded to doubles; their elements pass the mean anomaly, not ν
         // (StateVector.MeanAnomaly(), the reverse direction), whose eccentric anomaly the solver finds again, so the
-        // round trip goes through both directions. The state of the elements carries besides the rounding of the
-        // semi-major axis from the energy, ε v²/(2|ξ|), which this issue does not change (#462): the anomaly is compared
+        // round trip goes through both directions. The state of the elements carried besides the rounding of the
+        // semi-major axis from the energy, ε v²/(2|ξ|), which this issue did not change (#462; removed by #758, whose
+        // StateRoundTripTests compare the state): the anomaly is compared
         var states = Reference.Value.States;
 
         // Act

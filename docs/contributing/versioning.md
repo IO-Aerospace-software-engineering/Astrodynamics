@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13 and 14 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14 and 15 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -59,7 +59,8 @@ phasing maneuver of 0 revolutions or of a true longitude that is not finite, an 
 conversions of a time at the limits of a calendar, the shape checks of `Matrix`, the exact public `Quaternion.Slerp`
 and the type `CelestialBody.ToString` prints for a site; the mass of the two-body avoidance trial, that of the
 propagated paths; the light time of the occultation search with a point against an ellipsoid, that of `gfoclt`; the
-illumination of a site measured from the geodetic normal, whatever the site.
+illumination of a site measured from the geodetic normal, whatever the site; the cancellations near e = 1 of the
+perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit.
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -231,6 +232,42 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   correction (bit for bit), nor for two ellipsoids (an eclipse), each read at the light time of its center as
   `gfoclt` reads them. Migration: none.
 
+- **The perigee radius of a state, and the state of its elements, near e = 1**
+  ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758), step 15 of #850).
+  `StateVector.PerigeeRadius()` is h²/(μ (1 + e)) for 0.5 ≤ e ≤ 2, as within 1e-6 of e = 1 (#459), the Keplerian
+  elements of a state (`ToKeplerianElements`, `AtEpoch`, `ToEquinoctial`) carry it, `KeplerianElements.ToStateVector()`
+  takes p = q (1 + e) for 0.5 ≤ e ≤ 2, and `ToEquinoctial()` gives P = q (1 + e) there, h²/μ for a state (decided by
+  S. Guillet, 2026-12-02). Before, the perigee radius of a state was a (1 − e) of its semi-major axis −μ/(2ξ),
+  which cancels as e → 1, and the state of its elements took p = (a (1 − e))(1 + e) from it: q was 7.4e-10 relative
+  off the conic of the double state at e = 0.999999 (50 digits, `tools/conic_state/state_round_trip_reference.py`), and
+  the round trip state → `ToKeplerianElements()` → `ToStateVector()` lost 7e-10 of |r|. Now q is within 1.3e-15
+  relative times the cosine of the flight-path angle, and the round trips through the Keplerian and the equinoctial
+  elements within 4.3e-15 of |r| times min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64
+  and macOS arm64). What moves, for a state with 0.5 ≤ e ≤ 2, at the rounding level away from e = 1 and by up to 7e-10
+  relative near it: its `PerigeeRadius()`; the perigee radius and the state of its elements (the osculating set of
+  `Tle.ToKeplerianElements()` included) and of its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch,
+  an unpropagated spacecraft's orbit); P of its `ToEquinoctial()`, and so the target P of a TLE fit (`ToTle`) of such a
+  state. No golden moves, the TLE fit tests pass with their thresholds unchanged, and the conformance suite's
+  `periapsis_radius_km` moves by about 1e-15 relative in two cases. The elements the caller gives, their state and P,
+  the semi-major axis of a state (−μ/(2ξ)), its mean motion and its period do not move, nor anything below e = 0.5 and
+  above e = 2, bit for bit. Equality keeps comparing the perigee radius within 1e-6 of e = 1 only (#475): elements
+  rebuilt from the numbers of a state's elements equal them, yet their state is up to about 6e-10 of |r| from it near
+  e = 1. Migration: none.
+- **The time to the phase of a phasing maneuver near e = 1**
+  ([#756](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/756), step 15 of #850).
+  `PhasingManeuver` computes the time from the periapsis to the phase of its target by the library's one form of
+  Kepler's equation, (1 − e) E + e (E − sin E) for 0.5 ≤ e < 1 (#484), where E − e sin E cancelled near the periapsis
+  at e → 1: 1.1e-10 relative at e = 0.999999 against 50 digits
+  (`tools/kepler_equation/phasing_time_reference.py`), 4.8e-16 now. The period of the phasing orbit, from which the
+  Δv and the hold follow, was and stays within about 1 ulp of the period of the orbit, so they move at the rounding
+  level only; below e = 0.5, bit for bit. Migration: none.
+- **The perigee constraint of the TLE fit near e = 1**
+  ([#757](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/757), step 15 of #850). The
+  equinoctial fit of `ToTle` raises an iterate whose perigee is below the body's radius plus 120 km with the products
+  without cancellation of #472, (1 − e)(1 + e) and (a (1 − e))(1 + e) for 0.5 ≤ e ≤ 2, in place of 1 − e·e, which was
+  2.2e-11 relative off at e = 0.9999995 against 50 digits (`tools/conic_state/perigee_clamp_reference.py`), 1.7e-16
+  now. Only a fit that reaches the constraint can move, at the rounding level; below e = 0.5, bit for bit. Migration:
+  none.
 - **The illumination of a site from the geodetic normal, whatever the site**
   ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654), step 14 of #850, D9, decided by
   S. Guillet, 2026-12-02). `Site.FindIlluminationWindows`, and so `FindDayWindows` and the day windows of `Launch`,
@@ -344,7 +381,8 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 `CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)) and the
 mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838))
 and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828))
-and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)),
+and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654))
+and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
