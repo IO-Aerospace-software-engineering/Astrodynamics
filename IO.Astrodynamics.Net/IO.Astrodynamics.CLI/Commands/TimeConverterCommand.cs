@@ -83,11 +83,11 @@ public class TimeConverterCommand
             }
 
             // A local time is not a scale: the UTC instant in the zone of the machine
-            res = input.ToUtc().DateTime.ToLocalTime().ToString("O", CultureInfo.InvariantCulture);
+            res = ConvertEpoch(input, TimeScale.UTC).DateTime.ToLocalTime().ToString("O", CultureInfo.InvariantCulture);
         }
         else
         {
-            var converted = input.ConvertTo(Helpers.ScaleOfTag(scale is "tdb" or "tt" or "tai" or "utc" or "gps"
+            var converted = ConvertEpoch(input, Helpers.ScaleOfTag(scale is "tdb" or "tt" or "tai" or "utc" or "gps"
                 ? scale
                 : throw new CliInputException($"Unknown scale '{to}': tdb, tt, tai, utc, gps or local.")));
             // Every output names its scale, in a form the command reads back (D3.4 of #668: no implicit scale): n JD TAG and
@@ -102,6 +102,20 @@ public class TimeConverterCommand
         }
 
         CliContext.Out.WriteLine(res);
+    }
+
+    // The epoch in the scale; one without a calendar there (within about 70 s of the limits of a calendar) is an error of
+    // the input, exit code 2, with the library's message naming the epoch and the scale (#817)
+    private static Time ConvertEpoch(Time epoch, TimeScale scale)
+    {
+        try
+        {
+            return epoch.ConvertTo(scale);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new CliInputException($"epoch: {e.Message}", e);
+        }
     }
 
     // The value of an option and of its aliases, in lower case: null when none is given, the one given otherwise

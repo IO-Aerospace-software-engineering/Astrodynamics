@@ -293,6 +293,14 @@ namespace IO.Astrodynamics.Math
         /// before 11.0.0 a non-unit input gave the SLERP of the quaternions themselves, not a rotation). A unit input
         /// whose magnitude rounds to 1 gives the same result bit for bit; one that is unit only to rounding can move it by
         /// about 1e-16.
+        /// <para>
+        /// The result is the SLERP of Shoemake (1985) at every angle, q0 (q0⁻¹ q1)^t: the rotation by t θ about the axis of
+        /// q1 q0⁻¹, θ its angle, composed with q0 (#736). From a rotation θ of about 1.62° between the two (a dot product of
+        /// the unit quaternions of 1 − 1e-4 in single precision or less), it is Shoemake's form by the sines of the half
+        /// angles, bit for bit as before; below it, the rotation by t θ about the axis, θ from the arctangent of the half
+        /// angle, which keeps its digits at every angle. Before #736, a normalised linear interpolation was taken below it,
+        /// up to 9.1e-8 rad off at 1.62°.
+        /// </para>
         /// </remarks>
         /// <exception cref="InvalidOperationException">This quaternion is zero or has a component that is not finite: it is
         /// no rotation. Every finite non-zero quaternion is one, its magnitude scaled as <see cref="Normalize"/> does (third
@@ -307,9 +315,10 @@ namespace IO.Astrodynamics.Math
         }
 
         /// <summary>
-        /// The SLERP of the quaternions as they are, unchecked: the body of the public <see cref="Slerp"/>, bit for bit
-        /// its former self. The orientation cache of a propagation interpolates by <see cref="SlerpByAxisAngle"/> since
-        /// 11.0.0 (#561).
+        /// The SLERP of the quaternions as they are, unchecked, the body of the public <see cref="Slerp"/>: Shoemake's
+        /// form by the sines of the half angles from a dot product of 1 − 1e-4 in single precision or less, bit for bit its
+        /// former self, and <see cref="SlerpByAxisAngle"/> above it, where it took a normalised linear interpolation before
+        /// #736. The orientation cache of a propagation interpolates by <see cref="SlerpByAxisAngle"/> since 11.0.0 (#561).
         /// </summary>
         internal Quaternion SlerpUnchecked(Quaternion q, double t)
         {
@@ -326,12 +335,12 @@ namespace IO.Astrodynamics.Math
                 dot = -dot;
             }
 
-            // If the quaternions are very close, use linear interpolation to avoid numerical errors
-            const float epsilon = 0.0001f;
-            if (dot > 1.0f - epsilon)
+            // Below a half angle of about 0.01414 rad, where the arccosine of the dot product loses digits, the exact
+            // SLERP by the axis and the angle (#736: a normalised linear interpolation before, up to 9.1e-8 rad off). The
+            // bound is the former one, so that every result above it is unchanged, bit for bit
+            if (dot > ShoemakeFormHighestDot)
             {
-                // Linear interpolation
-                return LerpUnchecked(q, t);
+                return SlerpByAxisAngle(this, q, t).Rotation;
             }
 
             // Calculates the angle between the quaternions
@@ -351,6 +360,10 @@ namespace IO.Astrodynamics.Math
                 (s1 * VectorPart.Y) + (s2 * q.VectorPart.Y),
                 (s1 * VectorPart.Z) + (s2 * q.VectorPart.Z));
         }
+
+        // The largest dot product of two unit quaternions that SlerpUnchecked interpolates by Shoemake's form of the sines:
+        // the former single-precision bound 1.0f - 0.0001f, 0.99989998340606689 in double (#736)
+        private const double ShoemakeFormHighestDot = 1.0f - 0.0001f;
 
         /// <summary>
         /// The exact spherical linear interpolation from <paramref name="q0"/> to <paramref name="q1"/> at
@@ -428,12 +441,6 @@ namespace IO.Astrodynamics.Math
         // The largest component below which Lerp scales its quaternions: the products t (q2 − q) of a larger one keep the
         // digits that count (any one lost lies below 2^-1074 / 1e-150 of the largest, relative), bit for bit as before
         private const double LerpLowest = 1e-150;
-
-        // The former public Lerp, unchecked: the fallback of the unchecked SLERP, bit for bit
-        private Quaternion LerpUnchecked(Quaternion q2, double t)
-        {
-            return LerpRaw(q2, t).NormalizeOrZero();
-        }
 
         private Quaternion LerpRaw(in Quaternion q2, double t)
         {

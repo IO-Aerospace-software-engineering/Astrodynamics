@@ -30,6 +30,9 @@ namespace IO.Astrodynamics.OrbitalParameters
             int maxIter = 200)
         {
             if (osculatingElements == null) throw new ArgumentNullException(nameof(osculatingElements));
+            // The drag term each iteration writes, checked before the first one, whose catch otherwise turned the field's
+            // exception into a non-convergence (#843)
+            Tle.CheckExponentField(bstar, "bStar");
 
             // Convert to TEME frame (required for TLE). ToFrame returns elements in TEME unchanged, as elements: a TLE,
             // Keplerian or equinoctial elements already in TEME are taken as their state there (#464)

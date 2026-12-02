@@ -50,12 +50,14 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9 and 10 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10 and 11 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
 phasing maneuver of 0 revolutions or of a true longitude that is not finite, an undefined orbital direction, a mass of
-0 with drag or radiation pressure).
+0 with drag or radiation pressure); the fields of a TLE checked under their names and a mean hyperbola refused, the
+conversions of a time at the limits of a calendar, the shape checks of `Matrix`, the exact public `Quaternion.Slerp`
+and the type `CelestialBody.ToString` prints for a site.
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -164,6 +166,48 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   states from its first step with no exception (measured on main 0f2b682 with drag and with solar radiation pressure),
   and a Monte Carlo campaign returned no statistics and no reason. A mass of 0 without those forces is propagated, as
   before. Migration: give the spacecraft a mass above 0, or propagate it without those forces.
+- **The fields of a TLE are checked under their names before any line is written**
+  ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843), step 11 of #850; a patch
+  under D1 of #850). `Tle.Create` throws `ArgumentOutOfRangeException` naming `bStar` or `meanMotionDDot` for a value
+  that is not finite or, rounded to its five digits, is 1e9 or more in magnitude (its exponent a single digit),
+  `meanMotionDot` for one that is not finite or, rounded to its eight decimals, is 1 or more in magnitude, and
+  `classification` for a value that is not a member of `TleClassification`, before any line is written;
+  `TleFitOptions` throws the same at init, naming `BStar`, `MeanMotionDDot`, `MeanMotionDot` or `Classification`, and
+  the fit of `ToTle` checks its drag term before its first iteration; `Omm.ToTle` throws `InvalidOperationException`
+  naming `BSTAR`, `MEAN_MOTION_DOT` or `MEAN_MOTION_DDOT`, as it does `MEAN_MOTION` and `ECCENTRICITY`. Before, a B* or
+  n̈/6 the field could not hold threw `ArgumentOutOfRangeException` naming `value` (`IndexOutOfRangeException` for an
+  infinity), a ṅ/2 or a classification the line check's `ArgumentException` naming `line1` (a line of 70 characters
+  for ṅ/2 = 1.5), and through `ToTle` after its whole fit, a `TleFitOptions.BStar` of NaN or 1e9 the fit's
+  `InvalidOperationException` "failed after 15 iterations" (its loop caught the field's exception). Migration: give
+  values the fields hold; catch `ArgumentOutOfRangeException` where `ArgumentException` naming `line1` was caught.
+- **`Tle.Create` refuses a mean hyperbola**
+  ([#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844), step 11 of #850; a patch
+  under D1 of #850, which supersedes the "breaking" of the issue). `Tle.Create` throws `ArgumentException` naming
+  `meanElements` for mean elements of an eccentricity of 1 or more, as `Omm.ToTle` since #759: a TLE holds the mean
+  elements of an ellipse, the orbit of SGP4. Before, the eccentricity was clamped to 0.9999999 with no exception, a TLE
+  of another orbit (`Tle.Create` of a = −2e7 m, e = 1.2 wrote `9999999`). An eccentricity below 1 is still written as
+  the nearest value of its field, 0.9999999 at most (#602). Migration: none for an ellipse; a hyperbola has no TLE.
+- **A time without a calendar in the target scale throws the library's exception**
+  ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817), step 11 of #850; a patch
+  under D1 of #850). `Time.ConvertTo`, `ToTdb`, `ToUtc`, `ToTai`, `ToTT` and `ToGps` throw `InvalidOperationException`
+  naming the time and the scale, `DateTime`'s exception as inner exception, for a time whose instant lies outside the
+  range of a calendar, 0001-01-01 to 9999-12-31, in TAI (through which they convert) or in the target scale: within
+  about 70 s of those limits, and `default(Time)`, 0001-01-01T00:00:00 TDB, in every scale but TDB. Before,
+  `DateTime`'s own `ArgumentOutOfRangeException` "Ticks must be between DateTime.MinValue.Ticks and
+  DateTime.MaxValue.Ticks. (Parameter 'ticks')" (or "The added or subtracted value results in an un-representable
+  DateTime."), which `astro time-converter` printed with exit code 1; it reports the
+  library's message as an error of its input, exit code 2. Migration: catch `InvalidOperationException`, or keep a
+  time more than 70 s from both limits.
+- **The shape checks of `Matrix`**
+  ([#775](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/775), step 11 of #850; a patch
+  under D1 of #850). `Matrix.ToQuaternion()` throws `InvalidOperationException` for a matrix that is not 3 × 3,
+  `Inverse()` and `Decompose` for a matrix that is not square (the instance at fault, the library's rule, as
+  `Cholesky`), and `SubMatrix` `ArgumentOutOfRangeException` naming `startRow`, `startColumn`, `blockRows` or
+  `blockColumns` for a start outside [0, `Rows`] or [0, `Columns`] or a size that is negative or reaches past the
+  matrix, each before any term is read. Before, `ToQuaternion` of a 2 × 2 matrix threw `IndexOutOfRangeException` and
+  of a 4 × 4 one returned the quaternion of its upper-left block, `Inverse` of a 3 × 2 matrix threw
+  `IndexOutOfRangeException` and of a 2 × 3 one returned a matrix, and `SubMatrix` took negative starts and sizes and
+  passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
 
 **Fixed**
 
@@ -202,6 +246,20 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   (#604) and `Omm.ToTle` reads back as one (one rule, internal `OmmMetadata.IsUnknownObjectId`). Before, every OMM of a
   blank designator was reported "OBJECT_ID 'UNKNOWN' does not match standard international designator format
   (YYYY-NNNP)." with `WarnOnMissingOptionalFields`, on by default; the OMM was valid. Migration: none.
+- **`Quaternion.Slerp` is the SLERP at every angle**
+  ([#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736), step 11 of #850). Between two
+  rotations less than 1.62° apart (a dot product of the unit quaternions above 1 − 1e-4 in single precision), the
+  public `Slerp` is the rotation by t θ about the axis of q1 q0⁻¹ composed with q0, Shoemake's q0 (q0⁻¹ q1)^t, by the
+  axis and the angle (the internal `SlerpByAxisAngle` of #561), within 4.13e-16 rad of the closed form from 0.01° to
+  179° on Linux x64, Windows x64 and macOS arm64 (CI run 46857335461). Before, it was a normalised linear interpolation there, up to 9.06e-8 rad off at 1.62° and t = 0.21 (2.1e-8 at
+  1°). From 1.62° on, the result is unchanged, bit for bit. The library's own interpolations, by `SlerpByAxisAngle`
+  since #561, do not move. Migration: none.
+- **`CelestialBody.ToString` prints the type of every body**
+  ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746), step 11 of #850). It prints
+  `Site` for a site identifier (body × 1000 + site) of a body SPICE names, as #651 classifies it (`new
+  CelestialBody(399013)`, DSS-13), and `Unknown` for an identifier no category holds; a body built from custom
+  parameters, which has no body-fixed frame, prints an empty fixed frame. Before, both printed an empty type, and
+  `ToString` of a body built from custom parameters threw `NullReferenceException` on its frame. Migration: none.
 
 **Known limitations**
 
@@ -217,7 +275,13 @@ the OPM and OMM ([#748](https://github.com/IO-Aerospace-software-engineering/Ast
 ([#810](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/810),
 [#811](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/811),
 [#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813)) and the two spacecraft of one NAIF
-identifier in a scenario ([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804)), fixed
+identifier in a scenario ([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804)), the
+fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/843),
+[#844](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/844)), the times at the limits of
+`DateTime` ([#817](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/817)), the `Matrix` and
+`Quaternion` arguments ([#775](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/775),
+[#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736)) and the type of a site in
+`CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)), fixed
 by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap

@@ -95,7 +95,7 @@ There is no zero-quaternion constant: (0, 0, 0, 0) is not a rotation; `new Quate
 | `Conjugate()` | Inverse rotation |
 | `Normalize()` | Unit quaternion of any finite non-zero quaternion; `InvalidOperationException` for the zero quaternion (#680) or a component that is not finite (third round of #668); scaled exactly by the power of two of its largest component outside about 1e-154 to 1e154, bit for bit the quaternion over its unscaled magnitude otherwise |
 | `ToEuler()` | Convert to Euler angles (Vector3) |
-| `Slerp(Quaternion, double)` | Spherical linear interpolation of the two rotations, on the shorter path: both quaternions normalized first (any finite non-zero magnitude); `InvalidOperationException` for a zero or non-finite instance, `ArgumentException` (`q`) for a zero or non-finite argument |
+| `Slerp(Quaternion, double)` | Spherical linear interpolation of the two rotations, on the shorter path: both quaternions normalized first (any finite non-zero magnitude); `InvalidOperationException` for a zero or non-finite instance, `ArgumentException` (`q`) for a zero or non-finite argument. Shoemake's SLERP q0 (q0⁻¹ q1)^t at every angle, within 4.13e-16 rad of the closed form from 0.01° to 179° on Linux x64, Windows x64 and macOS arm64 (#736: below 1.62° a normalised linear interpolation before, up to 9.1e-8 rad off); above 1.62° bit for bit as before |
 | `Lerp(Quaternion, double)` | Linear interpolation q + t (q2 − q), normalized, on the chord as given, for quaternions of any finite non-zero magnitude (a chord that overflows, or of quaternions whose largest component is below 1e-150, computed on both scaled by one power of two, third round of #668; every other chord bit for bit); `InvalidOperationException` for a zero or non-finite instance, `ArgumentException` (`q2`) for a zero or non-finite `q2` or a chord through zero (q to −q at t = 0.5) |
 | `operator *(Quaternion, Quaternion)` | Quaternion composition |
 
@@ -122,12 +122,12 @@ There is no zero-quaternion constant: (0, 0, 0, 0) is not a rotation; `new Quate
 | `Multiply(Matrix)` | Matrix multiplication |
 | `Multiply(double[])` | The column product M v, `Rows` components, each the sum of m[i, j] · v[j] in column order, the same as `M * v`; `ArgumentException` (`vector`) for a vector of another length than `Columns` (#774: before 11.0.0 the result had the vector's length) |
 | `Transpose()` | Transposed matrix |
-| `Inverse()` | Matrix inverse |
+| `Inverse()` | Matrix inverse; `InvalidOperationException` for a matrix that is not square, before any term is read (#775) |
 | `Add(Matrix)` | Element-wise addition |
-| `SubMatrix(startRow, startCol, rows, cols)` | Extract sub-matrix |
+| `SubMatrix(startRow, startColumn, blockRows, blockColumns)` | Extract sub-matrix; `ArgumentOutOfRangeException` naming the parameter for a start outside [0, `Rows`] or [0, `Columns`], or a size that is negative or reaches past the matrix, before any term is read (#775) |
 | `Cholesky(tolerance)` | Cholesky decomposition |
 | `IsSymmetric(tolerance)` | Symmetry check |
-| `ToQuaternion()` | Convert 3x3 rotation matrix to quaternion |
+| `ToQuaternion()` | Convert 3x3 rotation matrix to quaternion; `InvalidOperationException` for a matrix that is not 3 × 3, before any term is read (#775) |
 | `ToArray()` | Convert to 2D array |
 | `operator +(Matrix, Matrix)` | Matrix addition |
 | `operator *(Matrix, Matrix)` | Matrix multiplication |

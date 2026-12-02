@@ -151,8 +151,9 @@ public class MatrixValueTypeTests
         Assert.True(d.IsSymmetric());
         Assert.Equal(empty, d.Cholesky());
         Assert.Equal(empty, d.SubMatrix(0, 0, 0, 0));
-        Assert.Throws<IndexOutOfRangeException>(() => empty.ToQuaternion());
-        Assert.Throws<IndexOutOfRangeException>(() => d.ToQuaternion());
+        // Not 3 × 3: InvalidOperationException before any term is read (#775; IndexOutOfRangeException before)
+        Assert.Throws<InvalidOperationException>(() => empty.ToQuaternion());
+        Assert.Throws<InvalidOperationException>(() => d.ToQuaternion());
         Assert.Throws<ArgumentException>(() => Matrix.CreateBlockDiagonal(d, Matrix.Identity(3)));
         Assert.Throws<ArgumentException>(() => Matrix.TransformCovariance(d, Quaternion.Identity));
     }

@@ -419,9 +419,11 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// <returns>A new TLE instance constructed from the provided parameters.</returns>
     /// <remarks>
     /// Each field is the nearest value its columns represent: the epoch the UTC of the elements' epoch, whatever its
-    /// time scale (#479), to the nearest 1e-8 day with the carry into the next day and year (#600); e in [0, 0.9999999]
-    /// (#602); B* and n̈/6 as a five-digit mantissa and a one-digit exponent, zero below 5e-11 (#601); a value that rounds
-    /// to zero, −0.0 included, without a sign (#480).
+    /// time scale (#479), to the nearest 1e-8 day with the carry into the next day and year (#600); an eccentricity below
+    /// 1 as the nearest value of [0, 0.9999999] (#602), one of 1 or more refused (#844); B* and n̈/6 as a five-digit
+    /// mantissa and a one-digit exponent, zero below 5e-11 (#601); a value that rounds to zero, −0.0 included, without a
+    /// sign (#480). The eccentricity, B*, n̈/6, ṅ/2 and the classification are checked before any line is written
+    /// (#843, #844).
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when meanElements or name is null.</exception>
     /// <exception cref="ArgumentException">Thrown when meanElements are not mean elements, are not in <see cref="Frame.TEME"/>
@@ -429,9 +431,15 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// 11.0.0, elements in another frame or about another centre were written as if they were, their angles taken as
     /// TEME's and their mean motion from their centre's GM); or when cosparId is neither null nor blank nor YYNNN and one to
     /// three capital letters, the exception naming <c>cosparId</c> (R21 of #668: 6 to 8 characters of any kind before
-    /// 11.0.0).</exception>
+    /// 11.0.0); or when the eccentricity of meanElements is 1 or more, naming <c>meanElements</c>: the field holds an
+    /// eccentricity below 1, and SGP4 propagates an ellipse (#844, as <see cref="Ccsds.Omm.ToTle"/> since #759; before, it
+    /// was written 0.9999999, a TLE of another orbit).</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when noradId, revolutionNumberAtEpoch or elementSetNumber falls outside the range its TLE field can represent.
+    /// Thrown when noradId, revolutionNumberAtEpoch or elementSetNumber falls outside the range its TLE field can represent;
+    /// when bStar or meanMotionDDot is not finite or, rounded to its five digits, is 1e9 or more in magnitude (its exponent
+    /// a single digit), when meanMotionDot is not finite or, rounded to its eight decimals, is 1 or more in magnitude, or
+    /// when classification is not a member of <see cref="TleClassification"/>, naming the parameter, before any line is
+    /// written (#843; before, the exception of the formatter naming <c>value</c>, or the line check naming <c>line1</c>).
     /// </exception>
     public static Tle Create(OrbitalParameters meanElements, string name, int noradId, string cosparId, int revolutionNumberAtEpoch,
         TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber)
@@ -449,6 +457,16 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
             throw new ArgumentException(
                 $"The mean elements are about {meanElements.Observer.Name} ({meanElements.Observer.NaifId}): a TLE holds SGP4 mean " +
                 "elements of an Earth orbit in TEME.", nameof(meanElements));
+
+        // The eccentricity field holds a value below 1, the ellipse of SGP4 (#844, as Omm.ToTle since #759). A TLE's mean
+        // eccentricity is its field, below 1; another set's is that of its elements, which computes no state
+        double eccentricity = meanElements is Tle tle ? tle.MeanEccentricity : meanElements.Eccentricity();
+        if (!(eccentricity < 1.0))
+        {
+            throw new ArgumentException(
+                $"The mean elements have an eccentricity of {eccentricity.ToString("R", CultureInfo.InvariantCulture)}: a TLE " +
+                "holds the mean elements of an ellipse, an eccentricity below 1.", nameof(meanElements));
+        }
 
         return CreateInternal(meanElements, name, noradId, cosparId, revolutionNumberAtEpoch, classification, bStar, meanMotionDot, meanMotionDDot, elementSetNumber);
     }
@@ -495,6 +513,38 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     }
 
     /// <summary>
+    /// The fields of line 1 that are not identifiers, checked by <see cref="Create"/> and, at init, by
+    /// <see cref="TleFitOptions"/> (#843): B* and n̈/6 finite and below 1e9 in magnitude once rounded to their five digits
+    /// (a one-digit exponent), ṅ/2 finite and below 1 in magnitude once rounded to its eight decimals, the classification a
+    /// member of <see cref="TleClassification"/>. Each throws <see cref="ArgumentOutOfRangeException"/> naming
+    /// <paramref name="parameterName"/>.
+    /// </summary>
+    internal static TleClassification CheckClassification(TleClassification classification, string parameterName) =>
+        classification is TleClassification.Unclassified or TleClassification.Classified or TleClassification.Secret
+            ? classification
+            : throw new ArgumentOutOfRangeException(parameterName, classification,
+                "The classification must be Unclassified (U), Classified (C) or Secret (S), the three values of column 8 of line 1.");
+
+    /// <inheritdoc cref="CheckClassification"/>
+    internal static double CheckExponentField(double value, string parameterName) =>
+        TryFormatTleExponent(value, ExponentMantissaWidth, out _)
+            ? value
+            : throw new ArgumentOutOfRangeException(parameterName, value,
+                "The value must be finite and, rounded to its five digits, below 1e9 in magnitude: its TLE field holds a " +
+                "five-digit mantissa and a one-digit exponent, at most 0.99999e9.");
+
+    /// <inheritdoc cref="CheckClassification"/>
+    internal static double CheckMeanMotionDotField(double value, string parameterName) =>
+        TryFormatMeanMotionDot(value, out _)
+            ? value
+            : throw new ArgumentOutOfRangeException(parameterName, value,
+                "The first derivative of the mean motion over 2 must be finite and, rounded to eight decimals, below 1 rev/day² " +
+                "in magnitude: its TLE field holds a sign and eight decimals, at most .99999999.");
+
+    // The width of the mantissa of B* and n̈/6, columns 45-50 and 54-59 of line 1 after their sign
+    private const int ExponentMantissaWidth = 5;
+
+    /// <summary>
     /// Internal method for creating TLE from orbital parameters during the fitting process.
     /// This method does not validate ElementsType, allowing iterative convergence from osculating to mean elements.
     /// </summary>
@@ -503,6 +553,11 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     {
         if (orbitalParams == null) throw new ArgumentNullException(nameof(orbitalParams));
         cosparId = CheckFields(name, noradId, cosparId, revolutionNumberAtEpoch, elementSetNumber);
+        // The other fields of line 1 under their own names, before any line is written (#843)
+        CheckClassification(classification, nameof(classification));
+        CheckMeanMotionDotField(meanMotionDot, nameof(meanMotionDot));
+        CheckExponentField(meanMotionDDot, nameof(meanMotionDDot));
+        CheckExponentField(bStar, nameof(bStar));
 
         // Convert elements to TLE units
         var kep = orbitalParams is Tle tle ? tle.ToMeanKeplerianElements() : orbitalParams.ToKeplerianElements();
@@ -527,9 +582,9 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         string eStr = clampedE.ToString("0.0000000", CultureInfo.InvariantCulture).Substring(2, 7);
 
         // Format derivatives and drag term. A value that rounds to zero is written without a sign (#480)
-        string nDotStr = meanMotionDot.ToString(" .00000000;-.00000000; .00000000", CultureInfo.InvariantCulture).PadLeft(10);
-        string nDDotStr = FormatTleExponent(meanMotionDDot, 5);
-        string bstarStr = FormatTleExponent(bStar, 5);
+        TryFormatMeanMotionDot(meanMotionDot, out string nDotStr);
+        TryFormatTleExponent(meanMotionDDot, ExponentMantissaWidth, out string nDDotStr);
+        TryFormatTleExponent(bStar, ExponentMantissaWidth, out string bstarStr);
 
         // Build line 1 - use single ToString call
         var line1Builder = new StringBuilder(69);
@@ -647,22 +702,51 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         return sum % 10;
     }
 
+    /// <summary>
+    /// The ṅ/2 field of line 1 (columns 34-43), a sign and eight decimals with the point, " .00016717": false for a value
+    /// that is not finite or rounds to 1 or more in magnitude, which the ten columns cannot hold (#843). A value that rounds
+    /// to zero is written without a sign (#480).
+    /// </summary>
+    private static bool TryFormatMeanMotionDot(double value, out string field)
+    {
+        field = null;
+        if (!double.IsFinite(value))
+        {
+            return false;
+        }
+
+        var text = value.ToString(" .00000000;-.00000000; .00000000", CultureInfo.InvariantCulture);
+        if (text.Length != 10)
+        {
+            // An integer part, which the field has no column for
+            return false;
+        }
+
+        field = text;
+        return true;
+    }
+
     // Helper for TLE scientific notation (e.g.  34123-4)
     // TLE format: [sign][5-digit mantissa][signed exponent]
     // The mantissa represents 0.XXXXX (value between 0.1 and 1)
     // Example: " 10270-3" means +0.10270 × 10^-3 = 0.00010270
     // The value is written as the nearest representable one, the exponent one digit from -9 to +9 (#601): below
-    // 5e-11 in magnitude it is zero, " 00000-0", and from 5e-11 to 1e-10 it is 0.10000e-9; from 0.999995e9 the field
-    // cannot hold it and the call throws.
-    static string FormatTleExponent(double value, int width)
+    // 5e-11 in magnitude it is zero, " 00000-0", and from 5e-11 to 1e-10 it is 0.10000e-9; a value that is not finite,
+    // or of 0.999995e9 or more in magnitude, which the field cannot hold, gives false (#843).
+    private static bool TryFormatTleExponent(double value, int width, out string field)
     {
+        field = null;
+        if (!double.IsFinite(value))
+        {
+            return false;
+        }
+
         const double smallestHalf = 5e-11;
         var absValue = System.Math.Abs(value);
-        if (!(absValue >= smallestHalf))
+        if (absValue < smallestHalf)
         {
-            if (double.IsNaN(value))
-                throw new ArgumentOutOfRangeException(nameof(value), "A TLE exponent field cannot hold NaN.");
-            return ' ' + new string('0', width) + "-0";
+            field = ' ' + new string('0', width) + "-0";
+            return true;
         }
 
         var sign = value < 0 ? '-' : ' ';
@@ -682,13 +766,14 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         }
         else if (exponentValue > 9)
         {
-            throw new ArgumentOutOfRangeException(nameof(value), value,
-                "A TLE exponent field holds at most 0.99999e9 in magnitude (a one-digit exponent).");
+            // 0.999995e9 or more: a one-digit exponent holds at most 0.99999e9
+            return false;
         }
 
         string exponent = exponentValue >= 0 ? $"+{exponentValue}" : exponentValue.ToString(CultureInfo.InvariantCulture);
 
-        return $"{sign}{mantissa}{exponent}";
+        field = $"{sign}{mantissa}{exponent}";
+        return true;
     }
 
     /// <summary>
