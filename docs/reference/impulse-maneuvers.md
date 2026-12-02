@@ -215,7 +215,8 @@ Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positiv
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
 it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
 difference of their true longitudes (Ω + ω + ν) at its epoch, beyond π a target behind. With t(Δθ) the time from the
-perigee to Δθ along the current orbit by Kepler's equation (negative for a target behind), the phasing orbit has the
+perigee to Δθ along the current orbit by Kepler's equation (negative for a target behind; the form of #484 for
+0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not cancel near the perigee at e → 1, #756), the phasing orbit has the
 period T₂ = T₁ − t(Δθ) / N and the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and ΔV = h₂ / r_p − h_target / r_p at the
 perigee. The hold is set to 0.9 N T₂ by the run that executes the burn, the last run's value: 0 before the burn and
 after the re-arm of the next run; the constructors take no hold (decision 51 of #668, decided by S. Guillet, 2026-11-23:

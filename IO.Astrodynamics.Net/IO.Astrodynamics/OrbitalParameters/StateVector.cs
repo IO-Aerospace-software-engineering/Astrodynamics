@@ -34,6 +34,14 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// For 0.5 ≤ e ≤ 2 the perigee radius of a state is h²/(μ (1 + e)), as within 1e-6 of e = 1 (#758): its
+        /// semi-major axis, −μ/(2ξ), cancels as e → 1, and a (1 − e) carried that rounding into the perigee radius, and
+        /// through <see cref="OrbitalParameters.ToKeplerianElements()"/> into the state of the elements.
+        /// </summary>
+        private protected override bool PerigeeRadiusFromTheAngularMomentum() =>
+            Eccentricity() is >= ConicProductsLowestEccentricity and <= ConicProductsHighestEccentricity;
+
+        /// <summary>
         /// Gets the position vector.
         /// </summary>
         public Vector3 Position { get; private set; }

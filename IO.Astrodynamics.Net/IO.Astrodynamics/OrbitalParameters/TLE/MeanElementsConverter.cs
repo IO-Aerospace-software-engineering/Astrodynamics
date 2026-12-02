@@ -159,19 +159,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                     // a = P/(1-e^2), rp = a(1-e) must be >= minRadius + safetyAltitude
                     var e2 = newF * newF + newG * newG;
                     var e = System.Math.Sqrt(System.Math.Max(0.0, System.Math.Min(e2, 0.999999))); // keep e < 1
-
-                    // Recompute a from P and e, then check perigee
-                    var denom = System.Math.Max(1e-12, 1.0 - e * e);
-                    var aNow = newP / denom;
-                    var rp = aNow * (1.0 - e);
-                    
-                    if (rp < rpMin)
-                    {
-                        // Increase a to satisfy perigee constraint while keeping e
-                        var aReq = rpMin / (1.0 - e);
-                        newP = aReq * (1.0 - e * e);
-                        aNow = aReq;
-                    }
+                    (newP, var aNow) = ConstrainPerigee(newP, e, rpMin);
 
                     // Update semi-major axis guess for scaling next iteration
                     aGuess = aNow;
@@ -197,6 +185,33 @@ namespace IO.Astrodynamics.OrbitalParameters
 
             throw new InvalidOperationException($"TLE conversion using Equinoctial elements failed after {maxIterations} iterations. " +
                                                 $"Best position error: {bestPositionError:F2}m");
+        }
+
+        /// <summary>
+        /// The perigee constraint of an iterate of the fit: the semi-major axis a = P / (1 − e²) of the semi-latus rectum
+        /// <paramref name="p"/> and the eccentricity <paramref name="e"/>, and, when its perigee a (1 − e) is below
+        /// <paramref name="minimumPerigeeRadius"/>, the orbit of the same e raised to that perigee,
+        /// a = r_min / (1 − e) and P = a (1 − e²).
+        /// </summary>
+        /// <remarks>1 − e² and a (1 − e²) are the products without cancellation of #472 (#757): (1 − e)(1 + e) and
+        /// (a (1 − e))(1 + e) for 0.5 ≤ e ≤ 2 (<see cref="OrbitalParameters.ConicSemiLatusRectum"/>), where 1 − e·e kept
+        /// the rounding of e·e divided by 1 − e², 1.1e-11 relative at e = 0.999999; below e = 0.5, 1 − e·e as before, bit
+        /// for bit.</remarks>
+        /// <returns>The semi-latus rectum, <paramref name="p"/> unless the orbit was raised, and the semi-major axis.</returns>
+        internal static (double P, double SemiMajorAxis) ConstrainPerigee(double p, double e, double minimumPerigeeRadius)
+        {
+            // 1 − e², as the product of ConicSemiLatusRectum of a unit semi-major axis
+            var denom = System.Math.Max(1e-12, OrbitalParameters.ConicSemiLatusRectum(1.0, e));
+            var aNow = p / denom;
+            var rp = aNow * (1.0 - e);
+            if (!(rp < minimumPerigeeRadius))
+            {
+                return (p, aNow);
+            }
+
+            // Increase a to satisfy perigee constraint while keeping e
+            var aReq = minimumPerigeeRadius / (1.0 - e);
+            return (OrbitalParameters.ConicSemiLatusRectum(aReq, e), aReq);
         }
 
         /// <summary>

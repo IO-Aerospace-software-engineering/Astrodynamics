@@ -716,8 +716,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
 
             // In the band |e − 1| < 1e-6 the conic's p = q (1 + e), 2q at e = 1 (#459; before, 2q on both sides, which put
             // the periapsis up to 5e-7 of q away and moved a round trip by |r| |e − 1| / (1 + e), metres to 4.2e7 m);
-            // outside it a (1 − e)(1 + e) near e = 1 (#472)
-            var p = IsParabolic() ? PerigeeRadius() * (1.0 + e) : ConicSemiLatusRectum(SemiMajorAxis(), e);
+            // outside it a (1 − e)(1 + e) near e = 1 (#472), as q (1 + e) for 0.5 ≤ e ≤ 2 (#758): bit for bit
+            // ConicSemiLatusRectum's (a (1 − e))(1 + e) when the perigee radius is a (1 − e), and the perigee radius of a
+            // state, h²/(μ (1 + e)), when its elements carry it, so that the state comes back without the rounding of its
+            // semi-major axis (7e-10 of |r| at e = 0.999999 before)
+            var p = IsParabolic() || e is >= ConicProductsLowestEccentricity and <= ConicProductsHighestEccentricity
+                ? PerigeeRadius() * (1.0 + e)
+                : ConicSemiLatusRectum(SemiMajorAxis(), e);
 
             var v = ConicTrueAnomaly();
             double cosNu = System.Math.Cos(v);
@@ -773,7 +778,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// relative at e = 0.999999, 2.2e-11 at 1.000002; the rewritten product is within 3.2e-16.
     /// </summary>
     internal static double ConicSemiLatusRectum(double semiMajorAxis, double e) =>
-        e is >= 0.5 and <= 2.0 ? semiMajorAxis * (1 - e) * (1 + e) : semiMajorAxis * (1 - e * e);
+        e is >= ConicProductsLowestEccentricity and <= ConicProductsHighestEccentricity
+            ? semiMajorAxis * (1 - e) * (1 + e)
+            : semiMajorAxis * (1 - e * e);
+
+    // The band of the products without cancellation of #472 (choice 1), where 1 − e is exact (Sterbenz's lemma)
+    internal const double ConicProductsLowestEccentricity = 0.5;
+    internal const double ConicProductsHighestEccentricity = 2.0;
 
     /// <summary>
     /// The check of <see cref="ToStateVector()"/> and of its overrides: mean elements have no state vector of their
@@ -964,7 +975,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <summary>
     /// Get perigee radius
     /// </summary>
-    /// <returns></returns>
+    /// <returns>The perigee radius q, m: a (1 − e) of the semi-major axis; within 1e-6 of e = 1 (<see cref="IsParabolic"/>)
+    /// the perigee radius of the band, given or derived when the elements are built, and h²/(μ (1 + e)) for a
+    /// <see cref="StateVector"/>, which takes it for 0.5 ≤ e ≤ 2 too (#758).</returns>
+    /// <remarks>Of a <see cref="StateVector"/> with 0.5 ≤ e ≤ 2, h²/(μ (1 + e)) (#758): its semi-major axis,
+    /// −μ/(2ξ), cancels as e → 1 (about ε v²/(2|ξ|) relative, 2e-10 at |e − 1| = 5e-7), and a (1 − e) carried that
+    /// rounding, 7.4e-10 relative at e = 0.999999 against the conic of the double state at 50 digits; h²/μ does not
+    /// cancel, and q is within 1e-14 of it. Below e = 0.5 and above e = 2, a (1 − e), bit for bit.</remarks>
     public double PerigeeRadius()
     {
         if (_perigeeRadius.HasValue)
@@ -972,7 +989,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             return _perigeeRadius.Value;
         }
 
-        if (IsParabolic())
+        if (IsParabolic() || PerigeeRadiusFromTheAngularMomentum())
         {
             _perigeeRadius = SemiLatusRectum() / (1.0 + Eccentricity());
         }
@@ -980,6 +997,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         _perigeeRadius ??= SemiMajorAxis() * (1.0 - Eccentricity());
         return _perigeeRadius.Value;
     }
+
+    /// <summary>
+    /// Whether <see cref="PerigeeRadius"/> reads h²/(μ (1 + e)) outside the near-parabolic band, where elements read
+    /// a (1 − e): a <see cref="StateVector"/> in the band of the products 0.5 ≤ e ≤ 2 (#758).
+    /// </summary>
+    private protected virtual bool PerigeeRadiusFromTheAngularMomentum() => false;
 
     /// <summary>
     /// Get apogee vector: the position of the apoapsis relative to the observer, −a(1 + e) P̂, with P̂ the direction of

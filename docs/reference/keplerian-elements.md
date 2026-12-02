@@ -53,17 +53,34 @@ removed in 11.0.0).
 
 | Method | Description |
 |--------|-------------|
-| `ToStateVector()` | Convert to state vector at epoch: the perifocal state of the conic, p / (1 + e cos ν) and √(μ/p)(−sin ν, e + cos ν), with p = (a (1 − e))(1 + e) for 0.5 ≤ e ≤ 2 and the half-angle forms (1 − e) + 2e cos²(ν/2) and 2 cos²(ν/2) − (1 − e) for 0.5 ≤ e ≤ 1.2, which do not cancel near e = 1, the apoapsis and the asymptote (#472, decided by S. Guillet, 2026-11-18; before 11.0.0, up to 8.1e-11 off there); unchanged below e = 0.5 and above e = 2 |
+| `ToStateVector()` | Convert to state vector at epoch: the perifocal state of the conic, p / (1 + e cos ν) and √(μ/p)(−sin ν, e + cos ν), with p = q (1 + e) for 0.5 ≤ e ≤ 2, q the `PerigeeRadius()`, (a (1 − e))(1 + e) unless the elements carry the perigee radius of a state (#758, below), and the half-angle forms (1 − e) + 2e cos²(ν/2) and 2 cos²(ν/2) − (1 − e) for 0.5 ≤ e ≤ 1.2, which do not cancel near e = 1, the apoapsis and the asymptote (#472, decided by S. Guillet, 2026-11-18; before 11.0.0, up to 8.1e-11 off there); unchanged below e = 0.5 and above e = 2 |
 | `ToStateVector(Time)` | Convert at specified epoch |
 | `ToEquinoctial()` | Convert to equinoctial elements |
 | `AtEpoch(Time)` | Two-body propagation to new epoch; within 1e-6 of e = 1, the conic's motion in universal variables, Barker's law at e = 1 ([the band](#the-near-parabolic-band)) |
 | `EccentricAnomaly()` / `TrueAnomaly()` | From M, on an ellipse or a hyperbola by Kepler's equation: Newton's method from an upper bound of the root, to its rounding floor, at most 50 iterations; a non-finite M or e throws `InvalidOperationException` (#453). For 0.5 ≤ e ≤ 2 the residual is (1 − e) E + e (E − sin E) − M, (e − 1) H + e (sinh H − H) − M on the hyperbola, which does not cancel near the periapsis at e → 1: E within 2 ulp of the root (#484; before 11.0.0, up to 9.3e5 ulp at e = 0.999999); `StateVector.MeanAnomaly()` and `TrueAnomalyToMeanAnomaly` take the same forms. On a parabola, Barker's closed form |
 | `Period()` | Orbital period of an ellipse, 2π √(a³/μ); a parabola or a hyperbola (a not finite and above 0) has none and throws `InvalidOperationException` naming e and a (#663) |
-| `PerigeeRadius()` / `ApogeeVector().Magnitude()` | Apse radii (m) |
+| `PerigeeRadius()` / `ApogeeVector().Magnitude()` | Apse radii (m): q = a (1 − e); of a `StateVector` with 0.5 ≤ e ≤ 2, h²/(μ (1 + e)), as within 1e-6 of e = 1, and the elements of a state (`ToKeplerianElements`, `AtEpoch`) carry it (#758, [below](#the-perigee-radius-of-a-state)) |
 | `PerigeeVector()` / `ApogeeVector()` | Apse position vectors, a(1 − e) P̂ and −a(1 + e) P̂, P̂ the perifocal axis of Ω, ω and i, defined at e = 0 (#686); within 1e-6 of e = 1 the periapsis is q P̂, q the perigee radius, and `PerigeeVelocity()` √(2μ/q) for a parabola (#737: NaN before 11.0.0); an open orbit (a not finite and above 0) has no apoapsis, and `ApogeeVector()` and `ApogeeVelocity()` throw `InvalidOperationException` naming e and a, as `Period()` (#737); mean elements have no position and throw `InvalidOperationException`, as `ToStateVector()` does: read `PerigeeRadius()` |
 | `IsCircular()` / `IsElliptical()` / `IsParabolic()` / `IsHyperbolic()` | Orbit type checks |
 | `TimeToRadius(double radius)` | Epoch at a radius after the periapsis: the next on an ellipse (e ≤ 1 − 1e-6), before `Epoch` on an open orbit already past it, `Epoch` on a circular orbit; throws when the orbit never reaches it or `Time` cannot hold the epoch; within 1e-6 of e = 1 the conic's time in universal variables (#753) |
 | `TimeToSphereOfInfluence()` | Epoch at the sphere of influence of the centre of motion (`TimeToRadius`); throws when the sphere is infinite |
+
+## The perigee radius of a state
+
+The semi-major axis of a `StateVector`, −μ/(2ξ) with ξ = v²/2 − μ/r, cancels as e → 1: ξ carries the rounding of v²/2
+and μ/r, so a carries about ε v²/(2|ξ|) relative (2e-10 at |e − 1| = 5e-7). Its perigee radius a (1 − e), and the
+state of its elements, p = (a (1 − e))(1 + e), carried that rounding: the round trip state → `ToKeplerianElements()` →
+`ToStateVector()` lost 7e-10 of |r| at e = 0.999999. For 0.5 ≤ e ≤ 2 the perigee radius of a state is h²/(μ (1 + e)),
+h = |r × v|, which does not cancel, as within 1e-6 of e = 1 (#459); its elements (`ToKeplerianElements`, `AtEpoch`)
+carry it, and their state takes p = q (1 + e) (#758). Against the conic of the double state at 50 digits
+(`tools/conic_state/state_round_trip_reference.py`; e from 0.1 to 3, q of 7000 and 42164 km, the near-parabolic band
+included), q is within 1.3e-15 relative times cos φ, φ the flight-path angle (h = r × v carries the rounding of r and v
+divided by cos φ), and the round trip within 1.3e-15 of |r| and 6.8e-16 of |v| times min(1, |1 + e cos ν|) (the state
+carries the rounding of e and ν divided by 1 + e cos ν near the apoapsis and the asymptote). Elements given by their
+semi-major axis keep q = a (1 − e) and the state of before, bit for bit; below e = 0.5 and above e = 2 nothing changes.
+The semi-major axis of a state, its mean motion and its period keep −μ/(2ξ) and its rounding, and so does the two-body
+motion of a state to another epoch (`AtEpoch`, `ToStateVector(Time)`), whose mean anomaly advances at √(μ/a³);
+`ToEquinoctial()` keeps P = (a (1 − e))(1 + e) outside the band.
 
 ## The near-parabolic band
 
