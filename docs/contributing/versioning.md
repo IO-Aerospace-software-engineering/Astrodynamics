@@ -235,17 +235,24 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
 - **The perigee radius of a state, and the state of its elements, near e = 1**
   ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758), step 15 of #850).
   `StateVector.PerigeeRadius()` is h²/(μ (1 + e)) for 0.5 ≤ e ≤ 2, as within 1e-6 of e = 1 (#459), the Keplerian
-  elements of a state (`ToKeplerianElements`, `AtEpoch`) carry it, and `KeplerianElements.ToStateVector()` takes
-  p = q (1 + e) for 0.5 ≤ e ≤ 2. Before, the perigee radius of a state was a (1 − e) of its semi-major axis −μ/(2ξ),
+  elements of a state (`ToKeplerianElements`, `AtEpoch`, `ToEquinoctial`) carry it, `KeplerianElements.ToStateVector()`
+  takes p = q (1 + e) for 0.5 ≤ e ≤ 2, and `ToEquinoctial()` gives P = q (1 + e) there, h²/μ for a state (decided by
+  S. Guillet, 2026-12-02). Before, the perigee radius of a state was a (1 − e) of its semi-major axis −μ/(2ξ),
   which cancels as e → 1, and the state of its elements took p = (a (1 − e))(1 + e) from it: q was 7.4e-10 relative
   off the conic of the double state at e = 0.999999 (50 digits, `tools/conic_state/state_round_trip_reference.py`), and
   the round trip state → `ToKeplerianElements()` → `ToStateVector()` lost 7e-10 of |r|. Now q is within 1.3e-15
-  relative times the cosine of the flight-path angle, and the round trip within 2.3e-15 of |r| times
-  min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64 and macOS arm64). What moves: `PerigeeRadius()` of a state with 0.5 ≤ e ≤ 2,
-  the perigee radius and the state of its elements (the osculating set of `Tle.ToKeplerianElements()` included) and of
-  its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch, an unpropagated spacecraft's orbit), at the rounding level away from e = 1 and by up to 7e-10 relative near it; the
-  elements the caller gives, their state, the semi-major axis of a state (−μ/(2ξ)), its mean motion, its period and
-  `ToEquinoctial()` do not move, nor anything below e = 0.5 and above e = 2, bit for bit. Migration: none.
+  relative times the cosine of the flight-path angle, and the round trips through the Keplerian and the equinoctial
+  elements within 2.3e-15 of |r| times min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64
+  and macOS arm64). What moves, for a state with 0.5 ≤ e ≤ 2, at the rounding level away from e = 1 and by up to 7e-10
+  relative near it: its `PerigeeRadius()`; the perigee radius and the state of its elements (the osculating set of
+  `Tle.ToKeplerianElements()` included) and of its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch,
+  an unpropagated spacecraft's orbit); P of its `ToEquinoctial()`, and so the target P of a TLE fit (`ToTle`) of such a
+  state. No golden moves, the TLE fit tests pass with their thresholds unchanged, and the conformance suite's
+  `periapsis_radius_km` moves by about 1e-15 relative in two cases. The elements the caller gives, their state and P,
+  the semi-major axis of a state (−μ/(2ξ)), its mean motion and its period do not move, nor anything below e = 0.5 and
+  above e = 2, bit for bit. Equality keeps comparing the perigee radius within 1e-6 of e = 1 only (#475): elements
+  rebuilt from the numbers of a state's elements equal them, yet their state is up to about 6e-10 of |r| from it near
+  e = 1. Migration: none.
 - **The time to the phase of a phasing maneuver near e = 1**
   ([#756](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/756), step 15 of #850).
   `PhasingManeuver` computes the time from the periapsis to the phase of its target by the library's one form of

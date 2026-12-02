@@ -96,12 +96,13 @@ public class StateRoundTripTests
     }
 
     [Fact]
-    public void RoundTrip_ThroughKeplerianElements_IsTheState()
+    public void RoundTrip_ThroughTheElements_IsTheState()
     {
         // Arrange
         var cases = Reference.Value.Cases;
 
-        // Act: state → ToKeplerianElements() → ToStateVector(), and through AtEpoch at its own epoch, against the input.
+        // Act: state → ToKeplerianElements() → ToStateVector(), through AtEpoch at its own epoch and through the
+        // equinoctial elements (ToStateVector, their Keplerian elements, those of the Keplerian elements), against the input.
         // The state of the elements carries the rounding of e and ν divided by 1 + e cos ν, which is small near the
         // apoapsis of an ellipse and the asymptote of an open orbit (ConicStateTests' "near"): the error is measured
         // times min(1, |1 + e cos ν|), the rounding of the conversion
@@ -112,17 +113,24 @@ public class StateRoundTripTests
             var elements = state.ToKeplerianElements();
             var back = elements.ToStateVector();
             var moved = state.AtEpoch(Epoch).ToStateVector();
+            var equinoctial = state.ToEquinoctial();
+            StateVector[] states = [back, moved, equinoctial.ToStateVector(), equinoctial.ToKeplerianElements().ToStateVector(), elements.ToEquinoctial().ToStateVector()];
             double conditioning = System.Math.Min(1.0, System.Math.Abs(1.0 + c.E0 * System.Math.Cos(c.Nu)));
-            double position = System.Math.Max(RelativeError(back.Position, state.Position), RelativeError(moved.Position, state.Position));
-            double velocity = System.Math.Max(RelativeError(back.Velocity, state.Velocity), RelativeError(moved.Velocity, state.Velocity));
+            double position = states.Max(s => RelativeError(s.Position, state.Position));
+            double velocity = states.Max(s => RelativeError(s.Velocity, state.Velocity));
             _output.WriteLine(
                 $"MEASURE #758 q0 = {c.Q0:R}, e0 = {c.E0:R}, ν = {c.Nu:R}: |Δr|/|r| {position:E3}, |Δv|/|v| {velocity:E3}, |1 + e cos ν| {conditioning:E3}");
             string group = EccentricityGroup(c);
             var current = worst.GetValueOrDefault(group);
             worst[group] = (System.Math.Max(current.Position, position * conditioning), System.Math.Max(current.Velocity, velocity * conditioning));
 
-            // The elements carry the perigee radius of the state, h²/(μ (1 + e))
+            // The elements carry the perigee radius of the state, h²/(μ (1 + e)), and P = q (1 + e) agrees with it
             Assert.Equal(state.PerigeeRadius(), elements.PerigeeRadius());
+            Assert.Equal(state.PerigeeRadius(), equinoctial.PerigeeRadius());
+            if (c.E.High is >= 0.5 and <= 2.0)
+            {
+                Assert.Equal(state.PerigeeRadius() * (1.0 + state.Eccentricity()), equinoctial.P);
+            }
         }
 
         // Assert: the state comes back to its rounding (before: 7e-10 of |r| at e = 0.999999)

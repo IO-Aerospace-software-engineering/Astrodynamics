@@ -71,16 +71,21 @@ The semi-major axis of a `StateVector`, −μ/(2ξ) with ξ = v²/2 − μ/r, ca
 and μ/r, so a carries about ε v²/(2|ξ|) relative (2e-10 at |e − 1| = 5e-7). Its perigee radius a (1 − e), and the
 state of its elements, p = (a (1 − e))(1 + e), carried that rounding: the round trip state → `ToKeplerianElements()` →
 `ToStateVector()` lost 7e-10 of |r| at e = 0.999999. For 0.5 ≤ e ≤ 2 the perigee radius of a state is h²/(μ (1 + e)),
-h = |r × v|, which does not cancel, as within 1e-6 of e = 1 (#459); its elements (`ToKeplerianElements`, `AtEpoch`)
-carry it, and their state takes p = q (1 + e) (#758). Against the conic of the double state at 50 digits
+h = |r × v|, which does not cancel, as within 1e-6 of e = 1 (#459); its elements (`ToKeplerianElements`, `AtEpoch`,
+`ToEquinoctial`) carry it, their state takes p = q (1 + e), and `ToEquinoctial()` gives P = q (1 + e), h²/μ to
+rounding (#758, decided by S. Guillet, 2026-12-02; before, (a (1 − e))(1 + e) of −μ/(2ξ)). Against the conic of the double state at 50 digits
 (`tools/conic_state/state_round_trip_reference.py`; e from 0.1 to 3, q of 7000 and 42164 km, the near-parabolic band
 included), q is within 1.3e-15 relative times cos φ, φ the flight-path angle (h = r × v carries the rounding of r and v
 divided by cos φ), and the round trip within 2.3e-15 of |r| and 8.9e-16 of |v| times min(1, |1 + e cos ν|) (the state
 carries the rounding of e and ν divided by 1 + e cos ν near the apoapsis and the asymptote). Elements given by their
 semi-major axis keep q = a (1 − e) and the state of before, bit for bit; below e = 0.5 and above e = 2 nothing changes.
 The semi-major axis of a state, its mean motion and its period keep −μ/(2ξ) and its rounding, and so does the two-body
-motion of a state to another epoch (`AtEpoch`, `ToStateVector(Time)`), whose mean anomaly advances at √(μ/a³);
-`ToEquinoctial()` keeps P = (a (1 − e))(1 + e) outside the band.
+motion of a state to another epoch (`AtEpoch`, `ToStateVector(Time)`), whose mean anomaly advances at √(μ/a³), and
+`PerigeeVector()`, a (1 − e) P̂ outside the band. Equality compares the perigee radius within 1e-6 of e = 1 only (#475,
+decided by S. Guillet, 2026-11-17, kept on 2026-12-02): `KeplerianElements` rebuilt from the numbers of a state's
+elements (a, e, i, Ω, ω, M, by the public constructor) equal them, but their state takes q = a (1 − e) from the
+rounded a, up to about 6e-10 of |r| from the state's own at e = 0.999999 (5.8e-10 measured with q = 7000 km, ν = 0.5),
+3e-11 at e = 0.99999, 5e-12 at e = 1.0001: keep the state, or its elements as the library returns them.
 
 ## The near-parabolic band
 
@@ -154,7 +159,7 @@ the hash code held the identity of the instance, so equal copies hashed differen
 
 | Property | Description |
 |----------|-------------|
-| `P` | Semi-latus rectum a (1 − e²) (m); `ToEquinoctial()` gives q (1 + e) within 1e-6 of e = 1, q the perigee radius: 2q for a parabola, h²/μ for a state (#462) |
+| `P` | Semi-latus rectum a (1 − e²) (m); `ToEquinoctial()` gives q (1 + e) within 1e-6 of e = 1, q the perigee radius: 2q for a parabola, h²/μ for a state (#462), and q (1 + e) for 0.5 ≤ e ≤ 2, h²/μ for a state ([#758](#the-perigee-radius-of-a-state)) |
 | `F` / `G` | Eccentricity components e cos(ω + Ω) / e sin(ω + Ω) |
 | `H` / `K` | Inclination components tan(i/2) cos Ω / tan(i/2) sin Ω |
 | `L0` | True longitude Ω + ω + ν (rad) |

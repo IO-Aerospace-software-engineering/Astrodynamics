@@ -886,8 +886,10 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <summary>
     /// Convert to equinoctial
     /// </summary>
-    /// <returns>The equinoctial elements, of semi-latus rectum P = a(1 − e²), evaluated as (a (1 − e))(1 + e) for
-    /// 0.5 ≤ e ≤ 2 (#472; before 11.0.0, a (1 − e·e), which lost up to 1.1e-11 relative at e = 0.999999); in the
+    /// <returns>The equinoctial elements, of semi-latus rectum P = a(1 − e²), evaluated as q (1 + e) for 0.5 ≤ e ≤ 2,
+    /// q the <see cref="PerigeeRadius"/>: (a (1 − e))(1 + e) for elements given by their semi-major axis (#472; before
+    /// 11.0.0, a (1 − e·e), which lost up to 1.1e-11 relative at e = 0.999999), h²/μ for a <see cref="StateVector"/> and
+    /// the elements of a state (#758; before, (a (1 − e))(1 + e) of its −μ/(2ξ), 7e-10 relative off at e = 0.999999); in the
     /// near-parabolic band |e − 1| &lt; 1e-6 (<see cref="IsParabolic"/>), P = q (1 + e) with q the
     /// <see cref="PerigeeRadius"/>, 2q for a parabola and h²/μ for a <see cref="StateVector"/> (#462; before 11.0.0, NaN at
     /// e = 1 and ±∞ elsewhere in the band, its sign set by rounding).</returns>
@@ -905,8 +907,11 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
 
             // In the band |e − 1| < 1e-6 (IsParabolic) a(1 − e²) is ∞ × 0 or ±∞ (#462): the conic's p = q (1 + e), 2q at
             // e = 1 and h²/μ for a state vector, read without the semi-major axis. Outside the band, the p of ToStateVector
-            // (#472)
-            double p = IsParabolic() ? PerigeeRadius() * (1.0 + e) : ConicSemiLatusRectum(SemiMajorAxis(), e);
+            // (#472), q (1 + e) for 0.5 ≤ e ≤ 2 (#758): (a (1 − e))(1 + e) bit for bit when q is a (1 − e), and of a state
+            // the q it carries, so that P and the perigee radius of the set agree
+            double p = IsParabolic() || e is >= ConicProductsLowestEccentricity and <= ConicProductsHighestEccentricity
+                ? PerigeeRadius() * (1.0 + e)
+                : ConicSemiLatusRectum(SemiMajorAxis(), e);
             double f = e * System.Math.Cos(o + w);
             double g = e * System.Math.Sin(o + w);
             double h = System.Math.Tan(i * 0.5) * System.Math.Cos(o);
