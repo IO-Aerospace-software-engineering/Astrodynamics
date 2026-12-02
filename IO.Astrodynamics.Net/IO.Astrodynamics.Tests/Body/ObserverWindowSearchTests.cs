@@ -154,19 +154,20 @@ public class ObserverWindowSearchTests
     }
 
     /// <summary>
-    /// The move of the occultation of a kernel site observer (choice 4 and IC-10 of lot L6 of #668): the library's search,
-    /// where the former <c>Site.FindWindowsOnOccultationConstraint</c> ran <c>gfoclt_c</c> (the raw search of
-    /// <see cref="SpiceApi"/> with the site as observer), LRO behind the Moon from DSS-13: the same windows, each edge within
-    /// 5.0e-7 s geometric and up to 6.2e-4 s with light time (measured by the CI of #832 at 222ed4be, 2026-11-26, identical on
-    /// Linux x64, Windows x64 and macOS arm64: None 5.00e-7 s, LT 3.74e-4 s, CN 1.24e-4 s, XLT 6.22e-4 s; the light-time
-    /// difference is #828). The bounds are twice those, rounded up at the second digit.
+    /// The occultation of a kernel site observer (choice 4 and IC-10 of lot L6 of #668): the library's search, where the
+    /// former <c>Site.FindWindowsOnOccultationConstraint</c> ran <c>gfoclt_c</c> (the raw search of <see cref="SpiceApi"/>
+    /// with the site as observer), LRO behind the Moon from DSS-13: the same windows, each edge within the bound. Before
+    /// #828, which reads the Moon at the light time of the point where the ray of LRO meets it, as <c>gfoclt</c>, the edges
+    /// moved by up to 6.2e-4 s with light time (measured by the CI of #832 at 222ed4be, 2026-11-26: None 5.00e-7 s, LT
+    /// 3.74e-4 s, CN 1.24e-4 s, XLT 6.22e-4 s). The bounds are provisional, to be set from the CI logs.
     /// </summary>
     [Theory]
     [InlineData(Aberration.None, 1.0e-6)]
-    [InlineData(Aberration.LT, 7.5e-4)]
-    [InlineData(Aberration.CN, 2.5e-4)]
-    [InlineData(Aberration.XLT, 1.3e-3)]
-    public void Occultation_SiteObserver_MovesFromGfocltWithinItsMeasure(Aberration aberration, double bound)
+    [InlineData(Aberration.LT, 1.0e-5)]
+    [InlineData(Aberration.CN, 1.0e-5)]
+    [InlineData(Aberration.XLT, 1.0e-5)]
+    [InlineData(Aberration.XCN, 1.0e-5)]
+    public void Occultation_SiteObserver_MatchesGfoclt(Aberration aberration, double bound)
     {
         var lro = Lro;
         var dss13 = Dss13;

@@ -21,7 +21,9 @@
  * reference finer than the 1e-6 s of gfoclt's default and of the managed search, for the scenarios of
  * OccultationSearchValidationTests: these three trajectories, the reconstructed LRO trajectory of the tests (the Moon
  * occulting the Sun), and the solar eclipses of 2001-12-14 seen from the Earth's center and of 2005-10-03 seen from
- * DSS-13 and from DSS-65 (Madrid, where it was annular), there also with the Sun or the Moon as a point. Each entry is
+ * DSS-13 and from DSS-65 (Madrid, where it was annular), there also with the Sun or the Moon as a point, and, with each
+ * light-time correction (#828), LRO as a point behind the Moon seen from the Earth's center and from DSS-13 and the Moon
+ * as a point behind the Earth seen from eclipse 001. Each entry is
  * "<scenario> <type> <abcorr> <front frame, or POINT>": a list of [start, end] in TDB seconds from J2000.
  *
  * The tests load the SPKs as kernel-backed spacecraft and compare the managed search with this reference and with
@@ -226,6 +228,17 @@ int main(int argc, char **argv) {
                          site_last, 10.0);
     print_shaped_windows("dss65_2005_point_front", "ANY", "NONE", 399065, "MOON", "POINT", " ", "SUN", "ELLIPSOID", "IAU_SUN", site_first,
                          site_last, 10.0);
+    /* A point behind an ellipsoid with the light time (#828): gfoclt corrects the ellipsoid to the light time of the
+       point where the ray meets it, its limb at a contact (sincpt's zzsfxcor), the managed search too since #828. LRO
+       behind the Moon seen from the Earth's center and from DSS-13, and the Moon, a point, behind the Earth seen from
+       eclipse 001 */
+    const char *lt5[] = {"NONE", "LT", "CN", "XLT", "XCN"};
+    for (int i = 0; i < 5; i++) {
+        print_shaped_windows("lro_point_earth", "ANY", lt5[i], 399, "MOON", "ELLIPSOID", "IAU_MOON", "-85", "POINT", " ", lro_first, lro_last, 60.0);
+        print_shaped_windows("lro_point_dss13", "ANY", lt5[i], 399013, "MOON", "ELLIPSOID", "IAU_MOON", "-85", "POINT", " ", lro_first, lro_last, 60.0);
+        print_shaped_windows("eclipse_001_moon_point", "ANY", lt5[i], -470001, "EARTH", "ELLIPSOID", "IAU_EARTH", "MOON", "POINT", " ", ecl_et0, ecl_last,
+                             10.0);
+    }
     printf("\n}\n");
     return 0;
 }

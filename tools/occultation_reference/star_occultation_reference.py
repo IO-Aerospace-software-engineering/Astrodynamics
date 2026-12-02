@@ -13,9 +13,12 @@ right ascension pmra, a true angle (mu_alpha* = (dalpha/dt) cos(dec), rad per Ju
 along its straight line at constant speed (SOFA's iauStarpm, Note 5, rv = 0, as Star.GetEquatorialCoordinates does):
 the position r0 (u0 + pmra dt e_alpha), e_alpha = (-sin ra0, cos ra0, 0), written here with spiceypy's vector routines.
 
-The occultation: the Moon a sphere of 1737.4 km (pck00011's radii), its position from DSS-13 that of spkpos with the
-correction (NONE, LT, CN, XLT or XCN), the star as above; the entry and the exit are the zeros of asin(R/d) - sep(t)
-around S, found by bisection to 1e-9 s. The windows of the library (Star as a point target, the Moon an ellipsoid in IAU_MOON,
+The occultation: the Moon a sphere of 1737.4 km (pck00011's radii), the star as above; the entry and the exit are the
+zeros of the margin around S, found by bisection to 1e-9 s. Without correction the margin is asin(R/d) - sep(t), the
+Moon's position from DSS-13 that of spkpos. With the light time it is whether sincpt finds the point where the ray from
+DSS-13 toward the star meets the Moon, with the correction (LT, CN, XLT or XCN): gfoclt's test of a point behind an
+ellipsoid (zzgfocu), which reads the Moon at the light time of that point, its limb at a contact (#828; before, the Moon
+of spkpos with the correction, at the light time of its center). The windows of the library (Star as a point target, the Moon an ellipsoid in IAU_MOON,
 OccultationType.Any) are compared with them.
 
 The direction of Star.GetEphemeris(S + 1 h, DSS-13, ICRF, correction): the unit vector of the star minus DSS-13 at the
@@ -27,6 +30,7 @@ import math
 import os
 
 import spiceypy as sp
+from spiceypy.utils.exceptions import NotFoundError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KERNELS = os.path.join(HERE, '..', '..', 'IO.Astrodynamics.Net', 'IO.Astrodynamics.Tests', 'Data', 'SolarSystem')
@@ -61,10 +65,16 @@ def star_from_dss13(t, ra0, dec0, parallax, pmra):
 
 
 def margin(t, star, abcorr):
-    moon = sp.spkpos('301', t, 'J2000', abcorr, '399013')[0]
-    return math.asin(R_MOON / sp.vnorm(moon)) - sp.vsep(moon, star(t))
-
-
+    direction = star(t)
+    if abcorr == 'NONE':
+        moon = sp.spkpos('301', t, 'J2000', 'NONE', '399013')[0]
+        return math.asin(R_MOON / sp.vnorm(moon)) - sp.vsep(moon, direction)
+    # zzgfocu's test of a point behind an ellipsoid: sincpt on the ray toward the point, with the correction
+    try:
+        sp.sincpt('Ellipsoid', 'MOON', t, 'IAU_MOON', abcorr, '399013', 'J2000', direction)
+        return 1.0
+    except NotFoundError:
+        return -1.0
 def root(f, a, b):
     fa = f(a)
     for _ in range(200):
