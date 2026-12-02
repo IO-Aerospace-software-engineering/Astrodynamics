@@ -2054,6 +2054,12 @@ public class SpiceApi
     /// <see cref="RelationalOperator.NotEqual"/> is the search window less the instants of <c>=</c>, a window from each
     /// crossing to the next, as the managed search gives it.
     /// Before 11.0.0 the altitude was read in km (#488).
+    /// <c>gfilum_c</c> takes the normal of <c>surfnm_c</c> at the point, documented for a point on the ellipsoid: at a point
+    /// above it that normal is tilted from the geodetic normal by atan(k tan φ) − φ, k = (N (1 − e²) + h) / ((1 − e²) (N + h)),
+    /// N the radius of curvature in the prime vertical (0.110″ at DSS-13, 1070.85 m up, 10.07″ at 100 km and 35°), and the
+    /// windows move by that tilt over the rate of the angle (4.95 ms at DSS-13 at sunrise, 1.6 s at 100 km and 60°).
+    /// <see cref="Surface.Site.FindIlluminationWindows"/> measures the incidence from the geodetic normal, whatever the site
+    /// (#654).
     /// </remarks>
     /// <exception cref="SpiceException">SPICE cannot run the search: a body or an epoch without ephemeris data,
     /// an epoch outside the coverage of the frame data, a step SPICE rejects, more windows than its result cell holds (10000, #653),

@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12 and 13 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13 and 14 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -58,7 +58,8 @@ phasing maneuver of 0 revolutions or of a true longitude that is not finite, an 
 0 with drag or radiation pressure); the fields of a TLE checked under their names and a mean hyperbola refused, the
 conversions of a time at the limits of a calendar, the shape checks of `Matrix`, the exact public `Quaternion.Slerp`
 and the type `CelestialBody.ToString` prints for a site; the mass of the two-body avoidance trial, that of the
-propagated paths; the light time of the occultation search with a point against an ellipsoid, that of `gfoclt`.
+propagated paths; the light time of the occultation search with a point against an ellipsoid, that of `gfoclt`; the
+illumination of a site measured from the geodetic normal, whatever the site.
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -230,6 +231,27 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   correction (bit for bit), nor for two ellipsoids (an eclipse), each read at the light time of its center as
   `gfoclt` reads them. Migration: none.
 
+- **The illumination of a site from the geodetic normal, whatever the site**
+  ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654), step 14 of #850, D9, decided by
+  S. Guillet, 2026-12-02). `Site.FindIlluminationWindows`, and so `FindDayWindows` and the day windows of `Launch`,
+  sent a site of the kernels to CSPICE's `gfilum_c` at the point of its `Planetodetic`: `gfilum_c` takes the normal of
+  `surfnm_c` there, which its documentation states for a point on the ellipsoid, and at a point above it that normal is
+  tilted from the geodetic normal by atan(k tan φ) − φ, k = (N (1 − e²) + h) / ((1 − e²) (N + h)) (0.110″ at DSS-13,
+  1070.85 m up; about 0.1″ per km at mid-latitudes, 10.07″ at 100 km and 35°, 0 at the equator). A site built from its
+  coordinates took the library's search, from the geodetic normal, the zenith of its frame: one site gave two sets of
+  windows. The search is now the library's on `IlluminationIncidence` for every site, so the day is the Sun above
+  −twilight in elevation (`FindHorizontalWindows`; within 7.8e-8 rad, the zenith of DSS-13_TOPO, for DSS-13 of the
+  kernels). The windows of a site of the kernels move, those of a site built from coordinates do not (bit for bit): at
+  DSS-13 by 4.95 ms (the Sun's incidence at 90°, no correction), 4.83 ms (90.8°, LT+S), 34.0 ms (60°, CN+S) and 4.1 to
+  4.8 ms for its day windows; for a site of the kernels at altitude, by the tilt over the rate of the incidence, up to
+  0.45 s at 100 km and 35°, 1.6 s at 100 km and 60° (measured against `gfilum_c` through spiceypy,
+  `tools/geometry_reference/site_illumination_reference.py`; `SiteIlluminationNormalTests`, `KernelWindowSearchTests`).
+  A convergence tolerance (`WindowSearchOptions.ConvergenceTolerance`) is now taken for a site of the kernels, where
+  `gfilum_c` refused it with `ArgumentException`; the search costs about 1.7 times `gfilum_c`'s (measured on Linux x64).
+  `SpiceApi.FindWindowsOnIlluminationConstraint` and the CLI command `find-windows-from-illumination-constraint` keep
+  `gfilum_c` and its normal, now documented. Migration: none; for `gfilum_c`'s windows, call
+  `SpiceApi.FindWindowsOnIlluminationConstraint` with the site's NAIF id and `Planetodetic`.
+
 - **The observations of every spacecraft in the Cosmographia export**
   ([#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826)). `observations.json` lists
   the instrument observations (`InstrumentPointingToAttitude`) of every spacecraft of the scenario, written once; a
@@ -321,7 +343,8 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 [#736](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/736)) and the type of a site in
 `CelestialBody.ToString` ([#746](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/746)) and the
 mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838))
-and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828)),
+and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828))
+and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap

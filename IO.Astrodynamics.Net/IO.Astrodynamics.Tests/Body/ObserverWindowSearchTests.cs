@@ -189,11 +189,11 @@ public class ObserverWindowSearchTests
     [Fact]
     public void Illumination_RunsOnThePathOfTheFormerSiteSearch()
     {
-        // gfilum_c for a site of the kernels, the library's search for a site from coordinates
+        // The library's search on the incidence for every site, of the kernels or from coordinates (#654; gfilum_c for a site
+        // of the kernels before, the normal of surfnm at its point)
         var dss13 = Dss13;
         var lts = Options with { Aberration = Aberration.LtS };
-        Same(SpiceApi.Instance.FindWindowsOnIlluminationConstraint(DayWindow, dss13.NaifId, Earth.NaifId, Earth.Frame, dss13.Planetodetic,
-                IlluminationAngle.Incidence, RelationalOperator.LessThan, 1.5, 0.0, Aberration.LtS, Step, Sun.NaifId, "ELLIPSOID"),
+        Same(GeometryFinder.FindWindows(DayWindow, t => dss13.IlluminationIncidence(t, Sun, Aberration.LtS), RelationalOperator.LessThan, 1.5, Options),
             dss13.FindIlluminationWindows(DayWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, 1.5, Sun, lts));
         var fromCoordinates = Dss13FromCoordinates;
         Same(GeometryFinder.FindWindows(DayWindow, t => fromCoordinates.IlluminationIncidence(t, Sun, Aberration.LtS), RelationalOperator.LessThan, 1.5, Options),
@@ -329,8 +329,11 @@ public class ObserverWindowSearchTests
         AssertOptions(() => moon.FindDistanceWindows(DistanceWindow, lro, RelationalOperator.GreaterThan, 1.0, tolerance), "ConvergenceTolerance");
         AssertOptions(() => moon.FindCoordinateWindows(DistanceWindow, lro, Frames.Frame.ICRF, CoordinateSystem.Rectangular, Coordinate.Z,
             RelationalOperator.GreaterThan, 1.0, tolerance), "ConvergenceTolerance");
-        AssertOptions(() => Dss13.FindIlluminationWindows(DistanceWindow, IlluminationAngle.Incidence, RelationalOperator.GreaterThan, 0.1, Sun, tolerance),
-            "ConvergenceTolerance");
+        // The illumination of a site of the kernels is the library's search since #654, which takes a tolerance (gfilum_c,
+        // which threw for it, before)
+        var dss13 = Dss13;
+        Same(GeometryFinder.FindWindows(DayWindow, t => dss13.IlluminationIncidence(t, Sun, Aberration.None), RelationalOperator.GreaterThan, 1.5, tolerance),
+            dss13.FindIlluminationWindows(DayWindow, IlluminationAngle.Incidence, RelationalOperator.GreaterThan, 1.5, Sun, tolerance));
         var kernelSpacecraft = new Spacecraft(-470001, "eclipse_001", epoch: Eclipse001Window.StartDate);
         AssertOptions(() => kernelSpacecraft.FindOccultationWindows(Eclipse001Window, Sun, Earth,
             new OccultationSearchOptions { Step = Step, ConvergenceTolerance = TimeSpan.FromTicks(5) }), "ConvergenceTolerance");
