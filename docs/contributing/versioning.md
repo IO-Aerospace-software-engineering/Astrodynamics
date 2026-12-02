@@ -216,13 +216,15 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
   S. Guillet, 2026-12-02). With `LT`, `CN`, `XLT` or `XCN`, the library's occultation search
   (`FindOccultationWindows` where `gfoclt` does not search: a site observer, a propagated or TLE spacecraft, a star)
-  and `CelestialItem.IsOcculted` read an ellipsoid against a point, the point behind it or in front of it, at the light
+  and `CelestialItem.IsOcculted` (the stellar aberration of the `+S` corrections ignored for both bodies there, as the
+  search ignores it; its light time of the point still taken from the observer of its state, so it changes at the
+  contacts of the search for a position at that observer) read an ellipsoid against a point, the point behind it or in front of it, at the light
   time of the point where the ray toward the point meets it, its limb at a contact, as `gfoclt` reads it (`sincpt`'s
   `zzsfxcor`: one step for `LT` and `XLT`, converged for `CN` and `XCN`), where they read it at the light time of its
   center: the light of the point passes the limb, not the center. The windows move by the distance the ellipsoid
   travels between the two light times: LRO behind the Moon by up to 3.5e-4 s (`LT`), 1.2e-4 s (`CN`) and 5.9e-4 s
   (`XLT`) seen from the Earth, 3.7e-4 s, 1.2e-4 s and 6.2e-4 s from DSS-13 (a site observer always takes this search),
-  a star behind the Moon from DSS-13 by up to 1.8e-3 s, the Moon behind the Earth from a LEO by up to 0.14 s; each edge
+  a star behind the Moon from DSS-13 by up to 2.0e-3 s, the Moon behind the Earth from a LEO by up to 0.14 s; each edge
   now within POINT_WORST of `gfoclt` (`OccultationSearchValidationTests`, `ObserverWindowSearchTests`), the star's
   within STAR_WORST of its reference, redone with `sincpt` (`tools/occultation_reference`). Nothing moves without a
   correction (bit for bit), nor for two ellipsoids (an eclipse), each read at the light time of its center as

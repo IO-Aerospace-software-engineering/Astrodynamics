@@ -1321,9 +1321,12 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// a <see cref="CelestialBody"/> is the ellipsoid of its radii oriented by its own frame, any other item a point. The
     /// positions are those of the bodies relative to the observer of <paramref name="from"/>, with the aberration
     /// correction, minus the position of <paramref name="from"/>; each frame is read at the epoch minus the light time
-    /// from the position when the correction has one; an ellipsoid against a point is read at the light time of the
-    /// point where the ray of the point meets it, as the search reads it (#828). Before #277 the bodies were spheres of
-    /// their equatorial radius, in front of each other by the distance of their centers.
+    /// from the position when the correction has one; an ellipsoid against a point is read at the light time, from the
+    /// position, of the point where the ray of the point meets it, the stellar aberration of the "+S" corrections
+    /// ignored for both, as the search reads them (#828); the light time of the point is taken from the observer of
+    /// <paramref name="from"/>, so the state changes at the contacts of the search for a position at that observer only
+    /// (26 to 43 ms from them for DSS-13 given as a state about the Earth). Before #277 the bodies were spheres of their
+    /// equatorial radius, in front of each other by the distance of their centers.
     /// </remarks>
     /// <param name="by">The occulting item.</param>
     /// <param name="from">The position of the observer.</param>
@@ -1348,10 +1351,20 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         var reader = new ApparentPositionReader(from.Observer, aberration, false, true);
         if (reader.CorrectsLightTime && back.IsPoint != front.IsPoint)
         {
-            // The ellipsoid at the light time of the point where the ray of the point meets it, as the search (#828)
+            // The ellipsoid at the light time of the point where the ray of the point meets it, as the search (#828); the
+            // point read by the same reader, which ignores the stellar aberration of the "+S" corrections as the search
+            // does, so the ray and the ellipsoid share one convention
             var epoch = from.Epoch;
             var observerState = reader.Observer(epoch);
             StateVector reference = null;
+            if (back.IsPoint)
+            {
+                back = OccultationBody.Point(reader.Position(backModel.Item, epoch, observerState, ref reference, out _) - observer);
+            }
+            else
+            {
+                front = OccultationBody.Point(reader.Position(frontModel.Item, epoch, observerState, ref reference, out _) - observer);
+            }
 
             Func<double, (Vector3 Position, Time OrientationEpoch)> ReadAt(OccultationBodyModel model) => lightTime =>
             {

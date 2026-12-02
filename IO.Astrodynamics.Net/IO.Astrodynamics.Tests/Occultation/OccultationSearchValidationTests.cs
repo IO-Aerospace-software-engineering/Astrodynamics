@@ -333,14 +333,19 @@ public class OccultationSearchValidationTests
     /// <summary>
     /// <see cref="CelestialItem.IsOcculted(CelestialItem, OrbitalParameters.OrbitalParameters, Aberration)"/> reads the
     /// geometry of the search (#828): LRO from the Earth's center changes state 20 µs on either side of each contact of
-    /// <c>gfoclt</c> (1e-9 s) inside the window. With the Moon at the light time of its center, the contacts were 1.2e-4 s
-    /// (CN) to 5.9e-4 s (XLT) away, beyond those 20 µs.
+    /// <c>gfoclt</c> (1e-9 s) inside the window, the stellar aberration of the "+S" corrections ignored as the search and
+    /// <c>gfoclt</c> ignore it. With the Moon at the light time of its center, the contacts were 1.2e-4 s (CN) to 5.9e-4 s
+    /// (XLT) away, beyond those 20 µs; with the ray stellar-aberrated and not the Moon, 10 s.
     /// </summary>
     [Theory]
     [InlineData(Aberration.LT)]
     [InlineData(Aberration.CN)]
     [InlineData(Aberration.XLT)]
     [InlineData(Aberration.XCN)]
+    [InlineData(Aberration.LtS)]
+    [InlineData(Aberration.CnS)]
+    [InlineData(Aberration.XltS)]
+    [InlineData(Aberration.XcnS)]
     public void IsOcculted_PointBehindAnEllipsoid_ChangesAtTheContactsOfGfoclt(Aberration aberration)
     {
         var lro = new Spacecraft(-85, "LRO", epoch: LroWindow.StartDate);

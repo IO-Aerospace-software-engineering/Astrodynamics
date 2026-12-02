@@ -96,7 +96,7 @@ light time of the point where that ray meets it, its limb at a contact, where th
 the ray nearest the ellipsoid when the ray misses it), which can leave a contact later than with `CN`: from a LEO, 2.4 ms
 for the entries of the Moon behind the Earth, the exits within a few microseconds. Before #828 the ellipsoid was read
 at the light time of its center, the contacts off by 1.2e-4 s (`CN`) to 5.9e-4 s (`XLT`) for LRO behind the Moon seen
-from the Earth, 6.2e-4 s from DSS-13, 1.8e-3 s for a star behind the Moon from DSS-13 and 0.14 s for the Moon behind the
+from the Earth, 6.2e-4 s from DSS-13, 2.0e-3 s for a star behind the Moon from DSS-13 and 0.14 s for the Moon behind the
 Earth seen from a LEO. A `Star` is a direction,
 read at the epoch whatever the correction, as the [field-of-view search](spacecraft.md) reads it: its catalog position
 moved by its proper motion to the epoch is the direction of the light that reaches the barycenter then (as SOFA's

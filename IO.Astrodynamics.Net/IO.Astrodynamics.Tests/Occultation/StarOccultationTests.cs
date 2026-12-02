@@ -34,7 +34,7 @@ namespace IO.Astrodynamics.Tests.Occultation;
 /// without correction, the Moon from <c>spkpos</c>, and with the light time the changes of <c>sincpt</c>'s finding the
 /// point where the ray toward the star meets the Moon, with the correction: <c>gfoclt</c>'s test of a point behind an
 /// ellipsoid, the Moon at the light time of that point (#828; before, the Moon of <c>spkpos</c> with the correction, at
-/// the light time of its center, the edges up to 1.8e-3 s off). The direction of <see cref="Star.GetEphemeris"/>: the
+/// the light time of its center, the edges up to 2.0e-3 s off). The direction of <see cref="Star.GetEphemeris"/>: the
 /// star minus DSS-13 at the epoch, rotated by <c>stelab</c> for +S.
 /// </para>
 /// <para>
