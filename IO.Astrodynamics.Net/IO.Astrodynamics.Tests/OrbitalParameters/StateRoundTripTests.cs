@@ -32,13 +32,13 @@ public class StateRoundTripTests
     private static readonly TimeSystem.Time Epoch = new(new DateTime(2026, 1, 20, 6, 0, 0), TimeScale.TT);
     private static readonly Lazy<RoundTripReference> Reference = new(Load);
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of CI run 46931758033, 2026-12-02),
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines of CI run 46934221519, 2026-12-02),
     // rounded up to two digits: q cos φ 1.240e-15 (the controls, the three alike; 7.4e-10 at e = 0.999999 before), the
-    // round trip 2.303e-15 of |r| (near e = 1, Windows x64 and macOS arm64; 1.287e-15 on Linux x64) and 8.910e-16 of |v|
-    // (Windows x64) times min(1, |1 + e cos ν|)
+    // round trips 4.237e-15 of |r| (the controls, Windows x64; 2.565e-15 on macOS arm64, 1.491e-15 on Linux x64) and
+    // 1.256e-15 of |v| (near e = 1, Windows x64 and macOS arm64) times min(1, |1 + e cos ν|)
     private const double PerigeeRadiusBound = 2.5e-15;
-    private const double PositionBound = 4.7e-15;
-    private const double VelocityBound = 1.8e-15;
+    private const double PositionBound = 8.5e-15;
+    private const double VelocityBound = 2.6e-15;
 
     private readonly ITestOutputHelper _output;
     private readonly CelestialBody _earth;

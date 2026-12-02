@@ -242,7 +242,7 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   off the conic of the double state at e = 0.999999 (50 digits, `tools/conic_state/state_round_trip_reference.py`), and
   the round trip state → `ToKeplerianElements()` → `ToStateVector()` lost 7e-10 of |r|. Now q is within 1.3e-15
   relative times the cosine of the flight-path angle, and the round trips through the Keplerian and the equinoctial
-  elements within 2.3e-15 of |r| times min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64
+  elements within 4.3e-15 of |r| times min(1, |1 + e cos ν|), the rounding of the conversion (Linux x64, Windows x64
   and macOS arm64). What moves, for a state with 0.5 ≤ e ≤ 2, at the rounding level away from e = 1 and by up to 7e-10
   relative near it: its `PerigeeRadius()`; the perigee radius and the state of its elements (the osculating set of
   `Tle.ToKeplerianElements()` included) and of its two-body motion (`AtEpoch`, `ToStateVector(Time)` at another epoch,

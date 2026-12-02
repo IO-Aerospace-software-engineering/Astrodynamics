@@ -76,7 +76,7 @@ h = |r × v|, which does not cancel, as within 1e-6 of e = 1 (#459); its element
 rounding (#758, decided by S. Guillet, 2026-12-02; before, (a (1 − e))(1 + e) of −μ/(2ξ)). Against the conic of the double state at 50 digits
 (`tools/conic_state/state_round_trip_reference.py`; e from 0.1 to 3, q of 7000 and 42164 km, the near-parabolic band
 included), q is within 1.3e-15 relative times cos φ, φ the flight-path angle (h = r × v carries the rounding of r and v
-divided by cos φ), and the round trip within 2.3e-15 of |r| and 8.9e-16 of |v| times min(1, |1 + e cos ν|) (the state
+divided by cos φ), and the round trips through the Keplerian and the equinoctial elements within 4.3e-15 of |r| and 1.3e-15 of |v| times min(1, |1 + e cos ν|) (the state
 carries the rounding of e and ν divided by 1 + e cos ν near the apoapsis and the asymptote). Elements given by their
 semi-major axis keep q = a (1 − e) and the state of before, bit for bit; below e = 0.5 and above e = 2 nothing changes.
 The semi-major axis of a state, its mean motion and its period keep −μ/(2ξ) and its rounding, and so does the two-body
