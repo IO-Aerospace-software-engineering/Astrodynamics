@@ -84,14 +84,14 @@ public class ObserverWindowLabelTests
             moon.FindCoordinateWindows(UtcDistanceWindow, lro, Frames.Frame.ICRF, CoordinateSystem.Rectangular, Coordinate.Z, RelationalOperator.GreaterThan,
                 500000.0, options), UtcDistanceWindow, "gfposc_c");
 
-        // gfilum_c and the day windows, which forward to it
-        AssertInTheWindowScale(SpiceApi.Instance.FindWindowsOnIlluminationConstraint(UtcDistanceWindow, dss13.NaifId, earth.NaifId, earth.Frame, dss13.Planetodetic,
-                IlluminationAngle.Incidence, RelationalOperator.LessThan, 1.5, 0.0, Aberration.None, Step, sun.NaifId, "ELLIPSOID"),
+        // The illumination of a site of the kernels and its day windows, the library's search since #654 (gfilum_c, which
+        // labelled TDB, before): the same instants as GeometryFinder's search of the incidence, labelled in the start's scale
+        AssertInTheWindowScale(GeometryFinder.Find(UtcDistanceWindow, t => dss13.IlluminationIncidence(t, sun, Aberration.None), RelationalOperator.LessThan,
+                1.5, 0.0, Step, GeometryFinder.ToleranceOf(null)),
             dss13.FindIlluminationWindows(UtcDistanceWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, 1.5, sun, options), UtcDistanceWindow,
-            "gfilum_c");
-        AssertInTheWindowScale(SpiceApi.Instance.FindWindowsOnIlluminationConstraint(UtcDistanceWindow, dss13.NaifId, earth.NaifId, earth.Frame, dss13.Planetodetic,
-                IlluminationAngle.Incidence, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi + 0.1, 0.0, Aberration.LtS, TimeSpan.FromMinutes(1.0),
-                sun.NaifId, "ELLIPSOID"),
+            "illumination of a kernel site");
+        AssertInTheWindowScale(GeometryFinder.Find(UtcDistanceWindow, t => dss13.IlluminationIncidence(t, Stars.SunBody, Aberration.LtS), RelationalOperator.LessThan,
+                IO.Astrodynamics.Constants.HalfPi + 0.1, 0.0, TimeSpan.FromMinutes(1.0), GeometryFinder.ToleranceOf(null)),
             dss13.FindDayWindows(UtcDistanceWindow, 0.1), UtcDistanceWindow, "FindDayWindows");
 
         // gfoclt_c and the library's occultation search, which labelled TDB

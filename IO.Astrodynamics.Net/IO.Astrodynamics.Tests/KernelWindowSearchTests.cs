@@ -26,7 +26,10 @@ namespace IO.Astrodynamics.Tests;
 /// (<c>gfdist_c</c>, #466), its coordinates (<c>gfposc_c</c>) and the illumination of a kernel site or of a point given
 /// to <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/> (<c>gfilum_c</c>, #488), against the CSPICE windows of
 /// <c>tools/geometry_reference/kernel_search_reference.py</c> (<c>kernel_search_reference.json</c>, converged to 1e-9 s;
-/// the native searches run at CSPICE's default of 1e-6 s), and the managed search on the same geometry.
+/// the native searches run at CSPICE's default of 1e-6 s), and the managed search on the same geometry. The illumination
+/// of a site of the kernels is the managed search since #654, against the incidence from the geodetic normal of
+/// <c>tools/geometry_reference/site_illumination_reference.py</c> (<c>site_illumination_reference.json</c>, the keys
+/// ending in "geodetic").
 /// </summary>
 public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
 {
@@ -51,7 +54,9 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     private const double ShortWindowThreshold = 7.2e-7;
 
     private static readonly Lazy<Dictionary<string, double[][]>> Reference = new(() =>
-        JsonSerializer.Deserialize<Dictionary<string, double[][]>>(File.ReadAllText("Data/GeometryReference/kernel_search_reference.json")));
+        JsonSerializer.Deserialize<Dictionary<string, double[][]>>(File.ReadAllText("Data/GeometryReference/kernel_search_reference.json"))
+            .Concat(JsonSerializer.Deserialize<Dictionary<string, double[][]>>(File.ReadAllText("Data/GeometryReference/site_illumination_reference.json")))
+            .ToDictionary(p => p.Key, p => p.Value));
 
     private static readonly Window DistanceWindow = new(TimeSystem.Time.CreateTdb(755870700.0), TimeSystem.Time.CreateTdb(755913900.0));
     private static readonly Window IlluminationWindow = new(TimeSystem.Time.CreateTdb(755870700.0), TimeSystem.Time.CreateTdb(755957100.0));
@@ -152,6 +157,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         double deg = IO.Astrodynamics.Constants.Deg2Rad;
         yield return ["dss13_sun_incidence > 90 deg NONE", RelationalOperator.GreaterThan, halfPi, Aberration.None];
         yield return ["dss13_sun_incidence < 90.8 deg LT+S", RelationalOperator.LessThan, halfPi + 0.8 * deg, Aberration.LtS];
+        yield return ["dss13_sun_incidence < 96 deg LT+S", RelationalOperator.LessThan, halfPi + 6.0 * deg, Aberration.LtS];
         yield return ["dss13_sun_incidence > 60 deg CN+S", RelationalOperator.GreaterThan, 60.0 * deg, Aberration.CnS];
     }
 
@@ -159,8 +165,10 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     [MemberData(nameof(KernelSiteIlluminations))]
     public void Illumination_KernelSite(string label, RelationalOperator relation, double angle, Aberration aberration)
     {
-        // #488: the point 1070.85 km above DSS-13, 3.1 to 29.6 s off
-        AssertWindows(label, Dss13.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, relation, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = aberration }), NativeThreshold, "kernel site");
+        // #654: the managed search, the incidence from the geodetic normal at its planetodetic coordinates, as a site from
+        // coordinates; before, gfilum at the point of those coordinates, whose normal is surfnm's there, 4.8e-3 to 3.4e-2 s
+        // off at 1070.85 m (#488 before it: the point 1070.85 km above DSS-13, 3.1 to 29.6 s off)
+        AssertWindows(label + " geodetic", Dss13.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, relation, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = aberration }), ManagedThreshold, "kernel site");
     }
 
     [Theory]
@@ -168,22 +176,18 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     [InlineData(6.0, "dss13_sun_incidence < 96 deg LT+S")]
     public void DayWindows_KernelSite(double twilight, string label)
     {
-        AssertWindows(label, Dss13.FindDayWindows(IlluminationWindow, twilight * IO.Astrodynamics.Constants.Deg2Rad), NativeThreshold, "FindDayWindows");
+        AssertWindows(label + " geodetic", Dss13.FindDayWindows(IlluminationWindow, twilight * IO.Astrodynamics.Constants.Deg2Rad), ManagedThreshold, "FindDayWindows");
     }
 
-    [Fact]
-    public void Illumination_SiteFromCoordinates_WithinTheNormalOfGfilum()
+    [Theory]
+    [MemberData(nameof(KernelSiteIlluminations))]
+    public void Illumination_SiteFromTheCoordinatesOfAKernelSite_SameReference(string label, RelationalOperator relation, double angle, Aberration aberration)
     {
-        // The site from the coordinates of the kernel site takes the managed search, which #488 does not change (this test
-        // passes before it): with Illumination_KernelSite, which holds the kernel site to gfilum, it bounds the gap
-        // between the two branches, 4.1 s and 5.2 s before #488.
-        // The two differ by the normal at a point above the ellipsoid: the managed search takes the geodetic normal,
-        // gfilum the normal of surfnm at the point, tilted from it by atan(k tan φ) − φ = 0.110″ at 1070.85 m and the
-        // latitude of DSS-13 (k = (N(1 − e²) + h) / ((1 − e²)(N + h))), 0.053″ along the incidence, 4.96e-3 s at its
-        // 10.7″/s at sunrise (measured, Linux x64, 2026-11-11); twice that
-        var dss13 = Dss13;
-        var fromCoordinates = new Site(99, "DSS13GEO", Earth, dss13.Planetodetic);
-        AssertWindows("dss13_sun_incidence > 90 deg NONE", fromCoordinates.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.GreaterThan, IO.Astrodynamics.Constants.HalfPi, TestHelpers.Sun, new WindowSearchOptions { Step = Step }), 1.0e-2, "site from coordinates");
+        // #654: the site from the coordinates of the kernel site takes the same search, the same normal and so the same
+        // windows; before, 4.8e-3 to 3.4e-2 s from the kernel site's, gfilum's (the normal of surfnm at a point above the
+        // ellipsoid). The Sun is read from the kernel site's SPK (0.467 m from its coordinates at J2000 by 2024): 4e-12 rad
+        var fromCoordinates = new Site(99, "DSS13GEO", Earth, Dss13.Planetodetic);
+        AssertWindows(label + " geodetic", fromCoordinates.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, relation, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = aberration }), ManagedThreshold, "site from coordinates");
     }
 
     [Fact]
@@ -228,14 +232,14 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     public void LaunchWindows_KernelRecoverySite(bool byDay)
     {
         // #488 through Launch: the day windows of a recovery site from the kernels (FindDayWindows, civil twilight) are
-        // gfilum's; each launch window of the day, or of the night, is the one of every window (launchByDay null) that the
+        // those of the geodetic normal (#654; gfilum's before); each launch window of the day, or of the night, is the one of every window (launchByDay null) that the
         // day windows of both sites hold, or that neither holds; the launch site from the coordinates of DSS-13
         var dss13 = Dss13;
         var launchSite = new LaunchSite(98, "DSS13LAUNCH", Earth, dss13.Planetodetic, new AzimuthRange(0.0, IO.Astrodynamics.Constants.TwoPi));
         var target = new KeplerianElements(6.8e6, 0.0, 51.6 * IO.Astrodynamics.Constants.Deg2Rad, 1.0, 0.0, 0.0, Earth, IlluminationWindow.StartDate,
             Frames.Frame.ICRF);
         var all = new Maneuver.Launch(launchSite, dss13, target, IO.Astrodynamics.Constants.CivilTwilight, null).FindLaunchWindows(IlluminationWindow).ToArray();
-        var recoveryDays = Reference.Value["dss13_sun_incidence < 96 deg LT+S"]
+        var recoveryDays = Reference.Value["dss13_sun_incidence < 96 deg LT+S geodetic"]
             .Select(w => new Window(TimeSystem.Time.CreateTdb(w[0]), TimeSystem.Time.CreateTdb(w[1]))).ToArray();
         var launchDays = launchSite.FindDayWindows(IlluminationWindow, IO.Astrodynamics.Constants.CivilTwilight).ToArray();
         var expected = all.Where(w =>
@@ -393,7 +397,8 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     /// <summary>
     /// #682 (guard): the spellings of ELLIPSOID that <c>gfilum_c</c> accepts ("Neither case nor whitespaces are significant
     /// in `method'", Detailed_Input <c>method</c>; measured on N0067 for these) give the windows of the default method on
-    /// both paths, to the tick, the CSPICE path within <see cref="NativeThreshold"/> of the reference.
+    /// <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/>, to the tick, within <see cref="NativeThreshold"/> of the
+    /// reference (the site's search takes no method, and is the library's since #654).
     /// </summary>
     [Fact]
     public void Illumination_MethodCaseAndBlanks_SameWindows()
@@ -401,18 +406,28 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         const string label = "dss13_sun_incidence < 90.8 deg LT+S";
         double angle = IO.Astrodynamics.Constants.HalfPi + 0.8 * IO.Astrodynamics.Constants.Deg2Rad;
         var dss13 = Dss13;
-        var fromCoordinates = new Site(99, "DSS13GEO", Earth, dss13.Planetodetic);
-        foreach (var site in new[] { dss13, fromCoordinates })
+        var earth = Earth;
+        IReadOnlyList<Window> Search(string method) => SpiceApi.Instance.FindWindowsOnIlluminationConstraint(IlluminationWindow, dss13.NaifId, earth.NaifId,
+            earth.Frame, dss13.Planetodetic, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, 0.0, Aberration.LtS, Step, 10, method);
+        var expected = Search("ELLIPSOID");
+        foreach (var method in new[] { "ellipsoid", " Ellipsoid ", "eLLipsoid  " })
         {
-            var expected = site.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }).ToArray();
-            foreach (var method in new[] { "ELLIPSOID", "ellipsoid", " Ellipsoid ", "eLLipsoid  " })
-            {
-                var actual = site.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }).ToArray();
-                LabelAssert.Equal(expected, actual);
-            }
+            LabelAssert.Equal(expected, Search(method));
         }
 
-        AssertWindows(label, dss13.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }), NativeThreshold, "kernel site, method ' ellipsoid'");
+        AssertWindows(label, expected, NativeThreshold, "SpiceApi, method ELLIPSOID");
+    }
+
+    [Theory]
+    [MemberData(nameof(KernelSiteIlluminations))]
+    public void Illumination_SpiceApi_ThePointOfAKernelSite(string label, RelationalOperator relation, double angle, Aberration aberration)
+    {
+        // gfilum_c at the point of the kernel site, its normal surfnm's there (#654), which the site searched before #654,
+        // with each correction: the references of #488, observer the kernel site
+        var dss13 = Dss13;
+        var earth = Earth;
+        AssertWindows(label, SpiceApi.Instance.FindWindowsOnIlluminationConstraint(IlluminationWindow, dss13.NaifId, earth.NaifId, earth.Frame, dss13.Planetodetic,
+            IlluminationAngle.Incidence, relation, angle, 0.0, aberration, Step, 10), NativeThreshold, "SpiceApi, point of the kernel site");
     }
 
     // The planetographic longitude east of the prime meridian of the body-fixed frame of the observer's body, in (−π, π]:

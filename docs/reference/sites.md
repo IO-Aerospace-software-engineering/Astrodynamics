@@ -40,7 +40,8 @@ Ground-based observation or tracking site.
 ### Window searches
 
 A search on a site built from its coordinates, or on a target that is not in the kernels, is the library's
-(`GeometryFinder`); CSPICE's `gf*` routines search kernel objects. The library samples the quantity at every step from
+(`GeometryFinder`); CSPICE's `gf*` routines search kernel objects, but for the illumination of a site, the library's
+whatever the site ([Illumination](#illumination)). The library samples the quantity at every step from
 the start of the search window and at its end, and locates each transition to 1 µs; a window that holds at a bound of
 the search window starts or ends there. `LocalMin` and `LocalMax` give the extremes inside the search window, and
 `AbsoluteMin` and `AbsoluteMax` the extreme over it, its bounds included, with `adjustValue` the windows within it of the
@@ -84,12 +85,9 @@ windows threw ([#653](https://github.com/IO-Aerospace-software-engineering/Astro
 `gfposc_c` does.
 
 Both searches take a distance in m. CSPICE searches the distance of a site from the kernels to a spacecraft from the
-kernels, and its illumination (`FindIlluminationWindows`, `FindDayWindows`) whatever the source: its surface
-point is its `Planetodetic`, the coordinates of its position at J2000 TDB (DSS-13 has moved 0.467 m since, 1.4 ms of a
-sunrise at most). CSPICE's `gfilum_c` takes the normal of a point above the ellipsoid from `surfnm_c`, tilted from the
-geodetic normal that the library's search takes (0.11″ at DSS-13, 1071 m up at 35.2° of latitude): there the sunrise
-of the site from the kernels and that of the site built from its coordinates are 4.96 ms apart. Before 11.0.0 the
-altitude reached CSPICE in km and the threshold of the distance in km/1000, so these searches were seconds off
+kernels. The illumination of a site (`FindIlluminationWindows`, `FindDayWindows`) is the library's search, whatever the
+site and the source ([Illumination](#illumination)). Before 11.0.0 the altitude reached CSPICE in km and the threshold
+of the distance in km/1000, so these searches were seconds off
 ([#488](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/488)) and 1000 times off
 ([#466](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/466)).
 
@@ -141,7 +139,43 @@ from Mercury, which moves 7e-8 rad/s). Before 11.0.0 the managed `Planetographic
 
 #### Illumination
 
-`FindIlluminationWindows` searches the incidence angle of a source at the site. The emission and phase angles
+`FindIlluminationWindows` searches the incidence angle of a source at the site: the angle between the direction of the
+source and the geodetic normal at the site's `Planetodetic`, the zenith of a site frame, so that `FindDayWindows` (the
+Sun's incidence below 90° plus the twilight) is the Sun above −twilight in elevation (`FindHorizontalWindows`). It is
+the library's search on `IlluminationIncidence`, whatever the site
+([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654), D9 of
+[#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), decided by S. Guillet,
+2026-12-02). For a site from the kernels, `Planetodetic` is the coordinates of its position at J2000 TDB, and the source
+is read from its SPK (DSS-13 has moved 0.467 m since, 4e-12 rad of the Sun's direction); its elevation is read in its
+kernel frame, whose zenith is 7.8e-8 rad from that normal for DSS-13_TOPO ([Reads in the site's frame](#reads-in-the-sites-frame)),
+so its day windows and the Sun's elevation windows are 1.2 ms apart (measured on Linux x64).
+
+Before #654 a site from the kernels went to CSPICE's `gfilum_c`, at the point of its `Planetodetic`. `gfilum_c` takes
+the normal of `surfnm_c` there, which its documentation states for a point on the ellipsoid: above it, that normal
+is the gradient of the ellipsoid through the point, tilted from the geodetic normal towards the pole by
+atan(k tan φ) − φ, k = (N (1 − e²) + h) / ((1 − e²) (N + h)), N the radius of curvature in the prime vertical. The
+window edges moved by that tilt over the rate of the incidence (the largest move of an edge between `gfilum_c` and
+the incidence from the geodetic normal, both through spiceypy, `tools/geometry_reference/site_illumination_reference.py`,
+over 2023-12-15 at the longitude of DSS-13: the Sun's incidence at 90°, and at 113.27° at 89° of latitude, where the
+Sun stays below the horizon in December):
+
+| Latitude | Altitude | Tilt | Largest edge move |
+|---|---|---|---|
+| 0° | 1.071 km | 0 | 0 |
+| 35° | 1.071 km | 0.110″ | 4.9 ms |
+| 35° | 10 km | 1.02″ | 46 ms |
+| 35° | 100 km | 10.07″ | 0.45 s |
+| 60° | 1.071 km | 0.101″ | 17 ms |
+| 60° | 10 km | 0.94″ | 0.16 s |
+| 60° | 100 km | 9.27″ | 1.60 s |
+| 89° | 100 km | 0.37″ | 29 ms |
+
+DSS-13 (1070.85 m, 35.25°, tilt 0.110″): 4.95 ms with no correction, 4.83 ms at 90.8° with LT+S, 34.0 ms at 60° with
+CN+S, where the incidence turns at 3.1″/s, and 4.1 to 4.8 ms for its day windows; a site built from the same
+coordinates is unchanged. `SpiceApi.FindWindowsOnIlluminationConstraint` keeps `gfilum_c` and its normal, and so does
+the CLI command `find-windows-from-illumination-constraint`; at 0 m the two normals are the same.
+
+The emission and phase angles
 are measured at the point towards an observer (`gfilum_c` Particulars), which the search does not take: they throw
 `ArgumentException` ([#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682); before 11.0.0 the managed path measured them from the site itself, 0, and
 `gfilum_c` was given the site as its observer). With an observer, search them with
@@ -153,7 +187,8 @@ var windows = GeometryFinder.FindWindows(window,
     t => site.IlluminationEmission(t, moon, Aberration.None), RelationalOperator.LessThan, Constants.HalfPi, new WindowSearchOptions { Step = step });
 ```
 
-which is within 4.4 ms of `gfilum_c` from the Moon at DSS-13 (the normal above the ellipsoid, as for the incidence).
+which is within 4.4 ms of `gfilum_c` from the Moon at DSS-13 (`gfilum_c` takes the normal of `surfnm_c` above the
+ellipsoid, as above).
 The method is ELLIPSOID, the only one `gfilum_c` supports (Detailed_Input `method`): `FindIlluminationWindows` takes
 no method (lot L6 of #668). `SpiceApi.FindWindowsOnIlluminationConstraint` keeps its `method`, ELLIPSOID whatever its
 case and its leading or trailing whitespace, any other, DSK forms included, throwing `ArgumentException` (before
@@ -196,7 +231,7 @@ kernel of its id is loaded; `SpiceApi.FindWindowsOnCoordinateConstraint` with it
 `SpiceApi.TransformFrame` with it composes that frame through ICRF, as for a site built from coordinates (fourth round
 of #668; before, it threw). `Planetodetic` and the illumination
 angles do not move: `IlluminationIncidence` and `IlluminationEmission` take the normal of the ellipsoid at
-`Planetodetic`, the normal `gfilum_c` takes for the site in `FindIlluminationWindows` (#488), not the
+`Planetodetic`, the geodetic normal of every site ([Illumination](#illumination)), not the
 zenith of the kernel frame. `WriteFrame` of such a site writes that kernel frame: its name and id in the
 kernels, and its rotation to the frame of the body read from SPICE, as `TKFRAME_<id>_MATRIX` (column order, one column
 per line, CSPICE reading 132 characters of a line), so that the file defines the frame the kernels define to the

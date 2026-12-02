@@ -99,6 +99,11 @@ above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 
 The window searches are those of CSPICE (`gfdist`, `gfposc`, `gfoclt`, `gftfov`, `gfilum`), on objects of the kernels;
 the managed searches of the library, the conjunction assessment and the CDM have no command.
+`find-windows-from-illumination-constraint` gives its site to `gfilum` as a point, whose normal `gfilum` takes from
+`surfnm` there: above the ellipsoid, that normal is tilted from the geodetic normal (about 0.1″ per km at mid-latitudes,
+0 at the equator), and the edges move by up to 1.6 s at 100 km; the library's `Site.FindIlluminationWindows` takes the
+geodetic normal ([Sites](sites.md#illumination),
+[#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)).
 
 ## Migrating from 10.x
 

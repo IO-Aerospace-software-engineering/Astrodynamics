@@ -32,10 +32,12 @@ namespace IO.Astrodynamics.Tests;
 /// <para>
 /// The paths: the three <see cref="SpiceApi"/> searches; <see cref="WindowSearches.FindCoordinateWindows"/> of the Moon
 /// observing a kernel spacecraft (LRO) and of LRO observing a kernel site (DSS-13), on the LRO SPK of the tests.
-/// <see cref="WindowSearches.FindDistanceWindows"/> and <see cref="Site.FindIlluminationWindows"/> on their CSPICE path are checked against their own
+/// <see cref="WindowSearches.FindDistanceWindows"/> on its CSPICE path and <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/> at
+/// the point of a kernel site are checked against their own
 /// <see cref="RelationalOperator.GreaterThan"/>, <see cref="RelationalOperator.LessThan"/> and <see cref="RelationalOperator.Equal"/>
 /// searches, CSPICE's: the threshold of the first is in m, as the library reads it since #466, and the surface point
-/// of the second in m, its altitude converted to km since #488.
+/// of the second in m, its altitude converted to km since #488 (<see cref="Site.FindIlluminationWindows"/>, which went to
+/// <c>gfilum_c</c> for a site of the kernels, is the library's search since #654).
 /// </para>
 /// </remarks>
 public class SpiceOperatorTests
@@ -304,6 +306,7 @@ public class SpiceOperatorTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var dss13 = new Site(13, "DSS-13", earth);
         var search = new Window(TimeSystem.Time.CreateTdb(755870520.0), TimeSystem.Time.CreateTdb(755956920.0));
-        AssertAgainstOwnSearches(search, r => dss13.FindIlluminationWindows(search, IlluminationAngle.Incidence, r, System.Math.PI * 0.5, new CelestialBody(Stars.Sun), new WindowSearchOptions { Step = LroStep }));
+        AssertAgainstOwnSearches(search, r => SpiceApi.Instance.FindWindowsOnIlluminationConstraint(search, dss13.NaifId, earth.NaifId, earth.Frame,
+            dss13.Planetodetic, IlluminationAngle.Incidence, r, System.Math.PI * 0.5, 0.0, Aberration.None, LroStep, 10));
     }
 }

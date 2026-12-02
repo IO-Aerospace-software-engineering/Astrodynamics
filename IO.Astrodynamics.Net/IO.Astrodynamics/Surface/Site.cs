@@ -28,8 +28,8 @@ namespace IO.Astrodynamics.Surface
         /// <summary>
         /// The planetodetic coordinates of the site: longitude and latitude in rad, altitude in m above the ellipsoid of
         /// its body. For a site from the kernels, those of its position at J2000 TDB, which a search of
-        /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE takes as the
-        /// site (#488), and whose ellipsoid normal the illumination angles take. The frame of a site from the kernels is
+        /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE took as the
+        /// site before #654 (#488), and whose geodetic normal the illumination angles take (#654). The frame of a site from the kernels is
         /// not built from them when a loaded kernel defines the frame of its id (<see cref="SiteFrame"/>, #690).
         /// </summary>
         public Planetodetic Planetodetic { get; }
@@ -330,36 +330,20 @@ namespace IO.Astrodynamics.Surface
         internal bool SearchesOnSpice(ILocalizable observer) =>
             IsSpiceBacked && observer is CelestialItem item && item.IsSpiceBacked && item.IsSpacecraft;
 
-        // The illumination search, its arguments checked: gfilum_c for a site of the kernels, the library's search otherwise,
-        // to the convergence tolerance given (1 µs when null), which gfilum_c cannot take
-        private IReadOnlyList<Window> IlluminationWindows(in Window searchWindow, IlluminationAngle illuminationType, RelationalOperator relationalOperator,
-            double value, double adjustValue, Aberration aberration, in TimeSpan stepSize, ILocalizable illuminationSource, TimeSpan? tolerance)
-        {
-            if (_isFromKernel && illuminationSource is INaifObject src)
-            {
-                WindowSearchSettings.RejectToleranceOnCspice(tolerance, nameof(WindowSearchOptions), "gfilum_c");
-                return SpiceApi.Instance.FindWindowsOnIlluminationConstraint(
-                    searchWindow, NaifId, CelestialBody.NaifId, CelestialBody.Frame,
-                    Planetodetic, illuminationType, relationalOperator, value, adjustValue,
-                    aberration, stepSize, src.NaifId, "ELLIPSOID");
-            }
-
-            if (illuminationType != IlluminationAngle.Incidence)
-            {
-                throw new ArgumentOutOfRangeException(nameof(illuminationType), illuminationType, null);
-            }
-
-            return GeometryFinder.Find(searchWindow, date => IlluminationIncidence(date, illuminationSource, aberration), relationalOperator, value, adjustValue,
-                stepSize, GeometryFinder.ToleranceOf(tolerance));
-        }
-
         /// <summary>
         /// The windows where the illumination angle of <paramref name="source"/> at the site satisfies the relation: the
         /// incidence, the angle between the direction of the source and the normal to the ellipsoid of the body at
-        /// <see cref="Planetodetic"/> (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19). CSPICE's <c>gfilum_c</c>
-        /// searches for a site of the kernels, the library otherwise (<see cref="GeometryFinder"/>).
+        /// <see cref="Planetodetic"/> (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19), the geodetic normal, zenith of
+        /// the site's frame: the library's search (<see cref="GeometryFinder"/>) on <see cref="IlluminationIncidence"/>,
+        /// whatever the site (#654, D9 of #850, decided by S. Guillet, 2026-12-02).
         /// </summary>
         /// <remarks>
+        /// Before #654 a site from the kernels went to CSPICE's <c>gfilum_c</c>, which takes the normal of <c>surfnm_c</c>
+        /// at the point, documented for a point on the ellipsoid: above it that normal is tilted from the geodetic normal by
+        /// atan(k tan φ) − φ, k = (N (1 − e²) + h) / ((1 − e²) (N + h)), 0.110″ at DSS-13 (1070.85 m), about 0.1″ per km at
+        /// mid-latitudes, 0 at the equator, and the windows of a site from the kernels were up to 34.0 ms (DSS-13) and 1.6 s
+        /// (100 km, 60°) from those of the same site built from its coordinates.
+        /// <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/> keeps <c>gfilum_c</c>.
         /// The emission and phase angles are angles at the point towards an observer, which this search does not take: they
         /// throw (#682). With an observer, search them with <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/>
         /// (objects of the kernels) or with <see cref="GeometryFinder.FindWindows(Window, Func{Time, double}, RelationalOperator, double, WindowSearchOptions)"/>
@@ -375,11 +359,12 @@ namespace IO.Astrodynamics.Surface
         /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="angle"/> is <see cref="IlluminationAngle.Emission"/> or
         /// <see cref="IlluminationAngle.Phase"/>; the step is not given, an adjustment value is given with a relation other
-        /// than an absolute extreme, or a convergence tolerance on CSPICE's search (<c>options</c>).</exception>
-        /// <exception cref="ArgumentOutOfRangeException">With a comparison operator, <paramref name="value"/> is outside
-        /// [0, π], or NaN: the angles are in radians (R11 of #668).</exception>
-        /// <exception cref="InvalidOperationException">On the path of CSPICE, SPICE cannot run the search, with its
-        /// message.</exception>
+        /// than an absolute extreme (<c>options</c>).</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="angle"/> is none of the values of
+        /// <see cref="IlluminationAngle"/>; with a comparison operator, <paramref name="value"/> is outside [0, π], or NaN: the
+        /// angles are in radians (R11 of #668).</exception>
+        /// <exception cref="InvalidOperationException">The source or the orientation of the body cannot be read at an epoch
+        /// of the search (<see cref="Exceptions.SpiceException"/> with SPICE's message on the kernels).</exception>
         public IReadOnlyList<Window> FindIlluminationWindows(in Window window, IlluminationAngle angle, RelationalOperator relationalOperator, double value,
             ILocalizable source, WindowSearchOptions options = null)
         {
@@ -391,12 +376,20 @@ namespace IO.Astrodynamics.Surface
                     nameof(angle));
             }
 
+            if (angle != IlluminationAngle.Incidence)
+            {
+                throw new ArgumentOutOfRangeException(nameof(angle), angle, null);
+            }
+
             GeometryFinder.CheckIlluminationThreshold(relationalOperator, value);
             options ??= WindowSearchOptions.Default;
             WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
             var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
-            return WindowSearchSettings.InScaleOf(IlluminationWindows(window, angle, relationalOperator, value, options.AdjustValue ?? 0.0,
-                options.Aberration ?? Aberration.None, step, source, options.ConvergenceTolerance), window);
+            var aberration = options.Aberration ?? Aberration.None;
+            // The library's search of the incidence from the geodetic normal, whatever the site (#654: gfilum_c searched a
+            // site of the kernels before, with the normal of surfnm_c at its point, tilted from it above the ellipsoid)
+            return WindowSearchSettings.InScaleOf(GeometryFinder.Find(window, date => IlluminationIncidence(date, source, aberration), relationalOperator,
+                value, options.AdjustValue ?? 0.0, step, GeometryFinder.ToleranceOf(options.ConvergenceTolerance)), window);
         }
 
         /// <summary>
@@ -458,8 +451,8 @@ namespace IO.Astrodynamics.Surface
 
         /// <summary>
         /// The emission angle at the site: the angle between the direction of <paramref name="observer"/> and the normal to
-        /// the ellipsoid of the body at <see cref="Planetodetic"/>, the normal CSPICE's <c>gfilum_c</c> takes for the site
-        /// (<see cref="FindIlluminationWindows"/>, #488).
+        /// the ellipsoid of the body at <see cref="Planetodetic"/>, the geodetic normal (#654). CSPICE's <c>gfilum_c</c>, at a
+        /// point above the ellipsoid, takes the normal of <c>surfnm_c</c> there, tilted from it (0.110″ at DSS-13).
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="observer">The observer.</param>
@@ -477,8 +470,8 @@ namespace IO.Astrodynamics.Surface
 
         /// <summary>
         /// The incidence angle at the site: the angle between the direction of <paramref name="illuminationSource"/> and the
-        /// normal to the ellipsoid of the body at <see cref="Planetodetic"/>, the normal CSPICE's <c>gfilum_c</c> takes for
-        /// the site (<see cref="FindIlluminationWindows"/>, #488).
+        /// normal to the ellipsoid of the body at <see cref="Planetodetic"/>, the geodetic normal, the quantity of
+        /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> for every site (#654).
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="illuminationSource">The source of illumination.</param>
@@ -572,14 +565,16 @@ namespace IO.Astrodynamics.Surface
         /// stellar aberration, sampled every minute: <see cref="FindIlluminationWindows"/>, its windows labelled in the scale
         /// of the search window's start (R15 of #668, lot L6; TDB on the path of <c>gfilum_c</c> before).
         /// </summary>
-        /// <remarks>For a site from the kernels CSPICE's <c>gfilum_c</c> searches; for a site built from its coordinates
-        /// the library does (<see cref="GeometryFinder"/>), and a day or a night shorter than the minute (the Sun grazing
-        /// the twilight angle) is found as an extreme of the incidence between two samples (#678).</remarks>
+        /// <remarks>The library's search (<see cref="GeometryFinder"/>) whatever the site (#654; <c>gfilum_c</c> for a site
+        /// of the kernels before, 4.1 to 4.8 ms off at DSS-13), so the day is the Sun above −twilight in elevation
+        /// (<see cref="FindHorizontalWindows"/>): the same condition for a site from coordinates, within the tilt of the
+        /// zenith of a kernel frame for a site from the kernels (7.8e-8 rad for DSS-13_TOPO, #690); a day or a night shorter
+        /// than the minute (the Sun grazing the twilight angle) is found as an extreme of the incidence between two samples
+        /// (#678).</remarks>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="twilight"/> is outside [−π/2, π/2], or NaN: the angles are in radians (R11 of #668, lot L6).</exception>
-        /// <exception cref="InvalidOperationException">On the path of CSPICE's <c>gfilum_c</c>, SPICE cannot run the search (a
-        /// body or an epoch without ephemeris data, a frame it does not know, an epoch outside the coverage of the frame data,
-        /// more windows than the 10000 of its result cell, #653), with SPICE's message (fourth round of #668; before 11.0.0 the
-        /// search returned no window, and its result cell held 1000 windows, #653).</exception>
+        /// <exception cref="InvalidOperationException">The Sun or the orientation of the body cannot be read at an epoch of
+        /// the search (<see cref="Exceptions.SpiceException"/> with SPICE's message on the kernels: a body or an epoch without
+        /// ephemeris data, an epoch outside the coverage of the frame data).</exception>
         public IReadOnlyList<Window> FindDayWindows(in Window searchWindow, double twilight)
         {
             GeometryFinder.CheckAngle(twilight, -Constants.HalfPi, Constants.HalfPi, "[−π/2, π/2]", "twilight", nameof(twilight));

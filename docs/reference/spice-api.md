@@ -216,7 +216,12 @@ The window searches take the units of the library, except the coordinate search:
   does the CLI command `find-windows-from-illumination-constraint`. The method is ELLIPSOID, the only one `gfilum_c`
   supports, whatever its case and its leading or trailing whitespace; any other, DSK forms included, throws
   `ArgumentException`, where before 11.0.0 `gfilum_c`'s error was dropped and no window returned
-  ([#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)).
+  ([#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)). `gfilum_c` takes the normal
+  of `surfnm_c` at the point, which its documentation states for a point on the ellipsoid: at a point above it, that
+  normal is tilted from the geodetic normal by atan(k tan φ) − φ (0.110″ at DSS-13, 10.07″ at 100 km and 35°), and the
+  window edges move by up to 1.6 s at 100 km; `Site.FindIlluminationWindows` measures the incidence from the geodetic
+  normal, whatever the site ([Sites](sites.md#illumination),
+  [#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)).
 
 ### Errors of the window searches
 
@@ -224,8 +229,11 @@ A search CSPICE cannot run throws `InvalidOperationException` with SPICE's messa
 throws `ArgumentException` naming the frame's parameter, SPICE's error as inner exception, R25 of #668): a
 body or an epoch without ephemeris data, an epoch outside the coverage of the frame data or of the C-kernel, an
 instrument whose kernel is not loaded (`INS<id>_FOV_FRAME` not found), a step SPICE rejects, a result cell that
-overflows. So do the CSPICE paths of the searches on an observer (`WindowSearches`, `Site`, `Instrument`), `Site.FindDayWindows`
-and the launch windows of a kernel site, and the CLI commands `find-windows-from-*-constraint` end with it (exit code 1). Before the fourth round of
+overflows. So do the CSPICE paths of the searches on an observer (`WindowSearches`, `Site`, `Instrument`), and the CLI
+commands `find-windows-from-*-constraint` end with it (exit code 1); the library's searches throw the exception of the
+read that fails, SPICE's on the kernels (the illumination of a site, `Site.FindDayWindows` and the launch windows, the
+library's searches whatever the site since
+[#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)). Before the fourth round of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668) the native proxies printed the
 error on standard output, dropped it and returned no window, which a caller could not tell from a condition that never
 holds. The checks made before the native call keep their `ArgumentException`: a frame of the library SPICE does not

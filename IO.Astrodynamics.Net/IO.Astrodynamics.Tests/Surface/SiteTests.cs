@@ -906,7 +906,7 @@ namespace IO.Astrodynamics.Tests.Surface
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
             var res = site.IlluminationIncidence(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
-            // J2000 TDB, gfilum's normal for the site (tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
+            // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
             // frame'), not the zenith of DSS-13_TOPO, the frame of the site since #690
             Assert.Equal(2.1862894689515753, res, 12);
         }
@@ -917,7 +917,7 @@ namespace IO.Astrodynamics.Tests.Surface
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
             var res = site.IlluminationEmission(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
-            // J2000 TDB, gfilum's normal for the site (tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
+            // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
             // frame'), not the zenith of DSS-13_TOPO, the frame of the site since #690
             Assert.Equal(2.1862894689515753, res, 12);
         }
@@ -936,7 +936,7 @@ namespace IO.Astrodynamics.Tests.Surface
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
             var res = site.IlluminationIncidence(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
-            // J2000 TDB, gfilum's normal for the site (tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
+            // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
             // frame'), not the zenith of DSS-13_TOPO, the frame of the site since #690
             Assert.Equal(2.1862894689515753, res, 12);
         }
@@ -1066,11 +1066,10 @@ namespace IO.Astrodynamics.Tests.Surface
                     }
                 }
 
-                // An angle that is none of the enumeration's
-                if (site == fromCoordinates)
-                {
-                    Assert.Throws<ArgumentOutOfRangeException>(() => site.FindIlluminationWindows(window, (IlluminationAngle)99, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi, TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromMinutes(10.0) }).ToArray());
-                }
+                // An angle that is none of the enumeration's, on every site since #654 (before, a site of the kernels handed it
+                // to gfilum_c), named as the parameter of the call
+                var undefined = Assert.Throws<ArgumentOutOfRangeException>(() => site.FindIlluminationWindows(window, (IlluminationAngle)99, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi, TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromMinutes(10.0) }).ToArray());
+                Assert.Equal("angle", undefined.ParamName);
 
             }
         }
