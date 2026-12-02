@@ -13,6 +13,10 @@ public class SolarRadiationPressure : ForceBase
 {
     private readonly CelestialBody _sun = Stars.SunBody;
     private readonly Spacecraft _spacecraft;
+
+    // The area-to-mass ratio divides by the total mass of the spacecraft (#813)
+    internal override Spacecraft MassDivisor => _spacecraft;
+
     private readonly double _term1;
     private readonly CelestialBody[] _occultingBodies;
 

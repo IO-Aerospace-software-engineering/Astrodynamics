@@ -31,6 +31,10 @@ public abstract class Integrator : IIntegrator
     // The mass and coefficients the forces are evaluated with, or null to read the spacecraft each force was built for
     private ForceEvaluationContext? _forceContext;
 
+    // The context of EvaluateForcesWith, null when the forces read the spacecraft each was built for: the mass a run checks
+    // against the forces that divide by it (#813)
+    internal ForceEvaluationContext? ForceContext => _forceContext;
+
     /// <summary>
     /// The time argument of the integration variable, which maps t to the epoch of the forces (#501): set by the
     /// propagator from its central body (<see cref="PropagatorBase"/>), TDB by default. A subclass outside the library

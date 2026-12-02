@@ -22,8 +22,20 @@ public sealed class OrbitalDirectionTarget : IAttitudeTarget
 
     public string Name => OrbitalDirection.ToString();
 
+    /// <summary>
+    /// The target of an orbital direction of the spacecraft's state.
+    /// </summary>
+    /// <param name="direction">The direction, a member of <see cref="IO.Astrodynamics.Maneuver.OrbitalDirection"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="direction"/> is not a member of
+    /// <see cref="IO.Astrodynamics.Maneuver.OrbitalDirection"/> (#811, step 10 of #850; before, the target was built and threw at its
+    /// first <see cref="GetDirection"/>, inside the propagation of its attitude).</exception>
     public OrbitalDirectionTarget(OrbitalDirection direction)
     {
+        if (!Enum.IsDefined(direction))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "Unknown orbital direction.");
+        }
+
         OrbitalDirection = direction;
     }
 

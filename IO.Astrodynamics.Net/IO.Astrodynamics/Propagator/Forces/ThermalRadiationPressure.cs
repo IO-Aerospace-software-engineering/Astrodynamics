@@ -16,6 +16,10 @@ namespace IO.Astrodynamics.Propagator.Forces;
 public class ThermalRadiationPressure : ForceBase
 {
     private readonly Spacecraft _spacecraft;
+
+    // The area-to-mass ratio divides by the total mass of the spacecraft (#813)
+    internal override Spacecraft MassDivisor => _spacecraft;
+
     private readonly CelestialBody _emittingBody;
     private readonly double _thermalTerm; // epsilon * sigma * T^4 * R^2 / c  (precomputed)
 

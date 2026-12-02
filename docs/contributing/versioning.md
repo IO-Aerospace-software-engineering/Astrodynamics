@@ -50,9 +50,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b and 9 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9 and 10 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
-`TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message.
+`TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
+inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
+phasing maneuver of 0 revolutions or of a true longitude that is not finite, an undefined orbital direction, a mass of
+0 with drag or radiation pressure).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -128,6 +131,40 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   defines no frame, body or instrument is replaced; the layout of R14 stays flat. Migration: write the spacecraft into
   another directory (one spacecraft per directory), or remove the file.
 
+- **A scenario holds one spacecraft per NAIF identifier**
+  ([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804), step 10 of #850; a patch
+  under D1 of #850). `Scenario.AddSpacecraft` throws `ArgumentException` naming `spacecraft` for a different spacecraft
+  of a NAIF identifier the scenario holds, whatever its runtime type, the scenario unchanged; the same instance added
+  again is a no-op, as before. Before, the second spacecraft was ignored with no exception (the scenario's set compared
+  spacecraft by identifier): `Simulate` did not propagate it, and `Spacecrafts` and the summary did not list it.
+  Migration: give each spacecraft its own NAIF identifier.
+- **A phasing maneuver of 0 revolutions or of a true longitude that is not finite is refused**
+  ([#810](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/810), step 10 of #850; a patch
+  under D1 of #850). Both `PhasingManeuver` constructors throw `ArgumentOutOfRangeException` naming `revolutionNumber`
+  for 0, and the true-longitude constructor naming `trueLongitude` for NaN or ±Infinity. Before, they were accepted,
+  and the burn threw `ArgumentException` naming `seconds` inside the run, from the hold 0.9 N T₂ of an infinite or NaN
+  T₂, no fuel burned. Migration: give 1 revolution or more and a finite longitude.
+- **An undefined orbital direction is refused**
+  ([#811](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/811), step 10 of #850; a patch
+  under D1 of #850). `new OrbitalDirectionTarget(direction)` throws `ArgumentOutOfRangeException` naming `direction` for
+  a value that is not a member of `OrbitalDirection`, `(OrbitalDirection)99`, as `CelestialAttitudeTarget` refuses an
+  unknown aberration (#806). Before, the target was built and threw `ArgumentOutOfRangeException` at its first
+  `GetDirection`, inside the propagation of its attitude. Migration: give a member of `OrbitalDirection`.
+- **A mass of 0 with a force that divides by it is refused before the run**
+  ([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; a patch
+  under D1 of #850). A propagation in which drag, solar, albedo or thermal radiation pressure takes part throws
+  `InvalidOperationException` naming the spacecraft, its mass and the forces when the total mass those forces divide by
+  is 0 at the start of the run (the dry mass, the initial quantity of the tanks, the payloads and the child), before
+  anything changes, on every path: the checks of the run (`Spacecraft.Propagate`, `CentralBodyPropagator`, a batch
+  task, which reports it as its error), after the engines of the plan and before the token, the forces of an integrator
+  given to `CentralBodyPropagator` included (a custom `IIntegrator`, whose forces the run cannot read, is not checked);
+  `Scenario.Simulate` for every spacecraft after its third-body check, before anything runs; and
+  `MonteCarloPropagator.Propagate` for the template before anything is sampled. Before, an RK7(8) run threw
+  `ArgumentOutOfRangeException` naming `seconds` in its integration, after the re-arm, a Velocity-Verlet run stored NaN
+  states from its first step with no exception (measured on main 0f2b682 with drag and with solar radiation pressure),
+  and a Monte Carlo campaign returned no statistics and no reason. A mass of 0 without those forces is propagated, as
+  before. Migration: give the spacecraft a mass above 0, or propagate it without those forces.
+
 **Fixed**
 
 - **The observations of every spacecraft in the Cosmographia export**
@@ -176,7 +213,12 @@ Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of
 [#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826),
 [#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869),
 [#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)) and the dates and keywords of
-the OPM and OMM ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)), fixed by this release, and:
+the OPM and OMM ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)), the inputs that fail in the run
+([#810](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/810),
+[#811](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/811),
+[#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813)) and the two spacecraft of one NAIF
+identifier in a scenario ([#804](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/804)), fixed
+by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
   second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.

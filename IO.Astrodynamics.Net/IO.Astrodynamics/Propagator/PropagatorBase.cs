@@ -782,7 +782,11 @@ public abstract class PropagatorBase : IPropagator
     /// spacecraft having been given another initial orbit after its plan was set (#685; the constructor throws
     /// <see cref="ArgumentException"/> for those it sees); or a maneuver draws on a tank that is not the spacecraft's
     /// (#676), or is not in its plan; or the spacecraft holds other initial orbital parameters than those the propagator
-    /// was built from (#783). Nothing runs.</exception>
+    /// was built from (#783); or a force of the integrator that divides by the total mass of a spacecraft (drag, solar,
+    /// albedo or thermal radiation pressure) takes part while that mass is 0 at the start of the run (#813, step 10 of
+    /// #850: before, the run failed in its integration with an unrelated exception after the re-arm; checked after the
+    /// engines and before the token; a custom <see cref="IIntegrator"/>, whose forces the run cannot read, is not
+    /// checked). Nothing runs.</exception>
     public PropagationSolution Propagate(CancellationToken cancellationToken = default)
     {
         // The orientation cache is active on this thread only, so concurrent propagations sharing a central body do not
@@ -873,6 +877,64 @@ public abstract class PropagatorBase : IPropagator
         }
     }
 
+    // The forces of the integrator that divide by the total mass of a spacecraft (drag, solar, albedo and thermal radiation
+    // pressure), checked against the masses they are evaluated with from the start of the run (#813, step 10 of #850):
+    // when the integrator evaluates its forces with a context (EvaluateForcesWith: an avoidance option, the non-linearity
+    // index), the mass of that context, which the integration reads, and that of the run's spacecraft, which the RK7(8)
+    // solution records for its dense output and its variational replay (the library's callers give both the same mass);
+    // otherwise that of the spacecraft each force was built for, the run's spacecraft with its tanks refuelled by the
+    // re-arm, another spacecraft as it is now. A custom IIntegrator, whose forces the run cannot read, is not checked
+    private void RequireMassForTheForces()
+    {
+        if (Integrator is not Integrators.Integrator withForces)
+        {
+            return;
+        }
+
+        var massForces = withForces.ForceList.Where(force => force.MassDivisor != null).ToArray();
+        if (massForces.Length == 0)
+        {
+            return;
+        }
+
+        if (withForces.ForceContext is { } context)
+        {
+            RequirePositiveMass(Spacecraft, context.TotalMass, ForceNames(massForces));
+            RequirePositiveMass(Spacecraft, Spacecraft.GetMassAtRunStart(), ForceNames(massForces));
+            return;
+        }
+
+        foreach (var group in massForces.GroupBy(force => force.MassDivisor, ReferenceEqualityComparer.Instance))
+        {
+            var spacecraft = (Spacecraft)group.Key;
+            double mass = ReferenceEquals(spacecraft, Spacecraft) ? spacecraft.GetMassAtRunStart() : spacecraft.GetTotalMass();
+            RequirePositiveMass(spacecraft, mass, ForceNames(group));
+        }
+
+        static string[] ForceNames(IEnumerable<ForceBase> forces) =>
+            forces.Select(force => force.GetType().Name).Distinct().ToArray();
+    }
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when <paramref name="mass"/>, the total mass of
+    /// <paramref name="spacecraft"/> at the start of its run, is not above 0 while <paramref name="forces"/>, forces that
+    /// divide by it, take part (#813, step 10 of #850): the acceleration would not be finite, and the run failed in its
+    /// integration with an unrelated exception, after the re-arm. A mass of 0 without those forces is legal.
+    /// </summary>
+    internal static void RequirePositiveMass(Spacecraft spacecraft, double mass, IReadOnlyCollection<string> forces)
+    {
+        if (forces.Count == 0 || mass > 0.0)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            $"{spacecraft.Name} (NAIF {spacecraft.NaifId}) starts its run with a total mass of " +
+            $"{mass.ToString(System.Globalization.CultureInfo.InvariantCulture)} kg, and {string.Join(", ", forces)} " +
+            "divide by it: the acceleration would not be finite. Give the spacecraft a mass above 0 (its dry mass, the fuel " +
+            "of its tanks, its payloads), or propagate it without these forces.");
+    }
+
     /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when <paramref name="spacecraft"/> no longer holds
     /// <paramref name="initialOrbit"/>, the initial orbital parameters a propagator was built from, compared by reference
@@ -921,6 +983,9 @@ public abstract class PropagatorBase : IPropagator
         // The engine and centre each maneuver of the plan runs with, resolved from the values it was given, writing nothing
         // (decisions 61, 63 and 64 of #668)
         var resolved = Spacecraft.CheckManeuverEngines();
+
+        // A force that divides by the total mass of a spacecraft of mass 0 at the start of the run (#813)
+        RequireMassForTheForces();
 
         // Before the re-arm, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
         cancellationToken.ThrowIfCancellationRequested();

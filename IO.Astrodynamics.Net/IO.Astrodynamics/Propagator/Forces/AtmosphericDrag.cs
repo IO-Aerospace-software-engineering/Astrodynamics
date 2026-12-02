@@ -56,6 +56,10 @@ public class AtmosphericDrag : ForceBase
     internal const double MaximumLongitudeStep = 1e-3;
 
     private readonly Spacecraft _spacecraft;
+
+    // The area-to-mass ratio divides by the total mass of the spacecraft (#813)
+    internal override Spacecraft MassDivisor => _spacecraft;
+
     private readonly CelestialBody _celestialBody;
 
     // The altitudes at which the density of the atmosphere jumps, when its model gives them (NRLMSISE-00, #413)

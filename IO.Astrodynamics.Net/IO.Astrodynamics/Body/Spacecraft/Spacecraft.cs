@@ -1582,8 +1582,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// carries it.</exception>
         /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; a run holds it, through another
         /// propagator, a scenario, a batch or nested in that run (one run at a time per spacecraft, #793, decision 43 of
-        /// #668), and nothing changes; drag is asked about a central body without an atmosphere; or the covariance cannot
-        /// be propagated (see <see cref="PropagationOptions.CovariancePropagation"/>).</exception>
+        /// #668), and nothing changes; drag is asked about a central body without an atmosphere; the covariance cannot
+        /// be propagated (see <see cref="PropagationOptions.CovariancePropagation"/>); or the spacecraft starts its run
+        /// with a total mass of 0 while drag, solar, albedo or thermal radiation pressure, which divide by it, take part,
+        /// and nothing changes (#813).</exception>
         /// <exception cref="ArgumentException">The settings contradict each other or the inputs (see
         /// <see cref="CentralBodyPropagator(in Window, Spacecraft, PropagationOptions)"/>), or the target orbit of an
         /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685).</exception>
