@@ -182,13 +182,13 @@ public class AttitudeRecordTests
     internal const double PositionAgainstSolution = 2.6e-8;
 
     /// <summary>The same in SSB mode, m: the stored states relative to the Sun, RK7(8) at <see cref="SsbRk78Tolerance"/>,
-    /// 1e-10 since #752. The floor of #389 (the quantized epoch of the third bodies, millimetres of the Earth's position)
-    /// sets it, not the tolerance: worst 3.29e-4 m on Linux x64 and Windows x64, 2.44e-4 m on macOS arm64 (ImpulseTriad,
-    /// RK7(8), GALACTIC; ProgradeSunAxes, RK7(8), ECLIPJ2000; the Validation rows included, CI run 46982366452,
-    /// 2026-12-02), and 3.97e-4 m over the step sequences of the tolerance moved by 1 to 13 ulps (ProgradeSunAxes, RK7(8),
+    /// 1e-10 since #752, where it is smallest: worst 3.29e-4 m on Linux x64 and Windows x64, 2.44e-4 m on macOS arm64
+    /// (ImpulseTriad, RK7(8), GALACTIC; ProgradeSunAxes, RK7(8), ECLIPJ2000; the Validation rows included, CI run
+    /// 46982366452, 2026-12-02), and 3.97e-4 m over the step sequences of the tolerance moved by 1 to 13 ulps (ProgradeSunAxes, RK7(8),
     /// ECLIPJ2000; Linux x64, 2026-12-02); twice that, rounded up. At 1e-9 the worst was 6.78e-4 m (LvlhImpulseAxes,
-    /// RK7(8), ICRF), at 1e-12 2.29e-3 m (ECLIPJ2000; Linux x64, 2026-12-02), where the step control follows the floor
-    /// (<see cref="SsbRk78Tolerance"/>). The rows with an impulse were a MEASURE line until the direct difference near the
+    /// RK7(8), ICRF), at 1e-11 9.18e-4 m and at 1e-12 2.29e-3 m (ECLIPJ2000; Linux x64, 2026-12-02), where the step
+    /// control follows the noise floor of SSB mode and the rounding of the heliocentric position accumulates over ten
+    /// and a hundred times the steps. The rows with an impulse were a MEASURE line until the direct difference near the
     /// Earth (#576).</summary>
     internal const double PositionAgainstSolutionSsb = 8.0e-4;
 
@@ -245,19 +245,22 @@ public class AttitudeRecordTests
     /// <summary>The same at 60 s outputs. Worst 2.06e-3 rad (InstrumentTriad; Nadir 1.41e-3 rad).</summary>
     internal const double SlerpResidualAtSixtySeconds = 4.2e-3;
 
-    /// <summary>The tolerance of RK7(8) in SSB mode, 1e-10 (#752): the tightest the floor of #389 allows. Before the direct
+    /// <summary>The tolerance of RK7(8) in SSB mode, 1e-10 since #752, where 1e-12 was proposed. Before the direct
     /// difference near the Earth (#576, #544) 1e-12 did not finish in minutes (2 093 091 steps for an hour of LEO; item 7
-    /// of §8 of the design) and these tests ran at 1e-9. Since, the hour takes 49 steps at 1e-10 and 5 210 at 1e-12
-    /// (<c>SsbModeThirdBodyTests</c>): below 1e-10 the step control meets the floor of about 1e-8 m/s² on the Earth's
-    /// attraction, the quantization of the epoch at which the third bodies are read (1.2e-7 s, millimetres of the Earth's
-    /// position), and the solution carries it. Measured on the SSB rows of these tests (Linux x64, 2026-12-02), the managed
-    /// positions between the outputs against the RK7(8) solution (<see cref="PositionAgainstSolutionSsb"/>), worst 6.8e-4 m
-    /// at 1e-9, 3.3e-4 m at 1e-10, 9.2e-4 m at 1e-11 and 2.3e-3 m at 1e-12 (ECLIPJ2000 and GALACTIC; 2.5e-4 to 2.8e-4 m in
-    /// ICRF), so that 1e-12 would measure the floor rather than the reads: at 1e-10 the figures the tolerance bounds
-    /// tighten (the velocity 1 µs before an impulse against the solution, 5.4e-7 to 4.4e-8 m/s; the burns of the two
-    /// <c>Propagate</c> commands, 1.5e-5 to 5e-7 s), and those the floor bounds stay where it puts them (each limit
-    /// says which). The cost is that of 1e-9: the SSB rows of the six classes took 2.5 min on Linux x64 at each tolerance
-    /// from 1e-9 to 1e-12.</summary>
+    /// of §8 of the design) and these tests ran at 1e-9. Since, it finishes, but below 1e-10 the step control of SSB mode
+    /// follows a noise floor (#389): the steps grow tenfold per decade of tolerance, an hour of the LEO of
+    /// <c>SsbModeThirdBodyTests</c> taking 18, 49, 523 and 5 210 steps at 1e-9, 1e-10, 1e-11 and 1e-12 in ICRF, and 25,
+    /// 405, 4 949 and 49 191 in ECLIPJ2000 (19, 398, 4 039 and 40 827 in GALACTIC), whose coordinate of geocentric size
+    /// tightens the tolerance of its component (Linux x64, 2026-12-02); and each step rounds the heliocentric position, an
+    /// ulp of 3.05e-5 m, which the solution carries between its outputs. So the managed positions between the outputs
+    /// against the RK7(8) solution (<see cref="PositionAgainstSolutionSsb"/>), measured on the SSB rows of these tests
+    /// (Linux x64, 2026-12-02), are smallest at 1e-10: worst 6.8e-4 m at 1e-9, 3.3e-4 m at 1e-10, 9.2e-4 m at 1e-11 and
+    /// 2.3e-3 m at 1e-12 (ECLIPJ2000 and GALACTIC, six rows above the former limit; 2.5e-4 to 2.8e-4 m in ICRF). The other
+    /// figures that depend on the tolerance gain little at 1e-10 once the step sequences one ulp apart are counted: the
+    /// velocity 1 µs before an impulse against the solution, 5.4e-7 m/s at 1e-9, up to 3.7e-7 m/s at 1e-10 (4.4e-8 m/s on
+    /// the three platforms); the burns of the two <c>Propagate</c> commands, up to 2.2e-5 s at 1e-9 and 1.5e-5 s at 1e-10
+    /// (5e-7 s on the three). The cost is that of 1e-9: the SSB rows of the six classes took 2.5 min on Linux x64 at each
+    /// tolerance from 1e-9 to 1e-12.</summary>
     internal const double SsbRk78Tolerance = 1e-10;
 
     private const double Length = 3600.0;

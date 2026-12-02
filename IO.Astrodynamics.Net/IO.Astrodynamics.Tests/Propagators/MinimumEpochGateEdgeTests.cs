@@ -60,9 +60,10 @@ public class MinimumEpochGateEdgeTests
     /// alike (CI run 44225490669), and up to 2.17e-5 s over 22 draws of the start moved by −5 to +5 ulps along x, each at
     /// the tolerance and one ulp above it (Linux x64, 2026-11-17). At 1e-10 (#752): 5.0e-7 s on both, on the three
     /// platforms (CI run 46982366452, 2026-12-02), but the same 22 draws reach 1.50e-5 s on the perigee raise and 1.2e-6 s
-    /// on the apogee raise (Linux x64, 2026-12-02; 7.6e-6 and 1.18e-5 s on the perigee raise at 1e-11 and 1e-12): the floor
-    /// of #389 bounds it, not the tolerance. Twice 1.50e-5 s.</summary>
-    internal const double TwoPropagateSsb = 3.0e-5;
+    /// on the apogee raise (Linux x64, 2026-12-02; 7.6e-6 and 1.18e-5 s on the perigee raise at 1e-11 and 1e-12): the noise
+    /// floor of the step control in SSB mode (#389) bounds it, not the tolerance. Twice 1.50e-5 s falls on 3.0e-5 s, a
+    /// boundary: the limit stays.</summary>
+    internal const double TwoPropagateSsb = 3.1e-5;
 
     private static readonly Time S = MinimumEpochGateTests.S;
     private readonly ITestOutputHelper _output;

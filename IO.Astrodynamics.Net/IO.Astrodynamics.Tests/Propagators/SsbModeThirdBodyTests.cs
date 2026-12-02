@@ -114,9 +114,9 @@ public class SsbModeThirdBodyTests
 
     /// <summary>
     /// RK7(8) at 1e-12 in SSB mode finishes (#389, #544: it did not finish in minutes in the attitude tests, hence their
-    /// tolerance of 1e-9 in SSB mode, 1e-10 since #752, the floor of #389 setting the steps below it); measured on a85098d (Linux x64, Release, 2026-11-17): 2 093 091
-    /// steps for the hour; with the fix 5 210 on Linux x64, 5 216 on Windows x64 and 5 172 on macOS arm64 (CI run
-    /// 44225490669).
+    /// tolerance of 1e-9 in SSB mode, 1e-10 since #752, below which the steps follow a noise floor, tenfold per decade);
+    /// measured on a85098d (Linux x64, Release, 2026-11-17): 2 093 091 steps for the hour; with the fix 5 210 on Linux
+    /// x64, 5 216 on Windows x64 and 5 172 on macOS arm64 (CI run 44225490669).
     /// </summary>
     [Fact]
     public void Rk78_AtOneEMinus12_Finishes()
