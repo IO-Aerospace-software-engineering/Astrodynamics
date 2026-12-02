@@ -1066,11 +1066,10 @@ namespace IO.Astrodynamics.Tests.Surface
                     }
                 }
 
-                // An angle that is none of the enumeration's
-                if (site == fromCoordinates)
-                {
-                    Assert.Throws<ArgumentOutOfRangeException>(() => site.FindIlluminationWindows(window, (IlluminationAngle)99, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi, TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromMinutes(10.0) }).ToArray());
-                }
+                // An angle that is none of the enumeration's, on every site since #654 (before, a site of the kernels handed it
+                // to gfilum_c), named as the parameter of the call
+                var undefined = Assert.Throws<ArgumentOutOfRangeException>(() => site.FindIlluminationWindows(window, (IlluminationAngle)99, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi, TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromMinutes(10.0) }).ToArray());
+                Assert.Equal("angle", undefined.ParamName);
 
             }
         }

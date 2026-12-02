@@ -40,7 +40,8 @@ Ground-based observation or tracking site.
 ### Window searches
 
 A search on a site built from its coordinates, or on a target that is not in the kernels, is the library's
-(`GeometryFinder`); CSPICE's `gf*` routines search kernel objects. The library samples the quantity at every step from
+(`GeometryFinder`); CSPICE's `gf*` routines search kernel objects, but for the illumination of a site, the library's
+whatever the site ([Illumination](#illumination)). The library samples the quantity at every step from
 the start of the search window and at its end, and locates each transition to 1 µs; a window that holds at a bound of
 the search window starts or ends there. `LocalMin` and `LocalMax` give the extremes inside the search window, and
 `AbsoluteMin` and `AbsoluteMax` the extreme over it, its bounds included, with `adjustValue` the windows within it of the
@@ -147,24 +148,28 @@ the library's search on `IlluminationIncidence`, whatever the site
 2026-12-02). For a site from the kernels, `Planetodetic` is the coordinates of its position at J2000 TDB, and the source
 is read from its SPK (DSS-13 has moved 0.467 m since, 4e-12 rad of the Sun's direction); its elevation is read in its
 kernel frame, whose zenith is 7.8e-8 rad from that normal for DSS-13_TOPO ([Reads in the site's frame](#reads-in-the-sites-frame)),
-so its day windows and the Sun's elevation windows are within 4 ms of each other.
+so its day windows and the Sun's elevation windows are 1.2 ms apart (measured on Linux x64).
 
 Before #654 a site from the kernels went to CSPICE's `gfilum_c`, at the point of its `Planetodetic`. `gfilum_c` takes
 the normal of `surfnm_c` there, which its documentation states for a point on the ellipsoid: above it, that normal
 is the gradient of the ellipsoid through the point, tilted from the geodetic normal towards the pole by
 atan(k tan φ) − φ, k = (N (1 − e²) + h) / ((1 − e²) (N + h)), N the radius of curvature in the prime vertical. The
-window edges moved by that tilt over the rate of the incidence (measured against `gfilum_c` through spiceypy,
-`tools/geometry_reference/site_illumination_reference.py`, the Sun's incidence at 90° over 2023-12-15, at the longitude
-of DSS-13):
+window edges moved by that tilt over the rate of the incidence (the largest move of an edge between `gfilum_c` and
+the incidence from the geodetic normal, both through spiceypy, `tools/geometry_reference/site_illumination_reference.py`,
+over 2023-12-15 at the longitude of DSS-13: the Sun's incidence at 90°, and at 113.27° at 89° of latitude, where the
+Sun stays below the horizon in December):
 
-| Latitude | Tilt at 1 km | Edges at 1 km | Tilt at 10 km | Edges at 10 km | Tilt at 100 km | Edges at 100 km |
-|---|---|---|---|---|---|---|
-| 0° | 0 | 0 | 0 | 0 | 0 | 0 |
-| 35° | 0.102″ | 4.6 ms | 1.02″ | 46 ms | 10.07″ | 0.45 s |
-| 60° | 0.094″ | 16 ms | 0.94″ | 0.16 s | 9.27″ | 1.60 s |
-| 89° | 0.0038″ | 0.32 ms | 0.038″ | 3.2 ms | 0.37″ | 32 ms |
+| Latitude | Altitude | Tilt | Largest edge move |
+|---|---|---|---|
+| 0° | 1.071 km | 0 | 0 |
+| 35° | 1.071 km | 0.110″ | 4.9 ms |
+| 35° | 10 km | 1.02″ | 46 ms |
+| 35° | 100 km | 10.07″ | 0.45 s |
+| 60° | 1.071 km | 0.101″ | 17 ms |
+| 60° | 10 km | 0.94″ | 0.16 s |
+| 60° | 100 km | 9.27″ | 1.60 s |
+| 89° | 100 km | 0.37″ | 29 ms |
 
-At 89° the Sun stays below the horizon in December: an incidence near 113.27°, the middle of its range over the day.
 DSS-13 (1070.85 m, 35.25°, tilt 0.110″): 4.95 ms with no correction, 4.83 ms at 90.8° with LT+S, 34.0 ms at 60° with
 CN+S, where the incidence turns at 3.1″/s, and 4.1 to 4.8 ms for its day windows; a site built from the same
 coordinates is unchanged. `SpiceApi.FindWindowsOnIlluminationConstraint` keeps `gfilum_c` and its normal, and so does

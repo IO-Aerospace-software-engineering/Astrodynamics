@@ -360,8 +360,9 @@ namespace IO.Astrodynamics.Surface
         /// <exception cref="ArgumentException"><paramref name="angle"/> is <see cref="IlluminationAngle.Emission"/> or
         /// <see cref="IlluminationAngle.Phase"/>; the step is not given, an adjustment value is given with a relation other
         /// than an absolute extreme (<c>options</c>).</exception>
-        /// <exception cref="ArgumentOutOfRangeException">With a comparison operator, <paramref name="value"/> is outside
-        /// [0, π], or NaN: the angles are in radians (R11 of #668).</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="angle"/> is none of the values of
+        /// <see cref="IlluminationAngle"/>; with a comparison operator, <paramref name="value"/> is outside [0, π], or NaN: the
+        /// angles are in radians (R11 of #668).</exception>
         /// <exception cref="InvalidOperationException">The source or the orientation of the body cannot be read at an epoch
         /// of the search (<see cref="Exceptions.SpiceException"/> with SPICE's message on the kernels).</exception>
         public IReadOnlyList<Window> FindIlluminationWindows(in Window window, IlluminationAngle angle, RelationalOperator relationalOperator, double value,

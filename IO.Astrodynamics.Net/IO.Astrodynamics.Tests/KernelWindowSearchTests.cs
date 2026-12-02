@@ -157,6 +157,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         double deg = IO.Astrodynamics.Constants.Deg2Rad;
         yield return ["dss13_sun_incidence > 90 deg NONE", RelationalOperator.GreaterThan, halfPi, Aberration.None];
         yield return ["dss13_sun_incidence < 90.8 deg LT+S", RelationalOperator.LessThan, halfPi + 0.8 * deg, Aberration.LtS];
+        yield return ["dss13_sun_incidence < 96 deg LT+S", RelationalOperator.LessThan, halfPi + 6.0 * deg, Aberration.LtS];
         yield return ["dss13_sun_incidence > 60 deg CN+S", RelationalOperator.GreaterThan, 60.0 * deg, Aberration.CnS];
     }
 
@@ -396,8 +397,8 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     /// <summary>
     /// #682 (guard): the spellings of ELLIPSOID that <c>gfilum_c</c> accepts ("Neither case nor whitespaces are significant
     /// in `method'", Detailed_Input <c>method</c>; measured on N0067 for these) give the windows of the default method on
-    /// both kinds of site, to the tick, the kernel site within <see cref="ManagedThreshold"/> of the reference of the
-    /// geodetic normal (the managed search since #654).
+    /// <see cref="SpiceApi.FindWindowsOnIlluminationConstraint"/>, to the tick, within <see cref="NativeThreshold"/> of the
+    /// reference (the site's search takes no method, and is the library's since #654).
     /// </summary>
     [Fact]
     public void Illumination_MethodCaseAndBlanks_SameWindows()
@@ -405,18 +406,28 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         const string label = "dss13_sun_incidence < 90.8 deg LT+S";
         double angle = IO.Astrodynamics.Constants.HalfPi + 0.8 * IO.Astrodynamics.Constants.Deg2Rad;
         var dss13 = Dss13;
-        var fromCoordinates = new Site(99, "DSS13GEO", Earth, dss13.Planetodetic);
-        foreach (var site in new[] { dss13, fromCoordinates })
+        var earth = Earth;
+        IReadOnlyList<Window> Search(string method) => SpiceApi.Instance.FindWindowsOnIlluminationConstraint(IlluminationWindow, dss13.NaifId, earth.NaifId,
+            earth.Frame, dss13.Planetodetic, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, 0.0, Aberration.LtS, Step, 10, method);
+        var expected = Search("ELLIPSOID");
+        foreach (var method in new[] { "ellipsoid", " Ellipsoid ", "eLLipsoid  " })
         {
-            var expected = site.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }).ToArray();
-            foreach (var method in new[] { "ELLIPSOID", "ellipsoid", " Ellipsoid ", "eLLipsoid  " })
-            {
-                var actual = site.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }).ToArray();
-                LabelAssert.Equal(expected, actual);
-            }
+            LabelAssert.Equal(expected, Search(method));
         }
 
-        AssertWindows(label + " geodetic", dss13.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, RelationalOperator.LessThan, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = Aberration.LtS }), ManagedThreshold, "kernel site");
+        AssertWindows(label, expected, NativeThreshold, "SpiceApi, method ELLIPSOID");
+    }
+
+    [Theory]
+    [MemberData(nameof(KernelSiteIlluminations))]
+    public void Illumination_SpiceApi_ThePointOfAKernelSite(string label, RelationalOperator relation, double angle, Aberration aberration)
+    {
+        // gfilum_c at the point of the kernel site, its normal surfnm's there (#654), which the site searched before #654,
+        // with each correction: the references of #488, observer the kernel site
+        var dss13 = Dss13;
+        var earth = Earth;
+        AssertWindows(label, SpiceApi.Instance.FindWindowsOnIlluminationConstraint(IlluminationWindow, dss13.NaifId, earth.NaifId, earth.Frame, dss13.Planetodetic,
+            IlluminationAngle.Incidence, relation, angle, 0.0, aberration, Step, 10), NativeThreshold, "SpiceApi, point of the kernel site");
     }
 
     // The planetographic longitude east of the prime meridian of the body-fixed frame of the observer's body, in (−π, π]:

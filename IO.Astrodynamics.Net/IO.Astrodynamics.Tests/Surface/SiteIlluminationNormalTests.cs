@@ -182,9 +182,10 @@ public class SiteIlluminationNormalTests
         Assert.True(worst <= (fromKernels ? KernelFrameZenithThreshold : ManagedThreshold), $"{worst:E3} s");
     }
 
-    // Twice the worst value, rounded up: the 7.8e-8 rad between the zenith of DSS-13_TOPO and the geodetic normal at DSS-13's
-    // coordinates at J2000, over the rate of the Sun's elevation at DSS-13 (MEASURE above)
-    private const double KernelFrameZenithThreshold = 4.0e-3;
+    // Twice the worst value, rounded up (1.197e-3 s at twilight 0, 1.169e-3 s at 6 deg, Linux x64): the 7.8e-8 rad between the
+    // zenith of DSS-13_TOPO and the geodetic normal at DSS-13's coordinates at J2000, over the rate of the Sun's elevation at
+    // DSS-13. gfilum's day windows, before #654, were 5.2 to 6.0 ms from the elevation windows
+    private const double KernelFrameZenithThreshold = 2.4e-3;
 
     [Fact]
     public void LaunchWindowsByDay_TheElevationOfTheSunAtBothSites()
