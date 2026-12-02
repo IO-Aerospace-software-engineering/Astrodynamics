@@ -225,8 +225,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   travels between the two light times: LRO behind the Moon by up to 3.5e-4 s (`LT`), 1.2e-4 s (`CN`) and 5.9e-4 s
   (`XLT`) seen from the Earth, 3.7e-4 s, 1.2e-4 s and 6.2e-4 s from DSS-13 (a site observer always takes this search),
   a star behind the Moon from DSS-13 by up to 2.0e-3 s, the Moon behind the Earth from a LEO by up to 0.14 s; each edge
-  now within POINT_WORST of `gfoclt` (`OccultationSearchValidationTests`, `ObserverWindowSearchTests`), the star's
-  within STAR_WORST of its reference, redone with `sincpt` (`tools/occultation_reference`). Nothing moves without a
+  now within 4.5e-6 s of `gfoclt` (1.6e-6 s for LRO; `OccultationSearchValidationTests`, `ObserverWindowSearchTests`),
+  the star's within 2.9e-6 s of its reference, redone with `sincpt` (`tools/occultation_reference`). Nothing moves without a
   correction (bit for bit), nor for two ellipsoids (an eclipse), each read at the light time of its center as
   `gfoclt` reads them. Migration: none.
 

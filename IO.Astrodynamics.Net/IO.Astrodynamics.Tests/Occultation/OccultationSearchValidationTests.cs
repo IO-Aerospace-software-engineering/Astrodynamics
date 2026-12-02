@@ -59,9 +59,12 @@ public class OccultationSearchValidationTests
     private const double LightTimeReferenceThreshold = 2.7e-6;
     private const double LightTimeGfocltThreshold = 3.0e-6;
 
-    // A point behind an ellipsoid (#828), geometric and with the light time: provisional, to be set from the CI logs
-    private const double PointReferenceThreshold = 1.0e-5;
-    private const double PointGfocltThreshold = 1.0e-5;
+    // A point behind an ellipsoid (#828), geometric and with the light time: twice the worst of LRO from the Earth and
+    // from DSS-13 and of the Moon from eclipse 001, the same figures on Linux x64, Windows x64 and macOS arm64 (CI run
+    // 46894854663, 2026-12-02), rounded up at the second digit: 4.530e-6 s against the reference at 1e-9 s, 4.200e-6 s
+    // against gfoclt at 1e-6 s, both the Moon from eclipse 001 with XCN (1.6e-6 s at most elsewhere)
+    private const double PointReferenceThreshold = 9.1e-6;
+    private const double PointGfocltThreshold = 8.4e-6;
 
     private static readonly TimeSpan FineTolerance = TimeSpan.FromTicks(1);
 

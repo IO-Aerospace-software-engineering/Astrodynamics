@@ -1351,19 +1351,19 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         var reader = new ApparentPositionReader(from.Observer, aberration, false, true);
         if (reader.CorrectsLightTime && back.IsPoint != front.IsPoint)
         {
-            // The ellipsoid at the light time of the point where the ray of the point meets it, as the search (#828); the
-            // point read by the same reader, which ignores the stellar aberration of the "+S" corrections as the search
-            // does, so the ray and the ellipsoid share one convention
+            // The ellipsoid at the light time of the point where the ray of the point meets it, as the search (#828); both
+            // bodies read by the same reader, which ignores the stellar aberration of the "+S" corrections as the search
+            // does, so the ray and the ellipsoid, from the light time of its center on, share one convention
             var epoch = from.Epoch;
             var observerState = reader.Observer(epoch);
             StateVector reference = null;
-            if (back.IsPoint)
+            back = ReadBody(backModel);
+            front = ReadBody(frontModel);
+
+            OccultationBody ReadBody(OccultationBodyModel model)
             {
-                back = OccultationBody.Point(reader.Position(backModel.Item, epoch, observerState, ref reference, out _) - observer);
-            }
-            else
-            {
-                front = OccultationBody.Point(reader.Position(frontModel.Item, epoch, observerState, ref reference, out _) - observer);
+                var position = reader.Position(model.Item, epoch, observerState, ref reference, out var orientationEpoch);
+                return model.ToBody(position - observer, orientationEpoch);
             }
 
             Func<double, (Vector3 Position, Time OrientationEpoch)> ReadAt(OccultationBodyModel model) => lightTime =>
