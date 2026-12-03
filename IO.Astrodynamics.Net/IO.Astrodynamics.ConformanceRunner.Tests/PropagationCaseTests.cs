@@ -47,7 +47,7 @@ public class PropagationCaseTests
                      description: "test"
                      metadata:
                        ephemeris_kernel: "de440s.bsp"
-                       reference_frame: "EME2000"
+                       reference_frame: "ICRF"
                        time_scale: "UTC"
                      inputs:
                        epoch: "{{start}}"

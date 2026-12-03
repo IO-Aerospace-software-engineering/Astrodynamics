@@ -269,7 +269,7 @@ jobs:
       shell: bash
       run: |
         dotnet run --project IO.Astrodynamics.ConformanceRunner -c Release -- \
-          ../conformance-tests IO.Astrodynamics.Tests/Data/SolarSystem conformance-report-${{ matrix.os }}.json
+          ../conformance-tests ../conformance-tests/data conformance-report-${{ matrix.os }}.json
 
     - name: Print the report (macOS)
       if: ${{ always() && steps.conformance.outputs.enabled == 'true' }}
@@ -288,7 +288,10 @@ jobs:
   # Linux and Windows here and on macOS in the macOS build-dotnet job (#874), with freshly built native libraries. The
   # suite is checked out with a read-only token, the secret CONFORMANCE_TESTS_TOKEN (contents: read on
   # conformance-tests); without it (forks), the job only says so.
-  # Its kernels are in Git LFS. The exit code of the runner is the number of failed cases plus the number of errors.
+  # Its kernels are in Git LFS. The runner computes with the suite's own kernels, its data/ (#456: the library's test
+  # kernels before, whose Earth orientation file is not the suite's), and writes its report only once it validates
+  # against the suite's schemas/v1/runner-report.schema.json (#345). The exit code of the runner is the number of failed
+  # cases plus the number of errors, at least 1 when the report does not validate.
   conformance:
     needs: build-native
     strategy:
@@ -345,7 +348,7 @@ jobs:
       if: env.CONFORMANCE_TESTS_TOKEN != ''
       run: |
         dotnet run --project IO.Astrodynamics.ConformanceRunner -c Release -- \
-          ../conformance-tests IO.Astrodynamics.Tests/Data/SolarSystem conformance-report-${{ matrix.os }}.json
+          ../conformance-tests ../conformance-tests/data conformance-report-${{ matrix.os }}.json
 
     - name: Print the report
       if: always() && env.CONFORMANCE_TESTS_TOKEN != ''

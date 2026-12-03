@@ -662,13 +662,10 @@ public static class InputParser
     private static readonly System.Text.RegularExpressions.Regex OmmEpochPattern =
         new(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private static readonly string[] OmmEpochFormats =
-    [
-        "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss'.'f", "yyyy-MM-dd'T'HH:mm:ss'.'ff", "yyyy-MM-dd'T'HH:mm:ss'.'fff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'ffff", "yyyy-MM-dd'T'HH:mm:ss'.'fffff", "yyyy-MM-dd'T'HH:mm:ss'.'ffffff"
-    ];
-
-    /// <summary>The epoch of an OMM item (spec.md section 3), read exactly: up to 6 decimals, no tag.</summary>
+    /// <summary>The epoch of an OMM item (spec.md section 3), read exactly: up to 6 decimals, no tag; the calendar as
+    /// written, whose scale <c>TIME_SYSTEM</c> gives.</summary>
+    /// <remarks>Read by <see cref="IO.Astrodynamics.TimeSystem.Time.Parse(string, IO.Astrodynamics.TimeSystem.TimeScale)"/> after the pattern of spec.md section 3 (#660), in TT, a
+    /// scale without leap seconds, so that a second 60 is refused as before; the calendar is the same in every scale.</remarks>
     /// <exception cref="FormatException">The epoch is not of that form.</exception>
     public static DateTime ParseOmmEpoch(string epoch)
     {
@@ -678,8 +675,7 @@ public static class InputParser
             throw new FormatException($"The EPOCH '{epoch}' is not of the CCSDS form of spec.md section 3: YYYY-MM-DDThh:mm:ss with 0 to 6 decimals, no tag.");
         }
 
-        return DateTime.ParseExact(epoch, OmmEpochFormats, System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None);
+        return EpochParser.Calendar(epoch, IO.Astrodynamics.TimeSystem.TimeScale.TT).DateTime;
     }
 
     private static OmmInput ParseOmm(Dictionary<object, object> omm)

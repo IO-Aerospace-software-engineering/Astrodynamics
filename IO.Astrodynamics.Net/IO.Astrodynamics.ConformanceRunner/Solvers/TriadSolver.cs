@@ -33,7 +33,7 @@ public class TriadSolver : ICategorySolver
         var epoch = EpochParser.Parse(inputs.Epoch);
 
         var earth = BodyResolver.Resolve("Earth");
-        var sv = BuildStateVector(inputs.Orbit, earth, epoch, frame);
+        var sv = PropagationCase.BuildStateVector(inputs.Orbit, earth, epoch, frame);
 
         var primaryTarget = new EarthCentreLightTimeTarget(BodyResolver.Resolve(inputs.PrimaryTarget));
         var secondaryTarget = new EarthCentreLightTimeTarget(BodyResolver.Resolve(inputs.SecondaryTarget));
@@ -77,36 +77,6 @@ public class TriadSolver : ICategorySolver
             ["attitude_quaternion"] = quatArray,
             ["target_in_fov"] = targetInFov
         };
-    }
-
-    private static StateVector BuildStateVector(object orbit, CelestialBody observer, Time epoch, Frame frame)
-    {
-        if (orbit is KeplerianOrbit kep)
-        {
-            var ke = new KeplerianElements(
-                UnitConversion.KmToM(kep.AKm),
-                kep.E,
-                UnitConversion.DegToRad(kep.IDeg),
-                UnitConversion.DegToRad(kep.RaanDeg),
-                UnitConversion.DegToRad(kep.ArgpDeg),
-                UnitConversion.DegToRad(kep.MaDeg),
-                observer,
-                epoch,
-                frame);
-            return ke.ToStateVector();
-        }
-
-        if (orbit is StateVectorOrbit svo)
-        {
-            return new StateVector(
-                new Vector3(UnitConversion.KmToM(svo.PositionKm[0]), UnitConversion.KmToM(svo.PositionKm[1]), UnitConversion.KmToM(svo.PositionKm[2])),
-                new Vector3(UnitConversion.KmSToMS(svo.VelocityKmS[0]), UnitConversion.KmSToMS(svo.VelocityKmS[1]), UnitConversion.KmSToMS(svo.VelocityKmS[2])),
-                observer,
-                epoch,
-                frame);
-        }
-
-        throw new ArgumentException("Unknown orbit type");
     }
 
     /// <summary>

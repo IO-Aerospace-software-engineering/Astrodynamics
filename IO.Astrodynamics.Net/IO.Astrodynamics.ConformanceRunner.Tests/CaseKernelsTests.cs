@@ -13,8 +13,9 @@ using Xunit;
 namespace IO.Astrodynamics.ConformanceRunner.Tests;
 
 /// <summary>
-/// The kernels of a frame case, loaded from the suite's <c>data/</c> on top of the runner's set and unloaded after
-/// the case: here the suite's Earth binary PCK, which the fixture ships because it differs from the runner's.
+/// The kernels of a case, loaded last from the suite's <c>data/</c>: on top of the runner's set and unloaded after the
+/// case, or read again inside the set that holds them (#456): here the suite's Earth binary PCK, which the fixture ships
+/// because it differs from the runner's.
 /// </summary>
 public sealed class CaseKernelsTests : IDisposable
 {
@@ -110,21 +111,32 @@ public sealed class CaseKernelsTests : IDisposable
     }
 
     [Fact]
-    public void AKernelInsideASetAlreadyLoaded_IsAnError_AndTheSetStaysLoaded()
+    public void AKernelInsideASetAlreadyLoaded_IsReadAgainLast_AndStaysInTheSetAfterTheCase()
     {
-        // Arrange: data/ loaded as a whole, as the runner loads its set. SpiceApi reloads the set for a path inside it (paths
-        // compared by components, #673), so the suite's bpc is never loaded for the case alone
+        // Arrange: data/ loaded as a whole, as the runner loads the suite's data/ in the conformance job (#456). SpiceApi
+        // does not load a file it holds again (R01 of #668): the case reads it again, last, inside the set
         var data = new DirectoryInfo(Path.Combine(_directory, "data"));
+        var before = Itrf93();
         SpiceApi.Instance.LoadKernels(data);
         try
         {
+            var inSet = Itrf93();
             var loadedBefore = SpiceApi.Instance.GetLoadedKernels().Select(k => k.FullName).ToArray();
 
             // Act
-            var exception = Assert.IsType<InvalidOperationException>(Construct(new[] { Kernel }));
+            StateOrientation inside;
+            using (var kernels = new CaseKernels(_directory, new[] { Kernel }))
+            {
+                inside = Itrf93();
+                Assert.Equal(Path.Combine(data.FullName, Kernel), kernels.Files.Single().FullName);
+                Assert.Empty(kernels.LoadedForTheCase);
+            }
 
-            // Assert: the set is listed as before, the kernel not on its own
-            Assert.Contains(Kernel, exception.Message);
+            // Assert: the suite's orientation while the set holds it, before, during and after the case (the runner's moved
+            // by the version spread of the two files); the set listed as before, the kernel still in it
+            Assert.NotEqual(before.Rotation, inSet.Rotation);
+            Assert.Equal(inSet.Rotation, inside.Rotation);
+            Assert.Equal(inSet.Rotation, Itrf93().Rotation);
             Assert.Equal(loadedBefore, SpiceApi.Instance.GetLoadedKernels().Select(k => k.FullName));
             Assert.Contains(data.FullName, loadedBefore);
             Assert.DoesNotContain(Path.Combine(data.FullName, Kernel), loadedBefore);
@@ -133,6 +145,67 @@ public sealed class CaseKernelsTests : IDisposable
         {
             SpiceApi.Instance.UnloadKernels(data);
         }
+
+        Assert.Equal(before.Rotation, Itrf93().Rotation);
+    }
+
+    [Fact]
+    public void AKernelInsideASetAlreadyLoaded_TakesPrecedenceOverAFileOfTheSameDataLoadedAfterTheSet()
+    {
+        // Arrange: data/ loaded, then another copy of an Earth orientation file on top of it (the runner's, from
+        // Data/SolarSystem, which the class loads first: here loaded again by its own path, after data/)
+        var data = new DirectoryInfo(Path.Combine(_directory, "data"));
+        var runners = Path.Combine(_directory, "runners.bpc");
+        File.Copy(Path.Combine(Lot1Fixture.KernelsPath, Kernel), runners);
+        SpiceApi.Instance.LoadKernels(data);
+        var suites = Itrf93();
+        SpiceApi.Instance.LoadKernels(new FileInfo(runners));
+        try
+        {
+            var runnersOnTop = Itrf93();
+
+            // Act
+            StateOrientation inside;
+            using (new CaseKernels(_directory, new[] { Kernel }))
+            {
+                inside = Itrf93();
+            }
+
+            // Assert: the declared file is the Earth orientation loaded last (spec.md section 10.1)
+            Assert.NotEqual(suites.Rotation, runnersOnTop.Rotation);
+            Assert.Equal(suites.Rotation, inside.Rotation);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(new FileInfo(runners));
+            SpiceApi.Instance.UnloadKernels(data);
+        }
+    }
+
+    [Fact]
+    public void TheLabelOfABinaryKernel_GivesItsInternalName_ReadFromTheFile()
+    {
+        // The suite's Earth orientation file of the lot-1 fixture, NAIF's file of 2026-10-26 (spec.md section 10.1)
+        Assert.Equal("earth_latest_high_prec.bpc (internal name earth_000101_270122_261026.bpc)", CaseKernels.Label(_directory, Kernel));
+    }
+
+    [Fact]
+    public void TheLabelOfATextKernel_IsItsName()
+    {
+        File.WriteAllText(Path.Combine(_directory, "data", "gm.tpc"), "KPL/PCK\n\\begindata\nBODY399_GM = ( 398600.4355 )\n");
+
+        Assert.Equal("gm.tpc", CaseKernels.Label(_directory, "gm.tpc"));
+        Assert.Null(CaseKernels.DafInternalName(Path.Combine(_directory, "data", "gm.tpc")));
+    }
+
+    [Fact]
+    public void TheLabelOfAGitLfsPointer_IsAnError()
+    {
+        File.WriteAllText(Path.Combine(_directory, "data", "pointer.bpc"), Pointer);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CaseKernels.Label(_directory, "pointer.bpc"));
+
+        Assert.Contains("git lfs pull", exception.Message);
     }
 
     [Fact]

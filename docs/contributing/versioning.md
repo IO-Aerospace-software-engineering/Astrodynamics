@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 and 21 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -68,7 +68,8 @@ search (step 18: a range rate exactly zero at a seed or a window end, and one sa
 `MaxEventSearchStep`); the allocation of the conjunction analysis per read of the stored states (step 19, performance
 only, results bit for bit); the orientation grid of a propagation read only where something reads it (step 20,
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
-and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346).
+and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
+runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -221,6 +222,24 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
 
 **Fixed**
+
+- **The conformance runner applies the rules of the suite** ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345),
+  [#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456),
+  [#633](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/633),
+  [#660](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/660), step 21 of #850; neither package
+  changes). Its report validates against the suite's `schemas/v1/runner-report.schema.json` and is written only then
+  (no `passed`, `golden_value` nor `accuracy_by_metric`, which the console keeps; a delta that is not a finite number
+  written -1, as the suite's `tools/cspice_runner` writes it, where `"Infinity"` was written). The `conformance` job
+  gives it the suite's `data/` instead of the library's test kernels, every file checked for a Git LFS pointer; a case's
+  kernels are loaded last, a file of the runner's set read again by SPICE; the declared ephemeris kernel and reference
+  frame are checked for every case; each result logs the case's frame and kernels, the Earth orientation file by its
+  internal name read from the file; a case is
+  validated against the schemas of its `schema_version` and named by its id when it fails them; the tolerance of the
+  `stm` blocks has no fallback (1e-12 before); a key of `tolerances.yaml` it does not read no longer aborts the run;
+  EME2000 and J2000 are no longer mapped to ICRF. The attitude samples and the first burn's minimum epoch of a TDB start
+  are the TDB labels the propagation gives TT₀ + s, not a TT computed from the TDB start (every case starts at whole UTC
+  seconds, where both forms are the same instant), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
+  the suite read as before. On the suite's main (33286d2), 201 of 201 cases, every delta bit for bit (Linux x64).
 
 - **The light time of the occultation search with a point against an ellipsoid**
   ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
