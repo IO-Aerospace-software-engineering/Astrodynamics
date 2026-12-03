@@ -352,7 +352,8 @@ int main(int argc, char **argv)
     const double velocityHorizons[] = {0.0, 1.0, 10.0, 100.0, 1000.0};
     if (radialVelocity || radialVelocityRates)
     {
-        /* Barnard's star from Gaia DR3 with its radial velocity, -110.47 km/s (#723), and from I/311 with the same; the
+        /* Barnard's star from Gaia DR3 with its radial velocity, -110.47 km/s (as #723 gives it; to be verified by S.
+         * Guillet), and from I/311 with the same; the
          * others synthetic: Polaris receding at 50 km/s, the stars at +-89.5 deg (crossing a pole) and at +-90 deg, a star
          * without proper motion moving along its line of sight, and Barnard's DR3 motion at 0.3c approaching and 0.45c
          * receding (iauStarpv's relativistic correction); the synthetic star of 1 rad at 0.1 rad/yr given 1 km/s and
