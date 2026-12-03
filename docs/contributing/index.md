@@ -56,13 +56,15 @@ type hosted even after multiple attempts", unless a later run of the same branch
 failure is left to the author, a test failure beside a job without a runner included. It runs as it is on the default branch (`workflow_run`), so a change to it takes effect once
 merged.
 
-The workflow `coverage.yml` runs on each push to `main` (and on a pull request that changes it, `coverage.runsettings`
-or `tools/ci/coverage-summary.py`): the library tests on Linux, outside the `LongValidation` category, under
-Microsoft.CodeCoverage (dynamic instrumentation, Cobertura output, the settings of
-`IO.Astrodynamics.Net/coverage.runsettings`); `coverage-summary.py` counts each line of the library once and, on
-`main`, the figure is published to the branch `coverage-data`, which the website reads. Microsoft.CodeCoverage replaced
-Coverlet in #868: over three runs of each on one runner, it adds about 4 min to the 15 min of the tests where Coverlet
-added about 16, and it measures the same lines (the auto-properties counted, as Coverlet counts them).
+The workflow `coverage.yml` runs on each push to `main`, on a manual run from `main`, and on a pull request that changes
+it, `coverage.runsettings`, the project of the library tests or `tools/ci/coverage-summary.py`: the library tests on
+Linux, outside the `LongValidation` category, under Microsoft.CodeCoverage (dynamic instrumentation, Cobertura output,
+the settings of `IO.Astrodynamics.Net/coverage.runsettings`); `coverage-summary.py` counts each line of the library
+once and, from `main`, the figure is published to the branch `coverage-data`, which the website reads.
+Microsoft.CodeCoverage replaced Coverlet in #868: on two runners that each ran the tests without coverage, with Coverlet
+and with Microsoft.CodeCoverage (run 47169618308), the tests took 895 and 900 s, 1855 and 1819 s with Coverlet (×2.0),
+1137 and 1096 s with Microsoft.CodeCoverage (×1.24); the two tools disagree on 1 of the 23,273 lines both measured, and
+the auto-properties, which only Coverlet counted by default, are counted (`SkipAutoProperties` false).
 
 ## What A Good Contribution Looks Like
 

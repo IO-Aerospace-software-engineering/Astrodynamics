@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      compare-tools:
-        description: 'Temporary (#868): measure Coverlet against Microsoft.CodeCoverage, publish nothing'
-        type: boolean
-        default: false
   pull_request:
     branches: [main]
     paths:
@@ -27,7 +22,7 @@ concurrency:
 jobs:
   measure:
     name: Measure .NET line coverage on Linux
-    if: (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && !inputs.compare-tools
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -48,7 +43,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Microsoft.CodeCoverage, about 4 min over the tests where Coverlet took about 16 min, the same lines measured (#868).
+      # Microsoft.CodeCoverage: about 4 min over the tests where Coverlet added about 16, the same lines measured (#868).
       - name: Run the .NET library tests with Microsoft.CodeCoverage
         working-directory: IO.Astrodynamics.Net
         run: >-
@@ -69,87 +64,9 @@ jobs:
           path: ${{ runner.temp }}/coverage-report/
           if-no-files-found: error
 
-  # Temporary (#868): each job runs the library tests without coverage, with Coverlet and with Microsoft.CodeCoverage on
-  # one runner, in a rotated order, so that the runner's speed cancels out of the comparison; nothing is published.
-  compare-tools:
-    name: Compare the coverage tools, job ${{ matrix.job }}
-    if: github.event_name == 'workflow_dispatch' && inputs.compare-tools && github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { job: 1, order: 'coverlet mscc' }
-          - { job: 2, order: 'mscc coverlet' }
-          - { job: 3, order: 'coverlet mscc' }
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Describe the runner
-        run: |
-          nproc; lscpu | grep -E 'Model name|^CPU\(s\)'; free -g | head -2; . /etc/os-release; echo "$PRETTY_NAME"
-          ldconfig -p | grep -i libxml2 || true
-
-      - name: Build the native library
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --config Release --target IO.Astrodynamics -j 2
-          cp build/IO.Astrodynamics/libIO.Astrodynamics.so IO.Astrodynamics.Net/IO.Astrodynamics/resources/
-
-      - uses: actions/setup-dotnet@v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Build the library tests
-        working-directory: IO.Astrodynamics.Net
-        run: dotnet build IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --configuration Release
-
-      - name: Run the library tests with each tool
-        working-directory: IO.Astrodynamics.Net
-        env:
-          ORDER: ${{ matrix.order }}
-          JOB: ${{ matrix.job }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/compare"
-          for tool in $ORDER; do
-            results="$RUNNER_TEMP/results-$tool"
-            args=(dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --no-build
-              --configuration Release --filter 'Category!=LongValidation' --results-directory "$results")
-            case "$tool" in
-              coverlet) args+=(--collect 'XPlat Code Coverage' --settings coverage-coverlet.runsettings) ;;
-              mscc) args+=(--collect 'Code Coverage' --settings coverage.runsettings) ;;
-            esac
-            start=$(date +%s)
-            "${args[@]}"
-            end=$(date +%s)
-            echo "job $JOB $tool test-seconds $((end - start))" | tee -a "$RUNNER_TEMP/compare/timing.txt"
-            echo "job $JOB $tool: dotnet test $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$tool" != none ]]; then
-              mapfile -t reports < <(find "$results" -name '*.cobertura.xml')
-              [[ ${#reports[@]} == 1 ]] || { echo "Expected one report for $tool, found ${#reports[@]}"; exit 1; }
-              cp "${reports[0]}" "$RUNNER_TEMP/compare/$tool.cobertura.xml"
-              echo "$tool:"
-              python3 ../tools/ci/coverage-summary.py "$results" "$RUNNER_TEMP/summary-$tool" "$GITHUB_SHA"
-              cp "$RUNNER_TEMP/summary-$tool/coverage.json" "$RUNNER_TEMP/compare/$tool.json"
-            fi
-          done
-
-      - name: Upload the measurement
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: compare-job-${{ matrix.job }}
-          path: ${{ runner.temp }}/compare/
-
   publish:
     name: Publish coverage for the website
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.compare-tools
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 5
