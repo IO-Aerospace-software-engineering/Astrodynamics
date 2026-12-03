@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      compare-tools:
+        description: 'Temporary (#868): measure Coverlet against Microsoft.CodeCoverage, publish nothing'
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
@@ -21,7 +26,7 @@ concurrency:
 jobs:
   measure:
     name: Measure .NET line coverage on Linux
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && !inputs.compare-tools
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -62,9 +67,94 @@ jobs:
           path: ${{ runner.temp }}/coverage-report/
           if-no-files-found: error
 
+  # Temporary (#868): three runs of each coverage tool on the same commit, nothing published.
+  compare-tools:
+    name: Compare ${{ matrix.tool }} run ${{ matrix.run }}
+    if: github.event_name == 'workflow_dispatch' && inputs.compare-tools && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: coverlet, run: 1 }
+          - { tool: coverlet, run: 2 }
+          - { tool: coverlet, run: 3 }
+          - { tool: mscc, run: 1 }
+          - { tool: mscc, run: 2 }
+          - { tool: mscc, run: 3 }
+          - { tool: mscc-children, run: 1 }
+          - { tool: none, run: 1 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the native library
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --target IO.Astrodynamics -j 2
+          cp build/IO.Astrodynamics/libIO.Astrodynamics.so IO.Astrodynamics.Net/IO.Astrodynamics/resources/
+
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the library tests
+        working-directory: IO.Astrodynamics.Net
+        run: dotnet build IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --configuration Release
+
+      - name: Run the library tests
+        working-directory: IO.Astrodynamics.Net
+        env:
+          TOOL: ${{ matrix.tool }}
+        run: |
+          args=(dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --no-build
+            --configuration Release --filter 'Category!=LongValidation'
+            --results-directory "$RUNNER_TEMP/coverage-results")
+          case "$TOOL" in
+            coverlet) args+=(--collect 'XPlat Code Coverage' --settings coverage.runsettings) ;;
+            mscc) args+=(--collect 'Code Coverage' --settings coverage-mscc.runsettings) ;;
+            mscc-children)
+              sed 's|<CollectFromChildProcesses>False<|<CollectFromChildProcesses>True<|' coverage-mscc.runsettings > "$RUNNER_TEMP/children.runsettings"
+              args+=(--collect 'Code Coverage' --settings "$RUNNER_TEMP/children.runsettings") ;;
+            none) ;;
+          esac
+          start=$(date +%s)
+          "${args[@]}"
+          end=$(date +%s)
+          mkdir -p "$RUNNER_TEMP/compare"
+          echo "$TOOL ${{ matrix.run }} test-seconds $((end - start))" | tee "$RUNNER_TEMP/compare/timing.txt"
+          echo "$TOOL run ${{ matrix.run }}: dotnet test $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$TOOL" != none ]]; then
+            find "$RUNNER_TEMP/coverage-results" -name '*.xml' -print
+            n=0
+            while IFS= read -r -d '' f; do
+              n=$((n + 1)); cp "$f" "$RUNNER_TEMP/compare/report-$n.cobertura.xml"
+            done < <(find "$RUNNER_TEMP/coverage-results" -name '*.xml' -print0)
+            for f in "$RUNNER_TEMP"/compare/report-*.xml; do
+              python3 - "$f" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print(sys.argv[1].rsplit('/', 1)[-1], [p.get('name') for p in root.findall('packages/package')],
+                'lines-covered', root.get('lines-covered'), 'lines-valid', root.get('lines-valid'))
+          PY
+            done
+          fi
+
+      - name: Upload the measurement
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: compare-${{ matrix.tool }}-${{ matrix.run }}
+          path: ${{ runner.temp }}/compare/
+
   publish:
     name: Publish coverage for the website
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.compare-tools
     needs: measure
     runs-on: ubuntu-latest
     timeout-minutes: 5
