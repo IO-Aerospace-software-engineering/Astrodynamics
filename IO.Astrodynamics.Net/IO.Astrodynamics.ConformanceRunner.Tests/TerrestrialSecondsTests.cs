@@ -83,4 +83,41 @@ public class TerrestrialSecondsTests
         Assert.Equal(-2.0, TerrestrialSeconds.Between(after, before));
         Assert.Equal(0.0, TerrestrialSeconds.Between(after, after));
     }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(60.0)]
+    [InlineData(2000.0)]
+    [InlineData(15000.0)]
+    [InlineData(43200.0)]
+    public void After_AUtcStart_IsItsTtPlusTheSeconds_ExactInTicks(double seconds)
+    {
+        // A start of whole UTC seconds, as every attitude and maneuver case of the suite (#633)
+        var start = new Time(new DateTime(2026, 1, 20, 6, 0, 0), TimeScale.UTC);
+
+        var after = TerrestrialSeconds.After(start, seconds);
+
+        Assert.True(after.EqualsExact(start.ToTT().AddSeconds(seconds)), after.ToString());
+        Assert.Equal(seconds, TerrestrialSeconds.Between(start, after));
+    }
+
+    [Fact]
+    public void After_ATdbStart_IsTheInverseOfBetween_ToHalfATick()
+    {
+        // A TDB start, whose TT a Time conversion takes with its offset TDB − TT rounded to the tick (#633): the instant is
+        // the TDB label of TT₀ + s, read back to within half a tick plus the resolution of the double
+        const double halfTick = 5e-8;
+        var start = new Time(new DateTime(2026, 10, 20, 6, 0, 0).AddTicks(3), TimeScale.TDB);
+        double worst = 0.0;
+        for (int k = 0; k <= 720; k++)
+        {
+            double seconds = 60.0 * k;
+            var after = TerrestrialSeconds.After(start, seconds);
+            Assert.Equal(TimeScale.TDB, after.Scale);
+            worst = System.Math.Max(worst, System.Math.Abs(TerrestrialSeconds.Between(start, after) - seconds));
+        }
+
+        _output.WriteLine($"MEASURE after_tdb_start worst={worst.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s");
+        Assert.True(worst <= halfTick + Bound, $"{worst} s");
+    }
 }

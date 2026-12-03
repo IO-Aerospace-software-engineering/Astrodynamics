@@ -78,19 +78,47 @@ public class ResultEntry
     public IReadOnlyList<Comparison.OutputMeasure> Measures { get; set; } = new List<Comparison.OutputMeasure>();
 }
 
+/// <summary>
+/// The deltas of an output, as <c>schemas/v1/runner-report.schema.json</c> takes them (<c>delta_value</c>: the two numbers
+/// and nothing else, #345).
+/// </summary>
 public class DeltaValue
 {
-    [JsonPropertyName("max_abs_delta")]
+    /// <summary>
+    /// The value the report writes for a delta that is not a finite number. A relative delta: that of a kind without one
+    /// (spec.md section 6.1: an angle, a time, an exact output) and of a zero golden; an absolute delta: that of an
+    /// element the solver does not give or of TLE lines that cannot be decoded, which FAIL. The schema takes a number
+    /// only and JSON has no NaN nor infinity; -1 is the convention of the suite's own runner (<c>tools/cspice_runner</c>,
+    /// <c>NO_RELATIVE</c>), a value no delta, a magnitude, can take.
+    /// </summary>
+    public const double NoDelta = -1.0;
+
+    /// <summary>The absolute delta as computed: NaN where the output has none. Not written to the report.</summary>
+    [JsonIgnore]
     public double MaxAbsDelta { get; set; }
 
-    [JsonPropertyName("max_rel_delta")]
+    /// <summary>The absolute delta written to the report: <see cref="MaxAbsDelta"/>, or <see cref="NoDelta"/> where it
+    /// is not a finite number.</summary>
+    [JsonPropertyName("max_abs_delta")]
+    public double ReportedMaxAbsDelta => double.IsFinite(MaxAbsDelta) ? MaxAbsDelta : NoDelta;
+
+    /// <summary>The relative delta as computed: NaN or +∞ where it is not defined. Not written to the report.</summary>
+    [JsonIgnore]
     public double MaxRelDelta { get; set; }
 
-    [JsonPropertyName("passed")]
+    /// <summary>The relative delta written to the report: <see cref="MaxRelDelta"/>, or <see cref="NoDelta"/> where it
+    /// is not a finite number.</summary>
+    [JsonPropertyName("max_rel_delta")]
+    public double ReportedMaxRelDelta => double.IsFinite(MaxRelDelta) ? MaxRelDelta : NoDelta;
+
+    /// <summary>Whether the output passed its tolerance, for the accuracy table of the console. Not written to the
+    /// report, whose schema has no such property (#345).</summary>
+    [JsonIgnore]
     public bool Passed { get; set; }
 
-    [JsonPropertyName("golden_value")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>The golden of a component of the final state, for the magnitude rows of the accuracy table. Not written
+    /// to the report (#345).</summary>
+    [JsonIgnore]
     public double? GoldenValue { get; set; }
 }
 
@@ -111,7 +139,9 @@ public class ReportSummary
     [JsonPropertyName("errors")]
     public int Errors { get; set; }
 
-    [JsonPropertyName("accuracy_by_metric")]
+    /// <summary>The accuracy of each metric over the cases, printed by the console. Not written to the report, whose
+    /// schema has no such property (#345).</summary>
+    [JsonIgnore]
     public List<AccuracyMetricSummary> AccuracyByMetric { get; set; } = new();
 }
 

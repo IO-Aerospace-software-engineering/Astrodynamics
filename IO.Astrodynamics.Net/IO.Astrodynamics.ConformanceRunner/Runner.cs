@@ -21,6 +21,7 @@ public class Runner
     private readonly string _spiceKernelsPath;
     private readonly Dictionary<string, ICategorySolver> _solvers;
     private readonly SchemaValidator _schemaValidator;
+    private readonly CaseLog _caseLog;
 
     public Runner(string conformanceTestsPath, string spiceKernelsPath)
     {
@@ -49,12 +50,19 @@ public class Runner
             new CdmSolver()
         }.ToDictionary(solver => solver.Category);
         _schemaValidator = new SchemaValidator(conformanceTestsPath);
+        _caseLog = new CaseLog(conformanceTestsPath, spiceKernelsPath);
     }
 
     public RunnerReport Run()
     {
-        // Load SPICE kernels
+        // Load SPICE kernels: every file checked first, since the suite keeps its kernels in Git LFS and the conformance job
+        // gives the runner the suite's data/ (#456)
         Console.WriteLine($"Loading SPICE kernels from: {_spiceKernelsPath}");
+        foreach (var file in Directory.EnumerateFiles(_spiceKernelsPath, "*", SearchOption.AllDirectories))
+        {
+            SuiteDataFile.EnsureContent(file);
+        }
+
         SpiceApi.Instance.LoadKernels(new DirectoryInfo(_spiceKernelsPath));
 
         // Load tolerances
@@ -75,7 +83,7 @@ public class Runner
             ReportMeta = new ReportMeta
             {
                 RunnerName = "IO.Astrodynamics.ConformanceRunner",
-                RunnerVersion = "1.0.0",
+                RunnerVersion = "1.1.0",
                 Framework = "IO.Astrodynamics.Net",
                 FrameworkVersion = frameworkAssembly.GetName().Version?.ToString() ?? "unknown",
                 FrameworkInformationalVersion = informationalVersion,
@@ -135,11 +143,14 @@ public class Runner
             if (!File.Exists(expectedPath))
                 expectedPath = Path.Combine(caseDir, "expected-results.json");
 
+            // A case not yet read is named by its id when its inputs give one, by <category>/<NNN> otherwise: a directory
+            // name alone (001) is ambiguous across the categories (#456)
+            caseId = DirectoryName(caseDir);
             if (!File.Exists(inputsPath) || !File.Exists(expectedPath))
             {
                 return new ResultEntry
                 {
-                    CaseId = Path.GetFileName(caseDir),
+                    CaseId = caseId,
                     Status = "ERROR",
                     Message = "Missing inputs.yaml or expected-result.json"
                 };
@@ -147,26 +158,27 @@ public class Runner
 
             var inputYaml = File.ReadAllText(inputsPath);
             var expectedJson = File.ReadAllText(expectedPath);
+            caseId = DeclaredId(inputYaml) ?? caseId;
 
-            // Validate inputs against case schema
-            var inputsError = _schemaValidator.ValidateInputs(inputYaml);
+            // Validate inputs against the case schema of its schema_version, the expected result against the expected schema
+            // of the same version (README.md step 5, spec.md section 9)
+            var inputsError = _schemaValidator.ValidateInputs(inputYaml, out var schemaVersion);
             if (inputsError != null)
             {
                 return new ResultEntry
                 {
-                    CaseId = Path.GetFileName(caseDir),
+                    CaseId = caseId,
                     Status = "ERROR",
                     Message = inputsError
                 };
             }
 
-            // Validate expected result against expected schema
-            var expectedError = _schemaValidator.ValidateExpected(expectedJson);
+            var expectedError = _schemaValidator.ValidateExpected(expectedJson, schemaVersion);
             if (expectedError != null)
             {
                 return new ResultEntry
                 {
-                    CaseId = Path.GetFileName(caseDir),
+                    CaseId = caseId,
                     Status = "ERROR",
                     Message = expectedError
                 };
@@ -178,7 +190,7 @@ public class Runner
 
             var caseInput = yamlDeserializer.Deserialize<CaseInput>(inputYaml);
             caseInput.Directory = caseDir;
-            caseId = caseInput.Id ?? Path.GetFileName(caseDir);
+            caseId = caseInput.Id ?? caseId;
 
             var expected = JsonSerializer.Deserialize<ExpectedResult>(expectedJson,
                 new JsonSerializerOptions { AllowTrailingCommas = true });
@@ -205,6 +217,10 @@ public class Runner
                 };
             }
 
+            // What the case declares and the runner uses, for the log of the report (spec.md sections 2, 10 and 10.1); the
+            // declared ephemeris kernel checked first
+            var declaration = _caseLog.Describe(caseInput);
+
             var computed = solver.Solve(caseInput);
 
             // Compare outputs
@@ -212,6 +228,10 @@ public class Runner
             string table = MetricTable.Table(caseInput.Category, caseInput.Inputs);
             var result = CompareOutputs(caseId, table, computed, expected.Outputs, toleranceConfig, caseInput.TolerancesOverride, caseInput);
             result.Category = table;
+            var failed = result.Measures.Where(m => !m.Passed).Select(m => m.Output)
+                .Concat(result.Deltas.Where(d => !d.Value.Passed && result.Measures.All(m => m.Output != d.Key)).Select(d => d.Key))
+                .ToList();
+            result.Message = failed.Count > 0 ? $"above the tolerance: {string.Join(", ", failed)}; {declaration}" : declaration;
             return result;
         }
         catch (Exception ex)
@@ -222,6 +242,29 @@ public class Runner
                 Status = "ERROR",
                 Message = $"{ex.GetType().Name}: {ex.Message}"
             };
+        }
+    }
+
+    // <category>/<NNN> of a case directory
+    private static string DirectoryName(string caseDir)
+    {
+        var directory = new DirectoryInfo(caseDir);
+        return directory.Parent == null ? directory.Name : $"{directory.Parent.Name}/{directory.Name}";
+    }
+
+    // The id of a case, read from its inputs before their validation; null when they give none
+    private static string DeclaredId(string inputYaml)
+    {
+        try
+        {
+            return new DeserializerBuilder().Build().Deserialize<Dictionary<object, object>>(inputYaml) is { } document &&
+                   document.TryGetValue("id", out var id) && id is string text && !string.IsNullOrWhiteSpace(text)
+                ? text
+                : null;
+        }
+        catch (YamlDotNet.Core.YamlException)
+        {
+            return null;
         }
     }
 
@@ -244,7 +287,8 @@ public class Runner
         bool allPass = true;
         if (category == "stm" && golden.TryGetProperty("final_stm", out var stmGolden))
         {
-            var stmTol = ToleranceComparer.ResolveTolerance(StmComparer.ToleranceKey, toleranceConfig?.Defaults, caseOverrides);
+            // The tolerance of spec.md section 6.3, no fallback: ERROR naming the output and the key when none exists (#456)
+            var (stmTol, _) = OutputComparer.ResolveTolerance("final_stm", StmComparer.ToleranceKey, caseOverrides, toleranceConfig?.Defaults);
             foreach (var (block, delta) in StmComparer.Compare((double[])computed["final_stm"], stmGolden, stmTol))
             {
                 deltas[block] = delta;
@@ -429,12 +473,15 @@ public class Runner
         var tolPath = Path.Combine(_conformanceTestsPath, "tolerances.yaml");
         if (!File.Exists(tolPath))
         {
-            Console.WriteLine("Warning: tolerances.yaml not found, using tight defaults");
+            // No fallback (spec.md section 6.3): every output without an override of its case is then an ERROR
+            Console.WriteLine("Warning: tolerances.yaml not found; an output without an override is an ERROR");
             return null;
         }
 
+        // A key of tolerances.yaml the runner does not read (a new top-level key) is left aside, not an abort (#456)
         var yamlDeserializer = new DeserializerBuilder()
             .WithNamingConvention(UnderscoredNamingConvention.Instance)
+            .IgnoreUnmatchedProperties()
             .Build();
 
         return yamlDeserializer.Deserialize<ToleranceConfig>(File.ReadAllText(tolPath));
@@ -489,7 +536,8 @@ public class Runner
             using var proc = Process.Start(psi);
             var sha = proc?.StandardOutput.ReadToEnd().Trim();
             proc?.WaitForExit();
-            return sha ?? "unknown";
+            // Outside a Git checkout git writes nothing: the commit is unknown, which the report's schema refuses
+            return string.IsNullOrEmpty(sha) || proc?.ExitCode != 0 ? "unknown" : sha;
         }
         catch
         {

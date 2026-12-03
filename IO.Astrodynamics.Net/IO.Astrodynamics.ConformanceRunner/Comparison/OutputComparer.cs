@@ -573,8 +573,9 @@ public static class OutputComparer
             throw new FormatException($"The instant '{instant}' is not a TLE epoch of spec.md section 3: YYYY-MM-DDThh:mm:ss.ffffff UTC.");
         }
 
-        return DateTime.ParseExact(instant[..^4], "yyyy-MM-dd'T'HH:mm:ss'.'ffffff", System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None);
+        // Read by the library's grammar after the pattern (#660), the calendar of its UTC tag, of kind Unspecified as the
+        // other calendars it is differenced with
+        return DateTime.SpecifyKind(EpochParser.Calendar(instant).DateTime, DateTimeKind.Unspecified);
     }
 
     private static Time Instant(JsonElement golden, string output)

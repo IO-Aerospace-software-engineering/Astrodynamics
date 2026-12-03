@@ -4,49 +4,68 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Json.Schema;
 
 namespace IO.Astrodynamics.ConformanceRunner.Utilities;
 
+/// <summary>
+/// The schemas of the suite: a case is validated against <c>schemas/&lt;schema_version&gt;/</c> of its own
+/// <c>schema_version</c> (README.md step 5, spec.md section 9; before #456, always against <c>schemas/v1</c>), and the
+/// report against <c>schemas/v1/runner-report.schema.json</c> (README.md step 6, #345).
+/// </summary>
+/// <remarks>
+/// A schema the suite does not hold, or cannot be read, makes the validation fail with a message naming it: a case is
+/// then an ERROR, and the report is not written. Before #456 a missing schema was skipped with a warning.
+/// </remarks>
 public class SchemaValidator
 {
-    private readonly JsonSchema _caseSchema;
-    private readonly JsonSchema _expectedSchema;
+    /// <summary>The version of the schema of the report, the one the suite's README names.</summary>
+    public const string ReportSchemaVersion = "v1";
+
+    // A version is a directory of schemas/: v followed by digits, so that the version names no other path
+    private static readonly Regex VersionPattern = new("^v[0-9]+$", RegexOptions.CultureInvariant);
+
+    private readonly string _schemasPath;
+    private readonly Dictionary<string, (JsonSchema Schema, string Error)> _schemas = new(StringComparer.Ordinal);
 
     public SchemaValidator(string conformanceTestsPath)
     {
-        var caseSchemaPath = Path.Combine(conformanceTestsPath, "schemas", "v1", "case.schema.json");
-        var expectedSchemaPath = Path.Combine(conformanceTestsPath, "schemas", "v1", "expected.schema.json");
-
-        _caseSchema = TryLoadSchema(caseSchemaPath);
-        _expectedSchema = TryLoadSchema(expectedSchemaPath);
+        _schemasPath = Path.Combine(conformanceTestsPath, "schemas");
     }
 
     /// <summary>
-    /// Validates a YAML-parsed inputs document (converted to JSON) against the case schema.
+    /// Validates a YAML inputs document (converted to JSON) against the case schema of its <c>schema_version</c>.
     /// Returns null if valid, or an error message string if invalid.
     /// </summary>
-    public string ValidateInputs(string yamlContent)
+    /// <param name="yamlContent">The text of <c>inputs.yaml</c>.</param>
+    /// <param name="version">The <c>schema_version</c> of the case, once read; null before.</param>
+    public string ValidateInputs(string yamlContent, out string version)
     {
-        if (_caseSchema == null)
-            return null; // Schema unavailable — skip validation
-
+        version = null;
         var jsonNode = YamlToJsonNode(yamlContent);
         if (jsonNode == null)
             return "Failed to convert YAML inputs to JSON";
 
-        return EvaluateAgainstSchema(jsonNode, _caseSchema, "case input");
+        var node = jsonNode is JsonObject document ? document["schema_version"] : null;
+        string declared = node is JsonValue value && value.TryGetValue(out string text) ? text : null;
+        if (declared == null || !VersionPattern.IsMatch(declared))
+        {
+            return $"Schema validation failed for case input: schema_version is {(node == null ? "missing" : node.ToJsonString())}, " +
+                   "not the name of a directory of the suite's schemas/ (v1, v2, ...).";
+        }
+
+        version = declared;
+        return Evaluate(jsonNode, version, "case.schema.json", "case input");
     }
 
     /// <summary>
-    /// Validates an expected-result JSON file against the expected schema.
+    /// Validates an expected-result JSON file against the expected schema of <paramref name="version"/>, the
+    /// <c>schema_version</c> of its case.
     /// Returns null if valid, or an error message string if invalid.
     /// </summary>
-    public string ValidateExpected(string jsonContent)
+    public string ValidateExpected(string jsonContent, string version)
     {
-        if (_expectedSchema == null)
-            return null; // Schema unavailable — skip validation
-
         JsonNode jsonNode;
         try
         {
@@ -64,7 +83,52 @@ public class SchemaValidator
         if (jsonNode == null)
             return "Expected result JSON is null";
 
-        return EvaluateAgainstSchema(jsonNode, _expectedSchema, "expected result");
+        return Evaluate(jsonNode, version, "expected.schema.json", "expected result");
+    }
+
+    /// <summary>
+    /// Validates the text of a runner report against <c>schemas/v1/runner-report.schema.json</c> (#345).
+    /// Returns null if valid, or an error message string if invalid.
+    /// </summary>
+    public string ValidateReport(string jsonContent)
+    {
+        JsonNode jsonNode;
+        try
+        {
+            jsonNode = JsonNode.Parse(jsonContent);
+        }
+        catch (JsonException ex)
+        {
+            return $"Invalid JSON in the runner report: {ex.Message}";
+        }
+
+        return jsonNode == null
+            ? "The runner report is null"
+            : Evaluate(jsonNode, ReportSchemaVersion, "runner-report.schema.json", "runner report");
+    }
+
+    private string Evaluate(JsonNode jsonNode, string version, string file, string documentType)
+    {
+        var (schema, error) = Schema(version, file);
+        return schema == null
+            ? $"Schema validation failed for {documentType}: {error}"
+            : EvaluateAgainstSchema(jsonNode, schema, documentType);
+    }
+
+    // The schema of a version, read once; the reason it cannot be read otherwise
+    private (JsonSchema Schema, string Error) Schema(string version, string file)
+    {
+        string key = $"{version}/{file}";
+        lock (_schemas)
+        {
+            if (!_schemas.TryGetValue(key, out var entry))
+            {
+                entry = LoadSchema(Path.Combine(_schemasPath, version, file), $"schemas/{key}");
+                _schemas[key] = entry;
+            }
+
+            return entry;
+        }
     }
 
     private static string EvaluateAgainstSchema(JsonNode jsonNode, JsonSchema schema, string documentType)
@@ -109,14 +173,13 @@ public class SchemaValidator
     }
 
     /// <summary>
-    /// Tries to load a JSON Schema file. Returns null if the file is missing or contains invalid JSON.
+    /// Loads a JSON Schema file; the reason it cannot, a missing file or invalid JSON, otherwise.
     /// </summary>
-    private static JsonSchema TryLoadSchema(string path)
+    private static (JsonSchema Schema, string Error) LoadSchema(string path, string name)
     {
         if (!File.Exists(path))
         {
-            Console.WriteLine($"Warning: schema not found: {path}");
-            return null;
+            return (null, $"the suite has no {name}.");
         }
 
         try
@@ -129,13 +192,11 @@ public class SchemaValidator
             };
             using var doc = JsonDocument.Parse(text, readerOptions);
             var cleanJson = JsonSerializer.Serialize(doc.RootElement);
-            return JsonSchema.FromText(cleanJson);
+            return (JsonSchema.FromText(cleanJson), null);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Warning: could not load schema {path}: {ex.Message}");
-            Console.WriteLine("  Schema validation will be skipped.");
-            return null;
+            return (null, $"{name} cannot be read: {ex.Message}");
         }
     }
 

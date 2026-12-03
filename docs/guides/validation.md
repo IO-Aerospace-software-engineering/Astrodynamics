@@ -135,11 +135,41 @@ Then, from `IO.Astrodynamics.Net/`:
 
 ```bash
 dotnet run --project IO.Astrodynamics.ConformanceRunner -c Release -- \
-  ../../conformance-tests IO.Astrodynamics.Tests/Data/SolarSystem conformance-report.json
+  ../../conformance-tests ../../conformance-tests/data conformance-report.json
 ```
 
-The exit code is the number of failed cases plus the number of errors. A data file left as an LFS
-pointer makes its case an ERROR that names the file. The suite took about 5 s for its 98 cases of
+The second argument is the runner's set of kernels, loaded before the cases: the suite's own `data/`, as the
+`conformance` job gives it, so that every case computes with the kernels its goldens were made with, the suite's
+Earth orientation file included ([#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456);
+the library's test kernels before, `IO.Astrodynamics.Tests/Data/SolarSystem`, whose Earth orientation file is another
+NAIF release). The runner applies the rules of the suite:
+
+- every file of that set is checked for a Git LFS pointer before any is loaded, and one stops the run;
+- the kernels a case lists in `inputs.kernels` are loaded last for it (spec.md §2.1, §10.1): a file of the runner's set
+  is read again by SPICE, last, and stays loaded, any other file of `data/` is loaded on top and unloaded after the case;
+- the declared `metadata.ephemeris_kernel` is a file the case lists or a file of the runner's set with the content of
+  the suite's (spec.md §10), otherwise the case is an ERROR naming it;
+- each result's `message` logs the case's frame, its ephemeris kernel and its kernels, a binary kernel with the
+  internal name read from its file (`frame ITRF93; ephemeris_kernel none; kernels earth_latest_high_prec.bpc (internal
+  name earth_000101_270122_261026.bpc)`), after the outputs above their tolerance for a FAIL; `metadata.reference_frame`
+  is ICRF, TEME or ECLIPJ2000, EME2000 and J2000 an ERROR rather than ICRF without a word;
+- a case is validated against the schemas of its `schema_version` (`schemas/<version>/`), named by its id when it fails
+  them (by `<category>/<NNN>` without one);
+- a tolerance resolves by spec.md §6.3 with no fallback, the blocks of `final_stm` included (1e-12 before #456), and a
+  key of `tolerances.yaml` the runner does not read is left aside;
+- the report holds the properties of `schemas/v1/runner-report.schema.json` only, a delta that is not a finite number
+  (the relative delta of an angle, a time or a zero golden; the absolute delta of an element the solver does not give)
+  written -1, the convention of the suite's `tools/cspice_runner`, and it is written only once it validates against that
+  schema ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345): `passed`,
+  `golden_value`, `accuracy_by_metric` and the string `"Infinity"` before). The accuracy table of the console keeps
+  them. The report records the suite's commit, which the schema requires, so the suite must be a Git checkout.
+
+On the suite's main (33286d2), the 201 cases pass with every delta of the report bit for bit what the runner gave with
+the library's test kernels (Linux x64, 2026-12-03): the cases that read the Earth orientation file already listed it,
+and the other files of `data/` are those of the test kernels or read by the cases that list them.
+
+The exit code is the number of failed cases plus the number of errors, at least 1 when the report does not validate. A
+data file left as an LFS pointer makes its case an ERROR that names the file. The suite took about 5 s for its 98 cases of
 2026-10-27 in Release on Linux (4 cores: 4.3 s for d4e9905, 4.8 s for conformance-tests#25, one
 run each, the start of the process included); with the integrator at 1e-13, 6.1 s for the suite's
 main (4a7c20f) and 12.2 s for the 111 cases of the lot-2 branch (e6fafe4, the same cases as 8b5a347), one run each
@@ -711,7 +741,7 @@ Run the conformance runner, next to a clone of conformance-tests:
 ```bash
 cd IO.Astrodynamics.Net
 dotnet run -c Release --project IO.Astrodynamics.ConformanceRunner -- \
-    ../../conformance-tests IO.Astrodynamics.Tests/Data/SolarSystem conformance-report.json
+    ../../conformance-tests ../../conformance-tests/data conformance-report.json
 ```
 
 Run the unit tests and see the measured errors:
