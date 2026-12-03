@@ -8,6 +8,9 @@ namespace IO.Astrodynamics.Math
 {
     public static class Lagrange
     {
+        // The largest stencil whose indices, times and coefficients are kept on the stack; a larger one on the heap
+        private const int StackStencilLength = 16;
+
         /// <summary>
         /// Interpolates a value using Lagrange interpolation.
         /// </summary>
@@ -91,69 +94,76 @@ namespace IO.Astrodynamics.Math
                 else hi = mid;
             }
 
+            // The indices of the k nearest states, in the order of their distance, on the stack (#447: a list per read)
+            int capacity = System.Math.Min(k, count);
+            Span<int> nearest = capacity <= StackStencilLength ? stackalloc int[capacity] : new int[capacity];
+            int n = 0;
             int left = lo - 1, right = lo;
-            var nearest = new List<StateVector>(System.Math.Min(k, count));
-            while (nearest.Count < k && (left >= 0 || right < count))
+            while (n < k && (left >= 0 || right < count))
             {
                 if (right >= count || (left >= 0 && Distance(sorted[left], date) <= Distance(sorted[right], date)))
                 {
-                    nearest.Add(sorted[left--]);
+                    nearest[n++] = left--;
                 }
                 else
                 {
-                    nearest.Add(sorted[right++]);
+                    nearest[n++] = right++;
                 }
             }
 
             // The k nearest are the states left + 1 to right - 1: none skipped unless two consecutive ones are too near
-            if (spacingFraction > 0.0 && nearest.Count > 2)
+            if (spacingFraction > 0.0 && n > 2)
             {
-                double minimum = spacingFraction * Gap(sorted[left + 1], sorted[right - 1]) / (nearest.Count - 1);
+                double minimum = spacingFraction * Gap(sorted[left + 1], sorted[right - 1]) / (n - 1);
                 for (int i = left + 1; i < right - 1; i++)
                 {
                     if (Gap(sorted[i], sorted[i + 1]) < minimum)
                     {
-                        return InterpolateNearest(SpacedStencil(sorted, date, lo, k, minimum), date);
+                        // The same states as the nearest, so at most as many
+                        int spaced = SpacedStencil(sorted, date, lo, k, minimum, nearest);
+                        return InterpolateNearest(sorted, nearest[..spaced], date);
                     }
                 }
             }
 
-            return InterpolateNearest(nearest, date);
+            return InterpolateNearest(sorted, nearest[..n], date);
         }
 
-        // The k states nearest to the date, in the order of their distance (the earlier first at equal distances), each at
-        // least minimum seconds from those taken before it; lo is the first state at or after the date
-        private static List<StateVector> SpacedStencil(IReadOnlyList<StateVector> sorted, in Time date, int lo, int k, double minimum)
+        // The indices of the k states nearest to the date, in the order of their distance (the earlier first at equal
+        // distances), each at least minimum seconds from those taken before it, written to stencil; their number. lo is the
+        // first state at or after the date
+        private static int SpacedStencil(IReadOnlyList<StateVector> sorted, in Time date, int lo, int k, double minimum,
+            Span<int> stencil)
         {
             int count = sorted.Count;
             int left = lo - 1, right = lo;
-            var stencil = new List<StateVector>(k);
-            while (stencil.Count < k && (left >= 0 || right < count))
+            int n = 0;
+            while (n < k && (left >= 0 || right < count))
             {
-                StateVector candidate;
+                int candidate;
                 if (right >= count || (left >= 0 && Distance(sorted[left], date) <= Distance(sorted[right], date)))
                 {
-                    candidate = sorted[left--];
+                    candidate = left--;
                 }
                 else
                 {
-                    candidate = sorted[right++];
+                    candidate = right++;
                 }
 
                 bool spaced = true;
-                foreach (var node in stencil)
+                for (int i = 0; i < n; i++)
                 {
-                    if (Gap(node, candidate) < minimum)
+                    if (Gap(sorted[stencil[i]], sorted[candidate]) < minimum)
                     {
                         spaced = false;
                         break;
                     }
                 }
 
-                if (spaced) stencil.Add(candidate);
+                if (spaced) stencil[n++] = candidate;
             }
 
-            return stencil;
+            return n;
         }
 
         // The seconds between two states, in the arithmetic of the distances
@@ -162,26 +172,48 @@ namespace IO.Astrodynamics.Math
         // The distance of the former sort, in the same arithmetic
         private static double Distance(StateVector sv, in Time date) => System.Math.Abs((sv.Epoch - date).TotalSeconds);
 
+        // The states of the stencil of a list, in its order; an empty one throws the list's ArgumentOutOfRangeException, as
+        // its first state was read before
         private static StateVector InterpolateNearest(List<StateVector> nearestStateVectors, Time date)
         {
+            _ = nearestStateVectors[0];
+            int n = nearestStateVectors.Count;
+            Span<int> order = n <= StackStencilLength ? stackalloc int[n] : new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                order[i] = i;
+            }
+
+            return InterpolateNearest(nearestStateVectors, order, date);
+        }
+
+        // The Lagrange polynomial of the states order names, in that order, at the date: its arithmetic that of the
+        // former list of the stencil, bit for bit, the times and the coefficients on the stack (#447)
+        private static StateVector InterpolateNearest(IReadOnlyList<StateVector> states, ReadOnlySpan<int> order, Time date)
+        {
+            int n = order.Length;
+            var first = states[order[0]];
 
             // Convertir les dates en secondes depuis la première date du sous-ensemble
-            double[] t = nearestStateVectors.Select(sv => (sv.Epoch - nearestStateVectors[0].Epoch).TotalSeconds).ToArray();
-            double tTarget = (date - nearestStateVectors[0].Epoch).TotalSeconds;
+            Span<double> t = n <= StackStencilLength ? stackalloc double[n] : new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                t[i] = (states[order[i]].Epoch - first.Epoch).TotalSeconds;
+            }
 
-            int n = nearestStateVectors.Count;
+            double tTarget = (date - first.Epoch).TotalSeconds;
 
             // Vérifier si la date cible correspond à l'une des dates dans nearestStateVectors
             for (int i = 0; i < n; i++)
             {
                 if (System.Math.Abs(t[i] - tTarget) < 1e-9)
                 {
-                    return nearestStateVectors[i];
+                    return states[order[i]];
                 }
             }
 
             // Initialiser les coefficients de Lagrange
-            double[] L = new double[n];
+            Span<double> L = n <= StackStencilLength ? stackalloc double[n] : new double[n];
 
             // Calcul des coefficients de Lagrange
             for (int i = 0; i < n; i++)
@@ -206,12 +238,13 @@ namespace IO.Astrodynamics.Math
 
             for (int i = 0; i < n; i++)
             {
-                interpolatedPosition += nearestStateVectors[i].Position * L[i];
-                interpolatedVelocity += nearestStateVectors[i].Velocity * L[i];
+                var state = states[order[i]];
+                interpolatedPosition += state.Position * L[i];
+                interpolatedVelocity += state.Velocity * L[i];
             }
 
             // Retourner le vecteur état interpolé
-            return new StateVector(interpolatedPosition, interpolatedVelocity, nearestStateVectors[0].Observer, date, nearestStateVectors[0].Frame);
+            return new StateVector(interpolatedPosition, interpolatedVelocity, first.Observer, date, first.Frame);
         }
     }
 }
