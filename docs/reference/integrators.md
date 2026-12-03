@@ -261,7 +261,7 @@ Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EG
 2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
 promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
 ([#346](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/346)). Measured again on 2026-12-03
-in a Linux x64 container under that job, the median of each of six launches of the 2 s step fell anywhere from 7.1 to
+in a Linux x64 container under the medium run, the median of each of six launches of the 2 s step fell anywhere from 7.1 to
 25.5 ms; with tiered compilation off (`DOTNET_TieredCompilation=0`) all six were at 6.3 ms, and the three steps cost
 25.0, 12.3 and 6.3 ms, in proportion to their number of steps. `SteadyStateJob` measures after the promotion. The
 RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms (a run before the promotion

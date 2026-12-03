@@ -442,14 +442,23 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   geopotential of degree 2 or more, drag), and otherwise at the first read of the cache, if any (an attitude toward a
   site of the body, a force of the caller), the frame's own orientations read with no cache active, as before; a
   propagation whose forces read no orientation of its central body (a point mass, a geopotential of degree 0 or 1, the
-  third bodies, solar radiation pressure, without drag) reads none. An epoch SPICE does not cover still throws, with
+  third bodies, solar, albedo and thermal radiation pressure, without drag) reads none. An epoch SPICE does not cover still throws, with
   SPICE's message, where a force reads it, and a point mass still runs there. Building and running a point-mass LEO
   propagation (BenchmarkDotNet, `SteadyStateJob`, Linux x64 container, 2026-12-03): one day in RK7(8) 7.5 ms (12.4 ms
   before), one hour 0.31 ms (0.49 ms), one day in Velocity-Verlet at 10 s 6.2 ms (10.5 ms), 300 KB less allocated per
-  day. Every result bit for bit (`PropagationFrameOrientationCacheTests`: the grid read on demand, inside the cache's own
-  scope, against the grid read when the propagator is built, through the attitude record of both integrators); the
-  benchmarks whose forces rotate (`RK78Benchmarks`, `VVBenchmarks`) allocate what they did, and no golden or figure
-  moves. Migration: none.
+  day (`PointMassBenchmarks`, new). Every result bit for bit (`PropagationFrameOrientationCacheTests`: the grid read on
+  demand, inside the cache's own scope, against the grid read when the propagator is built, through the attitude record
+  of both integrators), but for a frame the data provider does not know (an `ArgumentException`, a frame without
+  orientations in a `MemoryDataProvider`): a propagation that reads no orientation of it ran no further than its
+  constructor, which threw, and now runs; one whose forces read it still throws from its constructor; one where
+  something else reads it (an attitude toward a site of the body) throws from its run, after the re-arm, a run that
+  throws as any other (`MemoryDataProviderBodyTests`). A grid read on demand reads the data provider and the kernel pool
+  of its first read, those of the construction unless the caller changed them in between. The benchmarks whose forces
+  rotate (`RK78Benchmarks`, `VVBenchmarks`) allocate what they did, and no golden moves. In
+  `docs/reference/integrators.md` (#346) the times of the table are those of the steady state (#876, the machine of the
+  table): Velocity-Verlet 20.5, 10.0 and 5.0 ms at 0.5, 1 and 2 s (21.0, 10.5, and about 5 or about 24 ms, bimodal), and
+  RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
+  Migration: none.
 
 **Known limitations**
 

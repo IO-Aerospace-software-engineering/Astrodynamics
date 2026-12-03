@@ -37,8 +37,13 @@ namespace IO.Astrodynamics.Propagator;
 /// The grid is read by <see cref="ReadGrid"/>, which the propagator calls when it is built where a force reads the
 /// orientation of its central body (a geopotential of degree 2 or more, drag), as it did for every propagation before
 /// #595, or else at the first read of the cache: a propagation whose forces read no orientation (a point mass, no drag)
-/// reads none (1445 frame reads, 7.8 ms, for a day before #595), and a read by anything else (an attitude toward a site
-/// of the body, a force of the caller) reads the same grid, the frame's own orientations read with no cache active.
+/// reads none (1445 frame reads for a day before #595, 4.9 ms of a 12.4 ms point-mass day in RK7(8)), and a read by
+/// anything else (an attitude toward a site of the body, a force of the caller) reads the same grid, the frame's own
+/// orientations read with no cache active, from the data provider and the kernel pool of that read (those of the
+/// construction unless the caller changed them in between). A frame the provider does not know (an
+/// <see cref="ArgumentException"/>, which the grid does not keep as unavailable) throws where the grid is read: from
+/// the propagator's constructor where a force reads the orientation, as before #595, inside the run where something
+/// else reads it, and nowhere for a propagation that reads none, which ran no further than its constructor before #595.
 /// </para>
 /// <para>
 /// A read before the first grid point or after the last reads the frame's orientation at its epoch the same way. Before

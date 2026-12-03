@@ -439,7 +439,7 @@ public class PropagationFrameOrientationCacheTests
     /// <summary>
     /// A propagation whose forces read no orientation of the Earth (a point mass, a geopotential of degree 0 or 1, the
     /// Moon and the Sun, without drag) reads no grid, on both integrators (#595: before, its propagator read the 125 grid
-    /// points of these 2 h when it was built, 1445 for a day, 7.8 ms of a 26 ms point-mass day in RK7(8)).
+    /// points of these 2 h when it was built, 1445 for a day, 4.9 ms of a 12.4 ms point-mass day in RK7(8)).
     /// </summary>
     [Theory]
     [InlineData(false, null)]
