@@ -14,6 +14,7 @@ on:
     paths:
       - .github/workflows/coverage.yml
       - IO.Astrodynamics.Net/coverage.runsettings
+      - IO.Astrodynamics.Net/IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj
       - tools/ci/coverage-summary.py
 
 permissions:

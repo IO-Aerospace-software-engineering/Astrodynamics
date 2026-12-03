@@ -33,7 +33,7 @@ def summarize(results: Path, output: Path, commit: str) -> None:
         raise SystemExit(f"Expected coverage for IO.Astrodynamics.Net, found {packages}")
 
     covered, total = count_lines(root)
-    if not (total > 0 and 0 <= covered <= total):
+    if not (total > 0 and 0 < covered <= total):
         raise SystemExit(f"Invalid line counts in {report}: {covered} covered out of {total}")
 
     rate = round(100 * covered / total, 2)
