@@ -965,29 +965,47 @@ public static class ConjunctionAssessment
                 at => EvaluateRangeRate(protectedSource, secondarySource, at))).ToList();
         }
 
-        var tcaEpochs = new List<Time>();
         var searchEpochs = BuildSearchEpochs(protectedSource, secondarySource, window, sampleStep, maximumEventSearchStep, bisectionToleranceSeconds);
-        if (searchEpochs.Count == 0)
+        return CloseApproachesOnSamples(searchEpochs,
+            epoch => EvaluateRangeRate(protectedSource, secondarySource, epoch), bisectionToleranceSeconds);
+    }
+
+    /// <summary>
+    /// The close approaches of the sampled search: each change of the range rate from negative to zero or positive between
+    /// two consecutive samples, bisected to the tick nearer its zero (#624). A window end is no close approach when the
+    /// range rate is exactly zero there (#621's rule, as on two propagations): at the start, the distance growing from it
+    /// (#743: the start was listed); at the end, closing before it, the bisection whose last bracket is still closed by
+    /// the end (#641's rule: the end was listed, and with a tolerance coarser than a tick the middle of that bracket,
+    /// inside the window where the range rate is still negative). A zero inside the last half-tick, the range rate
+    /// positive at the end, is still the end, the nearer tick.
+    /// </summary>
+    /// <param name="samples">The sorted epochs of the search, the window ends first and last.</param>
+    /// <param name="rangeRate">The range rate of the states, (r_s − r_p)·(v_s − v_p), at an epoch.</param>
+    /// <param name="toleranceSeconds">Tolerance of the bisection, in s.</param>
+    /// <returns>The close approaches, in order.</returns>
+    internal static List<Time> CloseApproachesOnSamples(IReadOnlyList<Time> samples, Func<Time, double> rangeRate,
+        double toleranceSeconds)
+    {
+        var tcaEpochs = new List<Time>();
+        if (samples.Count == 0)
         {
             return tcaEpochs;
         }
 
-        var previousEpoch = searchEpochs[0];
-        double previousG = EvaluateRangeRate(protectedSource, secondarySource, previousEpoch);
-        for (int index = 1; index < searchEpochs.Count; index++)
+        var end = samples[^1];
+        var previousEpoch = samples[0];
+        double previousG = rangeRate(previousEpoch);
+        for (int index = 1; index < samples.Count; index++)
         {
-            var currentEpoch = searchEpochs[index];
-            double currentG = EvaluateRangeRate(protectedSource, secondarySource, currentEpoch);
-
-            if (previousEpoch == window.StartDate && previousG == 0.0 && currentG > 0.0)
+            var currentEpoch = samples[index];
+            double currentG = rangeRate(currentEpoch);
+            if (previousG < 0.0 && currentG >= 0.0)
             {
-                AddDistinctEpoch(tcaEpochs, previousEpoch, bisectionToleranceSeconds);
-            }
-            else if (previousG < 0.0 && currentG >= 0.0)
-            {
-                var tca = BisectForZero(protectedSource, secondarySource, previousEpoch, previousG, currentEpoch, currentG,
-                    bisectionToleranceSeconds);
-                AddDistinctEpoch(tcaEpochs, tca, bisectionToleranceSeconds);
+                var bracket = BisectBracket(rangeRate, previousEpoch, previousG, currentEpoch, currentG, toleranceSeconds);
+                if (!bracket.IsClosedByAZeroAt(end))
+                {
+                    AddDistinctEpoch(tcaEpochs, bracket.NearerZero(), toleranceSeconds);
+                }
             }
 
             previousG = currentG;
@@ -1262,15 +1280,18 @@ public static class ConjunctionAssessment
         // only when theirs is the end, the range rate exactly zero there: the bisection over the window, whose middles are
         // not those of the last pair of reads, may then end on a minimum inside that pair, narrower than the reads, which
         // that pair's bisection stepped over (the limit of the reads; review round 3 of #628), or on the end again; or the
-        // window is one tick wide, whose zero no epoch inside resolves. With a tolerance coarser than a tick the bisection ends on
-        // the middle of its last bracket, inside the window, which is then listed although the range rate is negative
-        // there (as before #628; out of its scope)
+        // window is one tick wide, whose zero no epoch inside resolves. A last bracket still closed by the end, the range
+        // rate exactly zero there, is that end whatever the tolerance (#641: with a tolerance coarser than a tick, its
+        // middle was listed, inside the window where the range rate is still negative)
         double startRate = StartRate();
         double endRate = EndRate();
-        if (startRate < 0.0 && endRate >= 0.0 &&
-            Inside(BisectForZero(rangeRate, start, startRate, end, endRate, toleranceSeconds)) is { } zero)
+        if (startRate < 0.0 && endRate >= 0.0)
         {
-            closeApproaches.Add(zero);
+            var bracket = BisectBracket(rangeRate, start, startRate, end, endRate, toleranceSeconds);
+            if (!bracket.IsClosedByAZeroAt(end) && Inside(bracket.NearerZero()) is { } zero)
+            {
+                closeApproaches.Add(zero);
+            }
         }
 
         return closeApproaches;
@@ -1362,7 +1383,10 @@ public static class ConjunctionAssessment
     /// </para>
     /// <para>
     /// When an estimate cannot be checked, the range rate at the minimum itself says on which side its zero lies: zero
-    /// there, the minimum is the zero; positive, before it; negative, after it. It is read on that side 1 ms from the
+    /// there, the minimum is the zero; positive, before it; negative, after it. An interior minimum where it is exactly
+    /// zero is the zero only when the range rate is not negative a tick after it nor positive a tick before it; otherwise
+    /// its zero lies after it when the range rate closes a tick after it (a maximum of the distance included), before it
+    /// when it recedes a tick before it (#639: the minimum was listed). It is read on that side 1 ms from the
     /// minimum, then at distances doubling up to 1.024 s and growing by <see cref="SeedSearchMaximumSpacingSeconds"/> (1 s)
     /// after that, up to the neighbouring candidate, until it changes sign, and the bracket of the last two reads is
     /// bisected. This finds the zero between a minimum and its neighbour when the Hermite has placed the minimum past the
@@ -1497,8 +1521,18 @@ public static class ConjunctionAssessment
             }
 
             // The range rate at the seed itself points to its zero: receding there, the zero lies before it; still
-            // closing, after it; zero, it is the seed
+            // closing, after it; zero, it is the seed when it goes from negative to zero or positive there. An interior
+            // seed where the range rate is exactly zero but closes a tick after it, or recedes a tick before it (a maximum
+            // of the distance, or a zero the range rate touches), is none: its zero is searched on that side, as for a
+            // non-zero rate (#639: it was listed, a maximum of the distance included)
             double seedRate = index == 0 ? leftRate : index == last ? rightRate : rangeRate(minimum);
+            if (seedRate == 0.0 && index < last)
+            {
+                double after = rangeRate(minimum.AddTicks(1));
+                double before = rangeRate(minimum.AddTicks(-1));
+                seedRate = after < 0.0 ? after : before > 0.0 ? before : 0.0;
+            }
+
             if (seedRate == 0.0)
             {
                 AddDistinctEpoch(refined, minimum, toleranceSeconds);
@@ -1964,19 +1998,6 @@ public static class ConjunctionAssessment
         return relPos.Dot(relVel);
     }
 
-    private static Time BisectForZero(
-        StateSamplingSource protectedSource,
-        StateSamplingSource secondarySource,
-        Time tLow,
-        double gLow,
-        Time tHigh,
-        double gHigh,
-        double toleranceSeconds)
-    {
-        return BisectForZero(epoch => EvaluateRangeRate(protectedSource, secondarySource, epoch), tLow, gLow, tHigh,
-            gHigh, toleranceSeconds);
-    }
-
     /// <summary>
     /// The zero of the range rate in [<paramref name="tLow"/>, <paramref name="tHigh"/>], where it is negative at
     /// <paramref name="tLow"/> (<paramref name="gLow"/>) and zero or positive at <paramref name="tHigh"/>
@@ -1992,6 +2013,14 @@ public static class ConjunctionAssessment
     /// early). A bracket left wider than a tick by a tolerance of a tick or more gives its middle, in ticks.
     /// </returns>
     private static Time BisectForZero(Func<Time, double> rangeRate, Time tLow, double gLow, Time tHigh, double gHigh,
+        double toleranceSeconds) =>
+        BisectBracket(rangeRate, tLow, gLow, tHigh, gHigh, toleranceSeconds).NearerZero();
+
+    /// <summary>
+    /// The last bracket of the bisection of <see cref="BisectForZero(Func{Time, double}, Time, double, Time, double, double)"/>,
+    /// with the range rates at its ends.
+    /// </summary>
+    private static ZeroBracket BisectBracket(Func<Time, double> rangeRate, Time tLow, double gLow, Time tHigh, double gHigh,
         double toleranceSeconds)
     {
         const int maxIterations = 80;
@@ -2017,13 +2046,33 @@ public static class ConjunctionAssessment
             }
         }
 
-        long width = (tHigh - tLow).Ticks;
-        if (width == 1)
+        return new ZeroBracket(tLow, gLow, tHigh, gHigh);
+    }
+
+    /// <summary>The last bracket of a bisection of the range rate, negative at <see cref="Low"/>, zero or positive at
+    /// <see cref="High"/>.</summary>
+    private readonly record struct ZeroBracket(Time Low, double LowRate, Time High, double HighRate)
+    {
+        /// <summary>
+        /// On a bracket one tick wide, the tick nearer the zero of the chord of the range rate (#624); the middle, in
+        /// ticks, of a bracket left wider by a tolerance of a tick or more.
+        /// </summary>
+        public Time NearerZero()
         {
-            return System.Math.Abs(gHigh) < System.Math.Abs(gLow) ? tHigh : tLow;
+            long width = (High - Low).Ticks;
+            if (width == 1)
+            {
+                return System.Math.Abs(HighRate) < System.Math.Abs(LowRate) ? High : Low;
+            }
+
+            return Low.AddTicks(width / 2);
         }
 
-        return tLow.AddTicks(width / 2);
+        /// <summary>
+        /// Whether the bracket is still closed by <paramref name="end"/>, the range rate exactly zero there: every middle
+        /// of the bisection was closing, so the zero is that end itself, whatever the width the tolerance left (#641).
+        /// </summary>
+        public bool IsClosedByAZeroAt(Time end) => HighRate == 0.0 && High.EqualsExact(end);
     }
 
     private static List<Time> BuildDenseIntervalBoundaries(
@@ -2459,9 +2508,9 @@ public static class ConjunctionAssessment
         EncounterCovarianceResolver secondaryResolver,
         CloseApproachSearch? search = null)
     {
-        // The closest end of a window without a close approach (#621); a close approach the search finds on an end (its
-        // range-rate zero in the half-tick next to it, or exactly on it) is one the window holds, not flagged (adversarial
-        // review of #621)
+        // The closest end of a window without a close approach (#621); a close approach the sampled search finds on an end
+        // (its range-rate zero in the half-tick next to it) is one the window holds, not flagged (adversarial review of
+        // #621); a zero exactly on an end is no close approach on either path (#743, #641)
         var qualityFlags = windowHoldsNoCloseApproach
             ? EncounterQualityFlags.TcaAtWindowEnd
             : EncounterQualityFlags.None;
@@ -2998,19 +3047,38 @@ public static class ConjunctionAssessment
             return BuildUniformSearchEpochs(window, ComputeCloseApproachSearchStep(sampleStep, maximumEventSearchStep, bisectionToleranceSeconds));
         }
 
-        var epochs = new List<Time> { window.StartDate };
         var boundaries = new List<Time> { window.StartDate };
         boundaries.AddRange(denseKnots);
         boundaries.Add(window.EndDate);
+        return SubdivideSearchIntervals(boundaries, maximumEventSearchStep);
+    }
 
+    /// <summary>
+    /// The epochs of the sampled search between the knots of the propagated sources: the knots, and between two of them
+    /// more than <paramref name="maximumEventSearchStep"/> and one tick apart, the fewest epochs evenly spaced that leave no
+    /// gap wider by more than one tick. About the Earth a step of 60 TT seconds spans 60 s and one tick of its TDB labels
+    /// when TDB − TT increases, which a strict comparison split at its middle, one read more for a read 100 ns closer
+    /// (#642: the rule of the reads over the window of the dense search, #628, in ticks with one tick of slack). Below a
+    /// tick of bisection tolerance the close approaches are those of the strict rule, bit for bit; with a coarser one, an
+    /// interval of k steps and one tick, k ≥ 2, has k subdivisions where it had k + 1, so a close approach in it ends on
+    /// the middle of another bracket, within that tolerance.
+    /// </summary>
+    /// <param name="boundaries">The sorted knots, the window ends first and last.</param>
+    /// <param name="maximumEventSearchStep">The largest spacing of the epochs, but for one tick.</param>
+    /// <returns>The epochs of the search, in order.</returns>
+    internal static List<Time> SubdivideSearchIntervals(IReadOnlyList<Time> boundaries, TimeSpan maximumEventSearchStep)
+    {
+        var epochs = new List<Time> { boundaries[0] };
+        long spacingTicks = System.Math.Max(1L, maximumEventSearchStep.Ticks);
         for (int i = 1; i < boundaries.Count; i++)
         {
             var left = boundaries[i - 1];
             var right = boundaries[i];
             double intervalSeconds = (right - left).TotalSeconds;
-            if (intervalSeconds > maximumEventSearchStep.TotalSeconds)
+            long gapTicks = (right - left).Ticks;
+            if (gapTicks - 1 > spacingTicks)
             {
-                int subdivisions = (int)System.Math.Ceiling(intervalSeconds / maximumEventSearchStep.TotalSeconds);
+                int subdivisions = (int)System.Math.Ceiling((gapTicks - 1) / (double)spacingTicks);
                 for (int subdivision = 1; subdivision < subdivisions; subdivision++)
                 {
                     epochs.Add(left.AddSeconds(intervalSeconds * subdivision / subdivisions));

@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16 and 17 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17 and 18 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -63,7 +63,9 @@ illumination of a site measured from the geodetic normal, whatever the site; the
 perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit;
 angles brought into [0, 2π) without the bias of the double 2π (step 16, whose goldens of `KeplerianElementsTests`, #473, and bound of the TDB − TT departure in the tests, #659,
 change the tests only); the SSB-mode tests at RK7(8) 1e-10 instead of 1e-9 (step 17, #752, the tests only, the
-figures in SSB mode of `docs/reference/spacecraft.md` measured again).
+figures in SSB mode of `docs/reference/spacecraft.md` measured again); the measure-zero cases of the close-approach
+search (step 18: a range rate exactly zero at a seed or a window end, and one sample less per step one tick longer than
+`MaxEventSearchStep`).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -391,6 +393,31 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   RK7(8) with a propagated covariance), give the same CDM byte for byte (compared once, outside the suite, on the CDMs of every option before and after
   the change for the five spacecraft of `AvoidanceFuelTests` on the four paths, the NAIF ids of the trials aside; the
   suite asserts the trial mass and the three CDM terms on every path). Migration: none.
+- **The close-approach search at a range rate exactly zero** (step 18 of #850, cases of measure zero; #621's rule, decided
+  by S. Guillet, 2026-11-17: a close approach is an interior local minimum, no window end listed, the closest end
+  flagged `TcaAtWindowEnd` when the window holds none). On the sampled path (the `ILocalizable` overloads, the
+  screening, the avoidance options), a range rate exactly zero at the window start, the distance growing from it, was
+  listed by `AnalyzeAll` and returned unflagged by `Analyze` ([#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
+  and so was one exactly at the window end, closing before it (with a `BisectionToleranceSeconds` coarser than a tick,
+  the middle of the last bracket of its bisection, where the range rate is still negative); both are now that end, no
+  close approach, as on two propagations, a zero inside the last half-tick still the end. On two propagations, the
+  fallback over the window listed that middle too
+  ([#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641)), and a seed where the range
+  rate is exactly zero was listed whatever its sides, a maximum of the distance included
+  ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639)): it is now listed only when
+  the range rate is not negative a tick after it nor positive a tick before it, and otherwise searched after it or
+  before it as for a non-zero rate. The sampled search subdivides an interval of the knots of its trajectories only
+  when it is longer than `MaxEventSearchStep` by more than a tick
+  ([#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642)): about the Earth a step of
+  60 TT seconds spans 60 s and one tick of its TDB labels when TDB − TT increases, which it split at its middle, 394
+  samples for 359 on a 3 h window between two trajectories at fixed 60 s steps, the close approaches bit for bit at the
+  default `BisectionToleranceSeconds`, below a tick (with a coarser tolerance, a close approach in an interval of k ≥ 2
+  steps and one tick, which has k subdivisions where it had k + 1, moves within that tolerance). The rule of #639 is the
+  seed's: with `ReadRangeRateOverWindow`, a read that lands exactly on a zero the range rate only touches, closing on
+  both sides, is still listed. What moves: those cases of an exact 0.0, and the coarse-tolerance case of #642; no
+  golden or figure moves, and of the SSA tests only those of the exact-zero cases (the zero at the window start of the
+  sampled search, a test that asserted the start, now no close approach; its zero at the end, a row moved to a test of
+  its own). Migration: none.
 
 **Known limitations**
 
@@ -416,7 +443,10 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838))
 and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828))
 and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654))
-and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758)),
+and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758))
+and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
+[#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
+[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
