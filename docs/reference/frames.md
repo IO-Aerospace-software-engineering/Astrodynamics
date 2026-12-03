@@ -224,6 +224,23 @@ coordinates, or from the kernels with no frame kernel of its id loaded), decided
 before, a site's frame threw), and so a CIRS or TIRS end, by instance or by name (#656; before, it threw); the frame of a spacecraft is SPICE's by name,
 which reads the frame kernel and the CK written for it.
 
+The cost of a window read in such a frame, against the same read in ICRF (`ManagedFrameReadBenchmarks`, #761:
+`SpiceApi.ReadEphemeris` over 1000 epochs one minute apart, BenchmarkDotNet default job, Linux x64 container,
+2026-12-03). SPICE reads the 1000 states in one call; in TIRS each is then rotated by the library's IAU 2006/2000B
+chain, and with a light-time correction, when the observer is not the centre of the frame, at the epoch of that centre
+seen from the observer, which reads the observer and the centre from the solar system barycentre and iterates the
+centre's light time, three single-epoch SPICE reads per epoch:
+
+| Read of 1000 epochs | ICRF | TIRS |
+|---------------------|------|------|
+| The Moon from the Earth, `None` | 2.0 ms | 9.2 ms |
+| The Moon from the Earth, `LT` (the observer is the centre of TIRS: rotated at the epoch) | 3.6 ms | 9.9 ms |
+| The Earth from the Moon, `None` | 2.0 ms | 8.7 ms |
+| The Earth from the Moon, `LT` (rotated at the epoch of the Earth seen from the Moon) | 3.8 ms | 21.1 ms |
+
+The rotation by the IAU chain, about 7 µs per epoch, is most of the cost of TIRS; the reads at the centre's epoch add
+about 11 µs per epoch.
+
 ### TEME
 
 `Frame.TEME` is the True Equator, Mean Equinox frame of the SGP4/SDP4 states of a TLE, an instance of `TemeFrame`

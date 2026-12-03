@@ -169,6 +169,8 @@ public class ConjunctionCovarianceBenchmarks
 {
     private Spacecraft _protected = null!;
     private Spacecraft _secondary = null!;
+    private PropagationSolution _protectedTrajectory = null!;
+    private PropagationSolution _secondaryTrajectory = null!;
     private Window _window;
 
     [GlobalSetup]
@@ -187,9 +189,10 @@ public class ConjunctionCovarianceBenchmarks
         var protectedCraft = CovariancePropagationBenchmarks.NewSpacecraft(-1201, WithRtnCovariance(protectedOrbit, sigma));
         _secondary = CovariancePropagationBenchmarks.NewSpacecraft(-1202, WithRtnCovariance(secondaryOrbit, sigma));
         var propagation = new Window(epoch, epoch.AddDays(1.0));
-        foreach (var craft in new[] { protectedCraft, _secondary })
+        var solutions = new PropagationSolution[2];
+        foreach (var (craft, index) in new[] { (protectedCraft, 0), (_secondary, 1) })
         {
-            craft.Propagate(propagation, new PropagationOptions
+            solutions[index] = craft.Propagate(propagation, new PropagationOptions
             {
                 Integrator = new RK78IntegratorOptions
                 {
@@ -204,6 +207,8 @@ public class ConjunctionCovarianceBenchmarks
         }
 
         _protected = protectedCraft;
+        _protectedTrajectory = solutions[0];
+        _secondaryTrajectory = solutions[1];
         _window = new Window(epoch.AddHours(22.0), epoch.AddHours(24.0));
     }
 
@@ -213,6 +218,18 @@ public class ConjunctionCovarianceBenchmarks
 
     [Benchmark(Description = "Analyze, covariance propagated to TCA")]
     public EncounterCase Propagated() => ConjunctionAssessment.Analyze(_protected, _secondary, _window);
+
+    [Benchmark(Description = "AnalyzeAll, covariance propagated to TCA")]
+    public IReadOnlyList<EncounterCase> AnalyzeAll() => ConjunctionAssessment.AnalyzeAll(_protected, _secondary, _window);
+
+    // The overloads of the two propagations: the polynomial search on their stored steps (#447)
+    [Benchmark(Description = "Analyze on the two propagations, covariance propagated to TCA")]
+    public EncounterCase PropagatedOnTrajectories() => ConjunctionAssessment.Analyze(_protected,
+        _protectedTrajectory, _secondary, _secondaryTrajectory, _window);
+
+    [Benchmark(Description = "AnalyzeAll on the two propagations, covariance propagated to TCA")]
+    public IReadOnlyList<EncounterCase> AnalyzeAllOnTrajectories() => ConjunctionAssessment.AnalyzeAll(_protected,
+        _protectedTrajectory, _secondary, _secondaryTrajectory, _window);
 
     // The protected object, a LEO at 700 km inclined by 98.2°, and a secondary object passing, in the two-body problem,
     // 200 m from it at tca (120 m radial, 160 m normal) with its velocity turned by 70° about the radial direction: the

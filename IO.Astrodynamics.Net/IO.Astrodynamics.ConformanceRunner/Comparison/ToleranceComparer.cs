@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using IO.Astrodynamics.ConformanceRunner.Models;
 
 namespace IO.Astrodynamics.ConformanceRunner.Comparison;
@@ -24,22 +23,5 @@ public static class ToleranceComparer
     public static bool Passes(double absDelta, double relDelta, TolerancePair tol)
     {
         return absDelta <= tol.AbsTol || relDelta <= tol.RelTol;
-    }
-
-    /// <summary>
-    /// Resolve the tolerance of the stm blocks: case override takes precedence over defaults. The categories of the suite
-    /// resolve theirs without fallback (<see cref="OutputComparer"/>).
-    /// </summary>
-    public static TolerancePair ResolveTolerance(
-        string metricName,
-        Dictionary<string, TolerancePair> defaults,
-        Dictionary<string, TolerancePair> overrides)
-    {
-        if (overrides != null && overrides.TryGetValue(metricName, out var ov))
-            return ov;
-        if (defaults != null && defaults.TryGetValue(metricName, out var def))
-            return def;
-        // Fallback: tight tolerance
-        return new TolerancePair { AbsTol = 1e-12, RelTol = 1e-12 };
     }
 }

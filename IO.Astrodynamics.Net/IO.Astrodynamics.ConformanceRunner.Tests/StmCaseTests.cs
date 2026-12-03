@@ -114,8 +114,9 @@ public sealed class StmCaseTests : IDisposable
         // Arrange
         EditGolden(outputs => outputs["final_stm"]!.AsArray().RemoveAt(5));
 
-        // Act: a case that fails the validation is named by its directory, its inputs not read
-        var stm = new Runner(_directory, KernelsPath).Run().Results.Single(r => r.CaseId == "001");
+        // Act: a case that fails the validation is named by the id of its inputs, unambiguous across the categories (#456:
+        // by its directory, 001, before)
+        var stm = new Runner(_directory, KernelsPath).Run().Results.Single(r => r.CaseId == StmCase);
 
         // Assert
         Assert.Equal("ERROR", stm.Status);
@@ -203,5 +204,25 @@ public sealed class StmCaseTests : IDisposable
         var rows = outputs["final_stm"]!.AsArray();
         return Enumerable.Range(0, 9)
             .Select(k => rows[rowOffset + k / 3]![columnOffset + k % 3]!.GetValue<double>()).ToArray();
+    }
+
+    [Fact]
+    public void StmCase_WithoutTheToleranceOfItsBlocks_IsAnError_WithoutFallback()
+    {
+        // Arrange: stm_block removed from tolerances.yaml (#456: 1e-12 absolute and relative before)
+        var path = Path.Combine(_directory, "tolerances.yaml");
+        var lines = File.ReadAllLines(path).ToList();
+        int key = lines.FindIndex(line => line.StartsWith("  stm_block:", StringComparison.Ordinal));
+        int next = lines.FindIndex(key + 1, line => line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith("    ", StringComparison.Ordinal));
+        lines.RemoveRange(key, (next < 0 ? lines.Count : next) - key);
+        File.WriteAllLines(path, lines);
+
+        // Act
+        var stm = new Runner(_directory, KernelsPath).Run().Results.Single(r => r.CaseId == StmCase);
+
+        // Assert (spec.md section 6.3)
+        Assert.Equal("ERROR", stm.Status);
+        Assert.Contains("final_stm", stm.Message);
+        Assert.Contains("stm_block", stm.Message);
     }
 }

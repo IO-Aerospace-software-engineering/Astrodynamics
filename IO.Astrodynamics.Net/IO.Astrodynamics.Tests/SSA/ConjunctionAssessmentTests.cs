@@ -147,8 +147,11 @@ public partial class ConjunctionAssessmentTests
     }
 
     [Fact]
-    public void FindCloseApproaches_TcaAtWindowStart_IsDetected()
+    public void FindCloseApproaches_ZeroRangeRateAtTheWindowStart_IsNoCloseApproach()
     {
+        // The range rate exactly zero at the window start, (0, 100, 0)·(10, 0, 0), and positive after: the distance grows
+        // from the start, a window end, no close approach (#743: the sampled search listed the start, unflagged, where two
+        // propagations list nothing; #621's rule on both paths). Analyze returns the closest end, flagged TcaAtWindowEnd
         var earth = CreateEarth();
         var start = TimeSystem.Time.J2000Tdb;
         var window = new Window(start, start.AddSeconds(30.0));
@@ -162,9 +165,7 @@ public partial class ConjunctionAssessmentTests
             primary, secondary, window,
             TimeSpan.FromSeconds(10.0), 1e-9, earth);
 
-        var tca = Assert.Single(tcas);
-        Assert.True(System.Math.Abs((tca - start).TotalSeconds) < 1e-6,
-            $"Expected TCA at window start, got offset {(tca - start).TotalSeconds:E6}s");
+        Assert.Empty(tcas);
     }
 
     // The sampled search (two ILocalizable objects) bisects each change of sign of the range rate between its samples and
@@ -181,8 +182,7 @@ public partial class ConjunctionAssessmentTests
     [InlineData(0L, 0.25)] // in the first tick, nearer the start: the start
     [InlineData(0L, 0.75)] // nearer the tick after it: that tick
     [InlineData(99_999_999L, 0.25)] // in the last tick, nearer the tick before the end: that tick
-    [InlineData(99_999_999L, 0.75)] // nearer the end: the end, the sampled search applies no window-end rule (#621)
-    [InlineData(100_000_000L, 0.0)] // exactly at the end: the end, as a zero exactly at the start is the start
+    [InlineData(99_999_999L, 0.75)] // nearer the end: the end, the sampled search keeping the nearer tick (#621)
     public void FindCloseApproaches_SampledSearch_ReturnsTheTickNearerTheZero(long zeroTicks, double fraction)
     {
         var earth = CreateEarth();
@@ -198,6 +198,27 @@ public partial class ConjunctionAssessmentTests
             earth);
 
         LabelAssert.Equal(start.AddTicks(zeroTicks + (fraction > 0.5 ? 1 : 0)), Assert.Single(tcas));
+    }
+
+    // A zero of the range rate exactly at the window end, closing before it, is that end, no close approach, on the sampled
+    // path as on two propagations (#621's rule; #641 on the dense path): the end was listed, unflagged, and with a tolerance
+    // coarser than a tick the middle of the last bracket, inside the window where the range rate is still negative
+    [Theory]
+    [InlineData(1.0e-9)]
+    [InlineData(1.0e-5)]
+    [InlineData(1.0e-3)]
+    public void FindCloseApproaches_SampledSearch_AZeroExactlyAtTheWindowEnd_IsNoCloseApproach(double tolerance)
+    {
+        var earth = CreateEarth();
+        var start = TimeSystem.Time.J2000Tdb;
+        var window = new Window(start, start.AddSeconds(10.0));
+        const double v = 7600.0;
+        var primary = new LinearMotionLocalizable(-2343, "P", earth, start, Vector3.Zero, Vector3.Zero);
+        var secondary = new LinearMotionLocalizable(-2344, "S", earth, start, new Vector3(100.0, -v * 10.0, 0.0),
+            new Vector3(0.0, v, 0.0));
+
+        Assert.Empty(ConjunctionAssessment.FindCloseApproaches(primary, secondary, window, TimeSpan.FromSeconds(1.0),
+            tolerance, earth));
     }
 
     [Fact]

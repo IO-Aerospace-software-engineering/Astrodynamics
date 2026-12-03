@@ -12,8 +12,10 @@ namespace IO.Astrodynamics.ConformanceRunner.Utilities;
 /// </summary>
 /// <remarks>
 /// The epoch is first matched against the pattern of <c>tagged_epoch</c> in <c>schemas/v1/case.schema.json</c>, so that
-/// the parser rejects whatever the schema rejects, then read by <see cref="DateTime.ParseExact(string, string[], IFormatProvider, DateTimeStyles)"/>
-/// with the invariant culture, which also rejects a date the pattern lets through (30 February).
+/// the parser rejects whatever the schema rejects, then read by <see cref="Time.Parse(string)"/>, the library's grammar,
+/// which also rejects a date the pattern lets through (30 February). Before #660 the runner read it with
+/// <see cref="DateTime.ParseExact(string, string[], IFormatProvider, DateTimeStyles)"/> and a table of its own, from
+/// before <c>Time</c> read the tags UTC and TT (#647).
 /// </remarks>
 public static class EpochParser
 {
@@ -34,18 +36,10 @@ public static class EpochParser
     private static readonly Regex Expression = new(Pattern, RegexOptions.CultureInvariant);
     private static readonly Regex WindowEndExpression = new(WindowEndPattern, RegexOptions.CultureInvariant);
 
-    // 0 to 7 decimals, 7 being the tick of DateTime (100 ns): the decimals are read exactly
-    private static readonly string[] Formats =
-    {
-        "yyyy-MM-dd'T'HH:mm:ss",
-        "yyyy-MM-dd'T'HH:mm:ss'.'f",
-        "yyyy-MM-dd'T'HH:mm:ss'.'ff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'fff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'ffff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'fffff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'ffffff",
-        "yyyy-MM-dd'T'HH:mm:ss'.'fffffff"
-    };
+    // An instant of the older goldens: an ISO 8601 UTC instant ending in Z, with up to 7 decimals
+    private static readonly Regex ZuluExpression = new(
+        @"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,7})?Z$",
+        RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The instant of a tagged epoch, in the time scale of its tag.
@@ -68,18 +62,8 @@ public static class EpochParser
 
     private static Time Read(string epoch, Regex expression)
     {
-        var (calendar, scale) = Split(epoch, expression);
-        DateTime dateTime;
-        try
-        {
-            dateTime = DateTime.ParseExact(calendar, Formats, CultureInfo.InvariantCulture, DateTimeStyles.None);
-        }
-        catch (FormatException ex)
-        {
-            throw new FormatException($"The epoch '{epoch}' is not a date of the calendar: {ex.Message}", ex);
-        }
-
-        return new Time(dateTime, ScaleOf(scale));
+        Split(epoch, expression);
+        return Calendar(epoch);
     }
 
     /// <summary>
@@ -92,18 +76,32 @@ public static class EpochParser
     {
         if (instant != null && instant.EndsWith('Z'))
         {
-            var dateTime = DateTime.ParseExact(instant[..^1], ZuluFormats, CultureInfo.InvariantCulture, DateTimeStyles.None);
-            return new Time(dateTime, TimeScale.UTC);
+            var match = ZuluExpression.Match(instant);
+            if (!match.Success || match.Length != instant.Length)
+            {
+                throw new FormatException(
+                    $"The instant '{instant}' is not a UTC instant of an older golden: YYYY-MM-DDThh:mm:ss with 0 to 7 decimals, then Z.");
+            }
+
+            return Calendar(instant);
         }
 
         return Parse(instant);
     }
 
-    private static readonly string[] ZuluFormats =
+    // A string of one of the runner's patterns, read by the library's grammar: a date the patterns let through but no
+    // calendar holds (30 February) is a FormatException naming the string
+    internal static Time Calendar(string text, TimeScale? scale = null)
     {
-        "yyyy-MM-dd'T'HH:mm:ss",
-        "yyyy-MM-dd'T'HH:mm:ss'.'FFFFFFF"
-    };
+        try
+        {
+            return scale.HasValue ? Time.Parse(text, scale.Value) : Time.Parse(text);
+        }
+        catch (FormatException ex)
+        {
+            throw new FormatException($"The epoch '{text}' is not a date of the calendar: {ex.Message}", ex);
+        }
+    }
 
     /// <summary>
     /// The tag of a tagged epoch: UTC, TAI, TT or TDB.
@@ -130,15 +128,4 @@ public static class EpochParser
         return (epoch[..space], epoch[(space + 1)..]);
     }
 
-    private static TimeScale ScaleOf(string scale)
-    {
-        // The pattern admits no other tag than these four
-        return scale switch
-        {
-            "UTC" => TimeScale.UTC,
-            "TAI" => TimeScale.TAI,
-            "TT" => TimeScale.TT,
-            _ => TimeScale.TDB
-        };
-    }
 }

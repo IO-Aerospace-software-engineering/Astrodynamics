@@ -50,16 +50,27 @@ public static class Program
         Console.WriteLine();
 
         var runner = new Runner(conformanceTestsPath, spiceKernelsPath);
-        var report = runner.Run();
-
-        // Write report
-        var options = new JsonSerializerOptions
+        RunnerReport report;
+        try
         {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
-        };
-        var reportJson = JsonSerializer.Serialize(report, options);
+            report = runner.Run();
+        }
+        catch (InvalidOperationException ex)
+        {
+            // The runner's kernels cannot be read (a Git LFS pointer, #456): no case can run
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+
+        // The report is written only once it validates against the suite's schema (#345)
+        var reportJson = SerializeReport(report);
+        var reportError = new Utilities.SchemaValidator(conformanceTestsPath).ValidateReport(reportJson);
+        if (reportError != null)
+        {
+            Console.Error.WriteLine($"Error: the report does not validate against schemas/{Utilities.SchemaValidator.ReportSchemaVersion}/runner-report.schema.json, and is not written: {reportError}");
+            return System.Math.Max(1, report.Summary.Failed + report.Summary.Errors);
+        }
+
         File.WriteAllText(outputPath, reportJson);
 
         // Print summary
@@ -104,6 +115,16 @@ public static class Program
         Console.WriteLine($"Report written to: {outputPath}");
 
         return report.Summary.Failed + report.Summary.Errors;
+    }
+
+    /// <summary>
+    /// The text of the report: the properties of <c>schemas/v1/runner-report.schema.json</c> only, every number finite
+    /// (a delta that is not a number written as <see cref="DeltaValue.NoDelta"/>), so that a value outside JSON throws
+    /// here rather than being written as a string (#345: "Infinity" before).
+    /// </summary>
+    internal static string SerializeReport(RunnerReport report)
+    {
+        return JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
     }
 
     private static int RunSmokeTest(string kernelsPath)

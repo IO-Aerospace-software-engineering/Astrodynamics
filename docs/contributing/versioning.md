@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16 and 17 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -63,13 +63,43 @@ illumination of a site measured from the geodetic normal, whatever the site; the
 perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit;
 angles brought into [0, 2π) without the bias of the double 2π (step 16, whose goldens of `KeplerianElementsTests`, #473, and bound of the TDB − TT departure in the tests, #659,
 change the tests only); the SSB-mode tests at RK7(8) 1e-10 instead of 1e-9 (step 17, #752, the tests only, the
-figures in SSB mode of `docs/reference/spacecraft.md` measured again).
-No API added; an instrument named `FRAME` or given
+figures in SSB mode of `docs/reference/spacecraft.md` measured again); the measure-zero cases of the close-approach
+search (step 18: a range rate exactly zero at a seed or a window end, and one sample less per step one tick longer than
+`MaxEventSearchStep`); the allocation of the conjunction analysis per read of the stored states (step 19, performance
+only, results bit for bit); the orientation grid of a propagation read only where something reads it (step 20,
+performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
+and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
+runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
+radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
 object's kernel of its directory now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an
 export change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial
 orbit; the OPM and OMM writers write their dates with seven fraction digits, one more than before.
+
+**Added**
+
+- **A star of a radial velocity** ([#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723),
+  closing the last item of [#718](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/718); step
+  22 of #850, D11, decided by S. Guillet, 2026-12-03). An additive constructor overload of `Star` takes the radial
+  velocity last and required, `radialVelocity`, in m/s, positive receding (Gaia's `radial_velocity` times 1000), and
+  `Star.RadialVelocity` returns it, 0 for a star built without it; no sigma is taken. A radial velocity other than 0
+  moves the star as SOFA's `iauStarpm` does, its light-time and relativistic terms included: `iauStarpv`'s inertial
+  velocity of the observed one, then the place observed at the epoch, fed μα* without a division by cos δ (so at a
+  pole too). Against `iauStarpm` (`tools/sofa_reference/starpm_ref.c --radial-velocity`): 8.9e-16 rad in direction,
+  below the resolution of the returned angles, and 6.7e-16 relative in distance, 1 to 1000 years after the catalog
+  epoch. Barnard's star's −110.47 km/s (Gaia DR3) moves it by 64.28 mas after 10 years, 6.46″ after 100 and 11.38′
+  after 1000. `GetEquatorialCoordinates` gives `iauStarpm`'s distance (1/parallax at the epoch), `Parallax` and
+  `Distance` stay the catalog's, the sigmas do not change, and the velocity of its states (`GetGeometricStateRelativeTo`,
+  `GetEphemeris`, `Propagate`, `Scenario.Simulate`, the SPK of `WriteEphemeris` and so the Cosmographia export) is the
+  derivative of its position, c β_i / (1 + p̂ · β_i), which varies: 6.4e-10 relative from the derivative of
+  `iauStarpm`, the resolution of its differences. A radial velocity that is not finite, or not 0 with a space velocity
+  above `iauStarpv`'s 0.5 c (where SOFA sets the velocity to zero, its status 2, and the star would not move), throws
+  `ArgumentOutOfRangeException` naming `radialVelocity`. A radial velocity of 0, given or not, keeps the closed form of
+  the straight line of #718 and #731, bit for bit (the existing tests unchanged); the step between the two models is the
+  departure of that closed form from `iauStarpm`, 2.4e-10 rad and 7.6e-6 relative in distance after 1000 years for
+  Barnard's star ([Stars](../reference/stars.md#the-radial-velocity)).
 
 **Changed**
 
@@ -216,6 +246,24 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
 
 **Fixed**
+
+- **The conformance runner applies the rules of the suite** ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345),
+  [#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456),
+  [#633](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/633),
+  [#660](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/660), step 21 of #850; neither package
+  changes). Its report validates against the suite's `schemas/v1/runner-report.schema.json` and is written only then
+  (no `passed`, `golden_value` nor `accuracy_by_metric`, which the console keeps; a delta that is not a finite number
+  written -1, as the suite's `tools/cspice_runner` writes it, where `"Infinity"` was written). The `conformance` job
+  gives it the suite's `data/` instead of the library's test kernels, every file checked for a Git LFS pointer; a case's
+  kernels are loaded last, a file of the runner's set read again by SPICE; the declared ephemeris kernel and reference
+  frame are checked for every case; each result logs the case's frame and kernels, the Earth orientation file by its
+  internal name read from the file; a case is
+  validated against the schemas of its `schema_version` and named by its id when it fails them; the tolerance of the
+  `stm` blocks has no fallback (1e-12 before); a key of `tolerances.yaml` it does not read no longer aborts the run;
+  EME2000 and J2000 are no longer mapped to ICRF. The attitude samples and the first burn's minimum epoch of a TDB start
+  are the TDB labels the propagation gives TT₀ + s, not a TT computed from the TDB start (every case starts at whole UTC
+  seconds, where both forms are the same instant), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
+  the suite read as before. On the suite's main (33286d2), 201 of 201 cases, every delta bit for bit (Linux x64).
 
 - **The light time of the occultation search with a point against an ellipsoid**
   ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
@@ -391,6 +439,69 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   RK7(8) with a propagated covariance), give the same CDM byte for byte (compared once, outside the suite, on the CDMs of every option before and after
   the change for the five spacecraft of `AvoidanceFuelTests` on the four paths, the NAIF ids of the trials aside; the
   suite asserts the trial mass and the three CDM terms on every path). Migration: none.
+- **The close-approach search at a range rate exactly zero** (step 18 of #850, cases of measure zero; #621's rule, decided
+  by S. Guillet, 2026-11-17: a close approach is an interior local minimum, no window end listed, the closest end
+  flagged `TcaAtWindowEnd` when the window holds none). On the sampled path (the `ILocalizable` overloads, the
+  screening, the avoidance options), a range rate exactly zero at the window start, the distance growing from it, was
+  listed by `AnalyzeAll` and returned unflagged by `Analyze` ([#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
+  and so was one exactly at the window end, closing before it (with a `BisectionToleranceSeconds` coarser than a tick,
+  the middle of the last bracket of its bisection, where the range rate is still negative); both are now that end, no
+  close approach, as on two propagations, a zero inside the last half-tick still the end. On two propagations, the
+  fallback over the window listed that middle too
+  ([#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641)), and a seed where the range
+  rate is exactly zero was listed whatever its sides, a maximum of the distance included
+  ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639)): it is now listed only when
+  the range rate is not negative a tick after it nor positive a tick before it, and otherwise searched after it or
+  before it as for a non-zero rate. The sampled search subdivides an interval of the knots of its trajectories only
+  when it is longer than `MaxEventSearchStep` by more than a tick
+  ([#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642)): about the Earth a step of
+  60 TT seconds spans 60 s and one tick of its TDB labels when TDB − TT increases, which it split at its middle, 394
+  samples for 359 on a 3 h window between two trajectories at fixed 60 s steps, the close approaches bit for bit at the
+  default `BisectionToleranceSeconds`, below a tick (with a coarser tolerance, a close approach in an interval of k ≥ 2
+  steps and one tick, which has k subdivisions where it had k + 1, moves within that tolerance). The rule of #639 is the
+  seed's: with `ReadRangeRateOverWindow`, a read that lands exactly on a zero the range rate only touches, closing on
+  both sides, is still listed. What moves: those cases of an exact 0.0, and the coarse-tolerance case of #642; no
+  golden or figure moves, and of the SSA tests only those of the exact-zero cases (the zero at the window start of the
+  sampled search, a test that asserted the start, now no close approach; its zero at the end, a row moved to a test of
+  its own). Migration: none.
+- **The allocation of the conjunction analysis per read of the stored states**
+  ([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447), step 19 of #850, performance
+  only). #447 measured 403 MB per call of `ConjunctionAssessment.Analyze` on two participants propagated over one day,
+  over a 2 h window (`ConjunctionCovarianceBenchmarks`); the sort of every stored state at each read, which made it,
+  went with [#522](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/522), leaving 4.35 MB
+  (main `11bdce8`). A read of the stored states of a spacecraft (internal `Lagrange.InterpolateSorted`) now allocates its
+  result only, its stencil, times and coefficients on the stack, where it allocated a list, a LINQ iterator and two arrays, and
+  the polynomial search on two propagations loops where it called `Max`, `All`, `Any` and `Where` with a delegate:
+  `Analyze` on the pair of #447 allocates 2.61 MB with the covariance held in RTN (4.35 MB before), 3.28 MB propagated
+  (5.02 MB), `AnalyzeAll` 3.30 MB (5.04 MB), and on the two propagations 1.55 MB and 1.57 MB (1.95 MB and 1.97 MB),
+  without a collection in the measured iterations (BenchmarkDotNet, Linux x64, 2026-12-03); the times do not move
+  beyond the noise of the runs. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
+  allocations of `ConjunctionCovarianceBenchmarks`. Migration: none.
+- **The orientation grid of a propagation read only where something reads it**
+  ([#595](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/595), step 20 of #850, performance
+  only). `CentralBodyPropagator` read the 60 s grid of its central body's orientation (internal
+  `PropagationFrameOrientationCache`) when it was built, whatever its forces: 1445 frame reads for a day of a point-mass
+  propagation that reads no orientation. It still reads it when it is built where a force reads the orientation (a
+  geopotential of degree 2 or more, drag), and otherwise at the first read of the cache, if any (an attitude toward a
+  site of the body, a force of the caller), the frame's own orientations read with no cache active, as before; a
+  propagation whose forces read no orientation of its central body (a point mass, a geopotential of degree 0 or 1, the
+  third bodies, solar, albedo and thermal radiation pressure, without drag) reads none. An epoch SPICE does not cover still throws, with
+  SPICE's message, where a force reads it, and a point mass still runs there. Building and running a point-mass LEO
+  propagation (BenchmarkDotNet, `SteadyStateJob`, Linux x64 container, 2026-12-03): one day in RK7(8) 7.5 ms (12.4 ms
+  before), one hour 0.31 ms (0.49 ms), one day in Velocity-Verlet at 10 s 6.2 ms (10.5 ms), 300 KB less allocated per
+  day (`PointMassBenchmarks`, new). Every result bit for bit (`PropagationFrameOrientationCacheTests`: the grid read on
+  demand, inside the cache's own scope, against the grid read when the propagator is built, through the attitude record
+  of both integrators), but for a frame the data provider does not know (an `ArgumentException`, a frame without
+  orientations in a `MemoryDataProvider`): a propagation that reads no orientation of it ran no further than its
+  constructor, which threw, and now runs; one whose forces read it still throws from its constructor; one where
+  something else reads it (an attitude toward a site of the body) throws from its run, after the re-arm, a run that
+  throws as any other (`MemoryDataProviderBodyTests`). A grid read on demand reads the data provider and the kernel pool
+  of its first read, those of the construction unless the caller changed them in between. The benchmarks whose forces
+  rotate (`RK78Benchmarks`, `VVBenchmarks`) allocate what they did, and no golden moves. In
+  `docs/reference/integrators.md` (#346) the times of the table are those of the steady state (#876, the machine of the
+  table): Velocity-Verlet 20.5, 10.0 and 5.0 ms at 0.5, 1 and 2 s (21.0, 10.5, and about 5 or about 24 ms, bimodal), and
+  RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
+  Migration: none.
 
 **Known limitations**
 
@@ -416,7 +527,12 @@ fields of a TLE and the mean hyperbola ([#843](https://github.com/IO-Aerospace-s
 mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/838))
 and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828))
 and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654))
-and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758)),
+and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758))
+and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/718),
+[#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723))
+and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
+[#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
+[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
