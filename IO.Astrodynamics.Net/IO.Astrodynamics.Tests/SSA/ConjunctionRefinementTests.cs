@@ -870,8 +870,8 @@ public class ConjunctionRefinementTests
         // No seed, closing up to the window end, zero exactly there: the reads give the end itself, whose range rate is
         // exactly zero, even with a tolerance of a tick or more, where the bisection of the last pair of reads ends on the
         // middle of its last bracket, inside the window. This is RefineOnRangeRate only: the dense search drops that end
-        // (Inside), then its fallback bisects the whole window again, which with a tolerance coarser than a tick ends on
-        // the middle of its last bracket and lists it, the range rate negative there (as before #628; out of its scope)
+        // (Inside), and its fallback lists nothing for it either (#641,
+        // AZeroRangeRateAtTheWindowEnd_ClosingBefore_IsNoCloseApproach_WhateverTheTolerance)
         var candidates = Candidates(11);
         var end = candidates[^1];
         var rangeRate = InsideOnly(candidates, epoch => epoch == end ? 0.0 : -1.0);
@@ -906,8 +906,10 @@ public class ConjunctionRefinementTests
         AssertWithinATick(970.0, Assert.Single(tca));
     }
 
-    [Fact]
-    public void AMinimumInTheLastPairOfReads_ThatItsBisectionStepsOver_IsFoundByTheBisectionOverTheWindow()
+    [Theory]
+    [InlineData(1.0e-9)]
+    [InlineData(1.0e-3)] // a tolerance coarser than a tick: its last bracket closed by a receding epoch, not the end (#641)
+    public void AMinimumInTheLastPairOfReads_ThatItsBisectionStepsOver_IsFoundByTheBisectionOverTheWindow(double tolerance)
     {
         // No seed, closing up to the window end, exactly zero there, but receding over [960, 970) s: a minimum at 960 s in
         // the last pair of reads (950 and 1000 s, 50 s apart, both closing), narrower than the reads. That pair's bisection
@@ -920,9 +922,12 @@ public class ConjunctionRefinementTests
         var rangeRate = InsideOnly(candidates, epoch => epoch == end ? 0.0 : Steps(960.0, 970.0)(epoch));
 
         var tca = ConjunctionAssessment.CloseApproachesOnRangeRate(Array.Empty<TimeSystem.Time>(), candidates, rangeRate,
-            Tolerance, ReadSpacing);
+            tolerance, ReadSpacing);
 
-        AssertWithinATick(960.0, Assert.Single(tca));
+        // Within a tick, or the half-width of the last bracket of a coarser tolerance
+        double error = (Assert.Single(tca) - Epoch).TotalSeconds - 960.0;
+        Assert.True(System.Math.Abs(error) <= System.Math.Max(1.0e-7, tolerance) * (1.0 + 1.0e-6),
+            $"TCA {error:E3} s from the zero");
     }
 
     [Theory]
@@ -1017,5 +1022,121 @@ public class ConjunctionRefinementTests
         {
             Assert.All(candidates, candidate => Assert.True(counts.ContainsKey(candidate)));
         }
+    }
+
+    // ---- Step 18 of #850: a range rate exactly zero at a seed that is no minimum (#639), and at the window end with a
+    // tolerance coarser than a tick (#641), measure-zero cases where #621's rule did not hold ----
+
+    // Exactly zero at the seed, so that its secants are undefined, and on each side: "maximum" closing over (500, 850) s
+    // after receding over [150, 500) s, the seed a maximum of the distance (the reproduction of #639); "receding" receding
+    // from 150 s on, the range rate touching zero at the seed; "closing" closing up to 850 s, touching zero at the seed
+    private static Func<TimeSystem.Time, double> ZeroAtTheSeed(TimeSystem.Time seed, string shape)
+    {
+        var sides = shape switch
+        {
+            "maximum" => Steps(150.0, 500.0, 850.0),
+            "receding" => Steps(150.0),
+            _ => Steps(850.0)
+        };
+        return epoch => epoch.EqualsExact(seed) ? 0.0 : sides(epoch);
+    }
+
+    [Theory]
+    [InlineData("maximum", false, new[] { 150.0, 850.0 })]
+    [InlineData("maximum", true, new[] { 150.0, 850.0 })]
+    [InlineData("receding", false, new[] { 150.0 })]
+    [InlineData("receding", true, new[] { 150.0 })]
+    [InlineData("closing", false, new[] { 850.0 })]
+    public void ARangeRateExactlyZeroAtASeed_ThatIsNoMinimum_IsSearchedAsANonZeroRate(string shape, bool overTheWindow,
+        double[] expectedSeconds)
+    {
+        // #639: a seed whose range rate is exactly zero was listed whatever its sides, a maximum of the distance included
+        // (main returned [500 s] for the three shapes, and [150, 500, 850] s with the reads for the maximum). The seed is a
+        // close approach only where the range rate goes from negative to zero or positive; otherwise its zero is searched
+        // as for a non-zero rate, on the side the range rate points to a tick from the seed. The reference: the zeros of
+        // the range rate from negative to positive, 150 and 850 s. The rule is the seed's: the reads over the window, whose
+        // epochs hold the seed's, bisect each change from negative to zero or positive between two reads, so "closing"
+        // with them lists 500 s too, a read exactly on a zero the range rate touches (a measure-zero case left as it is)
+        var candidates = Candidates(11);
+        var rangeRate = InsideOnly(candidates, ZeroAtTheSeed(candidates[5], shape));
+
+        var tca = ConjunctionAssessment.RefineOnRangeRate(new[] { candidates[5] }, candidates, rangeRate, Tolerance,
+            Reads(overTheWindow));
+
+        Assert.Equal(expectedSeconds.Length, tca.Count);
+        for (int index = 0; index < tca.Count; index++)
+        {
+            AssertWithinATick(expectedSeconds[index], tca[index]);
+        }
+    }
+
+    [Theory]
+    [InlineData(1.0e-9, false, -1)]
+    [InlineData(1.0e-5, false, -1)]
+    [InlineData(1.0e-3, false, -1)]
+    [InlineData(1.0e-9, true, -1)]
+    [InlineData(1.0e-5, true, -1)]
+    [InlineData(1.0e-3, true, -1)]
+    [InlineData(1.0e-3, false, 10)] // seeded at the end
+    [InlineData(1.0e-3, false, 2)] // seeded inside
+    [InlineData(1.0e-3, true, 2)]
+    public void AZeroRangeRateAtTheWindowEnd_ClosingBefore_IsNoCloseApproach_WhateverTheTolerance(double tolerance,
+        bool overTheWindow, int seed)
+    {
+        // #641: closing up to the window end, exactly zero there. The refinement gives the end, which the dense search
+        // drops; its fallback then bisected the window again, and with a tolerance coarser than a tick listed the middle of
+        // its last bracket, inside the window where the range rate is still negative (1e-5 and 1e-3 s). The zero is the end
+        // itself, no close approach, whatever the tolerance: Analyze returns that end, flagged (#621)
+        var candidates = Candidates(11);
+        var end = candidates[^1];
+        var rangeRate = InsideOnly(candidates, epoch => epoch.EqualsExact(end) ? 0.0 : -1.0);
+        var minima = seed < 0 ? Array.Empty<TimeSystem.Time>() : new[] { candidates[seed] };
+
+        Assert.Empty(ConjunctionAssessment.CloseApproachesOnRangeRate(minima, candidates, rangeRate, tolerance,
+            Reads(overTheWindow)));
+    }
+
+    [Fact]
+    public void TheSampledSearch_SubdividesAnInterval_OnlyWhenLongerThanTheStepByMoreThanATick()
+    {
+        // #642: about the Earth a step of 60 TT seconds spans 60 s and one tick of its TDB labels when TDB − TT increases;
+        // the sampled search split such an interval at its middle, one read more for a read 100 ns closer. In ticks with
+        // one tick of slack, as the reads over the window of the dense search (#628)
+        var step = TimeSpan.FromSeconds(60.0);
+        var oneTickOver = new[] { Epoch, Epoch.AddTicks(step.Ticks + 1), Epoch.AddTicks(2 * step.Ticks + 2) };
+        LabelAssert.Equal(oneTickOver, ConjunctionAssessment.SubdivideSearchIntervals(oneTickOver, step));
+
+        // Two ticks over the step: two intervals
+        var twoTicksOver = new[] { Epoch, Epoch.AddTicks(step.Ticks + 2) };
+        Assert.Equal(3, ConjunctionAssessment.SubdivideSearchIntervals(twoTicksOver, step).Count);
+
+        // Longer: the epochs of before, evenly spaced
+        var longer = new[] { Epoch, Epoch.AddSeconds(150.0) };
+        LabelAssert.Equal(new[] { Epoch, Epoch.AddSeconds(50.0), Epoch.AddSeconds(100.0), Epoch.AddSeconds(150.0) },
+            ConjunctionAssessment.SubdivideSearchIntervals(longer, step));
+    }
+
+    [Theory]
+    [InlineData(1.0e-9)]
+    [InlineData(1.0e-3)]
+    public void TheSampledSearch_ListsNoWindowEndWhereTheRangeRateIsExactlyZero(double tolerance)
+    {
+        // #743 and #621's rule on the sampled path, on constructed range rates: zero exactly at the start then receding,
+        // or closing up to a zero exactly at the end, is a window end, no close approach; a minimum inside is listed
+        var samples = Candidates(11);
+        var start = samples[0];
+        var end = samples[^1];
+        Assert.Empty(ConjunctionAssessment.CloseApproachesOnSamples(samples,
+            epoch => epoch.EqualsExact(start) ? 0.0 : 1.0, tolerance));
+        Assert.Empty(ConjunctionAssessment.CloseApproachesOnSamples(samples,
+            epoch => epoch.EqualsExact(end) ? 0.0 : -1.0, tolerance));
+
+        // Receding over [940, 980) s, then closing up to the zero at the end: the minimum at 940 s, whose bisection
+        // (middle 950 s, receding) does not close its last bracket at the end
+        var tca = ConjunctionAssessment.CloseApproachesOnSamples(samples,
+            epoch => epoch.EqualsExact(end) ? 0.0 : Steps(940.0, 980.0)(epoch), tolerance);
+        double error = (Assert.Single(tca) - Epoch).TotalSeconds - 940.0;
+        Assert.True(System.Math.Abs(error) <= System.Math.Max(1.0e-7, tolerance) * (1.0 + 1.0e-6),
+            $"TCA {error:E3} s from the zero");
     }
 }
