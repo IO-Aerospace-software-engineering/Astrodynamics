@@ -248,15 +248,24 @@ Velocity-Verlet is second order: halving the step divides the global error by fo
 
 | Integrator | Two-body position error after 24 h | Time per orbit, EGM2008 10x10 + Moon + Sun |
 |------------|------------------------------------|--------------------------------------------|
-| Velocity-Verlet, 0.5 s | 69.9 m | 21.0 ms |
-| Velocity-Verlet, 1 s | 279.5 m | 10.5 ms |
-| Velocity-Verlet, 2 s | 1,118 m | about 5 ms or about 24 ms, bimodal ([#346](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/346)) |
-| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 5.5 ms |
+| Velocity-Verlet, 0.5 s | 69.9 m | 20.5 ms |
+| Velocity-Verlet, 1 s | 279.5 m | 10.0 ms |
+| Velocity-Verlet, 2 s | 1,118 m | 5.0 ms |
+| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 11.9 ms |
 
 Sources: errors from `VVIntegratorTests.GlobalErrorIsSecondOrderInTheStep`, against the analytic
-Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon`
-(BenchmarkDotNet 0.14.0, medium run, AMD Ryzen 7 5800X, Fedora Linux 44, .NET 10). The step of
-`VVIntegrator` is also the output step of the benchmark; RK7(8) outputs every 10 s here.
+Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon` in steady state
+(`SteadyStateJob`, BenchmarkDotNet 0.14.0, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-01, `68fa7a5e`,
+[#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876)). The step of
+`VVIntegrator` is also the output step of the benchmark; RK7(8) outputs every 10 s here. The Velocity-Verlet figures of
+2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
+promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
+([#346](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/346)). Measured again on 2026-12-03
+in a Linux x64 container under the medium run, the median of each of six launches of the 2 s step fell anywhere from 7.1 to
+25.5 ms; with tiered compilation off (`DOTNET_TieredCompilation=0`) all six were at 6.3 ms, and the three steps cost
+25.0, 12.3 and 6.3 ms, in proportion to their number of steps. `SteadyStateJob` measures after the promotion. The
+RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms (a run before the promotion
+is slower, not faster), and the changes between the two runs were not measured one by one.
 
 With drag the order holds: on a dense perigee pass (perigee 20 km and apogee 400 km above the equatorial radius, 45°,
 10 min from 300 s before the perigee, 1 000 kg, 1e-4 m², Cd 2.2, the U.S. Standard Atmosphere 1976) the position error
@@ -266,8 +275,8 @@ first order (#439).
 
 With the full force model, the 1 s Velocity-Verlet error on this case is 281 m, of which 280 m is
 truncation (281.1 m against the GMAT golden of conformance propagator 001 over the TT day, Linux, Windows and macOS
-arm64, 2026-11-01; 294 m against the JGM3 golden before conformance-tests#25). For results below about ten meters, use `RK78Integrator`: on this case it is both more
-accurate and faster than Velocity-Verlet at 1 s.
+arm64, 2026-11-01; 294 m against the JGM3 golden before conformance-tests#25). For results below about ten meters, use `RK78Integrator`: on this case it is four orders of magnitude
+more accurate than Velocity-Verlet at 1 s, at 1.2 times its cost.
 
 ## See Also
 

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.DataProvider;
 using IO.Astrodynamics.Exceptions;
 using IO.Astrodynamics.Frames;
@@ -107,6 +108,7 @@ internal static class MemoryProviderChild
             Check("memory, at a stored state, a finite sphere of influence", double.IsFinite(within.SphereOfInfluence));
             Check("memory, at a stored state, the position about the barycentre",
                 within.InitialOrbitalParameters.ToStateVector().Position == new Vector3(4.6e6, 0.0, 0.0));
+            CheckPropagationWithoutOrientations(within);
 
             // The Moon with its own info only
             CheckWithoutOrbit("memory, the Moon's info only", Build(301, T0, MoonInfo));
@@ -266,6 +268,38 @@ internal static class MemoryProviderChild
         double angle = 2.0 * System.Math.Atan2(delta.VectorPart.Magnitude(), System.Math.Abs(delta.W));
         Console.WriteLine($"MEASURE #680 orientation cache over a memory frame at t0 + 1830 s: {angle:E3} rad");
         Check($"the cache's orientation within {CacheTolerance:E1} rad of the closed form ({angle:E3} rad)", angle <= CacheTolerance);
+    }
+
+    // A propagation about an Earth whose frame, ITRF93, has no orientation in the provider (#595): a point mass reads no
+    // orientation and runs; drag reads it and its propagator throws the provider's ArgumentException when it is built, as
+    // every propagator did before #595, which read the grid when it was built whatever its forces
+    private static void CheckPropagationWithoutOrientations(CelestialBody earth)
+    {
+        var window = new Window(T0, T0.AddSeconds(1800.0));
+        Spacecraft NewSpacecraft(int naifId) => new(naifId, $"MEM{-naifId}", 100.0,
+            new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earth, T0, Frame.ICRF));
+        var options = new PropagationOptions
+        {
+            OutputStep = TimeSpan.FromSeconds(60.0),
+            CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
+        };
+
+        var pointMass = new CentralBodyPropagator(window, NewSpacecraft(-595901), options);
+        var solution = pointMass.Propagate();
+        double radius = solution.GetStateVector(window.EndDate).Position.Magnitude();
+        Check($"#595 memory, a point mass about a frame without orientations runs, reading none ({radius:F0} m)",
+            !pointMass.FrameOrientationCache.IsBuilt && radius > 6.0e6 && radius < 8.0e6);
+
+        try
+        {
+            _ = new CentralBodyPropagator(window, NewSpacecraft(-595902), options with { AtmosphericDrag = true });
+            Check("#595 memory, drag about a frame without orientations throws when its propagator is built", false);
+        }
+        catch (ArgumentException e)
+        {
+            Check($"#595 memory, drag about a frame without orientations throws ArgumentException when its propagator is built ({e.Message.Split('\n')[0]})",
+                e.Message.Contains("ITRF93"));
+        }
     }
 
     private static void Check(string label, bool condition)

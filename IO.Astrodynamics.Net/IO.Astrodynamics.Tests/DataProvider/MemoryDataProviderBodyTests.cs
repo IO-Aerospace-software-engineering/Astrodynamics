@@ -56,6 +56,20 @@ public class MemoryDataProviderBodyTests
     }
 
     /// <summary>
+    /// A propagation about an Earth whose frame has no orientation in a <see cref="IO.Astrodynamics.DataProvider.MemoryDataProvider"/> (#595): a point
+    /// mass reads no orientation and runs (before #595 its propagator read the orientation grid when it was built and threw
+    /// the provider's <see cref="ArgumentException"/>), and drag, which reads it, still throws that exception when its
+    /// propagator is built.
+    /// </summary>
+    [Fact]
+    public void Propagation_AboutAFrameWithoutOrientations_RunsForAPointMass_AndThrowsForDragWhenBuilt()
+    {
+        Assert.Contains("OK #595 memory, a point mass about a frame without orientations runs, reading none", ChildOutput.Value);
+        Assert.Contains("OK #595 memory, drag about a frame without orientations throws ArgumentException when its propagator is built",
+            ChildOutput.Value);
+    }
+
+    /// <summary>
     /// An id neither provider has information on, through each public path that reads the global provider's body
     /// information: the memory provider throws the exception type and the parameter name of the SPICE provider, the
     /// reference, <see cref="ArgumentException"/> naming <c>naifId</c> (#680, decided by S. Guillet, 2026-11-14; #672 on

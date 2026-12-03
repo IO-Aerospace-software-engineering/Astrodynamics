@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 and 19 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 and 20 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -66,7 +66,9 @@ change the tests only); the SSB-mode tests at RK7(8) 1e-10 instead of 1e-9 (step
 figures in SSB mode of `docs/reference/spacecraft.md` measured again); the measure-zero cases of the close-approach
 search (step 18: a range rate exactly zero at a seed or a window end, and one sample less per step one tick longer than
 `MaxEventSearchStep`); the allocation of the conjunction analysis per read of the stored states (step 19, performance
-only, results bit for bit).
+only, results bit for bit); the orientation grid of a propagation read only where something reads it (step 20,
+performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
+and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -432,6 +434,31 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   without a collection in the measured iterations (BenchmarkDotNet, Linux x64, 2026-12-03); the times do not move
   beyond the noise of the runs. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
   allocations of `ConjunctionCovarianceBenchmarks`. Migration: none.
+- **The orientation grid of a propagation read only where something reads it**
+  ([#595](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/595), step 20 of #850, performance
+  only). `CentralBodyPropagator` read the 60 s grid of its central body's orientation (internal
+  `PropagationFrameOrientationCache`) when it was built, whatever its forces: 1445 frame reads for a day of a point-mass
+  propagation that reads no orientation. It still reads it when it is built where a force reads the orientation (a
+  geopotential of degree 2 or more, drag), and otherwise at the first read of the cache, if any (an attitude toward a
+  site of the body, a force of the caller), the frame's own orientations read with no cache active, as before; a
+  propagation whose forces read no orientation of its central body (a point mass, a geopotential of degree 0 or 1, the
+  third bodies, solar, albedo and thermal radiation pressure, without drag) reads none. An epoch SPICE does not cover still throws, with
+  SPICE's message, where a force reads it, and a point mass still runs there. Building and running a point-mass LEO
+  propagation (BenchmarkDotNet, `SteadyStateJob`, Linux x64 container, 2026-12-03): one day in RK7(8) 7.5 ms (12.4 ms
+  before), one hour 0.31 ms (0.49 ms), one day in Velocity-Verlet at 10 s 6.2 ms (10.5 ms), 300 KB less allocated per
+  day (`PointMassBenchmarks`, new). Every result bit for bit (`PropagationFrameOrientationCacheTests`: the grid read on
+  demand, inside the cache's own scope, against the grid read when the propagator is built, through the attitude record
+  of both integrators), but for a frame the data provider does not know (an `ArgumentException`, a frame without
+  orientations in a `MemoryDataProvider`): a propagation that reads no orientation of it ran no further than its
+  constructor, which threw, and now runs; one whose forces read it still throws from its constructor; one where
+  something else reads it (an attitude toward a site of the body) throws from its run, after the re-arm, a run that
+  throws as any other (`MemoryDataProviderBodyTests`). A grid read on demand reads the data provider and the kernel pool
+  of its first read, those of the construction unless the caller changed them in between. The benchmarks whose forces
+  rotate (`RK78Benchmarks`, `VVBenchmarks`) allocate what they did, and no golden moves. In
+  `docs/reference/integrators.md` (#346) the times of the table are those of the steady state (#876, the machine of the
+  table): Velocity-Verlet 20.5, 10.0 and 5.0 ms at 0.5, 1 and 2 s (21.0, 10.5, and about 5 or about 24 ms, bimodal), and
+  RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
+  Migration: none.
 
 **Known limitations**
 

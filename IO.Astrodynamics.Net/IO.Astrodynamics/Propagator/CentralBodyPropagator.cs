@@ -291,7 +291,7 @@ public class CentralBodyPropagator : PropagatorBase
         // The caches cover the span the propagation integrates, the window since choice 6 of #668 (#626)
         var cacheWindow = Span.CacheWindow(Window);
         InjectEphemerisCache(cacheWindow, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame);
-        _orientationCache = CreateFrameOrientationCache(cacheWindow, _centralBody);
+        _orientationCache = CreateFrameOrientationCache(cacheWindow, _centralBody, plan.Forces);
         foreach (var force in plan.Forces)
         {
             integrator.AddForce(force);
@@ -609,14 +609,35 @@ public class CentralBodyPropagator : PropagatorBase
 
     // The orientation cache of the central body frame over the span of the propagation (#626), kept by the propagator: it
     // is active only on the thread that propagates (PropagatorBase.Propagate) or evaluates the solution, never set on the
-    // shared Frame
+    // shared Frame. Its grid is read here when a force reads the central body's orientation, as it was for every
+    // propagation before #595, and otherwise at the first read of the cache, if any: a propagation whose forces read no
+    // orientation (a point mass, no drag) reads none
     private static PropagationFrameOrientationCache CreateFrameOrientationCache(Window tdbWindow,
-        CelestialItem centralBody)
+        CelestialItem centralBody, IEnumerable<ForceBase> forces)
     {
-        return centralBody is CelestialBody celestialBody
-            ? new PropagationFrameOrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60))
-            : null;
+        if (centralBody is not CelestialBody celestialBody)
+        {
+            return null;
+        }
+
+        var cache = new PropagationFrameOrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60));
+        if (forces.Any(force => ReadsOrientationOf(force, celestialBody.Frame)))
+        {
+            cache.ReadGrid();
+        }
+
+        return cache;
     }
+
+    // Whether the force reads the orientation of the frame at each evaluation: a geopotential of degree 2 or more about
+    // the body of that frame (a field of degree 0 or 1 is the point mass, #457), or the drag of its atmosphere
+    private static bool ReadsOrientationOf(ForceBase force, Frame frame) => force switch
+    {
+        GravitationalAcceleration { CelestialItem: CelestialBody body } gravity =>
+            ReferenceEquals(body.Frame, frame) && gravity.Field is GeopotentialGravitationalField { MaxDegree: >= 2 },
+        AtmosphericDrag drag => ReferenceEquals(drag.CelestialBody.Frame, frame),
+        _ => false
+    };
 
     /// <summary>
     /// Gives the forces an ephemeris cache of the geometric positions of the bodies relative to
@@ -641,6 +662,10 @@ public class CentralBodyPropagator : PropagatorBase
             force.EphemerisCache = cache;
         }
     }
+
+    /// <summary>The orientation cache of the central body's frame, null for a central body that is not a
+    /// <see cref="CelestialBody"/>; its grid read at its first read (#595).</summary>
+    internal PropagationFrameOrientationCache FrameOrientationCache => _orientationCache;
 
     private protected override (Frame Frame, PropagationFrameOrientationCache Cache) OrientationCache =>
         _centralBody is CelestialBody celestialBody ? (celestialBody.Frame, _orientationCache) : (null, null);
