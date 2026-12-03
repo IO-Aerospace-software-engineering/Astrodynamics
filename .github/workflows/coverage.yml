@@ -67,24 +67,20 @@ jobs:
           path: ${{ runner.temp }}/coverage-report/
           if-no-files-found: error
 
-  # Temporary (#868): three runs of each coverage tool on the same commit, nothing published.
+  # Temporary (#868): each job runs the library tests without coverage, with Coverlet and with Microsoft.CodeCoverage on
+  # one runner, in a rotated order, so that the runner's speed cancels out of the comparison; nothing is published.
   compare-tools:
-    name: Compare ${{ matrix.tool }} run ${{ matrix.run }}
+    name: Compare the coverage tools, job ${{ matrix.job }}
     if: github.event_name == 'workflow_dispatch' && inputs.compare-tools && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { tool: coverlet, run: 1 }
-          - { tool: coverlet, run: 2 }
-          - { tool: coverlet, run: 3 }
-          - { tool: mscc, run: 1 }
-          - { tool: mscc, run: 2 }
-          - { tool: mscc, run: 3 }
-          - { tool: mscc-children, run: 1 }
-          - { tool: none, run: 1 }
+          - { job: 1, order: 'none coverlet mscc' }
+          - { job: 2, order: 'coverlet mscc none' }
+          - { job: 3, order: 'mscc none coverlet' }
     defaults:
       run:
         shell: bash
@@ -92,6 +88,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - name: Describe the runner
+        run: |
+          nproc; lscpu | grep -E 'Model name|^CPU\(s\)'; free -g | head -2; . /etc/os-release; echo "$PRETTY_NAME"
+          ldconfig -p | grep -i libxml2 || true
 
       - name: Build the native library
         run: |
@@ -107,49 +108,40 @@ jobs:
         working-directory: IO.Astrodynamics.Net
         run: dotnet build IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --configuration Release
 
-      - name: Run the library tests
+      - name: Run the library tests with each tool
         working-directory: IO.Astrodynamics.Net
         env:
-          TOOL: ${{ matrix.tool }}
+          ORDER: ${{ matrix.order }}
+          JOB: ${{ matrix.job }}
         run: |
-          args=(dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --no-build
-            --configuration Release --filter 'Category!=LongValidation'
-            --results-directory "$RUNNER_TEMP/coverage-results")
-          case "$TOOL" in
-            coverlet) args+=(--collect 'XPlat Code Coverage' --settings coverage.runsettings) ;;
-            mscc) args+=(--collect 'Code Coverage' --settings coverage-mscc.runsettings) ;;
-            mscc-children)
-              sed 's|<CollectFromChildProcesses>False<|<CollectFromChildProcesses>True<|' coverage-mscc.runsettings > "$RUNNER_TEMP/children.runsettings"
-              args+=(--collect 'Code Coverage' --settings "$RUNNER_TEMP/children.runsettings") ;;
-            none) ;;
-          esac
-          start=$(date +%s)
-          "${args[@]}"
-          end=$(date +%s)
           mkdir -p "$RUNNER_TEMP/compare"
-          echo "$TOOL ${{ matrix.run }} test-seconds $((end - start))" | tee "$RUNNER_TEMP/compare/timing.txt"
-          echo "$TOOL run ${{ matrix.run }}: dotnet test $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$TOOL" != none ]]; then
-            find "$RUNNER_TEMP/coverage-results" -name '*.xml' -print
-            n=0
-            while IFS= read -r -d '' f; do
-              n=$((n + 1)); cp "$f" "$RUNNER_TEMP/compare/report-$n.cobertura.xml"
-            done < <(find "$RUNNER_TEMP/coverage-results" -name '*.xml' -print0)
-            for f in "$RUNNER_TEMP"/compare/report-*.xml; do
-              python3 - "$f" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
-          import sys, xml.etree.ElementTree as ET
-          root = ET.parse(sys.argv[1]).getroot()
-          print(sys.argv[1].rsplit('/', 1)[-1], [p.get('name') for p in root.findall('packages/package')],
-                'lines-covered', root.get('lines-covered'), 'lines-valid', root.get('lines-valid'))
-          PY
-            done
-          fi
+          for tool in $ORDER; do
+            results="$RUNNER_TEMP/results-$tool"
+            args=(dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --no-build
+              --configuration Release --filter 'Category!=LongValidation' --results-directory "$results")
+            case "$tool" in
+              coverlet) args+=(--collect 'XPlat Code Coverage' --settings coverage.runsettings) ;;
+              mscc) args+=(--collect 'Code Coverage' --settings coverage-mscc.runsettings) ;;
+            esac
+            start=$(date +%s)
+            "${args[@]}"
+            end=$(date +%s)
+            echo "job $JOB $tool test-seconds $((end - start))" | tee -a "$RUNNER_TEMP/compare/timing.txt"
+            echo "job $JOB $tool: dotnet test $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$tool" != none ]]; then
+              mapfile -t reports < <(find "$results" -name '*.cobertura.xml')
+              [[ ${#reports[@]} == 1 ]] || { echo "Expected one report for $tool, found ${#reports[@]}"; exit 1; }
+              cp "${reports[0]}" "$RUNNER_TEMP/compare/$tool.cobertura.xml"
+              python3 -c 'import sys, xml.etree.ElementTree as ET; r = ET.parse(sys.argv[1]).getroot(); print(sys.argv[2], [p.get("name") for p in r.findall("packages/package")], r.get("lines-covered"), "of", r.get("lines-valid"))' \
+                "${reports[0]}" "$tool" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
       - name: Upload the measurement
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: compare-${{ matrix.tool }}-${{ matrix.run }}
+          name: compare-job-${{ matrix.job }}
           path: ${{ runner.temp }}/compare/
 
   publish:
