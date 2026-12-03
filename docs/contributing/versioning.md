@@ -432,6 +432,17 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   without a collection in the measured iterations (BenchmarkDotNet, Linux x64, 2026-12-03); the times do not move
   beyond the noise of the runs. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
   allocations of `ConjunctionCovarianceBenchmarks`. Migration: none.
+- **The orientation grid of a propagation read only where a force reads it**
+  ([#595](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/595), step 20 of #850, performance
+  only). `CentralBodyPropagator` read the 60 s grid of its central body's orientation (internal
+  `PropagationFrameOrientationCache`) when it was built, whatever its forces: 1445 frame reads, 7.8 ms, for a day, of a
+  point-mass propagation that reads no orientation. The grid is now read at the first read of the cache, so a propagation
+  whose forces read no orientation of its central body (a point mass, a geopotential of degree 0 or 1, the third bodies,
+  solar radiation pressure, without drag) reads none, and one whose forces do (a geopotential of degree 2 or more, drag)
+  reads the same grid at its first force evaluation, the frame's own orientations read with no cache active, as before.
+  An epoch SPICE does not cover still throws, with SPICE's message, where a force reads it. POINT_MASS_FIGURES Every
+  result bit for bit (`PropagationFrameOrientationCacheTests`, both integrators, a geopotential of degree 2 and 10, drag);
+  no golden or figure moves. Migration: none.
 
 **Known limitations**
 

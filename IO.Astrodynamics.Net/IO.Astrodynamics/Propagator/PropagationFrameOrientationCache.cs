@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
@@ -30,7 +31,13 @@ namespace IO.Astrodynamics.Propagator;
 /// still has an unavailable point (after a window start inside the coverage, whose previous grid points SPICE cannot
 /// give, up to the next grid point), or which lies past the window end so replaced, reads the frame's orientation at its
 /// epoch from the data provider, never through this cache: it throws, with SPICE's message, only when SPICE has no
-/// orientation at that epoch. A grid SPICE gives entirely reads nothing and allocates nothing.
+/// orientation at that epoch. Once read, a grid SPICE gives entirely reads nothing and allocates nothing.
+/// </para>
+/// <para>
+/// The grid is read at the first read of the cache, not when the cache is built (#595): a propagation whose forces read
+/// no orientation of its central body (a point mass, no drag) reads none, and one whose forces do reads the same grid at
+/// its first force evaluation, the orientations bit for bit those of a grid read when the propagator was built, as it
+/// was before (1445 frame reads, 7.8 ms, for a day).
 /// </para>
 /// <para>
 /// A read before the first grid point or after the last reads the frame's orientation at its epoch the same way. Before
@@ -46,20 +53,28 @@ internal sealed class PropagationFrameOrientationCache
     private readonly record struct OrientationPoint(
         Quaternion Rotation, Vector3 AngularVelocity, double EpochSeconds);
 
-    private readonly OrientationPoint[] _points;
-    // Which points SPICE could not give; null when it gave all
-    private readonly bool[] _unavailable;
-    // The end of the span the grid interpolates when the point after the window end was read there (KR-1 of lot 6, #457)
-    private readonly double _interpolatedToSeconds = double.PositiveInfinity;
+    // The grid read from the data provider: its points, which of them SPICE could not give (null when it gave all), and
+    // the end of the span it interpolates when the point after the window end was read there (KR-1 of lot 6, #457)
+    private sealed class Grid
+    {
+        internal OrientationPoint[] Points;
+        internal bool[] Unavailable;
+        internal double InterpolatedToSeconds = double.PositiveInfinity;
+    }
+
+    // Built at the first read (#595): a propagation whose forces read no orientation of its central body reads none
+    private Grid _grid;
     private readonly double _gridStepSeconds;
     private readonly double _startEpochSeconds;
+    private readonly double _windowEndSeconds;
     private readonly int _gridSize;
     private readonly Frame _frame;
 
     private const int BufferPoints = 2;
 
     /// <summary>
-    /// Create a frame orientation cache for the given body-fixed frame over the specified time window.
+    /// Create a frame orientation cache for the given body-fixed frame over the specified time window; its grid is read at
+    /// the first read of the cache (#595).
     /// </summary>
     /// <param name="window">Propagation time window (TDB).</param>
     /// <param name="bodyFixedFrame">The body-fixed frame to cache orientations for.</param>
@@ -73,13 +88,41 @@ internal sealed class PropagationFrameOrientationCache
             throw new ArgumentOutOfRangeException(nameof(gridStep), "Grid step must be positive.");
 
         double windowStart = window.StartDate.TimeSpanFromJ2000().TotalSeconds;
-        double windowEnd = window.EndDate.TimeSpanFromJ2000().TotalSeconds;
+        _windowEndSeconds = window.EndDate.TimeSpanFromJ2000().TotalSeconds;
 
         _startEpochSeconds = windowStart - BufferPoints * _gridStepSeconds;
-        double endEpochSeconds = windowEnd + BufferPoints * _gridStepSeconds;
+        double endEpochSeconds = _windowEndSeconds + BufferPoints * _gridStepSeconds;
         _gridSize = (int)System.Math.Ceiling((endEpochSeconds - _startEpochSeconds) / _gridStepSeconds) + 1;
+    }
 
-        _points = new OrientationPoint[_gridSize];
+    /// <summary>Whether the grid has been read (the first read of the cache reads it).</summary>
+    internal bool IsBuilt => Volatile.Read(ref _grid) != null;
+
+    // The grid, read at the first call. Two threads reading a cache for the first time at once (the library serializes
+    // the reads of one cache on the lock of its propagation) both read it, and the first published is kept: no lock is
+    // held across the data provider's reads
+    private Grid CurrentGrid
+    {
+        get
+        {
+            var grid = Volatile.Read(ref _grid);
+            if (grid != null)
+            {
+                return grid;
+            }
+
+            var built = Build();
+            return Interlocked.CompareExchange(ref _grid, built, null) ?? built;
+        }
+    }
+
+    private Grid Build()
+    {
+        var grid = new Grid { Points = new OrientationPoint[_gridSize] };
+        var points = grid.Points;
+        // The frame's own read, as when the propagator read the grid at its construction, outside any cache: the first
+        // read of the cache comes inside its scope, where the frame's read would come back here
+        using var noCache = Frame.SuspendOrientationCache();
         for (int i = 0; i < _gridSize; i++)
         {
             double epochSec = _startEpochSeconds + i * _gridStepSeconds;
@@ -87,40 +130,42 @@ internal sealed class PropagationFrameOrientationCache
             StateOrientation so;
             try
             {
-                so = bodyFixedFrame.GetStateOrientationToIcrf(epoch);
+                so = _frame.GetStateOrientationToIcrf(epoch);
             }
             catch (InvalidOperationException)
             {
-                _unavailable ??= new bool[_gridSize];
-                _unavailable[i] = true;
-                _points[i] = new OrientationPoint(Quaternion.Identity, Vector3.Zero, epochSec);
+                grid.Unavailable ??= new bool[_gridSize];
+                grid.Unavailable[i] = true;
+                points[i] = new OrientationPoint(Quaternion.Identity, Vector3.Zero, epochSec);
                 continue;
             }
 
-            _points[i] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSec);
+            points[i] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSec);
         }
 
-        if (_unavailable == null)
+        if (grid.Unavailable == null)
         {
-            return;
+            return grid;
         }
 
         // The grid starts two steps before the window start, so a grid point lies on the window start: a start inside the
         // coverage needs no boundary read (the points before it are unavailable, and a read there goes to the data
         // provider). The coverage ends between the window end and the first grid point after it: that point becomes the
         // orientation at the window end
-        int after = LastPointAtOrBefore(windowEnd) + 1;
-        if (after < _gridSize && _unavailable[after] && TryReadBoundary(windowEnd, after))
+        int after = LastPointAtOrBefore(points, _windowEndSeconds) + 1;
+        if (after < _gridSize && grid.Unavailable[after] && TryReadBoundary(grid, _windowEndSeconds, after))
         {
-            _interpolatedToSeconds = windowEnd;
+            grid.InterpolatedToSeconds = _windowEndSeconds;
         }
+
+        return grid;
     }
 
     // The index of the last grid point at or before the epoch, -1 when there is none
-    private int LastPointAtOrBefore(double epochSeconds)
+    private int LastPointAtOrBefore(OrientationPoint[] points, double epochSeconds)
     {
         int index = -1;
-        while (index + 1 < _gridSize && _points[index + 1].EpochSeconds <= epochSeconds)
+        while (index + 1 < _gridSize && points[index + 1].EpochSeconds <= epochSeconds)
         {
             index++;
         }
@@ -129,7 +174,7 @@ internal sealed class PropagationFrameOrientationCache
     }
 
     // Replaces the unavailable point at index by the orientation at the epoch, when SPICE gives it
-    private bool TryReadBoundary(double epochSeconds, int index)
+    private bool TryReadBoundary(Grid grid, double epochSeconds, int index)
     {
         StateOrientation so;
         try
@@ -141,8 +186,8 @@ internal sealed class PropagationFrameOrientationCache
             return false;
         }
 
-        _points[index] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSeconds);
-        _unavailable[index] = false;
+        grid.Points[index] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSeconds);
+        grid.Unavailable[index] = false;
         return true;
     }
 
@@ -201,9 +246,11 @@ internal sealed class PropagationFrameOrientationCache
     private bool Locate(in Time epoch, out OrientationPoint p0, out OrientationPoint p1, out double ratio)
     {
         double t = epoch.TimeSpanFromJ2000().TotalSeconds;
+        var grid = CurrentGrid;
+        var points = grid.Points;
 
         // Outside the grid the frame is read at the epoch, never held at its first or last point (#626)
-        if (t < _points[0].EpochSeconds || t > _points[_gridSize - 1].EpochSeconds)
+        if (t < points[0].EpochSeconds || t > points[_gridSize - 1].EpochSeconds)
         {
             p0 = default;
             p1 = default;
@@ -214,7 +261,8 @@ internal sealed class PropagationFrameOrientationCache
         int idx = (int)((t - _startEpochSeconds) / _gridStepSeconds);
         idx = System.Math.Clamp(idx, 0, _gridSize - 2);
 
-        if (_unavailable != null && (_unavailable[idx] || _unavailable[idx + 1] || t > _interpolatedToSeconds))
+        var unavailable = grid.Unavailable;
+        if (unavailable != null && (unavailable[idx] || unavailable[idx + 1] || t > grid.InterpolatedToSeconds))
         {
             p0 = default;
             p1 = default;
@@ -222,8 +270,8 @@ internal sealed class PropagationFrameOrientationCache
             return false;
         }
 
-        p0 = _points[idx];
-        p1 = _points[idx + 1];
+        p0 = points[idx];
+        p1 = points[idx + 1];
 
         double dt = p1.EpochSeconds - p0.EpochSeconds;
         ratio = dt > 0 ? (t - p0.EpochSeconds) / dt : 0.0;

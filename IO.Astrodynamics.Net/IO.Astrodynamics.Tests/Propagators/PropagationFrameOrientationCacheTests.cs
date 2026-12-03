@@ -410,6 +410,151 @@ public class PropagationFrameOrientationCacheTests
         Assert.InRange(last.Position.Magnitude(), 6.0e6, 8.0e6);
     }
 
+    // ---- #595: the grid is read at the first read of the cache, so only where a force reads the orientation ----
+
+    private static readonly TimeSystem.Time OnDemandStart = new(new DateTime(2025, 8, 25, 12, 0, 0), TimeScale.TDB);
+
+    private static IntegratorOptions OnDemandIntegrator(bool velocityVerlet) => velocityVerlet
+        ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
+        : RK78IntegratorOptions.Default;
+
+    private static CentralBodyPropagator OnDemandPropagator(int naifId, CelestialBody earth, TimeSystem.Time start,
+        bool velocityVerlet, bool drag, CelestialItem[] thirdBodies = null)
+    {
+        var leo = new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 5382.9, 5382.9), earth, start,
+            Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(naifId, $"OD{-naifId}", 100.0, leo, 1000.0, new Clock($"OD{-naifId}CLK", 256));
+        return new CentralBodyPropagator(new Window(start, TimeSpan.FromHours(2.0)), spacecraft, new PropagationOptions
+        {
+            Integrator = OnDemandIntegrator(velocityVerlet),
+            OutputStep = TimeSpan.FromSeconds(60.0),
+            ThirdBodies = thirdBodies,
+            AtmosphericDrag = drag,
+            CovariancePropagation = CovariancePropagationOptions.None
+        });
+    }
+
+    /// <summary>
+    /// A propagation whose forces read no orientation of the Earth (a point mass, a geopotential of degree 0 or 1, the
+    /// Moon and the Sun, without drag) reads no grid, on both integrators (#595: before, its propagator read the 125 grid
+    /// points of these 2 h when it was built, 1445 for a day, 7.8 ms of a 26 ms point-mass day in RK7(8)).
+    /// </summary>
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void Propagation_WhoseForcesReadNoOrientation_ReadsNoGrid(bool velocityVerlet, int? degree)
+    {
+        // Arrange
+        var earth = degree.HasValue
+            ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
+                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", degree.Value))
+            : new CelestialBody(PlanetsAndMoons.Earth);
+        int id = -595100 - (velocityVerlet ? 10 : 0) - (degree ?? 5);
+        var propagator = OnDemandPropagator(id, earth, OnDemandStart, velocityVerlet, drag: false,
+            [PlanetsAndMoons.MoonBody, Stars.SunBody]);
+
+        // Act
+        var solution = propagator.Propagate();
+
+        // Assert
+        Assert.NotNull(propagator.FrameOrientationCache);
+        Assert.False(propagator.FrameOrientationCache.IsBuilt);
+        Assert.InRange(solution.GetStateVector(OnDemandStart.AddHours(2.0)).Position.Magnitude(), 6.0e6, 8.0e6);
+    }
+
+    /// <summary>
+    /// A point mass runs past the coverage of the Earth's orientation, reading none; a geopotential there throws with
+    /// SPICE's message at its first read, as before #595 (where the grid was read at construction, every point
+    /// unavailable).
+    /// </summary>
+    [Fact]
+    public void Propagation_PastTheCoverage_RunsForAPointMass_AndThrowsForAGeopotential()
+    {
+        var start = TimeSystem.Time.CreateTdb(CoverageEnd + 3600.0);
+        var pointMass = OnDemandPropagator(-595201, new CelestialBody(PlanetsAndMoons.Earth), start, false, drag: false);
+        pointMass.Propagate();
+        Assert.False(pointMass.FrameOrientationCache.IsBuilt);
+
+        var geopotential = OnDemandPropagator(-595202, new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, start,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)), start, false, drag: false);
+        var exception = Assert.Throws<InvalidOperationException>(() => geopotential.Propagate());
+        Assert.Contains("ITRF93", exception.Message);
+        Assert.True(geopotential.FrameOrientationCache.IsBuilt);
+    }
+
+    /// <summary>
+    /// Where a force reads the orientation (a geopotential of degree 2 and more, drag), the grid read at the first force
+    /// evaluation gives the states of the grid read when the propagator is built (before #595) bit for bit, on both
+    /// integrators: every output state, and the final state of each segment.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 10, false)]
+    [InlineData(true, 10, false)]
+    [InlineData(false, 2, false)]
+    [InlineData(false, null, true)]
+    [InlineData(true, 10, true)]
+    public void Propagation_WhoseForcesRotate_ReadsTheGrid_BitForBitTheGridReadAtConstruction(bool velocityVerlet,
+        int? degree, bool drag)
+    {
+        // Arrange: one propagator whose grid is read right after its construction, outside any propagation (as the
+        // propagator read it before #595), one whose grid its first force evaluation reads
+        CelestialBody NewEarth() => degree.HasValue
+            ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
+                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", degree.Value))
+            : new CelestialBody(PlanetsAndMoons.Earth);
+        int id = -595300 - (velocityVerlet ? 100 : 0) - (degree ?? 0) * 2 - (drag ? 1 : 0);
+        var eager = OnDemandPropagator(id, NewEarth(), OnDemandStart, velocityVerlet, drag,
+            [PlanetsAndMoons.MoonBody, Stars.SunBody]);
+        var onDemand = OnDemandPropagator(id - 50, NewEarth(), OnDemandStart, velocityVerlet, drag,
+            [PlanetsAndMoons.MoonBody, Stars.SunBody]);
+        _ = eager.FrameOrientationCache.GetOrientation(OnDemandStart);
+        Assert.True(eager.FrameOrientationCache.IsBuilt);
+        Assert.False(onDemand.FrameOrientationCache.IsBuilt);
+
+        // Act
+        var expected = eager.Propagate();
+        var actual = onDemand.Propagate();
+
+        // Assert
+        Assert.True(onDemand.FrameOrientationCache.IsBuilt);
+        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
+        for (int i = 0; i < expected.StateVectors.Count; i++)
+        {
+            Assert.Equal(expected.StateVectors[i].Position, actual.StateVectors[i].Position);
+            Assert.Equal(expected.StateVectors[i].Velocity, actual.StateVectors[i].Velocity);
+        }
+    }
+
+    /// <summary>
+    /// The grid read at the first read inside the cache's own scope, where the frame's read would come back to the cache,
+    /// is the grid read outside it: the frame's own orientations, read with no cache active (#595).
+    /// </summary>
+    [Fact]
+    public void Grid_ReadInsideItsScope_IsTheGridReadOutsideIt()
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var window = new Window(OnDemandStart, TimeSpan.FromHours(1.0));
+        var outside = new PropagationFrameOrientationCache(window, earth.Frame, TimeSpan.FromSeconds(60));
+        var inside = new PropagationFrameOrientationCache(window, earth.Frame, TimeSpan.FromSeconds(60));
+        var epochs = EvenlySpaced(0.0, 3600.0).Select(OnDemandStart.AddSeconds).ToArray();
+
+        var expected = epochs.Select(e => outside.GetOrientation(e)).ToArray();
+        StateOrientation[] actual;
+        using (Frames.Frame.UseOrientationCache(earth.Frame, inside))
+        {
+            actual = epochs.Select(e => earth.Frame.GetStateOrientationToIcrf(e)).ToArray();
+            Assert.Same(inside, earth.Frame.OrientationCache);
+        }
+
+        for (int i = 0; i < epochs.Length; i++)
+        {
+            Assert.Equal(expected[i].Rotation, actual[i].Rotation);
+            Assert.Equal(expected[i].AngularVelocity, actual[i].AngularVelocity);
+        }
+    }
+
     // 98 epochs evenly spaced over [from, to], the ends included (the review's denser sampling)
     private static System.Collections.Generic.IEnumerable<double> EvenlySpaced(double from, double to) =>
         Enumerable.Range(0, 98).Select(i => from + (to - from) * i / 97.0);

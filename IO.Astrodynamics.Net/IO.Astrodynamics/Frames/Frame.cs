@@ -56,6 +56,19 @@ public class Frame : IEquatable<Frame>
     }
 
     /// <summary>
+    /// No orientation cache on the current thread until the returned scope is disposed, which restores the previous one:
+    /// the frames read their own orientation, as outside a propagation (the grid of a
+    /// <see cref="PropagationFrameOrientationCache"/>, read at its first read inside the scope of that cache, #595).
+    /// </summary>
+    internal static FrameOrientationCacheScope SuspendOrientationCache()
+    {
+        var scope = new FrameOrientationCacheScope(_cachedFrame, _activeCache);
+        _cachedFrame = null;
+        _activeCache = null;
+        return scope;
+    }
+
+    /// <summary>
     /// The orientation cache of a frame on the current thread, restored when disposed. A value type, so entering and
     /// leaving a scope allocates nothing.
     /// </summary>

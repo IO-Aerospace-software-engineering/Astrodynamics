@@ -642,6 +642,10 @@ public class CentralBodyPropagator : PropagatorBase
         }
     }
 
+    /// <summary>The orientation cache of the central body's frame, null for a central body that is not a
+    /// <see cref="CelestialBody"/>; its grid read at its first read (#595).</summary>
+    internal PropagationFrameOrientationCache FrameOrientationCache => _orientationCache;
+
     private protected override (Frame Frame, PropagationFrameOrientationCache Cache) OrientationCache =>
         _centralBody is CelestialBody celestialBody ? (celestialBody.Frame, _orientationCache) : (null, null);
 
