@@ -427,7 +427,10 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   (main `11bdce8`). A read of the stored states of a spacecraft (internal `Lagrange.InterpolateSorted`) now allocates its
   result only, its stencil, times and coefficients on the stack, where it allocated a list, a LINQ iterator and two arrays, and
   the polynomial search on two propagations loops where it called `Max`, `All`, `Any` and `Where` with a delegate:
-  ALLOCATIONS. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
+  `Analyze` on the pair of #447 allocates 2.61 MB with the covariance held in RTN (4.35 MB before), 3.28 MB propagated
+  (5.02 MB), `AnalyzeAll` 3.30 MB (5.04 MB), and on the two propagations 1.55 MB and 1.57 MB (1.95 MB and 1.97 MB),
+  without a collection in the measured iterations (BenchmarkDotNet, Linux x64, 2026-12-03); the times do not move
+  beyond the noise of the runs. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
   allocations of `ConjunctionCovarianceBenchmarks`. Migration: none.
 
 **Known limitations**

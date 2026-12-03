@@ -310,8 +310,14 @@ participants up to the TCA (`ConjunctionCovarianceBenchmarks`, same machine and 
 sun-synchronous orbit in the force model of R2, crossing 23 h after the start, propagated over one day at 1e-11 without
 the variational equations; `Analyze` over a 2 h window around the crossing takes 1.71 ± 0.08 s with the covariance
 propagated to TCA against 0.83 ± 0.08 s with the covariance held in RTN (`CovariancePropagation = CovariancePropagationOptions.None`), 2.1 times.
-Each call allocates about 403 MB either way, so the replay adds little memory; that allocation, which grows with the
-number of pairs of `AnalyzeAll`, is [#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447). See
+Each call allocated about 403 MB either way, so the replay adds little memory; that allocation
+([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447)), the copy and sort of every
+stored state at each read of a participant, went with
+[#522](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/522). Measured again with the same
+benchmark on 2026-12-03 (Intel Xeon 2.1 GHz, 4 cores, Linux x64), at main `11bdce8`: 3.8 ms and 4.35 MB a call held in
+RTN, 0.87 s and 5.02 MB propagated; since step 19 of
+[#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), whose read of the stored states
+allocates its result only, 2.61 MB and 3.28 MB, the times unchanged within the noise of the runs. See
 [Conjunction Assessment](conjunction-assessment.md#covariance-at-tca).
 
 ## Equations

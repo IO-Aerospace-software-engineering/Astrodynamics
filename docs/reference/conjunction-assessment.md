@@ -108,8 +108,12 @@ default magnitudes and directions, on the TCA found in a 12 h screening window, 
 the covariance from its burn to the end of the window (about 12 h). The index is off by default for that cost. These
 figures were measured before the changes of the force models of #420, #437 and #410; measured again on 2026-10-24 with
 BenchmarkDotNet (`ConjunctionCovarianceBenchmarks`, the same pair and window, library at `deb26b9`), `Analyze` takes
-0.83 ± 0.08 s with the covariance held in RTN and 1.71 ± 0.08 s with the replay, 2.1 times
-([Cost](covariance-propagation.md#cost)).
+0.83 ± 0.08 s with the covariance held in RTN and 1.71 ± 0.08 s with the replay, 2.1 times, allocating about 403 MB
+a call ([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447)); on 2026-12-03, at main
+`11bdce8` after [#522](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/522), which removed the
+sort of every stored state at each read, 3.8 ms and 0.87 s, 4.35 MB and 5.02 MB, and since step 19 of
+[#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850) 2.61 MB and 3.28 MB, `AnalyzeAll`
+3.30 MB, `Analyze` on the two propagations 1.55 MB ([Cost](covariance-propagation.md#cost)).
 
 **Measurement of the threshold** (`FosterMonteCarloValidationTests`, `LongValidation`, 2026-10-17; ν measured again
 with the definition independent of the basis on 2026-10-18, Foster and the Monte Carlo unchanged). Two-body
