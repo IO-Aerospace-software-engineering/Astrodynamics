@@ -1,17 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The coverage of the library measured by Microsoft.CodeCoverage (#868): dynamic instrumentation, Cobertura output,
+     the scope and line set Coverlet measured before (the library's module, the generated sources excluded, the
+     auto-properties counted, the test host only). -->
 <RunSettings>
   <DataCollectionRunSettings>
     <DataCollectors>
-      <DataCollector friendlyName="XPlat Code Coverage">
+      <DataCollector friendlyName="Code Coverage">
         <Configuration>
           <Format>cobertura</Format>
-          <Include>[IO.Astrodynamics.Net]*</Include>
-          <!-- Exclude generated build output and the checked-in models produced by the PDS XSD generators. -->
-          <ExcludeByFile>
-            **/obj/**/*.g.cs,
-            **/PDS/V4/MissionInformation/Model/MissionInformation_1K00_1300.cs,
-            **/PDS/V4/MissionInformation/Model/SurfaceMissionInformation_1K00_1220.cs
-          </ExcludeByFile>
+          <CodeCoverage>
+            <ModulePaths>
+              <Include>
+                <ModulePath>.*[\\/]IO\.Astrodynamics\.Net\.dll$</ModulePath>
+              </Include>
+            </ModulePaths>
+            <!-- Exclude generated build output and the checked-in models produced by the PDS XSD generators. -->
+            <Sources>
+              <Exclude>
+                <Source>.*[\\/]obj[\\/].*\.g\.cs$</Source>
+                <Source>.*[\\/]PDS[\\/]V4[\\/]MissionInformation[\\/]Model[\\/]MissionInformation_1K00_1300\.cs$</Source>
+                <Source>.*[\\/]PDS[\\/]V4[\\/]MissionInformation[\\/]Model[\\/]SurfaceMissionInformation_1K00_1220\.cs$</Source>
+              </Exclude>
+            </Sources>
+            <EnableStaticManagedInstrumentation>False</EnableStaticManagedInstrumentation>
+            <EnableDynamicManagedInstrumentation>True</EnableDynamicManagedInstrumentation>
+            <SkipAutoProperties>False</SkipAutoProperties>
+            <CollectFromChildProcesses>False</CollectFromChildProcesses>
+          </CodeCoverage>
         </Configuration>
       </DataCollector>
     </DataCollectors>

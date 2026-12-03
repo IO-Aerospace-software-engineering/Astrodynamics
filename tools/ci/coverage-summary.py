@@ -7,18 +7,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def count_lines(root: ET.Element) -> tuple[int, int]:
+    """The covered and valid lines of a Cobertura report, each source line counted once.
+
+    Microsoft.CodeCoverage lists a line under every method that holds it (a lambda, a field initializer of several
+    constructors), and its lines-valid attribute counts each listing; a line is covered when any listing has a hit.
+    Coverlet lists each line once, so the count equals its attributes."""
+    hits: dict[tuple[str, int], bool] = {}
+    for cls in root.iter("class"):
+        filename = cls.get("filename")
+        for line in cls.iter("line"):
+            key = (filename, int(line.get("number")))
+            hits[key] = hits.get(key, False) or int(line.get("hits")) > 0
+    return sum(hits.values()), len(hits)
+
+
 def summarize(results: Path, output: Path, commit: str) -> None:
-    reports = list(results.glob("*/coverage.cobertura.xml"))
+    reports = list(results.glob("*/*.cobertura.xml"))
     if len(reports) != 1:
-        raise SystemExit(f"Expected one Coverlet report in {results}, found {len(reports)}")
+        raise SystemExit(f"Expected one Cobertura report in {results}, found {len(reports)}")
     report = reports[0]
     root = ET.parse(report).getroot()
     packages = [package.get("name") for package in root.findall("packages/package")]
     if packages != ["IO.Astrodynamics.Net"]:
         raise SystemExit(f"Expected coverage for IO.Astrodynamics.Net, found {packages}")
 
-    covered = int(root.attrib["lines-covered"])
-    total = int(root.attrib["lines-valid"])
+    covered, total = count_lines(root)
     if not (total > 0 and 0 <= covered <= total):
         raise SystemExit(f"Invalid line counts in {report}: {covered} covered out of {total}")
 
