@@ -3,6 +3,7 @@ using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Maneuver;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
@@ -10,6 +11,7 @@ using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
+using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.Exceptions;
 using Xunit;
 using Xunit.Abstractions;
@@ -485,45 +487,85 @@ public class PropagationFrameOrientationCacheTests
     }
 
     /// <summary>
-    /// Where a force reads the orientation (a geopotential of degree 2 and more, drag), the grid read at the first force
-    /// evaluation gives the states of the grid read when the propagator is built (before #595) bit for bit, on both
-    /// integrators: every output state, and the final state of each segment.
+    /// Where a force reads the orientation (a geopotential of degree 2 and more, drag), the propagator reads the grid when
+    /// it is built, as before #595, on both integrators.
     /// </summary>
     [Theory]
     [InlineData(false, 10, false)]
     [InlineData(true, 10, false)]
     [InlineData(false, 2, false)]
     [InlineData(false, null, true)]
-    [InlineData(true, 10, true)]
-    public void Propagation_WhoseForcesRotate_ReadsTheGrid_BitForBitTheGridReadAtConstruction(bool velocityVerlet,
-        int? degree, bool drag)
+    [InlineData(true, 1, true)]
+    public void Propagation_WhoseForcesRotate_ReadsTheGridWhenBuilt(bool velocityVerlet, int? degree, bool drag)
     {
-        // Arrange: one propagator whose grid is read right after its construction, outside any propagation (as the
-        // propagator read it before #595), one whose grid its first force evaluation reads
-        CelestialBody NewEarth() => degree.HasValue
+        // Arrange
+        var earth = degree.HasValue
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
                 new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", degree.Value))
             : new CelestialBody(PlanetsAndMoons.Earth);
         int id = -595300 - (velocityVerlet ? 100 : 0) - (degree ?? 0) * 2 - (drag ? 1 : 0);
-        var eager = OnDemandPropagator(id, NewEarth(), OnDemandStart, velocityVerlet, drag,
+
+        // Act
+        var propagator = OnDemandPropagator(id, earth, OnDemandStart, velocityVerlet, drag,
             [PlanetsAndMoons.MoonBody, Stars.SunBody]);
-        var onDemand = OnDemandPropagator(id - 50, NewEarth(), OnDemandStart, velocityVerlet, drag,
-            [PlanetsAndMoons.MoonBody, Stars.SunBody]);
-        _ = eager.FrameOrientationCache.GetOrientation(OnDemandStart);
-        Assert.True(eager.FrameOrientationCache.IsBuilt);
+
+        // Assert
+        Assert.True(propagator.FrameOrientationCache.IsBuilt);
+        Assert.InRange(propagator.Propagate().GetStateVector(OnDemandStart.AddHours(2.0)).Position.Magnitude(), 6.0e6,
+            8.0e6);
+    }
+
+    /// <summary>
+    /// A propagation whose forces read no orientation, and whose attitude does (toward a site of the Earth), reads the grid
+    /// at the attitude's first read: its attitude record is bit for bit that of the grid read when the propagator is built
+    /// (before #595), on both integrators.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Propagation_WhoseAttitudeReadsTheOrientation_ReadsTheGridOnDemand_BitForBit(bool velocityVerlet)
+    {
+        // Arrange: two point-mass propagations pointing at a site of the Earth, the grid of one read before its run
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var site = new Site(595, "OD_SITE", earth,
+            new IO.Astrodynamics.Coordinates.Planetodetic(longitude: 0.5, latitude: 0.7, altitude: 100.0));
+        (CentralBodyPropagator Propagator, Spacecraft Spacecraft) Build(int naifId)
+        {
+            var leo = new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 5382.9, 5382.9), earth,
+                OnDemandStart, Frames.Frame.ICRF);
+            var spacecraft = new Spacecraft(naifId, $"OD{-naifId}", 100.0, leo, 1000.0, new Clock($"OD{-naifId}CLK", 256));
+            spacecraft.SetManeuvers(new TriadAttitude(BodyAxis.Front, new CelestialAttitudeTarget(site), BodyAxis.Up,
+                OrbitalDirectionTarget.Prograde, OnDemandStart, TimeSpan.Zero, earth));
+            var propagator = new CentralBodyPropagator(new Window(OnDemandStart, TimeSpan.FromHours(1.0)), spacecraft,
+                new PropagationOptions
+                {
+                    Integrator = OnDemandIntegrator(velocityVerlet),
+                    OutputStep = TimeSpan.FromSeconds(60.0),
+                    CovariancePropagation = CovariancePropagationOptions.None
+                });
+            return (propagator, spacecraft);
+        }
+
+        int id = -595400 - (velocityVerlet ? 10 : 0);
+        var (eager, eagerSpacecraft) = Build(id);
+        var (onDemand, onDemandSpacecraft) = Build(id - 1);
+        eager.FrameOrientationCache.ReadGrid();
         Assert.False(onDemand.FrameOrientationCache.IsBuilt);
 
         // Act
-        var expected = eager.Propagate();
-        var actual = onDemand.Propagate();
+        eager.Propagate();
+        onDemand.Propagate();
 
         // Assert
         Assert.True(onDemand.FrameOrientationCache.IsBuilt);
-        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
-        for (int i = 0; i < expected.StateVectors.Count; i++)
+        var expected = eagerSpacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var actual = onDemandSpacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        Assert.True(expected.Length > 60);
+        Assert.Equal(expected.Length, actual.Length);
+        for (int i = 0; i < expected.Length; i++)
         {
-            Assert.Equal(expected.StateVectors[i].Position, actual.StateVectors[i].Position);
-            Assert.Equal(expected.StateVectors[i].Velocity, actual.StateVectors[i].Velocity);
+            Assert.Equal(expected[i].Rotation, actual[i].Rotation);
+            Assert.Equal(expected[i].AngularVelocity, actual[i].AngularVelocity);
         }
     }
 

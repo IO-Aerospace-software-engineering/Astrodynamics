@@ -34,10 +34,11 @@ namespace IO.Astrodynamics.Propagator;
 /// orientation at that epoch. Once read, a grid SPICE gives entirely reads nothing and allocates nothing.
 /// </para>
 /// <para>
-/// The grid is read at the first read of the cache, not when the cache is built (#595): a propagation whose forces read
-/// no orientation of its central body (a point mass, no drag) reads none, and one whose forces do reads the same grid at
-/// its first force evaluation, the orientations bit for bit those of a grid read when the propagator was built, as it
-/// was before (1445 frame reads, 7.8 ms, for a day).
+/// The grid is read by <see cref="ReadGrid"/>, which the propagator calls when it is built where a force reads the
+/// orientation of its central body (a geopotential of degree 2 or more, drag), as it did for every propagation before
+/// #595, or else at the first read of the cache: a propagation whose forces read no orientation (a point mass, no drag)
+/// reads none (1445 frame reads, 7.8 ms, for a day before #595), and a read by anything else (an attitude toward a site
+/// of the body, a force of the caller) reads the same grid, the frame's own orientations read with no cache active.
 /// </para>
 /// <para>
 /// A read before the first grid point or after the last reads the frame's orientation at its epoch the same way. Before
@@ -95,7 +96,11 @@ internal sealed class PropagationFrameOrientationCache
         _gridSize = (int)System.Math.Ceiling((endEpochSeconds - _startEpochSeconds) / _gridStepSeconds) + 1;
     }
 
-    /// <summary>Whether the grid has been read (the first read of the cache reads it).</summary>
+    /// <summary>Reads the grid now, when it has not been read: the propagator reads it when it is built where a force
+    /// reads the orientation, as before #595.</summary>
+    internal void ReadGrid() => _ = CurrentGrid;
+
+    /// <summary>Whether the grid has been read (<see cref="ReadGrid"/>, or the first read of the cache).</summary>
     internal bool IsBuilt => Volatile.Read(ref _grid) != null;
 
     // The grid, read at the first call. Two threads reading a cache for the first time at once (the library serializes
