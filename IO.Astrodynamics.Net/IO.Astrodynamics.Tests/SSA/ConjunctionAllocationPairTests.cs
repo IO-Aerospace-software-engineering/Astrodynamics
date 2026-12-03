@@ -78,7 +78,10 @@ public sealed class ConjunctionAllocationPair
 /// for bit. The expected values are those main gave on Linux x64 (the bit patterns of the TCA's label, the miss distance,
 /// the relative speed, the Pc, the states, the covariances and the encounter-plane sigmas, hashed), a regression check of
 /// that change and not a reference of accuracy; in the Validation category, which the CI runs on Linux only (the
-/// integration noise differs between platforms).
+/// integration noise differs between platforms). On this pair the reads of the stored states move every result; the
+/// polynomial seeds of the search on the two propagations do not (the TCA is refined on the range rate of the states),
+/// so the loops of its polynomial helpers are checked against the LINQ they replace by
+/// <see cref="ConjunctionPolynomialHelperTests"/>.
 /// </summary>
 [Trait("Category", "Validation")]
 public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocationPair>
@@ -193,5 +196,67 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
     {
         foreach (var value in values)
             text.Append(BitConverter.DoubleToInt64Bits(value).ToString("X16", CultureInfo.InvariantCulture)).Append(' ');
+    }
+}
+
+/// <summary>
+/// The largest magnitude of the polynomial helpers of the search on two propagations (step 19 of #850), a loop where it
+/// was <c>Enumerable.Max</c> of the magnitudes with a delegate: the same value bit for bit, its rule for NaN included (a
+/// NaN only when every magnitude is NaN, a leading NaN skipped), on arrays of every sign, of signed zeros, of infinities
+/// and of NaN in every position.
+/// </summary>
+public class ConjunctionPolynomialHelperTests
+{
+    public static TheoryData<double[]> Coefficients() => new()
+    {
+        new[] { 3.0 },
+        new[] { -0.0 },
+        new[] { 0.0, -0.0 },
+        new[] { -0.0, 0.0 },
+        new[] { 1.0, -2.5, 2.5, 0.1 },
+        new[] { -7.0e300, 1.0e-300, 7.0e300 },
+        new[] { double.NaN },
+        new[] { double.NaN, double.NaN },
+        new[] { double.NaN, -4.0, 2.0 },
+        new[] { double.NaN, double.NaN, 1.0 },
+        new[] { 2.0, double.NaN, -5.0 },
+        new[] { 2.0, -5.0, double.NaN },
+        new[] { double.NegativeInfinity, 1.0 },
+        new[] { double.NaN, double.PositiveInfinity, -3.0 },
+        new[] { 1.0e-14, -1.0e-14, 9.9e-15 }
+    };
+
+    [Theory]
+    [MemberData(nameof(Coefficients))]
+    public void LargestMagnitude_IsEnumerableMax_BitForBit(double[] coefficients)
+    {
+        // Act
+        double expected = coefficients.Max(coefficient => System.Math.Abs(coefficient));
+        double actual = ConjunctionAssessment.LargestMagnitude(coefficients);
+
+        // Assert
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+    }
+
+    [Fact]
+    public void LargestMagnitude_OfRandomPolynomials_IsEnumerableMax_BitForBit()
+    {
+        // Arrange: polynomials of 1 to 13 coefficients over 30 orders of magnitude, a NaN in one in eight
+        var random = new Random(447);
+        for (int trial = 0; trial < 20000; trial++)
+        {
+            var coefficients = new double[random.Next(1, 14)];
+            for (int i = 0; i < coefficients.Length; i++)
+            {
+                coefficients[i] = random.Next(8) == 0
+                    ? double.NaN
+                    : (random.NextDouble() - 0.5) * System.Math.Pow(10.0, random.Next(-15, 15));
+            }
+
+            // Act and assert
+            double expected = coefficients.Max(coefficient => System.Math.Abs(coefficient));
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected),
+                BitConverter.DoubleToInt64Bits(ConjunctionAssessment.LargestMagnitude(coefficients)));
+        }
     }
 }

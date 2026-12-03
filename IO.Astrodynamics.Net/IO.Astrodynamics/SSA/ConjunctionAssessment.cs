@@ -2440,7 +2440,7 @@ public static class ConjunctionAssessment
 
     // The largest |c| of a polynomial that has a coefficient, as Enumerable.Max of the magnitudes gives it (a NaN kept only
     // when every magnitude is NaN), without its delegate and enumerator per call (#447)
-    private static double LargestMagnitude(double[] coefficients)
+    internal static double LargestMagnitude(double[] coefficients)
     {
         int index = 0;
         double largest = System.Math.Abs(coefficients[0]);
