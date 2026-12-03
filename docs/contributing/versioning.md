@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 and 21 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -69,13 +69,37 @@ search (step 18: a range rate exactly zero at a seed or a window end, and one sa
 only, results bit for bit); the orientation grid of a propagation read only where something reads it (step 20,
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
-runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit).
-No API added; an instrument named `FRAME` or given
+runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
+radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
 object's kernel of its directory now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an
 export change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial
 orbit; the OPM and OMM writers write their dates with seven fraction digits, one more than before.
+
+**Added**
+
+- **A star of a radial velocity** ([#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723),
+  closing the last item of [#718](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/718); step
+  22 of #850, D11, decided by S. Guillet, 2026-12-03). An additive constructor overload of `Star` takes the radial
+  velocity last and required, `radialVelocity`, in m/s, positive receding (Gaia's `radial_velocity` times 1000), and
+  `Star.RadialVelocity` returns it, 0 for a star built without it; no sigma is taken. A radial velocity other than 0
+  moves the star as SOFA's `iauStarpm` does, its light-time and relativistic terms included: `iauStarpv`'s inertial
+  velocity of the observed one, then the place observed at the epoch, fed μα* without a division by cos δ (so at a
+  pole too). Against `iauStarpm` (`tools/sofa_reference/starpm_ref.c --radial-velocity`): 8.9e-16 rad in direction,
+  below the resolution of the returned angles, and 6.7e-16 relative in distance, 1 to 1000 years after the catalog
+  epoch. Barnard's star's −110.47 km/s (Gaia DR3) moves it by 64.28 mas after 10 years, 6.46″ after 100 and 11.38′
+  after 1000. `GetEquatorialCoordinates` gives `iauStarpm`'s distance (1/parallax at the epoch), `Parallax` and
+  `Distance` stay the catalog's, the sigmas do not change, and the velocity of its states (`GetGeometricStateRelativeTo`,
+  `GetEphemeris`, `Propagate`, `Scenario.Simulate`, the SPK of `WriteEphemeris` and so the Cosmographia export) is the
+  derivative of its position, c β_i / (1 + p̂ · β_i), which varies: 6.4e-10 relative from the derivative of
+  `iauStarpm`, the resolution of its differences. A radial velocity that is not finite, or not 0 with a space velocity
+  above `iauStarpv`'s 0.5 c (where SOFA sets the velocity to zero, its status 2, and the star would not move), throws
+  `ArgumentOutOfRangeException` naming `radialVelocity`. A radial velocity of 0, given or not, keeps the closed form of
+  the straight line of #718 and #731, bit for bit (the existing tests unchanged); the step between the two models is the
+  departure of that closed form from `iauStarpm`, 2.4e-10 rad and 7.6e-6 relative in distance after 1000 years for
+  Barnard's star ([Stars](../reference/stars.md#the-radial-velocity)).
 
 **Changed**
 
@@ -504,6 +528,8 @@ mass of the two-body avoidance trial ([#838](https://github.com/IO-Aerospace-sof
 and the light time of the occultation search with a spacecraft of the kernels ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828))
 and the illumination of a site above the ellipsoid ([#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654))
 and the elements near e = 1 ([#758](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/758))
+and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/718),
+[#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723))
 and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
 [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
 [#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
