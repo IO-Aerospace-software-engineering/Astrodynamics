@@ -19,16 +19,19 @@ namespace IO.Astrodynamics.Body;
 /// <remarks>
 /// <para>
 /// Its position at an epoch is its catalog position moved along a straight line at constant speed in ICRF, SOFA's
-/// <c>iauStarpm</c> with a radial velocity of 0 (<c>external-lib/sofa-src/starpm.c</c>, Note 5, #718), over dt, the
-/// Julian years of TDB from the catalog epoch (both times converted to TDB, as <c>iauStarpm</c> takes TDB dates and its
-/// proper motions in radians per TDB Julian year, Notes 1 and 2, #709); its distance the length of that line; its sigmas
-/// √(σ² + (dt σμ)²); the velocity of its states the derivative of that line, constant (#731). See
-/// <see cref="GetEquatorialCoordinates"/>, <see cref="GetGeometricStateRelativeTo"/> and <c>docs/reference/stars.md</c>.
+/// <c>iauStarpm</c> (<c>external-lib/sofa-src/starpm.c</c>, Note 5, #718), over dt, the Julian years of TDB from the
+/// catalog epoch (both times converted to TDB, as <c>iauStarpm</c> takes TDB dates and its proper motions in radians per
+/// TDB Julian year, Notes 1 and 2, #709): with a radial velocity of 0 the closed form of that line, with another
+/// <c>iauStarpm</c>'s observed place, its light-time and relativistic terms included (#723); its distance the length of
+/// the position; its sigmas √(σ² + (dt σμ)²); the velocity of its states the derivative of its position, constant at a
+/// radial velocity of 0 (#731). See <see cref="GetEquatorialCoordinates"/>, <see cref="GetGeometricStateRelativeTo"/>
+/// and <c>docs/reference/stars.md</c>.
 /// </para>
 /// <para>
 /// The units and conventions are those of the Hipparcos and Gaia catalogs: angles in radians, proper motions in radians
 /// per Julian year of TDB, the proper motion in right ascension and its sigmas true angles (μα* = (dα/dt) cos δ, σα*,
-/// σμα*), the parallax in arcseconds. A Gaia DR3 record converts by its units alone: <c>pmra</c> is μα*.
+/// σμα*), the parallax in arcseconds, the radial velocity in m/s, positive receding. A Gaia DR3 record converts by its
+/// units alone: <c>pmra</c> is μα*, <c>radial_velocity</c> km/s.
 /// </para>
 /// </remarks>
 public class Star : CelestialBody
@@ -42,8 +45,19 @@ public class Star : CelestialBody
     // The space velocity, the derivative of the straight line, constant, in m/s of TDB (#731)
     private readonly Vector3 _spaceVelocity;
 
+    // The radial velocity's model (#723), set when it is not 0: the catalog direction u0; the inertial space velocity over
+    // c (iauStarpv's), in which the star moves along its line; the light times of the catalog distance in a Julian year of
+    // TDB, the time unit of that line
+    private readonly Vector3 _catalogDirection;
+    private readonly Vector3 _inertialBeta;
+    private readonly double _catalogLightTimesPerJulianYear;
+
     // The seconds of a Julian year of TDB, the unit of time of the proper motions
     private const double JulianYearSeconds = Time.JulianYear * 86400.0;
+
+    // iauStarpv's largest speed, a fraction of c: above it SOFA sets the velocity to zero (status 2); a star of a radial
+    // velocity that is not 0 is refused there (#723)
+    private const double MaximumSpeedOverC = 0.5;
     /// <summary>
     /// Initializes a new instance of the <see cref="Star"/> class.
     /// </summary>
@@ -74,7 +88,47 @@ public class Star : CelestialBody
     /// star in the opposite direction, NaN a NaN distance, an infinite one a distance of 0.</exception>
     public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
         double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
-        double rightAscensionSigmaProperMotion, Time epoch) : base((int)1E+09 + catalogNumber, name, mass)
+        double rightAscensionSigmaProperMotion, Time epoch) : this(catalogNumber, name, mass, spectralType, visualMagnitude, parallax,
+        equatorialCoordinatesAtEpoch, declinationProperMotion, rightAscensionProperMotion, declinationSigma, rightAscensionSigma,
+        declinationSigmaProperMotion, rightAscensionSigmaProperMotion, epoch, 0.0)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Star"/> class with a radial velocity (#723).
+    /// </summary>
+    /// <param name="catalogNumber">The catalog number of the star.</param>
+    /// <param name="name">The name of the star.</param>
+    /// <param name="mass">The mass of the star.</param>
+    /// <param name="spectralType">The spectral type of the star.</param>
+    /// <param name="visualMagnitude">The visual magnitude of the star.</param>
+    /// <param name="parallax">The parallax of the star in arcseconds, finite and positive; its distance is 1/parallax
+    /// parsecs (<see cref="Constants.Parsec2Meters"/>).</param>
+    /// <param name="equatorialCoordinatesAtEpoch">The right ascension and declination of the star in ICRF at the catalog
+    /// epoch, in radians (its distance is not read).</param>
+    /// <param name="declinationProperMotion">The proper motion in declination, dδ/dt, in radians per Julian year of TDB.</param>
+    /// <param name="rightAscensionProperMotion">The proper motion in right ascension as a true angle, μα* = (dα/dt) cos δ,
+    /// in radians per Julian year of TDB: the <c>pmra</c> of Gaia and the μα* of Hipparcos, converted from mas/yr.</param>
+    /// <param name="declinationSigma">The standard deviation of the declination at the catalog epoch, in radians.</param>
+    /// <param name="rightAscensionSigma">The standard deviation of the right ascension at the catalog epoch as a true
+    /// angle, σα* = σα cos δ, in radians (Gaia's <c>ra_error</c>).</param>
+    /// <param name="declinationSigmaProperMotion">The standard deviation of the proper motion in declination, in radians
+    /// per Julian year of TDB.</param>
+    /// <param name="rightAscensionSigmaProperMotion">The standard deviation of the proper motion in right ascension as a
+    /// true angle, σμα*, in radians per Julian year of TDB (Gaia's <c>pmra_error</c>).</param>
+    /// <param name="epoch">The catalog epoch, read in its own time scale and converted to TDB (#709).</param>
+    /// <param name="radialVelocity">The radial velocity at the catalog epoch, in m/s, positive receding: Gaia's
+    /// <c>radial_velocity</c> times 1000. 0 is the star of the constructor without it, bit for bit; another value moves
+    /// the star as SOFA's <c>iauStarpm</c> does, its light-time and relativistic terms included
+    /// (<see cref="GetEquatorialCoordinates"/>).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
+    /// that 1/parallax parsecs overflows a double (#732). <paramref name="radialVelocity"/> is NaN or infinite, or not 0
+    /// and the space velocity at the catalog epoch, √((r0 μ)² + rv²) with r0 the catalog distance and μ the total proper
+    /// motion, is above 0.5 c, where <c>iauStarpv</c> sets the velocity to zero (its status 2) and the star would not move
+    /// (#723, decided by S. Guillet, 2026-12-03).</exception>
+    public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
+        double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
+        double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity) : base((int)1E+09 + catalogNumber, name, mass)
     {
         // A parallax that gives no distance in front of the star (#732, decided by S. Guillet, 2026-11-17): 0, a negative
         // value, NaN or an infinity, and a positive value so small that 1/parallax parsecs overflows a double
@@ -106,6 +160,118 @@ public class Star : CelestialBody
         DeclinationSigmaProperMotion = declinationSigmaProperMotion;
         Distance = distance;
         _spaceVelocity = SpaceVelocity(equatorialCoordinatesAtEpoch, rightAscensionProperMotion, declinationProperMotion, distance);
+        RadialVelocity = radialVelocity;
+        if (radialVelocity != 0.0)
+        {
+            if (!double.IsFinite(radialVelocity))
+            {
+                throw new ArgumentOutOfRangeException(nameof(radialVelocity), radialVelocity, "The radial velocity must be a finite number of m/s.");
+            }
+
+            _catalogDirection = CatalogDirection(equatorialCoordinatesAtEpoch);
+            _inertialBeta = InertialBeta(_catalogDirection, _spaceVelocity / Constants.SpeedOfLight, radialVelocity / Constants.SpeedOfLight, radialVelocity);
+            _catalogLightTimesPerJulianYear = JulianYearSeconds * Constants.SpeedOfLight / distance;
+        }
+    }
+
+    /// <summary>The unit vector of the catalog right ascension and declination.</summary>
+    private static Vector3 CatalogDirection(Equatorial catalog)
+    {
+        double cosDec = System.Math.Cos(catalog.Declination);
+        return new Vector3(cosDec * System.Math.Cos(catalog.RightAscension), cosDec * System.Math.Sin(catalog.RightAscension),
+            System.Math.Sin(catalog.Declination));
+    }
+
+    /// <summary>
+    /// The inertial space velocity over c of a star whose observed space velocity over c is <paramref name="transverse"/>
+    /// (the proper motion, perpendicular to <paramref name="direction"/>) plus <paramref name="radial"/> along it: SOFA's
+    /// <c>iauStarpv</c> (<c>external-lib/sofa-src/starpv.c</c>), its iteration of the observed-to-inertial correction
+    /// terms d = 1 + β_r and δ = −β²/(√(1 − β²) + 1), bit for bit its arithmetic on the dimensionless β, giving
+    /// d β_t + (d β_r,obs + δ) u0. Its speed limit, 0.5 c, is a refusal here; its iteration converges well within its
+    /// 100 steps below it (its status 4 unreachable).
+    /// </summary>
+    private static Vector3 InertialBeta(Vector3 direction, Vector3 transverse, double radial, double radialVelocity)
+    {
+        double betst = transverse.Magnitude();
+        double speed = System.Math.Sqrt(radial * radial + betst * betst);
+        if (!(speed <= MaximumSpeedOverC))
+        {
+            throw new ArgumentOutOfRangeException(nameof(radialVelocity), radialVelocity,
+                $"The space velocity of the star at its catalog epoch, {speed:R} c, is above 0.5 c, the speed of SOFA's iauStarpv (status 2), with which it would not move.");
+        }
+
+        double bett = betst;
+        double betr = radial;
+        double d = 0.0;
+        double del = 0.0;
+        double od = 0.0;
+        double odel = 0.0;
+        double odd = 0.0;
+        double oddel = 0.0;
+        for (int i = 0; i < 100; i++)
+        {
+            d = 1.0 + betr;
+            double w = betr * betr + bett * bett;
+            del = -w / (System.Math.Sqrt(1.0 - w) + 1.0);
+            betr = d * radial + del;
+            bett = d * betst;
+            if (i > 0)
+            {
+                double dd = System.Math.Abs(d - od);
+                double ddel = System.Math.Abs(del - odel);
+                if (i > 1 && dd >= odd && ddel >= oddel)
+                {
+                    break;
+                }
+
+                odd = dd;
+                oddel = ddel;
+            }
+
+            od = d;
+            odel = del;
+        }
+
+        return transverse * d + direction * (d * radial + del);
+    }
+
+    /// <summary>
+    /// The observed place of a star of a radial velocity that is not 0, <paramref name="dt"/> Julian years of TDB from its
+    /// catalog epoch, in catalog distances: SOFA's <c>iauStarpm</c> in units of the catalog distance r0 and of its light
+    /// time r0/c. The star moves along its inertial line u0 + β_i τ from its catalog place u0, whose light reaches the
+    /// barycenter at the catalog epoch (light time 1); τ = dt c/r0 after it, its geometric position is q = u0 + β_i (τ + 1),
+    /// and the light that reaches the barycenter then left it tl2 earlier, |q − β_i tl2| = tl2, the positive root of
+    /// (1 − β_i²) tl2² + 2 (q · β_i) tl2 − q² = 0 (<c>iauStarpm</c>'s, written so that neither sign of q · β_i cancels):
+    /// the place observed then is u0 + β_i (τ + (1 − tl2)).
+    /// </summary>
+    private Vector3 ObservedPlace(double dt)
+    {
+        double tau = dt * _catalogLightTimesPerJulianYear;
+        var q = _catalogDirection + _inertialBeta * (tau + 1.0);
+        double r2 = q.Dot(q);
+        double rdv = q.Dot(_inertialBeta);
+        double c2mb2 = 1.0 - _inertialBeta.Dot(_inertialBeta);
+        double root = System.Math.Sqrt(rdv * rdv + c2mb2 * r2);
+        double tl2 = rdv >= 0.0 ? r2 / (rdv + root) : (root - rdv) / c2mb2;
+        return _catalogDirection + _inertialBeta * (tau + (1.0 - tl2));
+    }
+
+    /// <summary>
+    /// The space velocity of the star at <paramref name="epoch"/>, in m/s of TDB: the derivative of its position, constant
+    /// at a radial velocity of 0 (#731), and otherwise the rate of the observed place of <see cref="ObservedPlace"/>,
+    /// c β_i / (1 + p̂ · β_i), p̂ its direction (#723).
+    /// </summary>
+    private Vector3 SpaceVelocityAt(in Time epoch)
+    {
+        if (RadialVelocity == 0.0)
+        {
+            return _spaceVelocity;
+        }
+
+        var dt = JulianYearsFromCatalogEpoch(epoch);
+        var place = dt == 0.0 ? _catalogDirection : ObservedPlace(dt);
+        var direction = place.NormalizeOrZero();
+        return _inertialBeta * (Constants.SpeedOfLight / (1.0 + direction.Dot(_inertialBeta)));
     }
 
     /// <summary>
@@ -146,10 +312,17 @@ public class Star : CelestialBody
 
     /// <summary>
     /// Gets the distance of the star from the solar system barycenter at the catalog epoch, in meters: 1/<see cref="Parallax"/>
-    /// parsecs. At another epoch the distance is the length of its straight line (<see cref="GetEquatorialCoordinates"/>,
-    /// #718), √(1 + (μ dt)²) times this one.
+    /// parsecs. At another epoch the distance is the length of its position (<see cref="GetEquatorialCoordinates"/>): at a
+    /// radial velocity of 0, √(1 + (μ dt)²) times this one (#718); otherwise <c>iauStarpm</c>'s, 1/parallax at the epoch
+    /// (#723).
     /// </summary>
     public double Distance { get; }
+
+    /// <summary>
+    /// Gets the radial velocity of the star at the catalog epoch, in m/s, positive receding, as given: 0 for a star built
+    /// without it (#723).
+    /// </summary>
+    public double RadialVelocity { get; }
 
     /// <summary>
     /// Gets the epoch time for the star: the catalog epoch, as given. The catalog motion counts the Julian years of TDB
@@ -224,10 +397,11 @@ public class Star : CelestialBody
 
     /// <summary>
     /// Gets the equatorial coordinates of the star at a specific epoch: the star moved along a straight line at constant
-    /// speed in ICRF, SOFA's <c>iauStarpm</c> with a radial velocity of 0 (<c>external-lib/sofa-src/starpm.c</c>, Note 5),
-    /// over dt, the Julian years of TDB from the catalog epoch (both times converted to TDB, whatever their frames), from
-    /// the exact difference of the ticks; the declination in [−π/2, π/2], the right ascension in [0, 2π), and the distance
-    /// the length of the line, √(1 + (μ dt)²) times <see cref="Distance"/>, μ the total proper motion.
+    /// speed in ICRF, SOFA's <c>iauStarpm</c> (<c>external-lib/sofa-src/starpm.c</c>, Note 5), over dt, the Julian years of
+    /// TDB from the catalog epoch (both times converted to TDB, whatever their frames), from the exact difference of the
+    /// ticks; the declination in [−π/2, π/2], the right ascension in [0, 2π), and the distance the length of the position:
+    /// at a radial velocity of 0, the closed form of the line, √(1 + (μ dt)²) times <see cref="Distance"/>, μ the total
+    /// proper motion; otherwise <c>iauStarpm</c>'s observed place (#723).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -245,8 +419,21 @@ public class Star : CelestialBody
     /// Its departure from <c>iauStarpm</c> (rv = 0) is that function's light-time and relativistic terms of the observed
     /// place, which grow as dt⁴: for Barnard's star 2.4e-14 rad after 100 years and 2.4e-10 rad after 1000 (after 10
     /// years both round the right ascension to the same double), the distance 7.6e-8 relative per decade (<c>iauStarpv</c>'s inertial radial velocity −v_t²/(2c) for an observed rv of
-    /// 0), measured by <c>tools/sofa_reference/starpm_ref.c</c>. No radial velocity is taken: Barnard's −110.47 km/s
-    /// (Gaia DR3) would move it by 64 mas after 10 years and 6.5″ after 100 (see <c>docs/reference/stars.md</c>).
+    /// 0), measured by <c>tools/sofa_reference/starpm_ref.c</c>.
+    /// </para>
+    /// <para>
+    /// A star of a radial velocity rv that is not 0 (#723, decided by S. Guillet, 2026-12-03) moves as <c>iauStarpm</c>
+    /// moves it, its light-time and relativistic terms included, fed μα* without a division by cos δ0 (so at a pole too),
+    /// in units of the catalog distance r0 and of its light time r0/c: <c>iauStarpv</c>'s inertial velocity β_i of the
+    /// observed one β = (r0 (μα* e_α + μδ e_δ) / yr + rv u0)/c, then the place observed dt after the catalog epoch,
+    /// u0 + β_i (τ + 1 − tl2), τ = dt c/r0 and tl2 the light time of the geometric position u0 + β_i (τ + 1), the light
+    /// time of the catalog place being 1. Against <c>iauStarpm</c>, the same within the rounding: 7.5e-16 rad and 4.4e-16
+    /// relative in distance for Barnard's star (Gaia DR3, −110.47 km/s) at 1 to 1000 years, whose radial velocity moves it
+    /// by 64.28 mas after 10 years, 6.46″ after 100 and 11.38′ after 1000. At the catalog epoch the star is its catalog, bit
+    /// for bit. The radial velocity of 0 keeps the closed form: the step between them is the departure above, 2.4e-10 rad
+    /// and 7.6e-6 relative in distance at 1000 years for Barnard's star. A line through the barycenter (no proper motion, rv
+    /// &lt; 0) reaches it after r0/|rv|, where its direction is that of (0, 0, 0), a right ascension and declination of 0,
+    /// at a distance of 0 (<c>iauPvstar</c>'s status −2).
     /// </para>
     /// <para>
     /// Before 11.0.0 (#718) the angles moved linearly, α0 + μα dt and δ0 + μδ dt, μα read as dα/dt, and the distance was
@@ -266,7 +453,15 @@ public class Star : CelestialBody
         double dec = EquatorialCoordinatesAtEpoch.Declination;
         double ra = EquatorialCoordinatesAtEpoch.RightAscension;
         double distance = Distance;
-        if (x != 0.0 || y != 0.0)
+        if (RadialVelocity != 0.0 && dt != 0.0)
+        {
+            // iauStarpm's observed place (#723), in catalog distances
+            var place = ObservedPlace(dt);
+            ra = System.Math.Atan2(place.Y, place.X);
+            dec = System.Math.Atan2(place.Z, System.Math.Sqrt(place.X * place.X + place.Y * place.Y));
+            distance = Distance * place.Magnitude();
+        }
+        else if (x != 0.0 || y != 0.0)
         {
             // The straight line u0 + x e_α + y e_δ: its components along (cos α0, sin α0, 0), e_α and the pole are e, x and
             // sin δ0 + y cos δ0. The right ascension is the angle of its equatorial components, α0 + atan2(x, e) without a
@@ -345,8 +540,10 @@ public class Star : CelestialBody
 
     /// <summary>
     /// Computes the geometric state relative to a reference body, in ICRF: the star's position from the solar system
-    /// barycenter (<see cref="GetEquatorialCoordinates"/>) and its space velocity, the derivative of its straight line,
-    /// r0 (μα* e_α + μδ e_δ) per Julian year of TDB, constant (#731), minus the reference body's state from the barycenter.
+    /// barycenter (<see cref="GetEquatorialCoordinates"/>) and its space velocity, the derivative of its position, minus the
+    /// reference body's state from the barycenter. At a radial velocity of 0 the derivative of its straight line,
+    /// r0 (μα* e_α + μδ e_δ) per Julian year of TDB, constant (#731); otherwise the rate of <c>iauStarpm</c>'s observed
+    /// place, c β_i / (1 + p̂ · β_i), β_i <c>iauStarpv</c>'s inertial velocity over c and p̂ the direction of the star (#723).
     /// </summary>
     /// <remarks>
     /// Before 11.0.0 the velocity of a star was zero, its position moving (#731): from the barycenter a zero velocity, from
@@ -355,23 +552,24 @@ public class Star : CelestialBody
     public override StateVector GetGeometricStateRelativeTo(in Time epoch, CelestialItem referenceBody)
     {
         var starSsb = GetEquatorialCoordinates(epoch).ToCartesian();
+        var velocity = SpaceVelocityAt(epoch);
         if (referenceBody.NaifId == 0)
-            return new StateVector(starSsb, _spaceVelocity, referenceBody, epoch, Frame.ICRF);
+            return new StateVector(starSsb, velocity, referenceBody, epoch, Frame.ICRF);
 
         var refFromSsb = referenceBody.GetGeometricStateFromICRF(epoch).ToStateVector();
         return new StateVector(
-            starSsb - refFromSsb.Position, _spaceVelocity - refFromSsb.Velocity,
+            starSsb - refFromSsb.Position, velocity - refFromSsb.Velocity,
             referenceBody, epoch, Frame.ICRF);
     }
 
     /// <summary>
     /// Get geometric state from SSB in ICRF: the position of <see cref="GetEquatorialCoordinates"/> and the space velocity
-    /// (#731).
+    /// at the epoch (#731, #723).
     /// </summary>
     internal override OrbitalParameters.OrbitalParameters GetGeometricStateFromICRF(in Time date)
     {
         var position = GetEquatorialCoordinates(date).ToCartesian();
-        return new StateVector(position, _spaceVelocity, Barycenters.SolarSystemBarycenter, date, Frame.ICRF);
+        return new StateVector(position, SpaceVelocityAt(date), Barycenters.SolarSystemBarycenter, date, Frame.ICRF);
     }
 
     /// <summary>
@@ -410,7 +608,7 @@ public class Star : CelestialBody
 
     /// <summary>
     /// Write star ephemeris from propagated states: those of its last propagation, their positions and the star's space
-    /// velocity (before 11.0.0 a zero velocity, #731), through the native writer (<see cref="SpiceApi.WriteEphemeris"/>): a file it replaces that <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> loaded is unloaded
+    /// velocity at their epochs (before 11.0.0 a zero velocity, #731), through the native writer (<see cref="SpiceApi.WriteEphemeris"/>): a file it replaces that <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> loaded is unloaded
     /// first, and the new one is left unloaded (#706).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="outputFile"/> is null.</exception>
@@ -439,7 +637,7 @@ public class Star : CelestialBody
     /// spacecraft: a state at the start of the window and every <paramref name="stepSize"/> up to its end (the points of
     /// <see cref="Window.Sample"/>), published at once
     /// when they are all computed, each the position of <see cref="GetEquatorialCoordinates"/> and the space velocity of
-    /// <see cref="GetGeometricStateRelativeTo"/> (before 11.0.0 a zero velocity, #731). Before 11.0.0 each propagation added its states to those of the previous ones (the
+    /// <see cref="GetGeometricStateRelativeTo"/> at its epoch (before 11.0.0 a zero velocity, #731). Before 11.0.0 each propagation added its states to those of the previous ones (the
     /// first state of an epoch kept), so that <see cref="WriteEphemeris"/> wrote every window ever propagated, the gaps
     /// between them interpolated. Synchronous: <c>PropagateAsync</c>, a bare <c>Task.Run</c> of this method, is removed
     /// in 11.0.0 (R28 of #668).
@@ -458,7 +656,7 @@ public class Star : CelestialBody
         foreach (var epoch in window.Sample(stepSize))
         {
             var position = GetEquatorialCoordinates(epoch).ToCartesian();
-            states.Add(new StateVector(position, _spaceVelocity, Barycenters.SolarSystemBarycenter, epoch, Frame.ICRF));
+            states.Add(new StateVector(position, SpaceVelocityAt(epoch), Barycenters.SolarSystemBarycenter, epoch, Frame.ICRF));
         }
 
         Volatile.Write(ref _propagatedStates, states.ToArray());

@@ -2,11 +2,11 @@
 
 ## Star
 
-A star of a catalog: its position at the catalog epoch, its proper motion and its parallax, moved along a straight line
-at constant speed to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
+A star of a catalog: its position at the catalog epoch, its proper motion, its parallax and its radial velocity, moved
+along a straight line at constant speed to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
 catalog number.
 
-### Constructor
+### Constructors
 
 ```csharp-signature
 Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax,
@@ -14,6 +14,17 @@ Star(int catalogNumber, string name, double mass, string spectralType, double vi
     double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
     double rightAscensionSigmaProperMotion, Time epoch)
 ```
+
+```csharp-signature
+Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax,
+    Equatorial equatorialCoordinatesAtEpoch, double declinationProperMotion, double rightAscensionProperMotion,
+    double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
+    double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity)
+```
+
+The second takes the radial velocity, last and required, so that a call that miscounts its arguments does not compile
+([#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723), decided by S. Guillet,
+2026-12-03); the first is the second with a radial velocity of 0, bit for bit.
 
 | Parameter | Unit and convention |
 |-----------|---------------------|
@@ -26,6 +37,7 @@ Star(int catalogNumber, string name, double mass, string spectralType, double vi
 | `declinationSigmaProperMotion` | σμδ, radians per Julian year of TDB |
 | `rightAscensionSigmaProperMotion` | σμα*, a true angle, radians per Julian year of TDB (Gaia's `pmra_error`) |
 | `epoch` | The catalog epoch, in any time scale: read in its own scale and converted to TDB (#709, decided by S. Guillet, 2026-11-16) |
+| `radialVelocity` | m/s at the catalog epoch, positive receding: Gaia's `radial_velocity` times 1000. Not finite, or not 0 with a space velocity √((r0 μ)² + rv²) above 0.5 c (r0 the catalog distance, μ the total proper motion), throws `ArgumentOutOfRangeException` naming it: `iauStarpv` sets the velocity of such a star to zero (its status 2), so it would not move (#723). No sigma is taken: no member would read one |
 
 The proper motion in right ascension and its sigmas are true angles, the convention of the Hipparcos and Gaia catalogs, so
 a catalog record converts by its units alone. Before 11.0.0 the proper motion was added to the right ascension, so it was
@@ -39,6 +51,7 @@ too fast in right ascension, 77.9 times for Polaris (#718).
 | `CatalogNumber`, `SpectralType`, `VisualMagnitude` | As given |
 | `Parallax` | Arcseconds |
 | `Distance` | The distance from the solar system barycenter at the catalog epoch, meters: 1/`Parallax` parsecs |
+| `RadialVelocity` | m/s, positive receding, as given; 0 for a star built without it |
 | `Epoch` | The catalog epoch, as given |
 | `EquatorialCoordinatesAtEpoch` | The catalog right ascension and declination, radians |
 | `RightAscensionProperMotion`, `DeclinationProperMotion` | μα* and μδ, radians per Julian year of TDB |
@@ -67,8 +80,11 @@ time: J2016.0 is `Time.CreateTdb(5844.0 * 86400.0)` (Gaia DR3), J1991.25 `Time.C
 ## The model
 
 A star moves along a straight line at constant speed in ICRF, the space motion of SOFA's `iauStarpm` (release
-2023-10-11, `external-lib/sofa-src/starpm.c`, Note 5) with a radial velocity of 0 (decided by S. Guillet, 2026-11-17).
-With x = μα* dt and y = μδ dt, its position in catalog distances is
+2023-10-11, `external-lib/sofa-src/starpm.c`, Note 5). With a radial velocity of 0, the closed form of that line
+(decided by S. Guillet, 2026-11-17); with another, `iauStarpm`'s observed place, its light-time and relativistic terms
+included ([The radial velocity](#the-radial-velocity), decided by S. Guillet, 2026-12-03).
+
+At a radial velocity of 0, with x = μα* dt and y = μδ dt, its position in catalog distances is
 
     p(dt) = u0 + x e_α + y e_δ
 
@@ -112,8 +128,9 @@ a declination, 2.2e-16 rad), so that another platform's one-ulp difference passe
 
 ### The velocity
 
-The state of a star carries its space velocity, the derivative of its straight line, constant (decided by S. Guillet,
-2026-11-17, [#731](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/731)):
+The state of a star carries its space velocity, the derivative of its position. At a radial velocity of 0 it is the
+derivative of its straight line, constant (decided by S. Guillet, 2026-11-17,
+[#731](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/731)):
 
     v = r0 (μα* e_α + μδ e_δ) / (365.25 · 86 400 s)
 
@@ -146,25 +163,64 @@ Its accuracy, the same on Linux x64, Windows x64 and macOS arm64 (CI run 4422549
 - a star as observer, against the state's velocity plus the star's minus the target's from SPICE: 0, within bounds of
   8.0e-16 relative, the rounding of the two orders of summation.
 
+With a radial velocity, the velocity is the rate of the observed place ([The radial velocity](#the-radial-velocity)),
+which varies.
+
+### The radial velocity
+
+A star of a radial velocity rv other than 0 moves as `iauStarpm` moves it, fed μα* without a division by cos δ0 (so at
+a pole too), in units of the catalog distance r0 and of its light time r0/c
+([#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723), decided by S. Guillet,
+2026-12-03):
+
+- its observed space velocity at the catalog epoch, β = (r0 (μα* e_α + μδ e_δ) / (365.25 · 86 400 s) + rv u0) / c, is
+  turned into the inertial velocity β_i of the line along which it moves by `iauStarpv`'s observed-to-inertial
+  correction (`external-lib/sofa-src/starpv.c`, its iteration on d = 1 + β_r and δ = −β²/(√(1 − β²) + 1));
+- its catalog place u0 is the place whose light reaches the barycenter at the catalog epoch, a light time of 1; dt after
+  it, τ = dt c / r0, its geometric position is q = u0 + β_i (τ + 1), and the light that reaches the barycenter then left
+  it tl2 earlier, |q − β_i tl2| = tl2 (`iauStarpm`'s quadratic, written so that neither sign of q · β_i cancels);
+- its position is the place observed then, p = u0 + β_i (τ + 1 − tl2), its distance r0 |p|, `iauStarpm`'s 1/parallax
+  at dt; `Parallax` and `Distance` stay the catalog's, and the sigmas do not change;
+- the velocity of its states is the derivative of that place, c β_i / (1 + p̂ · β_i), which varies with p̂:
+  `GetGeometricStateRelativeTo`, `GetEphemeris`, `Propagate` and `Scenario.Simulate` give it at each epoch, and the
+  SPK of `WriteEphemeris` and the Cosmographia export, which writes that SPK, hold it.
+
+At its catalog epoch the star is its catalog, bit for bit. A radial velocity of 0 keeps the closed form of
+[The model](#the-model): the step between the two is the departure of the closed form from `iauStarpm` in
+[Accuracy](#accuracy), 2.4e-10 rad and 7.6e-6 relative in distance after 1000 years for Barnard's star. A line through
+the barycenter (no proper motion and a negative rv) reaches it after about r0/|rv|, where its direction is that of
+(0, 0, 0), a right ascension and a declination of 0 at a distance of 0 (`iauPvstar`'s status −2).
+
+Barnard's star's radial velocity, −110.47 km/s (Gaia DR3, as #723 gives it; to be verified by S. Guillet), moves it by
+64.28 mas after 10 years, 6.46″ after 100 and 11.38′ after 1000, and brings it 6.2e-4 of its distance closer per decade.
+Its accuracy, measured by `tools/sofa_reference/starpm_ref.c --radial-velocity` and `--radial-velocity-rates` on
+Barnard's star from Gaia DR3 with that radial velocity and from I/311 with the same, Polaris receding at 50 km/s,
+Barnard's motion at ±89.5° (crossing a pole), a star without proper motion along its line of sight and Barnard's DR3
+motion at −0.3 c and +0.45 c, 1 to 1000 years from their catalog epoch (`StarRadialVelocityTests`, Linux x64):
+
+- against `iauStarpm`: 8.9e-16 rad in direction, below the resolution of the returned angles, and 6.7e-16 relative in
+  distance;
+- against the same model evaluated in long double, the stars at ±90° included: 7.5e-16 rad and 5.6e-16 relative;
+- the velocity against Richardson's extrapolation of the central differences of `iauStarpm`'s positions over ±1 and ±½
+  year: 6.4e-10 relative, the resolution of the differences for Polaris's 0.046″/yr (1.3e-11 for Barnard's star);
+  against the model in long double 4.8e-16, and against the chord of the library's own positions over ±1 day 7.4e-16
+  of the position;
+- read back from the SPK: 1.4e-16 relative in position, 2.0e-16 in velocity.
+
+Without the light-time and relativistic terms, the straight line r0 u0 + (r0 μ + rv u0) dt would be 0.012 mas from
+`iauStarpm` after 10 years, 1.19 mas after 100 and 128 mas after 1000 for Barnard's star, and its velocity 2.4e-4 away.
+
 ### Limits
 
-- **No radial velocity.** The model is `iauStarpm`'s at rv = 0, and the distance comes from the catalog parallax and the
-  straight line. Barnard's star's −110.47 km/s (Gaia DR3) would move it by 64 mas after 10 years, 6.5″ after 100 and
-  11.4′ after 1000 (`iauStarpm` with and without it), more than the straight line corrects (34 mas after 100 years),
-  and change its parallax after 100 years from 0.548303″ to 0.551722″. A radial velocity input would be a new
-  constructor parameter, and the defect fixes of 11.0.0 keep the existing signatures (#668, decided by S. Guillet,
-  2026-11-14): it is left to an additive constructor overload after 11.0.0, in
-  [#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723) (decided by S. Guillet,
-  2026-11-17).
 - **A catalog position is the direction of the light that reaches the barycenter at its epoch** (as SOFA's `iauPmsafe`
   reads a catalog): no light time is applied to a star, whatever the correction ([Occultations](occultations.md)).
 
 ## From a catalog record
 
 A Gaia DR3 record converts by its units alone: `ra` and `dec` from degrees to radians, `pmra` (μα*) and `pmdec` from
-mas/yr to rad/yr, `parallax` from mas to arcseconds, `ra_error` and `dec_error` from mas to radians, the epoch J2016.0
-TDB. Barnard's star, Gaia DR3 4472832130942575872 (VizieR I/355, read on 2026-11-16, confirmed by S. Guillet,
-2026-11-17):
+mas/yr to rad/yr, `parallax` from mas to arcseconds, `ra_error` and `dec_error` from mas to radians, `radial_velocity`
+from km/s to m/s, the epoch J2016.0 TDB. Barnard's star, Gaia DR3 4472832130942575872 (VizieR I/355, read on
+2026-11-16, confirmed by S. Guillet, 2026-11-17; its radial velocity as #723 gives it, to be verified by S. Guillet):
 
 ```csharp
 const double deg = Math.PI / 180.0;
@@ -172,11 +228,13 @@ const double mas = Math.PI / 180.0 / 3600.0 / 1000.0;
 var j2016 = Time.CreateTdb(5844.0 * 86400.0);
 var barnard = new Star(4472832, "Barnard", 2.9e29, "M4V", 9.5, 546.9759 / 1000.0,
     Equatorial.FromRightAscensionDeclination(269.44850252544 * deg, 4.73942005111 * deg, j2016),
-    10362.394 * mas, -801.551 * mas, 0.0, 0.0, 0.0, 0.0, j2016);
+    10362.394 * mas, -801.551 * mas, 0.0, 0.0, 0.0, 0.0, j2016, -110.47e3);
 var in2100 = barnard.GetEquatorialCoordinates(new Time(2100, 1, 1, TimeScale.TDB));
 ```
 
-Its coordinates are those of `iauStarpm` with rv = 0 to the figures of [Accuracy](#accuracy)
+Its coordinates are those of `iauStarpm` with its radial velocity to the figures of
+[The radial velocity](#the-radial-velocity) (`StarRadialVelocityTests.GetEquatorialCoordinates_AreIauStarpm`); without
+the last argument, those of `iauStarpm` with rv = 0 to the figures of [Accuracy](#accuracy)
 (`StarTests.GetEquatorialCoordinates_FromAGaiaDr3Record_IsIauStarpm`). A Hipparcos record (I/239, μα* as `pmRA`; the new
 reduction I/311, whose `pmRA` is μα* too: van Leeuwen 2007, Validation of the new Hipparcos reduction, A&A 474, 653;
 confirmed by S. Guillet, 2026-11-17) converts the same way, at the epoch J1991.25 TDB.

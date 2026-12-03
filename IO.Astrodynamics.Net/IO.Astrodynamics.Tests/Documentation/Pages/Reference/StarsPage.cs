@@ -62,7 +62,7 @@ internal static class StarsPage
         var j2016 = Time.CreateTdb(5844.0 * 86400.0);
         var barnard = new Star(4472832, "Barnard", 2.9e29, "M4V", 9.5, 546.9759 / 1000.0,
             Equatorial.FromRightAscensionDeclination(269.44850252544 * deg, 4.73942005111 * deg, j2016),
-            10362.394 * mas, -801.551 * mas, 0.0, 0.0, 0.0, 0.0, j2016);
+            10362.394 * mas, -801.551 * mas, 0.0, 0.0, 0.0, 0.0, j2016, -110.47e3);
         var in2100 = barnard.GetEquatorialCoordinates(new Time(2100, 1, 1, TimeScale.TDB));
         #endregion
     }
