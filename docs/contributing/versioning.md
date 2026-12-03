@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17 and 18 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 and 19 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -65,7 +65,8 @@ angles brought into [0, 2π) without the bias of the double 2π (step 16, whose 
 change the tests only); the SSB-mode tests at RK7(8) 1e-10 instead of 1e-9 (step 17, #752, the tests only, the
 figures in SSB mode of `docs/reference/spacecraft.md` measured again); the measure-zero cases of the close-approach
 search (step 18: a range rate exactly zero at a seed or a window end, and one sample less per step one tick longer than
-`MaxEventSearchStep`).
+`MaxEventSearchStep`); the allocation of the conjunction analysis per read of the stored states (step 19, performance
+only, results bit for bit).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -418,6 +419,19 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   golden or figure moves, and of the SSA tests only those of the exact-zero cases (the zero at the window start of the
   sampled search, a test that asserted the start, now no close approach; its zero at the end, a row moved to a test of
   its own). Migration: none.
+- **The allocation of the conjunction analysis per read of the stored states**
+  ([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447), step 19 of #850, performance
+  only). #447 measured 403 MB per call of `ConjunctionAssessment.Analyze` on two participants propagated over one day,
+  over a 2 h window (`ConjunctionCovarianceBenchmarks`); the sort of every stored state at each read, which made it,
+  went with [#522](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/522), leaving 4.35 MB
+  (main `11bdce8`). A read of the stored states of a spacecraft (internal `Lagrange.InterpolateSorted`) now allocates its
+  result only, its stencil, times and coefficients on the stack, where it allocated a list, a LINQ iterator and two arrays, and
+  the polynomial search on two propagations loops where it called `Max`, `All`, `Any` and `Where` with a delegate:
+  `Analyze` on the pair of #447 allocates 2.61 MB with the covariance held in RTN (4.35 MB before), 3.28 MB propagated
+  (5.02 MB), `AnalyzeAll` 3.30 MB (5.04 MB), and on the two propagations 1.55 MB and 1.57 MB (1.95 MB and 1.97 MB),
+  without a collection in the measured iterations (BenchmarkDotNet, Linux x64, 2026-12-03); the times do not move
+  beyond the noise of the runs. Every result bit for bit, in the same arithmetic and order; no golden or figure moves but the
+  allocations of `ConjunctionCovarianceBenchmarks`. Migration: none.
 
 **Known limitations**
 

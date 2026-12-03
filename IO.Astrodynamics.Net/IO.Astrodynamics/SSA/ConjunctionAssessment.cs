@@ -2220,9 +2220,12 @@ public static class ConjunctionAssessment
         double[] derivative = Differentiate(coefficients);
         var criticalPoints = FindPolynomialRootsInUnitInterval(derivative, domainTolerance);
         var partitions = new List<double> { 0.0 };
-        foreach (var point in criticalPoints.Where(point => point > domainTolerance && point < 1.0 - domainTolerance))
+        foreach (var point in criticalPoints)
         {
-            AddDistinctScalar(partitions, point, domainTolerance);
+            if (point > domainTolerance && point < 1.0 - domainTolerance)
+            {
+                AddDistinctScalar(partitions, point, domainTolerance);
+            }
         }
 
         partitions.Add(1.0);
@@ -2412,26 +2415,60 @@ public static class ConjunctionAssessment
     private static bool IsEffectivelyZeroPolynomial(double[] coefficients)
     {
         double tolerance = ComputeCoefficientTolerance(coefficients);
-        return coefficients.All(coefficient => System.Math.Abs(coefficient) <= tolerance);
+        foreach (double coefficient in coefficients)
+        {
+            if (!(System.Math.Abs(coefficient) <= tolerance))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static double ComputeCoefficientTolerance(double[] coefficients)
     {
-        double scale = coefficients.Length == 0 ? 1.0 : coefficients.Max(coefficient => System.Math.Abs(coefficient));
+        double scale = coefficients.Length == 0 ? 1.0 : LargestMagnitude(coefficients);
         return System.Math.Max(1.0, scale) * 1.0e-14;
     }
 
     private static double ComputePolynomialValueTolerance(double[] coefficients)
     {
-        double scale = coefficients.Length == 0 ? 1.0 : coefficients.Max(coefficient => System.Math.Abs(coefficient));
+        double scale = coefficients.Length == 0 ? 1.0 : LargestMagnitude(coefficients);
         return System.Math.Max(1.0, scale) * 1.0e-12;
+    }
+
+    // The largest |c| of a polynomial that has a coefficient, as Enumerable.Max of the magnitudes gives it (a NaN kept only
+    // when every magnitude is NaN), without its delegate and enumerator per call (#447)
+    internal static double LargestMagnitude(double[] coefficients)
+    {
+        int index = 0;
+        double largest = System.Math.Abs(coefficients[0]);
+        while (double.IsNaN(largest) && ++index < coefficients.Length)
+        {
+            largest = System.Math.Abs(coefficients[index]);
+        }
+
+        for (index++; index < coefficients.Length; index++)
+        {
+            double magnitude = System.Math.Abs(coefficients[index]);
+            if (magnitude > largest)
+            {
+                largest = magnitude;
+            }
+        }
+
+        return largest;
     }
 
     private static void AddDistinctScalar(List<double> values, double value, double tolerance)
     {
-        if (values.Any(existing => System.Math.Abs(existing - value) <= tolerance))
+        foreach (double existing in values)
         {
-            return;
+            if (System.Math.Abs(existing - value) <= tolerance)
+            {
+                return;
+            }
         }
 
         values.Add(value);
