@@ -56,6 +56,14 @@ type hosted even after multiple attempts", unless a later run of the same branch
 failure is left to the author, a test failure beside a job without a runner included. It runs as it is on the default branch (`workflow_run`), so a change to it takes effect once
 merged.
 
+The workflow `coverage.yml` runs on each push to `main` (and on a pull request that changes it, `coverage.runsettings`
+or `tools/ci/coverage-summary.py`): the library tests on Linux, outside the `LongValidation` category, under
+Microsoft.CodeCoverage (dynamic instrumentation, Cobertura output, the settings of
+`IO.Astrodynamics.Net/coverage.runsettings`); `coverage-summary.py` counts each line of the library once and, on
+`main`, the figure is published to the branch `coverage-data`, which the website reads. Microsoft.CodeCoverage replaced
+Coverlet in #868: over three runs of each on one runner, it adds about 4 min to the 15 min of the tests where Coverlet
+added about 16, and it measures the same lines (the auto-properties counted, as Coverlet counts them).
+
 ## What A Good Contribution Looks Like
 
 - A feature branch, and a pull request that explains the why rather than restating the diff.
