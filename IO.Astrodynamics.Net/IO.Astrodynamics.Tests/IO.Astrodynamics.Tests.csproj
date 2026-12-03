@@ -14,6 +14,9 @@
         <PackageReference Include="JetBrains.Annotations" Version="2024.3.0" />
         <!-- The compiler of DocumentationPagesExamplesTests.PageBlocks_CompileWithTheUsingsOfTheirPage (#705), the version BenchmarkDotNet resolves. -->
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+        <!-- The collector of coverage.yml (#868): the 17.14.1 that Microsoft.NET.Test.Sdk brings needs libxml2.so.2, which
+             the ubuntu-26.04 runner lacks ("Profiler was not initialized"); 18.12.0 does not. -->
+        <PackageReference Include="Microsoft.CodeCoverage" Version="18.12.0" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="xunit" Version="2.9.3" />
         <PackageReference Include="coverlet.collector" Version="6.0.4">

@@ -36,8 +36,9 @@ IO_ASTRODYNAMICS_LONG_VALIDATION=1 dotnet test IO.Astrodynamics.Tests/IO.Astrody
 dotnet test --filter "FullyQualifiedName~IO.Astrodynamics.Tests.ClassName.TestName"
 dotnet test --filter "DisplayName~TLE"
 
-# Run with coverage
-dotnet test --collect:"XPlat Code Coverage"
+# Run with coverage, as coverage.yml measures it (Microsoft.CodeCoverage, #868), then its figure
+dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj --filter "Category!=LongValidation" --collect "Code Coverage" --settings coverage.runsettings --results-directory coverage-results
+python3 ../tools/ci/coverage-summary.py coverage-results coverage-report local
 
 # Run the CLI tool
 dotnet run --project IO.Astrodynamics.CLI -- --help

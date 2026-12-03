@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/coverage.yml
       - IO.Astrodynamics.Net/coverage.runsettings
+      - IO.Astrodynamics.Net/IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj
       - tools/ci/coverage-summary.py
 
 permissions:
@@ -42,12 +43,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Run the .NET library tests with Coverlet
+      # Microsoft.CodeCoverage: about 4 min over the tests where Coverlet added about 16, the same lines measured (#868).
+      - name: Run the .NET library tests with Microsoft.CodeCoverage
         working-directory: IO.Astrodynamics.Net
         run: >-
           dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj
           --configuration Release --filter 'Category!=LongValidation'
-          --collect 'XPlat Code Coverage' --settings coverage.runsettings
+          --collect 'Code Coverage' --settings coverage.runsettings
           --results-directory "$RUNNER_TEMP/coverage-results"
 
       - name: Summarize line coverage
