@@ -202,6 +202,39 @@ public sealed class SuiteRulesTests : IDisposable
         Assert.Equal("orbital_elements/001", result.CaseId);
     }
 
+    [Theory]
+    [InlineData(ElementsCase, "ICRF", "EME2000")]
+    [InlineData(ElementsCase, "ICRF", "J2000")]
+    [InlineData(TimeCase, "none", "ICRF")]
+    [InlineData(FrameCase, "ITRF93", "ICRF")]
+    [InlineData(PropagatorCase, "ICRF", "EME2000")]
+    public void AReferenceFrameThatIsNotTheFrameOfTheGolden_IsAnError(string caseDirectory, string frame, string declared)
+    {
+        // spec.md sections 2 and 10, every category, before any computation (#456: EME2000 mapped to ICRF without a word,
+        // and not read at all by several categories)
+        (caseDirectory == PropagatorCase ? SuiteFixture.Lot2 : SuiteFixture.Lot1).WriteSuite(_directory, caseDirectory);
+        EditInputs(caseDirectory, text => text.Replace($"reference_frame: \"{frame}\"", $"reference_frame: \"{declared}\""));
+
+        var result = new Runner(_directory, KernelsPath).Run().Results.Single();
+
+        Assert.Equal("ERROR", result.Status);
+        Assert.Contains($"reference frame {declared}", result.Message);
+    }
+
+    [Fact]
+    public void AnEphemerisKernelInASubdirectoryOfTheRunnersKernels_IsFound()
+    {
+        // The runner loads its set recursively: de440s.bsp one level down
+        SuiteFixture.Lot2.WriteSuite(_directory, PropagatorCase);
+        var kernels = Directory.CreateDirectory(Path.Combine(_directory, "kernels"));
+        var spk = Directory.CreateDirectory(Path.Combine(kernels.FullName, "spk"));
+        File.Copy(Path.Combine(KernelsPath, "de440s.bsp"), Path.Combine(spk.FullName, "de440s.bsp"));
+        var log = new CaseLog(_directory, kernels.FullName);
+        var caseInput = SuiteFixture.ReadCase(_directory, PropagatorCase);
+
+        Assert.Contains("ephemeris_kernel de440s.bsp", log.Describe(caseInput));
+    }
+
     [Fact]
     public void ATopLevelKeyOfTolerancesYamlTheRunnerDoesNotRead_IsLeftAside()
     {

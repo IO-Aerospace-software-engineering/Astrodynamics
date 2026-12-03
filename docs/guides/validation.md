@@ -147,12 +147,15 @@ NAIF release). The runner applies the rules of the suite:
 - every file of that set is checked for a Git LFS pointer before any is loaded, and one stops the run;
 - the kernels a case lists in `inputs.kernels` are loaded last for it (spec.md §2.1, §10.1): a file of the runner's set
   is read again by SPICE, last, and stays loaded, any other file of `data/` is loaded on top and unloaded after the case;
-- the declared `metadata.ephemeris_kernel` is a file the case lists or a file of the runner's set with the content of
-  the suite's (spec.md §10), otherwise the case is an ERROR naming it;
+- the declared `metadata.ephemeris_kernel` is a file the case lists or a file of that name in the runner's set, with
+  the content of the suite's when the suite holds it (spec.md §10), otherwise the case is an ERROR naming it;
 - each result's `message` logs the case's frame, its ephemeris kernel and its kernels, a binary kernel with the
   internal name read from its file (`frame ITRF93; ephemeris_kernel none; kernels earth_latest_high_prec.bpc (internal
-  name earth_000101_270122_261026.bpc)`), after the outputs above their tolerance for a FAIL; `metadata.reference_frame`
-  is ICRF, TEME or ECLIPJ2000, EME2000 and J2000 an ERROR rather than ICRF without a word;
+  name earth_000101_270122_261026.bpc)`), after the outputs above their tolerance for a FAIL;
+- `metadata.reference_frame` is the frame of the golden spec.md §10 gives the category (ICRF for §12 to §14 and §16,
+  TEME for `sgp4`, `to_frame` for `frame_transformation`, a frame of §2.1 for `orbital_elements`, `none` for the time and
+  TLE conversions), checked for every case before it is computed: EME2000 and J2000 are an ERROR rather than ICRF
+  without a word;
 - a case is validated against the schemas of its `schema_version` (`schemas/<version>/`), named by its id when it fails
   them (by `<category>/<NNN>` without one);
 - a tolerance resolves by spec.md §6.3 with no fallback, the blocks of `final_stm` included (1e-12 before #456), and a
@@ -165,11 +168,16 @@ NAIF release). The runner applies the rules of the suite:
   them. The report records the suite's commit, which the schema requires, so the suite must be a Git checkout.
 
 On the suite's main (33286d2), the 201 cases pass with every delta of the report bit for bit what the runner gave with
-the library's test kernels (Linux x64, 2026-12-03): the cases that read the Earth orientation file already listed it,
-and the other files of `data/` are those of the test kernels or read by the cases that list them.
+the library's test kernels (Linux x64, 2026-12-03): the cases that read the Earth orientation file already listed it.
+The other files of `data/` are now loaded for every case: the SPKs of LRO, of the Mars cut and of the objects of
+conjunction 007 hold no body another case reads, and `moon_assoc_pa.tf`, loaded after `moon_assoc_me.tf`, makes
+MOON_PA the frame of the Moon for every case (MOON_ME with the test kernels), which moves no delta, the Moon being a
+sphere in `pck00011.tpc`. A file a case lists stays last after it, so the results would depend on the order of the
+cases if two cases listed files that assign one variable differently, which no case of the suite does.
 
 The exit code is the number of failed cases plus the number of errors, at least 1 when the report does not validate. A
-data file left as an LFS pointer makes its case an ERROR that names the file. The suite took about 5 s for its 98 cases of
+file of the runner's kernels left as an LFS pointer stops the run before any case (exit code 1, no report); another data
+file of the suite left so, read by a case alone, makes that case an ERROR that names the file. The suite took about 5 s for its 98 cases of
 2026-10-27 in Release on Linux (4 cores: 4.3 s for d4e9905, 4.8 s for conformance-tests#25, one
 run each, the start of the process included); with the integrator at 1e-13, 6.1 s for the suite's
 main (4a7c20f) and 12.2 s for the 111 cases of the lot-2 branch (e6fafe4, the same cases as 8b5a347), one run each

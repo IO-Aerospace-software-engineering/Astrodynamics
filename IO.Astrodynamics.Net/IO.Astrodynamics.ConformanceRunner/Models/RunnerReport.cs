@@ -88,8 +88,9 @@ public class DeltaValue
     /// The value the report writes for a delta that is not a finite number. A relative delta: that of a kind without one
     /// (spec.md section 6.1: an angle, a time, an exact output) and of a zero golden; an absolute delta: that of an
     /// element the solver does not give or of TLE lines that cannot be decoded, which FAIL. The schema takes a number
-    /// only and JSON has no NaN nor infinity; -1 is the convention of the suite's own runner (<c>tools/cspice_runner</c>,
-    /// <c>NO_RELATIVE</c>), a value no delta, a magnitude, can take.
+    /// only and JSON has no NaN nor infinity; -1 is the convention of the suite's own runner for a relative delta
+    /// (<c>tools/cspice_runner</c>, <c>NO_RELATIVE</c>), a value no delta, a magnitude, can take, which this runner extends
+    /// to the absolute delta of an output that FAILS without one (the suite's runner makes such an output an ERROR).
     /// </summary>
     public const double NoDelta = -1.0;
 

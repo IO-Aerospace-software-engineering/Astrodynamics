@@ -102,18 +102,30 @@ public class TerrestrialSecondsTests
     }
 
     [Fact]
-    public void After_ATdbStart_IsTheInverseOfBetween_ToHalfATick()
+    public void After_ATdbStart_IsTheLabelThePropagationGives_WithinHalfATickOfItsInstant()
     {
-        // A TDB start, whose TT a Time conversion takes with its offset TDB − TT rounded to the tick (#633): the instant is
-        // the TDB label of TT₀ + s, read back to within half a tick plus the resolution of the double
+        // A TDB start (#633): the TDB label of TT₀ + s the propagation gives its outputs and attitude record, not a TT time
+        // from the TDB label (ToTT, its offset rounded to the tick); within half a tick of TT₀ + s plus the resolution of
+        // the double, as the former form
         const double halfTick = 5e-8;
         var start = new Time(new DateTime(2026, 10, 20, 6, 0, 0).AddTicks(3), TimeScale.TDB);
+
+        // The labels of a propagation about the Earth from that start, an output every 60 TT seconds for 12 h
+        SpiceApi.Instance.LoadKernels(new DirectoryInfo(SuiteFixture.KernelsPath));
+        var earth = new IO.Astrodynamics.Body.CelestialBody(399);
+        var orbit = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(7000e3, 0.0, 0.0),
+            new IO.Astrodynamics.Math.Vector3(0.0, 7546.0, 0.0), earth, start, IO.Astrodynamics.Frames.Frame.ICRF);
+        var spacecraft = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-1633, "Labels633", 100.0, orbit);
+        var outputs = spacecraft.Propagate(new Window(start, TerrestrialSeconds.After(start, 43200.0)),
+            new IO.Astrodynamics.Propagator.PropagationOptions { OutputStep = TimeSpan.FromSeconds(60.0) }).StateVectors;
+        Assert.Equal(721, outputs.Count);
+
         double worst = 0.0;
         for (int k = 0; k <= 720; k++)
         {
             double seconds = 60.0 * k;
             var after = TerrestrialSeconds.After(start, seconds);
-            Assert.Equal(TimeScale.TDB, after.Scale);
+            Assert.True(after.EqualsExact(outputs[k].Epoch), $"{after} {outputs[k].Epoch}");
             worst = System.Math.Max(worst, System.Math.Abs(TerrestrialSeconds.Between(start, after) - seconds));
         }
 

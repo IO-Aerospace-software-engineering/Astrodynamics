@@ -231,13 +231,14 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   (no `passed`, `golden_value` nor `accuracy_by_metric`, which the console keeps; a delta that is not a finite number
   written -1, as the suite's `tools/cspice_runner` writes it, where `"Infinity"` was written). The `conformance` job
   gives it the suite's `data/` instead of the library's test kernels, every file checked for a Git LFS pointer; a case's
-  kernels are loaded last, a file of the runner's set read again by SPICE; the declared ephemeris kernel is checked; each
-  result logs the case's frame and kernels, the Earth orientation file by its internal name read from the file; a case is
+  kernels are loaded last, a file of the runner's set read again by SPICE; the declared ephemeris kernel and reference
+  frame are checked for every case; each result logs the case's frame and kernels, the Earth orientation file by its
+  internal name read from the file; a case is
   validated against the schemas of its `schema_version` and named by its id when it fails them; the tolerance of the
   `stm` blocks has no fallback (1e-12 before); a key of `tolerances.yaml` it does not read no longer aborts the run;
-  EME2000 and J2000 are no longer mapped to ICRF. The TT instants of the attitude samples and of the first burn's minimum
-  epoch are built exactly in TT for a TDB start (half a tick off before; every case starts at whole UTC seconds, where
-  both forms agree), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
+  EME2000 and J2000 are no longer mapped to ICRF. The attitude samples and the first burn's minimum epoch of a TDB start
+  are the TDB labels the propagation gives TT₀ + s, not a TT computed from the TDB start (every case starts at whole UTC
+  seconds, where both forms are the same instant), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
   the suite read as before. On the suite's main (33286d2), 201 of 201 cases, every delta bit for bit (Linux x64).
 
 - **The light time of the occultation search with a point against an ellipsoid**

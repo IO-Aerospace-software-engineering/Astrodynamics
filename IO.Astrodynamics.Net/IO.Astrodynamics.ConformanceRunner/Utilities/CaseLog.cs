@@ -17,9 +17,10 @@ namespace IO.Astrodynamics.ConformanceRunner.Utilities;
 /// </summary>
 /// <remarks>
 /// The declared ephemeris kernel is a file of the suite's <c>data/</c>. A case that lists it in <c>inputs.kernels</c>
-/// loads it from there (<see cref="CaseKernels"/>); otherwise the runner's set must hold a file of that name, with the
-/// content of the suite's file when the suite holds it (the conformance job gives the runner the suite's
-/// <c>data/</c>, so the file itself).
+/// loads it from there (<see cref="CaseKernels"/>); otherwise the runner's set must hold a file of that exact name, at
+/// any depth, with the content of the suite's file when the suite holds it (the conformance job gives the runner the
+/// suite's <c>data/</c>, so the file itself); when the suite does not hold it, the name alone is checked. The declared
+/// frame must be the frame of the golden spec.md section 10 gives the category.
 /// </remarks>
 public sealed class CaseLog
 {
@@ -45,10 +46,40 @@ public sealed class CaseLog
     public string Describe(CaseInput caseInput)
     {
         var kernels = InputParser.ParseKernels(caseInput.Inputs);
-        string frame = caseInput.Metadata?.ReferenceFrame ?? "none";
+        string frame = ReferenceFrame(caseInput);
         string ephemeris = EphemerisKernel(caseInput.Metadata?.EphemerisKernel, kernels);
         string labels = kernels.Count == 0 ? "none" : string.Join(", ", kernels.Select(k => CaseKernels.Label(_suitePath, k)));
         return $"frame {frame}; ephemeris_kernel {ephemeris}; kernels {labels}";
+    }
+
+    // The frames of spec.md section 2.1, which name the axes of the orbital_elements inputs
+    private static readonly HashSet<string> SpecFrames = new(StringComparer.Ordinal)
+    {
+        "ICRF", "ECLIPJ2000", "ITRF93", "IAU_EARTH", "IAU_MOON", "MOON_PA", "MOON_ME", "TEME"
+    };
+
+    // The declared frame, checked against the frame of the golden spec.md section 10 gives each category: the input
+    // axes for orbital_elements, to_frame for frame_transformation, none for time_conversion and tle_conversion, TEME for
+    // sgp4, ICRF for every other category (sections 12 to 14 and 16); EME2000 and J2000 are never mapped to ICRF (#456)
+    private static string ReferenceFrame(CaseInput caseInput)
+    {
+        string declared = caseInput.Metadata?.ReferenceFrame;
+        string expected = caseInput.Category switch
+        {
+            "orbital_elements" => declared != null && SpecFrames.Contains(declared) ? declared : "a frame of spec.md section 2.1",
+            "frame_transformation" => caseInput.Inputs.TryGetValue("to_frame", out var to) ? to?.ToString() : null,
+            "time_conversion" or "tle_conversion" => "none",
+            "sgp4" => "TEME",
+            _ => "ICRF"
+        };
+
+        if (declared == null || declared != expected)
+        {
+            throw new InvalidOperationException(
+                $"The case declares the reference frame {declared ?? "(none)"}, where spec.md section 10 gives {expected ?? "to_frame"} for the {caseInput.Category} category: the runner computes in no other frame.");
+        }
+
+        return declared;
     }
 
     // The declared ephemeris kernel, checked against the files the runner uses
@@ -70,8 +101,14 @@ public sealed class CaseLog
                 $"The ephemeris kernel '{declared}' the case declares is not a file name of the suite's data/ (spec.md section 10).");
         }
 
-        var used = new FileInfo(Path.Combine(_kernelsPath, declared));
-        if (!used.Exists)
+        // The runner loads its set recursively: a file of that name anywhere in it, compared by its exact name on every
+        // file system
+        var used = Directory.EnumerateFiles(_kernelsPath, declared, SearchOption.AllDirectories)
+            .Where(path => Path.GetFileName(path) == declared)
+            .Select(path => new FileInfo(path))
+            .OrderBy(file => file.FullName, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (used == null)
         {
             throw new InvalidOperationException(
                 $"The case declares the ephemeris kernel {declared}, which the runner's kernels ({_kernelsPath}) do not hold (spec.md section 10).");

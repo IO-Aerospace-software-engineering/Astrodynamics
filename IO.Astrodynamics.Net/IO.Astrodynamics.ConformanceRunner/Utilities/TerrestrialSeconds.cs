@@ -21,17 +21,17 @@ internal static class TerrestrialSeconds
     internal static double Between(in Time from, in Time to) => PropagationTimeArgument.Tt.SecondsBetween(from, to);
 
     /// <summary>
-    /// The instant <paramref name="seconds"/> TT seconds after <paramref name="from"/>, built exactly in TT (#633): for a
-    /// start tagged UTC, TAI, GPS or TT, its TT, exact in ticks, plus the seconds, a TT time; for a start tagged TDB, the
-    /// TDB label the propagation gives TT₀ + <paramref name="seconds"/> (<see cref="PropagationTimeArgument.Tt"/>,
-    /// <c>EpochAt</c>: the tick-exact label and the library's TDB − TT series in double), the inverse of
-    /// <see cref="Between"/>, never a TT computed from the TDB label, whose offset TDB − TT a <see cref="Time"/> conversion
-    /// rounds to the tick.
+    /// The instant <paramref name="seconds"/> TT seconds after <paramref name="from"/> (#633): for a start tagged UTC,
+    /// TAI, GPS or TT, its TT, exact in ticks, plus the seconds, a TT time; for a start tagged TDB, the TDB label the
+    /// propagation gives TT₀ + <paramref name="seconds"/> (<see cref="PropagationTimeArgument.Tt"/>, <c>EpochAt</c>), the
+    /// label of its outputs and of its attitude record, so that a sample reads the record at its own label, never a TT
+    /// computed from the TDB label by a <see cref="Time"/> conversion, which rounds the offset TDB − TT to the tick.
     /// </summary>
     /// <remarks>
-    /// The seconds become the nearest tick, as every label of the propagation (<see cref="Time.AddSeconds"/>, #625). Before
-    /// #633 a TDB start went through <c>from.ToTT()</c>, half a tick off at most; every case of the suite starts at whole
-    /// UTC seconds, where both forms are the same instant.
+    /// Either form is a tick, within half a tick of TT₀ + <paramref name="seconds"/>: the label the propagation gives is
+    /// not nearer that instant than the former <c>from.ToTT().AddSeconds(seconds)</c> (4.99e-8 s against 1.19e-8 s at
+    /// worst over the 721 offsets of the test), it is the label the propagation reads. Every case of the suite starts at
+    /// whole UTC seconds, where both forms are the same instant.
     /// </remarks>
     internal static Time After(in Time from, double seconds) =>
         from.Scale == TimeScale.TDB ? PropagationTimeArgument.Tt.EpochAt(from, seconds) : from.ToTT().AddSeconds(seconds);
