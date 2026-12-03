@@ -197,11 +197,12 @@ Barnard's star's radial velocity, −110.47 km/s (Gaia DR3, as #723 gives it; to
 Its accuracy, measured by `tools/sofa_reference/starpm_ref.c --radial-velocity` and `--radial-velocity-rates` on
 Barnard's star from Gaia DR3 with that radial velocity and from I/311 with the same, Polaris receding at 50 km/s,
 Barnard's motion at ±89.5° (crossing a pole), a star without proper motion along its line of sight and Barnard's DR3
-motion at −0.3 c and +0.45 c, 1 to 1000 years from their catalog epoch (`StarRadialVelocityTests`, Linux x64):
+motion at −0.3 c and +0.45 c, 1 to 1000 years from their catalog epoch (`StarRadialVelocityTests`), the worst over
+Linux x64, Windows x64 and macOS arm64 (CI run 47136925281):
 
 - against `iauStarpm`: 8.9e-16 rad in direction, below the resolution of the returned angles, and 6.7e-16 relative in
   distance;
-- against the same model evaluated in long double, the stars at ±90° included: 7.5e-16 rad and 5.6e-16 relative;
+- against the same model evaluated in long double, the stars at ±90° included: 8.0e-16 rad and 5.6e-16 relative;
 - the velocity against Richardson's extrapolation of the central differences of `iauStarpm`'s positions over ±1 and ±½
   year: 6.4e-10 relative, the resolution of the differences for Polaris's 0.046″/yr (1.3e-11 for Barnard's star);
   against the model in long double 4.8e-16, and against the chord of the library's own positions over ±1 day 7.4e-16

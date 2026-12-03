@@ -515,10 +515,10 @@ public class StarRadialVelocityTests
     }
 
     // The records against iauStarpm: the model is iauStarpm's, so they are the rounding of the two. The direction, 8.875e-16
-    // rad on Linux x64, lies below the resolution of the returned angles (one ulp of a right ascension below 2π and one of
+    // rad on Linux x64 and macOS arm64, 1.172e-16 on Windows x64, lies below the resolution of the returned angles (one ulp of a right ascension below 2π and one of
     // a declination, 9.15e-16 rad together), so its threshold is twice that resolution, 1.9e-15 rad, the rule of #718
     // (StarTests.AngleResolutionFloor, decided by S. Guillet, 2026-11-17); the distance twice the worst, rounded up at the
-    // second digit: 6.661e-16 relative on Linux x64 (CI_RUN). Before the fix (#723), no radial velocity: Barnard's star
+    // second digit: 6.661e-16 relative on the three (CI run 47136925281, 2026-12-03). Before the fix (#723), no radial velocity: Barnard's star
     // 3.1e-7 rad (64.28 mas) away after 10 years and 3.3e-3 rad (11.38′) after 1000, its distance 6.2e-4 relative after 10
     internal const double StarpmDirectionTolerance = StarTests.AngleResolutionFloor;
     internal const double StarpmDistanceTolerance = 1.4e-15;
@@ -568,9 +568,9 @@ public class StarRadialVelocityTests
         Assert.True(worstDistance <= StarpmDistanceTolerance, $"{worstDistance:E3}");
     }
 
-    // The records against the model in long double: the direction 7.506e-16 rad on Linux x64, below the resolution of the
-    // returned angles, so twice that resolution as above; the length twice the worst, rounded up at the second digit:
-    // 5.551e-16 relative on Linux x64 (CI_RUN)
+    // The records against the model in long double: the direction 7.506e-16 rad on Linux x64 and macOS arm64, 7.964e-16 on
+    // Windows x64, below the resolution of the returned angles, so twice that resolution as above; the length twice the
+    // worst over the three, rounded up at the second digit: 5.551e-16 relative on the three (CI run 47136925281, 2026-12-03)
     internal const double ModelDirectionTolerance = StarTests.AngleResolutionFloor;
     internal const double ModelLengthTolerance = 1.2e-15;
 
@@ -691,9 +691,10 @@ public class StarRadialVelocityTests
         }
     }
 
-    // The record of a radial velocity of 1e-9 m/s against iauStarpm at rv = 0: the direction 3.554e-17 rad on Linux x64,
-    // below the resolution of the returned angles, so twice that resolution as above; the distance twice the worst,
-    // rounded up at the second digit: 4.441e-16 relative on Linux x64 (CI_RUN). The step from the closed form at rv = 0,
+    // The record of a radial velocity of 1e-9 m/s against iauStarpm at rv = 0: the direction 3.554e-17 rad on Linux x64 and
+    // Windows x64, 1.777e-17 on macOS arm64, below the resolution of the returned angles, so twice that resolution as
+    // above; the distance twice the worst over the three, rounded up at the second digit: 4.441e-16 relative on the three
+    // (CI run 47136925281, 2026-12-03). The step from the closed form at rv = 0,
     // 2.412e-10 rad after 1000 years for Barnard's star, is the departure of #718's StarTests.StarpmDirectionTolerance
     internal const double TinyRadialVelocityDirectionTolerance = StarTests.AngleResolutionFloor;
     internal const double TinyRadialVelocityDistanceTolerance = 8.9e-16;
@@ -750,10 +751,10 @@ public class StarRadialVelocityTests
     }
 
     // The record against the derivative of iauStarpm: twice the worst over Linux x64, Windows x64 and macOS arm64, rounded
-    // up at the second digit: 6.381e-10 on Linux x64, Polaris receding at 50 km/s after 1000 years, the resolution of the
+    // up at the second digit: 6.381e-10 on the three, Polaris receding at 50 km/s after 1000 years, the resolution of the
     // differences for its 0.046″/yr (Barnard's star from Gaia DR3 1.3e-11 at most, Barnard's DR3 motion at −0.3c 6.7e-11
     // ten years before its closest approach to the barycenter, which a central difference over ±1 year alone resolved to
-    // 1.4e-8) (CI_RUN). Without the light-time terms, the velocity of the straight line r0 μ + rv u0: 2.4e-4 for Barnard's
+    // 1.4e-8) (CI run 47136925281, 2026-12-03). Without the light-time terms, the velocity of the straight line r0 μ + rv u0: 2.4e-4 for Barnard's
     // star; before the fix (#723), the velocity without the radial velocity, 0.78 for Barnard's star
     internal const double StarpmVelocityTolerance = 1.3e-9;
 
@@ -798,7 +799,7 @@ public class StarRadialVelocityTests
     }
 
     // The record against the derivative of the model in long double: twice the worst over Linux x64, Windows x64 and macOS
-    // arm64, rounded up at the second digit: 4.835e-16 on Linux x64 (CI_RUN)
+    // arm64, rounded up at the second digit: 4.835e-16 on the three (CI run 47136925281, 2026-12-03)
     internal const double ModelVelocityTolerance = 9.7e-16;
 
     /// <summary>
@@ -845,7 +846,7 @@ public class StarRadialVelocityTests
     }
 
     // The record of the velocity against the chord of the positions: twice the worst over Linux x64, Windows x64 and macOS
-    // arm64, rounded up at the second digit: 7.441e-16 on Linux x64 (CI_RUN)
+    // arm64, rounded up at the second digit: 7.441e-16 on the three (CI run 47136925281, 2026-12-03)
     internal const double PositionRateTolerance = 1.5e-15;
 
     /// <summary>
@@ -917,8 +918,8 @@ public class StarRadialVelocityTests
     }
 
     // The record of the SPK read back: twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second
-    // digit: the position 1.430e-16 relative, the velocity 2.042e-16 relative on Linux x64, the SPK's km and km/s read
-    // back in m and m/s (CI_RUN)
+    // digit: the position 1.430e-16 relative, the velocity 2.042e-16 relative on the three, the SPK's km and km/s read
+    // back in m and m/s (CI run 47136925281, 2026-12-03)
     internal const double SpkPositionTolerance = 2.9e-16;
     internal const double SpkVelocityTolerance = 4.1e-16;
 
