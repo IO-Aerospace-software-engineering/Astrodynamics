@@ -410,8 +410,14 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   when it is longer than `MaxEventSearchStep` by more than a tick
   ([#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642)): about the Earth a step of
   60 TT seconds spans 60 s and one tick of its TDB labels when TDB − TT increases, which it split at its middle, 394
-  samples for 359 on a 3 h window between two trajectories at fixed 60 s steps, the close approaches bit for bit. What
-  moves: those cases of an exact 0.0 only; no SSA test, golden or figure moves. Migration: none.
+  samples for 359 on a 3 h window between two trajectories at fixed 60 s steps, the close approaches bit for bit at the
+  default `BisectionToleranceSeconds`, below a tick (with a coarser tolerance, a close approach in an interval of k ≥ 2
+  steps and one tick, which has k subdivisions where it had k + 1, moves within that tolerance). The rule of #639 is the
+  seed's: with `ReadRangeRateOverWindow`, a read that lands exactly on a zero the range rate only touches, closing on
+  both sides, is still listed. What moves: those cases of an exact 0.0, and the coarse-tolerance case of #642; no
+  golden or figure moves, and of the SSA tests only those of the exact-zero cases (the zero at the window start of the
+  sampled search, a test that asserted the start, now no close approach; its zero at the end, a row moved to a test of
+  its own). Migration: none.
 
 **Known limitations**
 

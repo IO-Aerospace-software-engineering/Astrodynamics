@@ -2508,9 +2508,9 @@ public static class ConjunctionAssessment
         EncounterCovarianceResolver secondaryResolver,
         CloseApproachSearch? search = null)
     {
-        // The closest end of a window without a close approach (#621); a close approach the search finds on an end (its
-        // range-rate zero in the half-tick next to it, or exactly on it) is one the window holds, not flagged (adversarial
-        // review of #621)
+        // The closest end of a window without a close approach (#621); a close approach the sampled search finds on an end
+        // (its range-rate zero in the half-tick next to it) is one the window holds, not flagged (adversarial review of
+        // #621); a zero exactly on an end is no close approach on either path (#743, #641)
         var qualityFlags = windowHoldsNoCloseApproach
             ? EncounterQualityFlags.TcaAtWindowEnd
             : EncounterQualityFlags.None;
@@ -3058,7 +3058,10 @@ public static class ConjunctionAssessment
     /// more than <paramref name="maximumEventSearchStep"/> and one tick apart, the fewest epochs evenly spaced that leave no
     /// gap wider by more than one tick. About the Earth a step of 60 TT seconds spans 60 s and one tick of its TDB labels
     /// when TDB − TT increases, which a strict comparison split at its middle, one read more for a read 100 ns closer
-    /// (#642: the rule of the reads over the window of the dense search, #628, in ticks with one tick of slack).
+    /// (#642: the rule of the reads over the window of the dense search, #628, in ticks with one tick of slack). Below a
+    /// tick of bisection tolerance the close approaches are those of the strict rule, bit for bit; with a coarser one, an
+    /// interval of k steps and one tick, k ≥ 2, has k subdivisions where it had k + 1, so a close approach in it ends on
+    /// the middle of another bracket, within that tolerance.
     /// </summary>
     /// <param name="boundaries">The sorted knots, the window ends first and last.</param>
     /// <param name="maximumEventSearchStep">The largest spacing of the epochs, but for one tick.</param>
