@@ -50,7 +50,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15 and 16 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16 and 17 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -62,7 +62,8 @@ propagated paths; the light time of the occultation search with a point against 
 illumination of a site measured from the geodetic normal, whatever the site; the cancellations near e = 1 of the
 perigee radius of a state, of the time to the phase of a phasing maneuver and of the perigee constraint of the TLE fit;
 angles brought into [0, 2π) without the bias of the double 2π (step 16, whose goldens of `KeplerianElementsTests`, #473, and bound of the TDB − TT departure in the tests, #659,
-change the tests only).
+change the tests only); the SSB-mode tests at RK7(8) 1e-10 instead of 1e-9 (step 17, #752, the tests only, the
+figures in SSB mode of `docs/reference/spacecraft.md` measured again).
 No API added; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another

@@ -52,13 +52,17 @@ public class MinimumEpochGateEdgeTests
 
     /// <summary>SSB mode: the burn of one propagation gated at the minimum epoch against the burn of the propagation from
     /// the state at the minimum epoch, gated at its base (GMAT's two <c>Propagate</c> commands), s: the integration error of
-    /// RK7(8) at 1e-9 over two step sequences. With the noise of #576 (the third body's acceleration near the Earth in SSB
-    /// mode) they differed between platforms: worst 6.30e-6 / 2.19e-4 / 1.31e-4 s on the perigee raise (Linux / Windows /
-    /// macOS arm64; the apogee raise 4.79e-5 / −1.38e-5 / −1.35e-5 s; CI run 41852583362), against the Keplerian residual of
-    /// 0.64 s that the Sun makes. With the direct difference near the Earth: 1.510e-5 s on the perigee raise, 0 on the
-    /// apogee raise, on Linux x64, Windows x64 and macOS arm64 alike (CI run 44225490669). Twice that worst, rounded up; 22
-    /// draws of the start moved by −5 to +5 ulps along x, each at the tolerance and one ulp above it, reach 2.17e-5 s on the
-    /// perigee raise and 3.3e-6 s on the apogee raise (Linux x64, 2026-11-17), under it.</summary>
+    /// RK7(8) at <see cref="AttitudeRecordTests.SsbRk78Tolerance"/> over two step sequences. With the noise of #576 (the
+    /// third body's acceleration near the Earth in SSB mode) they differed between platforms: worst 6.30e-6 / 2.19e-4 /
+    /// 1.31e-4 s on the perigee raise at 1e-9 (Linux / Windows / macOS arm64; the apogee raise 4.79e-5 / −1.38e-5 /
+    /// −1.35e-5 s; CI run 41852583362), against the Keplerian residual of 0.64 s that the Sun makes. With the direct
+    /// difference near the Earth, at 1e-9: 1.510e-5 s on the perigee raise, 0 on the apogee raise, on the three platforms
+    /// alike (CI run 44225490669), and up to 2.17e-5 s over 22 draws of the start moved by −5 to +5 ulps along x, each at
+    /// the tolerance and one ulp above it (Linux x64, 2026-11-17). At 1e-10 (#752): 5.0e-7 s on both, on the three
+    /// platforms (CI run 46982366452, 2026-12-02), but the same 22 draws reach 1.50e-5 s on the perigee raise and 1.2e-6 s
+    /// on the apogee raise (Linux x64, 2026-12-02; 7.6e-6 and 1.18e-5 s on the perigee raise at 1e-11 and 1e-12): the noise
+    /// floor of the step control in SSB mode (#389) bounds it, not the tolerance. Twice 1.50e-5 s falls on 3.0e-5 s, a
+    /// boundary: the limit stays.</summary>
     internal const double TwoPropagateSsb = 3.1e-5;
 
     private static readonly Time S = MinimumEpochGateTests.S;

@@ -74,11 +74,13 @@ public class PropagatedArcsTests
     /// the timed impulse on macOS arm64; CI run 41852583362), the limit unchanged.</summary>
     internal const double NearRk = 3.4e-8;
 
-    /// <summary>The same in SSB mode, RK7(8) at <see cref="AttitudeRecordTests.SsbRk78Tolerance"/>, whose error about the Sun
-    /// it measures: 2.1e-4 to 3.4e-4 m on a85098d with the noise of #576 (CI run 41651463194, no assertion), 1.57e-4 m with
-    /// the direct difference near the Earth (Apogee, 10 s; 1.573e-4 m on Linux x64, Windows x64 and macOS arm64 alike, CI
-    /// run 44225490669). Twice that worst, rounded up.</summary>
-    internal const double NearRkSsb = 3.2e-4;
+    /// <summary>The same in SSB mode, RK7(8) at <see cref="AttitudeRecordTests.SsbRk78Tolerance"/>: 2.1e-4 to 3.4e-4 m on
+    /// a85098d with the noise of #576 (CI run 41651463194, no assertion), 1.57e-4 m at 1e-9 with the direct difference near
+    /// the Earth (Apogee, 10 s; on Linux x64, Windows x64 and macOS arm64 alike, CI run 44225490669). At 1e-10 (#752),
+    /// where it no longer follows the tolerance (1.84e-4 m at 1e-10 and at 1e-12, Linux x64, 2026-12-02): 1.839e-4 m on the
+    /// three platforms (CI run 46982366452, 2026-12-02), 1.53e-4 to 2.145e-4 m over the step sequences of the tolerance
+    /// moved by 1 to 13 ulps (Linux x64); twice 2.145e-4 m, rounded up.</summary>
+    internal const double NearRkSsb = 4.3e-4;
 
     /// <summary>The same on the chain of four of <c>ScenarioTests</c> (Earth, Moon and Sun, 24.7 h). Worst 2.25e-8 / 2.25e-8
     /// / 2.32e-8 m (10 s; CI run 41651463194); main 763 m.</summary>
@@ -126,7 +128,9 @@ public class PropagatedArcsTests
 
     /// <summary>The same in SSB mode (the SPK relative to the Sun), the library against CSPICE on the same stored states.
     /// Worst 1.71e-3 / 1.12e-3 / 1.12e-3 m (RK7(8) on Linux, Velocity-Verlet at 1 s on Windows and macOS arm64, whose RK7(8)
-    /// step sequences differ; CI run 41651463194).</summary>
+    /// step sequences differ; CI run 41651463194). Unchanged with RK7(8) at 1e-10 (#752): 1.15e-3 m on the three (CI run
+    /// 46982366452), 1.10e-3 to 1.73e-3 m over the step sequences of the tolerance moved by 1 to 13 ulps (Linux x64,
+    /// 2026-12-02).</summary>
     internal const double SpkAgainstManagedSsb = 3.5e-3;
 
     /// <summary>The same about the Moon. Worst 7.97e-5 m, the same on the three platforms (CI run 41651463194).</summary>
@@ -149,20 +153,27 @@ public class PropagatedArcsTests
     /// <see cref="VelocityBeforeSsbRkSolution"/>. Worst 4.90e-12 / 3.75e-12 / 4.17e-12 m/s
     /// on Linux / Windows / macOS arm64 (Apogee; CI run 41689602272; 4.897779e-12 at six digits on Linux). The
     /// reference's own floor is a few 1e-12 m/s, the size of this figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
-    /// Linux x64.</summary>
-    internal const double VelocityBeforeSsbRk = 9.8e-12;
+    /// Linux x64. With RK7(8) at 1e-10 (#752): 3.75e-12 m/s on the three platforms (CI run 46982366452, 2026-12-02),
+    /// 1.82e-12 to 7.72e-12 m/s over the step sequences of the tolerance moved by 1 to 13 ulps (Linux x64); twice the
+    /// 9.1e-12 m/s of the 26 step sequences at 1e-9, the worst of the reference's floor measured, rounded up.</summary>
+    internal const double VelocityBeforeSsbRk = 1.9e-11;
 
     /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the solution there: with the noise of
     /// #576 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on Linux / Windows / macOS arm64 (CI run 41651463194, no assertion); with the
     /// direct difference near the Earth 5.412e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike (Apogee, 10 s, CI run
     /// 44225490669), the error of the shortened step of <c>InterpolateAt</c> at the SSB tolerance of 1e-9 (the managed read
-    /// is 9.1e-13 m/s from the anchored reference). Twice that worst, rounded up.</summary>
+    /// is 9.1e-13 m/s from the anchored reference). At the SSB tolerance of 1e-10 (#752): 4.432e-8 m/s on the three
+    /// platforms (CI run 46982366452, 2026-12-02), and over the step sequences of the tolerance moved by 1 to 13 ulps
+    /// (Linux x64, 2026-12-02) 2.0e-8 to 3.651e-7 m/s, a spread of seven draws that does not settle its worst: the limit
+    /// stays twice the 5.412e-7 m/s at 1e-9 (1.4e-9 m/s at 1e-12, a tolerance the positions do not take, see
+    /// <see cref="AttitudeRecordTests.SsbRk78Tolerance"/>).</summary>
     internal const double VelocityBeforeSsbRkSolution = 1.1e-6;
 
     /// <summary>The same in SSB mode, Velocity-Verlet, against the anchored reference. Worst 1.02e-10 m/s, the same on the
     /// three platforms (Apogee, at the output step; 3.75e-12 m/s at 1 s; CI run 41689602272; 1.019446e-10 at six
-    /// digits).</summary>
-    internal const double VelocityBeforeSsbVv = 2.1e-10;
+    /// digits); 1.07e-10 m/s on the three since the direct difference near the Earth (#576; CI runs 46963768588 and
+    /// 46982366452, 2026-12-02), twice which, rounded up (#752).</summary>
+    internal const double VelocityBeforeSsbVv = 2.2e-10;
 
     /// <summary>The same about the Moon, RK7(8). Worst 1.25e-12 / 1.25e-12 / 5.82e-13 m/s (CI run 41651463194; twice the printed
     /// worst falls on 2.5e-12: 1.246674e-12 m/s on Linux at six digits, the step above for Windows' unprinted
@@ -193,8 +204,11 @@ public class PropagatedArcsTests
     internal const double VelocityBeforeSpkMoon = 1.4e-7;
 
     /// <summary>The velocity of <c>spkezr</c> at an impulse against the state after it, the later segment. Worst 2.92e-12 m/s,
-    /// the same on the three platforms (Apogee, Velocity-Verlet at 10 s, SSB mode; CI run 41651463194).</summary>
-    internal const double VelocityAtSpk = 5.9e-12;
+    /// the same on the three platforms (Apogee, Velocity-Verlet at 10 s, SSB mode; CI run 41651463194); 3.75e-12 m/s on the
+    /// three since the direct difference near the Earth (#576; Apogee, Velocity-Verlet at the output step, SSB mode; CI
+    /// runs 46963768588 and 46982366452, 2026-12-02; 4.55e-12 m/s in RK7(8) over the step sequences of the SSB tolerance
+    /// moved by 1 to 13 ulps, Linux x64), twice which, 9.10e-12, falls on a boundary: the step above (#752).</summary>
+    internal const double VelocityAtSpk = 9.2e-12;
 
     /// <summary>The velocity of the state after an impulse less that of the state before against the delta-V of the maneuver
     /// (the library's <c>ImpulseManeuver.DeltaV</c>: a consistency check of the arcs with the maneuver, not an independent
