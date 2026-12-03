@@ -12,8 +12,8 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters;
 /// <summary>
 /// A TLE whose international designator, columns 10 to 17 of line 1, is blank (#604, decided by S. Guillet, 2026-11-18):
 /// <see cref="Tle.Create"/> takes a null or blank <c>cosparId</c> and writes eight blanks there, <see cref="Tle.ToOmm"/>
-/// writes <c>OBJECT_ID = UNKNOWN</c> (the element is mandatory in the ODM; CCSDS's value for an unknown designator, to
-/// be verified by S. Guillet), and <see cref="Omm.ToTle"/> reads <c>UNKNOWN</c> (trimmed, in any letter case) back as the
+/// writes <c>OBJECT_ID = UNKNOWN</c> (the element is mandatory in the ODM; CCSDS's value for an unknown designator,
+/// confirmed by S. Guillet, 2026-11-18), and <see cref="Omm.ToTle"/> reads <c>UNKNOWN</c> (trimmed, in any letter case) back as the
 /// blank columns. Before 11.0.0 <c>Tle.Create</c> threw <c>ArgumentException</c> (<c>cosparId</c>) and <c>Tle.ToOmm</c>
 /// "Object ID is required." (<c>objectId</c>). The TLEs are 11801 and 88888 of Vallado's <c>SGP4-VER.TLE</c>, the two of
 /// the 15 919 TLEs of the study of lot 5 of #457 without a designator; the expected lines are their own text, each field
