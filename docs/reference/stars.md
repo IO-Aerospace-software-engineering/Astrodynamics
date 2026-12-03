@@ -3,7 +3,7 @@
 ## Star
 
 A star of a catalog: its position at the catalog epoch, its proper motion, its parallax and its radial velocity, moved
-along a straight line at constant speed to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
+along a straight line to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
 catalog number.
 
 ### Constructors
@@ -79,10 +79,10 @@ time: J2016.0 is `Time.CreateTdb(5844.0 * 86400.0)` (Gaia DR3), J1991.25 `Time.C
 
 ## The model
 
-A star moves along a straight line at constant speed in ICRF, the space motion of SOFA's `iauStarpm` (release
-2023-10-11, `external-lib/sofa-src/starpm.c`, Note 5). With a radial velocity of 0, the closed form of that line
-(decided by S. Guillet, 2026-11-17); with another, `iauStarpm`'s observed place, its light-time and relativistic terms
-included ([The radial velocity](#the-radial-velocity), decided by S. Guillet, 2026-12-03).
+A star moves along a straight line in ICRF, the space motion of SOFA's `iauStarpm` (release 2023-10-11,
+`external-lib/sofa-src/starpm.c`, Note 5). With a radial velocity of 0, the closed form of that line at constant speed
+(decided by S. Guillet, 2026-11-17); with another, `iauStarpm`'s observed place, the line at constant inertial speed
+seen through its light time, so that its speed varies, its light-time and relativistic terms included ([The radial velocity](#the-radial-velocity), decided by S. Guillet, 2026-12-03).
 
 At a radial velocity of 0, with x = μα* dt and y = μδ dt, its position in catalog distances is
 
@@ -188,7 +188,8 @@ a pole too), in units of the catalog distance r0 and of its light time r0/c
 At its catalog epoch the star is its catalog, bit for bit. A radial velocity of 0 keeps the closed form of
 [The model](#the-model): the step between the two is the departure of the closed form from `iauStarpm` in
 [Accuracy](#accuracy), 2.4e-10 rad and 7.6e-6 relative in distance after 1000 years for Barnard's star. A line through
-the barycenter (no proper motion and a negative rv) reaches it after about r0/|rv|, where its direction is that of
+the barycenter (no proper motion and a negative rv) reaches it after about r0/|rv| (r0 (1 − β/2)/|rv| to first order
+in β = |rv|/c), where its direction is that of
 (0, 0, 0), a right ascension and a declination of 0 at a distance of 0 (`iauPvstar`'s status −2).
 
 Barnard's star's radial velocity, −110.47 km/s (Gaia DR3, as #723 gives it; to be verified by S. Guillet), moves it by

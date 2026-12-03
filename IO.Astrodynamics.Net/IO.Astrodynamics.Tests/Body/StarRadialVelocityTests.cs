@@ -644,7 +644,9 @@ public class StarRadialVelocityTests
 
     /// <summary>
     /// #723, decided by S. Guillet, 2026-12-03: a radial velocity of 0 (and −0) given to the overload is the star of the
-    /// constructor without it, bit for bit, for every star of the suites of #718 and #731 (the synthetic stars faster than
+    /// constructor without it, bit for bit (that constructor passes 0 to the overload, so this checks the two entries;
+    /// the model of 0 against the library before #723 is checked by the unchanged tests of <see cref="StarTests"/> and
+    /// <see cref="StarVelocityTests"/>, and was compared bit for bit with the build of dad40d4 when #723 was written), for every star of the suites of #718 and #731 (the synthetic stars faster than
     /// 0.5c among them, which a radial velocity that is not 0 refuses): its coordinates, its state from the barycenter
     /// (position and velocity), its sigmas.
     /// </summary>
@@ -856,6 +858,7 @@ public class StarRadialVelocityTests
     public void GetGeometricStateRelativeTo_Velocity_IsTheRateOfThePosition()
     {
         double worst = 0.0;
+        int compared = 0;
         var ssb = Barycenters.SolarSystemBarycenter;
         var day = TimeSpan.FromDays(1.0);
         for (int i = 0; i < VelocityCases.Length; i++)
@@ -877,8 +880,10 @@ public class StarRadialVelocityTests
             double relative = (velocity * (2.0 * 86400.0) - chord).Magnitude() / star.GetEquatorialCoordinates(at).Distance;
             _output.WriteLine($"MEASURE StarRadialVelocityTests.IsTheRateOfThePosition ({row.Label}, {row.Years:F0} yr): velocity × 2 d − chord, relative to the position {relative:E3}");
             worst = System.Math.Max(worst, relative);
+            compared++;
         }
 
+        Assert.Equal(30, compared);
         _output.WriteLine($"MEASURE StarRadialVelocityTests.IsTheRateOfThePosition: worst {worst:E3}");
         Assert.True(worst <= PositionRateTolerance, $"{worst:E3}");
     }

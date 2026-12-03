@@ -18,11 +18,12 @@ namespace IO.Astrodynamics.Body;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Its position at an epoch is its catalog position moved along a straight line at constant speed in ICRF, SOFA's
-/// <c>iauStarpm</c> (<c>external-lib/sofa-src/starpm.c</c>, Note 5, #718), over dt, the Julian years of TDB from the
+/// Its position at an epoch is its catalog position moved along a straight line in ICRF, SOFA's <c>iauStarpm</c>
+/// (<c>external-lib/sofa-src/starpm.c</c>, Note 5, #718), over dt, the Julian years of TDB from the
 /// catalog epoch (both times converted to TDB, as <c>iauStarpm</c> takes TDB dates and its proper motions in radians per
-/// TDB Julian year, Notes 1 and 2, #709): with a radial velocity of 0 the closed form of that line, with another
-/// <c>iauStarpm</c>'s observed place, its light-time and relativistic terms included (#723); its distance the length of
+/// TDB Julian year, Notes 1 and 2, #709): with a radial velocity of 0 the closed form of that line at constant speed,
+/// with another <c>iauStarpm</c>'s observed place, the line at constant inertial speed seen through its light time, its
+/// light-time and relativistic terms included (#723); its distance the length of
 /// the position; its sigmas √(σ² + (dt σμ)²); the velocity of its states the derivative of its position, constant at a
 /// radial velocity of 0 (#731). See <see cref="GetEquatorialCoordinates"/>, <see cref="GetGeometricStateRelativeTo"/>
 /// and <c>docs/reference/stars.md</c>.
@@ -396,12 +397,13 @@ public class Star : CelestialBody
     }
 
     /// <summary>
-    /// Gets the equatorial coordinates of the star at a specific epoch: the star moved along a straight line at constant
-    /// speed in ICRF, SOFA's <c>iauStarpm</c> (<c>external-lib/sofa-src/starpm.c</c>, Note 5), over dt, the Julian years of
+    /// Gets the equatorial coordinates of the star at a specific epoch: the star moved along a straight line in ICRF,
+    /// SOFA's <c>iauStarpm</c> (<c>external-lib/sofa-src/starpm.c</c>, Note 5), over dt, the Julian years of
     /// TDB from the catalog epoch (both times converted to TDB, whatever their frames), from the exact difference of the
     /// ticks; the declination in [−π/2, π/2], the right ascension in [0, 2π), and the distance the length of the position:
-    /// at a radial velocity of 0, the closed form of the line, √(1 + (μ dt)²) times <see cref="Distance"/>, μ the total
-    /// proper motion; otherwise <c>iauStarpm</c>'s observed place (#723).
+    /// at a radial velocity of 0, the closed form of the line at constant speed, √(1 + (μ dt)²) times
+    /// <see cref="Distance"/>, μ the total proper motion; otherwise <c>iauStarpm</c>'s observed place, whose speed
+    /// varies with its light time (#723).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -427,12 +429,13 @@ public class Star : CelestialBody
     /// in units of the catalog distance r0 and of its light time r0/c: <c>iauStarpv</c>'s inertial velocity β_i of the
     /// observed one β = (r0 (μα* e_α + μδ e_δ) / yr + rv u0)/c, then the place observed dt after the catalog epoch,
     /// u0 + β_i (τ + 1 − tl2), τ = dt c/r0 and tl2 the light time of the geometric position u0 + β_i (τ + 1), the light
-    /// time of the catalog place being 1. Against <c>iauStarpm</c>, the same within the rounding: 7.5e-16 rad and 4.4e-16
-    /// relative in distance for Barnard's star (Gaia DR3, −110.47 km/s) at 1 to 1000 years, whose radial velocity moves it
+    /// time of the catalog place being 1. Against <c>iauStarpm</c>, the same within the rounding: 8.9e-16 rad and 6.7e-16
+    /// relative in distance at worst over the stars of <c>tools/sofa_reference/starpm_ref.c --radial-velocity</c> at 1 to
+    /// 1000 years (1.9e-17 rad and 3.3e-16 for Barnard's star from Gaia DR3 with its −110.47 km/s, which moves it
     /// by 64.28 mas after 10 years, 6.46″ after 100 and 11.38′ after 1000. At the catalog epoch the star is its catalog, bit
     /// for bit. The radial velocity of 0 keeps the closed form: the step between them is the departure above, 2.4e-10 rad
     /// and 7.6e-6 relative in distance at 1000 years for Barnard's star. A line through the barycenter (no proper motion, rv
-    /// &lt; 0) reaches it after r0/|rv|, where its direction is that of (0, 0, 0), a right ascension and declination of 0,
+    /// &lt; 0) reaches it after about r0/|rv| (r0 (1 − β/2)/|rv| to first order in β = |rv|/c), where its direction is that of (0, 0, 0), a right ascension and declination of 0,
     /// at a distance of 0 (<c>iauPvstar</c>'s status −2).
     /// </para>
     /// <para>
