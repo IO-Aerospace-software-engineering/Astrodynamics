@@ -177,6 +177,14 @@ to about 13.5 arcseconds of Earth rotation angle, about 420 m for a point fixed 
 chain stops at TIRS, so polar motion is never applied, even with a provider that returns it. See
 [Accuracy Without EOP](../standards-and-units.md#accuracy-without-eop).
 
+Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
+instant, the label of the second before plus one second, plus UT1 − UTC read at that label, the day of the leap second
+([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830); before, UT1 was the label of the
+second before, one second of Earth rotation early, 465 m at the equator). With a provider whose UT1 − UTC gains the
+leap second's second, UT1 and the frame are continuous through it; with `NullEop` (UT1 = UTC) UT1 runs into 00:00:00.f
+and steps back one second at its end, as SOFA with a UT1 − UTC of zero. `TemeFrame` takes UT1 the same way (its
+rotation, ERA − GMST82, moves only at the precession rate with UT1). Reference: `tools/sofa_reference/leap_ut1_ref.c`.
+
 The angular velocity of TIRS is `(0, 0, -Ω)` in TIRS axes, with `Ω = 2π × 1.00273781191135448 / 86400` rad/s, the
 rate of the Earth rotation angle used by IAU SOFA `iauPvtob`. As there, the motion of the CIP itself
 (precession-nutation, a few 1e-12 rad/s) is left out: about 1e-7 of the velocity of an Earth-fixed point. CIRS, which

@@ -16,7 +16,18 @@ namespace IO.Astrodynamics;
 /// <remarks>
 /// <para>
 /// <b>Samples.</b> The quantity is sampled at every step from the start of the search window, and at its end; nothing is
-/// evaluated outside the search window.
+/// evaluated outside the search window. The steps are elapsed seconds of the scale of the start: its calendar for TDB,
+/// TT, TAI and GPS, and TAI's for UTC, so that a leap second inside a UTC search window is sampled and solved as any
+/// other second (#830; before, the UTC calendar skipped it, and a crossing during it was labelled up to 1 s off, an
+/// <see cref="RelationalOperator.Equal"/> crossing at a 1 s step lost, an extreme within a step over 8 moved up to 0.5 s).
+/// Off the leap seconds UTC is TAI less whole seconds, so the search of a UTC window that holds none is unchanged, to the
+/// tick; after one, its samples lie a second off the UTC minute marks.
+/// </para>
+/// <para>
+/// <b>Labels.</b> The epochs given to the quantity and the windows returned are in the scale of the search window's start,
+/// a bound of the search window that bound, but an instant inside a UTC leap second, which no UTC label holds, in TDB
+/// (LS1, the rule of every window search: IC-8 of R15 of #668), so a quantity of a UTC window across a leap second is
+/// also called with TDB times.
 /// </para>
 /// <para>
 /// <b>Step rule.</b> Between the samples, the search looks for the extremes of a <see cref="double"/> quantity that the
@@ -128,7 +139,7 @@ public static class GeometryFinder
     /// The windows of the search window where a <see cref="double"/> quantity satisfies the relation; see the remarks of
     /// the class (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19).
     /// </summary>
-    /// <param name="window">The search window; the windows are in the time scale of its start.</param>
+    /// <param name="window">The search window; the windows are in the time scale of its start, TDB inside a UTC leap second.</param>
     /// <param name="quantity">The quantity at an epoch.</param>
     /// <param name="relationalOperator">The relation.</param>
     /// <param name="value">The value; ignored by the extremes.</param>
@@ -150,7 +161,7 @@ public static class GeometryFinder
     /// The windows of the search window where a <see cref="bool"/> quantity is equal (or not equal) to the value; see the
     /// remarks of the class (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19).
     /// </summary>
-    /// <param name="window">The search window; the windows are in the time scale of its start.</param>
+    /// <param name="window">The search window; the windows are in the time scale of its start, TDB inside a UTC leap second.</param>
     /// <param name="predicate">The quantity at an epoch.</param>
     /// <param name="relationalOperator"><see cref="RelationalOperator.Equal"/> or <see cref="RelationalOperator.NotEqual"/>.</param>
     /// <param name="value">The value.</param>

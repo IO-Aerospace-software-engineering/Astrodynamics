@@ -265,6 +265,26 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   seconds, where both forms are the same instant), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
   the suite read as before. On the suite's main (33286d2), 201 of 201 cases, every delta bit for bit (Linux x64).
 
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. A UTC window that holds no leap second is searched as before, to the tick. The close approach of the
+  conjunction analysis inside a UTC leap second keeps its TDB label (the dense search labelled it the second before, the
+  sampled one bisected across the skipped second), and the sampled search of a UTC window that holds a leap second runs on
+  its TAI calendar: a TCA at 23:59:60.5 came 1.0 s early and 1.3 s late, its miss distance read there (5.3 km and 7.0 km
+  for a miss of 100 m), now at its instant. `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA
+  `iauUtcut1` (the label of the second before plus one second, UT1 − UTC read at it), where it was one second of Earth
+  rotation early (7.29e-5 rad, 465 m at the equator): within 3e-7 s of SOFA's UT1 and 1.2e-11 rad of its ERA
+  (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) UT1 now steps back one second at the end of the
+  leap second instead of its start, as SOFA's. Only the leap seconds of the table (1972 to 2016) are concerned; every
+  other result is unchanged. Migration: the workaround of 11.0.0 (search such a window in TDB) is no longer needed.
+
 - **The light time of the occultation search with a point against an ellipsoid**
   ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
   S. Guillet, 2026-12-02). With `LT`, `CN`, `XLT` or `XCN`, the library's occultation search
