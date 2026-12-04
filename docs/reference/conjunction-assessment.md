@@ -98,7 +98,7 @@ What the operator can do with it, and its limits:
   `FosterMonteCarloValidationTests`, 2026-12-04), Foster departs from a Monte Carlo in slow encounters only, at ν ≤ 0.05,
   where the index cannot see it: there `LowRelativeVelocityEncounter` is raised by the encounter arc (see
   [Slow encounters](#slow-encounters)); the sagitta of the along-track spread and drag with the geopotential at a 3-day
-  horizon move the Pc by less than 4 % where the Monte Carlo resolves it.
+  horizon move the Pc by less than 5 % where the Monte Carlo resolves it.
 
 **Cost** (`ConjunctionCovarianceCostTests`, Release, Intel Xeon 2.1 GHz, 4 cores, 2026-10-17, informative). Two
 participants on a 700 km sun-synchronous orbit in the force model of R2 (EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag),
@@ -170,10 +170,14 @@ position sigmas σ_v along the relative velocity v_rel: a kilometre-class covari
 Foster is then 31 % to 49 % low, which a fixed relative-speed threshold does not catch. `LowRelativeVelocityEncounter` is
 raised below `LowRelativeSpeedThresholdMetersPerSecond` (1 m/s) and also at θ ≥ `EncounterArcThresholdRadians` (2.5, the
 largest θ measured in agreement, rounded down; decided by S. Guillet, 2026-12-04), σ_v from the combined covariance the
-probability uses (0 without one); `double.PositiveInfinity` turns the arc criterion off. The flag does not change the
+probability uses (the one covariance given when the other is missing, where the probability is Frisbee's maximum; 0
+without any); n is taken about the observer of the analysis, so about the Sun or a barycentre the arc is far smaller
+than about the Earth; `double.PositiveInfinity` turns the arc criterion off. `Cdm.ToEncounter` takes the default
+threshold. The flag does not change the
 probability; confirm a Pc that matters by a Monte Carlo. The sagitta of the along-track spread (a pass up to one
 in-track sigma ahead, a sagitta up to 23 times the radial σ) moves Foster by at most 3.5 %, and drag with EGM2008 8×8 at
-72 h (400 km, Cd considered or not) agrees to ±7 %: within the operational band of 10 % the validation asserts.
+72 h (400 km, Cd considered or not) agrees to ±7 % at R = 1000 m (±15 % at 300 m): within the operational band of
+10 % that the validation asserts, |Foster/MC − 1| ≤ 10 % wherever the flag is not raised.
 
 ## ConjunctionAssessment Methods
 

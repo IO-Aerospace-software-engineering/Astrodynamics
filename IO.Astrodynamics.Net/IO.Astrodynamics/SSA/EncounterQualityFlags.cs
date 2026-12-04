@@ -45,7 +45,10 @@ public enum EncounterQualityFlags
     StaleCovarianceUsed = 1 << 4,
 
     /// <summary>
-    /// The encounter relative speed fell below the configured low-velocity threshold.
+    /// The rectilinear relative motion of the 2D probability may not hold: the relative speed is below
+    /// <see cref="ConjunctionAnalysisOptions.LowRelativeSpeedThresholdMetersPerSecond"/>, or the encounter arc
+    /// θ = n (R + 3 σ_v) / v_rel is at or above <see cref="ConjunctionAnalysisOptions.EncounterArcThresholdRadians"/>
+    /// (#403), where Foster was measured tens of percent low against a Monte Carlo. The probability is not changed.
     /// </summary>
     LowRelativeVelocityEncounter = 1 << 5,
 

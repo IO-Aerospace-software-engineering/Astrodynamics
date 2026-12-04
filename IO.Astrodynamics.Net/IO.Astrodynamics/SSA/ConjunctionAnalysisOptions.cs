@@ -133,7 +133,8 @@ public sealed record ConjunctionAnalysisOptions
     /// Gets the encounter arc at or above which <see cref="EncounterQualityFlags.LowRelativeVelocityEncounter"/> is raised
     /// too, in radians: θ = n (R + 3 σ_v) / v_rel, the angle the protected object turns about its centre while the relative
     /// motion crosses the combined hard-body radius R and three combined position sigmas σ_v along the relative velocity
-    /// v_rel, n = |r × v| / |r|² its angular rate. A long encounter breaks the rectilinear relative motion of the Foster
+    /// v_rel, n = |r × v| / |r|² its angular rate about the observer of the analysis (the centre of its initial orbital
+    /// parameters: about the Sun or a barycentre, n is the heliocentric rate and θ is far smaller than about the Earth). A long encounter breaks the rectilinear relative motion of the Foster
     /// probability, whatever the relative speed: measured against a Monte Carlo of the probability (#403), Foster agreed
     /// within 1.4 % at θ = 2.6 and was 31 % to 49 % low at θ of 16.6 to 24 (3 m/s, a kilometre-class covariance), which the
     /// relative-speed threshold <see cref="LowRelativeSpeedThresholdMetersPerSecond"/> does not flag. σ_v is 0 when no

@@ -1,6 +1,10 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Ssa;
@@ -144,5 +148,125 @@ public partial class ConjunctionAssessmentTests
         Assert.False(next.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
         Assert.Equal(ConjunctionAnalysisOptions.DefaultEncounterArcThresholdRadians,
             ConjunctionAnalysisOptions.Default.EncounterArcThresholdRadians);
+    }
+
+    // The long encounter of the tests above: a cross-track pass at 2 m/s, 10 m radial, at the middle of a 1 min window,
+    // σ 10 km in position (θ ≈ 25 rad); the secondary without a covariance when asked
+    private static (Spacecraft Protected, Spacecraft Secondary, Window Window) LongEncounter(int naifId,
+        bool secondaryCovariance = true)
+    {
+        var earth = CreateEarth();
+        var covariance = BuildCovariance(positionVariance: 1.0e8, velocityVariance: 1.0e-2);
+        var protectedSpacecraft = CreateSpacecraft(naifId, "P", earth,
+            new Vector3(6_800_000.0, 0.0, 0.0), new Vector3(0.0, 7_656.2204182967143, 0.0), covariance);
+        var position = new Vector3(6_800_010.0, 0.0, -60.0);
+        var velocity = new Vector3(0.0, 7_656.2204182967143, 2.0);
+        var secondary = secondaryCovariance
+            ? CreateSpacecraft(naifId - 1, "S", earth, position, velocity, covariance)
+            : CreateSpacecraftWithoutCovariance(naifId - 1, "S", earth, position, velocity);
+        return (protectedSpacecraft, secondary, new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddMinutes(1.0)));
+    }
+
+    [Fact]
+    public void AnalyzeAllAndScreen_LongEncounter_AreFlaggedByTheArc()
+    {
+        var (protectedSpacecraft, secondary, window) = LongEncounter(-3321);
+
+        var all = Assert.Single(ConjunctionAssessment.AnalyzeAll(protectedSpacecraft, secondary, window));
+        var screened = Assert.Single(ConjunctionAssessment.Screen(protectedSpacecraft, new[] { secondary }, window,
+            ScreeningOptions.Default with { MaxMissDistanceMeters = double.MaxValue }));
+        var screenedOff = Assert.Single(ConjunctionAssessment.Screen(protectedSpacecraft, new[] { secondary }, window,
+            ScreeningOptions.Default with
+            {
+                MaxMissDistanceMeters = double.MaxValue,
+                Analysis = ScreeningOptions.ScreeningDefault with { EncounterArcThresholdRadians = double.PositiveInfinity }
+            }));
+
+        Assert.True(all.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        Assert.True(screened.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        Assert.False(screenedOff.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+    }
+
+    [Fact]
+    public void Analyze_LongEncounterPropagatedInRk78_IsFlaggedOnThePolynomialSearch()
+    {
+        // Arrange: both participants propagated in RK7(8) with their initial covariance, so that the search is the
+        // polynomial one and the covariance at TCA the propagated one
+        var (protectedSpacecraft, secondary, window) = LongEncounter(-3323);
+        var options = new PropagationOptions
+        {
+            Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(10.0),
+            ThirdBodies = new CelestialItem[] { CreateEarth() }, CovariancePropagation = CovariancePropagationOptions.None
+        };
+        var protectedTrajectory = protectedSpacecraft.Propagate(window, options);
+        var secondaryTrajectory = secondary.Propagate(window, options);
+
+        // Act: the overload of the two propagations, the polynomial search
+        var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, protectedTrajectory, secondary,
+            secondaryTrajectory, window);
+        var off = ConjunctionAssessment.Analyze(protectedSpacecraft, protectedTrajectory, secondary, secondaryTrajectory,
+            window, new ConjunctionAnalysisOptions { EncounterArcThresholdRadians = double.PositiveInfinity });
+
+        // Assert
+        Assert.Equal(CloseApproachSearch.Polynomial, encounter.Search);
+        Assert.Equal(CovarianceSource.Propagated, encounter.EncounterState.ProtectedCovariance.Source);
+        Assert.True(encounter.RelativeSpeedMetersPerSecond > 1.0);
+        Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        Assert.False(off.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+    }
+
+    [Fact]
+    public void Analyze_OneCovarianceOrNone_TheArcReadsTheCovarianceGiven()
+    {
+        // Arrange: the secondary without a covariance; the arc reads the protected covariance alone (the probability is
+        // Frisbee's maximum), and without any covariance σ_v = 0, θ = n R / v_rel ≪ 2.5
+        var (protectedSpacecraft, secondary, window) = LongEncounter(-3325, secondaryCovariance: false);
+        var bare = CreateSpacecraftWithoutCovariance(-3327, "B", CreateEarth(),
+            new Vector3(6_800_000.0, 0.0, 0.0), new Vector3(0.0, 7_656.2204182967143, 0.0));
+
+        // Act
+        var single = ConjunctionAssessment.Analyze(protectedSpacecraft, secondary, window);
+        var none = ConjunctionAssessment.Analyze(bare, secondary, window);
+
+        // Assert
+        Assert.True(single.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.SingleCovarianceMaximumPcUsed));
+        Assert.True(single.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        Assert.True(none.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.CovarianceUnavailable));
+        Assert.False(none.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+    }
+
+    [Fact]
+    public void Analyze_ArcExactlyAtTheThreshold_IsFlagged()
+    {
+        // Arrange: the arc from the inertial inputs the analysis uses: the protected state, the inertial relative
+        // velocity and the combined covariance of the two covariances held at TCA
+        var (protectedSpacecraft, secondary, window) = LongEncounter(-3329);
+        var off = ConjunctionAssessment.Analyze(protectedSpacecraft, secondary, window,
+            new ConjunctionAnalysisOptions { EncounterArcThresholdRadians = double.PositiveInfinity });
+        double radius = off.CollisionRisk.CombinedHardBodyRadiusMeters;
+        var combined = off.ProtectedState.RotateCovarianceFromRtn(off.EncounterState.CombinedCovarianceRtn);
+        double arc = ConjunctionAssessment.EncounterArc(off.ProtectedState,
+            off.EncounterState.RelativeState.RelativeVelocityInertial, combined, radius);
+
+        // Act: the analysis's own arc, by bisection of the threshold between the largest flagged and the smallest not
+        double flaggedAt = 0.5 * arc, clearAt = 2.0 * arc;
+        for (int i = 0; i < 200 && System.Math.BitIncrement(flaggedAt) < clearAt; i++)
+        {
+            double middle = 0.5 * (flaggedAt + clearAt);
+            var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, secondary, window,
+                new ConjunctionAnalysisOptions { EncounterArcThresholdRadians = middle });
+            if (encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter))
+                flaggedAt = middle;
+            else
+                clearAt = middle;
+        }
+
+        // Assert: the threshold equal to the analysis's θ raises the flag (θ ≥ θmax), the next double does not; θ within
+        // a few ulps of the one rebuilt from the RTN covariance
+        var at = ConjunctionAssessment.Analyze(protectedSpacecraft, secondary, window,
+            new ConjunctionAnalysisOptions { EncounterArcThresholdRadians = flaggedAt });
+        Assert.True(at.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        Assert.Equal(System.Math.BitIncrement(flaggedAt), clearAt);
+        Assert.Equal(arc, flaggedAt, arc * 1e-12);
     }
 }

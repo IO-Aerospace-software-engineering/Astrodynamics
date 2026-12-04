@@ -38,8 +38,10 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// secondary sample counted (a two-sample U-statistic, its 99 % interval from its Hoeffding variance).
 /// </para>
 /// <para>
-/// The assertion, the operational band of #403: a departure of the Pc beyond 10 % established at 99 % (the whole
-/// interval of Foster/MC outside [0.9, 1.1]) is raised as <see cref="EncounterQualityFlags.LowRelativeVelocityEncounter"/>.
+/// The assertion, the operational band of #403 (C3, decided by S. Guillet, 2026-12-04): |Foster/MC − 1| ≤ 10 % wherever
+/// <see cref="EncounterQualityFlags.LowRelativeVelocityEncounter"/> is not raised, and a departure beyond the band
+/// established at 99 % (the whole interval of Foster/MC outside [0.9, 1.1]) raised. The slow rows of θ between 2.6 and
+/// 16.6 (1.5 and 2 m/s) are flagged by the default threshold; they record where Foster stands there, to place it.
 /// </para>
 /// </remarks>
 public partial class FosterMonteCarloValidationTests
@@ -162,6 +164,13 @@ public partial class FosterMonteCarloValidationTests
                           $"Monte Carlo {monteCarlo:E4} ({count}, 99 % [{low:E4}, {high:E4}]); Foster/MC {foster / monteCarlo:F3} " +
                           $"([{foster / high:F3}, {foster / low:F3}]); flags {state.QualityFlags}");
         Assert.True(low > 0.0, "no hit: the row resolves nothing");
+        // C3 of #403: wherever the flag is not raised, |Foster/MC − 1| ≤ 10 %; and a departure beyond the band
+        // established at 99 % is flagged
+        if (!flagged)
+        {
+            Assert.True(System.Math.Abs(foster / monteCarlo - 1.0) <= Band, $"{name}: Foster/MC {foster / monteCarlo:F3} unflagged, beyond the 10 % band");
+        }
+
         Assert.True(!beyond || flagged, $"{name}: Foster/MC [{foster / high:F3}, {foster / low:F3}] beyond the 10 % band, unflagged");
     }
 
