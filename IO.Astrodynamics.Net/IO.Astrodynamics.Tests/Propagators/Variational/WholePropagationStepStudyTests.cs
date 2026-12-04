@@ -183,56 +183,6 @@ public class WholePropagationStepStudyTests : IClassFixture<ReferenceCases>
             });
     }
 
-    // The smallest error of Φ of R3 and R4 over five starts moved by −2e-9 to 2e-9 m along x, at 1e-14 and at 1e-13, on
-    // the steps of 10 m and 100 m (where every sweep of R3 and R4 has had its smallest error): the measurement of their
-    // records under decision (b) of #412, as for R5 (decision of S. Guillet, 2026-12-04, #445). Published, not asserted.
-    // For R4 (GEO, x about 3.65e7 m, one ulp 7.5e-9 m) the five starts round to the same state
-    [LongValidationTheory]
-    [InlineData("R3", -2e-9)]
-    [InlineData("R3", -1e-9)]
-    [InlineData("R3", 0.0)]
-    [InlineData("R3", 1e-9)]
-    [InlineData("R3", 2e-9)]
-    [InlineData("R4", -2e-9)]
-    [InlineData("R4", -1e-9)]
-    [InlineData("R4", 0.0)]
-    [InlineData("R4", 1e-9)]
-    [InlineData("R4", 2e-9)]
-    public void Phi_ReferenceResolution_OverMovedStarts(string name, double offset)
-    {
-        // Arrange: the case from its start moved along x
-        var nominal = _cases[name];
-        var start = nominal.InitialState;
-        var referenceCase = nominal with
-        {
-            InitialState = new StateVector(start.Position + new IO.Astrodynamics.Math.Vector3(offset, 0.0, 0.0), start.Velocity,
-                start.Observer, start.Epoch, start.Frame)
-        };
-        var solution = referenceCase.Propagate(NaifId, ReferenceCases.Tolerance,
-            new VariationalOptions(referenceCase.Parameters, IncludeInStepControl: referenceCase.SolarRadiationPressure));
-        var phi = StmMeasures.Phi(StmMeasures.Y(solution, referenceCase.Window.EndDate));
-
-        // Act
-        foreach (double tolerance in new[] { ReferenceCases.ReferenceTolerance, 1e-13 })
-        {
-            double smallest = double.PositiveInfinity;
-            foreach (double step in new[] { 10.0, 100.0 })
-            {
-                var expected = WholePropagationDifferences.Phi(
-                    s => referenceCase.PropagateReference(NaifId - 1, s, ReferenceCases.DragCoefficient,
-                        ReferenceCases.ReflectivityCoefficient, tolerance),
-                    referenceCase.InitialState, step, 1e-3 * step);
-                double error = StmMeasures.WorstBlockError(phi, expected);
-                smallest = System.Math.Min(smallest, error);
-                _output.WriteLine($"MEASURE {name} dx {offset:G2} Phi tolerance {tolerance:G2} step {step:G3}: {error:E2}");
-            }
-
-            // Assert: published
-            _output.WriteLine($"MEASURE {name} dx {offset:G2} Phi tolerance {tolerance:G2} smallest: {smallest:E2}");
-            Assert.True(double.IsFinite(smallest));
-        }
-    }
-
     [LongValidationFact]
     public void Eclipsing_ChosenSteps_LieOnThePlateau()
     {
@@ -254,8 +204,8 @@ public class WholePropagationStepStudyTests : IClassFixture<ReferenceCases>
     private const double R5ReferenceResolutionRecord = 1.7e-6;
 
     // The smallest error of Φ of R3 and R4 with the reference at 1e-14, since #445 (no step across a shadow contact):
-    // twice the worst of the five starts of Phi_ReferenceResolution_OverMovedStarts (run 47394600784 of
-    // long-validation.yml, 2026-12-04), rounded up at the second significant digit, in place of the comparison with
+    // twice the worst of five starts moved by −2e-9 to 2e-9 m along x (run 47394600784 of long-validation.yml,
+    // 2026-12-04, on the steps of 10 m and 100 m, the sweep removed once measured, as R5's), rounded up at the second significant digit, in place of the comparison with
     // 1e-13, which both tolerances now resolve alike (decision (b) of #412 applied to R3 and R4, S. Guillet, 2026-12-04).
     // R3: 2.36e-8 to 2.41e-8 at 1e-14, 2.35e-8 to 2.56e-8 at 1e-13 (10 m); R4: 7.24e-9 at 1e-14, 3.46e-9 at 1e-13 (10 m),
     // its five starts one state (below one ulp of its x)
