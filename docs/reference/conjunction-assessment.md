@@ -93,10 +93,12 @@ What the operator can do with it, and its limits:
 - read ν for each participant at TCA: near 0 the propagation is close to linear; the larger it is, the further the
   covariance has left what the linearization assumes;
 - the flag means *beyond the validated domain*, not *wrong Pc*: Foster stayed right up to ν = 1.42 in the measurement;
-- that domain is two-body crossing encounters at high relative velocity. Slow encounters, drag and the other forces are
-  not covered, and the index does not necessarily detect where Foster would be wrong there; confirm a Pc that matters by a
-  Monte Carlo of your own ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403) is the
-  measurement of those encounters).
+- the index is blind to the geometry of the encounter, by construction: it is computed from each participant's own
+  state transition matrix. Beyond the two-body crossing encounters ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403),
+  `FosterMonteCarloValidationTests`, 2026-12-04), Foster departs from a Monte Carlo in slow encounters only, at ν ≤ 0.05,
+  where the index cannot see it: there `LowRelativeVelocityEncounter` is raised by the encounter arc (see
+  [Slow encounters](#slow-encounters)); the sagitta of the along-track spread and drag with the geopotential at a 3-day
+  horizon move the Pc by less than 4 % where the Monte Carlo resolves it.
 
 **Cost** (`ConjunctionCovarianceCostTests`, Release, Intel Xeon 2.1 GHz, 4 cores, 2026-10-17, informative). Two
 participants on a 700 km sun-synchronous orbit in the force model of R2 (EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag),
@@ -143,8 +145,35 @@ density near the encounter point, which the linear covariance keeps, not on the 
 measurement does not find where Foster departs. The default threshold, 1.0 (0.75 with the former points), is the largest index, rounded down, at which the
 agreement is established with a few hundred hits (the interval within ±13 %); beyond it the Monte Carlo resolves the
 probability only to ±50 % or worse. `NonlinearCovariancePropagation` therefore marks a covariance beyond the measured
-domain, not a measured failure. The measurement covers two-body crossing encounters only: low relative velocities
-(`LowRelativeVelocityEncounter`), drag and the other forces are outside it.
+domain, not a measured failure. No new measurement bears on the threshold: the encounters of #403 below reach ν = 0.37
+at most.
+
+### Slow encounters
+
+Foster takes the relative motion as rectilinear over the whole encounter. Measured against a Monte Carlo of the
+probability ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), design PR #906,
+`FosterMonteCarloValidationTests`, an independent universal-variable Kepler solution, 3e6 pairs per row, a window of
+±45 min wider than the encounter), on a LEO at 700 km 24 h after the initial states, a pass 200 m away drift-free
+relative to the protected object, R = 500 m, P0 of σ 100 m and 0.1 m/s scaled apart in position (pos) and velocity (vel):
+
+| P0 | v_rel | ν | θ | Foster / Monte Carlo (99 %) |
+|---|---|---|---|---|
+| pos ×1, vel ×1 | 3.0 m/s | 5.3e-3 | 2.6 | 0.986 (0.97–1.00) |
+| pos ×10, vel ×1 | 3.0 m/s | 3.9e-2 | 17.6 | 0.514 (0.49–0.54) |
+| pos ×1, vel ×10 | 3.0 m/s | 3.7e-2 | 16.6 | 0.691 (0.65–0.73) |
+| pos ×10, vel ×10 | 3.0 m/s | 5.3e-2 | 24.0 | 0.536 (0.50–0.58) |
+| pos ×1, vel ×1 | 0.36 m/s | 5.3e-3 | 151 | 0.682 (0.67–0.69) |
+
+What governs the departure is the encounter arc θ = n (R + 3σ_v) / v_rel, the angle the protected object turns about
+its centre (n = |r × v| / |r|²) while the relative motion crosses the combined hard-body radius R and three combined
+position sigmas σ_v along the relative velocity v_rel: a kilometre-class covariance makes a 3 m/s encounter long, and
+Foster is then 31 % to 49 % low, which a fixed relative-speed threshold does not catch. `LowRelativeVelocityEncounter` is
+raised below `LowRelativeSpeedThresholdMetersPerSecond` (1 m/s) and also at θ ≥ `EncounterArcThresholdRadians` (2.5, the
+largest θ measured in agreement, rounded down; decided by S. Guillet, 2026-12-04), σ_v from the combined covariance the
+probability uses (0 without one); `double.PositiveInfinity` turns the arc criterion off. The flag does not change the
+probability; confirm a Pc that matters by a Monte Carlo. The sagitta of the along-track spread (a pass up to one
+in-track sigma ahead, a sagitta up to 23 times the radial σ) moves Foster by at most 3.5 %, and drag with EGM2008 8×8 at
+72 h (400 km, Cd considered or not) agrees to ±7 %: within the operational band of 10 % the validation asserts.
 
 ## ConjunctionAssessment Methods
 
@@ -338,6 +367,7 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | `SecondaryHardBodyRadiusMeters` | null | Hard-body radius of a secondary that gives none (5 m when null); a value that differs from the radius a secondary spacecraft gives throws (see the table above, [#683](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/683)) |
 | `BisectionToleranceSeconds` | 1e-9 s | TCA refinement tolerance; the epochs have a resolution of 100 ns, which bounds the refinement below this value: below a tick the bisection ends on a bracket one tick wide and returns its tick nearer the zero, half a tick from it at most ([#624](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/624)); a tolerance of a tick or more ends on the middle of its bracket, in ticks, the middle of each step of the bisection being taken in ticks too (#624: through `TimeSpan.FromSeconds` it could fall a tick low) |
 | `LowRelativeSpeedThresholdMetersPerSecond` | 1 m/s | Below this relative speed, `LowRelativeVelocityEncounter` is raised |
+| `EncounterArcThresholdRadians` | 2.5 | At or above this encounter arc θ = n (R + 3σ_v) / v_rel, `LowRelativeVelocityEncounter` is raised too ([Slow encounters](#slow-encounters)); `double.PositiveInfinity` off |
 | `StaleCovarianceThreshold` | 60 s | Covariance age beyond which `StaleCovarianceUsed` is raised (covariance held in RTN) |
 | `CovariancePropagation` | `Covariance` mode, no noise, no consider parameter | Propagation of the covariance of the participants to TCA; `CovariancePropagationOptions.None` for the covariance held in RTN, null throwing `ArgumentNullException` in `init` (R06 of #668, structuring choice 3, decided by S. Guillet, 2026-11-19: null held it in RTN before 11.0.0, and is Auto in `PropagationOptions`). `StateTransitionOnly` and `IncludeInStepControl` are rejected (`ArgumentException`), as is a consider parameter whose force a propagated participant lacks |
 | `ComputeNonlinearityIndex` | false | Whether the non-linearity index of each propagated covariance is computed (12 STM propagations per participant) |
@@ -348,7 +378,8 @@ read by `Analyze` and `AnalyzeAll` and contained in `ScreeningOptions.Analysis` 
 (structuring choice 2 of #668). A value out of its range throws where it is set, at init, naming the property (D1 of
 #668; before 11.0.0, at the start of the analysis): a `SampleStep` or a `MaxEventSearchStep` that is not positive and
 a `SecondaryHardBodyRadiusMeters` that is not finite or is negative `ArgumentOutOfRangeException`, a
-`NonlinearityIndexThreshold` that is not positive and finite `ArgumentOutOfRangeException`, a `CovariancePropagation`
+`NonlinearityIndexThreshold` that is not positive and finite and an `EncounterArcThresholdRadians` that is NaN, zero
+or negative `ArgumentOutOfRangeException`, a `CovariancePropagation`
 of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 
 ## Practical Limits
@@ -365,7 +396,9 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
   state (r × v = 0: at rest, at the centre, a radial motion) does not define: `Analyze`, `AnalyzeAll`,
   `EvaluateAvoidance` and the CDM export throw `InvalidOperationException` for a protected or secondary state at TCA
   that is rectilinear (#687; a matrix with zero rows was used before 11.0.0).
-- `EncounterQualityFlags.LowRelativeVelocityEncounter` is an applicability warning that the 2D assumption may be degraded.
+- `EncounterQualityFlags.LowRelativeVelocityEncounter` is an applicability warning that the 2D assumption may be
+  degraded: a relative speed below `LowRelativeSpeedThresholdMetersPerSecond`, or an encounter arc at or above
+  `EncounterArcThresholdRadians` ([Slow encounters](#slow-encounters)).
 - `EncounterQualityFlags.TcaAtWindowEnd` says that the window holds no close approach: the TCA is the closest window end,
   where the objects are in general still closing or already receding, their closest approach outside the window; widen
   the window to find it ([#621](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/621)). A close

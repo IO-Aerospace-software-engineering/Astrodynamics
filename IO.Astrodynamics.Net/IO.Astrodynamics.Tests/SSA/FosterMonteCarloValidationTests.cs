@@ -40,7 +40,7 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// </para>
 /// </remarks>
 [Trait("Category", "LongValidation")]
-public class FosterMonteCarloValidationTests : IClassFixture<ConjunctionCovarianceCase>
+public partial class FosterMonteCarloValidationTests : IClassFixture<ConjunctionCovarianceCase>
 {
     private const int Seed = 20261017;
     private const double CombinedRadius = 500.0;

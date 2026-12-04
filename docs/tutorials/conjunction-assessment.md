@@ -339,7 +339,9 @@ Watch for these indicators:
   initial covariance only, often optimistic.
 - **Non-linearity**: `NonlinearCovariancePropagation` warns that the
   propagated covariance has left the domain where the Foster probability was
-  measured to agree with a Monte Carlo.
+  measured to agree with a Monte Carlo. A long encounter, slow for the size of
+  the covariance, raises `LowRelativeVelocityEncounter`: Foster can then be tens
+  of percent low.
 - **Hard-body radius**: Setting this too large inflates probability
   artificially. Use realistic physical dimensions.
 

@@ -50,6 +50,27 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Added**
+
+- `ConjunctionAnalysisOptions.EncounterArcThresholdRadians` (default 2.5, `double.PositiveInfinity` off; NaN, zero or
+  negative `ArgumentOutOfRangeException` at init): the encounter arc θ = n (R + 3σ_v) / v_rel at or above which
+  `EncounterQualityFlags.LowRelativeVelocityEncounter` is raised
+  ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), decided by S. Guillet,
+  2026-12-04). Measured against a Monte Carlo of the probability, Foster is 31 % to 49 % low in a 3 m/s encounter with a
+  kilometre-class covariance, which the relative-speed threshold of 1 m/s does not flag and the non-linearity index
+  (ν ≤ 0.05) does not see; it agrees within 1.4 % at θ = 2.6. `FosterMonteCarloValidationTests` (`LongValidation`) covers
+  slow encounters, the sagitta of the along-track spread and drag with the geopotential, and asserts that a departure
+  beyond 10 % established at 99 % is flagged.
+
+**Changed**
+
+- `EncounterQualityFlags.LowRelativeVelocityEncounter` is also raised at θ ≥ `EncounterArcThresholdRadians`
+  ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403)), so an encounter long for the
+  size of its covariance is flagged in `EncounterState.QualityFlags`, `EncounterCase.ToString` and the quality-flag
+  comment of the CDM; the probability, the TCA and the miss distance are unchanged.
+  **Migration:** `EncounterArcThresholdRadians = double.PositiveInfinity` restores the former flags; suppressing the
+  flag altogether takes that and `LowRelativeSpeedThresholdMetersPerSecond = 0`.
+
 ### 11.1.0
 
 A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
