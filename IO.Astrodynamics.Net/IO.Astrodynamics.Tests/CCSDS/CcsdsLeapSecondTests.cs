@@ -34,6 +34,11 @@ public class CcsdsLeapSecondTests
     private static readonly CcsdsReadOptions NoChecks = new() { ValidateSchema = false, ValidateContent = false };
     private static readonly CcsdsReadOptions SchemaOnly = new() { ValidateContent = false };
 
+    // The ET of the library's instant (its one-term TDB - TT) and str2et's differ by up to 1.24 µs (#455), 6.3e-4 m of the
+    // rotation at 7000 km at most; measured 9.1e-5 m at this instant (Linux x64; the model difference, not integration
+    // noise), twice that
+    private const double PositionToleranceMeters = 2e-4;
+
     private static readonly string CcsdsTests = Path.Combine("..", "..", "..", "CCSDS");
 
     public CcsdsLeapSecondTests()
@@ -153,6 +158,30 @@ public class CcsdsLeapSecondTests
         Assert.Contains($"<ndm:TCA>{LeapWritten}Z</ndm:TCA>", exported.ToXml(new CcsdsWriteOptions { ValidateContent = false }));
     }
 
+    [Fact]
+    public void AnItrfCdmAtALeapSecondTca_IsRotatedAtTheInstant()
+    {
+        var xml = Replace(Message().ToXml(new CcsdsWriteOptions { ValidateContent = false }), "TCA", LeapText + "Z");
+        var cdm = Cdm.Parse(Replace(xml, "REF_FRAME", "ITRF"), NoChecks);
+
+        // The state in ITRF93 at the instant, rotated to ICRF; the reference is SPICE's sxform_c at str2et's ET of
+        // 2016-12-31T23:59:60.5 (536500868.683930 s). A label 1 s early would rotate it 510 m off (7.29e-5 rad/s x 7000 km)
+        var icrf = cdm.ToStateVector(CdmObjectRole.Object1).ToFrame(Frames.Frame.ICRF);
+        var m = Body.CspiceDirect.Sxform("ITRF93", "J2000", 536500868.683930);
+        double[] itrf = [7.0e6, 0.0, 0.0, 0.0, 7500.0, 0.0];
+        var expected = new double[3];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 6; j++)
+            {
+                expected[i] += m[6 * i + j] * itrf[j];
+            }
+        }
+
+        Assert.True((icrf.Position - new Vector3(expected[0], expected[1], expected[2])).Magnitude() < PositionToleranceMeters,
+            (icrf.Position - new Vector3(expected[0], expected[1], expected[2])).Magnitude().ToString("R"));
+    }
+
     [Theory]
     [InlineData("2015-12-31T23:59:60.500")]
     [InlineData("2016-12-31T12:30:60.500")]
@@ -264,6 +293,44 @@ public class CcsdsLeapSecondTests
         }
 
         Assert.Throws<OmmParseException>(() => Omm.Parse(OmmXml(LeapText, "TAI"), NoChecks));
+    }
+
+    [Fact]
+    public void TheOtherOmmDates_InALeapSecond_AreWrittenBack_AndRefusedOutsideUtc()
+    {
+        string xml = Regex.Replace(Replace(OmmXml("2026-01-13T05:00:55.752768"), "CREATION_DATE", LeapText),
+            "(<REF_FRAME>[^<]*</REF_FRAME>)", m => m.Groups[1].Value + $"<REF_FRAME_EPOCH>{LeapText}</REF_FRAME_EPOCH>");
+
+        var omm = Omm.Parse(xml, NoChecks);
+        Assert.Equal(Reading, omm.Header.CreationDate);
+        Assert.Equal(Reading, omm.Metadata.ReferenceFrameEpoch);
+        string written = omm.ToXml(new CcsdsWriteOptions { ValidateContent = false });
+        Assert.Contains($"<CREATION_DATE>{LeapWritten}</CREATION_DATE>", written);
+        Assert.Contains($"<REF_FRAME_EPOCH>{LeapWritten}</REF_FRAME_EPOCH>", written);
+
+        // REF_FRAME_EPOCH is in TIME_SYSTEM, CREATION_DATE in UTC whatever it
+        var exception = Assert.Throws<OmmParseException>(() => Omm.Parse(Replace(xml, "TIME_SYSTEM", "TAI"), NoChecks));
+        Assert.Contains("REF_FRAME_EPOCH", exception.Message);
+        var leapEpoch = Omm.Parse(OmmXml(LeapText), NoChecks);
+        var tai = Omm.Parse(OmmXml("2026-01-13T05:00:55.752768", "TAI"), NoChecks);
+        Assert.Throws<ArgumentException>("data", () => new Omm(leapEpoch.Header, tai.Metadata, leapEpoch.Data));
+    }
+
+    [Fact]
+    public void AManeuverIgnitedInALeapSecond_IsWrittenAt23_59_60()
+    {
+        var engine = new IO.Astrodynamics.Body.Spacecraft.Engine("engine", 350.0, 50.0, new IO.Astrodynamics.Body.Spacecraft.FuelTank("tank", 4000.0, 3000.0, "model", "sn"), "model", "sn");
+        var maneuver = new IO.Astrodynamics.Maneuver.ApogeeHeightManeuver(7000000.0, engine, TimeSystem.Time.J2000Tdb, TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+        maneuver.ThrustWindow = new Window(Instant, TimeSpan.FromSeconds(10.0));
+
+        // Written the second before, 1 s early, before #616
+        var parameters = maneuver.ToOpmManeuverParameters("ICRF");
+        Assert.Equal(Reading, parameters.ManEpochIgnition);
+        var state = new StateVector(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), TestHelpers.EarthAtJ2000,
+            Instant, Frames.Frame.ICRF);
+        var opm = new Opm(new CcsdsHeader(Tca, "TEST"), Opm.CreateFromStateVector("SAT", "2000-001A", state).Metadata,
+            new OpmData(OpmStateVector.FromStateVector(state), maneuvers: [parameters]));
+        Assert.Contains($"<MAN_EPOCH_IGNITION>{LeapWritten}</MAN_EPOCH_IGNITION>", opm.ToXml(new CcsdsWriteOptions { ValidateContent = false }));
     }
 
     [Theory]

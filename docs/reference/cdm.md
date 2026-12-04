@@ -262,7 +262,8 @@ last-observation times) is that instant in TAI, `2016-12-31T23:59:60.5` giving `
 the epochs of `ToStateVector` and `ToEncounter`; the `DateTime` property (`TcaUtc`, ...) reads the second before,
 23:59:59.5, the UTC label of that instant, and setting it (an `init`, a `with`) sets a date without the instant. The
 writer writes it `2016-12-31T23:59:60.5000000Z`, read back to the tick, and so does `EncounterCase.ToCdm` for a TCA or a
-screening end inside a leap second. A second 60 anywhere else (a day without a leap second, another minute) throws
+screening end inside a leap second. A record read in a leap second and one built with the same `DateTime` values are
+not equal, the first holding the instant, though both print the same. A second 60 anywhere else (a day without a leap second, another minute) throws
 `CdmParseException`. Before #616 such a date threw `CdmParseException`, the whole message lost, and `ToCdm` wrote such a
 TCA 23:59:59.5, 1 s early.
 

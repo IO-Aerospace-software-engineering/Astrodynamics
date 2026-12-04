@@ -89,7 +89,8 @@ public sealed record CdmRelativeMetadataData
     /// <remarks>
     /// A date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the second
     /// before, 23:59:59.f, the UTC label of its instant; <see cref="Tca"/> gives the instant, and the writer writes it
-    /// <c>23:59:60.fffffff</c>. Setting it (an <c>init</c>, a <c>with</c>) sets a date without that instant.
+    /// <c>23:59:60.fffffff</c>. Setting it (an <c>init</c>, a <c>with</c>) sets a date without that instant, and a record
+    /// read in a leap second is not equal to one built with the same <see cref="DateTime"/> values.
     /// </remarks>
     public DateTime TcaUtc
     {
