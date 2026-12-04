@@ -134,7 +134,7 @@ internal static class CdmExporter
         return new CdmRelativeMetadataData
         {
             Comments = comments,
-            TcaUtc = CcsdsDates.ToUtc(encounterCase.EncounterState.Epoch.ToUtc().DateTime),
+            TcaDate = CcsdsDate.FromInstant(encounterCase.EncounterState.Epoch),
             MissDistanceMeters = encounterCase.EncounterState.MissDistanceMeters,
             RelativeSpeedMetersPerSecond = encounterCase.EncounterState.RelativeState.RelativeVelocityInertial.Magnitude(),
             RelativeStateVector = options.IncludeRelativeStateVector
@@ -144,11 +144,11 @@ internal static class CdmExporter
                     RelativeVelocityRtnMetersPerSecond = encounterCase.EncounterState.RelativeState.RelativeVelocityRtn
                 }
                 : null,
-            StartScreenPeriodUtc = options.IncludeScreeningWindow
-                ? CcsdsDates.ToUtc(encounterCase.ScreeningWindow.StartDate.ToUtc().DateTime)
+            StartScreenPeriodDate = options.IncludeScreeningWindow
+                ? CcsdsDate.FromInstant(encounterCase.ScreeningWindow.StartDate)
                 : null,
-            StopScreenPeriodUtc = options.IncludeScreeningWindow
-                ? CcsdsDates.ToUtc(encounterCase.ScreeningWindow.EndDate.ToUtc().DateTime)
+            StopScreenPeriodDate = options.IncludeScreeningWindow
+                ? CcsdsDate.FromInstant(encounterCase.ScreeningWindow.EndDate)
                 : null,
             CollisionProbability = encounterCase.CollisionRisk.ProbabilityOfCollision,
             CollisionProbabilityMethod = options.CollisionProbabilityMethod ?? FosterCollisionProbabilityMethod

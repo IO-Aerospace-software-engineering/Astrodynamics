@@ -157,7 +157,7 @@ internal class OpmReader
 
         // Parse data
         var dataElement = GetRequiredElement(segmentElement, "data");
-        var data = ParseData(dataElement);
+        var data = ParseData(dataElement, metadata.TimeSystemEnum == CcsdsTimeSystem.UTC);
 
         return new Opm(header, metadata, data);
     }
@@ -168,14 +168,15 @@ internal class OpmReader
         var creationDateStr = GetRequiredElementValue(headerElement, "CREATION_DATE");
         var originator = GetRequiredElementValue(headerElement, "ORIGINATOR");
 
-        var creationDate = ParseDateTime(creationDateStr, "CREATION_DATE");
+        var creationDate = ParseDateTime(creationDateStr, "CREATION_DATE", true);
 
         // Optional fields
         var classification = GetOptionalElementValue(headerElement, "CLASSIFICATION");
         var messageId = GetOptionalElementValue(headerElement, "MESSAGE_ID");
 
-        return Construct(() => new CcsdsHeader(creationDate, originator, comments)
+        return Construct(() => new CcsdsHeader(creationDate.Reading, originator, comments)
             {
+                CreationDateLeapSecond = creationDate.LeapSecond,
                 Classification = classification,
                 MessageId = messageId
             }, "header",
@@ -194,13 +195,13 @@ internal class OpmReader
 
         // Optional reference frame epoch
         var refFrameEpochStr = GetOptionalElementValue(metadataElement, "REF_FRAME_EPOCH");
-        DateTime? refFrameEpoch = null;
+        CcsdsDate? refFrameEpoch = null;
         if (!string.IsNullOrEmpty(refFrameEpochStr))
-            refFrameEpoch = ParseDateTime(refFrameEpochStr, "REF_FRAME_EPOCH");
+            refFrameEpoch = ParseDateTime(refFrameEpochStr, "REF_FRAME_EPOCH", CcsdsDates.IsUtcTimeSystem(timeSystem));
 
         return Construct(() => new OpmMetadata(
                 objectName, objectId, centerName, refFrame, timeSystem,
-                refFrameEpoch, comments), "metadata",
+                refFrameEpoch?.Reading, comments) { ReferenceFrameEpochLeapSecond = refFrameEpoch?.LeapSecond }, "metadata",
             new CcsdsKeyword("objectName", "OBJECT_NAME", objectName),
             new CcsdsKeyword("objectId", "OBJECT_ID", objectId),
             new CcsdsKeyword("centerName", "CENTER_NAME", centerName),
@@ -208,14 +209,14 @@ internal class OpmReader
             new CcsdsKeyword("timeSystem", "TIME_SYSTEM", timeSystem));
     }
 
-    private OpmData ParseData(XElement dataElement)
+    private OpmData ParseData(XElement dataElement, bool utc)
     {
         // Parse data-level comments
         var dataComments = GetComments(dataElement);
 
         // Parse required state vector
         var stateVectorElement = GetRequiredElement(dataElement, "stateVector");
-        var stateVector = ParseStateVector(stateVectorElement);
+        var stateVector = ParseStateVector(stateVectorElement, utc);
 
         // Parse optional Keplerian elements
         OpmKeplerianElements keplerianElements = null;
@@ -255,7 +256,7 @@ internal class OpmReader
         foreach (var maneuverElement in dataElement.Elements()
             .Where(e => e.Name.LocalName.Equals("maneuverParameters", StringComparison.OrdinalIgnoreCase)))
         {
-            maneuvers.Add(ParseManeuverParameters(maneuverElement));
+            maneuvers.Add(ParseManeuverParameters(maneuverElement, utc));
         }
 
         // Parse optional user-defined parameters
@@ -286,12 +287,12 @@ internal class OpmReader
             new CcsdsKeyword("dragCoefficient", "DRAG_COEFF", dragCoeffStr));
     }
 
-    private OpmStateVector ParseStateVector(XElement element)
+    private OpmStateVector ParseStateVector(XElement element, bool utc)
     {
         var comments = GetComments(element);
 
         var epochStr = GetRequiredElementValue(element, "EPOCH");
-        var epoch = ParseDateTime(epochStr, "EPOCH");
+        var epoch = ParseDateTime(epochStr, "EPOCH", utc);
 
         var xStr = GetRequiredElementValue(element, "X");
         var yStr = GetRequiredElementValue(element, "Y");
@@ -308,7 +309,7 @@ internal class OpmReader
 
         // A component whose value in m or m/s is beyond the range of a double throws OpmParseException naming its keyword
         // (#729), as the CDM reader refuses it (#708)
-        return Construct(() => new OpmStateVector(epoch, x, y, z, xDot, yDot, zDot, comments), "stateVector",
+        return Construct(() => new OpmStateVector(epoch.Reading, x, y, z, xDot, yDot, zDot, comments) { EpochLeapSecond = epoch.LeapSecond }, "stateVector",
             new CcsdsKeyword("x", "X", xStr),
             new CcsdsKeyword("y", "Y", yStr),
             new CcsdsKeyword("z", "Z", zStr),
@@ -373,12 +374,12 @@ internal class OpmReader
         }
     }
 
-    private OpmManeuverParameters ParseManeuverParameters(XElement element)
+    private OpmManeuverParameters ParseManeuverParameters(XElement element, bool utc)
     {
         var comments = GetComments(element);
 
         var epochStr = GetRequiredElementValue(element, "MAN_EPOCH_IGNITION");
-        var epoch = ParseDateTime(epochStr, "MAN_EPOCH_IGNITION");
+        var epoch = ParseDateTime(epochStr, "MAN_EPOCH_IGNITION", utc);
 
         var durationStr = GetRequiredElementValue(element, "MAN_DURATION");
         var deltaMassStr = GetRequiredElementValue(element, "MAN_DELTA_MASS");
@@ -389,7 +390,7 @@ internal class OpmReader
         var dv2 = ParseDouble(GetRequiredElementValue(element, "MAN_DV_2"), "MAN_DV_2");
         var dv3 = ParseDouble(GetRequiredElementValue(element, "MAN_DV_3"), "MAN_DV_3");
 
-        return Construct(() => new OpmManeuverParameters(epoch, duration, deltaMass, refFrame, dv1, dv2, dv3, comments),
+        return Construct(() => new OpmManeuverParameters(epoch.Reading, duration, deltaMass, refFrame, dv1, dv2, dv3, comments) { ManEpochIgnitionLeapSecond = epoch.LeapSecond },
             "maneuverParameters",
             new CcsdsKeyword("manDurationSeconds", "MAN_DURATION", durationStr),
             new CcsdsKeyword("manDeltaMass", "MAN_DELTA_MASS", deltaMassStr),
@@ -488,15 +489,15 @@ internal class OpmReader
             .ToList();
     }
 
-    private static DateTime ParseDateTime(string value, string fieldName)
+    // A CCSDS date, calendar or day of year (#490); a second 60 a UTC leap second, in a UTC date only (#616)
+    private static CcsdsDate ParseDateTime(string value, string fieldName, bool utc)
     {
-        // A CCSDS date, calendar or day of year (#490)
-        if (CcsdsEpochParser.TryParse(value, out var result))
+        if (CcsdsEpochParser.TryParse(value, utc, out var result, out bool secondSixty))
         {
             return result;
         }
 
-        throw new OpmParseException($"Failed to parse datetime value '{value}' for field '{fieldName}'.");
+        throw new OpmParseException(CcsdsEpochParser.RefusalMessage(value, fieldName, secondSixty, utc));
     }
 
     // A value is a real number (#708): the text double.TryParse reads as NaN or ±Infinity

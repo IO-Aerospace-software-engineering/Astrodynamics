@@ -159,7 +159,7 @@ internal class OmmReader
 
         // Parse data
         var dataElement = GetRequiredElement(segmentElement, "data");
-        var data = ParseData(dataElement);
+        var data = ParseData(dataElement, metadata.TimeSystemEnum == CcsdsTimeSystem.UTC);
 
         return new Omm(header, metadata, data);
     }
@@ -170,14 +170,15 @@ internal class OmmReader
         var creationDateStr = GetRequiredElementValue(headerElement, "CREATION_DATE");
         var originator = GetRequiredElementValue(headerElement, "ORIGINATOR");
 
-        var creationDate = ParseDateTime(creationDateStr, "CREATION_DATE");
+        var creationDate = ParseDateTime(creationDateStr, "CREATION_DATE", true);
 
         // Optional fields
         var classification = GetOptionalElementValue(headerElement, "CLASSIFICATION");
         var messageId = GetOptionalElementValue(headerElement, "MESSAGE_ID");
 
-        return Construct(() => new CcsdsHeader(creationDate, originator, comments)
+        return Construct(() => new CcsdsHeader(creationDate.Reading, originator, comments)
             {
+                CreationDateLeapSecond = creationDate.LeapSecond,
                 Classification = classification,
                 MessageId = messageId
             }, "header",
@@ -197,13 +198,13 @@ internal class OmmReader
 
         // Optional reference frame epoch
         var refFrameEpochStr = GetOptionalElementValue(metadataElement, "REF_FRAME_EPOCH");
-        DateTime? refFrameEpoch = null;
+        CcsdsDate? refFrameEpoch = null;
         if (!string.IsNullOrEmpty(refFrameEpochStr))
-            refFrameEpoch = ParseDateTime(refFrameEpochStr, "REF_FRAME_EPOCH");
+            refFrameEpoch = ParseDateTime(refFrameEpochStr, "REF_FRAME_EPOCH", CcsdsDates.IsUtcTimeSystem(timeSystem));
 
         return Construct(() => new OmmMetadata(
                 objectName, objectId, centerName, refFrame, timeSystem, meanElementTheory,
-                refFrameEpoch, comments), "metadata",
+                refFrameEpoch?.Reading, comments) { ReferenceFrameEpochLeapSecond = refFrameEpoch?.LeapSecond }, "metadata",
             new CcsdsKeyword("objectName", "OBJECT_NAME", objectName),
             new CcsdsKeyword("objectId", "OBJECT_ID", objectId),
             new CcsdsKeyword("centerName", "CENTER_NAME", centerName),
@@ -212,13 +213,13 @@ internal class OmmReader
             new CcsdsKeyword("meanElementTheory", "MEAN_ELEMENT_THEORY", meanElementTheory));
     }
 
-    private OmmData ParseData(XElement dataElement)
+    private OmmData ParseData(XElement dataElement, bool utc)
     {
         var comments = GetComments(dataElement);
 
         // Parse required mean elements
         var meanElementsElement = GetRequiredElement(dataElement, "meanElements");
-        var meanElements = ParseMeanElements(meanElementsElement);
+        var meanElements = ParseMeanElements(meanElementsElement, utc);
 
         // Parse optional spacecraft parameters
         SpacecraftParameters spacecraftParams = null;
@@ -247,12 +248,12 @@ internal class OmmReader
         return new OmmData(meanElements, spacecraftParams, tleParams, covariance, userDefined, comments);
     }
 
-    private MeanElements ParseMeanElements(XElement element)
+    private MeanElements ParseMeanElements(XElement element, bool utc)
     {
         var comments = GetComments(element);
 
         var epochStr = GetRequiredElementValue(element, "EPOCH");
-        var epoch = ParseDateTime(epochStr, "EPOCH");
+        var epoch = ParseDateTime(epochStr, "EPOCH", utc);
 
         // Either SEMI_MAJOR_AXIS or MEAN_MOTION must be present
         var smaStr = GetOptionalElementValue(element, "SEMI_MAJOR_AXIS");
@@ -295,13 +296,13 @@ internal class OmmReader
         {
             var sma = ParseDouble(smaStr, "SEMI_MAJOR_AXIS");
             return Construct(() => MeanElements.CreateWithSemiMajorAxis(
-                epoch, sma, eccentricity, inclination, raan, argOfPericenter, meanAnomaly, gm, comments), "meanElements", keywords);
+                epoch.Reading, sma, eccentricity, inclination, raan, argOfPericenter, meanAnomaly, gm, comments).WithEpochLeapSecond(epoch.LeapSecond), "meanElements", keywords);
         }
         else
         {
             var meanMotion = ParseDouble(meanMotionStr, "MEAN_MOTION");
             return Construct(() => MeanElements.CreateWithMeanMotion(
-                epoch, meanMotion, eccentricity, inclination, raan, argOfPericenter, meanAnomaly, gm, comments), "meanElements", keywords);
+                epoch.Reading, meanMotion, eccentricity, inclination, raan, argOfPericenter, meanAnomaly, gm, comments).WithEpochLeapSecond(epoch.LeapSecond), "meanElements", keywords);
         }
     }
 
@@ -495,15 +496,15 @@ internal class OmmReader
             .ToList();
     }
 
-    private static DateTime ParseDateTime(string value, string fieldName)
+    // A CCSDS date, calendar or day of year (#490); a second 60 a UTC leap second, in a UTC date only (#616)
+    private static CcsdsDate ParseDateTime(string value, string fieldName, bool utc)
     {
-        // A CCSDS date, calendar or day of year (#490)
-        if (CcsdsEpochParser.TryParse(value, out var result))
+        if (CcsdsEpochParser.TryParse(value, utc, out var result, out bool secondSixty))
         {
             return result;
         }
 
-        throw new OmmParseException($"Failed to parse datetime value '{value}' for field '{fieldName}'.");
+        throw new OmmParseException(CcsdsEpochParser.RefusalMessage(value, fieldName, secondSixty, utc));
     }
 
     // A value is a real number (#708): the text double.TryParse reads as NaN or ±Infinity
