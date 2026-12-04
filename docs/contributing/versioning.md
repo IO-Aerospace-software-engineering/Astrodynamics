@@ -50,6 +50,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Added**
+
+- **The solar input of the Mars atmosphere** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431),
+  design track of #850, decided by S. Guillet, 2026-12-04; a minor version). `MarsStandardAtmosphere(f107,
+  heliocentricDistance)` takes the 10.7 cm solar flux at 1 AU (sfu, in (0, 1000]) and the distance of Mars from the Sun
+  (m, from 1.38 to 1.67 AU), which set its thermosphere; `MarsStandardAtmosphere.F107` and `HeliocentricDistance` return
+  them. The default constructor takes F10.7 130 and the semi-major axis of Mars, 1.52366231 AU. An argument outside its
+  range throws `ArgumentOutOfRangeException` naming it, and two models of different solar inputs are different models
+  of a body (`ArgumentException` for two bodies of one NAIF identifier with them, #674's rule). The CDM's
+  `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
+  ([Force models](../reference/force-models.md#atmosphere-models)).
+
 **Changed**
 
 - **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
@@ -127,6 +139,34 @@ Current version information and release notes since 8.0. Breaking changes are ca
   no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
   crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
   shadow. Migration: none.
+
+- **A thermosphere for Mars** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431), a
+  fix under D1 of #850). Above the base of the thermosphere, the 1.26 nbar level Z_F (123.19 km at the default solar
+  input, 116 to 130 km over the orbit of Mars), `MarsStandardAtmosphere` is the global-mean thermosphere of Stewart
+  (1987) in the closed form of Mars-GRAM (NASA TM-108509, subroutine THERMOS; NASA TM-108513, regressions (2.1) to (2.4)
+  on F10.7 and the heliocentric distance): a Bates temperature from T_F to T∞ and the hydrostatic partial pressures of
+  CO₂, N₂, Ar, O₂, CO, O, He, H₂ and H, the heavy gases at the base of the NSSDC composition with O 1 %. The isothermal
+  layer of 139 K is reached over 20 km above Z_F by the quintic smootherstep of ln ρ, ln p and T (ρ and its first two
+  derivatives continuous); below Z_F the model is bit for bit what it was. Before, the layer went on above 100 km:
+  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 1.4 to 3.4
+  times too dense from 120 to 180 km (2.4 to 3.1 at the database's average solar level) and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
+  the thermosphere's geometric mean is 0.94 to 2.2 from 140 to 400 km (the cases 0.32 to 7.5 times, latitude, season and
+  local time not modelled). The closed form agrees with a quadrature of the hydrostatic equation within 2.0e-15
+  (`tools/mars_thermosphere_reference/hydrostatic.py`) and gives 0.82 of the Mars-GRAM 2021 sample at 400 km with the
+  sample's own parameters. The drag of a Mars orbit above Z_F moves: one day of a 255 × 320 km orbit at Cd A/m 0.022
+  m²/kg, 150 m along track; in `MarsDragTests` (A/m 0.1 m²/kg) the semi-major axis lowers by 1587 m in one hour at
+  150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
+  `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
+
+**Known limitations**
+
+Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)), fixed by this release, and:
+
+- **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
+  `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the
+  cases of four seasons and three latitudes spread from 0.32 to 7.5 times it, and above 160 km it is 1.3 to 2.2 times the
+  database's geometric mean. The heavy gases at its base take the bulk composition of the atmosphere, not Stewart's own
+  fractions, which the memoranda do not print (+14 % at 200 km with Mars-GRAM's CO and N₂).
 
 ### 11.1.0
 
