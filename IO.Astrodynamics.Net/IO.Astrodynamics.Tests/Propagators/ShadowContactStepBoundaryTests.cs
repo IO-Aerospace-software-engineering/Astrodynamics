@@ -94,15 +94,17 @@ public class ShadowContactStepBoundaryTests
     /// its bound and the worst within a small ratio of the best.
     /// </summary>
     /// <remarks>
-    /// Bounds at twice the worst measured (Linux x64, Release, 2026-12-04): at 1e-11 from 0.175 to 0.219 mm, ratio 1.25
-    /// (before #445 0.26 to 40 mm, ratio 154); at 1e-9 from 1.48 to 1.98 cm, ratio 1.34 (before, 3.0 cm to 0.72 m). The
+    /// Bounds at twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 47344141327, 9db6f8f, 2026-12-04):
+    /// at 1e-11 from 0.175 to 0.219 mm, 0.181 to 0.234 mm and 0.182 to 0.219 mm, ratios 1.25, 1.29 and 1.21 (before #445
+    /// 0.26 to 40 mm on Linux, ratio 154); at 1e-9 from 1.48 to 1.98 cm, 1.48 to 2.00 cm and 1.48 to 2.06 cm, ratios 1.34,
+    /// 1.35 and 1.39 (before, 3.0 cm to 0.72 m). The
     /// placements of the emulated boundary of the design, a restart at each contact, gave 0.14 to 0.25 mm and 1.2 to
     /// 2.6 cm. Bounds at 1e-11 and 1e-9 only, where SRP dominates; below, the drag's NRLMSISE-00 cutoffs (#413) leave a
     /// spread of their own of a few 1e-5 m.
     /// </remarks>
     [Theory]
-    [InlineData(1e-11, 4.4e-4, 2.5)]
-    [InlineData(1e-9, 4.0e-2, 2.7)]
+    [InlineData(1e-11, 4.7e-4, 2.6)]
+    [InlineData(1e-9, 4.2e-2, 2.8)]
     public void ErrorAcrossTheShadow_IsTheTolerancesWhateverTheStepPlacement(double tolerance, double worstBound,
         double ratioBound)
     {
