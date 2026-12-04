@@ -166,6 +166,55 @@ public class WholePropagationStepStudyTests : IClassFixture<ReferenceCases>
             referenceResolutionRecord: name == "R5" ? R5ReferenceResolutionRecord : null);
     }
 
+    // The smallest error of Φ of R3 and R4 over five starts moved by −2e-9 to 2e-9 m along x, at 1e-14 and at 1e-13, on
+    // the steps of 10 m and 100 m (where every sweep of R3 and R4 has had its smallest error): the measurement of their
+    // records under decision (b) of #412, as for R5 (decision of S. Guillet, 2026-12-04, #445). Published, not asserted
+    [LongValidationTheory]
+    [InlineData("R3", -2e-9)]
+    [InlineData("R3", -1e-9)]
+    [InlineData("R3", 0.0)]
+    [InlineData("R3", 1e-9)]
+    [InlineData("R3", 2e-9)]
+    [InlineData("R4", -2e-9)]
+    [InlineData("R4", -1e-9)]
+    [InlineData("R4", 0.0)]
+    [InlineData("R4", 1e-9)]
+    [InlineData("R4", 2e-9)]
+    public void Phi_ReferenceResolution_OverMovedStarts(string name, double offset)
+    {
+        // Arrange: the case from its start moved along x
+        var nominal = _cases[name];
+        var start = nominal.InitialState;
+        var referenceCase = nominal with
+        {
+            InitialState = new StateVector(start.Position + new IO.Astrodynamics.Math.Vector3(offset, 0.0, 0.0), start.Velocity,
+                start.Observer, start.Epoch, start.Frame)
+        };
+        var solution = referenceCase.Propagate(NaifId, ReferenceCases.Tolerance,
+            new VariationalOptions(referenceCase.Parameters, IncludeInStepControl: referenceCase.SolarRadiationPressure));
+        var phi = StmMeasures.Phi(StmMeasures.Y(solution, referenceCase.Window.EndDate));
+
+        // Act
+        foreach (double tolerance in new[] { ReferenceCases.ReferenceTolerance, 1e-13 })
+        {
+            double smallest = double.PositiveInfinity;
+            foreach (double step in new[] { 10.0, 100.0 })
+            {
+                var expected = WholePropagationDifferences.Phi(
+                    s => referenceCase.PropagateReference(NaifId - 1, s, ReferenceCases.DragCoefficient,
+                        ReferenceCases.ReflectivityCoefficient, tolerance),
+                    referenceCase.InitialState, step, 1e-3 * step);
+                double error = StmMeasures.WorstBlockError(phi, expected);
+                smallest = System.Math.Min(smallest, error);
+                _output.WriteLine($"MEASURE {name} dx {offset:G2} Phi tolerance {tolerance:G2} step {step:G3}: {error:E2}");
+            }
+
+            // Assert: published
+            _output.WriteLine($"MEASURE {name} dx {offset:G2} Phi tolerance {tolerance:G2} smallest: {smallest:E2}");
+            Assert.True(double.IsFinite(smallest));
+        }
+    }
+
     [LongValidationFact]
     public void Eclipsing_ChosenSteps_LieOnThePlateau()
     {
