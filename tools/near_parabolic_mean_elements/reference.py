@@ -42,15 +42,15 @@ def sgp4_error(n_rev_day, e, m_deg):
     return sat.error, err
 
 
-for n, e, m_deg in [(15.5, "0.9999995", 30.0), (15.5, "0.9999999", 30.0), (15.5, repr(1.0 - 1e-6), 30.0),
+for n, e, m_deg in [(15.5, "0.9999995", 30.0), (15.5, "0.9999999", 30.0), (15.5, 1.0 - 1e-6, 30.0),
                     (0.0002, "0.9999995", 30.0)]:
     nn = mp.mpf(n) * 2 * mp.pi / SECONDS_PER_DAY
     a = mp.cbrt(MU / nn ** 2)
-    q = a * (1 - mp.mpf(e))
+    q = a * (1 - mp.mpf(e))  # e a decimal string, or a double taken exactly (the band edge 1 - 1e-6)
     m = mp.mpf(m_deg) * mp.pi / 180
     nu_k = kepler_true_anomaly(e, m)
     nu_b = barker_true_anomaly(m)
-    print(f"n={n} rev/day e={e} M={m_deg} deg: a={mp.nstr(a, 17)} m q={mp.nstr(q, 17)} m "
+    print(f"n={n} rev/day e={e!r} M={m_deg} deg: a={mp.nstr(a, 17)} m q={mp.nstr(q, 17)} m "
           f"nu(Kepler)={mp.nstr(nu_k * 180 / mp.pi, 17)} deg nu(Barker)={mp.nstr(nu_b * 180 / mp.pi, 17)} deg "
           f"sgp4init error={sgp4_error(n, float(e), m_deg)}")
 
