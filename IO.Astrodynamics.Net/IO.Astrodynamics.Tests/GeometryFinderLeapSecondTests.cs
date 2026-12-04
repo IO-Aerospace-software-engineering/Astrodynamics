@@ -17,7 +17,9 @@ namespace IO.Astrodynamics.Tests;
 /// quantity at 00:00:00 in its offsets (draft of the design of #830; the implementation makes them pass).</remarks>
 public class GeometryFinderLeapSecondTests
 {
-    // The convergence tolerance of the search, 1 µs, and half the 100 ns of a Time
+    // The convergence tolerance of the search, 1 µs, and half the 100 ns of a Time: the closed forms are linear or
+    // quadratic in the elapsed seconds, so Brent's root and the zero of the rate reach the tolerance of the search; on a
+    // TDB window (the control) the probe of #830 measures 0 on every row
     private const double RootTolerance = 1.0e-6 + 0.5e-7;
 
     private static readonly Window UtcWindow = new(TimeSystem.Time.Parse("2016-12-31T23:00:00Z"), TimeSystem.Time.Parse("2017-01-01T01:00:00Z"));
@@ -96,6 +98,83 @@ public class GeometryFinderLeapSecondTests
         var minima = GeometryFinder.FindWindows(UtcWindow, Parabola(t0), RelationalOperator.LocalMin, 0.0,
             new WindowSearchOptions { Step = TimeSpan.FromSeconds(stepSeconds) });
         AssertAt(t0, Assert.Single(minima).StartDate, RootTolerance);
+    }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(0.5)]
+    [InlineData(0.75)]
+    public void OtherRelations_InsideTheLeapSecond_AtItsInstant(double secondsIntoTheLeapSecond)
+    {
+        var t0 = LeapSecond.AddSeconds(secondsIntoTheLeapSecond);
+        var options = new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) };
+
+        // LessThan: a window from the start to the crossing
+        var less = Assert.Single(GeometryFinder.FindWindows(UtcWindow, Elapsed(t0), RelationalOperator.LessThan, 0.0, options));
+        AssertAt(t0, less.EndDate, RootTolerance);
+
+        // GreaterThanOrEqual: the bisection of the relation
+        var orEqual = Assert.Single(GeometryFinder.FindWindows(UtcWindow, Elapsed(t0), RelationalOperator.GreaterThanOrEqual, 0.0, options));
+        AssertAt(t0, orEqual.StartDate, RootTolerance);
+
+        // NotEqual: the search window less the crossing
+        var notEqual = GeometryFinder.FindWindows(UtcWindow, Elapsed(t0), RelationalOperator.NotEqual, 0.0, options);
+        Assert.Equal(2, notEqual.Count);
+        AssertAt(t0, notEqual[0].EndDate, RootTolerance);
+        AssertAt(t0, notEqual[1].StartDate, RootTolerance);
+
+        // LocalMax: the parabola upside down
+        var maximum = Assert.Single(GeometryFinder.FindWindows(UtcWindow, t => -Parabola(t0)(t), RelationalOperator.LocalMax, 0.0, options));
+        AssertAt(t0, maximum.StartDate, RootTolerance);
+
+        // AbsoluteMin with an adjustment: the window within 0.0025 of the minimum, 30 s each side of its centre, starts at t0
+        var centre = t0.AddSeconds(30.0);
+        var adjusted = Assert.Single(GeometryFinder.FindWindows(UtcWindow, Parabola(centre), RelationalOperator.AbsoluteMin, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0), AdjustValue = 0.0025 }));
+        AssertAt(t0, adjusted.StartDate, RootTolerance);
+    }
+
+    [Fact]
+    public void WindowEndingAtTheLeapSecond_CrossingInsideIt_AtItsInstant()
+    {
+        // A UTC day window: its end, 2017-01-01T00:00:00Z, follows the leap second (main: 00:00:00Z, 0.5 s off)
+        var window = new Window(TimeSystem.Time.Parse("2016-12-31T00:00:00Z"), TimeSystem.Time.Parse("2017-01-01T00:00:00Z"));
+        var t0 = LeapSecond.AddSeconds(0.5);
+        var found = Assert.Single(GeometryFinder.FindWindows(window, Elapsed(t0), RelationalOperator.GreaterThan, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(600.0) }));
+        AssertAt(t0, found.StartDate, RootTolerance);
+        LabelAssert.Equal(window.EndDate, found.EndDate);
+        Assert.Equal(86401.0, window.Length.TotalSeconds);
+    }
+
+    [Fact]
+    public void UtcStartTdbEndInsideTheLeapSecond_CrossingInsideIt_AtItsInstant()
+    {
+        // The end, 23:59:60.9, given in TDB: main took the length from its UTC label, 23:59:59.9 (main: 0.4 s off)
+        var end = LeapSecond.AddSeconds(0.9).ToTdb();
+        var window = new Window(TimeSystem.Time.Parse("2016-12-31T23:00:00Z"), end);
+        var t0 = LeapSecond.AddSeconds(0.5);
+        var found = Assert.Single(GeometryFinder.FindWindows(window, Elapsed(t0), RelationalOperator.GreaterThan, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) }));
+        AssertAt(t0, found.StartDate, RootTolerance);
+        LabelAssert.Equal(end, found.EndDate);
+    }
+
+    [Theory]
+    [InlineData("2015-07-01T00:00:35.5 TAI")]
+    [InlineData("2017-01-01T00:00:36.5 TAI")]
+    [InlineData("2017-01-01T00:30:37 TAI")]
+    public void TwoLeapSeconds_EachCrossing_AtItsInstant(string instant)
+    {
+        // From 2015-06-30T23:00Z to 2017-01-01T01:00Z: the leap seconds of 2015-06-30 and 2016-12-31 (main: 0.5 s off for
+        // the first two)
+        var window = new Window(TimeSystem.Time.Parse("2015-06-30T23:00:00Z"), TimeSystem.Time.Parse("2017-01-01T01:00:00Z"));
+        var t0 = TimeSystem.Time.Parse(instant);
+        var found = Assert.Single(GeometryFinder.FindWindows(window, Elapsed(t0), RelationalOperator.GreaterThan, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(3600.0) }));
+        Assert.InRange((found.StartDate - t0).TotalSeconds, -RootTolerance, RootTolerance);
+        bool inALeapSecond = found.StartDate.ConvertTo(TimeScale.UTC) != found.StartDate;
+        Assert.Equal(inALeapSecond ? TimeScale.TDB : TimeScale.UTC, found.StartDate.Scale);
     }
 
     [Fact]
