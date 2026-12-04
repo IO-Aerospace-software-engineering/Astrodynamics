@@ -24,7 +24,18 @@ public class OpmManeuverParameters
     /// <summary>
     /// Gets the epoch of maneuver ignition.
     /// </summary>
+    /// <remarks>
+    /// A UTC date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the
+    /// second before, 23:59:59.f, the UTC label of its instant (<see cref="IO.Astrodynamics.TimeSystem.Time.ToUtc"/>);
+    /// the writer writes its instant <c>23:59:60.fffffff</c>.
+    /// </remarks>
     public DateTime ManEpochIgnition { get; }
+
+    /// <summary>The TAI instant of a <see cref="ManEpochIgnition"/> in a leap second, otherwise null (#616).</summary>
+    internal IO.Astrodynamics.TimeSystem.Time? ManEpochIgnitionLeapSecond { get; init; }
+
+    /// <summary>The ignition epoch as a date of a message.</summary>
+    internal CcsdsDate ManEpochIgnitionDate => new(ManEpochIgnition, ManEpochIgnitionLeapSecond);
 
     /// <summary>
     /// Gets the maneuver duration in seconds.

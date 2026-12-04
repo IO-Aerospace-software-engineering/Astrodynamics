@@ -291,10 +291,12 @@ public class TimeScaleTests
     }
 
     [Fact]
-    public void Parse_OfASecondSixty_SaysSo()
+    public void Parse_OfASecondSixtyOnADayWithoutALeapSecond_SaysSo()
     {
-        var exception = Assert.Throws<FormatException>(() => TimeSystem.Time.Parse("2016-12-31T23:59:60Z"));
+        // #616: 23:59:60 is read on the eve of a leap second of the table only (LeapSecondParseTests)
+        var exception = Assert.Throws<FormatException>(() => TimeSystem.Time.Parse("2015-12-31T23:59:60Z"));
         Assert.Contains("second 60", exception.Message);
+        Assert.Contains("no leap second of the library's table", exception.Message);
     }
 
     [Fact]
