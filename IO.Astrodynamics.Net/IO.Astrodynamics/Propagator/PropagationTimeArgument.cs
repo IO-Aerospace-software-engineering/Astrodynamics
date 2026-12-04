@@ -30,8 +30,10 @@ namespace IO.Astrodynamics.Propagator;
 /// rounding of the offset.
 /// </para>
 /// <para>
-/// The TDB time argument is the code it replaces, expression for expression on TDB labels, so that a propagation about
-/// any other body is bit for bit what it was; an epoch in another frame is converted to TDB before it is read (#507).
+/// The TDB time argument is the code it replaces, expression for expression on TDB labels; an epoch in another frame is
+/// converted to TDB before it is read (#507). Both arguments give, with the label of a stage, its exact time
+/// (<see cref="StageEpochAt"/>), at which the propagation caches read the bodies and the orientation since #389, so a
+/// propagation about any body moves at the rounding level from what it was before #389.
 /// Since #625 its step epochs (<see cref="StepEpochs"/>) and <see cref="EpochAfter"/> are the labels of
 /// <see cref="EpochAt"/>, the nearest tick of their seconds, where they added <c>TimeSpan.FromSeconds</c>, which
 /// truncates.

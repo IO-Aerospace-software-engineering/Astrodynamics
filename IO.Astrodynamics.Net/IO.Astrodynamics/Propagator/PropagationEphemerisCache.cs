@@ -13,6 +13,13 @@ namespace IO.Astrodynamics.Propagator;
 /// Stores positions at a regular time grid and uses 8-point Lagrange interpolation
 /// for sub-grid queries. This avoids repeated SPICE calls during integration sub-steps.
 /// </summary>
+/// <remarks>
+/// The grid points lie at whole ticks from its origin and a read is in seconds from that origin, at the exact time of the
+/// state an integrator evaluates its forces at when the epoch asked is the label of that state (<see cref="StageTime"/>),
+/// at the epoch asked otherwise. Before #389 a read was at the label, the nearest tick, in TDB seconds from J2000 as a
+/// double (an ulp of 1.2e-7 s near 2024): millimetres of the Earth's motion about the Sun between the stages of a step,
+/// a floor of the step control in SSB mode.
+/// </remarks>
 internal sealed class PropagationEphemerisCache : IDisposable
 {
     /// <summary>

@@ -53,6 +53,11 @@ namespace IO.Astrodynamics.Propagator;
 /// integrates, so that no propagation reads past the grid; since 11.0.0 that span ends at the window end (choice 6 of
 /// #668).
 /// </para>
+/// <para>
+/// The grid points lie at whole ticks from its origin and a read is in seconds from that origin, at the exact time of the
+/// state an integrator evaluates its forces at when the epoch asked is the label of that state (<see cref="StageTime"/>,
+/// #389), at the epoch asked otherwise; before #389 at the label, in TDB seconds from J2000 as a double.
+/// </para>
 /// </remarks>
 internal sealed class PropagationFrameOrientationCache
 {

@@ -154,8 +154,9 @@ public sealed record CovariancePropagationOptions
     /// that error is the rounding noise of the drag Jacobian, which no smaller step lowers (#468, decided by S. Guillet,
     /// 2026-10-26). When the step collapses all the same, the propagation stops with an
     /// <see cref="InvalidOperationException"/> after 10 000 consecutive accepted steps within 100 s of flight, whose
-    /// message names this option. In SSB mode the columns of Φ are scaled by the distance to the barycenter, and the step
-    /// control fails (#389).
+    /// message names this option. In SSB mode about a planet, below 1e-10, the step control follows the rounding of the
+    /// heliocentric position (an hour of LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at 1e-10); before
+    /// #389, where the forces read the planet at the stage epochs rounded to the tick, it failed below 1e-9.
     /// </para>
     /// </remarks>
     public bool IncludeInStepControl { get; init; }

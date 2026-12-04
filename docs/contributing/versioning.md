@@ -70,7 +70,9 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); the bodies and the orientation of a propagation read at the exact time of the
+stage (#389, design track: SSB mode with `IncludeInStepControl` completes, every propagation that reads them moves at
+the rounding level). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -502,6 +504,29 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   table): Velocity-Verlet 20.5, 10.0 and 5.0 ms at 0.5, 1 and 2 s (21.0, 10.5, and about 5 or about 24 ms, bimodal), and
   RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
   Migration: none.
+- **The bodies and the orientation read at the exact time of the stage**
+  ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), design PR #902, decided by
+  S. Guillet, 2026-12-04). The forces of a propagation read the bodies (internal `PropagationEphemerisCache`) and the
+  orientation of the central body (`PropagationFrameOrientationCache`) at the stage epoch rounded to the tick (100 ns),
+  and both caches interpolated in TDB seconds from J2000 as a double (an ulp of 1.2e-7 s near 2024): a body read up to
+  about 1e-7 s from the time of the state, millimetres of the Earth's motion about the Sun. Where a third body dominates
+  the motion (SSB mode about the Earth, an orbit about the Moon propagated about the Earth) that jitter between the
+  stages of a step held the step control of the state at a floor (in SSB mode 49, 523 and 5 210 steps for an hour of
+  LEO at 1e-10, 1e-11 and 1e-12, against 22, 28 and 36 about the Earth), and that of Φ with `IncludeInStepControl`,
+  whose error relative to Φ_vr was about 6e-10 whatever the step, failed: 299 and 11 112 steps at 1e-9 and 1e-10, the
+  collapse guard of #420 at 1e-11 and 1e-12, with or without drag. The scale |r0| of the columns of Y, which the issue
+  named, was not the cause (with the scales of the Earth the failures stayed) and is kept. Both integrators now carry
+  the exact time of each stage or step end (the TDB label of the segment base and the TDB seconds from it, those of TT
+  converted without the tick about the Earth) on the state they evaluate their forces at, and both caches read at that
+  time when they are asked for the label of that state (internal `StageTime`, the label itself unchanged), in seconds
+  from their grid origin, their grid points read at whole ticks from it. In SSB mode: 20 and 136 steps at 1e-10 and
+  1e-12 without the option (two runs one ulp apart 3.2e-4 m apart after the hour, 5.6e-3 m before), 27, 55, 2 647 and
+  33 941 steps from 1e-9 to 1e-12 with it; the lunar orbit about the Earth 18, 23 and 29 steps at 1e-10 to 1e-12 (23,
+  412 and 4 205 before), and with the option 22 to 357 steps where it stopped at 1e-11. Every propagation that reads a
+  body or an orientation from the caches moves at the rounding level: about the Earth a day of LEO at 1e-12 ends
+  5.0e-6 m from before, the goldens of `PropagationGoldenTests` 1.24 mm (SRP case, 100 → 103 steps, the integration
+  error at 1e-11 of other steps), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; a propagation
+  with `IncludeInStepControl` in SSB mode, which failed or ran slowly, completes.
 
 **Known limitations**
 
@@ -532,7 +557,8 @@ and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-softwa
 [#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723))
 and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
 [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
-[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
+[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743))
+and SSB mode about the Earth ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
@@ -541,6 +567,12 @@ fixed by this release, and:
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
   (an instrument added since that took the same default id). Remove those files, or write into a clean directory.
+- **SSB mode with `IncludeInStepControl` below 1e-10** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389)).
+  The step control of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m, a relative jitter of
+  the Earth's gravity gradient of about 7e-12): an hour of LEO takes 2 647 and 33 941 steps at 1e-11 and 1e-12 (0.3 and
+  1.4 s), and Φ does not tighten below 1e-10. Propagate about the Earth for a tighter Φ. A propagation through
+  `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` with an integrator the caller filled reads
+  the bodies from SPICE at the tick, without the caches, and keeps the floor of the tick.
 
 ### 11.0.2
 
