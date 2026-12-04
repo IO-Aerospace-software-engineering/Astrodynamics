@@ -90,6 +90,45 @@ public class FosterBeyondTwoBodyProbe : IClassFixture<ConjunctionCovarianceCase>
     }
 
     /// <summary>
+    /// Slow encounters separating the two candidate criteria: position and velocity sigmas scaled independently
+    /// (<paramref name="positionScale"/>, <paramref name="velocityScale"/>), the secondary drift-free relative to the
+    /// protected object (its inertial velocity the protected one − n x0 T̂ + v_rel along the axis, Clohessy–Wiltshire), the
+    /// analysis and Monte Carlo windows ±45 min, wider than the encounter.
+    /// </summary>
+    [LongValidationTheory]
+    [InlineData(10.0, 10.0, 'N', 3.0, 500.0, 3_000_000)]
+    [InlineData(10.0, 1.0, 'N', 3.0, 500.0, 3_000_000)]
+    [InlineData(1.0, 10.0, 'N', 3.0, 500.0, 3_000_000)]
+    [InlineData(1.0, 1.0, 'N', 3.0, 500.0, 3_000_000)]
+    [InlineData(1.0, 1.0, 'N', 0.3, 500.0, 3_000_000)]
+    public void SlowEncounterSeparated(double positionScale, double velocityScale, char direction, double relativeSpeed,
+        double radius, int samples)
+    {
+        var start = ConjunctionCovarianceCase.Start;
+        var tca = start.AddHours(24.0);
+        var protectedOrbit = ProtectedOrbit(start);
+        var p = protectedOrbit.ToStateVector(tca);
+        var (r, t, n) = Rtn(p);
+        double meanMotion = p.Velocity.Magnitude() / p.Position.Magnitude();
+        var axis = direction switch { 'R' => r, 'T' => t, _ => n };
+        var secondaryAtTca = new StateVector(p.Position + r * 120.0 + n * 160.0,
+            p.Velocity - t * (meanMotion * 120.0) + axis * relativeSpeed, p.Observer, tca, p.Frame);
+        _sigmaOverride = new[] { 100.0 * positionScale, 100.0 * positionScale, 100.0 * positionScale,
+            0.1 * velocityScale, 0.1 * velocityScale, 0.1 * velocityScale };
+        try
+        {
+            Run($"separated pos×{positionScale} vel×{velocityScale} {direction} {relativeSpeed} m/s", 24.0, 1.0,
+                protectedOrbit, secondaryAtTca.ToStateVector(start), tca, radius, samples, TimeSpan.FromMinutes(45.0), true);
+        }
+        finally
+        {
+            _sigmaOverride = null;
+        }
+    }
+
+    [ThreadStatic] private static double[] _sigmaOverride;
+
+    /// <summary>
     /// The sag of the along-track spread. The secondary crosses at 70° the orbit of the protected object at the point that
     /// lies <paramref name="k"/> in-track sigmas of the protected object ahead of it (on its orbit), 120 m above it,
     /// at the epoch the protected object would be there with no offset: the encounter point of the secondary lies on the
@@ -184,7 +223,16 @@ public class FosterBeyondTwoBodyProbe : IClassFixture<ConjunctionCovarianceCase>
         double sigmaV = System.Math.Sqrt(Quadratic(pp.Covariance.Value, u) + Quadratic(ss.Covariance.Value, u));
         double meanMotion = System.Math.Sqrt(mu / System.Math.Pow(pp.ToKeplerianElements().SemiMajorAxis(), 3));
         double arc = meanMotion * (combined + 3.0 * sigmaV) / encounter.RelativeSpeedMetersPerSecond;
-        _output.WriteLine($"  σ along v_rel {sigmaV:F0} m, encounter arc θ = n (R + 3σ_v)/v_rel {arc:F3} rad");
+        // The other candidate: the uncertainty of the direction of the relative velocity, σ of Δv across v_rel over v_rel
+        double velocityVariance = 0.0;
+        for (int i = 3; i < 6; i++) velocityVariance += pp.Covariance.Value.Get(i, i) + ss.Covariance.Value.Get(i, i);
+        var uv = new[] { u.X, u.Y, u.Z };
+        double along = 0.0;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                along += uv[i] * (pp.Covariance.Value.Get(i + 3, j + 3) + ss.Covariance.Value.Get(i + 3, j + 3)) * uv[j];
+        double directionRatio = System.Math.Sqrt(System.Math.Max(velocityVariance - along, 0.0)) / encounter.RelativeSpeedMetersPerSecond;
+        _output.WriteLine($"CRITERIA σ along v_rel {sigmaV:F0} m, θ = n (R + 3σ_v)/v_rel {arc:F3} rad, σΔv⊥/v_rel {directionRatio:F3}");
         _output.WriteLine(
             $"{name}, {hours} h, P0 × {scale}²: ν {nu:E3}; Foster {foster:E4}; Monte Carlo {monteCarlo:E4} " +
             $"({hits} hits of {samples}, 99 % [{low:E4}, {high:E4}]); Foster/MC {foster / monteCarlo:F3}; " +
@@ -207,7 +255,7 @@ public class FosterBeyondTwoBodyProbe : IClassFixture<ConjunctionCovarianceCase>
     private StateVector ProtectedOrbit(TimeSystem.Time start) => new KeplerianElements(7078137.0, 0.001,
         98.2 * IO.Astrodynamics.Constants.Deg2Rad, 0.4, 1.1, 0.3, _case.Earth, start, Frames.Frame.ICRF).ToStateVector();
 
-    private static double[] Sigma(double scale) =>
+    private static double[] Sigma(double scale) => _sigmaOverride ??
         new[] { 100.0, 100.0, 100.0, 0.1, 0.1, 0.1 }.Select(s => s * scale).ToArray();
 
     private static (Vector3 R, Vector3 T, Vector3 N) Rtn(StateVector state)
