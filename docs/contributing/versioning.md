@@ -81,6 +81,31 @@ Current version information and release notes since 8.0. Breaking changes are ca
   `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
   output step where the attitude between outputs matters.
 
+**Fixed**
+
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
+  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
+  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
+  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
+  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
+  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
+  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
+  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
+  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
+  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
+  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
+  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
+  a window in TDB) is no longer needed.
+
 ### 11.1.0
 
 A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia

@@ -107,6 +107,18 @@ internal static class TimeScaleConversions
     }
 
     /// <summary>
+    /// Whether a UTC window holds a leap second (#830): its start is UTC and its UTC calendar length differs from its elapsed
+    /// time, a leap second inside it, at its end (an end at 00:00:00 that follows one) or holding an end given in another
+    /// scale. Every other window, a window of another scale included, is false, so a search that takes a uniform calendar
+    /// only for such a window searches every other one as before, bit for bit.
+    /// </summary>
+    internal static bool HoldsLeapSecond(in Time start, in Time end)
+    {
+        return start.Scale == TimeScale.UTC &&
+               end.ConvertTo(TimeScale.UTC).DateTime - start.DateTime != end - start;
+    }
+
+    /// <summary>
     /// Whether <paramref name="time"/> is an instant inside a UTC leap second of the table, UTC 23:59:60 of the eve of an
     /// entry, the second no UTC label holds (LS1 of #616): its TAI ticks (<see cref="TaiTicks"/>) inside [start, start + 1 s)
     /// of a leap second. A UTC time never is (its label reads the second before, <see cref="FromTai"/>).
