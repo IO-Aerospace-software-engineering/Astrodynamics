@@ -181,13 +181,12 @@ public class MarsStandardAtmosphereDomainTests
         Assert.True(System.Math.Abs(lower.Density / upper.Density - 1.0) < 1e-13);
     }
 
+    // Up to the base of the thermosphere (123.19 km at the default solar input, #431), above which its own check is
+    // MarsThermosphereTests.Thermosphere_MatchesTheHydrostaticQuadrature
     [Theory]
     [InlineData(60e3)]
     [InlineData(100e3)]
-    [InlineData(150e3)]
-    [InlineData(200e3)]
-    [InlineData(400e3)]
-    [InlineData(1000e3)]
+    [InlineData(120e3)]
     public void LayerPressure_IsHydrostatic(double altitude)
     {
         // Arrange: dp/dh = −p g / (R T) with g = GM / r², T = 139 K, R = 192.1 J/(kg K), the equation of Seiff at

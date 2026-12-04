@@ -100,8 +100,35 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   the straight line of #718 and #731, bit for bit (the existing tests unchanged); the step between the two models is the
   departure of that closed form from `iauStarpm`, 2.4e-10 rad and 7.6e-6 relative in distance after 1000 years for
   Barnard's star ([Stars](../reference/stars.md#the-radial-velocity)).
+- **The solar input of the Mars atmosphere** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431),
+  design track of #850, decided by S. Guillet, 2026-12-04; a minor version). `MarsStandardAtmosphere(f107,
+  heliocentricDistance)` takes the 10.7 cm solar flux at 1 AU (sfu, in (0, 1000]) and the distance of Mars from the Sun
+  (m, from 1.38 to 1.67 AU), which set its thermosphere; `MarsStandardAtmosphere.F107` and `HeliocentricDistance` return
+  them. The default constructor takes F10.7 130 and the semi-major axis of Mars, 1.52366231 AU. An argument outside its
+  range throws `ArgumentOutOfRangeException` naming it, and two models of different solar inputs are different models
+  of a body (`ArgumentException` for two bodies of one NAIF identifier with them, #674's rule). The CDM's
+  `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
+  ([Force models](../reference/force-models.md#atmosphere-models)).
 
 **Changed**
+
+- **A thermosphere for Mars** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431), a
+  fix under D1 of #850). Above the base of the thermosphere, the 1.26 nbar level Z_F (123.19 km at the default solar
+  input, 116 to 130 km over the orbit of Mars), `MarsStandardAtmosphere` is the global-mean thermosphere of Stewart
+  (1987) in the closed form of Mars-GRAM (NASA TM-108509, subroutine THERMOS; NASA TM-108513, regressions (2.1) to (2.4)
+  on F10.7 and the heliocentric distance): a Bates temperature from T_F to T∞ and the hydrostatic partial pressures of
+  CO₂, N₂, Ar, O₂, CO, O, He, H₂ and H, the heavy gases at the base of the NSSDC composition with O 1 %. The isothermal
+  layer of 139 K is reached over 20 km above Z_F by the quintic smootherstep of ln ρ, ln p and T (ρ and its first two
+  derivatives continuous); below Z_F the model is bit for bit what it was. Before, the layer went on above 100 km:
+  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 2 to 3.4
+  times too dense from 120 to 180 km and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
+  the thermosphere's geometric mean is 0.94 to 2.2 from 140 to 400 km (the cases 0.32 to 7.5 times, latitude, season and
+  local time not modelled). The closed form agrees with a quadrature of the hydrostatic equation within 2.0e-15
+  (`tools/mars_thermosphere_reference/hydrostatic.py`) and gives 0.82 of the Mars-GRAM 2021 sample at 400 km with the
+  sample's own parameters. The drag of a Mars orbit above Z_F moves: one day of a 255 × 320 km orbit at Cd A/m 0.022
+  m²/kg, 150 m along track; in `MarsDragTests` (A/m 0.1 m²/kg) the semi-major axis lowers by 1587 m in one hour at
+  150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
+  `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
 
 - **An instrument named `FRAME` is refused** ([#812](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/812), step 8 of #850; a patch under D1 of #850).
   `AddCircularInstrument`, `AddRectangularInstrument` and `AddEllipticalInstrument` throw `ArgumentException` naming
@@ -513,6 +540,7 @@ Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of
 [#826](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/826),
 [#869](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/869),
 [#870](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/870)) and the dates and keywords of
+the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)) and the dates and keywords of
 the OPM and OMM ([#748](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/748), [#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749), [#764](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/764)), the inputs that fail in the run
 ([#810](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/810),
 [#811](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/811),
@@ -537,6 +565,11 @@ fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
   second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.
+- **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
+  `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the
+  cases of four seasons and three latitudes spread from 0.32 to 7.5 times it, and above 160 km it is 1.3 to 2.2 times the
+  database's geometric mean. The heavy gases at its base take the bulk composition of the atmosphere, not Stewart's own
+  fractions, which the memoranda do not print (+14 % at 200 km with Mars-GRAM's CO and N₂).
 - **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
