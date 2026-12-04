@@ -39,7 +39,8 @@ public sealed class RK78Integrator : Integrator
     /// steps is 0.595 s (an eclipsing LEO with SRP at 1e-13 over a day, at its shadow crossings), and no other
     /// propagation reaches 10 000 steps in a segment; the collapses of the step in dense air before #420 had a mean step
     /// of 2e-4 s to 2e-6 s. The threshold, a mean step of 10 ms, is 60 times below the first and 50 times above the
-    /// mildest of the second. The steps are counted in disjoint blocks from the start of the segment, so a collapse that
+    /// mildest of the second. With no step across a shadow contact (#445) that propagation, R3 at 1e-13, takes 2 578
+    /// steps over its day (2 964 before #445), so no block of 10 000 steps: the margin is unchanged or larger. The steps are counted in disjoint blocks from the start of the segment, so a collapse that
     /// begins within a block is caught at the end of the next one, after 10 000 to 20 000 steps. The message names the
     /// error, of Y or of the state, that held the last step.
     /// </remarks>

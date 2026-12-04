@@ -915,7 +915,7 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Drag reads the central body's atmosphere: an Earth without a model takes NRLMSISE-00 at nominal space weather; another central body needs a model (#674)
    - Atmospheric drag uses **atmosphere-relative velocity** (body-centered velocity minus co-rotation)
    - SRP includes **Cr coefficient** from `Spacecraft.SolarRadiationCoefficient` (default 1.0; typically 1.0 to 2.0, finite and not negative)
-   - SRP uses **continuous shadow fraction** (partial/annular eclipses reduce SRP proportionally)
+   - SRP uses **continuous shadow fraction** (partial/annular eclipses reduce SRP proportionally); the adaptive RK7(8) ends a step at each shadow contact, the zeros of c − (a + b) and c − |a − b| per occulting body, so that no step holds one (#445; fixed step and Velocity-Verlet unchanged)
    - Both forces use **dynamic mass** via `GetTotalMass()` (accounts for fuel consumption during propagation)
    - Use `CelestialItem.ShadowFraction()` for eclipse geometry calculations
 13. **CelestialBody Thermal Properties**: `CelestialBody` supports optional `thermalEffectiveTemperature` (K) and `thermalEmissivity` (0-1) constructor parameters for thermal radiation pressure modeling. Typical values: Earth T_eff=254K, emissivity=0.95.
