@@ -26,6 +26,12 @@ public class OmmMeanElementsAndEpochTests
 
     private static readonly DateTime Epoch = new(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc);
 
+    // Bounds of #845's edge test from the rounding of the arithmetic, not a noise record: q = ∛(μ/n²) (1 − e), a cube root
+    // and three products, within 8 ε relative as #759's semi-major axis; ν the last atan of the true anomaly near π, within
+    // 4 ulps of π. Measured on Linux x64: 0.23 ε and 1.4e-16 rad (0.31 ulp of π), the doubles nearest the reference
+    private const double PerigeeRadiusBound = 8.0 * 2.220446049250313e-16;
+    private const double TrueAnomalyBound = 4.0 * 4.440892098500626e-16;
+
     private static Omm OmmWith(string centerName, string referenceFrame, string timeSystem, MeanElements elements) =>
         new(CcsdsHeader.CreateDefault(), new OmmMetadata("SAT", "2024-001A", centerName, referenceFrame, timeSystem, "SGP4"),
             new OmmData(elements));
@@ -117,6 +123,7 @@ public class OmmMeanElementsAndEpochTests
     // (#738)
     [Theory]
     [InlineData(1.0)]
+    [InlineData(1.0000000000000002)]
     [InlineData(1.2)]
     public void ToMeanElements_MeanMotionWithAnEccentricityOfOneOrMore_ThrowsNamingEccentricity(double eccentricity)
     {
@@ -128,6 +135,81 @@ public class OmmMeanElementsAndEpochTests
             MeanElements.CreateWithSemiMajorAxis(Epoch, 20000.0, 1.2, 51.64, 120.0, 80.0, 30.0));
         Assert.Equal("semiMajorAxis", Assert.Throws<ArgumentException>(() => bySemiMajorAxis.ToMeanElements()).ParamName);
     }
+
+    #region #845, the near-parabolic band
+
+    private static Omm WithMeanMotionAndEccentricity(double eccentricity) =>
+        new(CcsdsHeader.CreateDefault(), new OmmMetadata("SAT", "2024-001A", "EARTH", "TEME", "UTC", "SGP4"),
+            new OmmData(MeanElements.CreateWithMeanMotion(Epoch, 15.5, eccentricity, 51.64, 120.0, 80.0, 30.0),
+                tleParameters: new TleParameters(bStar: 1e-4, meanMotionDot: 0.0, meanMotionDDot: 0.0, noradCatalogId: 25544,
+                    elementSetNumber: 999, revolutionNumberAtEpoch: 10)));
+
+    // Within 1e-6 of e = 1 the library defines an orbit by its perigee radius and reads its mean anomaly as Barker's (#368,
+    // #459), which a mean motion and the mean anomaly of a theory do not give. Before #845, ToMeanElements returned elements
+    // whose true anomaly read M = 30° as Barker's, 51.79°, where Kepler's equation of the message's theory gives 179.94° at
+    // e = 0.9999995 (tools/near_parabolic_mean_elements/reference.py), and whose PerigeeRadius() threw. The band below 1 is
+    // refused with the exception of the SEMI_MAJOR_AXIS form, ArgumentException (eccentricity), not #759's
+    // ArgumentOutOfRangeException, which an e of 1 or more keeps
+    public static TheoryData<double> EccentricitiesOfTheBandBelowOne =>
+        [0.9999995, 0.9999999, 0.9999999999999999, System.Math.BitIncrement(1.0 - 1E-06)];
+
+    [Theory]
+    [MemberData(nameof(EccentricitiesOfTheBandBelowOne))]
+    public void ToMeanElements_MeanMotionInTheNearParabolicBand_ThrowsNamingEccentricity(double eccentricity)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => WithMeanMotionAndEccentricity(eccentricity).ToMeanElements());
+
+        Assert.Equal("eccentricity", exception.ParamName);
+        Assert.StartsWith($"ECCENTRICITY {eccentricity.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} is within 1e-6 of 1",
+            exception.Message);
+    }
+
+    [Theory]
+    [InlineData(0.9999995)]
+    [InlineData(1.0)]
+    [InlineData(1.0000005)]
+    public void ToMeanElements_SemiMajorAxisInTheNearParabolicBand_ThrowsTheSameException(double eccentricity)
+    {
+        // The band on both sides of 1, refused before by the constructor with the same parameter and a message that pointed
+        // to KeplerianElements.Parabolic, a factory of osculating elements
+        var omm = OmmWith("EARTH", "ICRF", "UTC", MeanElements.CreateWithSemiMajorAxis(Epoch, 6778.137, eccentricity, 51.64, 120.0, 80.0, 30.0));
+
+        var exception = Assert.Throws<ArgumentException>(() => omm.ToMeanElements());
+
+        Assert.Equal("eccentricity", exception.ParamName);
+        Assert.StartsWith("ECCENTRICITY ", exception.Message);
+        Assert.DoesNotContain("use KeplerianElements.Parabolic", exception.Message);
+    }
+
+    [Fact]
+    public void ToMeanElements_MeanMotionAtTheEdgeOfTheBand_IsTheEllipseOfKeplersEquation()
+    {
+        // e = 1 − 1e-6, the double 0.99999899999999997 (1 − e = 1.0000000000287557e-6), is elliptical for the library
+        // (IsElliptical) and accepted. Reference: tools/near_parabolic_mean_elements/reference.py at that double, 50 digits,
+        // the kernel GM: q = a (1 − e) = 6.7948630336539880174 m, and the true anomaly of Kepler's equation at M = 30°,
+        // 3.1401083279070511055 rad, the reading of the message's theory (the band's Barker reading gives 51.79°)
+        var elements = WithMeanMotionAndEccentricity(1.0 - 1E-06).ToMeanElements();
+
+        Assert.False(elements.IsParabolic());
+        Assert.True(elements.IsElliptical());
+        Assert.True(System.Math.Abs(elements.PerigeeRadius() - 6.7948630336539880174) <= PerigeeRadiusBound * 6.7948630336539880174,
+            $"q = {elements.PerigeeRadius():R}");
+        Assert.True(System.Math.Abs(elements.TrueAnomaly() - 3.1401083279070511055) <= TrueAnomalyBound,
+            $"ν = {elements.TrueAnomaly():R}");
+    }
+
+    [Fact]
+    public void ToTle_InTheNearParabolicBand_StillWritesTheMessage()
+    {
+        // FromOMM keeps the band, so that the TLE holds the message's numbers as given; SGP4 refuses it ("TLE elements
+        // suborbital", Vallado's sgp4init too: a bound Earth orbit in the band has q < 748 m)
+        var tle = WithMeanMotionAndEccentricity(0.9999995).ToTle();
+
+        Assert.Equal("9999995", tle.Line2.Substring(26, 7));
+        Assert.Equal("15.50000000", tle.Line2.Substring(52, 11));
+    }
+
+    #endregion
 
     // FromOMM, whose angles are degrees and mean motion rev/day, is internal; the bool constructor of MeanElements is removed
     [Fact]

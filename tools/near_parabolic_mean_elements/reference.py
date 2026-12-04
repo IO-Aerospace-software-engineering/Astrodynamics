@@ -50,8 +50,8 @@ for n, e, m_deg in [(15.5, "0.9999995", 30.0), (15.5, "0.9999999", 30.0), (15.5,
     m = mp.mpf(m_deg) * mp.pi / 180
     nu_k = kepler_true_anomaly(e, m)
     nu_b = barker_true_anomaly(m)
-    print(f"n={n} rev/day e={e!r} M={m_deg} deg: a={mp.nstr(a, 17)} m q={mp.nstr(q, 17)} m "
-          f"nu(Kepler)={mp.nstr(nu_k * 180 / mp.pi, 17)} deg nu(Barker)={mp.nstr(nu_b * 180 / mp.pi, 17)} deg "
+    print(f"n={n} rev/day e={e!r} M={m_deg} deg: a={mp.nstr(a, 17)} m q={mp.nstr(q, 20)} m "
+          f"nu(Kepler)={mp.nstr(nu_k, 20)} rad nu(Barker)={mp.nstr(nu_b * 180 / mp.pi, 17)} deg "
           f"sgp4init error={sgp4_error(n, float(e), m_deg)}")
 
 # The bound for a bound Earth orbit: an apoapsis 2a inside the Earth's Hill sphere r_H = 1 au (GM_E / (3 GM_S))^(1/3)

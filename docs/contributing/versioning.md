@@ -76,7 +76,8 @@ the NAIF id of its spacecraft, an export of two objects whose names give the sam
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
 object's kernel of its directory now throw (a patch under D1 of #850: the result they remove is wrong); the bytes of an
 export change only for a scenario of several spacecraft with observations, without a spacecraft, or with an open initial
-orbit; the OPM and OMM writers write their dates with seven fraction digits, one more than before.
+orbit; the OPM and OMM writers write their dates with seven fraction digits, one more than before. `Omm.ToMeanElements`
+refuses mean elements of the near-parabolic band from `MEAN_MOTION` (#845, a patch under D1 of #850).
 
 **Added**
 
@@ -244,6 +245,21 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   of a 4 × 4 one returned the quaternion of its upper-left block, `Inverse` of a 3 × 2 matrix threw
   `IndexOutOfRangeException` and of a 2 × 3 one returned a matrix, and `SubMatrix` took negative starts and sizes and
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
+- **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
+  ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845), design track of #850, PR
+  #895, decided by S. Guillet, 2026-12-04; a patch under D1 of #850). From `MEAN_MOTION`, an `ECCENTRICITY` within 1e-6
+  below 1 throws `ArgumentException` naming `eccentricity`, as the `SEMI_MAJOR_AXIS` form already did for the band on
+  both sides of 1. Within the band the library defines an orbit by its perigee radius and reads its mean anomaly as
+  Barker's (#368, #459), which a mean motion and the mean anomaly of a theory do not give. Before, the elements came
+  back with the mean anomaly read as Barker's: at M = 30° and e = 0.9999995, `TrueAnomaly()` returned 51.79° where
+  Kepler's equation of the message's theory gives 179.94° (`tools/near_parabolic_mean_elements`), and so
+  `EccentricAnomaly()` and `TrueLongitude()`. `PerigeeRadius()`, `ToEquinoctial()`, `AtEpoch` and
+  `ToKeplerianElements(Time)` threw an `InvalidOperationException` about state vectors. The two forms share one message,
+  which no longer points to `KeplerianElements.Parabolic` for mean elements. An `ECCENTRICITY` of 1 or more keeps #759's
+  `ArgumentOutOfRangeException`, e = 1 − 1e-6 (the double 0.99999899999999997) is accepted, and `Omm.ToTle` still writes
+  the TLE of the message's numbers. SGP4 refuses that TLE ("TLE elements suborbital"; Vallado's `sgp4init` too), and a
+  bound Earth orbit in the band has a perigee radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
+  of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
 
 **Fixed**
 
