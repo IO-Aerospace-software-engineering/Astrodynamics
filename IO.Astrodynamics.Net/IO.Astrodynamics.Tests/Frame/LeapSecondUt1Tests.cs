@@ -91,4 +91,23 @@ public class LeapSecondUt1Tests
         // epochs: 1.2e-11 rad; the defect was one second of rotation, 7.29e-5 rad (measured on Linux: 3e-12 rad at most)
         Assert.Equal(era - Sofa[first][3], angle, 1.2e-11);
     }
+
+    [Fact]
+    public void Teme_AcrossTheLeapSecond_ContinuousAtThePrecessionRate()
+    {
+        // TEME -> ICRF is Q^T Rz(ERA - GMST82): UT1 moves it only at the precession rate (about 7.7e-12 rad per second of
+        // UT1), Q(t) by a few 1e-12 rad/s; across the leap second its rotation moves continuously, 0.25 s apart
+        var frame = new TemeFrame();
+        double worst = 0.0;
+        for (double tai = 35.0; tai < 38.0; tai += 0.25)
+        {
+            var a = frame.GetStateOrientationToIcrf(Tai(tai)).Rotation;
+            var b = new TemeFrame().GetStateOrientationToIcrf(Tai(tai + 0.25)).Rotation;
+            var d = a.Conjugate() * b;
+            worst = System.Math.Max(worst, 2.0 * System.Math.Atan2(d.VectorPart.Magnitude(), System.Math.Abs(d.W)));
+        }
+
+        // A quarter of a second of both rates, about 3e-12 rad, and the rounding of the rotations (about 1e-15 rad each)
+        Assert.True(worst < 1e-11, $"{worst:E3} rad");
+    }
 }

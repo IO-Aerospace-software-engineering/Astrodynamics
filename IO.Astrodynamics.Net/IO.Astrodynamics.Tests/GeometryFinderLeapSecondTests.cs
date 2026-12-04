@@ -182,8 +182,8 @@ public class GeometryFinderLeapSecondTests
     [Fact]
     public void UtcWindowWithoutALeapSecond_TheSearchOfItsTaiCalendar_ToTheTick()
     {
-        // Off the leap seconds UTC is TAI less whole seconds: the offsets of a UTC start are its calendar's, so the search of
-        // a UTC window is the search of its TAI calendar relabelled, to the tick (the search of main bit for bit)
+        // A UTC window that holds no leap second is searched on its calendar, the code of main; and UTC being TAI less whole
+        // seconds off the leap seconds, that search equals the search of its TAI calendar relabelled, to the tick
         var utc = new Window(TimeSystem.Time.Parse("2024-03-01T00:00:00Z"), TimeSystem.Time.Parse("2024-03-02T00:00:00Z"));
         var tai = new Window(utc.StartDate.ConvertTo(TimeScale.TAI), utc.EndDate.ConvertTo(TimeScale.TAI));
         var t0 = utc.StartDate;
@@ -203,6 +203,19 @@ public class GeometryFinderLeapSecondTests
                 LabelAssert.Equal(new Window(fromTai[i].StartDate.ConvertTo(TimeScale.UTC), fromTai[i].EndDate.ConvertTo(TimeScale.UTC)), fromUtc[i]);
             }
         }
+    }
+
+    [Fact]
+    public void UtcWindowAtTheEndOfTheCalendar_SearchedOnItsCalendar()
+    {
+        // A UTC window that holds no leap second keeps the calendar of its start: in the last 37 s of 9999, where TAI has
+        // no calendar, it is searched as before (review of #830: a TAI calendar there threw)
+        var window = new Window(TimeSystem.Time.Parse("9999-12-31T23:58:00Z"), TimeSystem.Time.Parse("9999-12-31T23:59:50Z"));
+        var t0 = TimeSystem.Time.Parse("9999-12-31T23:59:30Z");
+        var found = Assert.Single(GeometryFinder.FindWindows(window, t => (t - t0).TotalSeconds, RelationalOperator.GreaterThan, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(10.0) }));
+        LabelAssert.Equal(t0, found.StartDate);
+        LabelAssert.Equal(window.EndDate, found.EndDate);
     }
 
     [Fact]

@@ -16,12 +16,12 @@ namespace IO.Astrodynamics;
 /// <remarks>
 /// <para>
 /// <b>Samples.</b> The quantity is sampled at every step from the start of the search window, and at its end; nothing is
-/// evaluated outside the search window. The steps are elapsed seconds of the scale of the start: its calendar for TDB,
-/// TT, TAI and GPS, and TAI's for UTC, so that a leap second inside a UTC search window is sampled and solved as any
+/// evaluated outside the search window. The steps are in the calendar of the scale of the start, but for a UTC window
+/// that holds a leap second, whose steps are elapsed TAI seconds, so that the leap second is sampled and solved as any
 /// other second (#830; before, the UTC calendar skipped it, and a crossing during it was labelled up to 1 s off, an
-/// <see cref="RelationalOperator.Equal"/> crossing at a 1 s step lost, an extreme within a step over 8 moved up to 0.5 s).
-/// Off the leap seconds UTC is TAI less whole seconds, so the search of a UTC window that holds none is unchanged, to the
-/// tick; after one, its samples lie a second off the UTC minute marks.
+/// <see cref="RelationalOperator.Equal"/> crossing at a 1 s step lost, an extreme within a step over 8 moved up to 0.5 s);
+/// the samples of such a window after its leap second lie a second off the UTC minute marks. Every other window is
+/// searched as before, bit for bit.
 /// </para>
 /// <para>
 /// <b>Labels.</b> The epochs given to the quantity and the windows returned are in the scale of the search window's start,
@@ -608,9 +608,8 @@ public static class GeometryFinder
         private readonly Time _start;
         private readonly Func<Time, double> _quantity;
 
-        // A UTC start: the offsets are TAI ticks from the TAI of the start, so that a leap second inside the search window
-        // has its offsets (#830); off the leap seconds they are the ticks of the UTC calendar, UTC being TAI less whole
-        // seconds, so such a search is the search of the calendar bit for bit
+        // A UTC window that holds a leap second: the offsets are TAI ticks from the TAI of the start, so that the leap second
+        // has its offsets (#830); every other window keeps the calendar of its start, bit for bit
         private readonly bool _utc;
         private readonly long _startTaiTicks;
 
@@ -620,7 +619,8 @@ public static class GeometryFinder
             _window = searchWindow;
             _start = searchWindow.StartDate;
             _quantity = quantity;
-            _utc = _start.Scale == TimeScale.UTC;
+            // A UTC window that holds a leap second is searched on TAI offsets; every other window on its calendar, as before
+            _utc = TimeScaleConversions.HoldsLeapSecond(_start, searchWindow.EndDate);
 
             // The end in the elapsed ticks of the start's scale: TAI's for UTC, the calendar of the start otherwise (TDB,
             // TT, TAI and GPS are uniform)

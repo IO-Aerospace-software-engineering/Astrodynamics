@@ -445,7 +445,7 @@ public static class ConjunctionAssessment
         // trajectory does not hold listed with its reason
         foreach (var leadTime in options.LeadTimes)
         {
-            var burnEpoch = tca - leadTime;
+            var burnEpoch = BurnEpoch(tca, leadTime, encounterCase.ScreeningWindow);
             if (!encounterCase.ScreeningWindow.Contains(burnEpoch))
             {
                 skipped.Add(new SkippedLeadTime(leadTime, AvoidanceSkipReason.BeforeWindow));
@@ -951,6 +951,14 @@ public static class ConjunctionAssessment
         double bisectionToleranceSeconds,
         bool readRangeRateOverWindow = false)
     {
+        // A UTC window that holds a leap second is searched on its TAI calendar, its close approaches relabelled (#830):
+        // the UTC calendar skips the leap second, so the samples, seeds and bisections from a UTC label jumped one second
+        // of motion there. Every other window is searched as before, bit for bit
+        bool onTai = TimeScaleConversions.HoldsLeapSecond(window.StartDate, window.EndDate);
+        var searchWindow = onTai
+            ? new Window(window.StartDate.ConvertTo(TimeScale.TAI), window.EndDate.ConvertTo(TimeScale.TAI))
+            : window;
+
         if (CanUseDensePolynomialSearch(protectedSource, secondarySource))
         {
             // The reads of the range rate over the window are opt-in (decision 54 of #457): without them, the search of
@@ -958,20 +966,14 @@ public static class ConjunctionAssessment
             var dense = FindDenseCloseApproaches(
                 protectedSource,
                 secondarySource,
-                window,
+                searchWindow,
                 readRangeRateOverWindow ? maximumEventSearchStep : null,
                 bisectionToleranceSeconds);
-            return dense.Select(epoch => InWindowScale(epoch, window,
+            return dense.Select(epoch => InWindowScale(onTai && epoch == searchWindow.StartDate ? window.StartDate
+                    : onTai && epoch == searchWindow.EndDate ? window.EndDate : epoch, window,
                 at => EvaluateRangeRate(protectedSource, secondarySource, at))).ToList();
         }
 
-        // A UTC window that holds a leap second is searched on its TAI calendar, its close approaches relabelled (#830):
-        // the UTC calendar skips the leap second, so its samples and bisections jumped one second of motion there. Every
-        // other window, a UTC one whose calendar counts its elapsed time included, is searched as before, bit for bit
-        bool onTai = HoldsLeapSecond(window);
-        var searchWindow = onTai
-            ? new Window(window.StartDate.ConvertTo(TimeScale.TAI), window.EndDate.ConvertTo(TimeScale.TAI))
-            : window;
         var searchEpochs = BuildSearchEpochs(protectedSource, secondarySource, searchWindow, sampleStep, maximumEventSearchStep, bisectionToleranceSeconds);
         var sampled = CloseApproachesOnSamples(searchEpochs,
             epoch => EvaluateRangeRate(protectedSource, secondarySource, epoch), bisectionToleranceSeconds);
@@ -983,13 +985,19 @@ public static class ConjunctionAssessment
     }
 
     /// <summary>
-    /// Whether a UTC window holds a leap second: its UTC calendar length differs from its elapsed time, the leap second
-    /// inside it, at its end (an end at 00:00:00 that follows one) or holding an end given in another scale.
+    /// The burn of a lead time before the TCA, in elapsed time: on a UTC window through TAI and labelled in UTC, TDB inside a
+    /// leap second (LS1, #830: the UTC calendar skipped a leap second between the burn and the TCA, and a TCA inside one,
+    /// labelled TDB, gave a TDB burn); in the calendar of the TCA otherwise, as before, bit for bit.
     /// </summary>
-    private static bool HoldsLeapSecond(in Window window)
+    private static Time BurnEpoch(in Time tca, TimeSpan leadTime, in Window screeningWindow)
     {
-        return window.StartDate.Scale == TimeScale.UTC &&
-               (window.EndDate.ConvertTo(TimeScale.UTC).DateTime - window.StartDate.DateTime) != window.EndDate - window.StartDate;
+        // A UTC TCA, or one inside a leap second; any other label (a TDB TCA of a step) keeps its arithmetic, bit for bit
+        if (screeningWindow.StartDate.Scale != TimeScale.UTC || (tca.Scale != TimeScale.UTC && !TimeScaleConversions.IsInLeapSecond(tca)))
+        {
+            return tca - leadTime;
+        }
+
+        return LeapSecondLabel(tca.ConvertTo(TimeScale.TAI) - leadTime, TimeScale.UTC);
     }
 
     /// <summary>

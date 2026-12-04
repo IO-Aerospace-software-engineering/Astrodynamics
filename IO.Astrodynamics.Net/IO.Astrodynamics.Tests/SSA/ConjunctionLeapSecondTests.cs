@@ -67,15 +67,20 @@ public class ConjunctionLeapSecondTests
         var (p, s) = AtMeeting();
         var window = new Window(TimeSystem.Time.Parse("2016-12-31T23:30:00Z"), TimeSystem.Time.Parse("2017-01-01T00:30:00Z"));
         var encounter = ConjunctionAssessment.Analyze(Spacecraft(-1991, "LSP", p), Spacecraft(-1992, "LSS", s), window);
-        // The bisection of the sampled search to its tolerance, 1 µs by default, and the two-body motion in TT seconds
-        AssertTca(encounter, 2e-6);
+        // The bisection of the sampled search to its tolerance, 1 µs by default, and half a tick of the TDB label (measured:
+        // 1e-7 s)
+        AssertTca(encounter, 1.05e-6);
     }
 
-    [Fact]
-    public void DenseSearch_Rk78Trajectories_TheTcaInsideTheLeapSecond()
+    [Theory]
+    [InlineData("2016-12-31T23:30:00Z")]
+    [InlineData("2016-12-31T23:59:30Z")]
+    public void DenseSearch_Rk78Trajectories_TheTcaInsideTheLeapSecond(string start)
     {
         var (p, s) = AtMeeting();
-        var window = new Window(TimeSystem.Time.Parse("2016-12-31T23:30:00Z"), TimeSystem.Time.Parse("2017-01-01T00:30:00Z"));
+        // A start 30 s before the leap second puts it inside the first integration step (review of #830: the seeds and
+        // bisections from the UTC start stepped the UTC calendar there, 1.5 s off, a miss of 7.9 km)
+        var window = new Window(TimeSystem.Time.Parse(start), TimeSystem.Time.Parse("2017-01-01T00:30:00Z"));
         // The states at the window start along the two-body orbits, then a point-mass RK7(8) propagation over the window
         var protectedSpacecraft = Spacecraft(-1993, "LSDP", (StateVector)p.AtEpoch(window.StartDate.ToTdb()).ToStateVector());
         var secondarySpacecraft = Spacecraft(-1994, "LSDS", (StateVector)s.AtEpoch(window.StartDate.ToTdb()).ToStateVector());
@@ -86,9 +91,11 @@ public class ConjunctionLeapSecondTests
         };
         var protectedTrajectory = protectedSpacecraft.Propagate(window, options);
         var secondaryTrajectory = secondarySpacecraft.Propagate(window, options);
+        // The refinement to the tick nearer the zero of the range rate, the TDB label (half a tick) and the integration
+        // against two-body (measured: 0 and 1e-7 s on Linux): two ticks and a half
         var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, protectedTrajectory, secondarySpacecraft, secondaryTrajectory, window);
-        // The integration's error over 30 min against two-body (8.8e-9 s to 5.1e-8 s in ConjunctionTcaAccuracyTests) and the
-        // two-body states at the window start
-        AssertTca(encounter, 1e-6);
+        AssertTca(encounter, 2.5e-7);
+        var all = ConjunctionAssessment.AnalyzeAll(protectedSpacecraft, protectedTrajectory, secondarySpacecraft, secondaryTrajectory, window);
+        AssertTca(Assert.Single(all), 2.5e-7);
     }
 }

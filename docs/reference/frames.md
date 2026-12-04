@@ -180,9 +180,11 @@ chain stops at TIRS, so polar motion is never applied, even with a provider that
 Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
 instant, the label of the second before plus one second, plus UT1 − UTC read at that label, the day of the leap second
 ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830); before, UT1 was the label of the
-second before, one second of Earth rotation early, 465 m at the equator). With a provider whose UT1 − UTC gains the
-leap second's second, UT1 and the frame are continuous through it; with `NullEop` (UT1 = UTC) UT1 runs into 00:00:00.f
-and steps back one second at its end, as SOFA with a UT1 − UTC of zero. `TemeFrame` takes UT1 the same way (its
+second before: with a provider of the real UT1 − UTC, one second of Earth rotation early, 465 m at the equator). With a
+provider whose UT1 − UTC gains the leap second's second (the value of the day of the leap second returned for its
+23:59:59.f label, see `IEarthOrientationParameters.GetDeltaUT1`), UT1 and the frame are continuous through it. With
+`NullEop` (UT1 = UTC) the model has a one-second step either way: it is now at the end of the leap second, as SOFA's with
+a UT1 − UTC of zero, where it was at its start, no nearer the real UT1. `TemeFrame` takes UT1 the same way (its
 rotation, ERA − GMST82, moves only at the precession rate with UT1). Reference: `tools/sofa_reference/leap_ut1_ref.c`.
 
 The angular velocity of TIRS is `(0, 0, -Ω)` in TIRS axes, with `Ω = 2π × 1.00273781191135448 / 86400` rad/s, the
