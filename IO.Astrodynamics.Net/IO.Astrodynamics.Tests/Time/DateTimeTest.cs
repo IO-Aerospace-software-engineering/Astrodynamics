@@ -358,10 +358,14 @@ public class DateTimeTests
         Assert.Contains("is not a time", exception.Message);
     }
 
+    /// <summary>
+    /// A second 60 that names no UTC leap second of the table is refused, saying so (#616): in a uniform scale, on a day
+    /// without a leap second, at another minute; a UTC leap second is read (<c>LeapSecondParseTests</c>).
+    /// </summary>
     [Theory]
-    [InlineData("2016-12-31T23:59:60Z")]
-    [InlineData("2016-12-31T23:59:60.5 UTC")]
     [InlineData("2016-12-31T23:59:60 TAI")]
+    [InlineData("2015-12-31T23:59:60Z")]
+    [InlineData("2016-12-31T12:30:60.5 UTC")]
     public void CreateFromStringWithSecondSixtyThrowsSaying(string timeString)
     {
         var exception = Assert.Throws<FormatException>(() => TimeSystem.Time.Parse(timeString));

@@ -28,6 +28,9 @@ public class TimeConverterCommand
     /// </remarks>
     /// <remarks>An unknown scale or format, two of them, local time with another format than ISO, or an argument after the
     /// epoch (an unquoted tag, which the epoch would otherwise lose) is an input error, exit code 2 (R29 of #668).</remarks>
+    /// <remarks>An epoch inside a UTC leap second (read from <c>2016-12-31T23:59:60.5Z</c>, or given in another scale) is
+    /// written <c>2016-12-31T23:59:60.5000000Z</c> with <c>--to utc</c> in ISO, and refused, exit code 2, in a UTC Julian
+    /// date, in UTC seconds and in local time, which cannot state it (#616).</remarks>
     [Command("time-converter", Description = "Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a format (iso, jd or seconds from J2000)")]
     public int TimeConverter(
         [Argument("epoch", Description = "Epoch: " + EpochOptions.Forms + "; an epoch with a space is quoted")]
@@ -74,8 +77,22 @@ public class TimeConverterCommand
         }
 
         var input = CliValues.Epoch(epoch, "epoch");
+
+        // An instant inside a UTC leap second has no UTC label (LS1 of #616): written 23:59:60.fffffffZ in ISO, refused in a
+        // UTC form that cannot state it (a Julian date, seconds, a local time), where its label would be the second before
+        bool leapSecond = (scale is "utc" or "local") && TimeScaleConversions.IsInLeapSecond(input);
+        if (leapSecond && (scale == "local" || output != "iso"))
+        {
+            throw new CliInputException(
+                $"epoch: {input} lies inside a UTC leap second (23:59:60), which {(scale == "local" ? "a local time" : "a UTC " + (output == "jd" ? "Julian date" : "count of seconds"))} cannot state: give --to utc --format iso, or another scale.");
+        }
+
         string res;
-        if (scale == "local")
+        if (leapSecond)
+        {
+            res = TimeScaleConversions.LeapSecondText(input, ".fffffff") + "Z";
+        }
+        else if (scale == "local")
         {
             if (output != "iso")
             {
