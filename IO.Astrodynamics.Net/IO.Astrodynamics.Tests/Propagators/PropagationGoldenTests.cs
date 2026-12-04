@@ -83,6 +83,10 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// most, the same 46 steps; the maneuver case by 1.1e-6 m and 1.0e-9 m/s, the same 22 and 72 steps, the maneuver epoch
 /// unchanged; the SRP case by 1.66 mm and 1.9e-6 m/s, 100 steps instead of 103, the integration error at 1e-11 of other
 /// steps (see #410 above).
+/// Recaptured with #445: the adaptive RK7(8) takes no step across a shadow contact, so the SRP case takes 89 steps
+/// instead of 100, the step placement no longer drawing its integration error at 1e-11 (0.17 to 0.22 mm over 12 initial
+/// steps against 1e-14, 0.26 to 40 mm before, <see cref="ShadowContactStepBoundaryTests"/>); its output states moved by
+/// 1.70 mm and 1.9e-6 m/s at most. The GEO and maneuver cases have no SRP: bit for bit.
 /// A golden holds on one platform only (the mathematical library differs between
 /// operating systems), so the test is in the <c>Validation</c> category, which the CI runs on Linux only.
 /// </para>

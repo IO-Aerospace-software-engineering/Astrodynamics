@@ -1,6 +1,6 @@
 # Attitudes
 
-Attitudes define spacecraft orientation during propagation. They are laid on the attitude timeline of the propagation (not via event detection): each attitude law is in force from its activation to the next one, recomputed at each output epoch of that interval and interpolated between them; see [The attitude timeline](#the-attitude-timeline) and [Frames and interpolation](#frames-and-interpolation).
+Attitudes define spacecraft orientation during propagation. They are laid on the attitude timeline of the propagation (not via event detection): each attitude law is in force from its activation to the next one, recomputed at each output epoch of that interval and interpolated between them, with a residual that grows as the square of the output step ([Frames and interpolation](#frames-and-interpolation)); see [The attitude timeline](#the-attitude-timeline) and [Frames and interpolation](#frames-and-interpolation).
 
 ## Attitude Base Class
 
@@ -290,12 +290,55 @@ single-vector or an impulse attitude is the minimal rotation in ICRF. Before 11.
 initial frame, 0.48 to 0.87 rad apart between ICRF and ECLIPJ2000 on the same orbit.
 
 **Between output epochs.** Each attitude law is sampled at every output epoch of its interval; between two samples the attitude is their exact spherical linear interpolation, which a type-3
-CK computes. Its residual against the law grows as the square of the output step: on the inclined LEO of the tests
+CK computes. The record is not densified between the outputs: its density is the output step's
+([#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537), choice 1, kept by S. Guillet,
+2026-12-04, for [#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592)). Its residual against the law grows as the square of the output step: on the inclined LEO of the tests
 5.7e-7, 5.7e-5 and 2.1e-3 rad at 1, 10 and 60 s outputs (an instrument TRIAD, the worst of the attitudes tested
 without an impulse; the TRIAD after an impulse 5.9e-5 rad at 10 s, on Linux, Windows and macOS arm64;
 [Attitude and kernels](spacecraft.md#attitude-and-kernels) gives the other figures and their sources). Its angular
 velocity, that of the CK, is the rate of the interpolation: 2.3e-5 rad/s from the rate of the law at 10 s outputs. Before 11.0.0 the latest sample held over the step, ω·Δt off (6.4e-2 rad at
 60 s, a field-of-view edge 53.8 s late).
+
+The residual against the law, read every 0.25 s over one orbit of an inclined LEO (a = 6 778 km, e = 0.001,
+i = 51.6°; `AttitudeBetweenOutputsTests`, #592):
+
+| Output step | `NadirAttitude`: attitude against the law | Its front axis from nadir | Instrument TRIAD (Earth, Sun) |
+|---:|---:|---:|---:|
+| 10 s | 4.5e-5 rad | 4.1e-5 rad | 4.2e-5 rad |
+| 60 s (the default) | 1.6e-3 rad | 1.5e-3 rad (0.085°) | 1.5e-3 rad |
+| 300 s | 4.0e-2 rad | 3.5e-2 rad (2.0°) | 3.7e-2 rad |
+| 600 s | 0.16 rad | 0.13 rad (7.3°) | — |
+
+At 60 s that is 1.5e-3 to 2.1e-3 rad, about 600 to 800 m on the ground seen from 400 km, and of the order of a second
+on the edge of a field of view that a target crosses at 1e-3 rad/s. A law that turns about a nearly fixed axis at a
+nearly constant rate is interpolated almost exactly: `TriadAttitude.CreateLvlh` on that orbit, 1.2e-6 rad at 60 s;
+4.3e-5 rad at e = 0.05 and 3.8e-4 rad on a Molniya orbit (e = 0.74), and a nadir attitude 6.3e-4 rad there (the
+measurements of the design of #592, PR #900).
+
+**Near the singular direction of a single-vector law.** A single-vector attitude (`NadirAttitude`, `ZenithAttitude`,
+`ProgradeAttitude`, `RetrogradeAttitude`, `NormalAttitude`, `AntiNormalAttitude`) is the shortest arc in ICRF from
+its body axis to its target (the roll above). Where the target passes at a small angle δ from the opposite of the body
+axis's ICRF direction, the roll of the law about that axis makes a full turn in about 2δ/ω, ω the angular rate of the
+target direction, at up to about 2ω/δ. Samples farther apart than that turn interpolate across it. In #592's case
+(a = 6 878 km, e = 0, i = 0.5°, the default front +Y, nadir passing 0.5° from −Y of ICRF, 60 s outputs) the attitude is
+π off the law in roll and its front axis 1.037° off nadir between two outputs, and the CK the library writes carries the
+same (`pxform`); at 10 s outputs 0.20 rad in roll and 0.19° (3.4e-3 rad) off nadir, at 1 s 2.6e-3 rad and 3.5e-5 rad. With the default front, nadir passes near −Y of ICRF on orbits near the
+equator (a geostationary orbit included) and on orbits whose ascending node is near 90° or 270°. A `TriadAttitude`
+constrains the roll and has no such turn.
+
+**What the residual does not change.** The record is filled after the integration and no force reads the attitude:
+drag and solar radiation pressure take the sectional area whatever the attitude. The trajectory, the stored states, the
+SPK and every position in an inertial frame are the same whatever the residual. It reaches what reads the attitude
+between the samples: the attitude and its angular velocity (`SpacecraftFrame.GetStateOrientationToIcrf`), the
+instrument directions in ICRF and `IsInFov`, a state in the spacecraft or an instrument frame, the CK, and the searches
+that read them (the field-of-view searches, the library's and `gftfov` on the CK alike, and the coordinate searches in
+a spacecraft frame).
+
+**Reducing it.** A shorter output step (`PropagationOptions.OutputStep`): the residual falls as its square, 1.6e-3 rad
+for the nadir attitude above at 60 s, 4.5e-5 rad at 10 s and 4.0e-7 rad at 1 s (`AttitudeRecordTests`). The stored
+states and the CK records grow in proportion (a LEO day: 1 440 at 60 s, 8 640 at 10 s). Near the singular direction of
+a single-vector law the step must be short against the turn, 2δ/ω (about 16 s at δ = 0.5° on a LEO), or the attitude
+given as a `TriadAttitude`.
 
 **At a discrete change.** An activation is a discrete change of the record; the attitude of an impulse (its front
 along ΔV) is discrete and holds until the next activation. Before a discrete change, the law in force is sampled once

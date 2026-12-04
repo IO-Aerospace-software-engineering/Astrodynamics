@@ -82,6 +82,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
   Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
   radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
   of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+- **The attitude between outputs is documented, not densified** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+  design track of #850, PR #900; option D, decided by S. Guillet, 2026-12-04: choice 1 of
+  [#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537) kept, the record sampled on the
+  outputs and its density left to the output step; neither package's behaviour changes). `docs/reference/attitudes.md`
+  ("Frames and interpolation") states the residual of the record against the law between the outputs and its growth with
+  the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s, 4.5e-5 rad at 10 s, the front axis of
+  a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s; the turn of the roll of a single-vector law near the
+  opposite of its body axis, π in roll and 1.037° off nadir in #592's case at 60 s (0.19° at 10 s, 3.5e-5 rad at 1 s),
+  carried by the CK; the trajectory, the states and the SPK unaffected; a shorter output step, or a `TriadAttitude`,
+  to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
+  `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
+  output step where the attitude between outputs matters.
 
 - `EncounterQualityFlags.LowRelativeVelocityEncounter` is also raised at θ ≥ `EncounterArcThresholdRadians`
   ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403)), so an encounter long for the
@@ -90,6 +102,53 @@ Current version information and release notes since 8.0. Breaking changes are ca
   miss distance are unchanged.
   **Migration:** `EncounterArcThresholdRadians = double.PositiveInfinity` restores the former flags; suppressing the
   flag altogether takes that and `LowRelativeSpeedThresholdMetersPerSecond = 0`.
+
+**Fixed**
+
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
+  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
+  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
+  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
+  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
+  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
+  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
+  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
+  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
+  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
+  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
+  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
+  a window in TDB) is no longer needed.
+
+**Fixed**
+
+- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
+  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
+  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
+  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
+  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
+  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
+  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
+  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
+  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
+  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
+  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
+  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
+  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
+  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
+  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
+  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
+  shadow. Migration: none.
 
 ### 11.1.0
 

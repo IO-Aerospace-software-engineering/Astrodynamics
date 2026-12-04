@@ -146,6 +146,22 @@ over a day threw `ArgumentOutOfRangeException` before any step.
 ### Key Features
 
 - **Adaptive PI step control**: Adjusts step size to maintain error within tolerances.
+- **Shadow contacts** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)): in
+  adaptive mode no step crosses a contact of the Sun's disc with the disc of an occulting body of the solar radiation
+  pressure (penumbra entry, umbra entry, umbra exit, penumbra exit). There the shadow fraction grows as δ^(3/2), δ the
+  angular distance to the contact, so a step across one loses its order and its error estimate, and its error depended
+  on where the contact fell in it: a LEO day with SRP ended 1.9 to 8.6 m from the reference at the default tolerance,
+  by a draw of the step placement. A step whose end has crossed a zero of `c − (a + b)` or `c − |a − b|` (`a`, `b` the
+  angular radii of the Sun and of the body, `c` their separation, the boundaries of the shadow regimes) is computed
+  again up to the earliest zero, located on its cubic Hermite with no force evaluation, before the controller judges
+  it; the step after it is at least the rest of the step first attempted. A zero within 1 ms of an end, or that would
+  make a step shorter than `MinStep`, does not cut the step; nor does a contact passed twice within one step (a grazing
+  penumbra shorter than the step), nor the point where the shadows of two bodies cross. The fixed-step mode and
+  Velocity-Verlet take their steps across the shadow as before. The cost: each cut computes one step again, so a LEO
+  day with SRP evaluates the forces about 20 % more at 1e-9 (444 accepted steps instead of 401 to 407, about 534
+  computed instead of 438) and about 21 % less at 1e-11 (715 to 720 accepted instead of 801 to 822), where the
+  controller rejected many steps across the contacts; a GEO day fewer at both (see
+  [Accuracy And Cost](#accuracy-and-cost)).
 - **Sub-step event refinement**: locates event times to ~1e-10 s within a step by bisection on states computed by shortened RK7(8) steps; the event time is then moved to the 100 ns grid of the epochs, so that the state at the event and the epoch the propagation restarts from are the same instant.
 - **States between the steps**: each output state inside a step costs one RK7(8) step (13 force evaluations); an output at a step boundary reads the stored state. Over one day at the default tolerance, with EGM2008 10×10, the Moon and the Sun, the propagation takes about the same time with outputs every 600 s, about twice as long with outputs every 60 s, and seven to nine times as long with outputs every 10 s, as with the former cubic interpolation (measured on 2026-10-08, Linux x64, .NET 10).
 - **State transition matrix and covariance**: the variational equations are integrated with the state, on the same
@@ -266,6 +282,24 @@ in a Linux x64 container under the medium run, the median of each of six launche
 25.0, 12.3 and 6.3 ms, in proportion to their number of steps. `SteadyStateJob` measures after the promotion. The
 RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms (a run before the promotion
 is slower, not faster), and the changes between the two runs were not measured one by one.
+
+Across the shadow ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)): the
+position error of RK7(8) against the same propagation at 1e-14, over the step placements of 12 initial steps of the
+controller (8 for one day), with SRP (A/m 0.1 m²/kg in LEO, 0.01 m²/kg at GEO), Linux x64, Release, 2026-12-04
+(`ShadowContactStepBoundaryTests`, `ShadowPassageOneDayTests`):
+
+| Case | Tolerance | No step across a contact (steps) | Before #445, steps across the contacts (steps) |
+|------|-----------|----------------------------------|-----------------------------------------------|
+| LEO 400 km with drag, 3 h, 8 contacts | 1e-9 | 1.5 to 2.0 cm (55-58) | 3.0 cm to 0.72 m (50-53) |
+| | 1e-10 | 1.6 to 1.8 mm (70-73) | 6.0 mm to 0.25 m (70-75) |
+| | 1e-11 | 0.17 to 0.22 mm (89-92) | 0.26 to 40 mm (98-104) |
+| LEO 400 km, one day, 64 contacts | 1e-9 | 1.12 to 1.17 m (444-445) | 1.9 to 8.6 m (401-407) |
+| | 1e-11 | 1.32 to 1.34 cm (715-720) | 1.2 cm to 0.85 m (801-822) |
+| GEO in eclipse season, one day, 4 contacts | 1e-9 | 2.1 to 2.3 cm (32-34) | 2.7 to 21.5 cm (33-37) |
+| | 1e-11 | 0.28 to 0.29 mm (48-51) | 0.09 to 6.7 mm (58-63) |
+
+Without SRP the error of the same LEO over 3 h is 1.8 to 2.1 cm at 1e-9 and 0.17 to 0.19 mm at 1e-11. Two 1e-14
+references at different placements agree to 4 µm over 3 h and 0.13 mm over the LEO day.
 
 With drag the order holds: on a dense perigee pass (perigee 20 km and apogee 400 km above the equatorial radius, 45°,
 10 min from 300 s before the perigee, 1 000 kg, 1e-4 m², Cd 2.2, the U.S. Standard Atmosphere 1976) the position error
