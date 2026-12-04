@@ -182,6 +182,28 @@ public class SsbStepControlProbeTests
         }
     }
 
+    /// <summary>The end states of a day of LEO about the Earth and of a lunar orbit about the Moon at 1e-12, printed to
+    /// the last digit, to compare two builds (what a change of the epoch of the third bodies moves).</summary>
+    [Fact]
+    public void Probe_EndStates()
+    {
+        if (!Enabled) return;
+        var day = new Window(Start, Start.AddSeconds(86400.0));
+        foreach (var (name, orbit) in new[] { ("LEO about the Earth", Geocentric()), ("LLO about the Moon", LunarAboutMoon()) })
+        {
+            int id = Interlocked.Decrement(ref _naif);
+            var spacecraft = new Spacecraft(id, "P389" + -id, 1000.0, orbit, 3000.0, new Clock("p389" + -id, 65536));
+            var solution = spacecraft.Propagate(day, new PropagationOptions
+            {
+                Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
+                OutputStep = TimeSpan.FromSeconds(3600.0), ThirdBodies = Bodies(),
+                CovariancePropagation = CovariancePropagationOptions.None
+            });
+            var (p, v) = solution.InterpolateAt(day.EndDate);
+            _output.WriteLine($"MEASURE {name}: {Steps(solution)} steps, end {p.X:R} {p.Y:R} {p.Z:R} {v.X:R} {v.Y:R} {v.Z:R}");
+        }
+    }
+
     [Fact]
     public void Probe_StepsAndPhi()
     {
