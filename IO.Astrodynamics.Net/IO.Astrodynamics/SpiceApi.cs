@@ -321,7 +321,7 @@ public class SpiceApi
     /// corrected state takes the orientation of the frame, as <c>spkezr_c</c> does (#593); null for an inertial frame, and
     /// for a frame SPICE does not know, whose transformation throws. The library's frames
     /// (<see cref="ManagedReadFrame"/>): the site of a <see cref="Surface.SiteFrame"/>, the spacecraft of a
-    /// <see cref="Body.Spacecraft.SpacecraftFrame"/>, the Earth for TEME, CIRS and TIRS. Any other frame: SPICE's centre
+    /// <see cref="Body.Spacecraft.SpacecraftFrame"/>, the Earth for TEME, CIRS, TIRS and an <see cref="ItrsFrame"/>. Any other frame: SPICE's centre
     /// (<c>namfrm_c</c>, <c>frinfo_c</c>, through <c>GetFrameInfoProxy</c>), none for its inertial class (GCRF is handed as
     /// J2000, <see cref="SpiceFrameName"/>). Read under the lock at each call, so that a frame kernel loaded since is read.
     /// </summary>
@@ -361,15 +361,17 @@ public class SpiceApi
 
     /// <summary>
     /// The managed frame of the IAU and SGP4 chains that <paramref name="frame"/> stands for, or null: an instance of
-    /// <see cref="TemeFrame"/>, <see cref="CirsFrame"/> or <see cref="TirsFrame"/> as it is (its own Earth orientation
-    /// parameters kept), and <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or <see cref="Frame.TIRS"/> for a frame of
-    /// that name, compared ignoring case as SPICE compares frame names (#451, #562, #656: a frame is its name, so a frame
-    /// built by name is routed as the frame it equals; before #656 CIRS and TIRS were routed by type only, and a frame built
-    /// by their name reached SPICE, which does not know them). SPICE knows none of these frames.
+    /// <see cref="TemeFrame"/>, <see cref="CirsFrame"/>, <see cref="TirsFrame"/> or <see cref="ItrsFrame"/> as it is (its own
+    /// Earth orientation parameters kept), and <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or <see cref="Frame.TIRS"/>
+    /// for a frame of that name, compared ignoring case as SPICE compares frame names (#451, #562, #656: a frame is its name,
+    /// so a frame built by name is routed as the frame it equals; before #656 CIRS and TIRS were routed by type only, and a
+    /// frame built by their name reached SPICE, which does not know them). The ITRS is routed by its type only (#340): a name
+    /// carries no Earth orientation parameters, so a frame built by the name ITRS is handed to SPICE, which does not know it.
+    /// SPICE knows none of these frames.
     /// </summary>
     internal static Frame ManagedFrame(Frame frame) => frame switch
     {
-        TemeFrame or CirsFrame or TirsFrame => frame,
+        TemeFrame or CirsFrame or TirsFrame or ItrsFrame => frame,
         _ when IsTeme(frame) => Frame.TEME,
         _ when string.Equals(frame.Name, Frame.CIRS.Name, StringComparison.OrdinalIgnoreCase) => Frame.CIRS,
         _ when string.Equals(frame.Name, Frame.TIRS.Name, StringComparison.OrdinalIgnoreCase) => Frame.TIRS,
