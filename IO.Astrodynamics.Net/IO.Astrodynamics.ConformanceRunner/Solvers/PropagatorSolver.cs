@@ -40,9 +40,10 @@ public class PropagatorSolver : ICategorySolver
     internal const double Tolerance = 1e-13;
 
     /// <summary>
-    /// The RK7(8) integrator of the category: tolerances 1e-13, steps from 1 ms to 300 s. At 1e-11 the embedded error
-    /// estimate misses the jumps of the shadow function's derivative at the contacts: 0.21 m of integration error on
-    /// 015, and 011 fails at 1e-10 (design of #500, section 6.2).
+    /// The RK7(8) integrator of the category: tolerances 1e-13, steps from 1 ms to 300 s (design of #500, section 6.2).
+    /// Before #445 the embedded error estimate missed the shadow contacts at 1e-11: 0.23 m on 015 and 0.21 m on 011,
+    /// which failed at 1e-10 (1.46 m); with no step across a contact, 12 mm and 10 mm at 1e-11, and 71 mm on 011 at 1e-10
+    /// (Linux, 2026-12-04). The tolerance stays 1e-13, the suite's choice.
     /// </summary>
     internal static RK78IntegratorOptions Integrator { get; } = TwoBodyTrajectory.Integrator(Tolerance);
 

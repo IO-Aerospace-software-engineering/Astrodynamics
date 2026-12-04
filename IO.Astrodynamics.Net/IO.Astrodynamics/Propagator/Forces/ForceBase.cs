@@ -105,6 +105,24 @@ public abstract class ForceBase
     internal virtual Body.Spacecraft.Spacecraft MassDivisor => null;
 
     /// <summary>
+    /// The number of switching functions of the force: functions of the position and the epoch whose zeros are the
+    /// points where the acceleration is not smooth, at which the adaptive RK7(8) ends a step (#445). None by default.
+    /// </summary>
+    internal virtual int SwitchingFunctionCount => 0;
+
+    /// <summary>
+    /// Writes the <see cref="SwitchingFunctionCount"/> switching functions of the force at <paramref name="stateVector"/>
+    /// into <paramref name="values"/>: each changes sign where the acceleration changes regime, and is a smooth function
+    /// of the position and the epoch on either side (#445).
+    /// </summary>
+    /// <param name="stateVector">The state, relative to the observer of the propagation; only its position and epoch are
+    /// read.</param>
+    /// <param name="values">The values, of length <see cref="SwitchingFunctionCount"/> at least.</param>
+    internal virtual void EvaluateSwitchingFunctions(StateVector stateVector, Span<double> values)
+    {
+    }
+
+    /// <summary>
     /// Number of calls to <see cref="AccumulateStatePartials"/> and <see cref="AccumulateParameterPartials"/>: the proof
     /// that a propagation without the variational equations evaluates no partial (D6). Not synchronized, like the
     /// partials path itself.

@@ -74,6 +74,14 @@ propagator can pass its whole body list, Sun included.
     penumbra, by up to 1.7e-4 in LEO, and could return values outside [0, 1]
     ([#434](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/434)).
 
+!!! note "Shadow contacts"
+    Near a contact of the two discs the shadow fraction grows as δ^(3/2), δ the angular distance to the contact: the
+    acceleration has a continuous first derivative and an unbounded second one there. The adaptive RK7(8) ends a step
+    at each contact, the zeros of `c − (a + b)` and `c − |a − b|` for each occulting body, the boundaries of the shadow
+    regimes ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445);
+    [Integrators](integrators.md#key-features)), so that no step holds one, but within 1 ms of its ends, a contact
+    passed twice within one step and the crossing of the shadows of two bodies.
+
 !!! note "Geometric positions"
     SRP, albedo and thermal pressure read the geometric positions (`Aberration.None`) of the Sun and of the occulting,
     reflecting or emitting bodies, as the cannonball model of Montenbruck and Gill, *Satellite Orbits*, §3.4, does. The
@@ -256,7 +264,7 @@ the place of the check in [Propagators](propagators.md)). A spacecraft of mass 0
 |-------|-------------|
 | `IAtmosphericModel` | Common interface for density queries |
 | `EarthStandardAtmosphere` | The U.S. Standard Atmosphere 1976 from −5 to 1000 km, of the altitude alone: its layers below 86 km joined by transitions of ±100 m, its thermosphere above (#437); a mean static model, not for orbit determination; the base atmosphere of an Earth built without a model, which answers its altitude-only reads (`GetAtmosphere(double)`, a context without the geodetic position or the epoch), not its drag (decided by S. Guillet, 2026-11-14) |
-| `MarsStandardAtmosphere` | Simple Mars atmospheric model of the altitude: the NASA Glenn curve fit below 49.9 km, ρ = p / [0.1921 (T + 273.1)] with the fit's own 273.1 (#438; 273.15 before 11.0.0), its branches joined over 500 m at 7 km (#433), the isothermal layer of Seiff (1982) at 139 K above; positive and decreasing at every altitude, but no thermosphere, so drag in orbit above about 120 km is underestimated (#431) |
+| `MarsStandardAtmosphere` | Simple Mars atmospheric model of the altitude: the NASA Glenn curve fit below 49.9 km, ρ = p / [0.1921 (T + 273.1)] with the fit's own 273.1 (#438; 273.15 before 11.0.0), its branches joined over 500 m at 7 km (#433), the isothermal layer of Seiff (1982) at 139 K above, and above the base of the thermosphere (the 1.26 nbar level, 123.19 km at the default solar input, 116 to 130 km over the orbit of Mars) the global-mean thermosphere of Stewart (1987) in the closed form of Mars-GRAM (NASA TM-108509 and TM-108513), joined to the layer over 20 km (#431); its solar input `MarsStandardAtmosphere(f107, heliocentricDistance)`, F10.7 at 1 AU in (0, 1000] sfu and the distance of Mars from the Sun from 1.38 to 1.67 AU in m (`F107`, `HeliocentricDistance`; by default 130 sfu and 1.52366231 AU); positive and decreasing at every altitude; a global mean of the altitude, within 0.94 to 2.2 of the Mars Climate Database v6.2 (geometric mean, 140 to 400 km), its cases spreading 0.32 to 7.5 times (latitude, season, local time) |
 | `Nrlmsise00Model` | Time-varying Earth model for drag analysis (thread-safe, its calls serialized on a lock of the instance); at nominal space weather, the atmosphere of an Earth built without a model, one instance per thread |
 
 ## Example

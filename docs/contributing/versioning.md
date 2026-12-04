@@ -50,6 +50,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Added**
+
+- **The solar input of the Mars atmosphere** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431),
+  design track of #850, decided by S. Guillet, 2026-12-04; a minor version). `MarsStandardAtmosphere(f107,
+  heliocentricDistance)` takes the 10.7 cm solar flux at 1 AU (sfu, in (0, 1000]) and the distance of Mars from the Sun
+  (m, from 1.38 to 1.67 AU), which set its thermosphere; `MarsStandardAtmosphere.F107` and `HeliocentricDistance` return
+  them. The default constructor takes F10.7 130 and the semi-major axis of Mars, 1.52366231 AU. An argument outside its
+  range throws `ArgumentOutOfRangeException` naming it, and two models of different solar inputs are different models
+  of a body (`ArgumentException` for two bodies of one NAIF identifier with them, #674's rule). The CDM's
+  `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
+  ([Force models](../reference/force-models.md#atmosphere-models)).
+
 **Changed**
 
 - **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
@@ -68,9 +80,83 @@ Current version information and release notes since 8.0. Breaking changes are ca
   Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
   radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
   of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+- **The attitude between outputs is documented, not densified** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+  design track of #850, PR #900; option D, decided by S. Guillet, 2026-12-04: choice 1 of
+  [#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537) kept, the record sampled on the
+  outputs and its density left to the output step; neither package's behaviour changes). `docs/reference/attitudes.md`
+  ("Frames and interpolation") states the residual of the record against the law between the outputs and its growth with
+  the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s, 4.5e-5 rad at 10 s, the front axis of
+  a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s; the turn of the roll of a single-vector law near the
+  opposite of its body axis, π in roll and 1.037° off nadir in #592's case at 60 s (0.19° at 10 s, 3.5e-5 rad at 1 s),
+  carried by the CK; the trajectory, the states and the SPK unaffected; a shorter output step, or a `TriadAttitude`,
+  to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
+  `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
+  output step where the attitude between outputs matters.
 
 **Fixed**
 
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
+  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
+  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
+  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
+  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
+  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
+  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
+  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
+  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
+  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
+  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
+  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
+  a window in TDB) is no longer needed.
+
+**Fixed**
+
+- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
+  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
+  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
+  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
+  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
+  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
+  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
+  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
+  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
+  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
+  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
+  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
+  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
+  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
+  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
+  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
+  shadow. Migration: none.
+
+- **A thermosphere for Mars** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431), a
+  fix under D1 of #850). Above the base of the thermosphere, the 1.26 nbar level Z_F (123.19 km at the default solar
+  input, 116 to 130 km over the orbit of Mars), `MarsStandardAtmosphere` is the global-mean thermosphere of Stewart
+  (1987) in the closed form of Mars-GRAM (NASA TM-108509, subroutine THERMOS; NASA TM-108513, regressions (2.1) to (2.4)
+  on F10.7 and the heliocentric distance): a Bates temperature from T_F to T∞ and the hydrostatic partial pressures of
+  CO₂, N₂, Ar, O₂, CO, O, He, H₂ and H, the heavy gases at the base of the NSSDC composition with O 1 %. The isothermal
+  layer of 139 K is reached over 20 km above Z_F by the quintic smootherstep of ln ρ, ln p and T (ρ and its first two
+  derivatives continuous); below Z_F the model is bit for bit what it was. Before, the layer went on above 100 km:
+  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 1.4 to 3.4
+  times too dense from 120 to 180 km (2.4 to 3.1 at the database's average solar level) and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
+  the thermosphere's geometric mean is 0.94 to 2.2 from 140 to 400 km (the cases 0.32 to 7.5 times, latitude, season and
+  local time not modelled). The closed form agrees with a quadrature of the hydrostatic equation within 2.0e-15
+  (`tools/mars_thermosphere_reference/hydrostatic.py`) and gives 0.82 of the Mars-GRAM 2021 sample at 400 km with the
+  sample's own parameters. The drag of a Mars orbit above Z_F moves: one day of a 255 × 320 km orbit at Cd A/m 0.022
+  m²/kg, 150 m along track; in `MarsDragTests` (A/m 0.1 m²/kg) the semi-major axis lowers by 1587 m in one hour at
+  150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
+  `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
 - **The bodies and the orientation read at the exact time of the stage**
   ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), design PR #902, decided by
   S. Guillet, 2026-12-04). The forces of a propagation read the bodies (internal `PropagationEphemerisCache`) and the
@@ -92,13 +178,20 @@ Current version information and release notes since 8.0. Breaking changes are ca
   x64, Windows x64 and macOS arm64); the lunar orbit about the Earth 18, 23 and 29 steps at 1e-10 to 1e-12 (23,
   412 and 4 205 before), and with the option 22 to 357 steps where it stopped at 1e-11. Every propagation that reads a
   body or an orientation from the caches moves at the rounding level: about the Earth a day of LEO at 1e-12 ends
-  5.0e-6 m from before, the goldens of `PropagationGoldenTests` 1.24 mm (SRP case, 100 → 103 steps, the integration
-  error at 1e-11 of other steps), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; the inclined LEO
+  5.0e-6 m from before, the goldens of `PropagationGoldenTests` 2.3e-6 m (SRP case, 89 steps as with the shadow
+  contacts of #445 alone), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; the inclined LEO
   of #544 in SSB mode with `IncludeInStepControl`, which failed or ran slowly, completes (an equatorial LEO still
   collapses, #904).
 
 **Known limitations**
 
+Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)), fixed by this release, and:
+
+- **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
+  `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the
+  cases of four seasons and three latitudes spread from 0.32 to 7.5 times it, and above 160 km it is 1.3 to 2.2 times the
+  database's geometric mean. The heavy gases at its base take the bulk composition of the atmosphere, not Stewart's own
+  fractions, which the memoranda do not print (+14 % at 200 km with Mars-GRAM's CO and N₂).
 - **SSB mode with `IncludeInStepControl`** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389),
   [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Below 1e-10 the step control
   of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m): the inclined LEO of #544 takes 2 647 and

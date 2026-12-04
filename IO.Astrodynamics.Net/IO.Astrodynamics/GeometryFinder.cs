@@ -16,7 +16,18 @@ namespace IO.Astrodynamics;
 /// <remarks>
 /// <para>
 /// <b>Samples.</b> The quantity is sampled at every step from the start of the search window, and at its end; nothing is
-/// evaluated outside the search window.
+/// evaluated outside the search window. The steps are in the calendar of the scale of the start, but for a UTC window
+/// that holds a leap second, whose steps are elapsed TAI seconds, so that the leap second is sampled and solved as any
+/// other second (#830; before, the UTC calendar skipped it, and a crossing during it was labelled up to 1 s off, an
+/// <see cref="RelationalOperator.Equal"/> crossing at a 1 s step lost, an extreme within a step over 8 moved up to 0.5 s);
+/// the samples of such a window after its leap second lie a second off the UTC minute marks. Every other window is
+/// searched as before, bit for bit.
+/// </para>
+/// <para>
+/// <b>Labels.</b> The epochs given to the quantity and the windows returned are in the scale of the search window's start,
+/// a bound of the search window that bound, but an instant inside a UTC leap second, which no UTC label holds, in TDB
+/// (LS1, the rule of every window search: IC-8 of R15 of #668), so a quantity of a UTC window across a leap second is
+/// also called with TDB times.
 /// </para>
 /// <para>
 /// <b>Step rule.</b> Between the samples, the search looks for the extremes of a <see cref="double"/> quantity that the
@@ -128,7 +139,7 @@ public static class GeometryFinder
     /// The windows of the search window where a <see cref="double"/> quantity satisfies the relation; see the remarks of
     /// the class (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19).
     /// </summary>
-    /// <param name="window">The search window; the windows are in the time scale of its start.</param>
+    /// <param name="window">The search window; the windows are in the time scale of its start, TDB inside a UTC leap second.</param>
     /// <param name="quantity">The quantity at an epoch.</param>
     /// <param name="relationalOperator">The relation.</param>
     /// <param name="value">The value; ignored by the extremes.</param>
@@ -150,7 +161,7 @@ public static class GeometryFinder
     /// The windows of the search window where a <see cref="bool"/> quantity is equal (or not equal) to the value; see the
     /// remarks of the class (R15 of #668, lot L6, decided by S. Guillet, 2026-11-19).
     /// </summary>
-    /// <param name="window">The search window; the windows are in the time scale of its start.</param>
+    /// <param name="window">The search window; the windows are in the time scale of its start, TDB inside a UTC leap second.</param>
     /// <param name="predicate">The quantity at an epoch.</param>
     /// <param name="relationalOperator"><see cref="RelationalOperator.Equal"/> or <see cref="RelationalOperator.NotEqual"/>.</param>
     /// <param name="value">The value.</param>
@@ -597,15 +608,33 @@ public static class GeometryFinder
         private readonly Time _start;
         private readonly Func<Time, double> _quantity;
 
+        // A UTC window that holds a leap second: the offsets are TAI ticks from the TAI of the start, so that the leap second
+        // has its offsets (#830); every other window keeps the calendar of its start, bit for bit
+        private readonly bool _utc;
+        private readonly long _startTaiTicks;
+
         internal Search(in Window searchWindow, in TimeSpan step, Func<Time, double> quantity, double tolerance)
         {
             Tolerance = tolerance;
             _window = searchWindow;
             _start = searchWindow.StartDate;
             _quantity = quantity;
+            // A UTC window that holds a leap second is searched on TAI offsets; every other window on its calendar, as before
+            _utc = TimeScaleConversions.HoldsLeapSecond(_start, searchWindow.EndDate);
 
-            // The end in the time scale of the start, whose calendar the samples follow
-            long totalTicks = System.Math.Max(0L, (searchWindow.EndDate.ConvertTo(_start.Scale).DateTime - _start.DateTime).Ticks);
+            // The end in the elapsed ticks of the start's scale: TAI's for UTC, the calendar of the start otherwise (TDB,
+            // TT, TAI and GPS are uniform)
+            long totalTicks;
+            if (_utc)
+            {
+                _startTaiTicks = _start.TaiTicks();
+                totalTicks = System.Math.Max(0L, searchWindow.EndDate.TaiTicks() - _startTaiTicks);
+            }
+            else
+            {
+                totalTicks = System.Math.Max(0L, (searchWindow.EndDate.ConvertTo(_start.Scale).DateTime - _start.DateTime).Ticks);
+            }
+
             var offsets = new List<double>();
             for (long ticks = 0; ticks < totalTicks; ticks += step.Ticks)
             {
@@ -630,7 +659,11 @@ public static class GeometryFinder
         /// <summary>The larger spacing of the five values of the rate, s.</summary>
         internal double RateSpacing { get; }
 
-        /// <summary>The epoch of an offset, to the 100 ns of a <see cref="Time"/>; the bounds exactly.</summary>
+        /// <summary>
+        /// The epoch of an offset, to the 100 ns of a <see cref="Time"/>, labelled as the windows are (IC-8 of R15 of #668,
+        /// LS1 of #830): the bounds exactly, every other epoch in the scale of the start, but inside a UTC leap second,
+        /// which no UTC label holds, in TDB.
+        /// </summary>
         internal Time At(double offset)
         {
             if (offset <= 0.0)
@@ -643,7 +676,22 @@ public static class GeometryFinder
                 return _window.EndDate;
             }
 
-            return _start.AddTicks(Ticks(offset));
+            if (!_utc)
+            {
+                return _start.AddTicks(Ticks(offset));
+            }
+
+            var tai = new Time(new DateTime(_startTaiTicks + Ticks(offset)), TimeScale.TAI);
+            return TimeScaleConversions.IsInLeapSecond(tai) ? tai.ToTdb() : tai.ConvertTo(TimeScale.UTC);
+        }
+
+        /// <summary>The offset of an epoch <see cref="At"/> gives, s: inside a UTC leap second its TDB label's own instant,
+        /// within a tick of the offset asked.</summary>
+        private double OffsetOf(double offset, in Time epoch)
+        {
+            return _utc && offset > 0.0 && offset < Length
+                ? (epoch.TaiTicks() - _startTaiTicks) / (double)TimeSpan.TicksPerSecond
+                : offset;
         }
 
         /// <summary>The quantity at an offset, clamped to the search window.</summary>
@@ -671,9 +719,12 @@ public static class GeometryFinder
             Span<double> values = stackalloc double[5];
             for (int k = 0; k < 5; k++)
             {
-                // The epochs actually evaluated, to the 100 ns of a Time
-                nodes[k] = System.Math.Clamp(Ticks(center + (k - 2) * h), 0L, Ticks(Length)) / (double)TimeSpan.TicksPerSecond;
-                values[k] = F(nodes[k]);
+                // The epochs actually evaluated, to the 100 ns of a Time (inside a UTC leap second, the instant of the TDB
+                // label evaluated)
+                double node = System.Math.Clamp(Ticks(center + (k - 2) * h), 0L, Ticks(Length)) / (double)TimeSpan.TicksPerSecond;
+                var epoch = At(node);
+                nodes[k] = OffsetOf(node, epoch);
+                values[k] = _quantity(epoch);
             }
 
             return Derivative(nodes, values, offset);

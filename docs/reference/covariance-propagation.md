@@ -160,7 +160,10 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   [#625](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/625) (CI of dceb0487, 2026-11-11),
   another draw: R3 1 653, 2 205, 2 964 and 4 675 with the option, 748, 1 009, 1 345 and 1 820 without it, on Linux
   (1 662 to 4 605 on Windows, 1 647 to 4 564 on macOS arm64); R4 257 and 465 (120 and 170 without it) on Linux, 251 and
-  466 on Windows, 252 and 458 on macOS arm64. Before #423 the central differences of the acceleration carried the
+  466 on Windows, 252 and 458 on macOS arm64. With no step across a shadow contact
+  ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), Linux, Release,
+  2026-12-04): R3 1 226, 1 737, 2 578 and 4 269 with the option, 653, 825, 1 093 and 1 451 without it; R4 218 and 315
+  (89 and 119 without it); the eclipsing case with a maneuver 453, 645 and 933 at 1e-12, 1e-13 and 1e-14. Before #423 the central differences of the acceleration carried the
   rounding of the shadow fraction, which the step of the velocity rows of Φ followed: R3 took 1 947, 4 379 and 23 967
   steps, 21 596 of them in its 265 s of penumbra at 1e-13, and stopped on the guard below at 13.3 h at 1e-14 (on 100
   rejections at 15.0 h before [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420)); R4
@@ -207,7 +210,8 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   the Earth at 1e-12, 33 941 steps for an hour since #389, a mean of 0.11 s; at 1e-11, 2 647 steps, 1.4 s);
   the closest before [#423](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/423), R3 at 1e-13,
   took 10 000 consecutive steps over 5 947 s at its shadow crossings (a mean of 0.595 s, 60 times the threshold), and
-  1 000 over 0.174 s; it now takes 2 964 steps a day on Linux with the nearest tick of #625 (2 984 with the TT time
+  1 000 over 0.174 s; it now takes 2 578 steps a day on Linux with no step across a shadow contact (#445; 2 964 with
+  the nearest tick of #625, 2 984 with the TT time
   argument of #501, 2 970 before it, 2 972 before #410), and at 1e-14 its shortest 1 000 consecutive steps covered 17 666 s before #501 (16 368 s before #434; not
   measured again). The threshold is 50 times above the mildest collapse measured before
   [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420). Without the option the guard

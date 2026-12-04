@@ -35,10 +35,23 @@ namespace IO.Astrodynamics.Atmosphere;
 /// that interval.
 /// </para>
 /// <para>
+/// Above the base of the thermosphere, the 1.26 nbar level Z_F (123.2 km at the default solar input, 116 to 130 km over
+/// the orbit of Mars), the global-mean thermosphere of A. I. F. Stewart (1987) in the closed form of Mars-GRAM (NASA
+/// TM-108509 and TM-108513, <see cref="MarsThermosphere"/>), of a solar input: <see cref="F107"/>, the 10.7 cm solar flux
+/// at 1 AU, and <see cref="HeliocentricDistance"/>, the distance of Mars from the Sun (#431). The layer is reached over
+/// <see cref="ThermosphereTransitionWidth"/> (20 km) above Z_F, where ln ρ, ln p and T go from the layer to the
+/// thermosphere by the quintic smootherstep: the density and its first two derivatives are continuous. Below Z_F the
+/// model does not depend on the solar input. Before 11.2.0 the layer went on at 139 K above 100 km: from 120 to 180 km
+/// its density was 1.4 to 3.4 times that of the Mars Climate Database v6.2 (geometric means of 12 diurnal-mean cases
+/// at each of its three EUV levels; 2.4 to 3.1 at its average level), and above 190 km it collapsed (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km).
+/// </para>
+/// <para>
 /// Domain: the density is positive, continuous and decreasing at every altitude. Against Seiff's nominal northern
-/// summer mid-latitude model it is within 0.96 to 1.11 up to 20 km and within a factor 2.81 from 20 to 100 km. Above
-/// about 100 km the layer extrapolates a 139 K mesosphere: the thermosphere, warmer and denser, is not modelled, so
-/// drag in orbit above about 120 km is underestimated by orders of magnitude.
+/// summer mid-latitude model it is within 0.96 to 1.11 up to 20 km and within a factor 2.81 from 20 to 100 km. The
+/// thermosphere is a global mean of the altitude alone: against the Mars Climate Database v6.2 (diurnal means at four
+/// seasons and three latitudes, its EUV minimum, average and maximum taken as F10.7 70, 130 and 200) its geometric mean
+/// is 0.94 to 2.2 from 140 to 400 km, the cases spreading from 0.32 to 7.5 times (latitude, season and local time,
+/// which it does not model). At great altitude the light gases of the closed form keep a non-zero limit.
 /// </para>
 /// <para>
 /// Atmospheric drag reads the density from the altitude without building a context
@@ -49,6 +62,78 @@ namespace IO.Astrodynamics.Atmosphere;
 /// </remarks>
 public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, IAltitudeDensityDerivative
 {
+    /// <summary>The default 10.7 cm solar flux at 1 AU, sfu: 130, the medium solar level of the MTGCM data of Mars-GRAM.</summary>
+    internal const double DefaultF107 = 130.0;
+
+    /// <summary>The default heliocentric distance, AU: the semi-major axis of Mars, NSSDC Mars fact sheet.</summary>
+    internal const double DefaultHeliocentricDistanceAu = 1.52366231;
+
+    // The heliocentric distances accepted, AU: Mars's orbit, 1.381 to 1.666 AU
+    internal const double MinimumHeliocentricDistanceAu = 1.38;
+    internal const double MaximumHeliocentricDistanceAu = 1.67;
+
+    // The largest F10.7 accepted, sfu: the domain over which the junction was measured decreasing (#431)
+    internal const double MaximumF107 = 1000.0;
+
+    /// <summary>
+    /// Width of the transition from the isothermal layer to the thermosphere, m: above the base of the thermosphere,
+    /// where the layer is 1.4 (perihelion) to 10 (aphelion) times denser, ln ρ, ln p and T go from one to the other over
+    /// 20 km (#431).
+    /// </summary>
+    internal const double ThermosphereTransitionWidth = 20000.0;
+
+    private readonly MarsThermosphere _thermosphere;
+
+    /// <summary>
+    /// The Mars atmosphere at the default solar input: F10.7 = 130 sfu at 1 AU, and Mars at the semi-major axis of its
+    /// orbit, 1.52366231 AU.
+    /// </summary>
+    public MarsStandardAtmosphere() : this(DefaultF107, DefaultHeliocentricDistanceAu * Constants.AU)
+    {
+    }
+
+    /// <summary>
+    /// The Mars atmosphere of a solar input, which sets its thermosphere (above about 120 km).
+    /// </summary>
+    /// <param name="f107">The 10.7 cm solar flux at 1 AU, in sfu (10⁻²² W m⁻² Hz⁻¹), in (0, 1000]; the regressions of the
+    /// thermosphere are fitted on the flux at Mars, F10.7 / R², from 26 to 98 sfu (68 to 206 sfu at 1 AU), the scale of
+    /// its temperature on 41 to 68 sfu at Mars only (80 to 150 at 1 AU), and extrapolated outside.</param>
+    /// <param name="heliocentricDistance">The distance of Mars from the Sun, in m, from 1.38 to 1.67 AU (its orbit, 1.381
+    /// to 1.666 AU): <c>1.45 * Constants.AU</c>.</param>
+    /// <exception cref="System.ArgumentOutOfRangeException">An argument is not finite or outside its range.</exception>
+    public MarsStandardAtmosphere(double f107, double heliocentricDistance)
+    {
+        if (!double.IsFinite(f107) || f107 <= 0.0 || f107 > MaximumF107)
+        {
+            throw new System.ArgumentOutOfRangeException(nameof(f107), f107,
+                "The 10.7 cm solar flux at 1 AU must be finite and in (0, 1000] sfu.");
+        }
+
+        double distance = heliocentricDistance / Constants.AU;
+        if (!double.IsFinite(heliocentricDistance) || distance < MinimumHeliocentricDistanceAu ||
+            distance > MaximumHeliocentricDistanceAu)
+        {
+            throw new System.ArgumentOutOfRangeException(nameof(heliocentricDistance), heliocentricDistance,
+                "The heliocentric distance of Mars must be finite and from 1.38 to 1.67 AU, in m.");
+        }
+
+        F107 = f107;
+        HeliocentricDistance = heliocentricDistance;
+        _thermosphere = MarsThermosphere.FromSolarInput(f107, distance);
+    }
+
+    /// <summary>The 10.7 cm solar flux at 1 AU of the thermosphere, in sfu.</summary>
+    public double F107 { get; }
+
+    /// <summary>The distance of Mars from the Sun of the thermosphere, in m.</summary>
+    public double HeliocentricDistance { get; }
+
+    /// <summary>The thermosphere of the solar input.</summary>
+    internal MarsThermosphere Thermosphere => _thermosphere;
+
+    /// <summary>Altitude of the base of the thermosphere, the 1.26 nbar level, m.</summary>
+    internal double ThermosphereBase => _thermosphere.BaseAltitude;
+
     // Temperature of the isothermal layer, K: Seiff (1982), 139 K from 72 to 100 km
     private const double IsothermalLayerTemperature = 139.0;
 
@@ -60,8 +145,8 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
     internal const double IsothermalLayerBase = (Constants.ZeroCelsiusInKelvin - 23.4 - IsothermalLayerTemperature) / 0.00222;
 
     // GM (m³/s²) and volumetric mean radius (m) of Mars, NSSDC Mars fact sheet (confirmed by S. Guillet, 2026-10-24)
-    private const double MarsGravitationalParameter = 4.2828e13;
-    private const double MarsMeanRadius = 3389.5e3;
+    internal const double MarsGravitationalParameter = 4.2828e13;
+    internal const double MarsMeanRadius = 3389.5e3;
 
     // Gas constant of the curve fit, J/(kg K): ρ = p / (0.1921 T_K) with p in kPa
     private const double GasConstant = 192.1;
@@ -191,8 +276,36 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
     /// T_fit = T + 273.1 the absolute temperature of the curve fit,
     /// so dρ/dh = ρ (d ln p/dh − T_K′ / T_K).
     /// In the isothermal layer: d ln p/dh = −(GM / (R T_b)) / (R_M + h)², so dρ/dh = −ρ (GM / (R T_b)) / (R_M + h)².
+    /// In the thermosphere: dρ/dh = Σ ρ_i (−(1 + S T′_y / T) / H_i − T′_y / T) dy/dh (<see cref="MarsThermosphere"/>); in its
+    /// transition, d ln ρ/dh = (1 − w) d ln ρ_layer/dh + w d ln ρ_thermosphere/dh + w′ (ln ρ_thermosphere − ln ρ_layer).
     /// </summary>
     double IAltitudeDensityDerivative.GetDensityAltitudeDerivative(double altitude)
+    {
+        if (altitude < ThermosphereBase)
+        {
+            return LayerDensitySlope(altitude);
+        }
+
+        var thermosphere = _thermosphere.Evaluate(altitude);
+        var (weight, weightSlope) = ThermosphereBlend(altitude);
+        if (weight >= 1.0)
+        {
+            return thermosphere.DensitySlope;
+        }
+
+        // ln ρ = (1 − w) ln ρ_layer + w ln ρ_thermosphere, the density of Density(altitude) without evaluating either
+        // branch again
+        double layer = LayerDensity(altitude);
+        double logLayer = System.Math.Log(layer);
+        double logThermosphere = System.Math.Log(thermosphere.Density);
+        double logSlope = (1.0 - weight) * LayerDensitySlope(altitude) / layer +
+                          weight * thermosphere.DensitySlope / thermosphere.Density +
+                          weightSlope * (logThermosphere - logLayer);
+        return System.Math.Exp((1.0 - weight) * logLayer + weight * logThermosphere) * logSlope;
+    }
+
+    // dρ/dh of the curve fit and the isothermal layer, below the thermosphere and extended above its base
+    private static double LayerDensitySlope(double altitude)
     {
         if (altitude >= IsothermalLayerBase)
         {
@@ -201,7 +314,7 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
             var (w, dw) = Blend(altitude);
             if (w >= 1.0)
             {
-                return Density(altitude) * layerSlope;
+                return LayerDensity(altitude) * layerSlope;
             }
 
             double logPressureSlope = (1.0 - w) * -0.00009 + w * layerSlope +
@@ -209,7 +322,7 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
             double temperature = (1.0 - w) * CurveFitTemperature(altitude) + w * IsothermalLayerTemperature;
             double temperatureSlope = (1.0 - w) * -0.00222 +
                                       dw * (IsothermalLayerTemperature - CurveFitTemperature(altitude));
-            return Density(altitude) * (logPressureSlope - temperatureSlope / temperature);
+            return LayerDensity(altitude) * (logPressureSlope - temperatureSlope / temperature);
         }
 
         if (InCurveFitTransition(altitude))
@@ -218,16 +331,72 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
             double lower = LowerCurveFitTemperature(altitude);
             double upper = UpperCurveFitTemperature(altitude);
             double temperatureSlope = (1.0 - w) * -0.000998 + w * -0.00222 + dw * (upper - lower);
-            return Density(altitude) * (-0.00009 - temperatureSlope / AbsoluteTemperature(altitude));
+            return LayerDensity(altitude) * (-0.00009 - temperatureSlope / AbsoluteTemperature(altitude));
         }
 
         double slope = altitude < CurveFitBoundary ? -0.000998 : -0.00222;
-        return Density(altitude) * (-0.00009 - slope / AbsoluteTemperature(altitude));
+        return LayerDensity(altitude) * (-0.00009 - slope / AbsoluteTemperature(altitude));
+    }
+
+    // Weight of the thermosphere above its base and its derivative in altitude: the quintic smootherstep, 0 at the base
+    // and 1 at the end of the transition
+    private (double Weight, double Slope) ThermosphereBlend(double altitude) =>
+        Smootherstep.At(altitude, ThermosphereBase, ThermosphereTransitionWidth);
+
+    // Temperature in °C: that of the layer below the base of the thermosphere, the blend of the absolute temperatures in
+    // the transition, the thermosphere's above
+    private double Temperature(double altitude)
+    {
+        if (altitude < ThermosphereBase)
+        {
+            return LayerTemperature(altitude);
+        }
+
+        var (weight, _) = ThermosphereBlend(altitude);
+        double thermosphere = _thermosphere.Temperature(altitude);
+        double absolute = weight >= 1.0
+            ? thermosphere
+            : (1.0 - weight) * AbsoluteTemperature(altitude) + weight * thermosphere;
+        return absolute - Constants.ZeroCelsiusInKelvin;
+    }
+
+    // Pressure in kPa: that of the layer below the base of the thermosphere, the blend of ln p in the transition, the
+    // thermosphere's above
+    private double Pressure(double altitude)
+    {
+        if (altitude < ThermosphereBase)
+        {
+            return LayerPressure(altitude);
+        }
+
+        var (weight, _) = ThermosphereBlend(altitude);
+        double thermosphere = _thermosphere.Evaluate(altitude).Pressure * 1e-3;
+        return weight >= 1.0
+            ? thermosphere
+            : System.Math.Exp((1.0 - weight) * System.Math.Log(LayerPressure(altitude)) +
+                              weight * System.Math.Log(thermosphere));
+    }
+
+    // Density in kg/m³: that of the layer below the base of the thermosphere, the blend of ln ρ in the transition, the
+    // thermosphere's above
+    private double Density(double altitude)
+    {
+        if (altitude < ThermosphereBase)
+        {
+            return LayerDensity(altitude);
+        }
+
+        var (weight, _) = ThermosphereBlend(altitude);
+        double thermosphere = _thermosphere.Evaluate(altitude).Density;
+        return weight >= 1.0
+            ? thermosphere
+            : System.Math.Exp((1.0 - weight) * System.Math.Log(LayerDensity(altitude)) +
+                              weight * System.Math.Log(thermosphere));
     }
 
     // Temperature in °C: that of the curve fit below the layer, its blend with the layer's 139 K on the Celsius scale
     // (−134.15 °C) in the transition, and the layer's above
-    private static double Temperature(double altitude)
+    private static double LayerTemperature(double altitude)
     {
         if (altitude < IsothermalLayerBase)
         {
@@ -272,7 +441,7 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
         return UpperCurveFitTemperature(altitude);
     }
 
-    private static double Pressure(double altitude)
+    private static double LayerPressure(double altitude)
     {
         if (altitude < IsothermalLayerBase)
         {
@@ -290,8 +459,8 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
         return System.Math.Exp((1.0 - w) * CurveFitLogPressure(altitude) + w * LayerLogPressure(altitude));
     }
 
-    private static double Density(double altitude)
+    private static double LayerDensity(double altitude)
     {
-        return Pressure(altitude) / (0.1921 * AbsoluteTemperature(altitude));
+        return LayerPressure(altitude) / (0.1921 * AbsoluteTemperature(altitude));
     }
 }
