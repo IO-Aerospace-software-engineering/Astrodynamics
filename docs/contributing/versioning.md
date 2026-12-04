@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.2` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
+| NuGet (`IO.Astrodynamics`) | `11.1.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -50,7 +50,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+### 11.1.0
+
+A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -70,7 +72,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); a UTC date in a leap second, read and written by the CCSDS messages and
+`Time.Parse` ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
