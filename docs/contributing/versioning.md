@@ -513,12 +513,13 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   the signs of the zeros of x and y, (0, 0, 0) at the centre of the body; `ToPlanetodetic()` stays `ToPlanetocentric()`
   then `ToPlanetodetic(body)`, bit for bit (R20 of #668), and so the geodetic coordinate searches. Each took the latitude
   asin(z / r), which z / r rounding to 1 put up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (at most
-  12 cm at the surface of the Earth, 0.8 m at GEO, 7 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
+  11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
   poles), NaN at the centre of the body, where `reclat_c` gives (0, 0, 0) and `recgeo_c` (0, π/2, −b), and the longitude
   ±π on the polar axis with a negative-zero x, where both give 0. Against `reclat_c`, `recgeo_c` and the exact latitudes
   in binary128 on 140 points of the Earth (`tools/geodetic_reference/reclat_recgeo_edges.c`, `ReclatRecgeoEdgeTests`):
-  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude 5.6e-17 rad from `reclat_c`'s off
-  the axis and exactly CSPICE's on it, at the centre and on the branch cut; on the 960 Earth points of
+  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude atan2(y, x) as before, within
+  2 ulps of `reclat_c`'s off the axis (5.6e-17 rad on these points) and exactly CSPICE's on it, at the centre and on the
+  branch cut; on the 960 Earth points of
   `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
   the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
   of SPICE, SOFA or GMAT moves; the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the

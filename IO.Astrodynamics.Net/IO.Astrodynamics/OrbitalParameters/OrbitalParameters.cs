@@ -1364,8 +1364,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <remarks>Before 11.0.0 <c>ToPlanetocentric(Aberration)</c>, whose correction was not used (R20 of #668). Before
     /// #777 the latitude was asin(z / r), up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (where z / r
     /// rounds to 1), NaN at the centre of the body, and the longitude ±π on the polar axis with a negative-zero x; the
-    /// latitude is now within an ulp of the exact one (equal to <c>reclat_c</c>'s on glibc), the longitude
-    /// <c>reclat_c</c>'s to an ulp (exactly on the axis and on the branch cut).</remarks>
+    /// latitude is now within an ulp of the exact one (equal to <c>reclat_c</c>'s on glibc), the longitude atan2(y, x)
+    /// as before, within 2 ulps of <c>reclat_c</c>'s (which divides the components by the largest) and exactly
+    /// <c>reclat_c</c>'s on the axis, at the centre and on the branch cut.</remarks>
     /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/>, which has no
     /// body-fixed frame (before 11.0.0 an <see cref="InvalidCastException"/>).</exception>
     public Planetocentric ToPlanetocentric()

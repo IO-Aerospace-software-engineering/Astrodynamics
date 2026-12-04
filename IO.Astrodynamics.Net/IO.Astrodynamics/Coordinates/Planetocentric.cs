@@ -36,10 +36,12 @@ namespace IO.Astrodynamics.Coordinates
         /// <summary>
         /// The planetocentric coordinates of a Cartesian position in the frame of the angles, CSPICE <c>reclat_c</c>'s
         /// (#777): the latitude atan2(z/m, √((x/m)² + (y/m)²)) of the components divided by the largest of their
-        /// magnitudes m, <c>reclat_c</c>'s arithmetic, exact to an ulp from the poles to the equator and free of overflow
-        /// and underflow; the longitude atan2(y, x), 0 on the polar axis whatever the signs of the zeros of x and y; the
-        /// radius <see cref="Vector3.Magnitude"/>; (0, 0, 0) at the origin. A component that is not finite takes the
-        /// undivided arithmetic: an infinite one gives the angles of its direction, NaN gives NaN.
+        /// magnitudes m, <c>reclat_c</c>'s arithmetic (its latitude bit for bit on glibc), within an ulp of the exact one
+        /// from the poles to the equator and free of overflow and underflow; the longitude atan2(y, x), 0 on the polar axis
+        /// whatever the signs of the zeros of x and y, within 2 ulps of <c>reclat_c</c>'s atan2(y/m, x/m) where that does
+        /// not round onto the axis; the radius <see cref="Vector3.Magnitude"/>; (0, 0, 0) at the origin. A component that
+        /// is not finite takes the undivided atan2(z, √(x² + y²)), where <c>reclat_c</c> gives NaN: a single infinite
+        /// component, the others zero, gives the angles of its axis, and a NaN component a NaN latitude and radius.
         /// </summary>
         /// <remarks>The one conversion of the planetocentric coordinates of a position, read by
         /// <see cref="OrbitalParameters.OrbitalParameters.ToPlanetocentric()"/>, the sub-observer points of

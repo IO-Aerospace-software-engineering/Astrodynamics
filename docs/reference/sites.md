@@ -331,8 +331,8 @@ cut (y = −0, x < 0); within 4.4e-16 rad of `recgeo_c` in latitude on the Earth
 within 2.2e-16 rad of the exact latitude near the poles (`tools/geodetic_reference/reclat_recgeo_edges.c`). The
 sub-observer points of `CelestialItem` and `Site` and the coordinates of a site from the kernels take the same
 planetocentric step. Before #777 its latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the
-polar axis, where z / r rounds to 1 (at most 12 cm at the surface of the Earth, 0.8 m at GEO, 7 m at the distance of
-the Moon), NaN at the centre of the body, and the longitude ±π on the axis with a negative-zero x.
+polar axis, where z / r rounds to 1 (at most 11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance
+of the Moon), NaN at the centre of the body, and the longitude ±π on the axis with a negative-zero x.
 
 ### Horizontal
 

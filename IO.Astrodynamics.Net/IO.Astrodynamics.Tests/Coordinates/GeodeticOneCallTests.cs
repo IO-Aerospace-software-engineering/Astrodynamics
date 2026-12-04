@@ -101,8 +101,8 @@ public class GeodeticOneCallTests
             AssertSameBits(planetocentric.ToPlanetodetic(earth), oneCall);
             AssertSameBits(planetocentric.ToPlanetodetic(earth.Flattening, earth.EquatorialRadius), oneCall);
 
-            // The planetocentric coordinates are reclat_c's closed form of the position, written out (#777: the latitude of
-            // the components divided by the largest; asin(z / r) before)
+            // The planetocentric coordinates of #777 written out: reclat_c's latitude, that of the components divided by the
+            // largest (asin(z / r) before), and the longitude atan2(y, x)
             double big = System.Math.Max(System.Math.Abs(p.SpiceXyz.X), System.Math.Max(System.Math.Abs(p.SpiceXyz.Y), System.Math.Abs(p.SpiceXyz.Z)));
             double sx = p.SpiceXyz.X / big, sy = p.SpiceXyz.Y / big, sz = p.SpiceXyz.Z / big;
             AssertSameBits(System.Math.Atan2(p.SpiceXyz.Y, p.SpiceXyz.X), planetocentric.Longitude);

@@ -5,9 +5,10 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
-/// CSPICE <c>reclat_c</c>'s planetocentric coordinates of a position, written out (NAIF, reclat.f): the latitude of the
-/// components divided by the largest of their magnitudes, the longitude atan2(y, x), 0 on the polar axis; the expected
-/// values of the sub-points the tool prints (#777).
+/// The planetocentric coordinates of a position of #777, written out: CSPICE <c>reclat_c</c>'s latitude, that of the
+/// components divided by the largest of their magnitudes (NAIF, reclat.f; bit for bit <c>reclat_c</c>'s on glibc), the
+/// correctly rounded longitude atan2(y, x), 0 on the polar axis, and the radius; the expected values of the sub-points
+/// the tool prints.
 /// </summary>
 internal static class ReclatReference
 {

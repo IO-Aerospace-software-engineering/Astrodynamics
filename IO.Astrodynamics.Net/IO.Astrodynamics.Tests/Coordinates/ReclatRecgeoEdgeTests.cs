@@ -26,9 +26,8 @@ namespace IO.Astrodynamics.Tests.Coordinates;
 /// pck00011 Earth: the centre, the polar axis with signed zeros, the branch cut of the longitude, components whose squares
 /// overflow or underflow, and colatitudes from 0.3 rad to 1e-16 rad at 0, 400, 35 786 and 384 400 km; <c>recgeo_c</c> of
 /// DSS-13 at J2000 (<c>tools/geodetic_reference/dss13_topo.c</c>); and <c>reclat_c</c>'s closed form. Before #777 the
-/// latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis, NaN at the centre, and the
-/// longitude ±π on the axis with a negative-zero x: 126 of the 136 points of the sweep and of the degenerate positions
-/// were off.
+/// latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (1.0e-8 on these points), NaN
+/// at the centre, and the longitude ±π on the axis with a negative-zero x.
 /// </summary>
 public class ReclatRecgeoEdgeTests
 {
@@ -38,7 +37,8 @@ public class ReclatRecgeoEdgeTests
     // Thresholds, twice the worst measured on Linux (2026-12-04), never below two ulps of π/2: the planetocentric and
     // geodetic latitudes 2.2e-16 rad from the exact ones (one ulp; DSS-13 2.2e-16 rad from recgeo_c); the altitude
     // 3.5e-16 of max(|r|, a) (DSS-13 6.8e-10 m, 1.1e-16 of a); the longitude 5.6e-17 rad from reclat_c's off the axis
-    // (its atan2 of the components divided by the largest, one rounding more)
+    // (its atan2 of the components divided by the largest, one rounding more; up to 2 ulps, 4.4e-16 rad, over 3M random
+    // positions, so the longitude tolerance is two ulps of π)
     private const double LatitudeTolerance = 4.5e-16;
     private const double AltitudeTolerance = 7.1e-16;
     private const double LongitudeTolerance = 4.5e-16;
@@ -83,8 +83,9 @@ public class ReclatRecgeoEdgeTests
         }
     }
 
-    // reclat_c's closed form, written out: the latitude of the components divided by the largest, the longitude 0 on the
-    // axis, (0, 0, 0) at the origin (NAIF, reclat.f)
+    // The conversion of #777 written out: reclat_c's latitude, that of the components divided by the largest (NAIF,
+    // reclat.f; bit for bit reclat_c's on glibc), the correctly rounded longitude atan2(y, x), 0 on the axis, (0, 0, 0) at
+    // the origin
     private static (double Longitude, double Latitude) Reclat(Vector3 p)
     {
         double big = System.Math.Max(System.Math.Abs(p.X), System.Math.Max(System.Math.Abs(p.Y), System.Math.Abs(p.Z)));
@@ -228,11 +229,12 @@ public class ReclatRecgeoEdgeTests
             $"DSS-13 against recgeo_c: longitude {site.Planetodetic.Longitude - longitude:E2} rad, latitude {site.Planetodetic.Latitude - latitude:E2} rad, altitude {site.Planetodetic.Altitude - 1070.8505951920122:E2} m"));
         Assert.True(System.Math.Abs(site.Planetodetic.Longitude - longitude) <= LongitudeTolerance);
         Assert.True(System.Math.Abs(site.Planetodetic.Latitude - latitude) <= LatitudeTolerance);
-        Assert.True(System.Math.Abs(site.Planetodetic.Altitude - 1070.8505951920122) <= AltitudeTolerance * site.CelestialBody.EquatorialRadius);
+        // Twice the 6.8e-10 m measured (2026-12-04, Linux)
+        Assert.True(System.Math.Abs(site.Planetodetic.Altitude - 1070.8505951920122) <= 1.4e-9);
     }
 
     [Fact]
-    public void NonFiniteComponents_GiveTheAnglesOfTheirDirection()
+    public void NonFiniteComponents_TakeTheUndividedArithmetic()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var alongX = earth.SubObserverPoint(new Vector3(double.PositiveInfinity, 0.0, 0.0), Epoch, Aberration.None);
