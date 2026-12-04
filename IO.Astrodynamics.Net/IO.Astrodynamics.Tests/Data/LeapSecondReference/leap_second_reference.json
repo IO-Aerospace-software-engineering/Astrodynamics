@@ -1,0 +1,563 @@
+{
+ "toolkit": "CSPICE_N0067",
+ "leapSeconds": 28,
+ "worstTicks": 0,
+ "rows": [
+  {
+   "utc": "1971-12-31T23:59:60.0",
+   "taiTicks": 621986688090000000,
+   "spiceTaiTicks": 621986688090000000,
+   "taiMinusUtcBefore": 9.0
+  },
+  {
+   "utc": "1971-12-31T23:59:60.5",
+   "taiTicks": 621986688095000000,
+   "spiceTaiTicks": 621986688095000000,
+   "taiMinusUtcBefore": 9.0
+  },
+  {
+   "utc": "1971-12-31T23:59:60.9999999",
+   "taiTicks": 621986688099999999,
+   "spiceTaiTicks": 621986688099999999,
+   "taiMinusUtcBefore": 9.0
+  },
+  {
+   "utc": "1972-06-30T23:59:60.0",
+   "taiTicks": 622143936100000000,
+   "spiceTaiTicks": 622143936100000000,
+   "taiMinusUtcBefore": 10.0
+  },
+  {
+   "utc": "1972-06-30T23:59:60.5",
+   "taiTicks": 622143936105000000,
+   "spiceTaiTicks": 622143936105000000,
+   "taiMinusUtcBefore": 10.0
+  },
+  {
+   "utc": "1972-06-30T23:59:60.9999999",
+   "taiTicks": 622143936109999999,
+   "spiceTaiTicks": 622143936109999999,
+   "taiMinusUtcBefore": 10.0
+  },
+  {
+   "utc": "1972-12-31T23:59:60.0",
+   "taiTicks": 622302912110000000,
+   "spiceTaiTicks": 622302912110000000,
+   "taiMinusUtcBefore": 11.0
+  },
+  {
+   "utc": "1972-12-31T23:59:60.5",
+   "taiTicks": 622302912115000000,
+   "spiceTaiTicks": 622302912115000000,
+   "taiMinusUtcBefore": 11.0
+  },
+  {
+   "utc": "1972-12-31T23:59:60.9999999",
+   "taiTicks": 622302912119999999,
+   "spiceTaiTicks": 622302912119999999,
+   "taiMinusUtcBefore": 11.0
+  },
+  {
+   "utc": "1973-12-31T23:59:60.0",
+   "taiTicks": 622618272120000000,
+   "spiceTaiTicks": 622618272120000000,
+   "taiMinusUtcBefore": 12.0
+  },
+  {
+   "utc": "1973-12-31T23:59:60.5",
+   "taiTicks": 622618272125000000,
+   "spiceTaiTicks": 622618272125000000,
+   "taiMinusUtcBefore": 12.0
+  },
+  {
+   "utc": "1973-12-31T23:59:60.9999999",
+   "taiTicks": 622618272129999999,
+   "spiceTaiTicks": 622618272129999999,
+   "taiMinusUtcBefore": 12.0
+  },
+  {
+   "utc": "1974-12-31T23:59:60.0",
+   "taiTicks": 622933632130000000,
+   "spiceTaiTicks": 622933632130000000,
+   "taiMinusUtcBefore": 13.0
+  },
+  {
+   "utc": "1974-12-31T23:59:60.5",
+   "taiTicks": 622933632135000000,
+   "spiceTaiTicks": 622933632135000000,
+   "taiMinusUtcBefore": 13.0
+  },
+  {
+   "utc": "1974-12-31T23:59:60.9999999",
+   "taiTicks": 622933632139999999,
+   "spiceTaiTicks": 622933632139999999,
+   "taiMinusUtcBefore": 13.0
+  },
+  {
+   "utc": "1975-12-31T23:59:60.0",
+   "taiTicks": 623248992140000000,
+   "spiceTaiTicks": 623248992140000000,
+   "taiMinusUtcBefore": 14.0
+  },
+  {
+   "utc": "1975-12-31T23:59:60.5",
+   "taiTicks": 623248992145000000,
+   "spiceTaiTicks": 623248992145000000,
+   "taiMinusUtcBefore": 14.0
+  },
+  {
+   "utc": "1975-12-31T23:59:60.9999999",
+   "taiTicks": 623248992149999999,
+   "spiceTaiTicks": 623248992149999999,
+   "taiMinusUtcBefore": 14.0
+  },
+  {
+   "utc": "1976-12-31T23:59:60.0",
+   "taiTicks": 623565216150000000,
+   "spiceTaiTicks": 623565216150000000,
+   "taiMinusUtcBefore": 15.0
+  },
+  {
+   "utc": "1976-12-31T23:59:60.5",
+   "taiTicks": 623565216155000000,
+   "spiceTaiTicks": 623565216155000000,
+   "taiMinusUtcBefore": 15.0
+  },
+  {
+   "utc": "1976-12-31T23:59:60.9999999",
+   "taiTicks": 623565216159999999,
+   "spiceTaiTicks": 623565216159999999,
+   "taiMinusUtcBefore": 15.0
+  },
+  {
+   "utc": "1977-12-31T23:59:60.0",
+   "taiTicks": 623880576160000000,
+   "spiceTaiTicks": 623880576160000000,
+   "taiMinusUtcBefore": 16.0
+  },
+  {
+   "utc": "1977-12-31T23:59:60.5",
+   "taiTicks": 623880576165000000,
+   "spiceTaiTicks": 623880576165000000,
+   "taiMinusUtcBefore": 16.0
+  },
+  {
+   "utc": "1977-12-31T23:59:60.9999999",
+   "taiTicks": 623880576169999999,
+   "spiceTaiTicks": 623880576169999999,
+   "taiMinusUtcBefore": 16.0
+  },
+  {
+   "utc": "1978-12-31T23:59:60.0",
+   "taiTicks": 624195936170000000,
+   "spiceTaiTicks": 624195936170000000,
+   "taiMinusUtcBefore": 17.0
+  },
+  {
+   "utc": "1978-12-31T23:59:60.5",
+   "taiTicks": 624195936175000000,
+   "spiceTaiTicks": 624195936175000000,
+   "taiMinusUtcBefore": 17.0
+  },
+  {
+   "utc": "1978-12-31T23:59:60.9999999",
+   "taiTicks": 624195936179999999,
+   "spiceTaiTicks": 624195936179999999,
+   "taiMinusUtcBefore": 17.0
+  },
+  {
+   "utc": "1979-12-31T23:59:60.0",
+   "taiTicks": 624511296180000000,
+   "spiceTaiTicks": 624511296180000000,
+   "taiMinusUtcBefore": 18.0
+  },
+  {
+   "utc": "1979-12-31T23:59:60.5",
+   "taiTicks": 624511296185000000,
+   "spiceTaiTicks": 624511296185000000,
+   "taiMinusUtcBefore": 18.0
+  },
+  {
+   "utc": "1979-12-31T23:59:60.9999999",
+   "taiTicks": 624511296189999999,
+   "spiceTaiTicks": 624511296189999999,
+   "taiMinusUtcBefore": 18.0
+  },
+  {
+   "utc": "1981-06-30T23:59:60.0",
+   "taiTicks": 624983904190000000,
+   "spiceTaiTicks": 624983904190000000,
+   "taiMinusUtcBefore": 19.0
+  },
+  {
+   "utc": "1981-06-30T23:59:60.5",
+   "taiTicks": 624983904195000000,
+   "spiceTaiTicks": 624983904195000000,
+   "taiMinusUtcBefore": 19.0
+  },
+  {
+   "utc": "1981-06-30T23:59:60.9999999",
+   "taiTicks": 624983904199999999,
+   "spiceTaiTicks": 624983904199999999,
+   "taiMinusUtcBefore": 19.0
+  },
+  {
+   "utc": "1982-06-30T23:59:60.0",
+   "taiTicks": 625299264200000000,
+   "spiceTaiTicks": 625299264200000000,
+   "taiMinusUtcBefore": 20.0
+  },
+  {
+   "utc": "1982-06-30T23:59:60.5",
+   "taiTicks": 625299264205000000,
+   "spiceTaiTicks": 625299264205000000,
+   "taiMinusUtcBefore": 20.0
+  },
+  {
+   "utc": "1982-06-30T23:59:60.9999999",
+   "taiTicks": 625299264209999999,
+   "spiceTaiTicks": 625299264209999999,
+   "taiMinusUtcBefore": 20.0
+  },
+  {
+   "utc": "1983-06-30T23:59:60.0",
+   "taiTicks": 625614624210000000,
+   "spiceTaiTicks": 625614624210000000,
+   "taiMinusUtcBefore": 21.0
+  },
+  {
+   "utc": "1983-06-30T23:59:60.5",
+   "taiTicks": 625614624215000000,
+   "spiceTaiTicks": 625614624215000000,
+   "taiMinusUtcBefore": 21.0
+  },
+  {
+   "utc": "1983-06-30T23:59:60.9999999",
+   "taiTicks": 625614624219999999,
+   "spiceTaiTicks": 625614624219999999,
+   "taiMinusUtcBefore": 21.0
+  },
+  {
+   "utc": "1985-06-30T23:59:60.0",
+   "taiTicks": 626246208220000000,
+   "spiceTaiTicks": 626246208220000000,
+   "taiMinusUtcBefore": 22.0
+  },
+  {
+   "utc": "1985-06-30T23:59:60.5",
+   "taiTicks": 626246208225000000,
+   "spiceTaiTicks": 626246208225000000,
+   "taiMinusUtcBefore": 22.0
+  },
+  {
+   "utc": "1985-06-30T23:59:60.9999999",
+   "taiTicks": 626246208229999999,
+   "spiceTaiTicks": 626246208229999999,
+   "taiMinusUtcBefore": 22.0
+  },
+  {
+   "utc": "1987-12-31T23:59:60.0",
+   "taiTicks": 627035904230000000,
+   "spiceTaiTicks": 627035904230000000,
+   "taiMinusUtcBefore": 23.0
+  },
+  {
+   "utc": "1987-12-31T23:59:60.5",
+   "taiTicks": 627035904235000000,
+   "spiceTaiTicks": 627035904235000000,
+   "taiMinusUtcBefore": 23.0
+  },
+  {
+   "utc": "1987-12-31T23:59:60.9999999",
+   "taiTicks": 627035904239999999,
+   "spiceTaiTicks": 627035904239999999,
+   "taiMinusUtcBefore": 23.0
+  },
+  {
+   "utc": "1989-12-31T23:59:60.0",
+   "taiTicks": 627667488240000000,
+   "spiceTaiTicks": 627667488240000000,
+   "taiMinusUtcBefore": 24.0
+  },
+  {
+   "utc": "1989-12-31T23:59:60.5",
+   "taiTicks": 627667488245000000,
+   "spiceTaiTicks": 627667488245000000,
+   "taiMinusUtcBefore": 24.0
+  },
+  {
+   "utc": "1989-12-31T23:59:60.9999999",
+   "taiTicks": 627667488249999999,
+   "spiceTaiTicks": 627667488249999999,
+   "taiMinusUtcBefore": 24.0
+  },
+  {
+   "utc": "1990-12-31T23:59:60.0",
+   "taiTicks": 627982848250000000,
+   "spiceTaiTicks": 627982848250000000,
+   "taiMinusUtcBefore": 25.0
+  },
+  {
+   "utc": "1990-12-31T23:59:60.5",
+   "taiTicks": 627982848255000000,
+   "spiceTaiTicks": 627982848255000000,
+   "taiMinusUtcBefore": 25.0
+  },
+  {
+   "utc": "1990-12-31T23:59:60.9999999",
+   "taiTicks": 627982848259999999,
+   "spiceTaiTicks": 627982848259999999,
+   "taiMinusUtcBefore": 25.0
+  },
+  {
+   "utc": "1992-06-30T23:59:60.0",
+   "taiTicks": 628455456260000000,
+   "spiceTaiTicks": 628455456260000000,
+   "taiMinusUtcBefore": 26.0
+  },
+  {
+   "utc": "1992-06-30T23:59:60.5",
+   "taiTicks": 628455456265000000,
+   "spiceTaiTicks": 628455456265000000,
+   "taiMinusUtcBefore": 26.0
+  },
+  {
+   "utc": "1992-06-30T23:59:60.9999999",
+   "taiTicks": 628455456269999999,
+   "spiceTaiTicks": 628455456269999999,
+   "taiMinusUtcBefore": 26.0
+  },
+  {
+   "utc": "1993-06-30T23:59:60.0",
+   "taiTicks": 628770816270000000,
+   "spiceTaiTicks": 628770816270000000,
+   "taiMinusUtcBefore": 27.0
+  },
+  {
+   "utc": "1993-06-30T23:59:60.5",
+   "taiTicks": 628770816275000000,
+   "spiceTaiTicks": 628770816275000000,
+   "taiMinusUtcBefore": 27.0
+  },
+  {
+   "utc": "1993-06-30T23:59:60.9999999",
+   "taiTicks": 628770816279999999,
+   "spiceTaiTicks": 628770816279999999,
+   "taiMinusUtcBefore": 27.0
+  },
+  {
+   "utc": "1994-06-30T23:59:60.0",
+   "taiTicks": 629086176280000000,
+   "spiceTaiTicks": 629086176280000000,
+   "taiMinusUtcBefore": 28.0
+  },
+  {
+   "utc": "1994-06-30T23:59:60.5",
+   "taiTicks": 629086176285000000,
+   "spiceTaiTicks": 629086176285000000,
+   "taiMinusUtcBefore": 28.0
+  },
+  {
+   "utc": "1994-06-30T23:59:60.9999999",
+   "taiTicks": 629086176289999999,
+   "spiceTaiTicks": 629086176289999999,
+   "taiMinusUtcBefore": 28.0
+  },
+  {
+   "utc": "1995-12-31T23:59:60.0",
+   "taiTicks": 629560512290000000,
+   "spiceTaiTicks": 629560512290000000,
+   "taiMinusUtcBefore": 29.0
+  },
+  {
+   "utc": "1995-12-31T23:59:60.5",
+   "taiTicks": 629560512295000000,
+   "spiceTaiTicks": 629560512295000000,
+   "taiMinusUtcBefore": 29.0
+  },
+  {
+   "utc": "1995-12-31T23:59:60.9999999",
+   "taiTicks": 629560512299999999,
+   "spiceTaiTicks": 629560512299999999,
+   "taiMinusUtcBefore": 29.0
+  },
+  {
+   "utc": "1997-06-30T23:59:60.0",
+   "taiTicks": 630033120300000000,
+   "spiceTaiTicks": 630033120300000000,
+   "taiMinusUtcBefore": 30.0
+  },
+  {
+   "utc": "1997-06-30T23:59:60.5",
+   "taiTicks": 630033120305000000,
+   "spiceTaiTicks": 630033120305000000,
+   "taiMinusUtcBefore": 30.0
+  },
+  {
+   "utc": "1997-06-30T23:59:60.9999999",
+   "taiTicks": 630033120309999999,
+   "spiceTaiTicks": 630033120309999999,
+   "taiMinusUtcBefore": 30.0
+  },
+  {
+   "utc": "1998-12-31T23:59:60.0",
+   "taiTicks": 630507456310000000,
+   "spiceTaiTicks": 630507456310000000,
+   "taiMinusUtcBefore": 31.0
+  },
+  {
+   "utc": "1998-12-31T23:59:60.5",
+   "taiTicks": 630507456315000000,
+   "spiceTaiTicks": 630507456315000000,
+   "taiMinusUtcBefore": 31.0
+  },
+  {
+   "utc": "1998-12-31T23:59:60.9999999",
+   "taiTicks": 630507456319999999,
+   "spiceTaiTicks": 630507456319999999,
+   "taiMinusUtcBefore": 31.0
+  },
+  {
+   "utc": "2005-12-31T23:59:60.0",
+   "taiTicks": 632716704320000000,
+   "spiceTaiTicks": 632716704320000000,
+   "taiMinusUtcBefore": 32.0
+  },
+  {
+   "utc": "2005-12-31T23:59:60.5",
+   "taiTicks": 632716704325000000,
+   "spiceTaiTicks": 632716704325000000,
+   "taiMinusUtcBefore": 32.0
+  },
+  {
+   "utc": "2005-12-31T23:59:60.9999999",
+   "taiTicks": 632716704329999999,
+   "spiceTaiTicks": 632716704329999999,
+   "taiMinusUtcBefore": 32.0
+  },
+  {
+   "utc": "2008-12-31T23:59:60.0",
+   "taiTicks": 633663648330000000,
+   "spiceTaiTicks": 633663648330000000,
+   "taiMinusUtcBefore": 33.0
+  },
+  {
+   "utc": "2008-12-31T23:59:60.5",
+   "taiTicks": 633663648335000000,
+   "spiceTaiTicks": 633663648335000000,
+   "taiMinusUtcBefore": 33.0
+  },
+  {
+   "utc": "2008-12-31T23:59:60.9999999",
+   "taiTicks": 633663648339999999,
+   "spiceTaiTicks": 633663648339999999,
+   "taiMinusUtcBefore": 33.0
+  },
+  {
+   "utc": "2012-06-30T23:59:60.0",
+   "taiTicks": 634766976340000000,
+   "spiceTaiTicks": 634766976340000000,
+   "taiMinusUtcBefore": 34.0
+  },
+  {
+   "utc": "2012-06-30T23:59:60.5",
+   "taiTicks": 634766976345000000,
+   "spiceTaiTicks": 634766976345000000,
+   "taiMinusUtcBefore": 34.0
+  },
+  {
+   "utc": "2012-06-30T23:59:60.9999999",
+   "taiTicks": 634766976349999999,
+   "spiceTaiTicks": 634766976349999999,
+   "taiMinusUtcBefore": 34.0
+  },
+  {
+   "utc": "2015-06-30T23:59:60.0",
+   "taiTicks": 635713056350000000,
+   "spiceTaiTicks": 635713056350000000,
+   "taiMinusUtcBefore": 35.0
+  },
+  {
+   "utc": "2015-06-30T23:59:60.5",
+   "taiTicks": 635713056355000000,
+   "spiceTaiTicks": 635713056355000000,
+   "taiMinusUtcBefore": 35.0
+  },
+  {
+   "utc": "2015-06-30T23:59:60.9999999",
+   "taiTicks": 635713056359999999,
+   "spiceTaiTicks": 635713056359999999,
+   "taiMinusUtcBefore": 35.0
+  },
+  {
+   "utc": "2016-12-31T23:59:60.0",
+   "taiTicks": 636188256360000000,
+   "spiceTaiTicks": 636188256360000000,
+   "taiMinusUtcBefore": 36.0
+  },
+  {
+   "utc": "2016-12-31T23:59:60.5",
+   "taiTicks": 636188256365000000,
+   "spiceTaiTicks": 636188256365000000,
+   "taiMinusUtcBefore": 36.0
+  },
+  {
+   "utc": "2016-12-31T23:59:60.9999999",
+   "taiTicks": 636188256369999999,
+   "spiceTaiTicks": 636188256369999999,
+   "taiMinusUtcBefore": 36.0
+  }
+ ],
+ "extras": [
+  {
+   "utc": "2016-12-31T23:59:59.99999999",
+   "spiceTaiTicks": 636188256360000000,
+   "spiceUtc": "2016-12-31T23:59:60.0000000"
+  },
+  {
+   "utc": "2016-12-31T23:59:60.99999999",
+   "spiceTaiTicks": 636188256370000000,
+   "spiceUtc": "2017-01-01T00:00:00.0000000"
+  },
+  {
+   "utc": "2016-366T23:59:60.5",
+   "spiceTaiTicks": 636188256365000000,
+   "spiceUtc": "2016-12-31T23:59:60.5000000"
+  },
+  {
+   "utc": "1971-12-31T23:59:60.5",
+   "spiceTaiTicks": 621986688095000000,
+   "spiceUtc": "1971-12-31T23:59:60.5000000"
+  },
+  {
+   "utc": "2017-01-01T00:59:60.5+01:00",
+   "taiTicks": 636188256365000000
+  },
+  {
+   "utc": "2016-12-31T23:59:60.5+01:00",
+   "refused": "22:59:60.5 UTC, no leap second"
+  }
+ ],
+ "controls": [
+  {
+   "text": "2015-12-31T23:59:60.5",
+   "spice": "2016-01-01T00:00:00.5000000"
+  },
+  {
+   "text": "2016-06-30T23:59:60.5",
+   "spice": "2016-07-01T00:00:00.5000000"
+  },
+  {
+   "text": "2016-12-31 23:59:60.5 TDB",
+   "spice": "SPICE(BADTIMESTRING)"
+  },
+  {
+   "text": "2016-12-31 23:59:60.5 TDT",
+   "spice": "SPICE(BADTIMESTRING)"
+  },
+  {
+   "text": "2016-12-31T12:30:60.5",
+   "spice": "SPICE(BADTIMESTRING)"
+  }
+ ]
+}

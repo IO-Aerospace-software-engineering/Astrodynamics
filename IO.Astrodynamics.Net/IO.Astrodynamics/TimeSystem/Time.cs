@@ -198,8 +198,12 @@ public readonly record struct Time : IComparable<Time>, IComparable, ISpanParsab
     /// </summary>
     /// <remarks>
     /// A fraction of up to 7 digits is exact; a longer one is rounded to the tick as <see cref="System.DateTime"/>
-    /// parsing rounds it. A second 60 is refused (a time holds no leap second; give a UTC leap second in TAI), and so are a
-    /// tag after <c>Z</c> or an offset, a string without a tag (<see cref="Parse(string, TimeScale)"/> gives one its
+    /// parsing rounds it. A UTC leap second, <c>23:59:60.f</c> in UTC (a <c>Z</c>, an offset, the tag <c>UTC</c>, or an untagged
+    /// string with <see cref="TimeScale.UTC"/>) on the eve of a leap second of the library's table, is read as its instant,
+    /// a time in TAI, since no UTC time holds it (#616): <c>2016-12-31T23:59:60.5Z</c> is 2017-01-01T00:00:36.5 TAI, and
+    /// <see cref="ToUtc"/> of it the second before, 23:59:59.5Z; a 23:59:59 whose fraction of more than 7 digits carries
+    /// there is 23:59:60.0. Any other second 60 is refused (a day without a leap second, another minute, a uniform scale),
+    /// and so are a tag after <c>Z</c> or an offset, a string without a tag (<see cref="Parse(string, TimeScale)"/> gives one its
     /// scale), and the other forms <c>Time(string)</c> read through <see cref="System.DateTime.TryParse(string, out DateTime)"/>
     /// before 11.0.0 (<c>06/21/2024 12:00</c>, RFC 1123). An offset is the UTC instant it writes, never the machine's
     /// local time.
