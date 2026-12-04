@@ -50,11 +50,26 @@ remarks of `WindowSearches`):
 
 This design applies IC-8, unchanged, to the last search that does not follow it. It adds no rule.
 
-The parallel design of #616 (CCSDS dates in a leap second) is asked to name the same rule for a UTC label of a
-leap-second instant (TDB). `Time.Parse` refuses a second 60 and suggests TAI in its message ("a UTC leap second can be
-given in TAI"). If #616 settles on another scale (TAI, or the text kept beside the `Time`), the library has two rules
-for one case. That choice is then S. Guillet's, and #830's implementation follows it. Only the fallback label inside
-the leap second would change.
+**One rule with #616.** The parallel design of #616 (CCSDS dates in a leap second, branch
+`claude/design-616-ccsds-leap-second`) states the rule of the library for a leap-second instant. This design cites it
+as is:
+
+> LS1: no UTC label (a UTC `Time` or a UTC `DateTime`) holds an instant inside a leap second. Such an instant is a
+> `Time` in a uniform scale: the scale of its computation where the library computes it (TDB for the window searches,
+> IC-8 of R15 of #668, and #830), TAI where it is read from a UTC text.
+
+How #830 applies LS1:
+- #830 is the TDB clause: the window searches label TDB.
+- #616 is the TAI clause: a text is UTC plus whole seconds, exact in TAI.
+- Both designs test a leap-second instant with one internal predicate, `TimeScaleConversions.IsInLeapSecond(in Time)`.
+  It is the present test of `InScaleOf`, `t.ConvertTo(UTC) != t`. Whichever implementation merges first adds it.
+
+The two clauses differ in one place. Under Choice 1 B below, the search computes in TAI, but its labels stay TDB. That
+keeps one label for every window search (CSPICE, occultation, field of view and this one), at a cost of at most 50 ns
+of TAI → TDB tick rounding.
+
+Whether TAI or TDB should be the one scale of a leap-second instant across the library is not reopened here. IC-8 is a
+decision.
 
 ## Choice 1: the time argument of the search
 
