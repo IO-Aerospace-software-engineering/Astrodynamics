@@ -177,8 +177,21 @@ public class OmmMeanElementsAndEpochTests
         var exception = Assert.Throws<ArgumentException>(() => omm.ToMeanElements());
 
         Assert.Equal("eccentricity", exception.ParamName);
-        Assert.StartsWith("ECCENTRICITY ", exception.Message);
-        Assert.DoesNotContain("use KeplerianElements.Parabolic", exception.Message);
+        Assert.StartsWith($"ECCENTRICITY {eccentricity.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} is within 1e-6 of 1",
+            exception.Message);
+        Assert.DoesNotContain("Parabolic", exception.Message);
+    }
+
+    [Fact]
+    public void ToMeanElements_SemiMajorAxisAtTheEdgeOfTheBand_IsAccepted()
+    {
+        // e = 1 − 1e-6 (the double 0.99999899999999997) is outside the band, |e − 1| = 1.0000000000287557e-6, on this form too
+        var omm = OmmWith("EARTH", "ICRF", "UTC", MeanElements.CreateWithSemiMajorAxis(Epoch, 6778.137, 1.0 - 1E-06, 51.64, 120.0, 80.0, 30.0));
+
+        var elements = omm.ToMeanElements();
+
+        Assert.False(elements.IsParabolic());
+        Assert.Equal(6778137.0, elements.SemiMajorAxis());
     }
 
     [Fact]
@@ -201,8 +214,8 @@ public class OmmMeanElementsAndEpochTests
     [Fact]
     public void ToTle_InTheNearParabolicBand_StillWritesTheMessage()
     {
-        // FromOMM keeps the band, so that the TLE holds the message's numbers as given; SGP4 refuses it ("TLE elements
-        // suborbital", Vallado's sgp4init too: a bound Earth orbit in the band has q < 748 m)
+        // FromOMM keeps the band, so that the TLE holds the message's numbers, its eccentricity rounded to its field; SGP4
+        // refuses it (CSPICE's evsgp4_c "TLE elements suborbital" here, Vallado's sgp4init too)
         var tle = WithMeanMotionAndEccentricity(0.9999995).ToTle();
 
         Assert.Equal("9999995", tle.Line2.Substring(26, 7));

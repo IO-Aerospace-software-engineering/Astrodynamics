@@ -257,8 +257,9 @@ refuses mean elements of the near-parabolic band from `MEAN_MOTION` (#845, a pat
   `ToKeplerianElements(Time)` threw an `InvalidOperationException` about state vectors. The two forms share one message,
   which no longer points to `KeplerianElements.Parabolic` for mean elements. An `ECCENTRICITY` of 1 or more keeps #759's
   `ArgumentOutOfRangeException`, e = 1 − 1e-6 (the double 0.99999899999999997) is accepted, and `Omm.ToTle` still writes
-  the TLE of the message's numbers. SGP4 refuses that TLE ("TLE elements suborbital"; Vallado's `sgp4init` too), and a
-  bound Earth orbit in the band has a perigee radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
+  the TLE of the message's numbers, its eccentricity rounded to its field. SGP4 refuses that TLE (CSPICE's `evsgp4_c` and
+  Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
+  radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
   of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
 
 **Fixed**

@@ -106,10 +106,10 @@ TLE whose mean motion was the text `Infinity` ([#729](https://github.com/IO-Aero
 `InvalidOperationException` naming `ECCENTRICITY` and its value for an eccentricity of 1 or more: a mean motion defines an
 ellipse, and the TLE field holds a value below 1; before 11.0.0 it wrote 0.9999999, a TLE of another orbit
 ([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)). An eccentricity within 1e-6
-below 1, the near-parabolic band, is written as given: `ToMeanElements` refuses such mean elements
+below 1, the near-parabolic band, is rounded to its field: `ToMeanElements` refuses such mean elements
 ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845)), while `ToTle` writes the
-message's numbers, a TLE SGP4 refuses ("TLE elements suborbital"; a bound Earth orbit in the band has a perigee radius
-below 748 m). `Omm.ToMeanElements` (and `ToTle`) gives a finite mean motion in rad/s above about 2.86e307
+message's numbers, a TLE SGP4 refuses (an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere
+has a perigee radius below 748 m). `Omm.ToMeanElements` (and `ToTle`) gives a finite mean motion in rad/s above about 2.86e307
 rev/day, where (n × 2π) / 86400 gave +Infinity; such elements carry no orbit a TLE can hold. A negative `REV_AT_EPOCH` names `revolutionNumberAtEpoch` in the `ArgumentOutOfRangeException` of
 `TleParameters` (its constructor and the four `CreateWith*` factories), the parameter they take, where it named
 `revNumber` ([#734](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/734)).

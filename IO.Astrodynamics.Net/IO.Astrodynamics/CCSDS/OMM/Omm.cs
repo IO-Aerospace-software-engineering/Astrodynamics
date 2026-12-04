@@ -534,8 +534,7 @@ public class Omm
     private static ArgumentException NearParabolicBand(double eccentricity) =>
         new($"ECCENTRICITY {eccentricity.ToString("R", CultureInfo.InvariantCulture)} is within 1e-6 of 1, the near-parabolic " +
             "band, where the library defines an orbit by its perigee radius and reads its mean anomaly as Barker's: the mean " +
-            "elements of a message do not give them. An orbit of the band is built from its perigee radius, as osculating " +
-            "elements, by KeplerianElements.Parabolic.", "eccentricity");
+            "elements of a message do not give them.", "eccentricity");
 
     #endregion
 
