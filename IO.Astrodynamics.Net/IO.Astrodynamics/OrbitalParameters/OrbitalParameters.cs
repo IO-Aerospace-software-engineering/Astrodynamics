@@ -1536,7 +1536,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <exception cref="InvalidOperationException">
     /// Thrown before the fit when these parameters are not about the Earth (NAIF id 399): a TLE describes an Earth orbit
     /// (#607; before 11.0.0, the fit took them for an Earth orbit and failed, or wrote a TLE of another orbit). Thrown by
-    /// the fit for mean elements, which have no state to fit, and when it does not converge.
+    /// the fit for mean elements, which have no state to fit, and when it does not converge. Thrown before the fit when the
+    /// epoch lies inside a UTC leap second, which the epoch of a TLE cannot state (#616; before, the TLE was written 1 s
+    /// early).
     /// </exception>
     /// <exception cref="ArgumentNullException">Thrown before the fit when <paramref name="name"/> is null, as
     /// <see cref="Tle.Create"/> throws it (#765).</exception>
@@ -1557,6 +1559,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         // The fields of the TLE, checked as Tle.Create checks them, before the fit, whose catch otherwise turned their
         // exception into "TLE conversion ... failed" (#765)
         Tle.CheckFields(name, noradId, cosparId, options.RevolutionNumberAtEpoch, options.ElementSetNumber);
+
+        // The epoch of a TLE holds no leap second (#616), as Tle.Create refuses it, before the fit
+        if (TimeSystem.TimeScaleConversions.IsInLeapSecond(Epoch))
+        {
+            throw new InvalidOperationException(
+                $"The epoch {Epoch} lies inside a UTC leap second (23:59:60), which the epoch of a TLE cannot state.");
+        }
 
         var meanElements = _sharedMeanElementsConverter.Convert(this, noradId, name, cosparId, options.RevolutionNumberAtEpoch,
             options.BStar, options.MaxIterations);

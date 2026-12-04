@@ -17,7 +17,25 @@ public class MeanElements
     /// <summary>
     /// Gets the epoch of the orbital elements.
     /// </summary>
+    /// <remarks>
+    /// A UTC date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the
+    /// second before, 23:59:59.f, the UTC label of its instant (<see cref="IO.Astrodynamics.TimeSystem.Time.ToUtc"/>);
+    /// <see cref="Omm.GetEpoch"/> gives the instant, and the writer writes it <c>23:59:60.fffffff</c>.
+    /// </remarks>
     public DateTime Epoch { get; }
+
+    /// <summary>The TAI instant of an <see cref="Epoch"/> read in a leap second, otherwise null (#616).</summary>
+    internal IO.Astrodynamics.TimeSystem.Time? EpochLeapSecond { get; private set; }
+
+    /// <summary>The epoch as a date of a message: its reading and the instant of a leap second.</summary>
+    internal CcsdsDate EpochDate => new(Epoch, EpochLeapSecond);
+
+    // The reader's, on the elements it builds: the instant of an EPOCH read in a leap second
+    internal MeanElements WithEpochLeapSecond(IO.Astrodynamics.TimeSystem.Time? leapSecond)
+    {
+        EpochLeapSecond = leapSecond;
+        return this;
+    }
 
     /// <summary>
     /// Gets the semi-major axis in kilometers (optional, mutually exclusive with MeanMotion).

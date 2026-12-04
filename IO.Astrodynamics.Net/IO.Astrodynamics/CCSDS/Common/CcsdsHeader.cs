@@ -31,9 +31,17 @@ public class CcsdsHeader
     /// Gets the creation date and time of the message.
     /// </summary>
     /// <remarks>
-    /// Required field. Format: yyyy-MM-ddTHH:mm:ss[.f…][Z|±hh:mm] or yyyy-dddTHH:mm:ss[.f…][Z|±hh:mm] (day of year, #490)
+    /// Required field. Format: yyyy-MM-ddTHH:mm:ss[.f…][Z|±hh:mm] or yyyy-dddTHH:mm:ss[.f…][Z|±hh:mm] (day of year, #490).
+    /// A date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the second
+    /// before, 23:59:59.f, the UTC label of its instant; the writer writes the instant <c>23:59:60.fffffff</c>.
     /// </remarks>
     public DateTime CreationDate { get; }
+
+    /// <summary>The TAI instant of a <see cref="CreationDate"/> read in a leap second, otherwise null (#616).</summary>
+    internal IO.Astrodynamics.TimeSystem.Time? CreationDateLeapSecond { get; init; }
+
+    /// <summary>The creation date as a date of a message.</summary>
+    internal CcsdsDate CreationDateDate => new(CreationDate, CreationDateLeapSecond);
 
     /// <summary>
     /// Gets the originator (creator) of the message.

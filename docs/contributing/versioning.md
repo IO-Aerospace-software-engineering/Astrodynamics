@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.2` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
+| NuGet (`IO.Astrodynamics`) | `11.1.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -50,7 +50,40 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+**Fixed**
+
+- **The planetocentric and geodetic coordinates are `reclat_c`'s and `recgeo_c`'s at the centre, on the axis and near
+  the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), on the design track
+  of #850, decided by S. Guillet, 2026-12-04). `OrbitalParameters.ToPlanetocentric()`, both
+  `CelestialItem.SubObserverPoint` overloads, `Site.SubObserverPoint` and the coordinates of a site from the kernels
+  (`Site.Planetodetic`) take one conversion, CSPICE `reclat_c`'s (internal `Planetocentric.FromBodyFixed`): the latitude
+  atan2(z, √(x² + y²)) of the components divided by the largest, the longitude atan2(y, x), 0 on the polar axis whatever
+  the signs of the zeros of x and y, (0, 0, 0) at the centre of the body; `ToPlanetodetic()` stays `ToPlanetocentric()`
+  then `ToPlanetodetic(body)`, bit for bit (R20 of #668), and so the geodetic coordinate searches. Each took the latitude
+  asin(z / r), which z / r rounding to 1 put up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (at most
+  11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
+  poles), NaN at the centre of the body, where `reclat_c` gives (0, 0, 0) and `recgeo_c` (0, π/2, −b), and the longitude
+  ±π on the polar axis with a negative-zero x, where both give 0. Against `reclat_c`, `recgeo_c` and the exact latitudes
+  in binary128 on 140 points of the Earth (`tools/geodetic_reference/reclat_recgeo_edges.c`, `ReclatRecgeoEdgeTests`):
+  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude atan2(y, x) as before, within
+  2 ulps of `reclat_c`'s off the axis (5.6e-17 rad on these points) and exactly CSPICE's on it, at the centre and on the
+  branch cut; on the 960 Earth points of
+  `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
+  the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
+  of SPICE, SOFA or GMAT moves; the conformance runner moves in four geodetic cases of its frame transformations, toward
+  the suite's CSPICE values, alike on Linux, Windows and macOS arm64 (`frame_transformation_geodetic_near_pole_024`, latitude
+  1.2e-11° → 1.4e-14°; `_lat89p9_400km_031` 1.3e-13° → 0; `_south_023` and `_below_surface_027` at 1e-15 relative of their
+  deltas); the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
+  sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
+  runner's geodetic coordinates take the same conversion, hence its four cases. Migration: none.
+
+**Known limitations**
+
+Those of [11.1.0](#1110), but the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)), fixed by this release.
+
+### 11.1.0
+
+A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -70,8 +103,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22); the planetocentric and geodetic coordinates of `reclat_c` and `recgeo_c` at the
-centre of a body, on its polar axis and near its poles (#777, on the design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); a UTC date in a leap second, read and written by the CCSDS messages and
+`Time.Parse` ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -245,8 +278,37 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   of a 4 × 4 one returned the quaternion of its upper-left block, `Inverse` of a 3 × 2 matrix threw
   `IndexOutOfRangeException` and of a 2 × 3 one returned a matrix, and `SubMatrix` took negative starts and sizes and
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
+- **A UTC leap second is read as its instant in TAI, and a TLE epoch inside one is refused**
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850, decided
+  by S. Guillet, 2026-12-04; a patch under D1 of #850). The leap-second label rule
+  ([time-and-windows.md](../reference/time-and-windows.md#a-utc-label-inside-a-leap-second)): no UTC label holds an
+  instant inside a leap second. `Time.Parse` (and `TryParse`, `ISpanParsable`, the CLI's epochs) reads `23:59:60.f` UTC
+  on the eve of a leap second of the table as its instant, a `Time` whose `Scale` is TAI although the text names UTC:
+  `2016-12-31T23:59:60.5Z` is `2017-01-01T00:00:36.5 TAI` (CSPICE's `str2et`); it threw `FormatException`. Any other
+  second 60 is still refused, with a message that says why. The `Time` accessors of a CCSDS date read in a leap second
+  (`Cdm…Tca`, the other CDM dates, `Opm.GetEpoch()`, `Omm.GetEpoch()`) are that instant in TAI. `Tle.Create` throws
+  `ArgumentException` naming `meanElements`, and `ToTle` and `Omm.ToTle` `InvalidOperationException`, for an epoch inside
+  a leap second, whatever its scale: the epoch of a TLE holds no 23:59:60, and the TLE was written 1 s early.
+  Migration: none for a time outside a leap second; a caller that needs the UTC reading of such an instant reads
+  `ToUtc()`, the second before, and a TLE has no epoch there.
 
 **Fixed**
+- **A CCSDS date in a leap second is read and written**
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). A CDM,
+  OPM or OMM date of `23:59:60.f` on the eve of a leap second of the table (a CDM date, a `CREATION_DATE`, a date under
+  `TIME_SYSTEM = UTC`), which the NDM/XML schema accepts, is read as its instant, which the `Time` accessors and the
+  conversions (`Opm.ToStateVector`, `Omm.ToMeanElements`, `Cdm.ToStateVector`, `Cdm.ToEncounter`) take; its `DateTime`
+  property reads the second before, 23:59:59.f, the UTC label of that instant, and setting it (an `init`, a `with`) sets
+  a date without the instant. The writers write it `23:59:60.fffffff`, read back to the tick, and so do the dates the
+  library writes from an instant (`EncounterCase.ToCdm`'s `TCA` and screening period, `Opm.CreateFromStateVector`,
+  `Spacecraft.ToOpm`, `ImpulseManeuver.ToOpmManeuverParameters`). Before, the reader threw its parse exception (the
+  whole message lost) and the writers wrote such an instant 23:59:59.f, 1 s early (7.5 km along-track in LEO once
+  propagated from the label). A second 60 in an OPM or OMM date under another `TIME_SYSTEM`, and the data of such a
+  date given to `new Opm` or `new Omm` under another one, are refused. `astro time-converter --to utc` writes such an
+  instant `23:59:60.fffffffZ` in ISO and refuses it in a Julian date, in seconds and in local time (exit code 2), where
+  it wrote the second before. A 23:59:59 whose fraction of more than 7 digits carries on the eve of a leap second is
+  23:59:60.0 in `Time.Parse` and the CCSDS readers, as `str2et`; it was 00:00:00 of the next day, 1 s late.
+  Migration: none.
 
 - **The conformance runner applies the rules of the suite** ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345),
   [#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456),
@@ -504,31 +566,6 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
   Migration: none.
 
-- **The planetocentric and geodetic coordinates are `reclat_c`'s and `recgeo_c`'s at the centre, on the axis and near
-  the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), on the design track
-  of #850, decided by S. Guillet, 2026-12-04). `OrbitalParameters.ToPlanetocentric()`, both
-  `CelestialItem.SubObserverPoint` overloads, `Site.SubObserverPoint` and the coordinates of a site from the kernels
-  (`Site.Planetodetic`) take one conversion, CSPICE `reclat_c`'s (internal `Planetocentric.FromBodyFixed`): the latitude
-  atan2(z, √(x² + y²)) of the components divided by the largest, the longitude atan2(y, x), 0 on the polar axis whatever
-  the signs of the zeros of x and y, (0, 0, 0) at the centre of the body; `ToPlanetodetic()` stays `ToPlanetocentric()`
-  then `ToPlanetodetic(body)`, bit for bit (R20 of #668), and so the geodetic coordinate searches. Each took the latitude
-  asin(z / r), which z / r rounding to 1 put up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (at most
-  11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
-  poles), NaN at the centre of the body, where `reclat_c` gives (0, 0, 0) and `recgeo_c` (0, π/2, −b), and the longitude
-  ±π on the polar axis with a negative-zero x, where both give 0. Against `reclat_c`, `recgeo_c` and the exact latitudes
-  in binary128 on 140 points of the Earth (`tools/geodetic_reference/reclat_recgeo_edges.c`, `ReclatRecgeoEdgeTests`):
-  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude atan2(y, x) as before, within
-  2 ulps of `reclat_c`'s off the axis (5.6e-17 rad on these points) and exactly CSPICE's on it, at the centre and on the
-  branch cut; on the 960 Earth points of
-  `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
-  the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
-  of SPICE, SOFA or GMAT moves; the conformance runner moves in four geodetic cases of its frame transformations, toward
-  the suite's CSPICE values, alike on Linux, Windows and macOS arm64 (`frame_transformation_geodetic_near_pole_024`, latitude
-  1.2e-11° → 1.4e-14°; `_lat89p9_400km_031` 1.3e-13° → 0; `_south_023` and `_below_surface_027` at 1e-15 relative of their
-  deltas); the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
-  sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
-  runner's geodetic coordinates take the same conversion, hence its four cases. Migration: none.
-
 **Known limitations**
 
 Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of a kernel set
@@ -559,11 +596,9 @@ and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-softwa
 and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
 [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
 [#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743))
-and the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)),
+and a CCSDS date in a leap second ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)),
 fixed by this release, and:
 
-- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
-  second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.
 - **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
