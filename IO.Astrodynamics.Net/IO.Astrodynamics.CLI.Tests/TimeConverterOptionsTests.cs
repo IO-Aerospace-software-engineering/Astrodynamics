@@ -149,6 +149,36 @@ public class TimeConverterOptionsTests
         }
     }
 
+    /// <summary>
+    /// A UTC leap second (#616): 2016-12-31T23:59:60.5Z is 2017-01-01T00:00:36.5 TAI (CSPICE's str2et, the reference of
+    /// <c>tools/leap_second_reference</c>; TAI − UTC = 36 s before the leap second). It is read (exit code 2 before), written
+    /// 23:59:60.5000000Z in UTC ISO, and refused in a UTC form that cannot state it, where its label would be the second
+    /// before.
+    /// </summary>
+    [Fact]
+    public void ALeapSecond_IsRead_AndWrittenInUtcIso_RefusedWhereNoUtcFormHoldsIt()
+    {
+        Assert.Equal($"2017-01-01T00:00:36.5000000 TAI{Environment.NewLine}", Run("2016-12-31T23:59:60.5Z", to: "tai"));
+        Assert.Equal($"2016-12-31T23:59:60.5000000Z{Environment.NewLine}", Run("2016-12-31T23:59:60.5Z", to: "utc"));
+        Assert.Equal($"2016-12-31T23:59:60.5000000Z{Environment.NewLine}", Run("2017-01-01T00:00:36.5 TAI", to: "utc"));
+        using (Configuration.Lock())
+        {
+            foreach (var args in new[]
+                     {
+                         Args("2016-12-31T23:59:60.5Z", "utc", "jd", false, false, false),
+                         Args("2016-12-31T23:59:60.5Z", "utc", "seconds", false, false, false),
+                         Args("2016-12-31T23:59:60.5Z", "local", null, false, false, false)
+                     })
+            {
+                Assert.Contains("leap second", CliRun.Fails(2, args));
+            }
+
+            // A second 60 of no leap second stays an input error, the command's message of an epoch it cannot read
+            Assert.StartsWith("Error: epoch: '2015-12-31T23:59:60.5Z' is not an epoch",
+                CliRun.Fails(2, "time-converter", "2015-12-31T23:59:60.5Z"));
+        }
+    }
+
     private static string[] Args(string epoch, string? to, string? format, bool toTdb, bool toUtc, bool toSeconds)
     {
         var args = new List<string> { "time-converter", epoch };

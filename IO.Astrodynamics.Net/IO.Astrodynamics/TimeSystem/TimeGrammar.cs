@@ -47,13 +47,23 @@ internal static class TimeGrammar
         "a time is yyyy-MM-dd or yyyy-DDD, optionally followed by T (or a space) and hh:mm[:ss[.f]], then Z, ±hh:mm or a scale tag (UTC, TT, TDT, TDB, TAI, GPS), or a Julian date 'JD n TAG' or 'n JD TAG'";
 
     /// <summary>
-    /// Parses a CCSDS date, the strict branch of the grammar: the UTC instant (<see cref="DateTimeKind.Utc"/>), the offset
-    /// applied; false for a text outside the two CCSDS forms or a field out of range (#619), a year 0000 or a day of year
-    /// outside the year included.
+    /// Parses a CCSDS date, the strict branch of the grammar: the UTC reading (<see cref="DateTimeKind.Utc"/>), the offset
+    /// applied, or the clock reading of another time system; false for a text outside the two CCSDS forms or a field out
+    /// of range (#619), a year 0000 or a day of year outside the year included.
     /// </summary>
-    internal static bool TryParseCcsds(string value, out DateTime utc)
+    /// <param name="value">The text.</param>
+    /// <param name="utc">Whether the date is a UTC reading (a CDM date, a <c>CREATION_DATE</c>, a date under
+    /// <c>TIME_SYSTEM = UTC</c>), where a second 60 names a leap second (LS2 of #616); in any other time system a second
+    /// 60 is refused.</param>
+    /// <param name="reading">The reading: for an instant inside a leap second, the second before (23:59:59.f, the UTC
+    /// label <see cref="TimeScaleConversions.FromTai"/> gives it, LS1).</param>
+    /// <param name="leapSecond">The TAI instant when the date is inside a leap second, otherwise null.</param>
+    /// <param name="secondSixty">Whether a refused text holds a second 60, for the message of the caller.</param>
+    internal static bool TryParseCcsds(string value, bool utc, out DateTime reading, out Time? leapSecond, out bool secondSixty)
     {
-        utc = default;
+        reading = default;
+        leapSecond = null;
+        secondSixty = false;
         if (value == null)
         {
             return false;
@@ -65,12 +75,17 @@ internal static class TimeGrammar
             return false;
         }
 
-        if (!TryCalendarTicks(match, out long ticks, out _))
+        if (!TryCalendarTicks(match, utc, out long ticks, out long? leapTaiTicks, out secondSixty))
         {
             return false;
         }
 
-        utc = new DateTime(ticks, DateTimeKind.Utc);
+        if (leapTaiTicks is { } tai)
+        {
+            leapSecond = new Time(new DateTime(tai), TimeScale.TAI);
+        }
+
+        reading = new DateTime(ticks, DateTimeKind.Utc);
         return true;
     }
 
@@ -102,27 +117,34 @@ internal static class TimeGrammar
     {
         result = default;
         string value = match.Value;
-        if (!TryCalendarTicks(match, out long ticks, out bool leapSecond))
-        {
-            error = leapSecond
-                ? $"'{value}' holds a second 60: a Time holds no leap second (a UTC leap second can be given in TAI)."
-                : $"'{value}' holds a field out of its range.";
-            return false;
-        }
-
         TimeScale? named = match.Groups["zone"].Success
             // Z or an offset: the UTC instant, never the machine's local time
             ? TimeScale.UTC
             : match.Groups["tag"].Success
                 ? ScaleOfTag(match.Groups["tag"].Value)
                 : null;
+
+        // A second 60 names a leap second in UTC only (LS2 of #616); the scale is checked after the fields, as before, so a
+        // string that names none is read as UTC here and refused by TryScale
+        var prospective = named ?? untaggedScale;
+        if (!TryCalendarTicks(match, prospective is null or TimeScale.UTC, out long ticks, out long? leapTaiTicks, out bool secondSixty))
+        {
+            error = !secondSixty
+                ? $"'{value}' holds a field out of its range."
+                : prospective is null or TimeScale.UTC
+                    ? $"'{value}' holds a second 60 that is no leap second of the library's table: a UTC leap second is 23:59:60 UTC of the eve of one (the last 2016-12-31T23:59:60Z)."
+                    : $"'{value}' holds a second 60 in {prospective.Value}, a uniform scale, which has no leap second (a UTC leap second is 23:59:60 UTC).";
+            return false;
+        }
+
         if (!TryScale(value, named, untaggedScale, "end it with Z, an offset or a tag (UTC, TT, TDB, TAI, GPS)", out var scale,
                 out error))
         {
             return false;
         }
 
-        result = new Time(new DateTime(ticks), scale);
+        // An instant inside a leap second, which no UTC label holds, is a TAI time (LS1 of #616)
+        result = leapTaiTicks is { } tai ? new Time(new DateTime(tai), TimeScale.TAI) : new Time(new DateTime(ticks), scale);
         return true;
     }
 
@@ -193,11 +215,15 @@ internal static class TimeGrammar
         _ => TimeScale.UTC
     };
 
-    // The ticks of the calendar of a match, the offset of its zone applied; false for a field out of range
-    private static bool TryCalendarTicks(Match match, out long ticks, out bool leapSecond)
+    // The ticks of the calendar of a match, the offset of its zone applied; false for a field out of range. For a UTC
+    // reading (utc), a second 60 on the eve of a leap second of the table, and a 23:59:59 there whose fraction carries
+    // into the next second, are the instant of that leap second (LS2 of #616): its TAI ticks, the ticks the UTC label of
+    // that instant, the second before (FromTai); a second 60 anywhere else, or not in UTC, is out of range (secondSixty)
+    private static bool TryCalendarTicks(Match match, bool utc, out long ticks, out long? leapTaiTicks, out bool secondSixty)
     {
         ticks = 0;
-        leapSecond = false;
+        leapTaiTicks = null;
+        secondSixty = false;
         int year = Int(match, "year");
         if (year < 1)
         {
@@ -227,23 +253,18 @@ internal static class TimeGrammar
         int hour = match.Groups["hour"].Success ? Int(match, "hour") : 0;
         int minute = match.Groups["minute"].Success ? Int(match, "minute") : 0;
         int second = match.Groups["second"].Success ? Int(match, "second") : 0;
-        if (second == 60 && hour <= 23 && minute <= 59)
-        {
-            leapSecond = true;
-            return false;
-        }
 
+        // A second 60 is read as the second after a 59, whose start must be 23:59:59 UTC of an eve
+        bool sixty = second == 60;
+        secondSixty = sixty;
         if (month < 1 || month > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 ||
-            second > 59)
+            second > 60)
         {
             return false;
         }
 
-        ticks = new DateTime(year, month, day, hour, minute, second).Ticks;
-        if (match.Groups["fraction"].Success)
-        {
-            ticks += FractionTicks(match.Groups["fraction"].Value);
-        }
+        ticks = new DateTime(year, month, day, hour, minute, sixty ? 59 : second).Ticks;
+        long fraction = match.Groups["fraction"].Success ? FractionTicks(match.Groups["fraction"].Value) : 0L;
 
         var zone = match.Groups["zone"];
         if (zone.Success && zone.Length > 1)
@@ -260,6 +281,34 @@ internal static class TimeGrammar
             ticks -= zone.Value[0] == '+' ? offset : -offset;
         }
 
+        // ticks is now the UTC start of the second named (of the 59 before it for a second 60)
+        if (sixty || (utc && fraction == TimeSpan.TicksPerSecond))
+        {
+            if (utc && TimeScaleConversions.TryLeapSecondAfter(ticks, out long leapStart))
+            {
+                // The leap second: 23:59:60 + f, or 23:59:59 + a fraction that carries (CSPICE's str2et: 23:59:59.99999999
+                // is 23:59:60.0); a second 60 whose fraction carries is 00:00:00 UTC of the next day, outside it
+                long tai = leapStart + (sixty ? fraction : 0L);
+                if (tai < leapStart + TimeSpan.TicksPerSecond)
+                {
+                    leapTaiTicks = tai;
+                    ticks = TimeScaleConversions.FromTai(new DateTime(tai), TimeScale.UTC).Ticks;
+                    return true;
+                }
+
+                // 23:59:59 + 1 s in the UTC calendar, which has no second 60: 00:00:00 of the next day
+                ticks += TimeSpan.TicksPerSecond;
+                return true;
+            }
+
+            if (sixty)
+            {
+                return false;
+            }
+        }
+
+        secondSixty = false;
+        ticks += fraction;
         return ticks >= DateTime.MinValue.Ticks && ticks <= DateTime.MaxValue.Ticks;
     }
 
