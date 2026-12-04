@@ -35,8 +35,8 @@ public class CcsdsLeapSecondTests
     private static readonly CcsdsReadOptions SchemaOnly = new() { ValidateContent = false };
 
     // The ET of the library's instant (its one-term TDB - TT) and str2et's differ by up to 1.24 µs (#455), 6.3e-4 m of the
-    // rotation at 7000 km at most; measured 9.1e-5 m at this instant (Linux x64; the model difference, not integration
-    // noise), twice that
+    // rotation at 7000 km at most; measured 9.1e-5 m at this instant (Linux x64, the one platform of the Validation category; the model
+    // difference, not integration noise), twice that
     private const double PositionToleranceMeters = 2e-4;
 
     private static readonly string CcsdsTests = Path.Combine("..", "..", "..", "CCSDS");
@@ -158,7 +158,9 @@ public class CcsdsLeapSecondTests
         Assert.Contains($"<ndm:TCA>{LeapWritten}Z</ndm:TCA>", exported.ToXml(new CcsdsWriteOptions { ValidateContent = false }));
     }
 
+    // CspiceDirect reads CSPICE's own symbols, which the Windows DLL does not export: the Validation category, Linux only
     [Fact]
+    [Trait("Category", "Validation")]
     public void AnItrfCdmAtALeapSecondTca_IsRotatedAtTheInstant()
     {
         var xml = Replace(Message().ToXml(new CcsdsWriteOptions { ValidateContent = false }), "TCA", LeapText + "Z");
