@@ -1280,37 +1280,39 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     }
 
     /// <summary>
-    /// Return the sub-observer coordinates based on ellipsoid interception 
+    /// The planetocentric coordinates of this item seen from <paramref name="target"/> in the body-fixed frame of the
+    /// target: the longitude and latitude of the sub-observer point (the point of the target's surface below this item
+    /// along the line to its centre) and the distance to that centre, CSPICE <c>reclat_c</c> of the position this item
+    /// reads from the target (<see cref="Planetocentric"/>, #777: (0, 0, 0) at the centre, the longitude 0 on the polar
+    /// axis).
     /// </summary>
-    /// <param name="target"></param>
-    /// <param name="epoch"></param>
-    /// <param name="aberration"></param>
-    /// <returns></returns>
+    /// <param name="target">The body below the observer, whose frame the coordinates take.</param>
+    /// <param name="epoch">The epoch of the read.</param>
+    /// <param name="aberration">The aberration correction of the read.</param>
+    /// <returns>The longitude and planetocentric latitude (rad) and the distance to the target's centre (m).</returns>
+    /// <remarks>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
+    /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</remarks>
     public Planetocentric SubObserverPoint(CelestialBody target, in Time epoch, Aberration aberration)
     {
         var position = GetEphemeris(epoch, target, target.Frame, aberration).Position;
 
-        var lon = System.Math.Atan2(position.Y, position.X);
-
-        var lat = System.Math.Asin(position.Z / position.Magnitude());
-
-        return new Planetocentric(lon, lat, position.Magnitude());
+        return Planetocentric.FromBodyFixed(position);
     }
 
     /// <summary>
-    /// Get sub observer point
+    /// The planetocentric coordinates of a position given in a body-fixed frame, CSPICE <c>reclat_c</c>'s
+    /// (<see cref="Planetocentric"/>, #777: (0, 0, 0) at the origin, the longitude 0 on the polar axis). The epoch and the
+    /// correction are not read.
     /// </summary>
-    /// <param name="position"></param>
-    /// <param name="epoch"></param>
-    /// <param name="aberration"></param>
-    /// <returns></returns>
+    /// <param name="position">The position in the body-fixed frame, m.</param>
+    /// <param name="epoch">Not read.</param>
+    /// <param name="aberration">Not read.</param>
+    /// <returns>The longitude and planetocentric latitude (rad) and the radius (m) of the position.</returns>
+    /// <remarks>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
+    /// axis, NaN at the origin, and the longitude ±π on the axis with a negative-zero x.</remarks>
     public Planetocentric SubObserverPoint(in Vector3 position, in Time epoch, Aberration aberration)
     {
-        var lon = System.Math.Atan2(position.Y, position.X);
-
-        var lat = System.Math.Asin(position.Z / position.Magnitude());
-
-        return new Planetocentric(lon, lat, position.Magnitude());
+        return Planetocentric.FromBodyFixed(position);
     }
 
     /// <summary>

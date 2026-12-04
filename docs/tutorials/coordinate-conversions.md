@@ -137,8 +137,8 @@ var back = planetocentric.ToPlanetodetic(earth); // coords, to about 1e-15
 
 The geodetic coordinates of a state take one call, on the ellipsoid of its observer and in its body-fixed frame at the
 state's epoch (the body's `Frame`: ITRF93 for the Earth, not the `IAU_EARTH` of the block above; the geodetic
-coordinates are those of CSPICE `recgeo_c` but at the centre of the body and on the polar axis with a negative-zero
-coordinate, see [Sites](../reference/sites.md#planetodetic)) (an observer that is not a `CelestialBody` throws `InvalidOperationException`), and the body-fixed
+coordinates are those of CSPICE `recgeo_c`, at the centre of the body and on the polar axis included, see
+[Sites](../reference/sites.md#planetodetic)) (an observer that is not a `CelestialBody` throws `InvalidOperationException`), and the body-fixed
 position of a geodetic point one more:
 
 ```csharp

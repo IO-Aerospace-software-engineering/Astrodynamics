@@ -149,18 +149,14 @@ namespace IO.Astrodynamics.Surface
         }
 
         /// <summary>
-        /// Get site planetocentric coordinates
+        /// The planetocentric coordinates of the site's position at J2000 in its body's frame (<see cref="Planetocentric"/>,
+        /// CSPICE <c>reclat_c</c>), whose geodetic coordinates are the <see cref="Planetodetic"/> of a site from the kernels.
         /// </summary>
-        /// <returns></returns>
         private Planetocentric GetPlanetocentricCoordinates()
         {
             var position = InitialOrbitalParameters.ToStateVector().Position;
 
-            var lon = System.Math.Atan2(position.Y, position.X);
-
-            var lat = System.Math.Asin(position.Z / position.Magnitude());
-
-            return new Planetocentric(lon, lat, position.Magnitude());
+            return Planetocentric.FromBodyFixed(position);
         }
 
         /// <summary>
@@ -510,21 +506,22 @@ namespace IO.Astrodynamics.Surface
         }
 
         /// <summary>
-        /// Get sub observer point of the site
+        /// The planetocentric coordinates of the site seen from <paramref name="target"/> in the body-fixed frame of the
+        /// target: the longitude and latitude of the sub-site point and the distance to the target's centre, CSPICE
+        /// <c>reclat_c</c> of the position the site reads from the target (<see cref="Planetocentric"/>, #777: (0, 0, 0) at
+        /// the centre, the longitude 0 on the polar axis).
         /// </summary>
-        /// <param name="target"></param>
-        /// <param name="epoch"></param>
-        /// <param name="aberration"></param>
-        /// <returns></returns>
+        /// <param name="target">The body below the site, whose frame the coordinates take.</param>
+        /// <param name="epoch">The epoch of the read.</param>
+        /// <param name="aberration">The aberration correction of the read.</param>
+        /// <returns>The longitude and planetocentric latitude (rad) and the distance to the target's centre (m).</returns>
+        /// <remarks>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
+        /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</remarks>
         public Planetocentric SubObserverPoint(CelestialBody target, in Time epoch, Aberration aberration)
         {
             var position = GetEphemeris(epoch, target, target.Frame, aberration).Position;
 
-            var lon = System.Math.Atan2(position.Y, position.X);
-
-            var lat = System.Math.Asin(position.Z / position.Magnitude());
-
-            return new Planetocentric(lon, lat, position.Magnitude());
+            return Planetocentric.FromBodyFixed(position);
         }
 
         /// <summary>

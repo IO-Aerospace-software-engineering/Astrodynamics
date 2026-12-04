@@ -1356,24 +1356,23 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <summary>
     /// The planetocentric coordinates of the position in the body-fixed frame of the observer, a
     /// <see cref="CelestialBody"/>: the position rotated to the body's frame at the epoch (<see cref="ToFrame(Frame)"/>),
-    /// then longitude atan2(y, x), latitude asin(z / r) and radius r, CSPICE <c>reclat_c</c>'s but on the degenerate
-    /// positions of the remarks.
+    /// then CSPICE <c>reclat_c</c>'s coordinates: longitude atan2(y, x), latitude atan2(z, √(x² + y²)) in
+    /// <c>reclat_c</c>'s arithmetic and radius r; 0 for the longitude on the polar axis, whatever the signs of the zeros of
+    /// x and y, and (0, 0, 0) at the centre of the body.
     /// </summary>
     /// <returns>The planetocentric longitude and latitude (rad) and radius (m) of the position.</returns>
-    /// <remarks>Before 11.0.0 <c>ToPlanetocentric(Aberration)</c>, whose correction was not used (R20 of #668). Where it
-    /// differs from <c>reclat_c</c>: at the centre of the body the latitude is NaN (asin(0/0)), where <c>reclat_c</c>
-    /// gives (0, 0, 0); on the polar axis with a negative-zero x (and y), the longitude is ±π (atan2 of signed zeros),
-    /// where <c>reclat_c</c> gives 0 (on the axis with +0, the longitude is 0 and the latitude ±π/2); within about 1e-5
-    /// rad of the poles asin(z / r) loses digits (7.6e-12 rad of the geodetic latitude derived from it on the Earth). A
-    /// known limitation of 11.0.0, the path of 10.x kept bit for bit.</remarks>
+    /// <remarks>Before 11.0.0 <c>ToPlanetocentric(Aberration)</c>, whose correction was not used (R20 of #668). Before
+    /// #777 the latitude was asin(z / r), up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (where z / r
+    /// rounds to 1), NaN at the centre of the body, and the longitude ±π on the polar axis with a negative-zero x; the
+    /// latitude is now within an ulp of the exact one (equal to <c>reclat_c</c>'s on glibc), the longitude
+    /// <c>reclat_c</c>'s to an ulp (exactly on the axis and on the branch cut).</remarks>
     /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/>, which has no
     /// body-fixed frame (before 11.0.0 an <see cref="InvalidCastException"/>).</exception>
     public Planetocentric ToPlanetocentric()
     {
         var body = ObserverBody(nameof(ToPlanetocentric));
         var position = ToFrame(body.Frame).ToStateVector().Position;
-        double radius = position.Magnitude();
-        return new Planetocentric(System.Math.Atan2(position.Y, position.X), System.Math.Asin(position.Z / radius), radius);
+        return Planetocentric.FromBodyFixed(position);
     }
 
     /// <summary>
@@ -1382,12 +1381,14 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <see cref="Planetocentric.ToPlanetodetic(CelestialBody)"/>, bit for bit, in one call (R20 of #668).
     /// </summary>
     /// <returns>The geodetic longitude and latitude (rad) and altitude (m) of the position, CSPICE <c>recgeo_c</c>'s on the
-    /// body's equatorial radius and flattening but on the degenerate positions of the remarks.</returns>
-    /// <remarks>The latitude is that of the planetocentric step, so it differs from <c>recgeo_c</c> where
-    /// <see cref="ToPlanetocentric()"/> differs from <c>reclat_c</c>: 7.6e-12 rad 1.75e-5 rad from the poles of the
-    /// Earth, 5.6e-16 rad below 1.5 rad; at the centre of the body the latitude and the altitude are NaN, where
-    /// <c>recgeo_c</c> gives (0, π/2, −b); on the polar axis with a negative-zero x (and y), the longitude is ±π, where
-    /// <c>recgeo_c</c> gives 0.</remarks>
+    /// body's equatorial radius and flattening: (0, π/2, −b) at the centre of the body, the longitude 0 on the polar axis
+    /// and −π on the branch cut (y = −0, x &lt; 0), as <c>recgeo_c</c>.</returns>
+    /// <remarks>The longitude is that of <see cref="ToPlanetocentric()"/>, kept as given. Before #777 the planetocentric
+    /// step lost digits near the poles: the geodetic latitude was up to 1.8e-8 rad off within about 1.8e-8 rad of the
+    /// polar axis (7.6e-12 rad at 1.75e-5 rad from the poles of the Earth), NaN with the altitude at the centre of the
+    /// body, and the longitude ±π on the polar axis with a negative-zero x; it is now within 4.4e-16 rad of
+    /// <c>recgeo_c</c> on the Earth points of <c>tools/geodetic_reference</c> and within 2.2e-16 rad of the exact latitude
+    /// near the poles.</remarks>
     /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/>, which has no
     /// ellipsoid.</exception>
     public Planetodetic ToPlanetodetic()

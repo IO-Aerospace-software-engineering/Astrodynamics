@@ -70,7 +70,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); the planetocentric and geodetic coordinates of `reclat_c` and `recgeo_c` at the
+centre of a body, on its polar axis and near its poles (#777, on the design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -503,6 +504,27 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   RK7(8) 11.9 ms (5.5 ms), so RK7(8) is no longer "faster than Velocity-Verlet at 1 s" but at 1.2 times its cost.
   Migration: none.
 
+- **The planetocentric and geodetic coordinates are `reclat_c`'s and `recgeo_c`'s at the centre, on the axis and near
+  the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), on the design track
+  of #850, decided by S. Guillet, 2026-12-04). `OrbitalParameters.ToPlanetocentric()`, both
+  `CelestialItem.SubObserverPoint` overloads, `Site.SubObserverPoint` and the coordinates of a site from the kernels
+  (`Site.Planetodetic`) take one conversion, CSPICE `reclat_c`'s (internal `Planetocentric.FromBodyFixed`): the latitude
+  atan2(z, √(x² + y²)) of the components divided by the largest, the longitude atan2(y, x), 0 on the polar axis whatever
+  the signs of the zeros of x and y, (0, 0, 0) at the centre of the body; `ToPlanetodetic()` stays `ToPlanetocentric()`
+  then `ToPlanetodetic(body)`, bit for bit (R20 of #668), and so the geodetic coordinate searches. Each took the latitude
+  asin(z / r), which z / r rounding to 1 put up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (at most
+  12 cm at the surface of the Earth, 0.8 m at GEO, 7 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
+  poles), NaN at the centre of the body, where `reclat_c` gives (0, 0, 0) and `recgeo_c` (0, π/2, −b), and the longitude
+  ±π on the polar axis with a negative-zero x, where both give 0. Against `reclat_c`, `recgeo_c` and the exact latitudes
+  in binary128 on 140 points of the Earth (`tools/geodetic_reference/reclat_recgeo_edges.c`, `ReclatRecgeoEdgeTests`):
+  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude 5.6e-17 rad from `reclat_c`'s off
+  the axis and exactly CSPICE's on it, at the centre and on the branch cut; on the 960 Earth points of
+  `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
+  the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
+  of SPICE, SOFA or GMAT moves; the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
+  sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
+  runner's geodetic coordinates take the same conversion. Migration: none.
+
 **Known limitations**
 
 Those of [11.0.2](#1102), but the Cosmographia export and the names and codes of a kernel set
@@ -532,7 +554,8 @@ and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-softwa
 [#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723))
 and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
 [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
-[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
+[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743))
+and the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)),
 fixed by this release, and:
 
 - **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap

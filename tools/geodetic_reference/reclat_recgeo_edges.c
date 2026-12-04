@@ -1,7 +1,7 @@
 /*
  * Reference values of #777: CSPICE reclat_c and recgeo_c (N0067), and the exact planetocentric and geodetic latitudes in
  * binary128, at the degenerate positions (the centre, the polar axis with signed zeros, the branch cut of the longitude)
- * and on a sweep toward the poles of the Earth (pck00011 radii). Each line: a label, the three components as IEEE bits
+ * on positions whose squares overflow or underflow, and on a sweep toward the poles of the Earth (pck00011 radii). Each line: a label, the three components as IEEE bits
  * (hex), then reclat_c (radius, longitude, latitude), recgeo_c (longitude, latitude, altitude), the binary128 planetocentric
  * latitude and the binary128 geodetic latitude and altitude, all rounded to double. See README.md.
  */
@@ -62,6 +62,11 @@ int main(void)
     Line("southpole-negzero-xy", -0.0, -0.0, -B);
     Line("geo-axis-negzero-xy", -0.0, -0.0, 42164e3);
     Line("branchcut-negzero-y", -A, -0.0, 0.0);
+    /* Components whose squares overflow, underflow, or underflow in x² + y² alone (the scaling of the latitude) */
+    Line("scale-huge", 1e200, -2e200, 3e200);
+    Line("scale-tiny", 1e-200, -2e-200, 3e-200);
+    Line("scale-mixed", 1.53e-162, 0.0, 1e-150);
+    Line("scale-huge-nearaxis", 1e192, 1e192, 1e200);
     const double altitudes[] = {0.0, 400e3, 35786e3, 384400e3};
     const double lambda = 17.2 * M_PI / 180.0;
     for (int ia = 0; ia < 4; ia++)
