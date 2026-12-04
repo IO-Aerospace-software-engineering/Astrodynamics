@@ -522,9 +522,12 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   branch cut; on the 960 Earth points of
   `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
   the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
-  of SPICE, SOFA or GMAT moves; the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
+  of SPICE, SOFA or GMAT moves; the conformance runner moves in four geodetic cases of its frame transformations, toward
+  the suite's CSPICE values, alike on Linux, Windows and macOS arm64 (`frame_transformation_geodetic_near_pole_024`, latitude
+  1.2e-11° → 1.4e-14°; `_lat89p9_400km_031` 1.3e-13° → 0; `_south_023` and `_below_surface_027` at 1e-15 relative of their
+  deltas); the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
   sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
-  runner's geodetic coordinates take the same conversion. Migration: none.
+  runner's geodetic coordinates take the same conversion, hence its four cases. Migration: none.
 
 **Known limitations**
 

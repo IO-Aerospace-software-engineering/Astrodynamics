@@ -125,7 +125,8 @@ public class GeodeticOneCallTests
 
         _output.WriteLine($"ToPlanetodetic() against recgeo_c, {EarthPoints().Length} Earth points: longitude {longitude:E2} rad, " +
                           $"latitude {latitude:E2} rad ({latitudeOffPoles:E2} below 1.5 rad), altitude {altitude:E2} of max(|h|, a)");
-        // Measured 2026-12-04 (Linux): 0 rad; 4.4e-16 rad in latitude, also below 1.5 rad; 6.5e-16. The latitude is that of
+        // Measured 2026-12-04 on Linux, Windows and macOS arm64 (CI run 47336810512): 0 rad (5.6e-17 on Windows and
+        // macOS); 4.4e-16 rad in latitude, also below 1.5 rad; 6.5e-16. The latitude is that of
         // the two calls the one call equals bit for bit (R20's design), whose planetocentric step is reclat_c's since #777:
         // before, its asin(z / r) put the latitude 7.6e-12 rad off at 1.75e-5 rad from the poles (112 m from the axis),
         // 5.6e-16 rad below 1.5 rad

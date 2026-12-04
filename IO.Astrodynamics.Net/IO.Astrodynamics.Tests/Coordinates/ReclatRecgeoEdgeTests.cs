@@ -34,7 +34,8 @@ public class ReclatRecgeoEdgeTests
     private const string ReferenceFile = "Data/GeodeticReference/reclat_recgeo_edges.txt";
     private static readonly TimeSystem.Time Epoch = new(2024, 6, 21, 12, 0, 0, TimeScale.TDB);
 
-    // Thresholds, twice the worst measured on Linux (2026-12-04), never below two ulps of π/2: the planetocentric and
+    // Thresholds, twice the worst measured on Linux, Windows and macOS arm64 (CI run 47336810512, 2026-12-04; the three
+    // alike), never below two ulps of π/2: the planetocentric and
     // geodetic latitudes 2.2e-16 rad from the exact ones (one ulp; DSS-13 2.2e-16 rad from recgeo_c); the altitude
     // 3.5e-16 of max(|r|, a) (DSS-13 6.8e-10 m, 1.1e-16 of a); the longitude 5.6e-17 rad from reclat_c's off the axis
     // (its atan2 of the components divided by the largest, one rounding more; up to 2 ulps, 4.4e-16 rad, over 3M random
@@ -229,7 +230,7 @@ public class ReclatRecgeoEdgeTests
             $"DSS-13 against recgeo_c: longitude {site.Planetodetic.Longitude - longitude:E2} rad, latitude {site.Planetodetic.Latitude - latitude:E2} rad, altitude {site.Planetodetic.Altitude - 1070.8505951920122:E2} m"));
         Assert.True(System.Math.Abs(site.Planetodetic.Longitude - longitude) <= LongitudeTolerance);
         Assert.True(System.Math.Abs(site.Planetodetic.Latitude - latitude) <= LatitudeTolerance);
-        // Twice the 6.8e-10 m measured (2026-12-04, Linux)
+        // Twice the 6.8e-10 m measured on Linux and Windows (2.8e-11 m on macOS arm64; CI run 47336810512)
         Assert.True(System.Math.Abs(site.Planetodetic.Altitude - 1070.8505951920122) <= 1.4e-9);
     }
 
