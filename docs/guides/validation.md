@@ -244,7 +244,7 @@ runs with the Earth, the Moon and Mars oriented through SPICE by the kernels of 
 | Spacecraft | the case's mass, area and coefficients; without drag and SRP a case may omit them | drag or SRP without the spacecraft block, which the runner defaulted before |
 | Epochs | `EpochParser`: the tags of §3 (UTC, TAI, TT, TDB), a window end with up to 7 decimals (004, 005) | another form |
 | Kernels | the case's `kernels`, loaded after the runner's (`CaseKernels`): the Mars cut that gives the centre of Mars (499), `moon_assoc_pa.tf`, which associates the Moon with MOON_PA in place of MOON_ME | a file missing or left as an LFS pointer |
-| Integrator | RK7(8) at 1e-13, steps from 1 ms to 300 s (open choice 18 of the design): at 1e-11 the error estimate misses the jumps of the shadow function's derivative at the contacts, 0.21 m on 015 | — |
+| Integrator | RK7(8) at 1e-13, steps from 1 ms to 300 s (open choice 18 of the design): at 1e-11 the error estimate missed the shadow contacts before [#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), 0.23 m on 015 and 0.21 m on 011, and 011 failed at 1e-10 (1.46 m); with no step across a contact, 12 mm and 10 mm at 1e-11, 011 71 mm at 1e-10 | — |
 
 The tolerance of a case is the operational one per day of its window (decision 23): T_op = ceil2(1 m × Δt / 86400 s)
 for the positions and ceil2(1 mm/s × Δt / 86400 s) for the velocities, Δt the length of the window in TT seconds about
@@ -261,9 +261,9 @@ lot 2; `conformance-report.json`):
 | `propagator_6h_leo250_grav10_drag_007` | 20.2 mm | 0.023 mm/s | 0.25 m, 0.25 mm/s | 0.092 |
 | `propagator_24h_leo500_grav10_drag_008` | 8.0 mm | 0.0074 mm/s | 1 m, 1 mm/s | 0.0080 |
 | `propagator_24h_leo200x800_grav10_drag_009` | 36.1 mm | 0.040 mm/s | 1 m, 1 mm/s | 0.040 |
-| `propagator_72h_geo_grav10_srp_010` | 0.13 mm | 1.0e-5 mm/s | 3 m, 3 mm/s | 4.3e-5 |
-| `propagator_24h_sso700_grav10_srp_011` | 1.8 mm | 0.0020 mm/s | 1 m, 1 mm/s | 0.0020 |
-| `propagator_48h_meo_grav10_srp_012` | 0.63 mm | 1.1e-4 mm/s | 2 m, 2 mm/s | 3.2e-4 |
+| `propagator_72h_geo_grav10_srp_010` | 0.14 mm | 1.1e-5 mm/s | 3 m, 3 mm/s | 4.6e-5 |
+| `propagator_24h_sso700_grav10_srp_011` | 2.7 mm | 0.0029 mm/s | 1 m, 1 mm/s | 0.0029 |
+| `propagator_48h_meo_grav10_srp_012` | 0.76 mm | 1.3e-4 mm/s | 2 m, 2 mm/s | 3.8e-4 |
 | `propagator_72h_molniya_grav10_013` | 0.29 mm | 1.5e-4 mm/s | 3 m, 3 mm/s | 9.7e-5 |
 | `propagator_72h_gto_grav10_014` | 0.54 mm | 9.4e-5 mm/s | 3 m, 3 mm/s | 1.8e-4 |
 | `propagator_72h_gto_grav10_drag_srp_015` | 3.9 mm | 5.4e-4 mm/s | 3 m, 3 mm/s | 0.0013 |
@@ -278,6 +278,12 @@ there; the rows of 008 to 015 moved, by the integration error of other steps (be
 0.0083; 009 32.0 mm, 0.036 mm/s and 0.036; 010 4.5e-5; 011 2.2 mm, 0.0024 mm/s and 0.0024; 012 0.62 mm and 3.1e-4; 013
 0.35 mm, 1.9e-4 mm/s and 1.2e-4; 014 0.72 mm, 1.3e-4 mm/s and 2.4e-4; 015 12.2 mm, 0.0017 mm/s and 0.0041), the
 others to the figures printed; the Moon, Mars and the Sun integrate over TDB seconds from labels a tick off too.
+
+Measured again with [#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445) (Release,
+Linux, 2026-12-04, the fixture of `Lot2CaseTests`): the adaptive RK7(8) takes no step across a shadow contact, so the
+SRP cases 010 to 012 and 015 take other steps and their rows moved by the integration error of those steps, at the
+millimetre level (before it, on main at 2530886: 010 0.15 mm and 4.9e-5; 011 2.1 mm, 0.0023 mm/s and 0.0023; 012 0.62
+mm, 1.1e-4 mm/s and 3.1e-4; 015 8.8 mm, 0.0012 mm/s and 0.0029); the others are bit for bit.
 
 About the Earth the library integrates over the TT seconds of the window since #501, as the suite does (its `spec.md`
 §12.1) and GMAT (its native A1 rate), the forces at TT₀ + t

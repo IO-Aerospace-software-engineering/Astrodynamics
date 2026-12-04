@@ -120,6 +120,17 @@ namespace IO.Astrodynamics.Tests.Propagators.Variational;
 /// 1.10e-4; Ψ_Cr of the eclipsing case 8.78e-3, 4.20e-4, 6.40e-4, 2.56e-4, 4.81e-5, 5.45e-6. The chosen steps stay.
 /// </para>
 /// <para>
+/// With no step across a shadow contact (#445; run 47394600784 of <c>long-validation.yml</c>, 2026-12-04), which moves the
+/// steps of the reference propagations of the cases with SRP, the smallest error of Φ at 1e-14 and at 1e-13: R3 2.37e-8
+/// and 1.84e-8 (1 m at 1e-13, 2.56e-8 at 10 m), R4 7.24e-9 and 3.46e-9, both at 10 m; both tolerances now resolve R3 and
+/// R4 alike, the reference better than before (R3 1.3e-7 and 9.7e-7, R4 9.6e-9 and 3.6e-8 since #625), so R3 and R4 are
+/// held at 1e-14 to a record, twice the worst of five starts moved by −2e-9 to 2e-9 m along x, rounded up at the second
+/// significant digit, instead of the comparison, as R5 (decision (b) of #412 applied to R3 and R4, S. Guillet,
+/// 2026-12-04): R3 2.36e-8 to 2.41e-8 at 1e-14 (2.35e-8 to 2.56e-8 at 1e-13 on 10 m and 100 m), a record of 4.9e-8; R4
+/// 7.24e-9 at every start, which round to one state at its about 3.65e7 m along x (one ulp 7.5e-9 m), a record of 1.5e-8.
+/// The chosen steps stay, 10 m the smallest of the sweeps of Φ of R3 and R4 at 1e-14.
+/// </para>
+/// <para>
 /// In the <c>LongValidation</c> category since 2026-10-22 (decision of S. Guillet): the study checks steps chosen once,
 /// and takes about 11 min on 4 cores, R4 alone 8 min.
 /// </para>
@@ -163,7 +174,13 @@ public class WholePropagationStepStudyTests : IClassFixture<ReferenceCases>
             referenceCase.PropagateReference(NaifId - 1, start, cd, cr, tolerance),
             assertPsiCr: name != "R3" && name != "R4", assertPsiCd: name != "R2",
             psiCdRecord: name == "R5" ? R5PsiCdRecord : null,
-            referenceResolutionRecord: name == "R5" ? R5ReferenceResolutionRecord : null);
+            referenceResolutionRecord: name switch
+            {
+                "R3" => R3ReferenceResolutionRecord,
+                "R4" => R4ReferenceResolutionRecord,
+                "R5" => R5ReferenceResolutionRecord,
+                _ => null
+            });
     }
 
     [LongValidationFact]
@@ -185,6 +202,16 @@ public class WholePropagationStepStudyTests : IClassFixture<ReferenceCases>
     // along x (4.1e-7 to 8.0e-7; at 1e-13 1.1e-7 to 7.0e-7, so neither tolerance resolves R5 better), rounded up at the
     // second significant digit, in place of the comparison with 1e-13 (decision (b) of S. Guillet, 2026-10-20, #412)
     private const double R5ReferenceResolutionRecord = 1.7e-6;
+
+    // The smallest error of Φ of R3 and R4 with the reference at 1e-14, since #445 (no step across a shadow contact):
+    // twice the worst of five starts moved by −2e-9 to 2e-9 m along x (run 47394600784 of long-validation.yml,
+    // 2026-12-04, on the steps of 10 m and 100 m, the sweep removed once measured, as R5's), rounded up at the second significant digit, in place of the comparison with
+    // 1e-13, which both tolerances now resolve alike (decision (b) of #412 applied to R3 and R4, S. Guillet, 2026-12-04).
+    // R3: 2.36e-8 to 2.41e-8 at 1e-14, 2.35e-8 to 2.56e-8 at 1e-13 (10 m); R4: 7.24e-9 at 1e-14, 3.46e-9 at 1e-13 (10 m),
+    // its five starts one state (below one ulp of its x)
+    private const double R3ReferenceResolutionRecord = 4.9e-8;
+
+    private const double R4ReferenceResolutionRecord = 1.5e-8;
 
     // Ψ_Cd of the eclipsing case at its chosen step: twice the worst of seven open-loop burns moved by −20 to +20 ticks,
     // rounded up at the second significant digit (decision of S. Guillet, 2026-10-20; remarks of the class), re-measured

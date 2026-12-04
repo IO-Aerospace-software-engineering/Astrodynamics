@@ -30,6 +30,14 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// earlier one, a sample never replaces an activation.
 /// </para>
 /// <para>
+/// A propagation samples each law at the outputs of its interval only: the record is not densified between them (#537,
+/// choice 1, kept for #592). Between two samples the attitude is therefore off the law by a residual that grows as the
+/// square of the output step (<see cref="Propagator.PropagationOptions.OutputStep"/>): on an inclined LEO 1.5e-3 to
+/// 2.1e-3 rad at 60 s and 4.5e-5 rad at 10 s, and up to π in roll where a single-vector law turns its roll near the
+/// opposite of its body axis (docs/reference/attitudes.md, "Frames and interpolation"). The CK the library writes
+/// interpolates the same samples the same way.
+/// </para>
+/// <para>
 /// <see cref="Spacecraft.WriteOrientation"/> writes the record as SPICE defines a CK: the C-matrix, ICRF to the spacecraft frame
 /// (the conjugate of the record's rotation, #529 part 1), in J2000, with the earlier attitude repeated
 /// <see cref="DiscreteChangeLead"/> before each discrete change (the law's last sample, when the propagation took one

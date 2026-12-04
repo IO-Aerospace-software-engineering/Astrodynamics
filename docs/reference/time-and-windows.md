@@ -301,10 +301,13 @@ keeps its TDB label (LS1 of [A UTC Label Inside a Leap Second](#a-utc-label-insi
 seconds ([The Length of a Window](#the-length-of-a-window)); before 11.0.0 the CSPICE, occultation and field-of-view
 searches labelled TDB, and their lengths counted TDB seconds, up to 3.3e-10 of the length apart. The six raw searches
 of `SpiceApi` keep their TDB labels. The library's distance, coordinate and illumination search (`GeometryFinder`)
-samples and solves in the calendar of the start's scale: on a UTC window, a crossing during a leap second is labelled
-up to 1 s from its instant
-([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), under **Known limitations** of
-11.0.0); search such a window in TDB.
+samples and solves a UTC search window that holds a leap second on its TAI calendar, and labels the epochs it gives its
+quantity as its windows, TDB inside the leap second: the leap second is searched as any other second ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830); in 11.0.0 the UTC
+calendar skipped it, so a crossing during it was labelled up to 1 s off, an `Equal` crossing at a 1 s step lost and an
+extreme within a step over 8 of it moved up to 0.5 s). Every other window is searched on the calendar of its start, as
+before, bit for bit. The rule of a leap-second instant is one across the library (LS1): no UTC label holds it, so a time the
+library computes there is labelled TDB (the window searches, the TCA of the conjunction analysis), and one read from a
+UTC text TAI.
 
 ### Window Lists
 

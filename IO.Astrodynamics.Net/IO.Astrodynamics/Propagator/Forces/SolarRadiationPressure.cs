@@ -50,6 +50,39 @@ public class SolarRadiationPressure : ForceBase
     internal override ForceParameters Parameters => ForceParameters.ReflectivityCoefficient;
 
     /// <summary>
+    /// Two per occulting body: the outer and inner contacts of its disc with the solar disc (#445).
+    /// </summary>
+    internal override int SwitchingFunctionCount => 2 * _occultingBodies.Length;
+
+    /// <summary>
+    /// For each occulting body, in rad, g_outer = c − (a + b) and g_inner = c − |a − b|, a and b the angular radii of the
+    /// Sun and of the body and c their separation, in the geometry of the acceleration: the boundaries of
+    /// <see cref="DiscOverlap.Regime"/>, sunlit for g_outer ≥ 0, total or annular for g_inner ≤ 0, the penumbra
+    /// between (#445).
+    /// </summary>
+    /// <remarks>
+    /// Near a contact the shadow fraction grows as δ^{3/2}, δ the angular distance to it (the area of two discs near
+    /// tangency): the acceleration has a continuous first derivative and an unbounded second one there, so a step of
+    /// RK7(8) across a contact loses its order and its error estimate, and its error depends on where the contact falls
+    /// in the step. The adaptive RK7(8) ends its steps at the zeros of these functions (Hairer, Nørsett and Wanner,
+    /// <i>Solving Ordinary Differential Equations I</i>, §II.6; Gear and Østerby, ACM TOMS 10(1), 1984; the eclipse
+    /// detectors Orekit's solar radiation pressure gives its integrator; to be verified by S. Guillet).
+    /// </remarks>
+    internal override void EvaluateSwitchingFunctions(StateVector stateVector, Span<double> values)
+    {
+        var sunFromObserver = GeometricPosition(_sun, stateVector);
+        var scPosition = stateVector.ToStateVector().Position;
+        var scToSun = sunFromObserver - scPosition;
+        double sunRadius = 0.5 * _sun.AngularSize(scToSun.Magnitude());
+        for (int i = 0; i < _occultingBodies.Length; i++)
+        {
+            var occultation = Occult(_occultingBodies[i], stateVector, scPosition, scToSun, sunRadius);
+            values[2 * i] = occultation.Separation - (sunRadius + occultation.Radius);
+            values[2 * i + 1] = occultation.Separation - System.Math.Abs(sunRadius - occultation.Radius);
+        }
+    }
+
+    /// <summary>
     /// SRP acceleration with the mass and the reflectivity coefficient of <paramref name="context"/>.
     /// </summary>
     internal override Vector3 Apply(StateVector stateVector, in ForceEvaluationContext context)
