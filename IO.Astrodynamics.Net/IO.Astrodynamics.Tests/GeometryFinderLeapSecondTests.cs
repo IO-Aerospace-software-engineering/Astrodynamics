@@ -13,8 +13,10 @@ namespace IO.Astrodynamics.Tests;
 /// is t0, and no kernel is read. An end inside the leap second, which no UTC label holds, is labelled TDB (IC-8 of R15
 /// of #668, the rule of the other searches); every other end is a UTC label.
 /// </summary>
-/// <remarks>Failing on main: the search samples and solves on the UTC calendar, so the leap second is a jump of the
-/// quantity at 00:00:00 in its offsets (draft of the design of #830; the implementation makes them pass).</remarks>
+/// <remarks>Before #830 the search sampled and solved on the UTC calendar, so the leap second was a jump of the quantity at
+/// 00:00:00 in its offsets: such a crossing labelled up to 1 s off, an <see cref="RelationalOperator.Equal"/> crossing at a
+/// 1 s step lost, an extreme within a step over 8 moved up to 0.5 s (24 of these rows failed); it now searches on TAI
+/// offsets for a UTC start.</remarks>
 public class GeometryFinderLeapSecondTests
 {
     // The convergence tolerance of the search, 1 µs, and half the 100 ns of a Time: the closed forms are linear or
@@ -175,6 +177,32 @@ public class GeometryFinderLeapSecondTests
         Assert.InRange((found.StartDate - t0).TotalSeconds, -RootTolerance, RootTolerance);
         bool inALeapSecond = found.StartDate.ConvertTo(TimeScale.UTC) != found.StartDate;
         Assert.Equal(inALeapSecond ? TimeScale.TDB : TimeScale.UTC, found.StartDate.Scale);
+    }
+
+    [Fact]
+    public void UtcWindowWithoutALeapSecond_TheSearchOfItsTaiCalendar_ToTheTick()
+    {
+        // Off the leap seconds UTC is TAI less whole seconds: the offsets of a UTC start are its calendar's, so the search of
+        // a UTC window is the search of its TAI calendar relabelled, to the tick (the search of main bit for bit)
+        var utc = new Window(TimeSystem.Time.Parse("2024-03-01T00:00:00Z"), TimeSystem.Time.Parse("2024-03-02T00:00:00Z"));
+        var tai = new Window(utc.StartDate.ConvertTo(TimeScale.TAI), utc.EndDate.ConvertTo(TimeScale.TAI));
+        var t0 = utc.StartDate;
+        Func<TimeSystem.Time, double> q = t =>
+        {
+            double x = (t - t0).TotalSeconds;
+            return System.Math.Sin(2.0 * System.Math.PI * x / 5400.0) + 0.3 * System.Math.Sin(2.0 * System.Math.PI * x / 2700.0 + 1.0);
+        };
+        var options = new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) };
+        foreach (var op in new[] { RelationalOperator.GreaterThan, RelationalOperator.GreaterThanOrEqual, RelationalOperator.LocalMax })
+        {
+            var fromUtc = GeometryFinder.FindWindows(utc, q, op, 0.5, options);
+            var fromTai = GeometryFinder.FindWindows(tai, q, op, 0.5, options);
+            Assert.Equal(fromTai.Count, fromUtc.Count);
+            for (int i = 0; i < fromUtc.Count; i++)
+            {
+                LabelAssert.Equal(new Window(fromTai[i].StartDate.ConvertTo(TimeScale.UTC), fromTai[i].EndDate.ConvertTo(TimeScale.UTC)), fromUtc[i]);
+            }
+        }
     }
 
     [Fact]

@@ -671,8 +671,7 @@ public static class GeometryFinder
             }
 
             var tai = new Time(new DateTime(_startTaiTicks + Ticks(offset)), TimeScale.TAI);
-            var utc = tai.ConvertTo(TimeScale.UTC);
-            return utc == tai ? utc : tai.ToTdb();
+            return TimeScaleConversions.IsInLeapSecond(tai) ? tai.ToTdb() : tai.ConvertTo(TimeScale.UTC);
         }
 
         /// <summary>The offset of an epoch <see cref="At"/> gives, s: inside a UTC leap second its TDB label's own instant,

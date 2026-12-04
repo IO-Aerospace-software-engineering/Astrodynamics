@@ -24,9 +24,11 @@ internal static class Tirs
 
         var leap = Time.Parse("2017-01-01T00:00:36 TAI");
         Console.WriteLine($"step of the quantity at TAI 36 s: {Longitude(leap) - Longitude(leap.AddTicks(-1)):0.000e+0} rad (one second of rotation is {7.2921150e-5:0.000e+0} rad)");
+        var end = leap.AddSeconds(1.0);
+        Console.WriteLine($"step of the quantity at TAI 37 s: {Longitude(end) - Longitude(end.AddTicks(-1)):0.000e+0} rad (NullEop: UT1 = UTC steps back there, as iauUtcut1 with dut1 = 0)");
         Console.WriteLine("| threshold: the longitude at | main: windows, first start | option B: windows, first start |");
         Console.WriteLine("|---|---|---|");
-        foreach (var d in new[] { -2.0, -0.5, 0.5, 2.0 })
+        foreach (var d in new[] { -2.0, -0.5, 0.5, 1.5, 3.0 })
         {
             var t0 = leap.AddSeconds(d);
             double v = Longitude(t0);

@@ -26,8 +26,8 @@ internal static class Ut1
     {
         var utc = date.ConvertTo(TimeScale.UTC);
         double deltaUt1 = eop.GetDeltaUT1(utc);
-        // A UTC label that is not the instant: the second before, inside a leap second (LS1 of #830)
-        var continuous = utc == date ? utc : utc.AddTicks(TimeSpan.TicksPerSecond);
+        // Inside a leap second the UTC label is the second before (LS1)
+        var continuous = TimeScaleConversions.IsInLeapSecond(date) ? utc.AddTicks(TimeSpan.TicksPerSecond) : utc;
         return continuous.DaysFromJ2000() + deltaUt1 / 86400.0;
     }
 }

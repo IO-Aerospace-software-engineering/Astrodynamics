@@ -965,9 +965,45 @@ public static class ConjunctionAssessment
                 at => EvaluateRangeRate(protectedSource, secondarySource, at))).ToList();
         }
 
-        var searchEpochs = BuildSearchEpochs(protectedSource, secondarySource, window, sampleStep, maximumEventSearchStep, bisectionToleranceSeconds);
-        return CloseApproachesOnSamples(searchEpochs,
+        // A UTC window that holds a leap second is searched on its TAI calendar, its close approaches relabelled (#830):
+        // the UTC calendar skips the leap second, so its samples and bisections jumped one second of motion there. Every
+        // other window, a UTC one whose calendar counts its elapsed time included, is searched as before, bit for bit
+        bool onTai = HoldsLeapSecond(window);
+        var searchWindow = onTai
+            ? new Window(window.StartDate.ConvertTo(TimeScale.TAI), window.EndDate.ConvertTo(TimeScale.TAI))
+            : window;
+        var searchEpochs = BuildSearchEpochs(protectedSource, secondarySource, searchWindow, sampleStep, maximumEventSearchStep, bisectionToleranceSeconds);
+        var sampled = CloseApproachesOnSamples(searchEpochs,
             epoch => EvaluateRangeRate(protectedSource, secondarySource, epoch), bisectionToleranceSeconds);
+        return !onTai
+            ? sampled
+            : sampled.Select(epoch => epoch == window.StartDate ? window.StartDate
+                : epoch == window.EndDate ? window.EndDate
+                : LeapSecondLabel(epoch, TimeScale.UTC)).ToList();
+    }
+
+    /// <summary>
+    /// Whether a UTC window holds a leap second: its UTC calendar length differs from its elapsed time, the leap second
+    /// inside it, at its end (an end at 00:00:00 that follows one) or holding an end given in another scale.
+    /// </summary>
+    private static bool HoldsLeapSecond(in Window window)
+    {
+        return window.StartDate.Scale == TimeScale.UTC &&
+               (window.EndDate.ConvertTo(TimeScale.UTC).DateTime - window.StartDate.DateTime) != window.EndDate - window.StartDate;
+    }
+
+    /// <summary>
+    /// The label of an instant in <paramref name="scale"/>, but TDB inside a UTC leap second, which no UTC label holds
+    /// (LS1 of #616 and #830, IC-8 of R15 of #668).
+    /// </summary>
+    private static Time LeapSecondLabel(in Time epoch, TimeScale scale)
+    {
+        if (TimeScaleConversions.IsInLeapSecond(epoch) && scale == TimeScale.UTC)
+        {
+            return epoch.Scale == TimeScale.TDB ? epoch : epoch.ToTdb();
+        }
+
+        return epoch.ConvertTo(scale);
     }
 
     /// <summary>
@@ -1035,7 +1071,14 @@ public static class ConjunctionAssessment
 
         if (epoch.CompareTo(window.StartDate) == 0 || epoch.CompareTo(window.EndDate) == 0)
         {
-            return epoch.CompareTo(window.StartDate) == 0 ? window.StartDate : window.EndDate.ConvertTo(frame);
+            return epoch.CompareTo(window.StartDate) == 0 ? window.StartDate : LeapSecondLabel(window.EndDate, frame);
+        }
+
+        // Inside a UTC leap second, which no UTC label holds, the TDB label (LS1, #830): the UTC label was the second
+        // before, another instant
+        if (frame == TimeScale.UTC && TimeScaleConversions.IsInLeapSecond(epoch))
+        {
+            return LeapSecondLabel(epoch, frame);
         }
 
         var label = epoch.ConvertTo(frame);
