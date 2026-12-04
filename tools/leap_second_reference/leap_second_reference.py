@@ -1,11 +1,12 @@
 """CSPICE references of a UTC date inside a leap second (#616), for the CCSDS readers and Time.Parse.
 
-For each leap second of the leapseconds kernel (DELTET/DELTA_AT: 28 from 1971-12-31, where TAI - UTC goes from 9 s to 10 s, to
-2016-12-31), the script reads
+For each leap second of the leapseconds kernel (DELTET/DELTA_AT: the 27 inserted from 1972-06-30 to 2016-12-31, and the model's step of
+1971-12-31, where TAI - UTC goes from 9 s to 10 s as in the library's table; UTC then stepped by 0.1077580 s), the script reads
 the UTC texts YYYY-MM-DDT23:59:60.f of its eve (f = 0, .5, .9999999) with str2et, converts the ET to TAI seconds past
 J2000 with unitim, and prints the TAI calendar of that instant in 100 ns ticks (.NET's DateTime.Ticks, TAI calendar),
 next to the closed form: the eve's 23:59:59 + 1 s + f, plus TAI - UTC before the leap second (DELTA_AT of the entry
-before). It then reads the controls: 23:59:60.5 on a day without a leap second (str2et normalises it to 00:00:00.5 of
+before). Then the extras: the carry of a fraction of 8 digits, the day-of-year form and the 1971-12-31 step (by SPICE), and two
+offset forms (by the closed form: str2et reads no offset). Then the controls: 23:59:60.5 on a day without a leap second (str2et normalises it to 00:00:00.5 of
 the next day, CSPICE's rule) and 23:59:60.5 tagged TDB or TDT (SPICE(BADTIMESTRING): no second 60 in a uniform scale).
 
 The ticks of SPICE are rounded to the nearest tick: an ET near 5e8 s resolves 6e-8 s, so the check is |SPICE - closed
@@ -55,6 +56,19 @@ def main(lsk):
             spice = spice_tai_ticks(text)
             worst = max(worst, abs(spice - closed))
             rows.append({"utc": text, "taiTicks": closed, "spiceTaiTicks": spice, "taiMinusUtcBefore": before})
+    # The carry of a fraction of more than 7 digits on the eve (in TAI, on the day of 86401 s: 23:59:59.99999999 is
+    # 23:59:60.0, 23:59:60.99999999 is 00:00:00.0 of the next day) and the day-of-year form, read by SPICE; the offset
+    # forms, which str2et does not read, by the closed form alone (local time minus its offset: 2017-01-01T00:59:60.5+01:00
+    # is 2016-12-31T23:59:60.5 UTC, and 2016-12-31T23:59:60.5+01:00 is 22:59:60.5 UTC, no leap second)
+    extras = []
+    for text in ("2016-12-31T23:59:59.99999999", "2016-12-31T23:59:60.99999999", "2016-366T23:59:60.5",
+                 "1971-12-31T23:59:60.5"):
+        extras.append({"utc": text, "spiceTaiTicks": spice_tai_ticks(text),
+                       "spiceUtc": sp.et2utc(sp.str2et(text), "ISOC", 7)})
+    eve = datetime.datetime(2016, 12, 31, 23, 59, 59)
+    extras.append({"utc": "2017-01-01T00:59:60.5+01:00", "taiTicks": ticks(eve) + 15 * TICKS_PER_SECOND // 10
+                   + 36 * TICKS_PER_SECOND})
+    extras.append({"utc": "2016-12-31T23:59:60.5+01:00", "refused": "22:59:60.5 UTC, no leap second"})
     controls = []
     for text in ("2015-12-31T23:59:60.5", "2016-06-30T23:59:60.5", "2016-12-31 23:59:60.5 TDB",
                  "2016-12-31 23:59:60.5 TDT", "2016-12-31T12:30:60.5"):
@@ -64,7 +78,7 @@ def main(lsk):
         except sp.stypes.SpiceyError as e:
             controls.append({"text": text, "spice": e.short})
     json.dump({"toolkit": sp.tkvrsn("TOOLKIT"), "leapSeconds": len(entries) - 1, "worstTicks": worst,
-               "rows": rows, "controls": controls}, sys.stdout, indent=1)
+               "rows": rows, "extras": extras, "controls": controls}, sys.stdout, indent=1)
     print()
 
 
