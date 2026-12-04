@@ -82,6 +82,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
   Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
   radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
   of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+
 - `EncounterQualityFlags.LowRelativeVelocityEncounter` is also raised at θ ≥ `EncounterArcThresholdRadians`
   ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403)), so an encounter long for the
   size of its covariance is flagged in `EncounterState.QualityFlags`, `EncounterCase.ToString` and the quality-flag
