@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.2` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
+| NuGet (`IO.Astrodynamics`) | `11.1.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -50,7 +50,34 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+**Fixed**
+
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
+  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
+  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
+  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
+  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
+  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
+  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
+  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
+  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
+  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
+  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
+  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
+  a window in TDB) is no longer needed.
+
+### 11.1.0
+
+A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -70,7 +97,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); a UTC date in a leap second, read and written by the CCSDS messages and
+`Time.Parse` ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -293,29 +321,6 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   are the TDB labels the propagation gives TT₀ + s, not a TT computed from the TDB start (every case starts at whole UTC
   seconds, where both forms are the same instant), and the four time readers are `Time.Parse` behind the patterns of the schema, every time string of
   the suite read as before. On the suite's main (33286d2), 201 of 201 cases, every delta bit for bit (Linux x64).
-
-- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
-  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
-  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
-  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
-  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
-  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
-  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
-  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
-  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
-  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
-  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
-  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
-  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
-  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
-  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
-  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
-  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
-  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
-  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
-  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
-  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
-  a window in TDB) is no longer needed.
 
 - **The light time of the occultation search with a point against an ellipsoid**
   ([#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), step 13 of #850, D8, decided by
