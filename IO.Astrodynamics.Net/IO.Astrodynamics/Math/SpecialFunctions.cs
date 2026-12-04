@@ -119,7 +119,7 @@ namespace IO.Astrodynamics.Math
 
         // angle − 2π turns, the low part rounded: the TwoSum of the angle and −turns TwoPiHigh (exact for |turns| < 2^22), whose
         // rounding error t joins the low part (D. E. Knuth, The Art of Computer Programming, vol. 2, 3rd ed., 1997,
-        // section 4.2.2, theorem B, to be verified by S. Guillet)
+        // section 4.2.2, theorem B, confirmed by S. Guillet, 2026-12-03)
         private static double RemoveTurns(double angle, double turns)
         {
             double p = -turns * Constants.TwoPiHigh;

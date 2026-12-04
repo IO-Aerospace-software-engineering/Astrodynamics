@@ -192,7 +192,7 @@ the barycenter (no proper motion and a negative rv) reaches it after about r0/|r
 in β = |rv|/c), where its direction is that of
 (0, 0, 0), a right ascension and a declination of 0 at a distance of 0 (`iauPvstar`'s status −2).
 
-Barnard's star's radial velocity, −110.47 km/s (Gaia DR3, as #723 gives it; to be verified by S. Guillet), moves it by
+Barnard's star's radial velocity, −110.47 km/s (Gaia DR3, as #723 gives it; confirmed by S. Guillet, 2026-12-03), moves it by
 64.28 mas after 10 years, 6.46″ after 100 and 11.38′ after 1000, and brings it 6.2e-4 of its distance closer per decade.
 Its accuracy, measured by `tools/sofa_reference/starpm_ref.c --radial-velocity` and `--radial-velocity-rates` on
 Barnard's star from Gaia DR3 with that radial velocity and from I/311 with the same, Polaris receding at 50 km/s,
@@ -222,7 +222,7 @@ Without the light-time and relativistic terms, the straight line r0 u0 + (r0 μ 
 A Gaia DR3 record converts by its units alone: `ra` and `dec` from degrees to radians, `pmra` (μα*) and `pmdec` from
 mas/yr to rad/yr, `parallax` from mas to arcseconds, `ra_error` and `dec_error` from mas to radians, `radial_velocity`
 from km/s to m/s, the epoch J2016.0 TDB. Barnard's star, Gaia DR3 4472832130942575872 (VizieR I/355, read on
-2026-11-16, confirmed by S. Guillet, 2026-11-17; its radial velocity as #723 gives it, to be verified by S. Guillet):
+2026-11-16, confirmed by S. Guillet, 2026-11-17; its radial velocity as #723 gives it, confirmed by S. Guillet, 2026-12-03):
 
 ```csharp
 const double deg = Math.PI / 180.0;
