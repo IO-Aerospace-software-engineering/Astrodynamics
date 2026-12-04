@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.2` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
+| NuGet (`IO.Astrodynamics`) | `11.1.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -50,7 +50,127 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+**Added**
+
+- **The solar input of the Mars atmosphere** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431),
+  design track of #850, decided by S. Guillet, 2026-12-04; a minor version). `MarsStandardAtmosphere(f107,
+  heliocentricDistance)` takes the 10.7 cm solar flux at 1 AU (sfu, in (0, 1000]) and the distance of Mars from the Sun
+  (m, from 1.38 to 1.67 AU), which set its thermosphere; `MarsStandardAtmosphere.F107` and `HeliocentricDistance` return
+  them. The default constructor takes F10.7 130 and the semi-major axis of Mars, 1.52366231 AU. An argument outside its
+  range throws `ArgumentOutOfRangeException` naming it, and two models of different solar inputs are different models
+  of a body (`ArgumentException` for two bodies of one NAIF identifier with them, #674's rule). The CDM's
+  `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
+  ([Force models](../reference/force-models.md#atmosphere-models)).
+
+**Changed**
+
+- **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
+  ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845), design track of #850, PR
+  #895, decided by S. Guillet, 2026-12-04; a patch under D1 of #850). From `MEAN_MOTION`, an `ECCENTRICITY` within 1e-6
+  below 1 throws `ArgumentException` naming `eccentricity`, as the `SEMI_MAJOR_AXIS` form already did for the band on
+  both sides of 1. Within the band the library defines an orbit by its perigee radius and reads its mean anomaly as
+  Barker's (#368, #459), which a mean motion and the mean anomaly of a theory do not give. Before, the elements came
+  back with the mean anomaly read as Barker's: at M = 30° and e = 0.9999995, `TrueAnomaly()` returned 51.79° where
+  Kepler's equation of the message's theory gives 179.94° (`tools/near_parabolic_mean_elements`), and so
+  `EccentricAnomaly()` and `TrueLongitude()`. `PerigeeRadius()`, `ToEquinoctial()`, `AtEpoch` and
+  `ToKeplerianElements(Time)` threw an `InvalidOperationException` about state vectors. The two forms share one message,
+  which no longer points to `KeplerianElements.Parabolic` for mean elements. An `ECCENTRICITY` of 1 or more keeps #759's
+  `ArgumentOutOfRangeException`, e = 1 − 1e-6 (the double 0.99999899999999997) is accepted, and `Omm.ToTle` still writes
+  the TLE of the message's numbers, its eccentricity rounded to its field. SGP4 refuses that TLE (CSPICE's `evsgp4_c` and
+  Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
+  radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
+  of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+- **The attitude between outputs is documented, not densified** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+  design track of #850, PR #900; option D, decided by S. Guillet, 2026-12-04: choice 1 of
+  [#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537) kept, the record sampled on the
+  outputs and its density left to the output step; neither package's behaviour changes). `docs/reference/attitudes.md`
+  ("Frames and interpolation") states the residual of the record against the law between the outputs and its growth with
+  the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s, 4.5e-5 rad at 10 s, the front axis of
+  a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s; the turn of the roll of a single-vector law near the
+  opposite of its body axis, π in roll and 1.037° off nadir in #592's case at 60 s (0.19° at 10 s, 3.5e-5 rad at 1 s),
+  carried by the CK; the trajectory, the states and the SPK unaffected; a shorter output step, or a `TriadAttitude`,
+  to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
+  `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
+  output step where the attitude between outputs matters.
+
+**Fixed**
+
+- **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
+  ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), design track of #850, decided
+  by S. Guillet, 2026-12-04; the rule LS1 shared with #616: no UTC label holds an instant of a leap second, so the
+  library labels a time it computes there TDB, IC-8 of R15 of #668). `GeometryFinder` (the library's distance,
+  coordinate, horizontal and illumination search, `FindDayWindows`, `Launch`'s day windows and the static
+  `GeometryFinder.FindWindows`) samples and solves a UTC search window on TAI offsets, where the UTC calendar skipped the
+  leap second: a crossing during it was labelled up to 1 s off (0.5 s measured at 23:59:60.5), an `Equal` crossing at a
+  1 s step was lost (taken for a branch cut), an extreme within a step over 8 of it moved up to 0.5 s or lost; each is now
+  found at its instant, an end inside the leap second labelled TDB, and a quantity of such a window is called with TDB
+  times inside it. Every other window is searched as before, bit for bit. The conjunction analysis searches a UTC window
+  that holds a leap second on its TAI calendar on both paths, a TCA inside the leap second labelled TDB, and takes the
+  burn of an avoidance option at its lead time in elapsed time: a TCA at 23:59:60.5 came 1.0 s early (dense search),
+  1.3 s late (sampled) or 1.5 s off (dense, a window starting 30 s before the leap second), its miss distance read there
+  (5.3 to 7.9 km for a miss of 100 m), now at its instant; a lead time across a leap second burned one second off.
+  `TirsFrame` and `TemeFrame` take UT1 inside a leap second as IAU SOFA `iauUtcut1` (the label of the second before plus
+  one second, UT1 − UTC read at it, which `IEarthOrientationParameters.GetDeltaUT1` now documents): with a provider of
+  the real UT1 − UTC it was one second of Earth rotation early (7.29e-5 rad, 465 m at the equator), now within 3e-7 s
+  of SOFA's UT1 and 1.2e-11 rad of its ERA (`tools/sofa_reference/leap_ut1_ref.c`); with `NullEop` (UT1 = UTC) the
+  model's one-second step moves from the start of the leap second to its end, as SOFA's, no nearer the real UT1. Only
+  the leap seconds of the table are concerned (the 28 steps of TAI − UTC from 1971-12-31 to 2016-12-31, the first, 9 to
+  10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
+  a window in TDB) is no longer needed.
+
+**Fixed**
+
+- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
+  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
+  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
+  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
+  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
+  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
+  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
+  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
+  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
+  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
+  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
+  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
+  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
+  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
+  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
+  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
+  shadow. Migration: none.
+
+- **A thermosphere for Mars** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431), a
+  fix under D1 of #850). Above the base of the thermosphere, the 1.26 nbar level Z_F (123.19 km at the default solar
+  input, 116 to 130 km over the orbit of Mars), `MarsStandardAtmosphere` is the global-mean thermosphere of Stewart
+  (1987) in the closed form of Mars-GRAM (NASA TM-108509, subroutine THERMOS; NASA TM-108513, regressions (2.1) to (2.4)
+  on F10.7 and the heliocentric distance): a Bates temperature from T_F to T∞ and the hydrostatic partial pressures of
+  CO₂, N₂, Ar, O₂, CO, O, He, H₂ and H, the heavy gases at the base of the NSSDC composition with O 1 %. The isothermal
+  layer of 139 K is reached over 20 km above Z_F by the quintic smootherstep of ln ρ, ln p and T (ρ and its first two
+  derivatives continuous); below Z_F the model is bit for bit what it was. Before, the layer went on above 100 km:
+  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 1.4 to 3.4
+  times too dense from 120 to 180 km (2.4 to 3.1 at the database's average solar level) and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
+  the thermosphere's geometric mean is 0.94 to 2.2 from 140 to 400 km (the cases 0.32 to 7.5 times, latitude, season and
+  local time not modelled). The closed form agrees with a quadrature of the hydrostatic equation within 2.0e-15
+  (`tools/mars_thermosphere_reference/hydrostatic.py`) and gives 0.82 of the Mars-GRAM 2021 sample at 400 km with the
+  sample's own parameters. The drag of a Mars orbit above Z_F moves: one day of a 255 × 320 km orbit at Cd A/m 0.022
+  m²/kg, 150 m along track; in `MarsDragTests` (A/m 0.1 m²/kg) the semi-major axis lowers by 1587 m in one hour at
+  150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
+  `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
+
+**Known limitations**
+
+Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)), fixed by this release, and:
+
+- **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
+  `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the
+  cases of four seasons and three latitudes spread from 0.32 to 7.5 times it, and above 160 km it is 1.3 to 2.2 times the
+  database's geometric mean. The heavy gases at its base take the bulk composition of the atmosphere, not Stewart's own
+  fractions, which the memoranda do not print (+14 % at 200 km with Mars-GRAM's CO and N₂).
+
+### 11.1.0
+
+A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -70,7 +190,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); a UTC date in a leap second, read and written by the CCSDS messages and
+`Time.Parse` ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -244,8 +365,37 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   of a 4 × 4 one returned the quaternion of its upper-left block, `Inverse` of a 3 × 2 matrix threw
   `IndexOutOfRangeException` and of a 2 × 3 one returned a matrix, and `SubMatrix` took negative starts and sizes and
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
+- **A UTC leap second is read as its instant in TAI, and a TLE epoch inside one is refused**
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850, decided
+  by S. Guillet, 2026-12-04; a patch under D1 of #850). The leap-second label rule
+  ([time-and-windows.md](../reference/time-and-windows.md#a-utc-label-inside-a-leap-second)): no UTC label holds an
+  instant inside a leap second. `Time.Parse` (and `TryParse`, `ISpanParsable`, the CLI's epochs) reads `23:59:60.f` UTC
+  on the eve of a leap second of the table as its instant, a `Time` whose `Scale` is TAI although the text names UTC:
+  `2016-12-31T23:59:60.5Z` is `2017-01-01T00:00:36.5 TAI` (CSPICE's `str2et`); it threw `FormatException`. Any other
+  second 60 is still refused, with a message that says why. The `Time` accessors of a CCSDS date read in a leap second
+  (`Cdm…Tca`, the other CDM dates, `Opm.GetEpoch()`, `Omm.GetEpoch()`) are that instant in TAI. `Tle.Create` throws
+  `ArgumentException` naming `meanElements`, and `ToTle` and `Omm.ToTle` `InvalidOperationException`, for an epoch inside
+  a leap second, whatever its scale: the epoch of a TLE holds no 23:59:60, and the TLE was written 1 s early.
+  Migration: none for a time outside a leap second; a caller that needs the UTC reading of such an instant reads
+  `ToUtc()`, the second before, and a TLE has no epoch there.
 
 **Fixed**
+- **A CCSDS date in a leap second is read and written**
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). A CDM,
+  OPM or OMM date of `23:59:60.f` on the eve of a leap second of the table (a CDM date, a `CREATION_DATE`, a date under
+  `TIME_SYSTEM = UTC`), which the NDM/XML schema accepts, is read as its instant, which the `Time` accessors and the
+  conversions (`Opm.ToStateVector`, `Omm.ToMeanElements`, `Cdm.ToStateVector`, `Cdm.ToEncounter`) take; its `DateTime`
+  property reads the second before, 23:59:59.f, the UTC label of that instant, and setting it (an `init`, a `with`) sets
+  a date without the instant. The writers write it `23:59:60.fffffff`, read back to the tick, and so do the dates the
+  library writes from an instant (`EncounterCase.ToCdm`'s `TCA` and screening period, `Opm.CreateFromStateVector`,
+  `Spacecraft.ToOpm`, `ImpulseManeuver.ToOpmManeuverParameters`). Before, the reader threw its parse exception (the
+  whole message lost) and the writers wrote such an instant 23:59:59.f, 1 s early (7.5 km along-track in LEO once
+  propagated from the label). A second 60 in an OPM or OMM date under another `TIME_SYSTEM`, and the data of such a
+  date given to `new Opm` or `new Omm` under another one, are refused. `astro time-converter --to utc` writes such an
+  instant `23:59:60.fffffffZ` in ISO and refuses it in a Julian date, in seconds and in local time (exit code 2), where
+  it wrote the second before. A 23:59:59 whose fraction of more than 7 digits carries on the eve of a leap second is
+  23:59:60.0 in `Time.Parse` and the CCSDS readers, as `str2et`; it was 00:00:00 of the next day, 1 s late.
+  Migration: none.
 
 - **The conformance runner applies the rules of the suite** ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345),
   [#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456),
@@ -532,11 +682,10 @@ and the radial velocity of a star ([#718](https://github.com/IO-Aerospace-softwa
 [#723](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/723))
 and the measure-zero cases of the close-approach search ([#639](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/639),
 [#641](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/641), [#642](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/642),
-[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743)),
+[#743](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/743))
+and a CCSDS date in a leap second ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)),
 fixed by this release, and:
 
-- **CCSDS messages** ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616)), the CCSDS limitation of 11.0.2 still open. A date in a leap
-  second (second 60) throws the reader's parse exception, `CdmParseException`, `OpmParseException` or `OmmParseException`.
 - **The kernels of a removed instrument stay in the directory** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)). `Spacecraft.WriteKernels` replaces
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set

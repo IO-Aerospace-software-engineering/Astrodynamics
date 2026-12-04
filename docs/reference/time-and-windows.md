@@ -58,10 +58,39 @@ A scale outside the enumeration throws `ArgumentOutOfRangeException`.
 | `ToString()` | The calendar in the round-trip form of `DateTime` (`O`), then `Z` for UTC or ` TDB`, ` TT`, ` TAI`, ` GPS`; `Parse` reads it back exactly (`EqualsExact`). TT is written `TT` (`TDT` before 11.0.0) |
 | `ToString(string format, IFormatProvider provider)` | `null`, `G`, `O` or `o` give `ToString()`; any other format is a custom `DateTime` format of the calendar followed by the tag (`Z` for UTC, ` TDB`, ` TT`, ` TAI`, ` GPS` otherwise): `$"{t:yyyy-MM-dd}"` is `2024-06-21 TDB`. A standard format (one letter: `u` and `R` write their own UTC designator) and a zone specifier (`z`, `zz`, `zzz`, `K`: the machine's offset for a calendar of another scale than UTC) throw `FormatException`, the scale being the tag; a quoted or escaped letter is a literal (D3.5) |
 
-`Parse` throws `FormatException` only (a Julian date beyond every `Time` included, however many digits), and refuses a second 60 (a `Time` holds no leap second: give a UTC leap second in
-TAI), a field out of range, a tag after `Z` or an offset, and the forms `Time(string)` read through `DateTime.TryParse`
+`Parse` throws `FormatException` only (a Julian date beyond every `Time` included, however many digits), reads a UTC
+leap second as its instant in TAI ([A UTC Label Inside a Leap Second](#a-utc-label-inside-a-leap-second)) and refuses
+any other second 60, a field out of range, a tag after `Z` or an offset, and the forms `Time(string)` read through `DateTime.TryParse`
 before 11.0.0 (`06/21/2024 12:00`, RFC 1123, a `GMT` suffix). The CCSDS readers (OPM, OMM, CDM) use the strict branch of
 the same grammar: `T` and the seconds required, no tag (#619).
+
+### A UTC Label Inside a Leap Second
+
+No UTC label holds an instant inside a leap second, UTC 23:59:60 of the eve of a leap second of the table (2016-12-31
+the last): a `DateTime` has no second 60, and `ToUtc()` of such an instant, and its `ToString()`, read the second
+before, 23:59:59 a second time, another instant (`2017-01-01T00:00:36.5 TAI` is `2016-12-31T23:59:59.5Z` once
+converted, which is 00:00:35.5 TAI). One rule holds across the library, the leap-second label rule
+([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), decided by S. Guillet,
+2026-12-04):
+
+- **LS1, hold.** Such an instant is a `Time` in a uniform scale: TAI where it is read from a UTC text (exact to the tick,
+  TAI being UTC plus a whole number of seconds), the scale of its computation where the library computes it (TDB for the
+  window searches, [The Windows of a Search](#the-windows-of-a-search)).
+- **LS2, read.** A UTC text `23:59:60.f` (a `Z`, an offset applied, the tag `UTC`, or an untagged string read with
+  `TimeScale.UTC`) on the eve of a leap second of the table is read as its instant: `Time.Parse("2016-12-31T23:59:60.5Z")`
+  is `2017-01-01T00:00:36.5 TAI`, the instant of CSPICE's `str2et` (ET 536500868.683930 s), and a 23:59:59 whose fraction
+  of more than 7 digits carries there is 23:59:60.0, as `str2et` reads it (it was 00:00:00 of the next day before #616,
+  1 s late). A second 60 anywhere else is refused: on a day without a leap second (`str2et` reads it as 00:00:00 of the
+  next day; the library refuses it, so that a leap second its table lacks is reported, not read 1 s off), at another
+  minute, in TAI, TT, TDB or GPS. The CCSDS readers follow the same rule ([CDM](cdm.md), [OPM](opm.md), [OMM](omm.md)).
+- **LS3, write.** A writer whose format holds a second 60 writes such an instant `23:59:60.fffffff`: the CCSDS dates
+  (under `TIME_SYSTEM = UTC` for the OPM and OMM) and `astro time-converter --to utc` in ISO. A format that holds none
+  refuses it: the epoch of a TLE (`Tle.Create`, `ToTle`, `Omm.ToTle`), a UTC Julian date, UTC seconds and a local time of
+  `time-converter`. `ToString()` never writes a second 60, so `Parse(t.ToString())` stays exact for every `Time`.
+
+Before #616 `Parse` refused every second 60, the CCSDS readers threw their parse exception on such a date (the whole
+message lost), and the CCSDS writers, `Tle.Create` and `time-converter` wrote such an instant the second before, 1 s
+early.
 
 ### Static Factories
 
@@ -267,15 +296,18 @@ Console.WriteLine($"Duration: {window.Length.TotalDays} days");
 The window searches on an observer (`FindDistanceWindows`, `FindCoordinateWindows`, `FindOccultationWindows`, the
 searches of a `Site` and of an `Instrument`, `GeometryFinder.FindWindows`) and `Site.FindDayWindows` label their
 windows in the scale of the search window's start (lot L6 of #668): an end at a bound of the search window is that
-bound, every other end the same instant in that scale. A `Time` holds no leap second, so an end inside a UTC leap
-second, which no UTC label holds, keeps its TDB label. On a UTC or TT search window, `Length` of a result counts TT
+bound, every other end the same instant in that scale. An end inside a UTC leap second, which no UTC label holds,
+keeps its TDB label (LS1 of [A UTC Label Inside a Leap Second](#a-utc-label-inside-a-leap-second)). On a UTC or TT search window, `Length` of a result counts TT
 seconds ([The Length of a Window](#the-length-of-a-window)); before 11.0.0 the CSPICE, occultation and field-of-view
 searches labelled TDB, and their lengths counted TDB seconds, up to 3.3e-10 of the length apart. The six raw searches
 of `SpiceApi` keep their TDB labels. The library's distance, coordinate and illumination search (`GeometryFinder`)
-samples and solves in the calendar of the start's scale: on a UTC window, a crossing during a leap second is labelled
-up to 1 s from its instant
-([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), under **Known limitations** of
-11.0.0); search such a window in TDB.
+samples and solves a UTC search window that holds a leap second on its TAI calendar, and labels the epochs it gives its
+quantity as its windows, TDB inside the leap second: the leap second is searched as any other second ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830); in 11.0.0 the UTC
+calendar skipped it, so a crossing during it was labelled up to 1 s off, an `Equal` crossing at a 1 s step lost and an
+extreme within a step over 8 of it moved up to 0.5 s). Every other window is searched on the calendar of its start, as
+before, bit for bit. The rule of a leap-second instant is one across the library (LS1): no UTC label holds it, so a time the
+library computes there is labelled TDB (the window searches, the TCA of the conjunction analysis), and one read from a
+UTC text TAI.
 
 ### Window Lists
 

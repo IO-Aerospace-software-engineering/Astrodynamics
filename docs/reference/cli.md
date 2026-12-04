@@ -47,7 +47,12 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
 - **Epochs.** An ISO 8601 date or a day of year with an optional time, then `Z`, an offset or a scale tag
   (`2024-01-01T21:00:00Z`, `2024-001T21:00:00 UTC`), seconds from J2000 with an optional tag (`144521.0 UTC`), or a
   Julian date (`2460310.5 JD UTC`); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (the grammar of
-  `Time.Parse`, [time and windows](time-and-windows.md)).
+  `Time.Parse`, [time and windows](time-and-windows.md)). A UTC leap second, `2016-12-31T23:59:60.5Z`, is its instant
+  (2017-01-01T00:00:36.5 TAI); `time-converter --to utc` writes such an instant `2016-12-31T23:59:60.5000000Z` in ISO,
+  and a UTC Julian date, UTC seconds and a local time, which cannot state it, end with exit code 2
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616),
+  [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second); before, the epoch was refused and
+  an instant of a leap second given in another scale was written the second before).
 - **Frames.** ICRF or J2000, in any case, is `Frame.ICRF`, written `J2000`; any other name is a frame of the library
   (TEME, CIRS, TIRS, GCRF) or of the loaded kernels, checked once they are loaded.
 - **Enumerations.** The aberration, the relation, the coordinate system and coordinate, the shapes, the occultation and the
@@ -81,7 +86,7 @@ The standard output holds the data only. Each error is one line on the standard 
 
 `propagate` runs the library's propagation with its defaults (choice 12 of #668): RK7(8) at 1e-9 with outputs every 60 s
 (`--step`), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
-standard atmosphere, and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
+standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
 default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier -1000, and a Cosmographia scenario in
 `--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
 command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, whose SPK it writes byte for

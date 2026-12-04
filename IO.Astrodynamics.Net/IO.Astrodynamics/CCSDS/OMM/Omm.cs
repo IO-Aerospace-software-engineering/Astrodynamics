@@ -69,6 +69,15 @@ public class Omm
         Header = header ?? throw new ArgumentNullException(nameof(header));
         Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
         Data = data ?? throw new ArgumentNullException(nameof(data));
+
+        // A date in a leap second is UTC's (#616): no other time system holds it
+        if (!CcsdsDates.IsUtcTimeSystem(metadata.TimeSystem) &&
+            (data.MeanElements.EpochLeapSecond != null || metadata.ReferenceFrameEpochLeapSecond != null))
+        {
+            throw new ArgumentException(
+                $"The data hold a date inside a UTC leap second (23:59:60), which TIME_SYSTEM = {metadata.TimeSystem} cannot state: write the message under TIME_SYSTEM = UTC.",
+                nameof(data));
+        }
     }
 
     /// <summary>
@@ -240,7 +249,9 @@ public class Omm
     /// <c>ECCENTRICITY</c> of 1 or more, #759: a mean motion defines an ellipse, and the field holds a value below 1;
     /// <c>BSTAR</c> or <c>MEAN_MOTION_DDOT</c> of 1e9 or more in magnitude once rounded to five digits, and
     /// <c>MEAN_MOTION_DOT</c> of 1 or more once rounded to eight decimals, #843: before, the exception of
-    /// <see cref="OrbitalParameters.Tle.Create"/> naming <c>value</c> or <c>line1</c>).
+    /// <see cref="OrbitalParameters.Tle.Create"/> naming <c>value</c> or <c>line1</c>), or when <c>EPOCH</c> lies inside a
+    /// UTC leap second, whatever <c>TIME_SYSTEM</c>, which the epoch of a TLE cannot state (#616; before, the TLE was written
+    /// 1 s early).
     /// </exception>
     /// <remarks>
     /// <para>
@@ -315,7 +326,17 @@ public class Omm
         // Create mean Keplerian elements from OMM data, at the epoch read in TIME_SYSTEM (#485), as UTC, the time scale of a
         // TLE epoch
         var timeScale = CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem);
-        var epoch = CcsdsTimeSystemMapping.ToTime(meanElements.Epoch, timeScale).ToUtc();
+        var instant = meanElements.EpochDate.ToTime(timeScale);
+
+        // A TLE epoch (a day and its fraction, in UTC) holds no leap second: an EPOCH inside one, whatever TIME_SYSTEM, is
+        // refused rather than written the second before, 1 s early (#616)
+        if (TimeScaleConversions.IsInLeapSecond(instant))
+        {
+            throw new InvalidOperationException(
+                $"EPOCH {instant} lies inside a UTC leap second (23:59:60), which the epoch of a TLE cannot state.");
+        }
+
+        var epoch = instant.ToUtc();
         // The Earth in an inertial frame, as the TLE builds it (#597): ITRF93 would read the Earth's binary PCK at the epoch
         var earth = new Body.CelestialBody(399, Frames.Frame.ECLIPJ2000, epoch);
 
@@ -456,14 +477,14 @@ public class Omm
     /// <summary>
     /// The <c>EPOCH</c> of the mean elements as a <see cref="Time"/> in the <c>TIME_SYSTEM</c> of the metadata (R22 of
     /// #668, lot L7): the clock reading of <see cref="Epoch"/> in UTC, TAI, TDB, TT or GPS, the epoch <see cref="ToTle"/>
-    /// and <see cref="ToMeanElements"/> read (#485).
+    /// and <see cref="ToMeanElements"/> read (#485); an <c>EPOCH</c> read as 23:59:60.f under <c>TIME_SYSTEM = UTC</c>, inside
+    /// a leap second, is its instant in TAI, which no UTC label holds (#616).
     /// </summary>
-    /// <returns>The epoch, labelled in the scale of <c>TIME_SYSTEM</c>.</returns>
+    /// <returns>The epoch, labelled in the scale of <c>TIME_SYSTEM</c> (TAI for an epoch inside a leap second).</returns>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS (UT1, TCB,
     /// MET, ...), which a message may hold and <see cref="Time"/> does not.</exception>
     public Time GetEpoch() =>
-        CcsdsTimeSystemMapping.ToTime(Data.MeanElements.Epoch,
-            CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem));
+        Data.MeanElements.EpochDate.ToTime(CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem));
 
     /// <summary>
     /// The mean elements of the message in SI units (m, rad), mean Keplerian elements (R22 of #668, lot L7): about the
@@ -487,8 +508,12 @@ public class Omm
     /// <exception cref="ArgumentException">No observer is given and <c>CENTER_NAME</c> is not a centre the library
     /// identifies, or the observer contradicts it (parameter <c>observer</c>); from <c>SEMI_MAJOR_AXIS</c>, whose axis the
     /// data model holds above 0 (#708), an <c>ECCENTRICITY</c> more than 1e-6 above 1 (parameter <c>semiMajorAxis</c>, #738:
-    /// a (1 − e) &gt; 0) or within 1e-6 of 1 (parameter <c>eccentricity</c>: the near-parabolic band needs a perigee
-    /// radius).</exception>
+    /// a (1 − e) &gt; 0); an <c>ECCENTRICITY</c> in the near-parabolic band (parameter <c>eccentricity</c>), within 1e-6
+    /// of 1 from <c>SEMI_MAJOR_AXIS</c> and within 1e-6 below 1 from <c>MEAN_MOTION</c> (#845: before, elements whose
+    /// true anomaly read the mean anomaly as Barker's, 51.79° for 179.94° at M = 30° and e = 0.9999995, and whose
+    /// <see cref="OrbitalParameters.OrbitalParameters.PerigeeRadius"/> threw). Within the band the library defines an
+    /// orbit by its perigee radius and reads its mean anomaly as Barker's, which a mean motion and the mean anomaly of a
+    /// theory do not give.</exception>
     public OrbitalParameters.KeplerianElements ToMeanElements(ILocalizable observer = null)
     {
         var epoch = GetEpoch();
@@ -497,8 +522,23 @@ public class Omm
         var m = Data.MeanElements;
         if (m.MeanMotion.HasValue)
         {
+            // The part of the band below 1, |e − 1| < 1e-6 of IsParabolic (1 − e exact there): an e of 1 or more reaches
+            // FromOMM's ArgumentOutOfRangeException (#759). FromOMM itself keeps the band, so that ToTle writes the
+            // message's numbers as given (#845)
+            if (m.Eccentricity < 1.0 && 1.0 - m.Eccentricity < 1E-06)
+            {
+                throw NearParabolicBand(m.Eccentricity);
+            }
+
             return OrbitalParameters.KeplerianElements.FromOMM(m.MeanMotion.Value, m.Eccentricity, m.Inclination,
                 m.RightAscensionOfAscendingNode, m.ArgumentOfPericenter, m.MeanAnomaly, observer, epoch, frame);
+        }
+
+        // The band on both sides of 1, which the constructor refuses with the same parameter and a message that pointed
+        // to KeplerianElements.Parabolic, a factory of osculating elements (#845)
+        if (System.Math.Abs(m.Eccentricity - 1.0) < 1E-06)
+        {
+            throw NearParabolicBand(m.Eccentricity);
         }
 
         return new OrbitalParameters.KeplerianElements(m.SemiMajorAxis!.Value * 1000.0, m.Eccentricity,
@@ -506,6 +546,16 @@ public class Omm
             m.ArgumentOfPericenter * Constants.Deg2Rad, m.MeanAnomaly * Constants.Deg2Rad, observer, epoch, frame,
             OrbitalParameters.OrbitalElementsType.Mean);
     }
+
+    /// <summary>
+    /// The refusal of mean elements in the near-parabolic band |e − 1| &lt; 1e-6 (#845): there the library defines an
+    /// orbit by its perigee radius and reads its mean anomaly as Barker's (#368, #459), which the mean elements of a
+    /// message, a mean motion or a semi-major axis and the mean anomaly of a theory, do not give.
+    /// </summary>
+    private static ArgumentException NearParabolicBand(double eccentricity) =>
+        new($"ECCENTRICITY {eccentricity.ToString("R", CultureInfo.InvariantCulture)} is within 1e-6 of 1, the near-parabolic " +
+            "band, where the library defines an orbit by its perigee radius and reads its mean anomaly as Barker's: the mean " +
+            "elements of a message do not give them.", "eccentricity");
 
     #endregion
 

@@ -73,9 +73,9 @@ public sealed class TemeFrame : Frame
         double s = Iau2006Model.CioLocator(t, x, y);
         var qt = Iau2006Model.PrecessionNutationMatrix(x, y, s);
 
-        // UT1 as a two-part Julian date (J2000 + days), so that both angles keep the 0.1 µs resolution of the epoch
-        var utc = date.ConvertTo(TimeScale.UTC);
-        double jdUt1Low = utc.DaysFromJ2000() + _eop.GetDeltaUT1(utc) / 86400.0;
+        // UT1 as a two-part Julian date (J2000 + days), so that both angles keep the 0.1 µs resolution of the epoch; inside
+        // a leap second as iauUtcut1 (#830)
+        double jdUt1Low = Ut1.DaysFromJ2000(date, _eop);
         double era = Iau2006Model.EarthRotationAngle(Time.JulianDateJ2000, jdUt1Low);
         double gmst = Gmst82(Time.JulianDateJ2000, jdUt1Low);
 

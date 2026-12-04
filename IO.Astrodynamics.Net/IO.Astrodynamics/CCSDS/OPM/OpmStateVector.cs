@@ -27,7 +27,20 @@ public class OpmStateVector
     /// <summary>
     /// Gets the epoch of the state vector.
     /// </summary>
+    /// <remarks>
+    /// A UTC date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the
+    /// second before, 23:59:59.f, the UTC label of its instant (<see cref="IO.Astrodynamics.TimeSystem.Time.ToUtc"/>);
+    /// <see cref="Opm.GetEpoch"/> and the conversions to a state take the instant, and the writer writes it
+    /// <c>23:59:60.fffffff</c>.
+    /// </remarks>
     public DateTime Epoch { get; }
+
+    /// <summary>The TAI instant of an <see cref="Epoch"/> read (or built by <see cref="FromStateVector"/>) in a leap second,
+    /// otherwise null (#616).</summary>
+    internal IO.Astrodynamics.TimeSystem.Time? EpochLeapSecond { get; init; }
+
+    /// <summary>The epoch as a date of a message: its reading and the instant of a leap second.</summary>
+    internal CcsdsDate EpochDate => new(Epoch, EpochLeapSecond);
 
     /// <summary>
     /// Gets the X position component in kilometers.
@@ -122,7 +135,8 @@ public class OpmStateVector
         var position = new Vector3(X * KilometersToMeters, Y * KilometersToMeters, Z * KilometersToMeters);
         var velocity = new Vector3(XDot * KilometersToMeters, YDot * KilometersToMeters, ZDot * KilometersToMeters);
 
-        var epoch = CcsdsTimeSystemMapping.ToTime(Epoch, timeScale);
+        // The instant of an epoch in a leap second (#616), otherwise the reading in the time scale
+        var epoch = EpochDate.ToTime(timeScale);
 
         return new StateVector(position, velocity, observer, epoch, frame, covariance);
     }
@@ -137,23 +151,26 @@ public class OpmStateVector
     /// constructor's parameter (<c>x</c> ... <c>zDot</c>).</exception>
     /// <remarks>
     /// Converts from framework units (m, m/s) to CCSDS units (km, km/s). The epoch is written in UTC, whatever the time
-    /// frame of the state's epoch (#479), as the library's OPM writers declare <c>TIME_SYSTEM = UTC</c>.
+    /// frame of the state's epoch (#479), as the library's OPM writers declare <c>TIME_SYSTEM = UTC</c>; an epoch inside a
+    /// leap second keeps its instant, which the writer writes <c>23:59:60.fffffff</c> (#616), <see cref="Epoch"/> reading
+    /// the second before.
     /// </remarks>
     public static OpmStateVector FromStateVector(StateVector stateVector, IReadOnlyList<string> comments = null)
     {
         if (stateVector == null)
             throw new ArgumentNullException(nameof(stateVector));
 
-        // Convert m to km, m/s to km/s
+        // Convert m to km, m/s to km/s; the UTC date of the epoch, the instant of a leap second kept (#616)
+        var epoch = CcsdsDate.FromInstant(stateVector.Epoch);
         return new OpmStateVector(
-            stateVector.Epoch.ToUtc().DateTime,
+            epoch.Reading,
             stateVector.Position.X / 1000.0,
             stateVector.Position.Y / 1000.0,
             stateVector.Position.Z / 1000.0,
             stateVector.Velocity.X / 1000.0,
             stateVector.Velocity.Y / 1000.0,
             stateVector.Velocity.Z / 1000.0,
-            comments);
+            comments) { EpochLeapSecond = epoch.LeapSecond };
     }
 
     /// <summary>

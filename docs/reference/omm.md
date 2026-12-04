@@ -90,6 +90,15 @@ number, a space or a lowercase `t` for the `T`, a decimal comma, a missing secon
 date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which gave a time alone the day of the read
 and `1.5` or `1,5` 5 January of the current year.
 
+A date of `23:59:60.f` on the eve of a leap second of the library's table (`CREATION_DATE`, and `EPOCH` and
+`REF_FRAME_EPOCH` under `TIME_SYSTEM = UTC`) is read as its instant ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second)): `GetEpoch()` and `ToMeanElements()`
+give that instant in TAI, `2016-12-31T23:59:60.5` giving `2017-01-01T00:00:36.5 TAI`; `Epoch` reads the second before,
+23:59:59.5, the UTC label of that instant; the writer writes it `2016-12-31T23:59:60.5000000`. A second 60 anywhere else,
+or under another `TIME_SYSTEM`, throws `OmmParseException`, and `new Omm` of such a date under another `TIME_SYSTEM`
+throws `ArgumentException` (`data`). `ToTle()` throws `InvalidOperationException` naming `EPOCH` for an epoch inside a
+leap second, whatever `TIME_SYSTEM`: the epoch of a TLE holds no 23:59:60 (before #616, such a date threw
+`OmmParseException`, and a TAI `EPOCH` inside a leap second gave a TLE 1 s early).
+
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` are read trimmed and in any letter case, the rule of `CENTER_NAME` ([#749](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/749)): `<TIME_SYSTEM> UTC </TIME_SYSTEM>` is UTC and `<REF_FRAME> TEME </REF_FRAME>` TEME, and
 `Metadata.TimeSystem`, `Metadata.ReferenceFrame` and `Metadata.MeanElementTheory` keep the text as read, which the writer writes back. Before the fix of #749
 a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
@@ -105,7 +114,11 @@ for a `NORAD_CAT_ID` or a `REV_AT_EPOCH` the TLE cannot represent; before 11.0.0
 TLE whose mean motion was the text `Infinity` ([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)). It throws
 `InvalidOperationException` naming `ECCENTRICITY` and its value for an eccentricity of 1 or more: a mean motion defines an
 ellipse, and the TLE field holds a value below 1; before 11.0.0 it wrote 0.9999999, a TLE of another orbit
-([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)). `Omm.ToMeanElements` (and `ToTle`) gives a finite mean motion in rad/s above about 2.86e307
+([#759](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/759)). An eccentricity within 1e-6
+below 1, the near-parabolic band, is rounded to its field: `ToMeanElements` refuses such mean elements
+([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845)), while `ToTle` writes the
+message's numbers, a TLE SGP4 refuses (an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere
+has a perigee radius below 748 m). `Omm.ToMeanElements` (and `ToTle`) gives a finite mean motion in rad/s above about 2.86e307
 rev/day, where (n × 2π) / 86400 gave +Infinity; such elements carry no orbit a TLE can hold. A negative `REV_AT_EPOCH` names `revolutionNumberAtEpoch` in the `ArgumentOutOfRangeException` of
 `TleParameters` (its constructor and the four `CreateWith*` factories), the parameter they take, where it named
 `revNumber` ([#734](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/734)).
@@ -188,7 +201,7 @@ written as its clock reading under every time system. The library's own conversi
 | Method | Description |
 |--------|-------------|
 | `ToTle()` | Convert to a `Tle` object (requires `IsTleCompatible`; an OMM with TLE parameters that is not SGP4, TEME and Earth throws `InvalidOperationException` naming each keyword at fault and its value, #679); `EPOCH` is read in `TIME_SYSTEM` (UTC, TAI, TDB, TT or GPS) and written as its UTC, another time system throws (#485); a `NORAD_CAT_ID`, `REV_AT_EPOCH` or `MEAN_MOTION` its TLE field cannot hold throws `InvalidOperationException` naming it (#729 for `MEAN_MOTION`, above 99.99999999 rev/day), and so does an `ECCENTRICITY` of 1 or more (#759: a mean motion defines an ellipse; before 11.0.0 it was written 0.9999999) |
-| `ToMeanElements(observer?)` | The mean elements in SI units, mean `KeplerianElements` (R22 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7): about the centre `CENTER_NAME` names, by the rules of `Opm.ToStateVector` (a barycenter, the Sun, a planet or a moon; another name without an observer, or an observer that contradicts it, `ArgumentException`), in the frame of `REF_FRAME` (`ICRF`, `GCRF` and `EME2000` as `Frame.ICRF`, `TEME` as `Frame.TEME`), at `GetEpoch()`; from `MEAN_MOTION` the mean motion kept as given and the semi-major axis ∛(GM/n²) of the observer's kernel GM (the `GM` keyword is not read), an `ECCENTRICITY` of 1 or more throwing `ArgumentOutOfRangeException` (`eccentricity`, #759: a mean motion defines an ellipse), from `SEMI_MAJOR_AXIS` that axis in m, an `ECCENTRICITY` more than 1e-6 above 1 throwing `ArgumentException` (`semiMajorAxis`, #738) and one within 1e-6 of 1 `ArgumentException` (`eccentricity`). It gives the elements of the factory of degrees and rev/day public before 11.0.0, now the internal `KeplerianElements.FromOMM`, bit for bit on the same values |
+| `ToMeanElements(observer?)` | The mean elements in SI units, mean `KeplerianElements` (R22 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7): about the centre `CENTER_NAME` names, by the rules of `Opm.ToStateVector` (a barycenter, the Sun, a planet or a moon; another name without an observer, or an observer that contradicts it, `ArgumentException`), in the frame of `REF_FRAME` (`ICRF`, `GCRF` and `EME2000` as `Frame.ICRF`, `TEME` as `Frame.TEME`), at `GetEpoch()`; from `MEAN_MOTION` the mean motion kept as given and the semi-major axis ∛(GM/n²) of the observer's kernel GM (the `GM` keyword is not read), an `ECCENTRICITY` of 1 or more throwing `ArgumentOutOfRangeException` (`eccentricity`, #759: a mean motion defines an ellipse), from `SEMI_MAJOR_AXIS` that axis in m, an `ECCENTRICITY` more than 1e-6 above 1 throwing `ArgumentException` (`semiMajorAxis`, #738); an `ECCENTRICITY` in the near-parabolic band, within 1e-6 of 1 from `SEMI_MAJOR_AXIS` and within 1e-6 below 1 from `MEAN_MOTION`, `ArgumentException` (`eccentricity`, [#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845)): there the library defines an orbit by its perigee radius and reads its mean anomaly as Barker's, which a mean motion and the mean anomaly of a theory do not give (before, from `MEAN_MOTION`, elements whose true anomaly read the mean anomaly as Barker's, 51.79° for 179.94° at M = 30° and e = 0.9999995, and whose `PerigeeRadius()` threw). It gives the elements of the factory of degrees and rev/day public before 11.0.0, now the internal `KeplerianElements.FromOMM`, bit for bit on the same values |
 | `GetEpoch()` | `EPOCH` as a `Time` in its `TIME_SYSTEM` (UTC, TAI, TDB, TT or GPS); another time system, as UT1, which a message may hold, throws `InvalidOperationException`. `Epoch` keeps the `DateTime` of the message |
 | `Validate()` | Validate and return `OmmValidationResult` |
 | `IsValid()` | Quick validity check (returns `bool`) |
