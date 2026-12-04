@@ -235,13 +235,14 @@ public class DenseAirStepControlTests
         }
     }
 
-    // Twice the worst count over Linux x64, Windows x64 and macOS arm64 (CI of #902): 3 and 1 595 steps on Linux x64.
+    // Twice the worst count over Linux x64, Windows x64 and macOS arm64 (CI of #902): 3 and 1 595 steps on Linux x64, 3 and 1 602
+    // on Windows x64 (run 47347580060).
     // At 1e-11 the step control follows the rounding of the heliocentric position (an ulp of 3.05e-5 m in the Earth's
     // relative position, a relative jitter of its gradient of about 7e-12), which no read epoch removes (#389)
     private static int SsbStepBudget(double tolerance) => tolerance == 1e-9 ? SsbStepBudget9 : SsbStepBudget11;
 
     private const int SsbStepBudget9 = 6;
-    private const int SsbStepBudget11 = 3190;
+    private const int SsbStepBudget11 = 3204;
 
     [Theory]
     [InlineData(false)]
