@@ -51,6 +51,13 @@ internal static class TimeScaleConversions
     ];
 
     /// <summary>
+    /// The TAI ticks at which each leap second of <see cref="LeapSeconds"/> starts: the one inserted before entry i, UTC
+    /// 23:59:60 of its eve, from the TAI instant of the entry's date plus the offset before it (9 + i s) for one second.
+    /// </summary>
+    private static readonly long[] LeapSecondStartTaiTicks =
+        LeapSeconds.Select((date, i) => date.Ticks + (long)(PreviousOffset + i) * TimeSpan.TicksPerSecond).ToArray();
+
+    /// <summary>
     /// TT − TAI, 32.184 s, in ticks.
     /// </summary>
     internal static readonly long TtMinusTaiTicks = TimeSpan.FromSeconds(32.184).Ticks;
@@ -97,6 +104,69 @@ internal static class TimeScaleConversions
         }
 
         return TimeSpan.FromSeconds(PreviousOffset + count);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="time"/> is an instant inside a UTC leap second of the table, UTC 23:59:60 of the eve of an
+    /// entry, the second no UTC label holds (LS1 of #616): its TAI ticks (<see cref="TaiTicks"/>) inside [start, start + 1 s)
+    /// of a leap second. A UTC time never is (its label reads the second before, <see cref="FromTai"/>).
+    /// </summary>
+    /// <remarks>
+    /// The one predicate of the leap-second label rule: the CCSDS readers and writers, <see cref="Time.Parse(string)"/>
+    /// and the CLI (#616), the window searches (#830). It reads the TAI ticks in integer arithmetic and builds no calendar
+    /// of another scale, so it never throws, near the limits of a calendar (#817) and for <c>default(Time)</c> included.
+    /// </remarks>
+    internal static bool IsInLeapSecond(in Time time)
+    {
+        if (time.Scale == TimeScale.UTC)
+        {
+            return false;
+        }
+
+        long tai = TaiTicks(time);
+        foreach (long start in LeapSecondStartTaiTicks)
+        {
+            if (tai >= start && tai < start + TimeSpan.TicksPerSecond)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The TAI ticks of the UTC reading <paramref name="secondStartUtcTicks"/> + 1 s, when the second that starts there is
+    /// 23:59:59 of the eve of a leap second of the table (the next second being 23:59:60): the start of that leap second.
+    /// </summary>
+    /// <param name="secondStartUtcTicks">The UTC calendar ticks of the start of a second.</param>
+    /// <param name="leapSecondStartTaiTicks">The TAI ticks at which the leap second after it starts.</param>
+    /// <returns>True when the second is the last before a leap second.</returns>
+    internal static bool TryLeapSecondAfter(long secondStartUtcTicks, out long leapSecondStartTaiTicks)
+    {
+        for (int i = 0; i < LeapSeconds.Length; i++)
+        {
+            if (secondStartUtcTicks + TimeSpan.TicksPerSecond == LeapSeconds[i].Ticks)
+            {
+                leapSecondStartTaiTicks = LeapSecondStartTaiTicks[i];
+                return true;
+            }
+        }
+
+        leapSecondStartTaiTicks = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The UTC text of an instant inside a leap second (<see cref="IsInLeapSecond"/>): its eve and <c>23:59:60</c>, then
+    /// <paramref name="fraction"/>, a custom <see cref="DateTime"/> format of the fraction (<c>.fffffff</c>), in the
+    /// invariant culture (LS3 of #616).
+    /// </summary>
+    internal static string LeapSecondText(in Time time, string fraction)
+    {
+        // The UTC label of the instant is the second before, 23:59:59 and the same fraction
+        var reading = FromTai(new DateTime(TaiTicks(time)), TimeScale.UTC);
+        return reading.ToString("yyyy-MM-dd'T'23:59:'60'" + fraction, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
