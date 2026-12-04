@@ -83,7 +83,7 @@ loaded. Before 11.0.0 a TLE built before the kernels kept a GM of 0 for its life
 | `ToMeanKeplerianElements()` | Get mean Keplerian elements directly |
 | `ToKeplerianElements()` | Osculating Keplerian elements of the SGP4 state at the epoch |
 | `ToOmm(string originator)` | Convert to CCSDS OMM, `MEAN_MOTION` the field of line 2 as written, without kernels |
-| `Create(OrbitalParameters, string, int, string, ...)` | Create TLE from mean orbital parameters about the Earth in `Frame.TEME` |
+| `Create(OrbitalParameters, string, int, string, ...)` | Create TLE from mean orbital parameters about the Earth in `Frame.TEME`; an epoch inside a UTC leap second, which the epoch field cannot state, throws `ArgumentException` (`meanElements`), and so does `ToTle` with `InvalidOperationException` before its fit ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616): the TLE was written 1 s early) |
 
 The inherited members of `OrbitalParameters` (`MeanMotion()`, `SemiMajorAxis()`, `Eccentricity()`, ...) are those of
 the osculating SGP4 set at the epoch; the mean values are the `Mean…` properties. `MeanMeanMotion` replaces the method
