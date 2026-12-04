@@ -540,7 +540,11 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   the three platforms), a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s (`AttitudeRecordTests`); on the worst inclined
   state of the design of #537 (its reader 3, a probe on the DLLs of the base and of the prototype), 8.1e-7, 8.1e-5 and
   2.9e-3 rad; on a circular equatorial orbit, where the attitude turns at a constant rate about a fixed axis, 1.1e-10 rad
-  (the same reader). A shorter output step lowers it.
+  (the same reader). A shorter output step lowers it: the record is not densified between the outputs (#537, choice 1,
+  kept for #592). At 300 and 600 s outputs the front axis of a nadir attitude is 2.0° and 7.3° off nadir on that orbit, and
+  near the opposite of the body axis a single-vector law turns its roll by a full turn that the samples cut across (π in
+  roll and 1.037° off nadir in #592's case at 60 s, the CK alike); the figures, what the residual does and does not
+  reach, and how to reduce it are in [Attitudes, Frames and interpolation](attitudes.md#frames-and-interpolation).
 
 `SpiceApi.ReadOrientation` and `SpiceApi.WriteOrientation` are the raw C-matrix pair of `ckgpav_c` and `ckw03_c`
 ([SpiceApi](spice-api.md#orientation-kernels)); a CK segment without angular velocity is read by `ckgp_c`, with a zero

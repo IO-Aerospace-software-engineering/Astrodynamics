@@ -68,6 +68,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
   Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
   radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
   of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+- **The attitude between outputs is documented, not densified** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+  design track of #850, PR #900; option D, decided by S. Guillet, 2026-12-04: choice 1 of
+  [#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537) kept, the record sampled on the
+  outputs and its density left to the output step; neither package's behaviour changes). `docs/reference/attitudes.md`
+  ("Frames and interpolation") states the residual of the record against the law between the outputs and its growth with
+  the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s, 4.5e-5 rad at 10 s, the front axis of
+  a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s; the turn of the roll of a single-vector law near the
+  opposite of its body axis, π in roll and 1.037° off nadir in #592's case at 60 s (0.19° at 10 s, 3.5e-5 rad at 1 s),
+  carried by the CK; the trajectory, the states and the SPK unaffected; a shorter output step, or a `TriadAttitude`,
+  to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
+  `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
+  output step where the attitude between outputs matters.
 
 ### 11.1.0
 
