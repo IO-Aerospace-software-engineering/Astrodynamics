@@ -49,6 +49,22 @@ public sealed class RK78Integrator : Integrator
     internal const double CollapseFlightTime = 100.0;
     private const double LandingTolerance = 1e-12;
 
+    /// <summary>
+    /// The margin, in s, within which a zero of a switching function at either end of a computed step does not cut it
+    /// (#445): a contact on the end of a step, which the next step starts from.
+    /// </summary>
+    internal const double ContactMarginSeconds = 1e-3;
+
+    // The tolerance, in s, of the bisection of a switching function on the cubic Hermite of a computed step (#445)
+    private const double ContactRootTolerance = 1e-6;
+
+    // The switching functions of the forces (#445): their values at the start and at the end of the computed step, and
+    // at a point inside it; null when no force has one or in fixed-step mode
+    private double[] _switchStart;
+    private double[] _switchEnd;
+    private double[] _switchProbe;
+    private StateVector _switchState;
+
     /// <summary>Absolute error tolerance (meters for position, m/s for velocity).</summary>
     public double AbsoluteTolerance { get; }
 
@@ -383,6 +399,11 @@ public sealed class RK78Integrator : Integrator
         // The gates still closed at the base (#569), but that of the detector of the event just handled, which it decided
         var gates = EventGates.Create(eventDetectors, baseEpoch, prevG, justHandled);
 
+        // The switching functions of the forces at the base (#445), adaptive mode only, and the end of the step attempted
+        // before a cut at a zero of one of them (NaN when no cut is pending)
+        bool switching = AdaptiveMode && StartSwitchingFunctions(pos, baseEpoch);
+        double attemptedEnd = double.NaN;
+
         while (true)
         {
             double remaining = durationSeconds - t;
@@ -395,6 +416,17 @@ public sealed class RK78Integrator : Integrator
 
             // Compute one RK78 step
             var (posNew, velNew, err) = ComputeRK78Step(pos, vel, baseEpoch, t, h);
+
+            // A step never crosses a zero of a switching function (#445): one that does is computed again up to the
+            // earliest zero, before the controller judges it, without counting a rejection or changing its history
+            if (switching && CutAtContact(pos, vel, posNew, velNew, baseEpoch, t, h, out double hContact))
+            {
+                if (double.IsNaN(attemptedEnd))
+                    attemptedEnd = t + h;
+
+                h = hContact;
+                continue;
+            }
 
             double stateError = err;
             double variationalError = 0.0;
@@ -459,6 +491,10 @@ public sealed class RK78Integrator : Integrator
                 t += h;
                 pos = posNew;
                 vel = velNew;
+                if (switching)
+                {
+                    (_switchStart, _switchEnd) = (_switchEnd, _switchStart);
+                }
 
                 if (_variationalInStepControl && ++collapseSteps == CollapseStepCount)
                 {
@@ -490,7 +526,14 @@ public sealed class RK78Integrator : Integrator
                     (prevG, currG) = (currG, prevG);
                 }
 
-                // Continue with new step size
+                // Continue with new step size; after a cut at a contact, at least the rest of the step attempted before it
+                // (#445): the controller's proposal from a cut of a few milliseconds would grow back from there
+                if (!double.IsNaN(attemptedEnd))
+                {
+                    hNew = System.Math.Min(System.Math.Max(hNew, attemptedEnd - t), _controller.MaxStepSize);
+                    attemptedEnd = double.NaN;
+                }
+
                 double newRemaining = durationSeconds - t;
                 h = System.Math.Min(hNew, newRemaining);
                 _currentH = hNew;
@@ -551,6 +594,105 @@ public sealed class RK78Integrator : Integrator
     }
 
     // The message of the guard against a collapse of the step held by the variational equations (#420)
+    // The switching functions of the forces at the start of a segment, into _switchStart; false when no force has one
+    private bool StartSwitchingFunctions(in Vector3 position, in Time baseEpoch)
+    {
+        int count = 0;
+        var forces = ForceList;
+        for (int i = 0; i < forces.Count; i++)
+        {
+            count += forces[i].SwitchingFunctionCount;
+        }
+
+        if (count == 0)
+            return false;
+
+        if (_switchStart == null || _switchStart.Length != count)
+        {
+            _switchStart = new double[count];
+            _switchEnd = new double[count];
+            _switchProbe = new double[count];
+        }
+
+        _switchState = new StateVector(position, Vector3.Zero, Observer, baseEpoch, ReferenceFrame);
+        EvaluateSwitchingFunctions(position, baseEpoch, _switchStart);
+        return true;
+    }
+
+    // The switching functions of every force at a position and an epoch
+    private void EvaluateSwitchingFunctions(in Vector3 position, in Time epoch, double[] values)
+    {
+        UpdateStateVector(_switchState, position, Vector3.Zero, epoch);
+        var forces = ForceList;
+        int offset = 0;
+        for (int i = 0; i < forces.Count; i++)
+        {
+            int count = forces[i].SwitchingFunctionCount;
+            if (count == 0)
+                continue;
+
+            forces[i].EvaluateSwitchingFunctions(_switchState, values.AsSpan(offset, count));
+            offset += count;
+        }
+    }
+
+    /// <summary>
+    /// Whether the step of <paramref name="h"/> s computed from t crosses a zero of a switching function, and then the
+    /// step to the earliest one (#445): the zero of each function that changes sign between the start and the end of the
+    /// step, by bisection on the cubic Hermite of the step (no force evaluation). A zero within
+    /// <see cref="ContactMarginSeconds"/> of the start (or nearer than the minimum step size) is the contact the step
+    /// starts from and is skipped, and a zero within the margin of the end does not cut the step.
+    /// <see cref="_switchEnd"/> holds the values at the end of the step.
+    /// </summary>
+    private bool CutAtContact(in Vector3 pos0, in Vector3 vel0, in Vector3 pos1, in Vector3 vel1, in Time baseEpoch,
+        double t, double h, out double hContact)
+    {
+        hContact = h;
+        EvaluateSwitchingFunctions(pos1, TimeArgument.EpochAt(baseEpoch, t + h), _switchEnd);
+        double earliest = double.PositiveInfinity;
+        for (int i = 0; i < _switchEnd.Length; i++)
+        {
+            bool startSide = _switchStart[i] > 0.0;
+            if (startSide == _switchEnd[i] > 0.0)
+                continue;
+
+            // Bisection on the Hermite of the step: lo keeps the side of the start
+            double lo = 0.0;
+            double hi = h;
+            while (hi - lo > ContactRootTolerance)
+            {
+                double mid = 0.5 * (lo + hi);
+                double theta = mid / h;
+                var position = HermitePosition(pos0, vel0, pos1, vel1, h, theta);
+                EvaluateSwitchingFunctions(position, TimeArgument.EpochAt(baseEpoch, t + mid), _switchProbe);
+                if (_switchProbe[i] > 0.0 == startSide)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+
+            // A zero within the margin of the start is the contact the step starts from
+            if (hi >= System.Math.Max(ContactMarginSeconds, _controller.MinStepSize))
+                earliest = System.Math.Min(earliest, hi);
+        }
+
+        if (double.IsPositiveInfinity(earliest) || h - earliest < ContactMarginSeconds)
+            return false;
+
+        hContact = earliest;
+        return true;
+    }
+
+    // The position of the cubic Hermite of a step at θ in [0, 1], as PropagationSegment.HermiteInterpolate
+    private static Vector3 HermitePosition(in Vector3 pos0, in Vector3 vel0, in Vector3 pos1, in Vector3 vel1, double h,
+        double theta)
+    {
+        double t2 = theta * theta;
+        double t3 = t2 * theta;
+        return pos0 * (2.0 * t3 - 3.0 * t2 + 1.0) + vel0 * ((t3 - 2.0 * t2 + theta) * h)
+               + pos1 * (-2.0 * t3 + 3.0 * t2) + vel1 * ((t3 - t2) * h);
+    }
+
     private static string CollapseMessage(double flightTime, double t, double h, double variationalError,
         double stateError)
     {
