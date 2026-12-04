@@ -50,12 +50,6 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-A patch of 11.1.0: the bodies and the orientation of a propagation read at the exact time of the stage
-([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), design track of
-[#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850)): SSB mode with
-`IncludeInStepControl` completes for the inclined LEO of #544, and every propagation that reads them moves at the
-rounding level. No API added or changed.
-
 **Fixed**
 
 - **The bodies and the orientation read at the exact time of the stage**
