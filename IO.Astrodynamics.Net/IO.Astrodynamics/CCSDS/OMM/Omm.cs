@@ -508,8 +508,12 @@ public class Omm
     /// <exception cref="ArgumentException">No observer is given and <c>CENTER_NAME</c> is not a centre the library
     /// identifies, or the observer contradicts it (parameter <c>observer</c>); from <c>SEMI_MAJOR_AXIS</c>, whose axis the
     /// data model holds above 0 (#708), an <c>ECCENTRICITY</c> more than 1e-6 above 1 (parameter <c>semiMajorAxis</c>, #738:
-    /// a (1 − e) &gt; 0) or within 1e-6 of 1 (parameter <c>eccentricity</c>: the near-parabolic band needs a perigee
-    /// radius).</exception>
+    /// a (1 − e) &gt; 0); an <c>ECCENTRICITY</c> in the near-parabolic band (parameter <c>eccentricity</c>), within 1e-6
+    /// of 1 from <c>SEMI_MAJOR_AXIS</c> and within 1e-6 below 1 from <c>MEAN_MOTION</c> (#845: before, elements whose
+    /// true anomaly read the mean anomaly as Barker's, 51.79° for 179.94° at M = 30° and e = 0.9999995, and whose
+    /// <see cref="OrbitalParameters.OrbitalParameters.PerigeeRadius"/> threw). Within the band the library defines an
+    /// orbit by its perigee radius and reads its mean anomaly as Barker's, which a mean motion and the mean anomaly of a
+    /// theory do not give.</exception>
     public OrbitalParameters.KeplerianElements ToMeanElements(ILocalizable observer = null)
     {
         var epoch = GetEpoch();
@@ -518,8 +522,23 @@ public class Omm
         var m = Data.MeanElements;
         if (m.MeanMotion.HasValue)
         {
+            // The part of the band below 1, |e − 1| < 1e-6 of IsParabolic (1 − e exact there): an e of 1 or more reaches
+            // FromOMM's ArgumentOutOfRangeException (#759). FromOMM itself keeps the band, so that ToTle writes the
+            // message's numbers as given (#845)
+            if (m.Eccentricity < 1.0 && 1.0 - m.Eccentricity < 1E-06)
+            {
+                throw NearParabolicBand(m.Eccentricity);
+            }
+
             return OrbitalParameters.KeplerianElements.FromOMM(m.MeanMotion.Value, m.Eccentricity, m.Inclination,
                 m.RightAscensionOfAscendingNode, m.ArgumentOfPericenter, m.MeanAnomaly, observer, epoch, frame);
+        }
+
+        // The band on both sides of 1, which the constructor refuses with the same parameter and a message that pointed
+        // to KeplerianElements.Parabolic, a factory of osculating elements (#845)
+        if (System.Math.Abs(m.Eccentricity - 1.0) < 1E-06)
+        {
+            throw NearParabolicBand(m.Eccentricity);
         }
 
         return new OrbitalParameters.KeplerianElements(m.SemiMajorAxis!.Value * 1000.0, m.Eccentricity,
@@ -527,6 +546,16 @@ public class Omm
             m.ArgumentOfPericenter * Constants.Deg2Rad, m.MeanAnomaly * Constants.Deg2Rad, observer, epoch, frame,
             OrbitalParameters.OrbitalElementsType.Mean);
     }
+
+    /// <summary>
+    /// The refusal of mean elements in the near-parabolic band |e − 1| &lt; 1e-6 (#845): there the library defines an
+    /// orbit by its perigee radius and reads its mean anomaly as Barker's (#368, #459), which the mean elements of a
+    /// message, a mean motion or a semi-major axis and the mean anomaly of a theory, do not give.
+    /// </summary>
+    private static ArgumentException NearParabolicBand(double eccentricity) =>
+        new($"ECCENTRICITY {eccentricity.ToString("R", CultureInfo.InvariantCulture)} is within 1e-6 of 1, the near-parabolic " +
+            "band, where the library defines an orbit by its perigee radius and reads its mean anomaly as Barker's: the mean " +
+            "elements of a message do not give them.", "eccentricity");
 
     #endregion
 

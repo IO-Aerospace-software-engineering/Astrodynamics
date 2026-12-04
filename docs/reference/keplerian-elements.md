@@ -23,7 +23,11 @@ a < 0 for e > 1, a = 0 refused, or `ArgumentException` (`semiMajorAxis`, its mes
 11.0.0, accepted, with a NaN velocity and an `AtEpoch` that named the mean anomaly). `Omm.ToMeanElements` checks the same, its mean
 motion finite and above 0; a mean motion defines an ellipse, so from `MEAN_MOTION` an `ECCENTRICITY` of 1 or more throws
 `ArgumentOutOfRangeException` (`eccentricity`; #759: before 11.0.0, mean elements of a = ∛(μ/n²) > 0 and e ≥ 1, which no
-conic has).
+conic has), and one within 1e-6 below 1 `ArgumentException` (`eccentricity`), as the band from `SEMI_MAJOR_AXIS`
+([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845)): within the band the library
+defines an orbit by its perigee radius and reads its mean anomaly as Barker's, which a mean motion and the mean anomaly
+of a theory do not give (before, elements whose true anomaly read M = 30° as Barker's, 51.79°, where Kepler's equation
+gives 179.94° at e = 0.9999995).
 
 ### Factory Methods
 
