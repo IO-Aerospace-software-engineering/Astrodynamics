@@ -594,7 +594,6 @@ public sealed class RK78Integrator : Integrator
         return new IntegrationResult(segment, null);
     }
 
-    // The message of the guard against a collapse of the step held by the variational equations (#420)
     // The switching functions of the forces at the start of a segment, into _switchStart; false when no force has one
     private bool StartSwitchingFunctions(in Vector3 position, in Time baseEpoch)
     {
@@ -694,6 +693,7 @@ public sealed class RK78Integrator : Integrator
                + pos1 * (-2.0 * t3 + 3.0 * t2) + vel1 * ((t3 - t2) * h);
     }
 
+    // The message of the guard against a collapse of the step held by the variational equations (#420)
     private static string CollapseMessage(double flightTime, double t, double h, double variationalError,
         double stateError)
     {

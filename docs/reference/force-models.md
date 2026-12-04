@@ -79,7 +79,8 @@ propagator can pass its whole body list, Sun included.
     acceleration has a continuous first derivative and an unbounded second one there. The adaptive RK7(8) ends a step
     at each contact, the zeros of `c − (a + b)` and `c − |a − b|` for each occulting body, the boundaries of the shadow
     regimes ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445);
-    [Integrators](integrators.md#key-features)), so that no step holds one.
+    [Integrators](integrators.md#key-features)), so that no step holds one, but within 1 ms of its ends, a contact
+    passed twice within one step and the crossing of the shadows of two bodies.
 
 !!! note "Geometric positions"
     SRP, albedo and thermal pressure read the geometric positions (`Aberration.None`) of the Sun and of the occulting,

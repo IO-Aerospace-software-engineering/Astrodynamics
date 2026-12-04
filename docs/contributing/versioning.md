@@ -257,7 +257,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
   integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
   the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
-  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822; a GEO day in eclipse season at
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
   1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
   100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
   from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing

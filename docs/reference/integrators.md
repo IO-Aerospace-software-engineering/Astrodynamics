@@ -157,9 +157,11 @@ over a day threw `ArgumentOutOfRangeException` before any step.
   it; the step after it is at least the rest of the step first attempted. A zero within 1 ms of an end, or that would
   make a step shorter than `MinStep`, does not cut the step; nor does a contact passed twice within one step (a grazing
   penumbra shorter than the step), nor the point where the shadows of two bodies cross. The fixed-step mode and
-  Velocity-Verlet take their steps across the shadow as before. The cost: a LEO day takes 444 steps at 1e-9 instead of
-  401 to 407, and 715 to 720 at 1e-11 instead of 801 to 822, the controller no longer rejecting around the contacts
-  (see [Accuracy And Cost](#accuracy-and-cost)).
+  Velocity-Verlet take their steps across the shadow as before. The cost: each cut computes one step again, so a LEO
+  day with SRP evaluates the forces about 20 % more at 1e-9 (444 accepted steps instead of 401 to 407, about 534
+  computed instead of 438) and about 21 % less at 1e-11 (715 to 720 accepted instead of 801 to 822), where the
+  controller rejected many steps across the contacts; a GEO day fewer at both (see
+  [Accuracy And Cost](#accuracy-and-cost)).
 - **Sub-step event refinement**: locates event times to ~1e-10 s within a step by bisection on states computed by shortened RK7(8) steps; the event time is then moved to the 100 ns grid of the epochs, so that the state at the event and the epoch the propagation restarts from are the same instant.
 - **States between the steps**: each output state inside a step costs one RK7(8) step (13 force evaluations); an output at a step boundary reads the stored state. Over one day at the default tolerance, with EGM2008 10×10, the Moon and the Sun, the propagation takes about the same time with outputs every 600 s, about twice as long with outputs every 60 s, and seven to nine times as long with outputs every 10 s, as with the former cubic interpolation (measured on 2026-10-08, Linux x64, .NET 10).
 - **State transition matrix and covariance**: the variational equations are integrated with the state, on the same
