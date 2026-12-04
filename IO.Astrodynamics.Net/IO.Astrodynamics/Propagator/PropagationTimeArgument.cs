@@ -118,6 +118,13 @@ internal abstract class PropagationTimeArgument
     /// <paramref name="baseEpoch"/>: TDB, <c>baseEpoch.AddSeconds(t)</c>.</summary>
     internal abstract Time EpochAt(in Time baseEpoch, double t);
 
+    /// <summary>
+    /// The label of <see cref="EpochAt"/>, the same tick, with the exact time it is the nearest tick
+    /// of: the TDB label of the base and the TDB seconds from it, without the rounding to the tick, for the reads of the
+    /// propagation caches (<see cref="StageTime"/>, #389).
+    /// </summary>
+    internal abstract Time StageEpochAt(in Time baseEpoch, double t, out StageTime exactTime);
+
     /// <summary>The epochs of the start and of the end of an accepted step of a segment from
     /// <paramref name="baseEpoch"/>, as the conjunction analysis samples them.</summary>
     internal abstract (Time Start, Time End) StepEpochs(in Time baseEpoch, double cumulativeTime, double stepSize);
@@ -234,6 +241,13 @@ internal abstract class PropagationTimeArgument
 
         internal override Time EpochAt(in Time baseEpoch, double t) => baseEpoch.AddSeconds(t);
 
+        internal override Time StageEpochAt(in Time baseEpoch, double t, out StageTime exactTime)
+        {
+            var label = baseEpoch.AddSeconds(t);
+            exactTime = new StageTime(label, baseEpoch.DateTime.Ticks, t);
+            return label;
+        }
+
         // The labels the integrators give the ends of the step (EpochAt), each the nearest tick of its seconds (#625)
         internal override (Time Start, Time End) StepEpochs(in Time baseEpoch, double cumulativeTime, double stepSize) =>
             (EpochAt(baseEpoch, cumulativeTime), EpochAt(baseEpoch, cumulativeTime + stepSize));
@@ -260,13 +274,20 @@ internal abstract class PropagationTimeArgument
 
         // TDB(TT_b + t) = TDB_b + t + (Δ(TT_b + t) − Δ_b), Δ = TDB − TT: the label of the base plus a double, which
         // AddSeconds rounds to the nearest tick (#625); no conversion of Time, so no second rounding
-        internal override Time EpochAt(in Time baseEpoch, double t)
+        internal override Time EpochAt(in Time baseEpoch, double t) => StageEpochAt(baseEpoch, t, out _);
+
+        // The TDB seconds from the TDB label of the base, t + (Δ(TT_b + t) − Δ_b), are the exact time, of which the
+        // label is the nearest tick (#389)
+        internal override Time StageEpochAt(in Time baseEpoch, double t, out StageTime exactTime)
         {
             var (ticks, correction) = TerrestrialTimeParts(baseEpoch);
             double ttSeconds = (ticks - J2000Ticks) / TicksPerSecond + correction + t;
             double offset = TimeScaleConversions.TdbMinusTt(ttSeconds / SecondsPerCentury);
-            var label = baseEpoch.Scale == TimeScale.TDB ? baseEpoch : new Time(new DateTime(ticks), TimeScale.TDB);
-            return label.AddSeconds(t + (offset + correction));
+            var tdbBase = baseEpoch.Scale == TimeScale.TDB ? baseEpoch : new Time(new DateTime(ticks), TimeScale.TDB);
+            double tdbSeconds = t + (offset + correction);
+            var label = tdbBase.AddSeconds(tdbSeconds);
+            exactTime = new StageTime(label, tdbBase.DateTime.Ticks, tdbSeconds);
+            return label;
         }
 
         internal override (Time Start, Time End) StepEpochs(in Time baseEpoch, double cumulativeTime, double stepSize) =>

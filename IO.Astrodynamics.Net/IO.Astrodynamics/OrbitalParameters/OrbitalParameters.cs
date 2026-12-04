@@ -98,7 +98,27 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     {
         ResetCache();
         Epoch = epoch;
+        ExactTime = null;
     }
+
+    /// <summary>
+    /// Sets the epoch of a state an integrator evaluates its forces at, with its exact time, of which the epoch is the
+    /// nearest tick (#389).
+    /// </summary>
+    internal void UpdateEpoch(in Time epoch, in Propagator.StageTime exactTime)
+    {
+        ResetCache();
+        Epoch = epoch;
+        ExactTime = exactTime;
+    }
+
+    /// <summary>
+    /// The exact time of a state an integrator evaluates its forces at, null for any other state: the label of the
+    /// segment base and the TDB seconds from it, of which <see cref="Epoch"/> is the nearest tick
+    /// (<see cref="Propagator.StageTime"/>, #389). It takes no part in equality, and any other update of the epoch
+    /// clears it.
+    /// </summary>
+    internal Propagator.StageTime? ExactTime { get; private set; }
 
     protected virtual void ResetCache()
     {

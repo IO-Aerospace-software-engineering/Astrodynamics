@@ -372,6 +372,8 @@ internal sealed class VariationalEquations
         for (int s = 0; s < Stages; s++)
         {
             var state = stageStates[s];
+            // The partials read the bodies and the orientation at the exact time of the stage, as its acceleration (#389)
+            using var stageTime = StageTime.Enter(state);
             var g = _g.AsSpan(s * 9, 9);
             var d = _d.AsSpan(s * 9, 9);
             for (int f = 0; f < forces.Count; f++)

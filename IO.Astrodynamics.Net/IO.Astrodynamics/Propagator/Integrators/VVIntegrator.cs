@@ -77,7 +77,7 @@ public sealed class VVIntegrator : Integrator
         double t = 0.0;
 
         // Compute initial acceleration
-        UpdateEvalState(pos, vel, baseEpoch);
+        UpdateEvalState(pos, vel, baseEpoch, 0.0);
         var accel = ComputeAcceleration(EvalState);
 
         // A segment of no duration, the state after an impulse at the end of the propagation (#575): one step of zero
@@ -164,7 +164,7 @@ public sealed class VVIntegrator : Integrator
         // Acceleration at the new position, with the predicted end velocity v + h a (#439): a force that depends on the
         // velocity (drag) then errs by O(h²) there, and the integrator stays of second order; the half-step velocity
         // made it of first order with drag
-        UpdateEvalState(newPos, halfVel + startAccel * halfH, TimeArgument.EpochAt(baseEpoch, t + h));
+        UpdateEvalState(newPos, halfVel + startAccel * halfH, baseEpoch, t + h);
         var endAccel = ComputeAcceleration(EvalState);
         return (newPos, halfVel + endAccel * halfH, endAccel);
     }

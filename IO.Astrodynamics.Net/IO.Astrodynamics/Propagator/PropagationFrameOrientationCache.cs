@@ -71,7 +71,12 @@ internal sealed class PropagationFrameOrientationCache
     // Built at the first read (#595): a propagation whose forces read no orientation of its central body reads none
     private Grid _grid;
     private readonly double _gridStepSeconds;
-    private readonly double _startEpochSeconds;
+    private readonly long _gridStepTicks;
+
+    // The origin of the grid, ticks of the calendar of the window start, the grid points i steps of whole ticks after it,
+    // the window end and the reads in seconds from it (#389)
+    private readonly long _originTicks;
+    private readonly Time _windowEnd;
     private readonly double _windowEndSeconds;
     private readonly int _gridSize;
     private readonly Frame _frame;
@@ -89,16 +94,16 @@ internal sealed class PropagationFrameOrientationCache
         Window window, Frame bodyFixedFrame, TimeSpan gridStep)
     {
         _frame = bodyFixedFrame ?? throw new ArgumentNullException(nameof(bodyFixedFrame));
-        _gridStepSeconds = gridStep.TotalSeconds;
-        if (_gridStepSeconds <= 0)
+        _gridStepTicks = gridStep.Ticks;
+        if (_gridStepTicks <= 0)
             throw new ArgumentOutOfRangeException(nameof(gridStep), "Grid step must be positive.");
 
-        double windowStart = window.StartDate.TimeSpanFromJ2000().TotalSeconds;
-        _windowEndSeconds = window.EndDate.TimeSpanFromJ2000().TotalSeconds;
-
-        _startEpochSeconds = windowStart - BufferPoints * _gridStepSeconds;
-        double endEpochSeconds = _windowEndSeconds + BufferPoints * _gridStepSeconds;
-        _gridSize = (int)System.Math.Ceiling((endEpochSeconds - _startEpochSeconds) / _gridStepSeconds) + 1;
+        _gridStepSeconds = _gridStepTicks / (double)TimeSpan.TicksPerSecond;
+        _originTicks = window.StartDate.DateTime.Ticks - BufferPoints * _gridStepTicks;
+        _windowEnd = new Time(new DateTime(window.EndDate.DateTime.Ticks), TimeScale.TDB);
+        _windowEndSeconds = (window.EndDate.DateTime.Ticks - _originTicks) / (double)TimeSpan.TicksPerSecond;
+        long endTicks = window.EndDate.DateTime.Ticks + BufferPoints * _gridStepTicks;
+        _gridSize = (int)((endTicks - _originTicks + _gridStepTicks - 1) / _gridStepTicks) + 1;
     }
 
     /// <summary>Reads the grid now, when it has not been read: the propagator reads it when it is built where a force
@@ -135,8 +140,8 @@ internal sealed class PropagationFrameOrientationCache
         using var noCache = Frame.SuspendOrientationCache();
         for (int i = 0; i < _gridSize; i++)
         {
-            double epochSec = _startEpochSeconds + i * _gridStepSeconds;
-            var epoch = Time.CreateTdb(epochSec);
+            double epochSec = i * _gridStepSeconds;
+            var epoch = new Time(new DateTime(_originTicks + i * _gridStepTicks), TimeScale.TDB);
             StateOrientation so;
             try
             {
@@ -163,7 +168,7 @@ internal sealed class PropagationFrameOrientationCache
         // provider). The coverage ends between the window end and the first grid point after it: that point becomes the
         // orientation at the window end
         int after = LastPointAtOrBefore(points, _windowEndSeconds) + 1;
-        if (after < _gridSize && grid.Unavailable[after] && TryReadBoundary(grid, _windowEndSeconds, after))
+        if (after < _gridSize && grid.Unavailable[after] && TryReadBoundary(grid, after))
         {
             grid.InterpolatedToSeconds = _windowEndSeconds;
         }
@@ -183,20 +188,20 @@ internal sealed class PropagationFrameOrientationCache
         return index;
     }
 
-    // Replaces the unavailable point at index by the orientation at the epoch, when SPICE gives it
-    private bool TryReadBoundary(Grid grid, double epochSeconds, int index)
+    // Replaces the unavailable point at index by the orientation at the window end, when SPICE gives it
+    private bool TryReadBoundary(Grid grid, int index)
     {
         StateOrientation so;
         try
         {
-            so = _frame.ReadStateOrientationToICRF(Time.CreateTdb(epochSeconds));
+            so = _frame.ReadStateOrientationToICRF(_windowEnd);
         }
         catch (InvalidOperationException)
         {
             return false;
         }
 
-        grid.Points[index] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSeconds);
+        grid.Points[index] = new OrientationPoint(so.Rotation, so.AngularVelocity, _windowEndSeconds);
         grid.Unavailable[index] = false;
         return true;
     }
@@ -255,7 +260,8 @@ internal sealed class PropagationFrameOrientationCache
     /// </summary>
     private bool Locate(in Time epoch, out OrientationPoint p0, out OrientationPoint p1, out double ratio)
     {
-        double t = epoch.TimeSpanFromJ2000().TotalSeconds;
+        // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
+        double t = StageTime.SecondsFrom(epoch, _originTicks);
         var grid = CurrentGrid;
         var points = grid.Points;
 
@@ -268,7 +274,7 @@ internal sealed class PropagationFrameOrientationCache
             return false;
         }
 
-        int idx = (int)((t - _startEpochSeconds) / _gridStepSeconds);
+        int idx = (int)(t / _gridStepSeconds);
         idx = System.Math.Clamp(idx, 0, _gridSize - 2);
 
         var unavailable = grid.Unavailable;

@@ -103,7 +103,8 @@ internal sealed class RK78Stepper
         var e = RK78ButcherTableau.E;
 
         // Stage 0: evaluate at current point
-        Integrator.UpdateStateVector(_stageStates[0], pos0, vel0, TimeArgument.EpochAt(baseEpoch, tOffset));
+        var label0 = TimeArgument.StageEpochAt(baseEpoch, tOffset, out var exact0);
+        Integrator.UpdateStateVector(_stageStates[0], pos0, vel0, label0, exact0);
         _kPos[0] = vel0;
         _kVel[0] = ComputeAcceleration(_stageStates[0]);
 
@@ -125,7 +126,8 @@ internal sealed class RK78Stepper
                 }
             }
 
-            Integrator.UpdateStateVector(_stageStates[s], rS, vS, TimeArgument.EpochAt(baseEpoch, tOffset + c[s] * h));
+            var label = TimeArgument.StageEpochAt(baseEpoch, tOffset + c[s] * h, out var exact);
+            Integrator.UpdateStateVector(_stageStates[s], rS, vS, label, exact);
             _kPos[s] = vS;
             _kVel[s] = ComputeAcceleration(_stageStates[s]);
         }
@@ -162,6 +164,8 @@ internal sealed class RK78Stepper
     // Same sum, in the same order, as Integrator.ComputeAcceleration, without the enumerator of the collection.
     private Vector3 ComputeAcceleration(StateVector stateVector)
     {
+        // The caches read the bodies and the orientation at the exact time of the stage (#389)
+        using var stageTime = StageTime.Enter(stateVector);
         Vector3 res = Vector3.Zero;
         if (Context is { } context)
         {

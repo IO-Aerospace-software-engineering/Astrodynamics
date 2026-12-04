@@ -16,7 +16,8 @@ namespace IO.Astrodynamics.Propagator;
 internal sealed class PropagationEphemerisCache : IDisposable
 {
     /// <summary>
-    /// Lightweight value type for cached ephemeris data (48 bytes vs 350+ for StateVector).
+    /// Lightweight value type for cached ephemeris data (48 bytes vs 350+ for StateVector), its epoch in seconds from the
+    /// origin of the grid.
     /// </summary>
     public readonly record struct EphemerisPoint(Vector3 Position, Vector3 Velocity, double EpochSeconds);
 
@@ -26,7 +27,10 @@ internal sealed class PropagationEphemerisCache : IDisposable
     private readonly Dictionary<(int naifId, Aberration aberration), CelestialItem> _bodies;
     private readonly ILocalizable _observer;
     private readonly double _gridStepSeconds;
-    private readonly double _startEpochSeconds;
+
+    // The origin of the grid, ticks of the calendar of the window start, the grid points i steps of whole ticks after it,
+    // and the reads in seconds from it (#389)
+    private readonly long _originTicks;
     private readonly int _gridSize;
 
     private const int InterpolationOrder = 8;
@@ -75,17 +79,18 @@ internal sealed class PropagationEphemerisCache : IDisposable
         TimeSpan gridStep)
     {
         Frame = frame ?? throw new ArgumentNullException(nameof(frame));
-        _gridStepSeconds = gridStep.TotalSeconds;
-        if (_gridStepSeconds <= 0)
+        long stepTicks = gridStep.Ticks;
+        if (stepTicks <= 0)
             throw new ArgumentOutOfRangeException(nameof(gridStep), "Grid step must be positive.");
 
-        double windowStart = window.StartDate.TimeSpanFromJ2000().TotalSeconds;
-        double windowEnd = window.EndDate.TimeSpanFromJ2000().TotalSeconds;
+        _gridStepSeconds = stepTicks / (double)TimeSpan.TicksPerSecond;
 
-        // Add buffer points before and after for Lagrange edge effects
-        _startEpochSeconds = windowStart - BufferPoints * _gridStepSeconds;
-        double endEpochSeconds = windowEnd + BufferPoints * _gridStepSeconds;
-        _gridSize = (int)System.Math.Ceiling((endEpochSeconds - _startEpochSeconds) / _gridStepSeconds) + 1;
+        // Add buffer points before and after for Lagrange edge effects; the grid in whole ticks from its origin, so that
+        // each point is read at the epoch its seconds stand for (#389: a point read at the nearest tick of a double of
+        // seconds from J2000 stood up to half a tick from its seconds)
+        _originTicks = window.StartDate.DateTime.Ticks - BufferPoints * stepTicks;
+        long endTicks = window.EndDate.DateTime.Ticks + BufferPoints * stepTicks;
+        _gridSize = (int)((endTicks - _originTicks + stepTicks - 1) / stepTicks) + 1;
 
         _cache = new Dictionary<(int, Aberration), EphemerisPoint[]>();
         _bodies = new Dictionary<(int, Aberration), CelestialItem>();
@@ -102,10 +107,9 @@ internal sealed class PropagationEphemerisCache : IDisposable
             var points = new EphemerisPoint[_gridSize];
             for (int i = 0; i < _gridSize; i++)
             {
-                double epochSec = _startEpochSeconds + i * _gridStepSeconds;
-                var epoch = Time.CreateTdb(epochSec);
+                var epoch = new Time(new DateTime(_originTicks + i * stepTicks), TimeScale.TDB);
                 var sv = body.GetEphemeris(epoch, observer, frame, aberration);
-                points[i] = new EphemerisPoint(sv.Position, sv.Velocity, epochSec);
+                points[i] = new EphemerisPoint(sv.Position, sv.Velocity, i * _gridStepSeconds);
             }
 
             _cache[key] = points;
@@ -126,14 +130,15 @@ internal sealed class PropagationEphemerisCache : IDisposable
     public Vector3 GetPosition(int bodyNaifId, Aberration aberration, in Time epoch)
     {
         var points = _cache[(bodyNaifId, aberration)];
-        double t = epoch.TimeSpanFromJ2000().TotalSeconds;
+        // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
+        double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
             return ReadAt(bodyNaifId, aberration, epoch).Position;
         }
 
         // Compute stencil start index for 8-point Lagrange
-        int centerIdx = (int)((t - _startEpochSeconds) / _gridStepSeconds);
+        int centerIdx = (int)(t / _gridStepSeconds);
         int startIdx = System.Math.Clamp(centerIdx - (InterpolationOrder / 2 - 1), 0, _gridSize - InterpolationOrder);
 
         // Compute Lagrange basis weights and interpolate position
@@ -168,14 +173,15 @@ internal sealed class PropagationEphemerisCache : IDisposable
     public (Vector3 position, Vector3 velocity) GetState(int bodyNaifId, Aberration aberration, in Time epoch)
     {
         var points = _cache[(bodyNaifId, aberration)];
-        double t = epoch.TimeSpanFromJ2000().TotalSeconds;
+        // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
+        double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
             var read = ReadAt(bodyNaifId, aberration, epoch);
             return (read.Position, read.Velocity);
         }
 
-        int centerIdx = (int)((t - _startEpochSeconds) / _gridStepSeconds);
+        int centerIdx = (int)(t / _gridStepSeconds);
         int startIdx = System.Math.Clamp(centerIdx - (InterpolationOrder / 2 - 1), 0, _gridSize - InterpolationOrder);
 
         double px = 0, py = 0, pz = 0;
