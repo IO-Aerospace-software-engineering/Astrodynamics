@@ -167,7 +167,7 @@ internal class OpmWriter
             headerElement.Add(new XElement("CLASSIFICATION", header.Classification));
         }
 
-        headerElement.Add(new XElement("CREATION_DATE", FormatDateTime(CcsdsDates.ToUtc(header.CreationDate))));
+        headerElement.Add(new XElement("CREATION_DATE", header.CreationDateDate.Format(CcsdsDates.ToUtc)));
         headerElement.Add(new XElement("ORIGINATOR", header.Originator));
 
         if (!string.IsNullOrEmpty(header.MessageId))
@@ -207,7 +207,7 @@ internal class OpmWriter
         if (metadata.ReferenceFrameEpoch.HasValue)
         {
             metadataElement.Add(new XElement("REF_FRAME_EPOCH",
-                FormatDateTime(InTimeSystem(metadata.ReferenceFrameEpoch.Value, metadata, "REF_FRAME_EPOCH"))));
+                metadata.ReferenceFrameEpochDate.Value.Format(d => InTimeSystem(d, metadata, "REF_FRAME_EPOCH"))));
         }
 
         metadataElement.Add(new XElement("TIME_SYSTEM", metadata.TimeSystem));
@@ -270,7 +270,7 @@ internal class OpmWriter
             element.Add(new XElement("COMMENT", comment));
         }
 
-        element.Add(new XElement("EPOCH", FormatDateTime(InTimeSystem(stateVector.Epoch, metadata, "EPOCH"))));
+        element.Add(new XElement("EPOCH", stateVector.EpochDate.Format(d => InTimeSystem(d, metadata, "EPOCH"))));
         element.Add(CreateElementWithUnits("X", stateVector.X, "km"));
         element.Add(CreateElementWithUnits("Y", stateVector.Y, "km"));
         element.Add(CreateElementWithUnits("Z", stateVector.Z, "km"));
@@ -404,7 +404,7 @@ internal class OpmWriter
         }
 
         element.Add(new XElement("MAN_EPOCH_IGNITION",
-            FormatDateTime(InTimeSystem(maneuver.ManEpochIgnition, metadata, "MAN_EPOCH_IGNITION"))));
+            maneuver.ManEpochIgnitionDate.Format(d => InTimeSystem(d, metadata, "MAN_EPOCH_IGNITION"))));
         element.Add(CreateElementWithUnits("MAN_DURATION", maneuver.ManDurationSeconds, "s"));
         element.Add(CreateElementWithUnits("MAN_DELTA_MASS", maneuver.ManDeltaMass, "kg"));
         element.Add(new XElement("MAN_REF_FRAME", maneuver.ManRefFrame));
@@ -441,9 +441,6 @@ internal class OpmWriter
     {
         return CcsdsDates.InTimeSystem(value, metadata.TimeSystemEnum, metadata.TimeSystem, keyword, "opm");
     }
-
-    // The seven fraction digits of the tick, read back to the tick (#748; six before, the tick lost)
-    private static string FormatDateTime(DateTime dateTime) => CcsdsDates.Format(dateTime);
 
     // The shortest round-trip form, read back bit for bit (#728; before, 14 decimals of a fixed-point value)
     private static string FormatDouble(double value) => CcsdsValues.Format(value);

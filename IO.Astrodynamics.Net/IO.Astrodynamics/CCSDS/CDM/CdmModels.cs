@@ -12,13 +12,32 @@ public sealed record CdmHeader
 {
     public IReadOnlyList<string> Comments { get; init; } = Array.Empty<string>();
 
-    public DateTime CreationDateUtc { get; init; }
+    private readonly CcsdsDate _creationDateDate;
+
+    /// <remarks>
+    /// A date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the second
+    /// before, 23:59:59.f, the UTC label of its instant; <see cref="CreationDate"/> gives the instant, and the writer writes it
+    /// <c>23:59:60.fffffff</c>. Setting it (an <c>init</c>, a <c>with</c>) sets a date without that instant.
+    /// </remarks>
+    public DateTime CreationDateUtc
+    {
+        get => _creationDateDate.Reading;
+        init => _creationDateDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616).</summary>
+    internal CcsdsDate CreationDateDate
+    {
+        get => _creationDateDate;
+        init => _creationDateDate = value;
+    }
 
     /// <summary>
     /// <see cref="CreationDateUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7).
     /// </summary>
-    public Time CreationDate => CcsdsDates.ToUtcTime(CreationDateUtc);
+    public Time CreationDate => _creationDateDate.ToUtcTime();
 
     public string Originator { get; init; } = string.Empty;
 
@@ -65,13 +84,32 @@ public sealed record CdmRelativeMetadataData
 {
     public IReadOnlyList<string> Comments { get; init; } = Array.Empty<string>();
 
-    public DateTime TcaUtc { get; init; }
+    private readonly CcsdsDate _tcaDate;
+
+    /// <remarks>
+    /// A date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the second
+    /// before, 23:59:59.f, the UTC label of its instant; <see cref="Tca"/> gives the instant, and the writer writes it
+    /// <c>23:59:60.fffffff</c>. Setting it (an <c>init</c>, a <c>with</c>) sets a date without that instant.
+    /// </remarks>
+    public DateTime TcaUtc
+    {
+        get => _tcaDate.Reading;
+        init => _tcaDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616).</summary>
+    internal CcsdsDate TcaDate
+    {
+        get => _tcaDate;
+        init => _tcaDate = value;
+    }
 
     /// <summary>
     /// <see cref="TcaUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7).
     /// </summary>
-    public Time Tca => CcsdsDates.ToUtcTime(TcaUtc);
+    public Time Tca => _tcaDate.ToUtcTime();
 
     private readonly double _missDistanceMeters;
 
@@ -91,21 +129,55 @@ public sealed record CdmRelativeMetadataData
 
     public CdmRelativeStateVector? RelativeStateVector { get; init; }
 
-    public DateTime? StartScreenPeriodUtc { get; init; }
+    private readonly CcsdsDate? _startScreenPeriodDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="StartScreenPeriod"/> gives its instant.
+    /// </remarks>
+    public DateTime? StartScreenPeriodUtc
+    {
+        get => _startScreenPeriodDate?.Reading;
+        init => _startScreenPeriodDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? StartScreenPeriodDate
+    {
+        get => _startScreenPeriodDate;
+        init => _startScreenPeriodDate = value;
+    }
 
     /// <summary>
     /// <see cref="StartScreenPeriodUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? StartScreenPeriod => CcsdsDates.ToUtcTime(StartScreenPeriodUtc);
+    public Time? StartScreenPeriod => _startScreenPeriodDate?.ToUtcTime();
 
-    public DateTime? StopScreenPeriodUtc { get; init; }
+    private readonly CcsdsDate? _stopScreenPeriodDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="StopScreenPeriod"/> gives its instant.
+    /// </remarks>
+    public DateTime? StopScreenPeriodUtc
+    {
+        get => _stopScreenPeriodDate?.Reading;
+        init => _stopScreenPeriodDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? StopScreenPeriodDate
+    {
+        get => _stopScreenPeriodDate;
+        init => _stopScreenPeriodDate = value;
+    }
 
     /// <summary>
     /// <see cref="StopScreenPeriodUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? StopScreenPeriod => CcsdsDates.ToUtcTime(StopScreenPeriodUtc);
+    public Time? StopScreenPeriod => _stopScreenPeriodDate?.ToUtcTime();
 
     public CdmScreenVolumeFrame? ScreenVolumeFrame { get; init; }
 
@@ -135,21 +207,55 @@ public sealed record CdmRelativeMetadataData
         init => _screenVolumeZMeters = CcsdsValues.RequireNullOrFinite(value, nameof(ScreenVolumeZMeters));
     }
 
-    public DateTime? ScreenEntryTimeUtc { get; init; }
+    private readonly CcsdsDate? _screenEntryTimeDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="ScreenEntryTime"/> gives its instant.
+    /// </remarks>
+    public DateTime? ScreenEntryTimeUtc
+    {
+        get => _screenEntryTimeDate?.Reading;
+        init => _screenEntryTimeDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? ScreenEntryTimeDate
+    {
+        get => _screenEntryTimeDate;
+        init => _screenEntryTimeDate = value;
+    }
 
     /// <summary>
     /// <see cref="ScreenEntryTimeUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? ScreenEntryTime => CcsdsDates.ToUtcTime(ScreenEntryTimeUtc);
+    public Time? ScreenEntryTime => _screenEntryTimeDate?.ToUtcTime();
 
-    public DateTime? ScreenExitTimeUtc { get; init; }
+    private readonly CcsdsDate? _screenExitTimeDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="ScreenExitTime"/> gives its instant.
+    /// </remarks>
+    public DateTime? ScreenExitTimeUtc
+    {
+        get => _screenExitTimeDate?.Reading;
+        init => _screenExitTimeDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? ScreenExitTimeDate
+    {
+        get => _screenExitTimeDate;
+        init => _screenExitTimeDate = value;
+    }
 
     /// <summary>
     /// <see cref="ScreenExitTimeUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? ScreenExitTime => CcsdsDates.ToUtcTime(ScreenExitTimeUtc);
+    public Time? ScreenExitTime => _screenExitTimeDate?.ToUtcTime();
 
     private readonly double? _collisionProbability;
 
@@ -244,21 +350,55 @@ public sealed record CdmOdParameters
 {
     public IReadOnlyList<string> Comments { get; init; } = Array.Empty<string>();
 
-    public DateTime? TimeLastObservationStartUtc { get; init; }
+    private readonly CcsdsDate? _timeLastObservationStartDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="TimeLastObservationStart"/> gives its instant.
+    /// </remarks>
+    public DateTime? TimeLastObservationStartUtc
+    {
+        get => _timeLastObservationStartDate?.Reading;
+        init => _timeLastObservationStartDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? TimeLastObservationStartDate
+    {
+        get => _timeLastObservationStartDate;
+        init => _timeLastObservationStartDate = value;
+    }
 
     /// <summary>
     /// <see cref="TimeLastObservationStartUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? TimeLastObservationStart => CcsdsDates.ToUtcTime(TimeLastObservationStartUtc);
+    public Time? TimeLastObservationStart => _timeLastObservationStartDate?.ToUtcTime();
 
-    public DateTime? TimeLastObservationEndUtc { get; init; }
+    private readonly CcsdsDate? _timeLastObservationEndDate;
+
+    /// <remarks>
+    /// A date read in a leap second (#616) reads the second before, 23:59:59.f; <see cref="TimeLastObservationEnd"/> gives its instant.
+    /// </remarks>
+    public DateTime? TimeLastObservationEndUtc
+    {
+        get => _timeLastObservationEndDate?.Reading;
+        init => _timeLastObservationEndDate = CcsdsDate.FromReading(value);
+    }
+
+    /// <summary>The date of the message: its reading and the instant of a leap second (#616), null for none.</summary>
+    internal CcsdsDate? TimeLastObservationEndDate
+    {
+        get => _timeLastObservationEndDate;
+        init => _timeLastObservationEndDate = value;
+    }
 
     /// <summary>
     /// <see cref="TimeLastObservationEndUtc"/> as a UTC <see cref="Time"/>, an unspecified kind taken as UTC as the writer takes it (#617;
+    /// a date read in a leap second its instant in TAI, which no UTC label holds, #616;
     /// R19 of #668, lot L7); null without it.
     /// </summary>
-    public Time? TimeLastObservationEnd => CcsdsDates.ToUtcTime(TimeLastObservationEndUtc);
+    public Time? TimeLastObservationEnd => _timeLastObservationEndDate?.ToUtcTime();
 
     private readonly double? _recommendedOdSpanDays;
 
