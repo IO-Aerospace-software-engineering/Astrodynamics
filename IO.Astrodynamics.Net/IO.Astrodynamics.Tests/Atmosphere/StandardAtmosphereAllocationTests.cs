@@ -35,11 +35,12 @@ public class StandardAtmosphereAllocationTests
 
     // Every branch and boundary of the Mars model: below and above 7 km, the ends of the transition of 500 m centred on
     // 7 km (#433), the base of the isothermal layer (#422), about 49.887 km, and 112.5 km, where the curve fit reached
-    // 0 K; a negative altitude
+    // 0 K; the base of the thermosphere (123.19 km at the default solar input), its transition and the thermosphere
+    // (#431); a negative altitude
     private static readonly double[] MarsAltitudes =
     {
         -500.0, 0.0, 6749.999, 6750.0, 6999.999, 7000.0, 7249.999, 7250.0, 30e3, 49887.0, MarsStandardAtmosphere.IsothermalLayerBase, 49888.0, 112.5e3,
-        200e3, 1000e3
+        123192.0, 123193.0, 133e3, 143193.0, 200e3, 1000e3
     };
 
     private readonly ITestOutputHelper _output;

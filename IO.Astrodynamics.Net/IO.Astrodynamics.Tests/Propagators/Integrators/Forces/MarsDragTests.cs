@@ -196,4 +196,81 @@ public class MarsDragTests
         Assert.Equal((6, 6), (solution.GetStateTransitionMatrix(window.EndDate).Rows,
             solution.GetStateTransitionMatrix(window.EndDate).Columns));
     }
+
+    // An elliptical orbit whose window crosses the base of the thermosphere (123.19 km) and the end of its transition
+    // (143.19 km) twice (#431), 15 min on either side of the perigee at 110 km, A = 0.01 m² and m = 1000 kg; RK7(8) with Φ
+    // and Ψ_Cd in the step control, which stopped on a jump of the slope of the density (#422)
+    [Theory]
+    [InlineData(1e-11)]
+    [InlineData(1e-12)]
+    [InlineData(1e-13)]
+    public void AcrossTheBaseOfTheThermosphere_IncludeInStepControl_Completes(double tolerance)
+    {
+        // Arrange
+        var body = Mars();
+        double perigee = body.EquatorialRadius + 110e3;
+        double apoapsis = body.EquatorialRadius + 400e3;
+        double a = 0.5 * (perigee + apoapsis);
+        double meanMotion = System.Math.Sqrt(body.GM / (a * a * a));
+        var orbit = new KeplerianElements(a, (apoapsis - perigee) / (apoapsis + perigee),
+            45.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, -900.0 * meanMotion, body, Epoch, Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-4241, "MARSTHERMO", 1000.0, orbit, 1000.0, new Clock("marsthermo", 65536), 0.01,
+            2.2, null, 1.0);
+        var window = new TimeSystem.Window(Epoch, Epoch.AddSeconds(1800.0));
+        var options = new CovariancePropagationOptions { IncludeInStepControl = true };
+
+        // Act
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options });
+
+        // Assert: the trajectory goes below the base and above the end of the transition, and the propagation reaches
+        // the end of its window
+        var drag = new AtmosphericDrag(spacecraft, body);
+        var altitudes = Enumerable.Range(0, 1801).Select(second =>
+        {
+            var state = solution.GetStateVector(Epoch.AddSeconds(second));
+            return drag.Geodetic(state.Position, drag.BodyFixedRotation(state), state.Epoch).Altitude;
+        }).ToArray();
+        var model = new MarsStandardAtmosphere();
+        int steps = solution.Segments.Sum(s => s.Steps.Count);
+        _output.WriteLine($"{tolerance:E0}: {steps} steps, geodetic altitude {altitudes.Min() / 1000.0:F3} to " +
+                          $"{altitudes.Max() / 1000.0:F3} km");
+        Assert.True(altitudes.Min() < model.ThermosphereBase, $"lowest {altitudes.Min()} m");
+        Assert.True(altitudes.Max() > model.ThermosphereBase + MarsStandardAtmosphere.ThermosphereTransitionWidth,
+            $"highest {altitudes.Max()} m");
+        Assert.Equal((6, 6), (solution.GetStateTransitionMatrix(window.EndDate).Rows,
+            solution.GetStateTransitionMatrix(window.EndDate).Columns));
+    }
+
+    // The same crossing of the base of the thermosphere and of its transition in Velocity-Verlet at 1 s (#431): the
+    // propagation completes and drag lowers the orbit against the same propagation without it
+    [Fact]
+    public void AcrossTheBaseOfTheThermosphere_VelocityVerlet_DragLowersTheOrbit()
+    {
+        // Arrange
+        var body = Mars();
+        double perigee = body.EquatorialRadius + 110e3;
+        double apoapsis = body.EquatorialRadius + 400e3;
+        double a = 0.5 * (perigee + apoapsis);
+        double meanMotion = System.Math.Sqrt(body.GM / (a * a * a));
+        var orbit = new KeplerianElements(a, (apoapsis - perigee) / (apoapsis + perigee),
+            45.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, -900.0 * meanMotion, body, Epoch, Frames.Frame.ICRF);
+        var window = new TimeSystem.Window(Epoch, Epoch.AddSeconds(1800.0));
+        Spacecraft New(int id) => new(id, "MARSTHERMOVV" + -id, 1000.0, orbit, 1000.0, new Clock("marsthermovv" + -id, 65536),
+            0.01, 2.2, null, 1.0);
+        PropagationOptions Options(bool drag) => new()
+        {
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0),
+            ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = drag
+        };
+
+        // Act
+        var withDrag = New(-4242).Propagate(window, Options(true)).StateVectors.Last();
+        var withoutDrag = New(-4243).Propagate(window, Options(false)).StateVectors.Last();
+
+        // Assert
+        double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();
+        _output.WriteLine($"semi-major axis {decay:F6} m against no drag over 30 min across the thermosphere's base");
+        Assert.True(decay < 0.0, $"{decay} m");
+        Assert.True(withDrag.Epoch == window.EndDate, $"{withDrag.Epoch}");
+    }
 }

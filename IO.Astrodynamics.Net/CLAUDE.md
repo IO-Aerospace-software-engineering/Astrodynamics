@@ -428,8 +428,12 @@ All models implement `IAtmosphericModel` with these methods:
 - **MarsStandardAtmosphere**: Simplified analytical model using altitude only: the NASA Glenn curve fit below 49.887 km,
   ρ = p / [0.1921 (T + 273.1)] with the fit's own 273.1 (#438, decided by S. Guillet, 2026-11-17; 273.15 before 11.0.0),
   the isothermal layer of Seiff (1982) at 139 K above (5 km C² transition), the branches of the curve fit joined over
-  500 m at 7 km (#433); positive and decreasing at every altitude;
-  no thermosphere, so drag in orbit above about 120 km is underestimated (#431)
+  500 m at 7 km (#433); positive and decreasing at every altitude; above the base of the thermosphere (the 1.26 nbar
+  level, 123.19 km at the default solar input) the global-mean thermosphere of Stewart (1987) in Mars-GRAM's closed
+  form (NASA TM-108509, TM-108513), joined to the layer over 20 km, of a solar input:
+  `new MarsStandardAtmosphere(f107, heliocentricDistance)` (F10.7 at 1 AU in (0, 1000] sfu, the distance in m from 1.38
+  to 1.67 AU; `F107`, `HeliocentricDistance`; by default 130 sfu and 1.52366231 AU), two models of different solar
+  inputs different models of a body (#431)
 
 **Usage Pattern**
 ```csharp
@@ -465,7 +469,7 @@ var low = earth.GetAtmosphere(10000.0);  // U.S. Standard Atmosphere 1976: an al
 - Use `EarthStandardAtmosphere` for quick calculations without time-dependent effects (the mean 1976 standard, to 1000 km)
 - Use `Nrlmsise00Model` for accurate high-altitude modeling, time-varying conditions, or space weather effects
 - `CelestialBody.GetAtmosphere(context)` reads the body's model; an Earth without one takes NRLMSISE-00 at nominal space weather with a full context, the U.S. Standard Atmosphere 1976 otherwise (an altitude only, a partial context); a null context, or another body without a model, gives NaN, 0 and 0
-- Use `MarsStandardAtmosphere` for preliminary Mars mission analysis below about 100 km (entry); not for orbit lifetime
+- Use `MarsStandardAtmosphere` for preliminary Mars mission analysis: entry below about 100 km, and orbit lifetime and aerobraking at the level of a global mean (within 0.94 to 2.2 of the Mars Climate Database from 140 to 400 km, its cases 0.32 to 7.5 times), with the solar input of the mission
 
 ### Geopotential Gravity Model
 
