@@ -18,20 +18,23 @@ namespace IO.Astrodynamics.Frames;
 /// <para>
 /// Columns read (1-based, from the readme of the file): the date (1 to 6), the MJD (8 to 15), the I/P flag of the pole
 /// (17), x_p (19 to 27) and y_p (38 to 46) in arcseconds, the I/P flag of UT1 (58) and UT1 − UTC (59 to 68) in seconds. The
-/// nutation offsets dX, dY and the Bulletin B columns are not read. The series ends at the first row that lacks one of the
-/// three values (the blank tail past the predictions): a later row with values is refused.
+/// nutation offsets dX, dY and the Bulletin B columns are not read. Rows without the three values before the first day
+/// (blank lines) are skipped, a byte order mark is ignored, and the series ends at the first row after it that lacks one
+/// of the three values (the blank tail past the predictions): a later row with values is refused.
 /// </para>
 /// <para>
 /// Between the daily values, x_p, y_p and UT1 − TAI are interpolated by Lagrange's polynomial of 4 points, two on each side,
-/// the window shifted inward in the first and last interval (the window of the IERS program <c>interp.f</c>, without its
-/// diurnal and sub-diurnal tidal terms, about 1 cm on the ground). UT1 − UTC is read as UT1 − TAI, the TAI − UTC of the
+/// the window shifted inward in the first and last interval (the window of the IERS program <c>interp.f</c>), without its
+/// diurnal and sub-diurnal ocean tide and libration terms, tenths of a mas in the pole and tens of µs in UT1, a few cm on the
+/// ground (IERS Conventions 2010, §5.5.1 and §8.2, to be verified by S. Guillet). UT1 − UTC is read as UT1 − TAI, the TAI − UTC of the
 /// library's leap second table removed at each node and that of the epoch added back, so that a leap second does not
 /// enter the interpolation (interpolating UT1 − UTC itself across one is up to 0.97 s off, 450 m at the equator).
 /// </para>
 /// <para>
 /// The file is supplied by the caller and refreshed as the SPICE kernels are: the library reads no network. Bulletin A
-/// predicts a year ahead; its own estimates of their error are 0.3 m (pole) and 1.5 m (UT1) on the ground at 30 days, 2.4 m
-/// and 9.8 m at a year (<see cref="PredictionStart"/>). The data are a work of the U.S. government, in the public domain
+/// predicts a year ahead (<see cref="PredictionStart"/>); the 1σ errors its own formulas give, S_xy = 0.68 mas · d^0.8
+/// and S_t = 0.25 ms · d^0.75 for d days (Bulletin A Vol. XXXIX No. 049, 2026-12-03, to be verified by S. Guillet), are
+/// 0.3 m (pole) and 1.5 m (UT1) on the ground at 30 days, 2.4 m and 9.8 m at a year. The data are a work of the U.S. government, in the public domain
 /// (confirmed by S. Guillet, 2026-12-04).
 /// </para>
 /// <para>Immutable once read: one instance serves any number of frames on any thread.</para>
@@ -123,11 +126,17 @@ public sealed class IersEarthOrientationParameters : IEarthOrientationParameters
         while ((line = reader.ReadLine()) != null)
         {
             lineNumber++;
+            if (lineNumber == 1 && line.Length > 0 && line[0] == '\uFEFF')
+            {
+                line = line[1..];
+            }
+
             string xpField = Field(line, 19, 27), ypField = Field(line, 38, 46), ut1Field = Field(line, 59, 68);
             if (xpField.Length == 0 || ypField.Length == 0 || ut1Field.Length == 0)
             {
-                // The end of the series: a blank line, or a day whose pole or UT1 is not given yet
-                ended = true;
+                // Before the first day, a blank line is skipped; after it, the end of the series: a blank line, or a day
+                // whose pole or UT1 is not given yet
+                ended = xp.Count > 0;
                 continue;
             }
 
@@ -178,12 +187,13 @@ public sealed class IersEarthOrientationParameters : IEarthOrientationParameters
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="result">The series, or null.</param>
-    /// <returns>Whether the file was read: false for a null path, a file that cannot be read or a text that is not a series of
-    /// the format.</returns>
+    /// <returns>Whether the file was read: false for a null path, a file that does not exist or a text that is not a series of
+    /// the format, as <c>Tle.TryLoad</c>.</returns>
+    /// <exception cref="IOException">An existing file cannot be read, as <see cref="File.OpenText"/> throws.</exception>
     public static bool TryLoad(string path, [NotNullWhen(true)] out IersEarthOrientationParameters result)
     {
         result = null;
-        if (path == null)
+        if (path == null || !File.Exists(path))
         {
             return false;
         }
@@ -193,7 +203,7 @@ public sealed class IersEarthOrientationParameters : IEarthOrientationParameters
             result = Load(path);
             return true;
         }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (FormatException)
         {
             return false;
         }

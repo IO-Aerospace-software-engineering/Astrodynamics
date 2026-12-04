@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
@@ -89,8 +90,8 @@ public class ItrsFrameTests
         }
 
         _output.WriteLine($"ITRS against SOFA 2006/2000A (no dX/dY): {worst:E3} rad");
-        // The IAU 2000B nutation of the chain against 2000A, the tolerance of Iau2006SofaSweepTests' GCRS -> TIRS, the
-        // pole the same on both sides
+        // The IAU 2000B nutation of the chain against 2000A, a model budget and not a noise: the tolerance of
+        // Iau2006SofaSweepTests' GCRS -> TIRS, the pole the same on both sides; measured 3.98e-9 rad on Linux, 2026-12-04
         Assert.True(worst < 5e-9, $"ITRS deviates from SOFA by {worst:E3} rad");
     }
 
@@ -128,7 +129,8 @@ public class ItrsFrameTests
 
         // ITRS -> TIRS is rpomᵀ: (TIRS -> ICRF)ᵀ (ITRS -> ICRF) = rpomᵀ, to the rounding of the quaternions
         double angle = Angle(tirsToIcrf.Transpose().Multiply(itrsToIcrf), rpom.Transpose());
-        Assert.True(angle < 1e-15, $"{angle:E3} rad");
+        // The rounding of the quaternions and matrices: measured 3.2e-16 rad on Linux, 2026-12-04, twice it
+        Assert.True(angle < 6.4e-16, $"{angle:E3} rad");
         // The pole moves the frame by its size: about 0.3 arcseconds
         double pole = Angle(tirsToIcrf, itrsToIcrf);
         Assert.InRange(pole, 1e-7, 3e-6);
@@ -141,7 +143,8 @@ public class ItrsFrameTests
         var itrs = new ItrsFrame(NullEop.Instance);
         double angle = Angle(GcrsTo(itrs, epoch), GcrsTo(new TirsFrame(), epoch));
         double sp = System.Math.Abs(Iau2006Model.TioLocator(epoch.ConvertTo(TimeScale.TDB).Centuries()));
-        Assert.Equal(sp, angle, 1e-15);
+        // The rounding of the quaternions and matrices: measured 6.3e-17 rad on Linux, 2026-12-04, twice it
+        Assert.Equal(sp, angle, 1.3e-16);
     }
 
     [Fact]
@@ -174,14 +177,92 @@ public class ItrsFrameTests
     }
 
     [Fact]
-    public void ARoundTripThroughItrsIsTheIdentity()
+    public void AGroundStateMatchesItrf93WithItsVelocity()
+    {
+        // A point fixed in ITRF93, turned to ICRF by SPICE, then to the ITRS: the same point, at rest to the rotation of the
+        // frames, the velocity from the angular velocity of each (#340)
+        var itrs = new ItrsFrame(Recent.Value);
+        var epoch = new TimeSystem_Time(2025, 8, 8, 8, 8, 8, TimeScale.UTC);
+        var ground = new StateVector(new Vector3(4510000.0, 3480000.0, 2860000.0), Vector3.Zero, PlanetsAndMoons.EarthBody, epoch,
+            Frames.Frame.ITRF93);
+        var inItrs = ground.ToFrame(Frames.Frame.ICRF).ToFrame(itrs);
+        double position = (inItrs.Position - ground.Position).Magnitude();
+        double velocity = inItrs.Velocity.Magnitude();
+        _output.WriteLine($"ground point ITRS - ITRF93: {position:E3} m, velocity {velocity:E3} m/s");
+        // The 4.3e-8 rad of the two frames on 6.5e6 m, measured 0.19 m; the angular velocities of the two frames differ by
+        // about 2e-12 rad/s, measured 1.4e-5 m/s, on Linux, 2026-12-04: twice each
+        Assert.True(position < 0.38, $"{position:E3} m");
+        Assert.True(velocity < 2.8e-5, $"{velocity:E3} m/s");
+    }
+
+    [Fact]
+    public void ALightTimeCorrectedReadInItrsMatchesItrf93()
+    {
+        // The Moon from the Earth with LT: the rotation taken at the epoch of the frame's centre, the Earth (#739)
+        var itrs = new ItrsFrame(Recent.Value);
+        var epoch = new TimeSystem_Time(2025, 10, 10, 10, 10, 10, TimeScale.UTC);
+        var moon = PlanetsAndMoons.MoonBody;
+        var earth = PlanetsAndMoons.EarthBody;
+        var inItrs = moon.GetEphemeris(epoch, earth, itrs, Aberration.LT);
+        var inItrf93 = moon.GetEphemeris(epoch, earth, Frames.Frame.ITRF93, Aberration.LT);
+        double difference = (inItrs.Position - inItrf93.Position).Magnitude();
+        _output.WriteLine($"Moon with LT, ITRS - ITRF93: {difference:F3} m");
+        // The two frames, 4.3e-8 rad at most, at the Moon's distance: measured 5.9 m on Linux, 2026-12-04, twice it
+        Assert.True(difference < 12.0, $"{difference:F3} m");
+    }
+
+    [Fact]
+    public void AWindowReadInItrsIsTheReadOfEachEpoch()
     {
         var itrs = new ItrsFrame(Recent.Value);
-        var epoch = new TimeSystem_Time(2026, 7, 14, 11, 11, 11, TimeScale.UTC);
-        var there = Frames.Frame.ICRF.ToFrame(itrs, epoch);
-        var back = itrs.ToFrame(Frames.Frame.ICRF, epoch);
-        var identity = Matrix.FromQuaternion(there.Rotation).Multiply(Matrix.FromQuaternion(back.Rotation));
-        Assert.True(Angle(identity, Matrix.Identity(3)) < 1e-15);
+        var start = new TimeSystem_Time(2025, 2, 2, TimeScale.UTC);
+        var window = new Window(start, start.AddHours(3.0));
+        var moon = PlanetsAndMoons.MoonBody;
+        var earth = PlanetsAndMoons.EarthBody;
+        var states = moon.GetEphemeris(window, earth, itrs, Aberration.None, TimeSpan.FromHours(1.0)).ToArray();
+        Assert.Equal(4, states.Length);
+        foreach (var state in states)
+        {
+            var single = moon.GetEphemeris(state.Epoch, earth, itrs, Aberration.None);
+            Assert.Equal(itrs, state.Frame);
+            Assert.True((state.Position - single.Position).Magnitude() < 1e-6);
+        }
+    }
+
+    [Fact]
+    public void ACoordinateSearchInItrsIsTheLibrarysAndMatchesItrf93()
+    {
+        var itrs = new ItrsFrame(Recent.Value);
+        var moon = PlanetsAndMoons.MoonBody;
+        var earth = PlanetsAndMoons.EarthBody;
+        var window = new Window(new TimeSystem_Time(2025, 3, 1, TimeScale.UTC), new TimeSystem_Time(2025, 3, 20, TimeScale.UTC));
+        var options = new WindowSearchOptions { Step = TimeSpan.FromHours(1.0) };
+        // SPICE does not know the frame: the raw CSPICE search refuses it (R25 of #668)
+        Assert.Throws<ArgumentException>(() => SpiceApi.Instance.FindWindowsOnCoordinateConstraint(window, earth.NaifId, moon.NaifId, itrs,
+            CoordinateSystem.RaDec, Coordinate.Declination, RelationalOperator.GreaterThan, 0.0, 0.0, Aberration.None, TimeSpan.FromHours(1.0)));
+
+        // The search on the observer takes the library's search in the ITRS, CSPICE's in ITRF93
+        var inItrs = earth.FindCoordinateWindows(window, moon, itrs, CoordinateSystem.RaDec, Coordinate.Declination,
+            RelationalOperator.GreaterThan, 0.0, options);
+        var inItrf93 = earth.FindCoordinateWindows(window, moon, Frames.Frame.ITRF93, CoordinateSystem.RaDec, Coordinate.Declination,
+            RelationalOperator.GreaterThan, 0.0, options);
+        Assert.Equal(inItrf93.Count, inItrs.Count);
+        double worst = 0.0;
+        for (int i = 0; i < inItrs.Count; i++)
+        {
+            foreach (var (a, b) in new[] { (inItrs[i].StartDate, inItrf93[i].StartDate), (inItrs[i].EndDate, inItrf93[i].EndDate) })
+            {
+                if (a > window.StartDate && a < window.EndDate)
+                {
+                    worst = System.Math.Max(worst, System.Math.Abs((a - b).TotalSeconds));
+                }
+            }
+        }
+
+        _output.WriteLine($"declination crossings, ITRS - ITRF93: {worst:E3} s");
+        // The two frames, 4.3e-8 rad apart at most, move a crossing of the Moon's declination (a few 1e-6 rad/s) by tens of
+        // ms: measured 24 ms on Linux, 2026-12-04, twice it
+        Assert.True(worst < 0.05, $"{worst:E3} s");
     }
 
     [Fact]

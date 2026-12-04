@@ -62,10 +62,10 @@ public class IersEarthOrientationParametersTests
         }
 
         _output.WriteLine($"pole: {worstPole:E3} rad, UT1 - UTC: {worstUt1:E3} s");
-        // The double arithmetic of the reader against the long double of the reference: the rounding of values of 1e-6 rad
-        // and 1 s
-        Assert.True(worstPole < 1e-18, $"pole deviates by {worstPole:E3} rad");
-        Assert.True(worstUt1 < 1e-14, $"UT1 - UTC deviates by {worstUt1:E3} s");
+        // The double arithmetic of the reader against the long double of the reference, deterministic: a few ulps of values
+        // of 1e-6 rad and 1 s; measured 2.0e-20 rad and 7.4e-15 s on Linux, 2026-12-04, twice each
+        Assert.True(worstPole < 4e-20, $"pole deviates by {worstPole:E3} rad");
+        Assert.True(worstUt1 < 1.5e-14, $"UT1 - UTC deviates by {worstUt1:E3} s");
     }
 
     [Fact]
@@ -196,6 +196,43 @@ public class IersEarthOrientationParametersTests
         Assert.Contains(expected, exception.Message);
         Assert.False(IersEarthOrientationParameters.TryParse(text, out var result));
         Assert.Null(result);
+    }
+
+    [Fact]
+    public void BlankLinesBeforeTheFirstDayAndAByteOrderMarkAreSkipped()
+    {
+        var text = File.ReadAllText(LeapExcerpt);
+        var epoch = Utc("2017-01-10T06:00:00.0000000");
+        double expected = IersEarthOrientationParameters.Parse(text).GetDeltaUT1(epoch);
+        Assert.Equal(expected, IersEarthOrientationParameters.Parse("\n   \n" + text).GetDeltaUT1(epoch));
+        Assert.Equal(expected, IersEarthOrientationParameters.Parse("\uFEFF" + text).GetDeltaUT1(epoch));
+    }
+
+    [Fact]
+    public void TheCenturyOfTheDateFollowsTheMjd()
+    {
+        // Two-digit years: 1900 + yy up to MJD 51543 (1999-12-31), 2000 + yy from 51544 (2000-01-01), finals2000A's readme
+        // The columns of the readme: date 1-6, MJD 8-15, flag 17, x_p 19-27, its error 28-36, y_p 38-46, its error 47-55,
+        // flag 58, UT1 - UTC 59-68
+        string Row(string date, int mjd, double ut1) =>
+            FormattableString.Invariant($"{date} {mjd,8:F2} I {0.05,9:F6}{0.0,9:F6} {0.3,9:F6}{0.0,9:F6}  I{ut1,10:F7}");
+        var rows = new[] { Row("991230", 51542, 0.3554), Row("991231", 51543, 0.3549), Row("000101", 51544, 0.3544), Row("000102", 51545, 0.3539) };
+        var eop = IersEarthOrientationParameters.Parse(string.Join('\n', rows));
+        LabelAssert.Equal(new TimeSystem_Time(1999, 12, 30, TimeScale.UTC), eop.Coverage.StartDate);
+        LabelAssert.Equal(new TimeSystem_Time(2000, 1, 2, TimeScale.UTC), eop.Coverage.EndDate);
+        Assert.Equal(0.05 * System.Math.PI / 648000.0, eop.GetXp(eop.Coverage.StartDate), 1e-20);
+
+        // An MJD that is not a whole day, and one outside the calendar
+        var fractional = (string[])rows.Clone();
+        fractional[1] = Row("991231", 51543, 0.3549).Replace("51543.00", "51543.50");
+        Assert.Contains("Line 2, columns 8 to 15 (MJD)", Assert.Throws<FormatException>(() => IersEarthOrientationParameters.Parse(string.Join('\n', fractional))).Message);
+        var outside = (string[])rows.Clone();
+        outside[0] = Row("991230", 51542, 0.3554).Replace("51542.00", "-1234.00");
+        Assert.Contains("Line 1, columns 8 to 15 (MJD)", Assert.Throws<FormatException>(() => IersEarthOrientationParameters.Parse(string.Join('\n', outside))).Message);
+
+        // A line that stops before UT1 - UTC ends the series
+        var shortened = rows.Append(rows[3][..40]).ToArray();
+        LabelAssert.Equal(new TimeSystem_Time(2000, 1, 2, TimeScale.UTC), IersEarthOrientationParameters.Parse(string.Join('\n', shortened)).Coverage.EndDate);
     }
 
     [Fact]

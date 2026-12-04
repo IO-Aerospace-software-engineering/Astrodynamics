@@ -397,7 +397,7 @@ public class SpiceApi
     /// <summary>
     /// The managed frame whose orientation an ephemeris read in <paramref name="frame"/> rotates by, or null for a frame
     /// that SPICE knows: the frame <see cref="ManagedFrame"/> resolves, an instance of <see cref="TemeFrame"/>,
-    /// <see cref="CirsFrame"/> or <see cref="TirsFrame"/> (#558), or <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
+    /// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> (#558) or <see cref="ItrsFrame"/> (#340), or <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
     /// <see cref="Frame.TIRS"/> for a frame of that name in any case (#656); the <see cref="Surface.SiteFrame"/> of a site built from coordinates
     /// and the <see cref="Body.Spacecraft.SpacecraftFrame"/> of a managed spacecraft whose attitude record holds an entry
     /// (#682), which only the library holds; the <see cref="Surface.SiteFrame"/> of a site of the kernels whose frame id,
@@ -455,7 +455,7 @@ public class SpiceApi
 
     /// <summary>
     /// Whether SPICE knows <paramref name="frame"/> by the name it is handed (<see cref="SpiceFrameName"/>), decided under
-    /// the lock of the SPICE calls at each call: false for TEME, CIRS and TIRS, which only the library holds (a frame of
+    /// the lock of the SPICE calls at each call: false for TEME, CIRS, TIRS and an ItrsFrame, which only the library holds (a frame of
     /// those names included, #451, #656), and for the frame of a site or a spacecraft whose frame id no loaded kernel defines under that
     /// name; true for any other frame, whose name is handed as it is (third review of #690).
     /// </summary>
@@ -476,7 +476,7 @@ public class SpiceApi
 
     /// <summary>
     /// Whether a read in <paramref name="frame"/> can find the frame: one the library holds (<see cref="ManagedReadFrame"/>:
-    /// TEME, CIRS, TIRS, a site or spacecraft frame of the library), or one SPICE knows by the name it is handed
+    /// TEME, CIRS, TIRS, an ItrsFrame, a site or spacecraft frame of the library), or one SPICE knows by the name it is handed
     /// (<see cref="SpiceFrameName"/>, <c>namfrm_c</c>), decided under the lock at each call; the command-line tool checks
     /// its frame arguments with it (R29 of #668).
     /// </summary>
@@ -1979,7 +1979,7 @@ public class SpiceApi
     /// <see cref="RelationalOperator.NotEqual"/> is the search window less the instants of <c>=</c>, a window from each
     /// crossing to the next, as the managed search gives it.
     /// The frame is handed to <c>gfposc_c</c> by name (<see cref="SpiceFrameName"/>). A frame of the library that SPICE
-    /// does not know by that name throws (<see cref="SpiceKnowsFrame"/>: TEME, CIRS, TIRS, the frame of a site or a
+    /// does not know by that name throws (<see cref="SpiceKnowsFrame"/>: TEME, CIRS, TIRS, an <see cref="ItrsFrame"/>, the frame of a site or a
     /// spacecraft whose frame id no loaded kernel defines under the name handed, third review of #690; before, the proxy
     /// dropped the error of <c>gfposc_c</c> and the search returned no window). The frame of a site built from coordinates
     /// or of a managed spacecraft whose name a loaded kernel gives its id is still searched in that kernel frame, by name.
@@ -2959,7 +2959,8 @@ public class SpiceApi
     /// handed its name, <c>Name + "_TOPO"</c>, to SPICE, which does not know it, and threw). The frame of a site whose frame
     /// the kernels define is that kernel frame, read by SPICE, and the frame of a spacecraft is SPICE's by name, which reads
     /// the frame kernel and the C-kernel loaded for it. CIRS and TIRS, <see cref="Frame.CIRS"/>, <see cref="Frame.TIRS"/>,
-    /// any instance of <see cref="CirsFrame"/> or <see cref="TirsFrame"/> or a frame of those names in any case, are
+    /// any instance of <see cref="CirsFrame"/> or <see cref="TirsFrame"/> or a frame of those names in any case, and any
+    /// instance of <see cref="ItrsFrame"/> (by its type only, #340), are
     /// composed through ICRF as TEME, by their managed orientation (#656; before, the call handed them to SPICE, which does
     /// not know them, and threw). SPICE must give a rotation: for a frame SPICE does not know, or outside the coverage of the frame
     /// data, the native layer returns a NaN rotation with SPICE's message, and the call throws with it (#714; before, the zero
@@ -2967,7 +2968,7 @@ public class SpiceApi
     /// quaternion was returned, except on the TEME path).
     /// </remarks>
     /// <exception cref="ArgumentException">SPICE knows no frame of the name of <paramref name="fromFrame"/> or
-    /// <paramref name="toFrame"/> (the parameter named, also when the other end is a managed frame, TEME, CIRS, TIRS or the
+    /// <paramref name="toFrame"/> (the parameter named, also when the other end is a managed frame, TEME, CIRS, TIRS, an <see cref="ItrsFrame"/> or the
     /// frame of a site that only the library holds, and SPICE reads the unknown end alone), read through <c>namfrm_c</c>
     /// after the failed transformation, so that
     /// a frame kernel loaded after <c>new Frame(name)</c> counts: the message names the frame (and <see cref="Frame.ICRF"/> for
@@ -2994,7 +2995,7 @@ public class SpiceApi
     internal OrbitalParameters.StateOrientation TransformFrame(Time epoch, Frame fromFrame, Frame toFrame, string fromParamName,
         string toParamName)
     {
-        // TEME, CIRS, TIRS and the frame of a site that only the library holds (TransformedThroughIcrf) are composed through
+        // TEME, CIRS, TIRS, an ItrsFrame and the frame of a site that only the library holds (TransformedThroughIcrf) are composed through
         // ICRF, as the reads in them are rotated (fourth round of #668, #656; before, only TEME was, and the others threw)
         Frame fromManaged, toManaged;
         lock (lockObject)

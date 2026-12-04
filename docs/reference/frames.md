@@ -212,7 +212,7 @@ rate of the pole itself, about 1e-13 rad/s, is left out, as the CIP's is for TIR
 | Members | Description |
 |---------|-------------|
 | `ItrsFrame(IEarthOrientationParameters eop)` | The ITRS of the parameters; `ArgumentNullException` for none (`NullEop.Instance`, given explicitly, makes it TIRS turned by `s'` alone) |
-| `IersEarthOrientationParameters.Load`, `Parse`, `TryLoad`, `TryParse` | Read an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`) or a `finals.all` of the same layout; a malformed line, a gap, a row with values after the end of the series, a jump of UT1 − TAI above 0.5 s or fewer than 4 days throw `FormatException` naming the line |
+| `IersEarthOrientationParameters.Load`, `Parse`, `TryLoad`, `TryParse` | Read an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`) or a `finals.all` of the same layout, blank rows before the first day skipped (`TryLoad` false for a missing file or a bad format, as `Tle.TryLoad`); a malformed line, a gap, a row with values after the end of the series, a jump of UT1 − TAI above 0.5 s or fewer than 4 days throw `FormatException` naming the line |
 | `IersEarthOrientationParameters.Coverage` | The days of the series in UTC, closed: an epoch outside throws `InvalidOperationException` |
 | `IersEarthOrientationParameters.PredictionStart` | The first day of Bulletin A's predictions (flag P), null when none |
 | `IersEarthOrientationParameters.GetDeltaUT1`, `GetXp`, `GetYp` | UT1 − UTC (s) and the pole (rad) at an epoch of any scale, interpolated |
@@ -223,19 +223,23 @@ in the public domain (confirmed by S. Guillet, 2026-12-04): daily values since 1
 library reads no network: the application downloads the file and refreshes it, as it does the SPICE kernels. The
 nutation offsets dX, dY are not read. Between the daily values, `x_p`, `y_p` and UT1 − TAI are interpolated by the
 4-point Lagrange window of the IERS program `interp.f` (shifted inward in the first and last interval), the leap
-seconds of the library's table removed at each node, without its diurnal tidal terms (about 1 cm on the ground). An
-epoch outside the file throws, so a light-time corrected read at the start of the coverage can fall just before it.
+seconds of the library's table removed at each node. Its diurnal and sub-diurnal ocean tide and libration terms are
+left out: tenths of a mas in the pole and tens of µs in UT1, a few cm on the ground (IERS Conventions 2010, §5.5.1 and
+§8.2, to be verified by S. Guillet), in none of the figures below. Rows without values before the first day are
+skipped. An epoch outside the file throws, so a light-time corrected read at the start of the coverage can fall just
+before it.
 
-**Accuracy**, on the ground at the equatorial radius, from 2000 to 2026 (`tools/eop_reference`, measured 2026-12-04):
+**Accuracy**, on the ground at the equatorial radius (`tools/eop_reference` and `ItrsFrameTests`, measured 2026-12-04):
 
-| Against | Largest |
-|---------|---------|
-| SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY), same EOP | 1.16 mas, 3.6 cm (most of it the dX/dY left out) |
-| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | 8.7 mas, 27 cm |
-| Bulletin A's past values against IERS 20 C04 | 7.8 cm |
-| Bulletin A's predictions, by its own estimates | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
-| `new TirsFrame(eop)`, real UT1 and no polar motion | 17 m |
-| `Frame.TIRS`, UT1 = UTC | 314 m |
+| Against | EOP, span | Largest |
+|---------|-----------|---------|
+| SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY) | IERS 20 C04, 2000 to 2026 | 1.16 mas, 3.6 cm (most of it the dX/dY left out) |
+| SOFA's IAU 2006/2000A rotation without dX/dY | finals2000A, 2025 to 2027 | 0.82 mas, 2.5 cm |
+| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 27 cm |
+| Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
+| Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, to be verified by S. Guillet) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
+| `new TirsFrame(eop)`, real UT1 and no polar motion | IERS 20 C04, 2000 to 2026 | 17 m |
+| `Frame.TIRS`, UT1 = UTC | 2000 to 2026 | 314 m |
 
 **Routing by type.** An `ItrsFrame` is routed by its type, as a `TirsFrame` built with a provider, by both data
 providers, the ephemeris reads, the managed coordinate searches and `SpiceApi.TransformFrame`, which composes it through
@@ -243,8 +247,9 @@ ICRF. Unlike TEME, CIRS and TIRS (#656), a frame built by the name `ITRS` is not
 Earth orientation parameters: SPICE does not know it and the call throws `ArgumentException`. Two `ItrsFrame` instances
 are equal by their name (#562) whatever their parameters, so `ToFrame` between them is the identity. A
 `MemoryDataProvider` refuses orientations stored under the name ITRS (`AddStateOrientationToIcrf`, `ArgumentException`),
-which an `ItrsFrame` would never read. A state in an `ItrsFrame` is written to an OPM under `REF_FRAME = ITRS`, which the
-reader reads back as a frame of that name. The CCSDS `ITRF` frames and the CLI stay on SPICE's `ITRF93`.
+which an `ItrsFrame` would never read. A state in an `ItrsFrame` is written to an OPM under `REF_FRAME = ITRS`, which is not a CCSDS frame: the
+validator warns of it, and the reader reads it back as a frame of that name, which SPICE does not know, so a transform
+of the state read back throws. The CCSDS `ITRF` frames and the CLI stay on SPICE's `ITRF93`.
 
 ### ICRF, GCRF And EME2000
 

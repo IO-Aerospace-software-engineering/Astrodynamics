@@ -74,11 +74,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
   x_p, y_p and UT1 − TAI by the 4-point Lagrange window of the IERS `interp.f` (no tidal terms), an epoch outside the
   file `InvalidOperationException`; it also serves `new TirsFrame(eop)` and `new TemeFrame(eop)`. The frame is routed by
   its type (the data providers, the ephemeris reads, the managed searches, `SpiceApi.TransformFrame`), not by the name
-  ITRS, which carries no parameters. From 2000 to 2026 it is within 3.6 cm of SOFA's IERS conventional rotation with the
-  same EOP (1.16 mas, most of it the dX/dY it does not read) and within 27 cm of SPICE's `ITRF93`, where `Frame.TIRS` is
-  up to 314 m off and TIRS with the real UT1 17 m (`tools/eop_reference`, `tools/sofa_reference/itrs_ref.c`;
-  [Frames](../reference/frames.md#the-itrs)). The library reads no network: the application supplies and refreshes the
-  file, whose predictions Bulletin A estimates at about 1.5 m on the ground after 30 days and 10 m after a year.
+  ITRS, which carries no parameters. It is within 3.6 cm of SOFA's IERS conventional rotation with the same EOP (IERS
+  20 C04 from 2000 to 2026: 1.16 mas, most of it the dX/dY it does not read) and within 27 cm of SPICE's `ITRF93`
+  (finals2000A from 2016-12 to 2026-02), where `Frame.TIRS` is up to 314 m off and TIRS with the real UT1 17 m from
+  2000 to 2026 (`tools/eop_reference`, `tools/sofa_reference/itrs_ref.c`; [Frames](../reference/frames.md#the-itrs)).
+  The library reads no network: the application supplies and refreshes the file, whose predictions the 1σ formulas of
+  Bulletin A put at about 1.5 m on the ground after 30 days and 10 m after a year.
 
 **Changed**
 

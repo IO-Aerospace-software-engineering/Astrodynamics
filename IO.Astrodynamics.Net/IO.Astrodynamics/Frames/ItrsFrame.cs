@@ -22,11 +22,13 @@ namespace IO.Astrodynamics.Frames;
 /// is for TIRS.
 /// </para>
 /// <para>
-/// With <see cref="IersEarthOrientationParameters"/>, measured from 2000 to 2026 on the ground (the equatorial radius):
-/// within 1.2 mas (3.6 cm) of SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY), most of it the nutation
-/// offsets dX/dY the frame leaves out, and within 8.7 mas (27 cm) of SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>
-/// (IAU 1976/1980 theory). Without polar motion, TIRS with UT1 is up to 17 m from the ITRS; <see cref="Frame.TIRS"/>
-/// (UT1 = UTC) up to 314 m.
+/// Measured on the ground (the equatorial radius), the IAU 2000B nutation and the dX/dY the frame leaves out its
+/// error: with the EOP of IERS 20 C04 from 2000 to 2026, within 1.16 mas (3.6 cm) of SOFA's IERS conventional rotation
+/// (IAU 2006/2000A with dX/dY); with those of <see cref="IersEarthOrientationParameters"/> (finals2000A), within 0.82 mas
+/// of SOFA's IAU 2006/2000A rotation from 2025 to 2027, and within 8.7 mas (27 cm) of SPICE's ITRF93 of
+/// <c>earth_latest_high_prec.bpc</c> (IAU 1976/1980 theory) from 2016-12 to 2026-02 (<c>tools/eop_reference</c>,
+/// <c>ItrsFrameTests</c>). Without polar motion, TIRS with UT1 is up to 17 m from the ITRS; <see cref="Frame.TIRS"/>
+/// (UT1 = UTC) up to 314 m, from 2000 to 2026. The diurnal tidal terms of the EOP, a few cm, are in none of them.
 /// </para>
 /// <para>
 /// The frame is routed by its type, as <see cref="TirsFrame"/>, by both data providers, the ephemeris reads and
@@ -44,6 +46,11 @@ public sealed class ItrsFrame : Frame
     /// <summary>
     /// Builds the ITRS of the given Earth orientation parameters.
     /// </summary>
+    /// <remarks>
+    /// The frame is named ITRS whatever its parameters, and a frame is its name (#562): two instances built from different
+    /// parameters (two files, or a file and <see cref="NullEop"/>) are equal, and <see cref="Frame.ToFrame(Frame, Time)"/> between them,
+    /// or to <c>new Frame("ITRS")</c>, is the identity. Keep one instance per set of parameters.
+    /// </remarks>
     /// <param name="eop">The Earth orientation parameters: UT1 − UTC and the polar motion, read at the UTC of each epoch,
     /// such as <see cref="IersEarthOrientationParameters.Load"/> reads. <see cref="NullEop.Instance"/>, given explicitly, makes
     /// the frame TIRS turned by s' alone, up to 314 m from the ITRS (see <see cref="NullEop"/>).</param>

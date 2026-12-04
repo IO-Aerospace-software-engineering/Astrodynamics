@@ -156,7 +156,7 @@ int main(int argc, char **argv) {
         {&leap, "finals2000A_2016-12_2017-01.all", 57784, 0.0},      /* last node */
         {&recent, "finals2000A_2025-01_end.all", 60676, 3600.0},
         {&recent, "finals2000A_2025-01_end.all", 60800, 12345.6789},
-        {&recent, "finals2000A_2025-01_end.all", 61384, 43200.0},    /* first predicted day */
+        {&recent, "finals2000A_2025-01_end.all", 61384, 43200.0},    /* a predicted day (the first is MJD 61378) */
         {&recent, "finals2000A_2025-01_end.all", 61500, 70000.0},
         {&recent, "finals2000A_2025-01_end.all", 61748, 72000.0},    /* last interval */
     };
