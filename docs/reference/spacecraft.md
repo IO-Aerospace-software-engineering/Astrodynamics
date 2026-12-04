@@ -336,10 +336,12 @@ Windows and macOS arm64 (CI run 41651463194), were measured, not asserted. With 
 are asserted again: 1.6e-4 m and 5.4e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike at the SSB tolerance of
 1e-9 (CI run 44225490669); at 1e-10 since #752, 1.8e-4 m and 4.4e-8 m/s on the three (CI run 46982366452), up to
 2.1e-4 m and 3.7e-7 m/s over step sequences one to 13 ulps of tolerance apart (limits twice those). Below 1e-10 these
-figures do not tighten: the step control of SSB mode follows a noise floor there (#389; an hour of LEO takes 49, 523 and
-5 210 steps at 1e-10, 1e-11 and 1e-12 in ICRF, 405, 4 949 and 49 191 in ECLIPJ2000), and each step rounds the
-heliocentric position (an ulp of 3.05e-5 m), so the positions between the outputs against the solution reach 2.3e-3 m
-at 1e-12 in ECLIPJ2000. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
+figures were measured not to tighten: the step control of SSB mode followed a noise floor there (an hour of LEO took
+49, 523 and 5 210 steps at 1e-10, 1e-11 and 1e-12 in ICRF, 405, 4 949 and 49 191 in ECLIPJ2000), and each step rounds
+the heliocentric position (an ulp of 3.05e-5 m), so the positions between the outputs against the solution reached
+2.3e-3 m at 1e-12 in ECLIPJ2000 (Linux x64, 2026-12-02). Since #389 the forces read the Earth at the exact time of the
+stage, not at its tick: the floor is gone (20, 27 and 136 steps at 1e-10, 1e-11 and 1e-12 in ICRF, 23 at 1e-10 in
+ECLIPJ2000), and these tests stay at 1e-10, their limits unchanged. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
 acceleration of the Sun and the Earth (point masses, kernel GMs, the Earth from the Sun of `spkezr` at the impulse),
 whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s near 2 963 s, and of the heliocentric
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on

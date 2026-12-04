@@ -188,7 +188,7 @@ public abstract class Integrator : IIntegrator
     private protected void UpdateEvalState(in Vector3 position, in Vector3 velocity, in Time baseEpoch, double t)
     {
         var label = TimeArgument.StageEpochAt(baseEpoch, t, out var exactTime);
-        UpdateStateVector(EvalState, position, velocity, label, exactTime);
+        UpdateStageState(EvalState, position, velocity, label, exactTime);
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public abstract class Integrator : IIntegrator
     /// Update a state the integrator evaluates its forces at, with the exact time of which <paramref name="epoch"/> is
     /// the nearest tick (<see cref="StageTime"/>, #389).
     /// </summary>
-    internal static void UpdateStateVector(StateVector sv, in Vector3 position, in Vector3 velocity, in Time epoch,
+    internal static void UpdateStageState(StateVector sv, in Vector3 position, in Vector3 velocity, in Time epoch,
         in StageTime exactTime)
     {
         sv.UpdatePosition(position);

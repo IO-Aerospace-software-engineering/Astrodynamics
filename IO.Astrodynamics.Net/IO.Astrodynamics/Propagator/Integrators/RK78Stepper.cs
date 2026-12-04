@@ -104,7 +104,7 @@ internal sealed class RK78Stepper
 
         // Stage 0: evaluate at current point
         var label0 = TimeArgument.StageEpochAt(baseEpoch, tOffset, out var exact0);
-        Integrator.UpdateStateVector(_stageStates[0], pos0, vel0, label0, exact0);
+        Integrator.UpdateStageState(_stageStates[0], pos0, vel0, label0, exact0);
         _kPos[0] = vel0;
         _kVel[0] = ComputeAcceleration(_stageStates[0]);
 
@@ -127,7 +127,7 @@ internal sealed class RK78Stepper
             }
 
             var label = TimeArgument.StageEpochAt(baseEpoch, tOffset + c[s] * h, out var exact);
-            Integrator.UpdateStateVector(_stageStates[s], rS, vS, label, exact);
+            Integrator.UpdateStageState(_stageStates[s], rS, vS, label, exact);
             _kPos[s] = vS;
             _kVel[s] = ComputeAcceleration(_stageStates[s]);
         }
