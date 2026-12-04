@@ -103,14 +103,14 @@ public class SsbModeThirdBodyTests
         Assert.True(apart < NudgedApart, $"{apart:E3} m");
     }
 
-    /// <summary>Twice the worst count, 20 on Linux x64 (CI of #389); 49 before #389 (CI run 44225490669).</summary>
+    /// <summary>Twice the worst count, 20 on Linux x64, Windows x64 and macOS arm64 (CI of #902); 49 before #389 (CI run 44225490669).</summary>
     private const int Rk78StepBudget = 40;
 
-    /// <summary>Twice the worst difference of two consecutive draws one ulp apart on Linux x64, 1 step (CI of #389); 20
+    /// <summary>Twice the worst difference of two consecutive draws one ulp apart, 0 steps on the three platforms (CI of #902), the budget kept at 2; 20
     /// before #389, the floor of the tick (decided by S. Guillet, 2026-11-18, for that floor).</summary>
     private const int NudgedStepDifference = 2;
 
-    /// <summary>Twice the worst distance, 3.243e-4 m on Linux x64 (CI of #389), rounded up; 5.632e-3 m before #389 (CI
+    /// <summary>Twice the worst distance, 3.243e-4 m on Linux x64 and Windows x64 (0 on macOS arm64; CI of #902), rounded up; 5.632e-3 m before #389 (CI
     /// run 44225490669).</summary>
     private const double NudgedApart = 6.5e-4;
 
@@ -134,7 +134,7 @@ public class SsbModeThirdBodyTests
         Assert.True(steps <= Rk78StepBudgetAt1e12, $"{steps} steps");
     }
 
-    /// <summary>Twice the worst count, 136 on Linux x64 (CI of #389); 5 216 on Windows x64 before #389.</summary>
+    /// <summary>Twice the worst count, 136 on Linux x64 and Windows x64, 127 on macOS arm64 (CI of #902); 5 216 on Windows x64 before #389.</summary>
     private const int Rk78StepBudgetAt1e12 = 272;
 
     /// <summary>
@@ -172,9 +172,10 @@ public class SsbModeThirdBodyTests
     /// 44225490669; 1.14 m on a85098d), rounded up.</summary>
     private const double TwinApartVelocityVerlet = 1.3e-3;
 
-    /// <summary>Twice the worst, 1.419e-3 m on Linux x64 (ECLIPJ2000, 23 and 20 steps; CI of #389), rounded up: the
+    /// <summary>Twice the worst, 1.779e-3 m on macOS arm64 (ECLIPJ2000, 24 and 20 steps; 1.419e-3 m, 23 and 20 steps, on Linux x64 and
+    /// Windows x64; CI of #902), rounded up: the
     /// integration error at 1e-10 of two step sequences. Before #389, 2.029e-2 m on macOS arm64 (421 and 46 steps; CI run
     /// 44225490669), the ecliptic twin's z, of geocentric size, tightening the relative error control onto the floor of the
     /// tick.</summary>
-    private const double TwinApartRk78 = 2.9e-3;
+    private const double TwinApartRk78 = 3.6e-3;
 }

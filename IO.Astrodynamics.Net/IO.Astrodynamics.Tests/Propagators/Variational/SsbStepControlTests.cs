@@ -93,7 +93,7 @@ public class SsbStepControlTests
     /// 1e-10 (27 and 34 about the Earth); below, the step control of Φ follows the rounding of the heliocentric position
     /// (an ulp of 3.05e-5 m), 2 647 and 33 941 steps on Linux x64. An equatorial LEO still collapses (#904). Φ is checked
     /// against Φ of the same SSB propagation without the option at 1e-12 (136 steps), the same dynamics, which resolves
-    /// Φ to 6.0e-10 only (against 1e-13, itself 1 522 steps, printed): the bounds check that Φ agrees within that
+    /// Φ to 6.0e-10 to 1.1e-9 only over the three platforms (against 1e-13, itself 1 522 to 1 548 steps, printed): the bounds check that Φ agrees within that
     /// resolution, not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's
     /// acceleration by the unlisted planets (the two runs end 0.39 m apart after the hour, their Φ 5e-8 apart).
     /// </summary>
@@ -124,7 +124,7 @@ public class SsbStepControlTests
     }
 
     // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI of #902); Linux x64: 27, 55, 2 647 and 33 941 steps;
-    // Windows x64: 27, 55, 2 287 and 34 106 (run 47347580060)
+    // Windows x64: 27, 55, 2 287 and 34 106 (run 47347580060); macOS arm64: 27, 55, 2 320 and 33 908
     private const int SsbSteps9 = 54;
     private const int SsbSteps10 = 110;
     private const int SsbSteps11 = 5294;
@@ -132,11 +132,12 @@ public class SsbStepControlTests
 
     // Φ against Φ at 1e-12 without the option, relative per 3×3 block: twice the worst over the three platforms (CI of
     // #902); Linux x64: 1.45e-10, 1.83e-10, 9.34e-10 and 2.10e-9; Windows x64: 1.45e-10, 1.83e-10, 1.54e-9 and 2.21e-9
-    // (run 47347580060); at the resolution of that reference (6.0e-10 on Linux x64, 8.7e-10 on Windows x64)
+    // (run 47347580060); macOS arm64: 7.8e-11, 6.8e-11, 9.70e-10 and 2.27e-9; at the resolution of that reference (6.0e-10
+    // on Linux x64, 8.7e-10 on Windows x64, 1.1e-9 on macOS arm64)
     private const double SsbPhi9 = 3.0e-10;
     private const double SsbPhi10 = 3.7e-10;
     private const double SsbPhi11 = 3.1e-9;
-    private const double SsbPhi12 = 4.5e-9;
+    private const double SsbPhi12 = 4.6e-9;
 
     /// <summary>
     /// The lunar orbit propagated about the Earth with the option completes, its steps those of the same orbit about the
@@ -162,7 +163,7 @@ public class SsbStepControlTests
     }
 
     // Twice the worst over the three platforms (CI of #902); Linux x64: 22, 28, 37 and 357 steps; Windows x64: 22, 28, 37
-    // and 353 (run 47347580060)
+    // and 353 (run 47347580060); macOS arm64: 22, 28, 37 and 309
     private const int LunarSteps9 = 44;
     private const int LunarSteps10 = 56;
     private const int LunarSteps11 = 74;

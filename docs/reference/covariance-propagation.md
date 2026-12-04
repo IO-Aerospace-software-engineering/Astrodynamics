@@ -215,8 +215,9 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
 - In SSB mode (initial orbital parameters relative to a barycenter or a star, integrated relative to the Sun), the
   option takes, for an hour of the inclined LEO of #544, the steps of the propagation about the Earth at 1e-9 (27) and
   55 against 34 at 1e-10, and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of
-  3.05e-5 m): 2 647 and 33 941 steps at 1e-11 and 1e-12, 0.3 and 1.4 s, Φ within 1.5e-10 to 2.1e-9 of Φ at 1e-12
-  without the option, which resolves it to 6.0e-10 only. An equatorial LEO still collapses at 1e-9 and below
+  3.05e-5 m): 2 287 to 2 647 and 33 908 to 34 106 steps at 1e-11 and 1e-12 over Linux x64, Windows x64 and macOS
+  arm64, 0.3 and 1.4 s on Linux x64, Φ within 2.3e-9 of Φ at 1e-12 without the option, which resolves it to 6.0e-10 to
+  1.1e-9 only. An equatorial LEO still collapses at 1e-9 and below
   ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Propagate about the planet.
   Before
   [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) the forces read the Earth at
