@@ -6,13 +6,12 @@
  *     on each side, the window shifted inward in the first and last interval, as LAGINT of the IERS program interp.f) of
  *     x_p, y_p and UT1 - TAI, the TAI - UTC of SOFA's iauDat removed at each node and that of the day of the epoch added
  *     back; computed in long double;
- *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-08, at varying times of day, the GCRS -> ITRS matrix of SOFA
+ *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04, at varying times of day, the GCRS -> ITRS matrix of SOFA
  *     (iauC2tcio: IAU 2006/2000A CIP from iauXy06, iauS06, iauEra00, iauPom00 with iauSp00), without the nutation offsets
- *     dX/dY, and the same with the library's model of the CIP (IAU 2006 precession, IAU 2000B nutation with the P03
- *     adjustments of iauNut06a: iauNut00b, iauPn06, iauBpn2xy), both with the interpolated EOP.
+ *     dX/dY, with the interpolated EOP.
  *
  * Build and run from the repository root (SOFA release 2023-10-11, vendored):
- *   gcc -O2 -I external-lib/sofa-src tools/sofa_reference/itrs_ref.c external-lib/sofa-src/*.c -lm -o itrs_ref
+ *   gcc -O2 -I external-lib/sofa-src tools/sofa_reference/itrs_ref.c external-lib/sofa-src/[a-z]*.c -lm -o itrs_ref
  *   ./itrs_ref IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/Eop > IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SofaReference/itrs_sweep.json
  */
 #include <math.h>
@@ -119,17 +118,6 @@ static void label(int mjd, double sod, char *text, int *iy, int *im, int *id, in
     sprintf(text, "%04d-%02d-%02dT%02d:%02d:%010.7f", *iy, *im, *id, *ih, *imin, *sec);
 }
 
-static void library_xy(double tt1, double tt2, double *x, double *y) {
-    double dpsi, deps, epsa, rb[3][3], rp[3][3], rbp[3][3], rn[3][3], rbpn[3][3];
-    iauNut00b(tt1, tt2, &dpsi, &deps);
-    double t = ((tt1 - DJ00) + tt2) / DJC;
-    double fj2 = -2.7774e-6 * t;
-    dpsi += dpsi * (0.4697e-6 + fj2);
-    deps += deps * fj2;
-    iauPn06(tt1, tt2, dpsi, deps, &epsa, rb, rp, rbp, rn, rbpn);
-    iauBpn2xy(rbpn, x, y);
-}
-
 static void print_matrix(const char *name, double r[3][3]) {
     printf("\"%s\": [", name);
     for (int i = 0; i < 3; i++)
@@ -170,7 +158,7 @@ int main(int argc, char **argv) {
         {&recent, "finals2000A_2025-01_end.all", 60800, 12345.6789},
         {&recent, "finals2000A_2025-01_end.all", 61384, 43200.0},    /* first predicted day */
         {&recent, "finals2000A_2025-01_end.all", 61500, 70000.0},
-        {&recent, "finals2000A_2025-01_end.all", 61749, 72000.0},    /* last interval */
+        {&recent, "finals2000A_2025-01_end.all", 61748, 72000.0},    /* last interval */
     };
     int np = sizeof points / sizeof points[0];
     for (int k = 0; k < np; k++) {
@@ -185,7 +173,7 @@ int main(int argc, char **argv) {
 
     printf("],\n\"sweep\": [\n");
     for (int k = 0; k < 300; k++) {
-        double m = 60676.0 + 0.137 + k * 3.617;
+        double m = 60676.0 + 0.137 + k * 3.57;
         int mjd = (int)floor(m);
         double sod = floor((m - mjd) * 86400.0 * 1e7 + 0.5) / 1e7;
         double xp, yp, dut1, sec, u1, u2, a1, a2, t1, t2, b1, b2, x, y, s, rc2i[3][3], rpom[3][3], r[3][3];
@@ -205,12 +193,6 @@ int main(int argc, char **argv) {
         iauC2ixys(x, y, s, rc2i);
         iauC2tcio(rc2i, era, rpom, r);
         print_matrix("gcrs_to_itrs_2000a", r);
-        printf(", ");
-        library_xy(t1, t2, &x, &y);
-        s = iauS06(t1, t2, x, y);
-        iauC2ixys(x, y, s, rc2i);
-        iauC2tcio(rc2i, era, rpom, r);
-        print_matrix("gcrs_to_itrs_model", r);
         printf("}%s\n", k < 299 ? "," : "");
     }
     printf("]\n}\n");

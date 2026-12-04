@@ -63,4 +63,16 @@ internal static class FramesPage
         var positionIcrf = positionCirs.Rotate(cirsToIcrf.Rotation);
         #endregion
     }
+
+    // docs/reference/frames.md, "Example": the ITRS of an IERS file (#340)
+    internal static void Block02(Time epoch, Vector3 positionItrs)
+    {
+        #region docs/reference/frames.md:2
+        // Inputs: epoch (Time), positionItrs (Vector3)
+        var eop = IersEarthOrientationParameters.Load("finals2000A.all");
+        var itrs = new ItrsFrame(eop);
+        var itrsToIcrf = itrs.GetStateOrientationToIcrf(epoch);
+        var positionIcrf = positionItrs.Rotate(itrsToIcrf.Rotation);
+        #endregion
+    }
 }

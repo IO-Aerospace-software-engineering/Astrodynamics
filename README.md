@@ -187,3 +187,4 @@ See the [LICENSE](https://github.com/IO-Aerospace-software-engineering/Astrodyna
 
 - License: LGPL-3.0-or-later — see [LICENSE](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/LICENSE). The LGPL v3 incorporates the terms of the GNU GPL v3, supplied verbatim in [GPL-3.0.txt](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/blob/main/GPL-3.0.txt)
 - Built on NASA/JPL NAIF SPICE, developed by the Navigation and Ancillary Information Facility (NAIF) at JPL
+- The Earth orientation parameters of the tests (excerpts of `finals2000A.all`) are IERS Bulletin A data of the IERS Rapid Service/Prediction Centre at the U.S. Naval Observatory (https://maia.usno.navy.mil), in the public domain

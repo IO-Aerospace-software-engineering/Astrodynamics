@@ -385,6 +385,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 | An object the caller builds: `new CelestialBody(...)`, `new Site(...)`, `new Frame(name)`, a spacecraft | The provider set when it is built, for its life |
 | A static body: `PlanetsAndMoons.EarthBody`, `MoonBody`, `Stars.SunBody`, the `Barycenters` | The provider of its first read that succeeds, for its life (see below) |
 | A static frame: `Frame.ICRF`, `Frame.ECLIPJ2000`, `Frame.ITRF93` and the other SPICE frames of `Frame` | The provider of the process at each transform (11.0.0; before, the provider set when the type `Frame` was first used, for the life of the process) |
+| A managed frame of the IAU chain: `Frame.TEME`, `Frame.CIRS`, `Frame.TIRS`, a `TirsFrame`, `TemeFrame` or `ItrsFrame` built with Earth orientation parameters | No provider: the library computes it, from its own Earth orientation parameters (11.2.0 for `ItrsFrame`) |
 
 ### MemoryDataProvider
 
@@ -392,7 +393,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 |--------|-------------|
 | `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
 | `AddStateVector(int naifId, Time epoch, StateVector stateVector)` | Add state vector |
-| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744) |
+| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744), and ITRS, the name of `ItrsFrame` (11.2.0, #340) |
 
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two

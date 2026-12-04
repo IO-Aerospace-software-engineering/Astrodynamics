@@ -11,8 +11,9 @@ namespace IO.Astrodynamics.Frames;
 /// <c>TIRS → ICRF</c>, from <see cref="GetStateOrientationToIcrf(Time)"/>.
 /// </summary>
 /// <remarks>
-/// TIRS is the last frame of the IAU chain: polar motion, which leads to the ITRS, is not applied.
-/// Only UT1 - UTC is taken from the Earth orientation parameters.
+/// Polar motion, which leads to the ITRS, is not applied: only UT1 - UTC is taken from the Earth orientation parameters
+/// (<see cref="IersEarthOrientationParameters"/> reads those of the IERS), up to 17 m on the ground from the ITRS
+/// between 2000 and 2026; <see cref="ItrsFrame"/> adds the pole (#340).
 /// </remarks>
 public sealed class TirsFrame : Frame
 {

@@ -162,19 +162,22 @@ under those names.
 
 !!! note
     These frames are exposed as `Frame.GCRF`, `Frame.CIRS` and `Frame.TIRS`, alongside
-    `Frame.ICRF` and the other predefined frames.
+    `Frame.ICRF` and the other predefined frames; the ITRS is built from Earth orientation parameters,
+    `new ItrsFrame(eop)` (11.2.0).
 
 | Frame | Description |
 |-------|-------------|
 | `Frame.GCRF` | ICRS axes centred on the Earth: same axes as `Frame.ICRF` |
 | `Frame.CIRS` | Celestial intermediate reference system using CIO-based precession-nutation |
 | `Frame.TIRS` | Terrestrial intermediate reference system adding Earth rotation angle |
+| `ItrsFrame` | International terrestrial reference system: TIRS turned by the polar motion of its Earth orientation parameters (see [The ITRS](#the-itrs)) |
 
 `Frame.TIRS` uses `NullEop`, which returns zero for UT1-UTC and polar motion. Construct
-`new TirsFrame(eop)` with your own `IEarthOrientationParameters` implementation when you need real
-Earth orientation data. Without it, TIRS is off by the actual UT1-UTC, which stays within 0.9 s: up
-to about 13.5 arcseconds of Earth rotation angle, about 420 m for a point fixed on the equator. The
-chain stops at TIRS, so polar motion is never applied, even with a provider that returns it. See
+`new TirsFrame(eop)` with an `IEarthOrientationParameters`, such as the IERS file `IersEarthOrientationParameters`
+reads, when you need real Earth orientation data. Without it, TIRS is off by the actual UT1-UTC, which stays within
+0.9 s: up to about 13.5 arcseconds of Earth rotation angle, about 420 m for a point fixed on the equator (314 m at most
+from 2000 to 2026). TIRS applies no polar motion, whatever its provider: with the real UT1 it is up to 17 m from the
+ITRS on the ground; `ItrsFrame` adds the pole. See
 [Accuracy Without EOP](../standards-and-units.md#accuracy-without-eop).
 
 Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
@@ -191,6 +194,57 @@ The angular velocity of TIRS is `(0, 0, -Ω)` in TIRS axes, with `Ω = 2π × 1.
 rate of the Earth rotation angle used by IAU SOFA `iauPvtob`. As there, the motion of the CIP itself
 (precession-nutation, a few 1e-12 rad/s) is left out: about 1e-7 of the velocity of an Earth-fixed point. CIRS, which
 only follows the CIP, takes its angular velocity from a central difference of its rotation.
+
+### The ITRS
+
+`ItrsFrame` is the end of the IAU CIO-based chain, `GCRF → CIRS → TIRS → ITRS`, SOFA's `iauC2tcio`
+([#340](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/340)):
+
+```
+[ITRS] = rpom · R3(ERA) · Q · [GCRS]
+```
+
+with `rpom = Iau2006Model.PolarMotionMatrix(x_p, y_p, s')`, SOFA's `iauPom00`, which maps TIRS to ITRS, `s'` the TIO
+locator `Iau2006Model.TioLocator` (−47 µas per century), and UT1, `x_p`, `y_p` read from its Earth orientation
+parameters at the UTC of the epoch. Its angular velocity is `rpom · (0, 0, −Ω)`, the rate of TIRS in ITRS axes; the
+rate of the pole itself, about 1e-13 rad/s, is left out, as the CIP's is for TIRS.
+
+| Members | Description |
+|---------|-------------|
+| `ItrsFrame(IEarthOrientationParameters eop)` | The ITRS of the parameters; `ArgumentNullException` for none (`NullEop.Instance`, given explicitly, makes it TIRS turned by `s'` alone) |
+| `IersEarthOrientationParameters.Load`, `Parse`, `TryLoad`, `TryParse` | Read an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`) or a `finals.all` of the same layout; a malformed line, a gap, a row with values after the end of the series, a jump of UT1 − TAI above 0.5 s or fewer than 4 days throw `FormatException` naming the line |
+| `IersEarthOrientationParameters.Coverage` | The days of the series in UTC, closed: an epoch outside throws `InvalidOperationException` |
+| `IersEarthOrientationParameters.PredictionStart` | The first day of Bulletin A's predictions (flag P), null when none |
+| `IersEarthOrientationParameters.GetDeltaUT1`, `GetXp`, `GetYp` | UT1 − UTC (s) and the pole (rad) at an epoch of any scale, interpolated |
+
+**The data.** `IersEarthOrientationParameters` reads the polar motion and UT1 − UTC of IERS Bulletin A from the files
+of the IERS Rapid Service/Prediction Centre at USNO (`https://maia.usno.navy.mil/ser7/`), a work of the U.S. government
+in the public domain (confirmed by S. Guillet, 2026-12-04): daily values since 1973 and a year of predictions. The
+library reads no network: the application downloads the file and refreshes it, as it does the SPICE kernels. The
+nutation offsets dX, dY are not read. Between the daily values, `x_p`, `y_p` and UT1 − TAI are interpolated by the
+4-point Lagrange window of the IERS program `interp.f` (shifted inward in the first and last interval), the leap
+seconds of the library's table removed at each node, without its diurnal tidal terms (about 1 cm on the ground). An
+epoch outside the file throws, so a light-time corrected read at the start of the coverage can fall just before it.
+
+**Accuracy**, on the ground at the equatorial radius, from 2000 to 2026 (`tools/eop_reference`, measured 2026-12-04):
+
+| Against | Largest |
+|---------|---------|
+| SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY), same EOP | 1.16 mas, 3.6 cm (most of it the dX/dY left out) |
+| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | 8.7 mas, 27 cm |
+| Bulletin A's past values against IERS 20 C04 | 7.8 cm |
+| Bulletin A's predictions, by its own estimates | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
+| `new TirsFrame(eop)`, real UT1 and no polar motion | 17 m |
+| `Frame.TIRS`, UT1 = UTC | 314 m |
+
+**Routing by type.** An `ItrsFrame` is routed by its type, as a `TirsFrame` built with a provider, by both data
+providers, the ephemeris reads, the managed coordinate searches and `SpiceApi.TransformFrame`, which composes it through
+ICRF. Unlike TEME, CIRS and TIRS (#656), a frame built by the name `ITRS` is not routed to it, since a name carries no
+Earth orientation parameters: SPICE does not know it and the call throws `ArgumentException`. Two `ItrsFrame` instances
+are equal by their name (#562) whatever their parameters, so `ToFrame` between them is the identity. A
+`MemoryDataProvider` refuses orientations stored under the name ITRS (`AddStateOrientationToIcrf`, `ArgumentException`),
+which an `ItrsFrame` would never read. A state in an `ItrsFrame` is written to an OPM under `REF_FRAME = ITRS`, which the
+reader reads back as a frame of that name. The CCSDS `ITRF` frames and the CLI stay on SPICE's `ITRF93`.
 
 ### ICRF, GCRF And EME2000
 
@@ -268,8 +322,9 @@ rotation about z.
 
 - **No file.** UT1 enters GMST82 and the ERA alike, so UT1 − UTC cancels between them to 0.03 mm in LEO and 0.2 mm at
   the geostationary radius: `Frame.TEME` takes UT1 = UTC, and `new TemeFrame(eop)` takes UT1 − UTC from a provider.
-  Neither polar motion nor the Earth's binary PCK enters, so TEME ↔ ICRF works at any epoch, before 2000 and after the
-  end of the PCK.
+  Neither polar motion nor the Earth's binary PCK enters, so `Frame.TEME` ↔ ICRF works at any epoch, before 2000 and
+  after the end of the PCK; a `TemeFrame` with a provider, within its coverage (`IersEarthOrientationParameters` throws
+  outside its file).
 - **Quasi-inertial.** The angular velocity is zero: a state transforms as `r' = R r`, `v' = R v`, as Vallado's
   `teme2eci` and GMAT. The rotation rate of the frame (about 7e-12 rad/s) would move a LEO velocity by at most
   0.08 mm/s, a geostationary one by 0.39 mm/s. Toward a rotating frame such as ITRF93, the angular velocity of that
@@ -294,6 +349,16 @@ rate, and a zero rotation outside the PCK.
 // Inputs: epoch (Time), positionCirs (Vector3)
 var cirsToIcrf = Frame.CIRS.GetStateOrientationToIcrf(epoch);
 var positionIcrf = positionCirs.Rotate(cirsToIcrf.Rotation);
+```
+
+A position on the ground, from the ITRS of the IERS file the application downloaded:
+
+```csharp
+// Inputs: epoch (Time), positionItrs (Vector3)
+var eop = IersEarthOrientationParameters.Load("finals2000A.all");
+var itrs = new ItrsFrame(eop);
+var itrsToIcrf = itrs.GetStateOrientationToIcrf(epoch);
+var positionIcrf = positionItrs.Rotate(itrsToIcrf.Rotation);
 ```
 
 ### Model And Provenance

@@ -161,6 +161,13 @@
       <None Update="Data\SofaReference\iau2006_sweep.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <!-- The SOFA reference of the ITRS and the EOP reader, and the excerpts of IERS finals2000A it reads (#340). -->
+      <None Update="Data\SofaReference\itrs_sweep.json">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Data\Eop\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Data\GeodeticReference\geodetic_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>

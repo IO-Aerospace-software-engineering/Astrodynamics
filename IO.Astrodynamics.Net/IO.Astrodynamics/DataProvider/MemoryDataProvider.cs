@@ -45,7 +45,8 @@ public class MemoryDataProvider : IDataProvider
     /// <paramref name="source"/> (#680; <see cref="ArgumentException"/> before 11.0.0).</exception>
     /// <remarks>
     /// A frame named TEME, CIRS or TIRS, in any case, is <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
-    /// <see cref="Frame.TIRS"/>, the managed frames, which need no stored orientation (#451, the routing of #562, #656); its
+    /// <see cref="Frame.TIRS"/>, the managed frames, which need no stored orientation (#451, the routing of #562, #656), and
+    /// so is an instance of <see cref="ItrsFrame"/>, by its type (#340); its
     /// orientation is labelled with <paramref name="source"/>. An orientation added under one of those names is not read
     /// (#656; before 11.0.0 the stored orientations of a frame named CIRS or TIRS were read), and none can be since #744. Any other frame is read from
     /// the orientations added under its name; a frame without any is known by its definition when the library has it (#559):

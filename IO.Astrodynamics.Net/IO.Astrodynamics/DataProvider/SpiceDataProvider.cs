@@ -19,8 +19,9 @@ public class SpiceDataProvider : IDataProvider
     /// <remarks>
     /// A frame named TEME, CIRS or TIRS, in any case, is <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
     /// <see cref="Frame.TIRS"/>, the managed frames, whatever its instance (#451, the routing of #562, #656: before, CIRS and
-    /// TIRS built by name reached SPICE, which threw); an instance of <see cref="TemeFrame"/> or <see cref="TirsFrame"/>
-    /// keeps its own Earth orientation parameters. Its orientation is labelled with <paramref name="source"/>. Every other
+    /// TIRS built by name reached SPICE, which threw); an instance of <see cref="TemeFrame"/>, <see cref="TirsFrame"/> or
+    /// <see cref="ItrsFrame"/> keeps its own Earth orientation parameters, the ITRS routed by its type only, a frame built by
+    /// the name ITRS handed to SPICE (#340). Its orientation is labelled with <paramref name="source"/>. Every other
     /// frame is SPICE's.
     /// </remarks>
     /// <exception cref="ArgumentException">SPICE knows no frame of the name of <paramref name="source"/>
