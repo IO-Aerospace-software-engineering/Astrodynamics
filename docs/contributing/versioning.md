@@ -244,6 +244,18 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   of a 4 × 4 one returned the quaternion of its upper-left block, `Inverse` of a 3 × 2 matrix threw
   `IndexOutOfRangeException` and of a 2 × 3 one returned a matrix, and `SubMatrix` took negative starts and sizes and
   passed its message as the parameter name. Migration: give a 3 × 3, a square matrix and a block inside the matrix.
+- **The attitude between outputs is documented, not densified** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+  design track of #850, PR #900; option D, decided by S. Guillet, 2026-12-04: choice 1 of
+  [#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537) kept, the record sampled on the
+  outputs and its density left to the output step; neither package's behaviour changes). `docs/reference/attitudes.md`
+  ("Frames and interpolation") states the residual of the record against the law between the outputs and its growth with
+  the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s, 4.5e-5 rad at 10 s, the front axis of
+  a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s; the turn of the roll of a single-vector law near the
+  opposite of its body axis, π in roll and 1.037° off nadir in #592's case at 60 s (0.19° at 10 s, 3.5e-5 rad at 1 s),
+  carried by the CK; the trajectory, the states and the SPK unaffected; a shorter output step, or a `TriadAttitude`,
+  to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
+  `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
+  output step where the attitude between outputs matters.
 
 **Fixed**
 
