@@ -22,7 +22,7 @@ From the repository root:
 gcc -O2 -I external-lib/includeLinux -I external-lib/sofa-src tools/eop_reference/itrs_probe.c \
     external-lib/sofa-src/*.c external-lib/cspice.a -lm -o itrs_probe
 S=IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SolarSystem
-for mode in sweep predict interp finals; do
+for mode in sweep predict interp finals spicefinals onesided; do
   ./itrs_probe $S/latest_leapseconds.tls $S/earth_latest_high_prec.bpc /tmp/eop/eopc04.txt /tmp/eop/finals2000A.all $mode
 done
 ```
@@ -35,6 +35,8 @@ done
 | `predict` | The predicted span of the committed bpc (its last datum 2026-02-12, its end 2026-05-11) against 20 C04 |
 | `interp` | Linear interpolation of UT1 − UTC across a leap second, linear and 4-point Lagrange interpolation of UT1 − TAI and of the pole |
 | `finals` | The past values of `finals2000A.all` against 20 C04, through the library's model |
+| `spicefinals` | SPICE's ITRF93 against the library's model with `finals2000A.all`, 2016-12-01 to 2026-02-12, every 1.31 days (the UTC days of a leap second skipped: the probe's own mapping of their fraction differs between SOFA and its SPICE string) |
+| `onesided` | The 4-point window clamped in the last interval of a series against the centred window, C04 from 2000 |
 
 A rotation difference is the angle of R₁ R₂ᵀ, shown in metres at the equatorial radius (6378137 m), the largest
 displacement of a point on the ground.
@@ -53,3 +55,5 @@ displacement of a point on the ground.
 | bpc prediction against 20 C04, 0.5 / 28.5 / 56.5 / 84.5 days after its last datum | 0.22 / 2.1 / 6.4 / 11.7 m | |
 | Linear interpolation of UT1 − UTC across a leap second | 0.974 s, 453 m | |
 | Linear against 4-point Lagrange, UT1 − TAI / pole | 51 µs, 2.4 cm / 0.14 mas, 4 mm | |
+| SPICE ITRF93 against the library model + finals2000A, 2016-12 to 2026-02-12 | 8.66 mas, 26.8 cm | 21 cm |
+| Window clamped in the last interval against centred, UT1 / pole | 29 µs, 1.3 cm / 0.19 mas, 6 mm | |

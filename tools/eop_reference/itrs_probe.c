@@ -118,7 +118,11 @@ static void interp(double *mj, double *xp, double *yp, double *dut, double *dx, 
         out[4] = dy[lo] + t * (dy[lo + 1] - dy[lo]);
         return;
     }
-    int s = lo - 1;
+    int s = lo - 1; /* 4 nodes, two on each side; clamped inward at the ends of the series, as LAGINT */
+    if (s < 0)
+        s = 0;
+    if (s > n - 4)
+        s = n - 4;
     double w[4];
     for (int i = 0; i < 4; i++) {
         w[i] = 1;
@@ -230,7 +234,8 @@ int main(int argc, char **argv) {
         for (double m = m0 + 0.137; m < m1; m += 7.31) {
             double e[5];
             interp(cmjd, cxp, cyp, cdut, cdx, cdy, cn, m, 2, e);
-            double Rsp[3][3], Rref[3][3], Rlib[3][3], Rlibnodxdy[3][3], Rtirs0[3][3], Rtirs1[3][3], RrefNoDxdy[3][3];
+            double Rsp[3][3], Rref[3][3], RlibNoDxdy[3][3], RlibDxdy[3][3], Rtirs0[3][3], Rtirs1[3][3],
+                RrefNoDxdy[3][3];
             spice(m, Rsp);
             if (failed_c()) {
                 static int k = 0;
@@ -242,14 +247,15 @@ int main(int argc, char **argv) {
                 reset_c();
                 continue;
             }
-            c2t(m, e[2], e[0], e[1], e[3], e[4], 0, 1, Rref);       /* IERS: 2006/2000A + dX dY + EOP */
-            c2t(m, e[2], e[0], e[1], 0, 0, 0, 1, RrefNoDxdy);       /* 2006/2000A no dX dY */
-            c2t(m, e[2], e[0], e[1], 0, 0, 1, 1, Rlib);             /* library model 2006/2000B + EOP, no dX dY */
-            c2t(m, e[2], e[0], e[1], e[3], e[4], 1, 1, Rlibnodxdy); /* library model + dX dY */
-            c2t(m, 0, 0, 0, 0, 0, 1, 0, Rtirs0);                    /* TIRS NullEop */
-            c2t(m, e[2], 0, 0, 0, 0, 1, 0, Rtirs1);                 /* TIRS with UT1 */
-            double v[8] = {angle(Rlib, Rref), angle(Rlibnodxdy, Rref), angle(RrefNoDxdy, Rref), angle(Rsp, Rref),
-                           angle(Rsp, Rlib),  angle(Rtirs0, Rref),     angle(Rtirs1, Rref),     angle(Rsp, Rlibnodxdy)};
+            c2t(m, e[2], e[0], e[1], e[3], e[4], 0, 1, Rref);     /* IERS: 2006/2000A + dX dY + EOP */
+            c2t(m, e[2], e[0], e[1], 0, 0, 0, 1, RrefNoDxdy);     /* 2006/2000A no dX dY */
+            c2t(m, e[2], e[0], e[1], 0, 0, 1, 1, RlibNoDxdy);     /* library model 2006/2000B + EOP, no dX dY */
+            c2t(m, e[2], e[0], e[1], e[3], e[4], 1, 1, RlibDxdy); /* library model + dX dY */
+            c2t(m, 0, 0, 0, 0, 0, 1, 0, Rtirs0);                  /* TIRS NullEop */
+            c2t(m, e[2], 0, 0, 0, 0, 1, 0, Rtirs1);               /* TIRS with UT1 */
+            double v[8] = {angle(RlibNoDxdy, Rref), angle(RlibDxdy, Rref),  angle(RrefNoDxdy, Rref),
+                           angle(Rsp, Rref),        angle(Rsp, RlibNoDxdy), angle(Rtirs0, Rref),
+                           angle(Rtirs1, Rref),     angle(Rsp, RlibDxdy)};
             decomp(Rsp, Rref);
             for (int k = 0; k < 8; k++) {
                 if (v[k] > mx[k])
@@ -333,6 +339,52 @@ int main(int argc, char **argv) {
         printf("finals2000A (Bulletin A, past values) vs 20 C04, ITRS lib model, 2000..2026-11: max %.4f m rms %.4f m "
                "n=%d\n",
                mx, sqrt(ss / n), n);
+    }
+    if (!strcmp(mode,
+                "spicefinals")) { /* SPICE ITRF93 against the library model with finals2000A, 2016-12-01..2026-02-12 */
+        double mx = 0, ss = 0, worst = 0;
+        int n = 0;
+        for (double m = 57723.137; m < 61083; m += 1.31) {
+            double b[5], Rsp[3][3], R[3][3];
+            if (taiutc(floor(m) + 1) != taiutc(floor(m)))
+                continue; /* a UTC day of 86401 s: c2t and spice() map its fraction differently (a probe artefact) */
+            interp(fmjd, fxp, fyp, fdut, fdx, fdy, fn, m, 2, b);
+            spice(m, Rsp);
+            if (failed_c()) {
+                reset_c();
+                continue;
+            }
+            c2t(m, b[2], b[0], b[1], 0, 0, 1, 1, R);
+            double v = angle(Rsp, R);
+            if (v > mx) {
+                mx = v;
+                worst = m;
+            }
+            ss += v * v;
+            n++;
+        }
+        printf("SPICE ITRF93 vs library model + finals2000A, 2016-12..2026-02-12: max %.3e rad = %.3f mas = %.4f m, "
+               "rms %.4f m, n=%d, worst MJD %.3f\n",
+               mx, mx / AS2R * 1e3, mx * RE, sqrt(ss / n) * RE, n, worst);
+    }
+    if (!strcmp(mode, "onesided")) { /* last interval of a series: stencil [k-3..k] against the centred [k-2..k+1] */
+        double mu = 0, mp = 0;
+        for (int k = 3; k < cn - 2; k++) {
+            if (cmjd[k] < 51544)
+                continue;
+            for (double f = 0.05; f < 1; f += 0.1) {
+                double m = cmjd[k - 1] + f, a[5], c[5];
+                interp(cmjd, cxp, cyp, cdut, cdx, cdy, k + 1, m, 2, a); /* series ending at node k */
+                interp(cmjd, cxp, cyp, cdut, cdx, cdy, cn, m, 2, c);
+                if (fabs(a[2] - c[2]) > mu)
+                    mu = fabs(a[2] - c[2]);
+                if (hypot(a[0] - c[0], a[1] - c[1]) > mp)
+                    mp = hypot(a[0] - c[0], a[1] - c[1]);
+            }
+        }
+        printf("One-sided stencil in the last interval vs centred, C04 2000..: UT1 %.3e s = %.4f m, pole %.3f mas = "
+               "%.4f m\n",
+               mu, mu * 7.292115e-5 * RE, mp / AS2R * 1e3, mp * RE);
     }
     return 0;
 }
