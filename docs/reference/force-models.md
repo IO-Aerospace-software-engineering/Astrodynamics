@@ -74,6 +74,14 @@ propagator can pass its whole body list, Sun included.
     penumbra, by up to 1.7e-4 in LEO, and could return values outside [0, 1]
     ([#434](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/434)).
 
+!!! note "Shadow contacts"
+    Near a contact of the two discs the shadow fraction grows as δ^(3/2), δ the angular distance to the contact: the
+    acceleration has a continuous first derivative and an unbounded second one there. The adaptive RK7(8) ends a step
+    at each contact, the zeros of `c − (a + b)` and `c − |a − b|` for each occulting body, the boundaries of the shadow
+    regimes ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445);
+    [Integrators](integrators.md#key-features)), so that no step holds one, but within 1 ms of its ends, a contact
+    passed twice within one step and the crossing of the shadows of two bodies.
+
 !!! note "Geometric positions"
     SRP, albedo and thermal pressure read the geometric positions (`Aberration.None`) of the Sun and of the occulting,
     reflecting or emitting bodies, as the cannonball model of Montenbruck and Gill, *Satellite Orbits*, §3.4, does. The

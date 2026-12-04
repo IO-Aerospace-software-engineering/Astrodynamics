@@ -106,6 +106,28 @@ Current version information and release notes since 8.0. Breaking changes are ca
   10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
   a window in TDB) is no longer needed.
 
+**Fixed**
+
+- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
+  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
+  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
+  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
+  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
+  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
+  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
+  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
+  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
+  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
+  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
+  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
+  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
+  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
+  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
+  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
+  shadow. Migration: none.
+
 ### 11.1.0
 
 A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
