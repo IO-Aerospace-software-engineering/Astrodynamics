@@ -460,15 +460,17 @@ namespace IO.Astrodynamics.Maneuver
             // Convert delta-V from m/s to km/s
             var deltaVKmPerSec = DeltaV / 1000.0;
 
+            // The UTC date of the ignition, the instant of a leap second kept for the writer (#616)
+            var ignition = Ccsds.CcsdsDate.FromInstant(ThrustWindow.Value.StartDate);
             return new OpmManeuverParameters(
-                manEpochIgnition: ThrustWindow.Value.StartDate.ToUtc().DateTime,
+                manEpochIgnition: ignition.Reading,
                 manDurationSeconds: ThrustWindow.Value.Length.TotalSeconds,
                 manDeltaMass: -FuelBurned, // OPM uses negative values for expelled mass
                 manRefFrame: manRefFrame,
                 manDv1: deltaVKmPerSec.X,
                 manDv2: deltaVKmPerSec.Y,
                 manDv3: deltaVKmPerSec.Z,
-                comments: comments);
+                comments: comments) { ManEpochIgnitionLeapSecond = ignition.LeapSecond };
         }
     }
 }

@@ -21,6 +21,14 @@ public class CcsdsEpochParserTests
 
     private const DateTimeStyles FallbackStyles = DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal;
 
+    // The reading of a UTC date, as the parser gave it before #616 (outside a leap second, its whole result)
+    private static bool TryParse(string text, out DateTime utc)
+    {
+        bool parsed = CcsdsEpochParser.TryParse(text, out CcsdsDate date);
+        utc = date.Reading;
+        return parsed && date.LeapSecond == null;
+    }
+
     private static readonly Lazy<JsonDocument> Reference = new(() => JsonDocument.Parse(File.ReadAllText(ReferenceFile)));
 
     public static IEnumerable<object[]> DayOfYearRows() => Rows("day_of_year");
@@ -44,7 +52,7 @@ public class CcsdsEpochParserTests
     public void DayOfYear_IsTheInstantOfStr2et(string text)
     {
         var row = Row("day_of_year", text);
-        bool parsed = CcsdsEpochParser.TryParse(text, out var utc);
+        bool parsed = TryParse(text, out var utc);
         if (!row.GetProperty("valid").GetBoolean())
         {
             // A day out of range (SPICE(BADTIMESTRING)), or the literal DDD the readers loaded as 1 January before
@@ -57,7 +65,7 @@ public class CcsdsEpochParserTests
         Assert.Equal(row.GetProperty("ticks").GetInt64(), utc.Ticks);
 
         // The same instant as its calendar text, bit for bit
-        Assert.True(CcsdsEpochParser.TryParse(row.GetProperty("calendar").GetString(), out var calendar));
+        Assert.True(TryParse(row.GetProperty("calendar").GetString(), out var calendar));
         Assert.Equal(calendar, utc);
     }
 
@@ -65,7 +73,7 @@ public class CcsdsEpochParserTests
     [MemberData(nameof(CalendarRows))]
     public void Calendar_IsUnchanged(string text)
     {
-        Assert.True(CcsdsEpochParser.TryParse(text, out var utc));
+        Assert.True(TryParse(text, out var utc));
         Assert.Equal(Row("calendar", text).GetProperty("ticks").GetInt64(), utc.Ticks);
         Assert.Equal(DateTimeKind.Utc, utc.Kind);
 
@@ -85,14 +93,14 @@ public class CcsdsEpochParserTests
     public void LongFraction_RoundsAsBefore(string calendar)
     {
         // Calendar: the DateTime of the former fallback, bit for bit
-        Assert.True(CcsdsEpochParser.TryParse(calendar, out var utc));
+        Assert.True(TryParse(calendar, out var utc));
         Assert.True(DateTime.TryParse(calendar, CultureInfo.InvariantCulture, FallbackStyles, out var former));
         Assert.Equal(former, utc);
 
         // Day of year: the same rounding
         var date = DateTime.ParseExact(calendar[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var dayOfYear = $"{date.Year:D4}-{date.DayOfYear:D3}{calendar[10..]}";
-        Assert.True(CcsdsEpochParser.TryParse(dayOfYear, out var fromDayOfYear));
+        Assert.True(TryParse(dayOfYear, out var fromDayOfYear));
         Assert.Equal(utc, fromDayOfYear);
     }
 
@@ -100,8 +108,8 @@ public class CcsdsEpochParserTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("2021-DDDT12:00:00Z")]
-    [InlineData("2016-12-31T23:59:60")]
-    [InlineData("2016-366T23:59:60")]
+    [InlineData("2015-12-31T23:59:60")]
+    [InlineData("2016-12-31T12:30:60")]
     [InlineData("2021-079T24:00:00")]
     [InlineData("2021-079T12:60:00")]
     [InlineData("2021-079T12:00:00+15:00")]
@@ -119,7 +127,7 @@ public class CcsdsEpochParserTests
     [InlineData("\u0662\u0660\u0661\u0660-072T22:37:52")]
     public void NotADate_IsRejected(string text)
     {
-        Assert.False(CcsdsEpochParser.TryParse(text, out _));
+        Assert.False(TryParse(text, out _));
     }
 
     /// <summary>
@@ -152,7 +160,7 @@ public class CcsdsEpochParserTests
     public void TextOutsideTheTwoForms_IsRejected(string text)
     {
         // #619: before, the fallback gave a date, today's for a time alone or a bare number
-        Assert.False(CcsdsEpochParser.TryParse(text, out _), text);
+        Assert.False(TryParse(text, out _), text);
     }
 
     [Theory]

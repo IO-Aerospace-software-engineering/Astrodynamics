@@ -135,7 +135,7 @@ internal sealed class CdmReader
         return new CdmHeader
         {
             Comments = GetComments(element),
-            CreationDateUtc = ParseDateTime(GetRequiredElementValue(element, "CREATION_DATE"), "CREATION_DATE"),
+            CreationDateDate = ParseDateTime(GetRequiredElementValue(element, "CREATION_DATE"), "CREATION_DATE"),
             Originator = GetRequiredElementValue(element, "ORIGINATOR"),
             MessageFor = GetOptionalElementValue(element, "MESSAGE_FOR"),
             MessageId = GetRequiredElementValue(element, "MESSAGE_ID")
@@ -149,19 +149,19 @@ internal sealed class CdmReader
         return new CdmRelativeMetadataData
         {
             Comments = GetComments(element),
-            TcaUtc = ParseDateTime(GetRequiredElementValue(element, "TCA"), "TCA"),
+            TcaDate = ParseDateTime(GetRequiredElementValue(element, "TCA"), "TCA"),
             MissDistanceMeters = ParseLengthToMeters(GetRequiredElement(element, "MISS_DISTANCE")),
             RelativeSpeedMetersPerSecond = ParseOptionalDeltaVelocity(element, "RELATIVE_SPEED"),
             RelativeStateVector = relativeStateVectorElement != null ? ParseRelativeStateVector(relativeStateVectorElement) : null,
-            StartScreenPeriodUtc = ParseOptionalDateTime(element, "START_SCREEN_PERIOD"),
-            StopScreenPeriodUtc = ParseOptionalDateTime(element, "STOP_SCREEN_PERIOD"),
+            StartScreenPeriodDate = ParseOptionalDateTime(element, "START_SCREEN_PERIOD"),
+            StopScreenPeriodDate = ParseOptionalDateTime(element, "STOP_SCREEN_PERIOD"),
             ScreenVolumeFrame = ParseOptionalEnum(element, "SCREEN_VOLUME_FRAME", CdmEnumExtensions.ParseScreenVolumeFrame),
             ScreenVolumeShape = ParseOptionalEnum(element, "SCREEN_VOLUME_SHAPE", CdmEnumExtensions.ParseScreenVolumeShape),
             ScreenVolumeXMeters = ParseOptionalLength(element, "SCREEN_VOLUME_X"),
             ScreenVolumeYMeters = ParseOptionalLength(element, "SCREEN_VOLUME_Y"),
             ScreenVolumeZMeters = ParseOptionalLength(element, "SCREEN_VOLUME_Z"),
-            ScreenEntryTimeUtc = ParseOptionalDateTime(element, "SCREEN_ENTRY_TIME"),
-            ScreenExitTimeUtc = ParseOptionalDateTime(element, "SCREEN_EXIT_TIME"),
+            ScreenEntryTimeDate = ParseOptionalDateTime(element, "SCREEN_ENTRY_TIME"),
+            ScreenExitTimeDate = ParseOptionalDateTime(element, "SCREEN_EXIT_TIME"),
             CollisionProbability = ParseOptionalDouble(element, "COLLISION_PROBABILITY"),
             CollisionProbabilityMethod = GetOptionalElementValue(element, "COLLISION_PROBABILITY_METHOD")
         };
@@ -240,8 +240,8 @@ internal sealed class CdmReader
         return new CdmOdParameters
         {
             Comments = GetComments(element),
-            TimeLastObservationStartUtc = ParseOptionalDateTime(element, "TIME_LASTOB_START"),
-            TimeLastObservationEndUtc = ParseOptionalDateTime(element, "TIME_LASTOB_END"),
+            TimeLastObservationStartDate = ParseOptionalDateTime(element, "TIME_LASTOB_START"),
+            TimeLastObservationEndDate = ParseOptionalDateTime(element, "TIME_LASTOB_END"),
             RecommendedOdSpanDays = ParseOptionalDouble(element, "RECOMMENDED_OD_SPAN"),
             ActualOdSpanDays = ParseOptionalDouble(element, "ACTUAL_OD_SPAN"),
             ObservationsAvailable = ParseOptionalInt(element, "OBS_AVAILABLE"),
@@ -417,18 +417,20 @@ internal sealed class CdmReader
         }
     }
 
-    private static DateTime ParseDateTime(string value, string fieldName)
+    // A CCSDS date, calendar or day of year (#490), in UTC; a second 60 a leap second of the table (#616)
+    private static CcsdsDate ParseDateTime(string value, string fieldName)
     {
-        // A CCSDS date, calendar or day of year (#490)
-        if (CcsdsEpochParser.TryParse(value, out var result))
+        if (CcsdsEpochParser.TryParse(value, true, out var result, out bool secondSixty))
         {
             return result;
         }
 
-        throw new CdmParseException($"Invalid datetime value for {fieldName}: '{value}'.");
+        throw new CdmParseException($"Invalid datetime value for {fieldName}: '{value}'." + (secondSixty
+            ? " A second 60 is read only as a UTC leap second of the library's table, 23:59:60 UTC of its eve (the last 2016-12-31T23:59:60)."
+            : string.Empty));
     }
 
-    private static DateTime? ParseOptionalDateTime(XElement parent, string localName)
+    private static CcsdsDate? ParseOptionalDateTime(XElement parent, string localName)
     {
         var value = GetOptionalElementValue(parent, localName);
         return value == null ? null : ParseDateTime(value, localName);

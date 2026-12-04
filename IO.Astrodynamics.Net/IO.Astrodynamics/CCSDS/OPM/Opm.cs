@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
@@ -64,6 +65,16 @@ public class Opm
         Header = header ?? throw new ArgumentNullException(nameof(header));
         Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
         Data = data ?? throw new ArgumentNullException(nameof(data));
+
+        // A date in a leap second is UTC's (#616): no other time system holds it
+        if (!CcsdsDates.IsUtcTimeSystem(metadata.TimeSystem) &&
+            (data.StateVector.EpochLeapSecond != null || metadata.ReferenceFrameEpochLeapSecond != null ||
+             data.Maneuvers.Any(m => m.ManEpochIgnitionLeapSecond != null)))
+        {
+            throw new ArgumentException(
+                $"The data hold a date inside a UTC leap second (23:59:60), which TIME_SYSTEM = {metadata.TimeSystem} cannot state: write the message under TIME_SYSTEM = UTC.",
+                nameof(data));
+        }
     }
 
     /// <summary>
@@ -192,14 +203,14 @@ public class Opm
     /// <summary>
     /// The <c>EPOCH</c> of the state as a <see cref="Time"/> in the <c>TIME_SYSTEM</c> of the metadata (R22 of #668, lot
     /// L7): the clock reading of <see cref="Epoch"/> in UTC, TAI, TDB, TT or GPS, the epoch <see cref="ToStateVector"/>
-    /// reads (#485).
+    /// reads (#485); an <c>EPOCH</c> read as 23:59:60.f under <c>TIME_SYSTEM = UTC</c>, inside a leap second, is its instant
+    /// in TAI, which no UTC label holds (#616).
     /// </summary>
-    /// <returns>The epoch, labelled in the scale of <c>TIME_SYSTEM</c>.</returns>
+    /// <returns>The epoch, labelled in the scale of <c>TIME_SYSTEM</c> (TAI for an epoch inside a leap second).</returns>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS (UT1, TCB,
     /// MET, ...), which a message may hold and <see cref="Time"/> does not.</exception>
     public Time GetEpoch() =>
-        CcsdsTimeSystemMapping.ToTime(Data.StateVector.Epoch,
-            CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem));
+        Data.StateVector.EpochDate.ToTime(CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem));
 
     #region Framework Integration
 
@@ -253,7 +264,7 @@ public class Opm
         var timeScale = CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem);
 
         // The centre CENTER_NAME names (#679): built when no observer is given, checked against the one given
-        observer = CcsdsCenterNames.Observer(Metadata.CenterName, observer, CcsdsTimeSystemMapping.ToTime(Data.StateVector.Epoch, timeScale));
+        observer = CcsdsCenterNames.Observer(Metadata.CenterName, observer, Data.StateVector.EpochDate.ToTime(timeScale));
 
         // Get the reference frame from metadata
         var frame = CcsdsFrameNames.ToFrame(Metadata.ReferenceFrameEnum, Metadata.ReferenceFrame);

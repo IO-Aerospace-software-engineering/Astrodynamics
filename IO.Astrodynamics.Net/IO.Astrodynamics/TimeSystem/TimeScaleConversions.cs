@@ -112,8 +112,8 @@ internal static class TimeScaleConversions
     /// of a leap second. A UTC time never is (its label reads the second before, <see cref="FromTai"/>).
     /// </summary>
     /// <remarks>
-    /// The one predicate of the leap-second label rule: the CCSDS readers and writers, <see cref="Time.Parse(string)"/>
-    /// and the CLI (#616), the window searches (#830). It reads the TAI ticks in integer arithmetic and builds no calendar
+    /// The one predicate of the leap-second label rule: the CCSDS readers and writers, <see cref="Time.Parse(string)"/>,
+    /// the TLE epoch and the CLI (#616). It reads the TAI ticks in integer arithmetic and builds no calendar
     /// of another scale, so it never throws, near the limits of a calendar (#817) and for <c>default(Time)</c> included.
     /// </remarks>
     internal static bool IsInLeapSecond(in Time time)

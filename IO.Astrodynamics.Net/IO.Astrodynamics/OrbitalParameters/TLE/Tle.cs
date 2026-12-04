@@ -433,7 +433,8 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// three capital letters, the exception naming <c>cosparId</c> (R21 of #668: 6 to 8 characters of any kind before
     /// 11.0.0); or when the eccentricity of meanElements is 1 or more, naming <c>meanElements</c>: the field holds an
     /// eccentricity below 1, and SGP4 propagates an ellipse (#844, as <see cref="Ccsds.Omm.ToTle"/> since #759; before, it
-    /// was written 0.9999999, a TLE of another orbit).</exception>
+    /// was written 0.9999999, a TLE of another orbit); or when the epoch of meanElements lies inside a UTC leap second,
+    /// naming <c>meanElements</c>: the epoch field holds no 23:59:60 (#616; before, the TLE was written 1 s early).</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when noradId, revolutionNumberAtEpoch or elementSetNumber falls outside the range its TLE field can represent;
     /// when bStar or meanMotionDDot is not finite or, rounded to its five digits, is 1e9 or more in magnitude (its exponent
@@ -466,6 +467,15 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
             throw new ArgumentException(
                 $"The mean elements have an eccentricity of {eccentricity.ToString("R", CultureInfo.InvariantCulture)}: a TLE " +
                 "holds the mean elements of an ellipse, an eccentricity below 1.", nameof(meanElements));
+        }
+
+        // The epoch of a TLE, a day and its fraction in UTC, holds no leap second: an epoch inside one is refused rather than
+        // written the second before, 1 s early (#616)
+        if (TimeSystem.TimeScaleConversions.IsInLeapSecond(meanElements.Epoch))
+        {
+            throw new ArgumentException(
+                $"The epoch of the mean elements, {meanElements.Epoch}, lies inside a UTC leap second (23:59:60), which the " +
+                "epoch of a TLE cannot state.", nameof(meanElements));
         }
 
         return CreateInternal(meanElements, name, noradId, cosparId, revolutionNumberAtEpoch, classification, bStar, meanMotionDot, meanMotionDDot, elementSetNumber);

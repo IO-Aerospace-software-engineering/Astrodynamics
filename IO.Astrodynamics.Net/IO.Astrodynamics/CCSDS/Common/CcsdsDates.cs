@@ -43,6 +43,13 @@ internal static class CcsdsDates
         value.ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// Whether a <c>TIME_SYSTEM</c> as declared is UTC, trimmed and in any letter case (#749): the time system in which a
+    /// second 60 names a leap second (#616).
+    /// </summary>
+    internal static bool IsUtcTimeSystem(string timeSystem) =>
+        string.Equals(timeSystem?.Trim(), "UTC", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The UTC date of <paramref name="value"/>, a date the standard states in UTC.
     /// </summary>
     internal static DateTime ToUtc(DateTime value)

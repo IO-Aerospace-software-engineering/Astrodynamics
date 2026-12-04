@@ -134,7 +134,7 @@ internal sealed class CdmWriter
     {
         var element = new XElement(CcsdsNamespace + "header");
         AddComments(element, header.Comments);
-        element.Add(new XElement(CcsdsNamespace + "CREATION_DATE", FormatDateTime(header.CreationDateUtc)));
+        element.Add(new XElement(CcsdsNamespace + "CREATION_DATE", FormatDateTime(header.CreationDateDate)));
         element.Add(new XElement(CcsdsNamespace + "ORIGINATOR", header.Originator));
 
         if (!string.IsNullOrWhiteSpace(header.MessageFor))
@@ -163,7 +163,7 @@ internal sealed class CdmWriter
     {
         var element = new XElement(CcsdsNamespace + "relativeMetadataData");
         AddComments(element, relativeMetadataData.Comments);
-        element.Add(new XElement(CcsdsNamespace + "TCA", FormatDateTime(relativeMetadataData.TcaUtc)));
+        element.Add(new XElement(CcsdsNamespace + "TCA", FormatDateTime(relativeMetadataData.TcaDate)));
         element.Add(CreateLengthElement("MISS_DISTANCE", relativeMetadataData.MissDistanceMeters));
 
         if (relativeMetadataData.RelativeSpeedMetersPerSecond.HasValue)
@@ -176,15 +176,15 @@ internal sealed class CdmWriter
             element.Add(CreateRelativeStateVectorElement(relativeMetadataData.RelativeStateVector));
         }
 
-        AddOptionalDateElement(element, "START_SCREEN_PERIOD", relativeMetadataData.StartScreenPeriodUtc);
-        AddOptionalDateElement(element, "STOP_SCREEN_PERIOD", relativeMetadataData.StopScreenPeriodUtc);
+        AddOptionalDateElement(element, "START_SCREEN_PERIOD", relativeMetadataData.StartScreenPeriodDate);
+        AddOptionalDateElement(element, "STOP_SCREEN_PERIOD", relativeMetadataData.StopScreenPeriodDate);
         AddOptionalEnumElement(element, "SCREEN_VOLUME_FRAME", relativeMetadataData.ScreenVolumeFrame);
         AddOptionalEnumElement(element, "SCREEN_VOLUME_SHAPE", relativeMetadataData.ScreenVolumeShape);
         AddOptionalLengthElement(element, "SCREEN_VOLUME_X", relativeMetadataData.ScreenVolumeXMeters);
         AddOptionalLengthElement(element, "SCREEN_VOLUME_Y", relativeMetadataData.ScreenVolumeYMeters);
         AddOptionalLengthElement(element, "SCREEN_VOLUME_Z", relativeMetadataData.ScreenVolumeZMeters);
-        AddOptionalDateElement(element, "SCREEN_ENTRY_TIME", relativeMetadataData.ScreenEntryTimeUtc);
-        AddOptionalDateElement(element, "SCREEN_EXIT_TIME", relativeMetadataData.ScreenExitTimeUtc);
+        AddOptionalDateElement(element, "SCREEN_ENTRY_TIME", relativeMetadataData.ScreenEntryTimeDate);
+        AddOptionalDateElement(element, "SCREEN_EXIT_TIME", relativeMetadataData.ScreenExitTimeDate);
 
         if (relativeMetadataData.CollisionProbability.HasValue)
         {
@@ -278,8 +278,8 @@ internal sealed class CdmWriter
     {
         var element = new XElement(CcsdsNamespace + "odParameters");
         AddComments(element, odParameters.Comments);
-        AddOptionalDateElement(element, "TIME_LASTOB_START", odParameters.TimeLastObservationStartUtc);
-        AddOptionalDateElement(element, "TIME_LASTOB_END", odParameters.TimeLastObservationEndUtc);
+        AddOptionalDateElement(element, "TIME_LASTOB_START", odParameters.TimeLastObservationStartDate);
+        AddOptionalDateElement(element, "TIME_LASTOB_END", odParameters.TimeLastObservationEndDate);
         AddOptionalDoubleElement(element, "RECOMMENDED_OD_SPAN", odParameters.RecommendedOdSpanDays);
         AddOptionalDoubleElement(element, "ACTUAL_OD_SPAN", odParameters.ActualOdSpanDays);
         AddOptionalIntElement(element, "OBS_AVAILABLE", odParameters.ObservationsAvailable);
@@ -390,7 +390,7 @@ internal sealed class CdmWriter
         }
     }
 
-    private static void AddOptionalDateElement(XElement element, string localName, DateTime? value)
+    private static void AddOptionalDateElement(XElement element, string localName, CcsdsDate? value)
     {
         if (value.HasValue)
         {
@@ -509,9 +509,10 @@ internal sealed class CdmWriter
 
     // Every date of a CDM is UTC (CCSDS 508.0-B-1 Cor. 2, 6.3.2.6): a date without a kind is the UTC clock reading given, a
     // local time converted (#617; before, ToUniversalTime() read a date without a kind as local time)
-    private static string FormatDateTime(DateTime value)
+    // UTC, 23:59:60.fffffff for an instant inside a leap second (#616)
+    private static string FormatDateTime(CcsdsDate value)
     {
-        return CcsdsDates.Format(CcsdsDates.ToUtc(value)) + "Z";
+        return value.Format(CcsdsDates.ToUtc) + "Z";
     }
 
     // The shortest round-trip form, shared with the OPM and OMM writers (#728; G17 before, exact as well)
