@@ -50,6 +50,25 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Changed**
+
+- **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
+  ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845), design track of #850, PR
+  #895, decided by S. Guillet, 2026-12-04; a patch under D1 of #850). From `MEAN_MOTION`, an `ECCENTRICITY` within 1e-6
+  below 1 throws `ArgumentException` naming `eccentricity`, as the `SEMI_MAJOR_AXIS` form already did for the band on
+  both sides of 1. Within the band the library defines an orbit by its perigee radius and reads its mean anomaly as
+  Barker's (#368, #459), which a mean motion and the mean anomaly of a theory do not give. Before, the elements came
+  back with the mean anomaly read as Barker's: at M = 30° and e = 0.9999995, `TrueAnomaly()` returned 51.79° where
+  Kepler's equation of the message's theory gives 179.94° (`tools/near_parabolic_mean_elements`), and so
+  `EccentricAnomaly()` and `TrueLongitude()`. `PerigeeRadius()`, `ToEquinoctial()`, `AtEpoch` and
+  `ToKeplerianElements(Time)` threw an `InvalidOperationException` about state vectors. The two forms share one message,
+  which no longer points to `KeplerianElements.Parabolic` for mean elements. An `ECCENTRICITY` of 1 or more keeps #759's
+  `ArgumentOutOfRangeException`, e = 1 − 1e-6 (the double 0.99999899999999997) is accepted, and `Omm.ToTle` still writes
+  the TLE of the message's numbers, its eccentricity rounded to its field. SGP4 refuses that TLE (CSPICE's `evsgp4_c` and
+  Vallado's `sgp4init`), and an Earth orbit in the band whose apoapsis stays inside the Earth's Hill sphere has a perigee
+  radius below 748 m. Migration: none for an orbit SGP4 propagates. An orbit
+  of the band is built from its perigee radius, as osculating elements, by `KeplerianElements.Parabolic`.
+
 **Fixed**
 
 - **A UTC leap second in the window searches, the conjunction analysis and the UT1 of TIRS and TEME**
