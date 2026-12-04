@@ -112,11 +112,11 @@ public class MarsThermosphereTests
         // Act: the thermosphere itself, at altitudes some of which lie in the transition at perihelion
         double density = model.Thermosphere.Evaluate(altitude).Density;
 
-        // Assert: the closed form against the quadrature, within 2.2e-15 on Linux (2026-12-04), the rounding of the
-        // exponentials
+        // Assert: the closed form against the quadrature, within 2.0e-15 on Linux (2026-12-04), the rounding of the
+        // exponentials; 1e-14 leaves the other platforms' rounding of Exp and Log a margin of 5
         double relative = System.Math.Abs(density / expected - 1.0);
         _output.WriteLine($"F10.7 {f107}, R {distanceAu} AU, {altitude / 1000.0} km: ρ {density:E6}, relative {relative:E2}");
-        Assert.True(relative < 1e-13, $"{relative:E2}");
+        Assert.True(relative < 1e-14, $"{relative:E2}");
     }
 
     [Theory]
@@ -155,8 +155,10 @@ public class MarsThermosphereTests
         double hydrogen = thermosphere.NumberDensity(8, altitude);
 
         // Assert: Mars-GRAM 2021 is a modified Stewart-type model (latitude and local-time terms, its own base
-        // composition); against its average density 2.6253e-15 kg/m³, O 2.6558e10, He 2.2448e11, H 1.8910e11 m⁻³, the
-        // closed form gives 0.822, 0.764, 0.840 and 0.860 (2026-12-04), within 0.01 here
+        // composition), so this is not a reference of the closed form but a check of its structure: against Mars-GRAM's
+        // average density 2.6253e-15 kg/m³, O 2.6558e10, He 2.2448e11, H 1.8910e11 m⁻³, the closed form gives the ratios
+        // 0.822, 0.764, 0.840 and 0.860, measured (2026-12-04, also by an independent mpmath transcription), kept within
+        // 0.01; a change of the closed form that moves one of them by more is a change of the model
         _output.WriteLine($"ρ {density / 2.6253e-15:F4}, O {oxygen / 2.6558e10:F4}, He {helium / 2.2448e11:F4}, " +
                           $"H {hydrogen / 1.8910e11:F4}");
         Assert.Equal(0.822, density / 2.6253e-15, 0.01);
@@ -247,13 +249,15 @@ public class MarsThermosphereTests
             // Act
             double actual = derivative.GetDensityAltitudeDerivative(altitude);
 
-            // Assert: Ridders' steps from 10 m, within the branch of the altitude
+            // Assert: Ridders' steps from 10 m, within the branch of the altitude; measured 6.1e-11 at most against a
+            // reference error of 3.6e-11 at most (Linux, 2026-12-04), so the bound is the one of the other Mars branches
+            // (StandardAtmosphereDerivativeTests), 1e-10, Ridders' own error dominating
             var (expected, error) = RiddersDerivative.Derivative(h => Density(model, h), altitude, 10.0);
             double relative = System.Math.Abs(actual - expected) / System.Math.Abs(expected);
             _output.WriteLine($"{altitude / 1000.0} km: dρ/dh {actual:E6}, relative {relative:E2}, reference " +
                               $"{System.Math.Abs(error / expected):E2}");
-            Assert.True(System.Math.Abs(error / expected) < 1e-9, $"reference {error / expected:E2}");
-            Assert.True(relative < 1e-9, $"{altitude} m: {relative:E2}");
+            Assert.True(System.Math.Abs(error / expected) < 1e-10, $"reference {error / expected:E2}");
+            Assert.True(relative < 1e-10, $"{altitude} m: {relative:E2}");
         }
     }
 
@@ -279,10 +283,11 @@ public class MarsThermosphereTests
             double secondBelow = Second(end - 2e-3, 1e-3);
             double secondAbove = Second(end + 2e-3, 1e-3);
 
-            // Assert
+            // Assert: d²ρ/dh² agrees within 8.8e-6 at most (Linux, 2026-12-04), the change of d²ρ/dh² over the 4 mm
+            // between the two differences; bound 2e-5
             _output.WriteLine($"{end / 1000.0} km: dρ/dh {below:E9} / {at:E9}, d²ρ/dh² {secondBelow:E6} / {secondAbove:E6}");
             Assert.True(System.Math.Abs(at / below - 1.0) < 1e-12, $"{end} m: {at / below - 1.0:E2}");
-            Assert.True(System.Math.Abs(secondAbove / secondBelow - 1.0) < 2e-3, $"{end} m: {secondAbove / secondBelow - 1.0:E2}");
+            Assert.True(System.Math.Abs(secondAbove / secondBelow - 1.0) < 2e-5, $"{end} m: {secondAbove / secondBelow - 1.0:E2}");
         }
     }
 
@@ -331,5 +336,25 @@ public class MarsThermosphereTests
         Assert.True(AtmosphericModelComparer.AreEquivalent(new MarsStandardAtmosphere(), Model(130.0, 1.52366231)));
         Assert.False(AtmosphericModelComparer.AreEquivalent(new MarsStandardAtmosphere(), Model(150.0, 1.52366231)));
         Assert.False(AtmosphericModelComparer.AreEquivalent(new MarsStandardAtmosphere(), Model(130.0, 1.5)));
+    }
+
+    [Fact]
+    public void TwoMarsBodiesOfDifferentSolarInputs_AreDifferentModels()
+    {
+        // Arrange
+        TestKernels.EnsureSolarSystem();
+        var mars = new IO.Astrodynamics.Body.CelestialBody(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.Mars, atmosphericModel: new MarsStandardAtmosphere());
+        var same = new IO.Astrodynamics.Body.CelestialBody(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.Mars, atmosphericModel: Model(130.0, 1.52366231));
+        var other = new IO.Astrodynamics.Body.CelestialBody(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.Mars, atmosphericModel: Model(70.0, 1.52366231));
+        var window = new TimeSystem.Window(new TimeSystem.Time(2021, 1, 1, TimeSystem.TimeScale.TDB),
+            new TimeSystem.Time(2021, 1, 2, TimeSystem.TimeScale.TDB));
+        var scenario = new IO.Astrodynamics.Mission.Scenario("marsthermosolar", new IO.Astrodynamics.Mission.Mission("marsthermosolar"), window);
+        scenario.AddCelestialItem(mars);
+
+        // Act and assert: the rule of #674 for two bodies of one NAIF identifier
+        Assert.Null(mars.ModelDifference(same));
+        Assert.Equal("atmospheric model", mars.ModelDifference(other));
+        scenario.AddCelestialItem(same);
+        Assert.Throws<ArgumentException>(() => scenario.AddCelestialItem(other));
     }
 }

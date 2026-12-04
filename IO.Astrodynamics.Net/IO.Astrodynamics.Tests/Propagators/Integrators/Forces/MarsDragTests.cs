@@ -240,4 +240,37 @@ public class MarsDragTests
         Assert.Equal((6, 6), (solution.GetStateTransitionMatrix(window.EndDate).Rows,
             solution.GetStateTransitionMatrix(window.EndDate).Columns));
     }
+
+    // The same crossing of the base of the thermosphere and of its transition in Velocity-Verlet at 1 s (#431): the
+    // propagation completes and drag lowers the orbit against the same propagation without it
+    [Fact]
+    public void AcrossTheBaseOfTheThermosphere_VelocityVerlet_DragLowersTheOrbit()
+    {
+        // Arrange
+        var body = Mars();
+        double perigee = body.EquatorialRadius + 110e3;
+        double apoapsis = body.EquatorialRadius + 400e3;
+        double a = 0.5 * (perigee + apoapsis);
+        double meanMotion = System.Math.Sqrt(body.GM / (a * a * a));
+        var orbit = new KeplerianElements(a, (apoapsis - perigee) / (apoapsis + perigee),
+            45.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, -900.0 * meanMotion, body, Epoch, Frames.Frame.ICRF);
+        var window = new TimeSystem.Window(Epoch, Epoch.AddSeconds(1800.0));
+        Spacecraft New(int id) => new(id, "MARSTHERMOVV" + -id, 1000.0, orbit, 1000.0, new Clock("marsthermovv" + -id, 65536),
+            0.01, 2.2, null, 1.0);
+        PropagationOptions Options(bool drag) => new()
+        {
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0),
+            ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = drag
+        };
+
+        // Act
+        var withDrag = New(-4242).Propagate(window, Options(true)).StateVectors.Last();
+        var withoutDrag = New(-4243).Propagate(window, Options(false)).StateVectors.Last();
+
+        // Assert
+        double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();
+        _output.WriteLine($"semi-major axis {decay:F6} m against no drag over 30 min across the thermosphere's base");
+        Assert.True(decay < 0.0, $"{decay} m");
+        Assert.True(withDrag.Epoch == window.EndDate, $"{withDrag.Epoch}");
+    }
 }

@@ -42,8 +42,8 @@ namespace IO.Astrodynamics.Atmosphere;
 /// <see cref="ThermosphereTransitionWidth"/> (20 km) above Z_F, where ln ρ, ln p and T go from the layer to the
 /// thermosphere by the quintic smootherstep: the density and its first two derivatives are continuous. Below Z_F the
 /// model does not depend on the solar input. Before 11.2.0 the layer went on at 139 K above 100 km: from 120 to 180 km
-/// its density was 2 to 3.4 times that of the Mars Climate Database v6.2 (diurnal means, 36 cases), and above 190 km it
-/// collapsed (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km).
+/// its density was 1.4 to 3.4 times that of the Mars Climate Database v6.2 (geometric means of 12 diurnal-mean cases
+/// at each of its three EUV levels; 2.4 to 3.1 at its average level), and above 190 km it collapsed (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km).
 /// </para>
 /// <para>
 /// Domain: the density is positive, continuous and decreasing at every altitude. Against Seiff's nominal northern
@@ -85,8 +85,8 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
     private readonly MarsThermosphere _thermosphere;
 
     /// <summary>
-    /// The Mars atmosphere at the default solar input: F10.7 = 130 sfu at 1 AU, and Mars at its mean distance from the
-    /// Sun, 1.52366231 AU.
+    /// The Mars atmosphere at the default solar input: F10.7 = 130 sfu at 1 AU, and Mars at the semi-major axis of its
+    /// orbit, 1.52366231 AU.
     /// </summary>
     public MarsStandardAtmosphere() : this(DefaultF107, DefaultHeliocentricDistanceAu * Constants.AU)
     {
@@ -96,7 +96,8 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
     /// The Mars atmosphere of a solar input, which sets its thermosphere (above about 120 km).
     /// </summary>
     /// <param name="f107">The 10.7 cm solar flux at 1 AU, in sfu (10⁻²² W m⁻² Hz⁻¹), in (0, 1000]; the regressions of the
-    /// thermosphere rest on 68 to 206 sfu at 1 AU, extrapolated outside.</param>
+    /// thermosphere are fitted on the flux at Mars, F10.7 / R², from 26 to 98 sfu (68 to 206 sfu at 1 AU), the scale of
+    /// its temperature on 41 to 68 sfu at Mars only (80 to 150 at 1 AU), and extrapolated outside.</param>
     /// <param name="heliocentricDistance">The distance of Mars from the Sun, in m, from 1.38 to 1.67 AU (its orbit, 1.381
     /// to 1.666 AU): <c>1.45 * Constants.AU</c>.</param>
     /// <exception cref="System.ArgumentOutOfRangeException">An argument is not finite or outside its range.</exception>
@@ -292,12 +293,15 @@ public class MarsStandardAtmosphere : IAtmosphericModel, IGeodeticDensityModel, 
             return thermosphere.DensitySlope;
         }
 
-        // ln ρ = (1 − w) ln ρ_layer + w ln ρ_thermosphere
+        // ln ρ = (1 − w) ln ρ_layer + w ln ρ_thermosphere, the density of Density(altitude) without evaluating either
+        // branch again
         double layer = LayerDensity(altitude);
+        double logLayer = System.Math.Log(layer);
+        double logThermosphere = System.Math.Log(thermosphere.Density);
         double logSlope = (1.0 - weight) * LayerDensitySlope(altitude) / layer +
                           weight * thermosphere.DensitySlope / thermosphere.Density +
-                          weightSlope * System.Math.Log(thermosphere.Density / layer);
-        return Density(altitude) * logSlope;
+                          weightSlope * (logThermosphere - logLayer);
+        return System.Math.Exp((1.0 - weight) * logLayer + weight * logThermosphere) * logSlope;
     }
 
     // dρ/dh of the curve fit and the isothermal layer, below the thermosphere and extended above its base

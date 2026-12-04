@@ -6,7 +6,7 @@ rho = sum n_i m_i. mpmath at 40 digits (mpmath.quad, tanh-sinh).
 The inputs are those of the model: the regressions (2.1)-(2.4) of NASA TM-108513, the base pressure 1.26 nbar, the
 NSSDC bulk composition scaled to 99 % with O 1 %, and the light gases of THERMOS (see stewart.py).
 
-Prints the C# rows of MarsThermosphereReferenceTests: F10.7 (sfu at 1 AU), R (AU), altitude (m), density (kg/m^3).
+Prints the C# rows of MarsThermosphereTests.HydrostaticReference: F10.7 (sfu at 1 AU), R (AU), altitude (m), density (kg/m^3).
 """
 import mpmath as mp
 

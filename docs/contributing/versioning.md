@@ -120,8 +120,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   CO₂, N₂, Ar, O₂, CO, O, He, H₂ and H, the heavy gases at the base of the NSSDC composition with O 1 %. The isothermal
   layer of 139 K is reached over 20 km above Z_F by the quintic smootherstep of ln ρ, ln p and T (ρ and its first two
   derivatives continuous); below Z_F the model is bit for bit what it was. Before, the layer went on above 100 km:
-  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 2 to 3.4
-  times too dense from 120 to 180 km and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
+  against the Mars Climate Database v6.2 (diurnal means at four seasons and three latitudes) its density was 1.4 to 3.4
+  times too dense from 120 to 180 km (2.4 to 3.1 at the database's average solar level) and collapsed above 190 km (0.45 times at 200 km, 2e-4 at 300 km, 2e-8 at 400 km);
   the thermosphere's geometric mean is 0.94 to 2.2 from 140 to 400 km (the cases 0.32 to 7.5 times, latitude, season and
   local time not modelled). The closed form agrees with a quadrature of the hydrostatic equation within 2.0e-15
   (`tools/mars_thermosphere_reference/hydrostatic.py`) and gives 0.82 of the Mars-GRAM 2021 sample at 400 km with the
