@@ -24,7 +24,8 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// a floor below 1e-10 (49, 523 and 5 210 steps at 1e-10, 1e-11 and 1e-12): the forces read the Earth at the stage epochs
 /// rounded to the tick (100 ns) and the caches interpolated in TDB seconds from J2000 as a double (ulp 1.2e-7 s),
 /// millimetres of the Earth's motion about the Sun between the stages of a step. Since #389 they read it at the exact
-/// time of the stage (internal <c>StageTime</c>): 20 and 136 steps at 1e-10 and 1e-12.
+/// time of the stage (internal <c>StageTime</c>): 20 and 136 steps at 1e-10 and 1e-12 for this orbit and epoch. A floor
+/// that depends on the orbit and the epoch remains (an equatorial LEO, #904).
 /// </summary>
 public class SsbModeThirdBodyTests
 {

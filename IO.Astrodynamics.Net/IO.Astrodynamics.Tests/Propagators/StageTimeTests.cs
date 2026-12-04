@@ -80,17 +80,14 @@ public class StageTimeTests
         _output.WriteLine($"MEASURE slope of the reads within a tick against the velocity: {relative:E3} relative");
         Assert.True(relative < 1e-2, $"{relative:E3}");
 
-        // A read at another epoch than the label of the current state takes that epoch
+        // A read at another epoch than the label of the current state takes that epoch, as outside any state
+        var other = label.AddSeconds(1.0);
+        var outside = cache.GetPosition(PlanetsAndMoons.Moon.NaifId, Aberration.None, other);
         using (EnterAt(label, 5e-8))
         {
-            var other = label.AddSeconds(1.0);
-            Assert.Equal(cache.GetPosition(PlanetsAndMoons.Moon.NaifId, Aberration.None, other),
-                ReadOutside(cache, other));
+            Assert.Equal(outside, cache.GetPosition(PlanetsAndMoons.Moon.NaifId, Aberration.None, other));
         }
     }
-
-    private static Vector3 ReadOutside(PropagationEphemerisCache cache, TimeSystem.Time epoch) =>
-        cache.GetPosition(PlanetsAndMoons.Moon.NaifId, Aberration.None, epoch);
 
     /// <summary>
     /// The orientation cache too: the Earth turns by ω δ between two reads δ apart within one tick (7.3e-12 rad in

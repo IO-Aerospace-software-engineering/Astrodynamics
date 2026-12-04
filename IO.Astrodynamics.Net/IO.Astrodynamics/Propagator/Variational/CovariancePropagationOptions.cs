@@ -155,8 +155,8 @@ public sealed record CovariancePropagationOptions
     /// 2026-10-26). When the step collapses all the same, the propagation stops with an
     /// <see cref="InvalidOperationException"/> after 10 000 consecutive accepted steps within 100 s of flight, whose
     /// message names this option. In SSB mode about a planet, below 1e-10, the step control follows the rounding of the
-    /// heliocentric position (an hour of LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at 1e-10); before
-    /// #389, where the forces read the planet at the stage epochs rounded to the tick, it failed below 1e-9.
+    /// heliocentric position (an hour of an inclined LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at
+    /// 1e-10); an equatorial LEO still collapses there at 1e-9 and below (#904). Propagate about the planet.
     /// </para>
     /// </remarks>
     public bool IncludeInStepControl { get; init; }

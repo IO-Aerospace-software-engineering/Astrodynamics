@@ -283,7 +283,7 @@ public class PropagationFrameOrientationCacheTests
     // from their tick, a rotation of ω ulp at most between the two. Before #389 the cache read its grid and its epochs in
     // those same doubles and the two errors cancelled; it now reads at the exact tick (the grid in whole ticks, the read
     // in seconds from the grid origin), so near the coverage end, at 8.3e8 s, the reference resolves 8.7e-12 rad of the
-    // Earth's rotation (2.1e-12 rad measured over the window, Linux x64), and near J2000 (the window start test) still
+    // Earth's rotation (6.0e-12 rad measured at worst over the window, Linux x64), and near J2000 (the window start test) still
     // far below the bound
     private static double EtResolution(TimeSystem.Time epoch, double angularVelocity)
     {

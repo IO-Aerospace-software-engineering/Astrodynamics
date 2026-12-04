@@ -514,8 +514,8 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   stages of a step held the step control of the state at a floor (in SSB mode 49, 523 and 5 210 steps for an hour of
   LEO at 1e-10, 1e-11 and 1e-12, against 22, 28 and 36 about the Earth), and that of Φ with `IncludeInStepControl`,
   whose error relative to Φ_vr was about 6e-10 whatever the step, failed: 299 and 11 112 steps at 1e-9 and 1e-10, the
-  collapse guard of #420 at 1e-11 and 1e-12, with or without drag. The scale |r0| of the columns of Y, which the issue
-  named, was not the cause (with the scales of the Earth the failures stayed) and is kept. Both integrators now carry
+  collapse guard of #420 at 1e-11 and 1e-12, with or without drag. For that orbit the scale |r0| of the columns of Y,
+  which the issue named, was not the cause (with the scales of the Earth the failures stayed) and is kept. Both integrators now carry
   the exact time of each stage or step end (the TDB label of the segment base and the TDB seconds from it, those of TT
   converted without the tick about the Earth) on the state they evaluate their forces at, and both caches read at that
   time when they are asked for the label of that state (internal `StageTime`, the label itself unchanged), in seconds
@@ -525,8 +525,9 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   412 and 4 205 before), and with the option 22 to 357 steps where it stopped at 1e-11. Every propagation that reads a
   body or an orientation from the caches moves at the rounding level: about the Earth a day of LEO at 1e-12 ends
   5.0e-6 m from before, the goldens of `PropagationGoldenTests` 1.24 mm (SRP case, 100 → 103 steps, the integration
-  error at 1e-11 of other steps), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; a propagation
-  with `IncludeInStepControl` in SSB mode, which failed or ran slowly, completes.
+  error at 1e-11 of other steps), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; the inclined LEO
+  of #544 in SSB mode with `IncludeInStepControl`, which failed or ran slowly, completes (an equatorial LEO still
+  collapses, #904).
 
 **Known limitations**
 
@@ -567,10 +568,11 @@ fixed by this release, and:
   the files of its own set only: a spacecraft written again into its directory without an instrument it had leaves
   that instrument's `.tf` and `.ti`, and a later load of the directory defines its codes beside those of the new set
   (an instrument added since that took the same default id). Remove those files, or write into a clean directory.
-- **SSB mode with `IncludeInStepControl` below 1e-10** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389)).
-  The step control of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m, a relative jitter of
-  the Earth's gravity gradient of about 7e-12): an hour of LEO takes 2 647 and 33 941 steps at 1e-11 and 1e-12 (0.3 and
-  1.4 s), and Φ does not tighten below 1e-10. Propagate about the Earth for a tighter Φ. A propagation through
+- **SSB mode with `IncludeInStepControl`** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389),
+  [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Below 1e-10 the step control
+  of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m): the inclined LEO of #544 takes 2 647 and
+  33 941 steps for an hour at 1e-11 and 1e-12 (0.3 and 1.4 s). An equatorial LEO still collapses at 1e-9 and below,
+  and without the option follows a floor that depends on the epoch (#904). Propagate about the Earth. A propagation through
   `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` with an integrator the caller filled reads
   the bodies from SPICE at the tick, without the caches, and keeps the floor of the tick.
 

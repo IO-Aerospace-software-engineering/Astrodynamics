@@ -213,11 +213,12 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420). Without the option the guard
   does not apply.
 - In SSB mode (initial orbital parameters relative to a barycenter or a star, integrated relative to the Sun), the
-  option takes, for an hour of LEO, the steps of the propagation about the Earth at 1e-9 and 1e-10 (27 and 55 against
-  27 and 34), and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of 3.05e-5 m,
-  a relative jitter of the Earth's gravity gradient of about 7e-12): 2 647 and 33 941 steps at 1e-11 and 1e-12, 0.3 and
-  1.4 s, Φ within 9.3e-10 and 2.1e-9 of Φ at 1e-12 without the option, not tighter than at 1e-10 (1.8e-10). For a
-  tighter Φ, propagate about the planet. Before
+  option takes, for an hour of the inclined LEO of #544, the steps of the propagation about the Earth at 1e-9 (27) and
+  55 against 34 at 1e-10, and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of
+  3.05e-5 m): 2 647 and 33 941 steps at 1e-11 and 1e-12, 0.3 and 1.4 s, Φ within 1.5e-10 to 2.1e-9 of Φ at 1e-12
+  without the option, which resolves it to 6.0e-10 only. An equatorial LEO still collapses at 1e-9 and below
+  ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Propagate about the planet.
+  Before
   [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) the forces read the Earth at
   the stage epochs rounded to the tick, a relative jitter of its gradient of about 6e-10, and the option failed below
   1e-9 (299 and 11 112 steps at 1e-9 and 1e-10, the collapse guard at 1e-11 and 1e-12), with or without drag; the

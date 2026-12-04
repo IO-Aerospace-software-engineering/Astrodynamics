@@ -89,18 +89,21 @@ public class SsbStepControlTests
     }
 
     /// <summary>
-    /// SSB mode with the option completes at every tolerance. At 1e-9 and 1e-10 it takes the steps of the geocentric run
-    /// (27 and 34); below, the step control of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m, a
-    /// relative jitter of the Earth's gradient of about 7e-12), 2 647 and 33 941 steps on Linux x64. Φ at 1e-9 and 1e-10
-    /// is checked against Φ of the same SSB propagation without the option at 1e-12 (136 steps), the same dynamics: the
-    /// geocentric Φ is not a reference here, SSB mode omitting the Sun's acceleration by the unlisted planets (the two
-    /// runs end 0.39 m apart after the hour, their Φ 5e-8 apart).
+    /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 27 and 55 steps at 1e-9 and
+    /// 1e-10 (27 and 34 about the Earth); below, the step control of Φ follows the rounding of the heliocentric position
+    /// (an ulp of 3.05e-5 m), 2 647 and 33 941 steps on Linux x64. An equatorial LEO still collapses (#904). Φ is checked
+    /// against Φ of the same SSB propagation without the option at 1e-12 (136 steps), the same dynamics, which resolves
+    /// Φ to 6.0e-10 only (against 1e-13, itself 1 522 steps, printed): the bounds check that Φ agrees within that
+    /// resolution, not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's
+    /// acceleration by the unlisted planets (the two runs end 0.39 m apart after the hour, their Φ 5e-8 apart).
     /// </summary>
     [Fact]
     public void SsbMode_WithTheOption_CompletesAndGivesPhi()
     {
         // Arrange
         var reference = Run(Ssb(), -38961, 1e-12, false).GetStateTransitionMatrix(Window.EndDate);
+        var tighter = Run(Ssb(), -38960, 1e-13, false);
+        _output.WriteLine($"MEASURE reference: Φ at 1e-12 against 1e-13 without the option {PhiDifference(reference, tighter.GetStateTransitionMatrix(Window.EndDate)):E3} ({Steps(tighter)} steps at 1e-13)");
 
         foreach (var (tolerance, budget, phiBound, id) in new[]
                  {
@@ -120,15 +123,14 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI of #389); Linux x64: 27, 55, 2 647 and 33 941 steps
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI of #902); Linux x64: 27, 55, 2 647 and 33 941 steps
     private const int SsbSteps9 = 54;
     private const int SsbSteps10 = 110;
     private const int SsbSteps11 = 5294;
     private const int SsbSteps12 = 67882;
 
     // Φ against Φ at 1e-12 without the option, relative per 3×3 block: twice the worst over the three platforms (CI of
-    // #389); Linux x64: 1.45e-10, 1.83e-10, 9.34e-10 and 2.10e-9. Below 1e-10 the steps of the option, 20 to 250 times
-    // more, each round the heliocentric position, and Φ does not tighten with the tolerance
+    // #902); Linux x64: 1.45e-10, 1.83e-10, 9.34e-10 and 2.10e-9, at the resolution of that reference (6.0e-10)
     private const double SsbPhi9 = 3.0e-10;
     private const double SsbPhi10 = 3.7e-10;
     private const double SsbPhi11 = 1.9e-9;
@@ -157,7 +159,7 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over the three platforms (CI of #389); Linux x64: 22, 28, 37 and 357 steps
+    // Twice the worst over the three platforms (CI of #902); Linux x64: 22, 28, 37 and 357 steps
     private const int LunarSteps9 = 44;
     private const int LunarSteps10 = 56;
     private const int LunarSteps11 = 74;
