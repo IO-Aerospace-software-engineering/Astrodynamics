@@ -66,7 +66,7 @@ public class SolarRadiationPressure : ForceBase
     /// RK7(8) across a contact loses its order and its error estimate, and its error depends on where the contact falls
     /// in the step. The adaptive RK7(8) ends its steps at the zeros of these functions (Hairer, Nørsett and Wanner,
     /// <i>Solving Ordinary Differential Equations I</i>, §II.6; Gear and Østerby, ACM TOMS 10(1), 1984; the eclipse
-    /// detectors Orekit's solar radiation pressure gives its integrator; to be verified by S. Guillet).
+    /// detectors Orekit's solar radiation pressure gives its integrator; confirmed by S. Guillet, 2026-12-04).
     /// </remarks>
     internal override void EvaluateSwitchingFunctions(StateVector stateVector, Span<double> values)
     {
