@@ -12,7 +12,9 @@ import stewart as s
 
 LIB = [tuple(map(float, l.split()[:2])) for l in open(sys.argv[1])]
 MCD_DIR = sys.argv[2]
-F107 = {1: 130.0, 2: 70.0, 3: 200.0}   # F10.7 at 1 AU paired with the MCD EUV scenarios (MTGCM's 70/130/200)
+# F10.7 at 1 AU paired with the MCD EUV scenarios: an assumption (MCD documents no F10.7 for them); 70/130/200 are the
+# solar levels of the MTGCM data of Mars-GRAM (Mars-GRAM 2021 user guide)
+F107 = {1: 130.0, 2: 70.0, 3: 200.0}
 NAME = {1: 'ave', 2: 'min', 3: 'max'}
 
 
@@ -110,7 +112,7 @@ def orbits():
                           (400e3, 400e3, 'TGO-like 400 km circular')]:
         c = orbit(hp, ha, lib)
         line = f'  {label:26s} current da {c[1]:10.3e}'
-        for f in (70.0, 150.0, 200.0):
+        for f in (70.0, 130.0, 200.0):
             p = orbit(hp, ha, lambda h: proposed(h, f, 1.52366231))
             n = 86400 / p[2]
             line += f' | F10.7 {f:3.0f}: da {p[1]:10.3e}, drift diff {1.5 * math.pi * (p[1] - c[1]) * n * n:9.3g} m'
@@ -118,10 +120,10 @@ def orbits():
 
 
 def monotonic():
-    print('4. proposed density decreasing every 50 m from ZF - 1 km to ZF + W + 400 km, F10.7 50..250, R 1.38..1.67 AU')
+    print('4. proposed density decreasing every 50 m from ZF - 1 km to ZF + W + 400 km, F10.7 0.1..1000, R 1.38..1.67 AU')
     for width in (10e3, 20e3):
         rises = 0; ratio = 1e9
-        for f in (50.0, 70.0, 100.0, 150.0, 200.0, 250.0):
+        for f in (0.1, 1.0, 10.0, 50.0, 70.0, 130.0, 200.0, 300.0, 600.0, 1000.0):
             for r in (1.38, 1.45, 1.52366231, 1.60, 1.67):
                 zf = s.params(f, r)[1]; prev = None
                 for i in range(int((width + 401e3) / 50)):

@@ -35,7 +35,7 @@ def fractions(tinf):
 def stewart(h, f107_1au=130.0, rau=1.52366231, species=None, light=True):
     tinf, zf, tf, scale = params(f107_1au, rau)
     rf = R0 + zf; gf = GM / rf**2
-    zz = h - zf; ysc = zz * rf / (rf + zz)
+    zz = h - zf; ysc = zz / (1.0 + zz / rf)   # zz rF / (rF + zz), without its overflow
     tz = tinf - (tinf - tf) * math.exp(-ysc / scale)
     rho = 0.0; ptot = 0.0; parts = {}
     for sp, f in fractions(tinf).items():
