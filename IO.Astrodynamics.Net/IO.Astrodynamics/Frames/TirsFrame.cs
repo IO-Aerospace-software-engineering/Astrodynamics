@@ -66,11 +66,10 @@ public sealed class TirsFrame : Frame
         var qt = Iau2006Model.PrecessionNutationMatrix(x, y, s);
 
         // Earth Rotation Angle
-        var utc = date.ConvertTo(TimeScale.UTC);
-        double deltaUT1 = _eop.GetDeltaUT1(utc);
-        // Two-part Julian date (J2000 + days elapsed), so that the ERA keeps the 0.1 µs resolution of the epoch.
+        // Two-part Julian date (J2000 + days elapsed), so that the ERA keeps the 0.1 µs resolution of the epoch; inside a
+        // leap second UT1 follows iauUtcut1 (#830)
         double jdUt1High = TimeSystem.Time.JulianDateJ2000;
-        double jdUt1Low = utc.DaysFromJ2000() + deltaUT1 / 86400.0;
+        double jdUt1Low = Ut1.DaysFromJ2000(date, _eop);
         double era = Iau2006Model.EarthRotationAngle(jdUt1High, jdUt1Low);
 
         // Compose the inverse of the standard ICRF -> TIRS chain to obtain TIRS -> ICRF.
