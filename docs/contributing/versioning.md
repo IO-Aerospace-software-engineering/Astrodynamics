@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.0.2` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.0.2` |
+| NuGet (`IO.Astrodynamics`) | `11.1.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -50,7 +50,31 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
+**Fixed**
+
+- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
+  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
+  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
+  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
+  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
+  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
+  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
+  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
+  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
+  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
+  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
+  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
+  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
+  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
+  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
+  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
+  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
+  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
+  shadow. Migration: none.
+
+### 11.1.0
+
+A minor version of 11.0.2. Steps 8, 8b, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 and 22 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the Cosmographia
 export and one rule of names and codes across the kernels of a set; the dates of the OPM and OMM to the tick, their
 `TIME_SYSTEM`, `REF_FRAME` and `MEAN_ELEMENT_THEORY` read trimmed, and `OBJECT_ID = UNKNOWN` valid without a message;
 inputs refused at the call instead of inside the run (a second spacecraft of one NAIF identifier in a scenario, a
@@ -70,7 +94,8 @@ only, results bit for bit); the orientation grid of a propagation read only wher
 performance only, results bit for bit, with a benchmark of the window reads in a frame only the library holds, #761,
 and the Velocity-Verlet times of `docs/reference/integrators.md` measured in steady state, #346); the conformance
 runner against the suite's rules (step 21, the runner and the CI only, every delta of its report bit for bit); the
-radial velocity of a star (step 22). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
+radial velocity of a star (step 22); a UTC date in a leap second, read and written by the CCSDS messages and
+`Time.Parse` ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), design track of #850). One API added, the constructor of `Star` with a radial velocity (step 22, a minor
 version), a star built without it bit for bit; an instrument named `FRAME` or given
 the NAIF id of its spacecraft, an export of two objects whose names give the same files or define one name or code in
 its kernels, `Spacecraft.WriteKernels` of a name or code a loaded set defines otherwise, and `WriteKernels` over another
@@ -276,25 +301,6 @@ orbit; the OPM and OMM writers write their dates with seven fraction digits, one
   23:59:60.0 in `Time.Parse` and the CCSDS readers, as `str2et`; it was 00:00:00 of the next day, 1 s late.
   Migration: none.
 
-- **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
-  design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
-  fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
-  the contact fell in it, by a factor of up to 150 between step placements that leave the dynamics unchanged. The
-  solar radiation pressure now gives two switching functions per occulting body, `c − (a + b)` and `c − |a − b|`, the
-  boundaries of its shadow regimes, and a computed step whose end has crossed a zero is computed again up to the
-  earliest zero (located on its cubic Hermite) before the controller judges it, within one segment: no event, no new
-  segment, no public API. Results move for every adaptive RK7(8) propagation with SRP that crosses a shadow, by the
-  integration error it no longer has: a LEO day with SRP (A/m 0.1 m²/kg) at the default 1e-9 ends 1.12 to 1.17 m from
-  the propagation at 1e-14 over 8 step placements, 1.9 to 8.6 m before, in 444 steps instead of 401 to 407; at 1e-11
-  1.32 to 1.34 cm, 1.2 cm to 0.85 m before, in 715 to 720 steps instead of 801 to 822 (the force evaluations about
-  20 % more at 1e-9, each cut computing a step again, and about 21 % less at 1e-11); a GEO day in eclipse season at
-  1e-9 2.1 to 2.3 cm, 2.7 to 21.5 cm before. The golden `rk78_leo_drag_srp` moved by 1.70 mm (89 steps instead of
-  100); the conformance SRP cases 010 to 012 and 015 at the runner's 1e-13 by the millimetre (015 at 1e-11: 12 mm
-  from GMAT, 0.23 m before; 011 at 1e-10: 71 mm, 1.46 m and a failure before); the step counts of the eclipsing
-  propagations with `IncludeInStepControl` fall (R3 at 1e-13 2 578 steps a day instead of 2 964). Bit for bit: no SRP,
-  no shadow crossed, the fixed-step RK7(8) and Velocity-Verlet. Not cut: a contact passed twice within one step and the
-  crossing of the shadows of two bodies. `docs/reference/integrators.md` gives the error per tolerance across the
-  shadow. Migration: none.
 - **The conformance runner applies the rules of the suite** ([#345](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/345),
   [#456](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/456),
   [#633](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/633),
