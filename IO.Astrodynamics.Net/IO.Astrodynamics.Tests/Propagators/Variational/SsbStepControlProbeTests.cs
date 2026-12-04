@@ -18,10 +18,13 @@ using Xunit.Abstractions;
 namespace IO.Astrodynamics.Tests.Propagators.Variational;
 
 /// <summary>
-/// Probe of the design of #389 (not a test of the implementation): the LEO of #544 propagated about the Earth and in SSB
-/// mode with Φ in the step control (<see cref="CovariancePropagationOptions.IncludeInStepControl"/>), its step count, its
-/// failure, and its Φ against the geocentric Φ at 1e-13 (Φ is the same about either origin: the origin's motion does not
-/// depend on the initial state). Run on demand: <c>IO_ASTRODYNAMICS_PROBE_389=1</c>.
+/// Probe of the design of #389 (not a test of the implementation), run on demand: <c>IO_ASTRODYNAMICS_PROBE_389=1</c>.
+/// <see cref="Probe_StepsAndPhi"/>: the LEO of #544 about the Earth and in SSB mode, 1e-9 to 1e-12, with and without Φ in
+/// the step control (<see cref="CovariancePropagationOptions.IncludeInStepControl"/>), its steps, its failure, and its Φ
+/// against the geocentric Φ at 1e-13 (Φ maps a deviation of the state, the same about either origin).
+/// <see cref="Probe_Origins"/>: the same with the planets' barycentres as third bodies too (the indirect acceleration of
+/// the Sun that SSB mode otherwise omits, 0.39 m after 1 h), and a 100 km lunar orbit propagated about the Earth against
+/// the same orbit about the Moon.
 /// </summary>
 public class SsbStepControlProbeTests
 {
@@ -143,7 +146,6 @@ public class SsbStepControlProbeTests
     public void Probe_Origins()
     {
         if (!Enabled) return;
-        _output.WriteLine("rule " + Environment.GetEnvironmentVariable("P389_RULE"));
         foreach (bool planets in new[] { false, true })
         {
             _planets = planets;
