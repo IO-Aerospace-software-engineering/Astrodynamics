@@ -248,15 +248,16 @@ Velocity-Verlet is second order: halving the step divides the global error by fo
 
 | Integrator | Two-body position error after 24 h | Time per orbit, EGM2008 10x10 + Moon + Sun |
 |------------|------------------------------------|--------------------------------------------|
-| Velocity-Verlet, 0.5 s | 69.9 m | 20.5 ms |
+| Velocity-Verlet, 0.5 s | 69.9 m | 20.3 ms |
 | Velocity-Verlet, 1 s | 279.5 m | 10.0 ms |
 | Velocity-Verlet, 2 s | 1,118 m | 5.0 ms |
-| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 11.9 ms |
+| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 12.0 ms |
 
 Sources: errors from `VVIntegratorTests.GlobalErrorIsSecondOrderInTheStep`, against the analytic
 Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon` in steady state
-(`SteadyStateJob`, BenchmarkDotNet 0.14.0, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-01, `68fa7a5e`,
-[#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876)). The step of
+(`SteadyStateJob`, BenchmarkDotNet 0.14.0, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-04, `2530886`;
+first measured with this job at `68fa7a5e` on 2026-12-01 in
+[#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876): 20.5, 10.0, 5.0 and 11.9 ms). The step of
 `VVIntegrator` is also the output step of the benchmark; RK7(8) outputs every 10 s here. The Velocity-Verlet figures of
 2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
 promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
@@ -264,7 +265,7 @@ promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
 in a Linux x64 container under the medium run, the median of each of six launches of the 2 s step fell anywhere from 7.1 to
 25.5 ms; with tiered compilation off (`DOTNET_TieredCompilation=0`) all six were at 6.3 ms, and the three steps cost
 25.0, 12.3 and 6.3 ms, in proportion to their number of steps. `SteadyStateJob` measures after the promotion. The
-RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms (a run before the promotion
+RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms on 2026-12-01 (a run before the promotion
 is slower, not faster), and the changes between the two runs were not measured one by one.
 
 With drag the order holds: on a dense perigee pass (perigee 20 km and apogee 400 km above the equatorial radius, 45°,
