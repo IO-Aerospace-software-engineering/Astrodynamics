@@ -47,7 +47,12 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
 - **Epochs.** An ISO 8601 date or a day of year with an optional time, then `Z`, an offset or a scale tag
   (`2024-01-01T21:00:00Z`, `2024-001T21:00:00 UTC`), seconds from J2000 with an optional tag (`144521.0 UTC`), or a
   Julian date (`2460310.5 JD UTC`); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (the grammar of
-  `Time.Parse`, [time and windows](time-and-windows.md)).
+  `Time.Parse`, [time and windows](time-and-windows.md)). A UTC leap second, `2016-12-31T23:59:60.5Z`, is its instant
+  (2017-01-01T00:00:36.5 TAI); `time-converter --to utc` writes such an instant `2016-12-31T23:59:60.5000000Z` in ISO,
+  and a UTC Julian date, UTC seconds and a local time, which cannot state it, end with exit code 2
+  ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616),
+  [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second); before, the epoch was refused and
+  an instant of a leap second given in another scale was written the second before).
 - **Frames.** ICRF or J2000, in any case, is `Frame.ICRF`, written `J2000`; any other name is a frame of the library
   (TEME, CIRS, TIRS, GCRF) or of the loaded kernels, checked once they are loaded.
 - **Enumerations.** The aberration, the relation, the coordinate system and coordinate, the shapes, the occultation and the

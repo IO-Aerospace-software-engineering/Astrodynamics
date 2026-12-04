@@ -44,7 +44,19 @@ public class OpmMetadata
     /// <summary>
     /// Gets the reference frame epoch (optional, for non-standard epochs).
     /// </summary>
+    /// <remarks>
+    /// A UTC date read as 23:59:60.f on the eve of a leap second (#616) holds no <see cref="DateTime"/>: this reads the
+    /// second before, 23:59:59.f, the UTC label of its instant (<see cref="IO.Astrodynamics.TimeSystem.Time.ToUtc"/>);
+    /// the writer writes its instant <c>23:59:60.fffffff</c>.
+    /// </remarks>
     public DateTime? ReferenceFrameEpoch { get; }
+
+    /// <summary>The TAI instant of a <see cref="ReferenceFrameEpoch"/> read in a leap second, otherwise null (#616).</summary>
+    internal IO.Astrodynamics.TimeSystem.Time? ReferenceFrameEpochLeapSecond { get; init; }
+
+    /// <summary>The reference frame epoch as a date of a message, null for none.</summary>
+    internal CcsdsDate? ReferenceFrameEpochDate =>
+        ReferenceFrameEpoch is { } epoch ? new CcsdsDate(epoch, ReferenceFrameEpochLeapSecond) : null;
 
     /// <summary>
     /// Gets the time system used (e.g., "UTC", "TDB").
