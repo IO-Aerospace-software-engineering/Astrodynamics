@@ -256,6 +256,16 @@ taken as UTC (the clock reading given, as `EncounterCase.ToCdm` already took it)
 built by hand on a machine outside UTC was written with its dates shifted by the zone's offset (one hour early in
 Paris in winter, five hours late in New York).
 
+A date of `23:59:60.f` on the eve of a leap second of the library's table, which the schema accepts, is read as its
+instant ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second)): the `Time` accessor of the date (`Tca`, `CreationDate`, the screening and
+last-observation times) is that instant in TAI, `2016-12-31T23:59:60.5` giving `2017-01-01T00:00:36.5 TAI`, and so are
+the epochs of `ToStateVector` and `ToEncounter`; the `DateTime` property (`TcaUtc`, ...) reads the second before,
+23:59:59.5, the UTC label of that instant, and setting it (an `init`, a `with`) sets a date without the instant. The
+writer writes it `2016-12-31T23:59:60.5000000Z`, read back to the tick, and so does `EncounterCase.ToCdm` for a TCA or a
+screening end inside a leap second. A second 60 anywhere else (a day without a leap second, another minute) throws
+`CdmParseException`. Before #616 such a date threw `CdmParseException`, the whole message lost, and `ToCdm` wrote such a
+TCA 23:59:59.5, 1 s early.
+
 Standards-compliant CDM export requires covariance for both participants, so the exported
 `COLLISION_PROBABILITY_METHOD` is `FOSTER-1992`: Foster and Estes (1992), the 2D Gaussian integrated over the
 hard-body disc, under its name in the SANA registry `cdm_cpm` (CCSDS 508.0-B-1 Cor. 2, annex E, which gives it as an
