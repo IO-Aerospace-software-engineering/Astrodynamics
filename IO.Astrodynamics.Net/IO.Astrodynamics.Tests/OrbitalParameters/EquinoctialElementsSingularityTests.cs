@@ -624,7 +624,7 @@ public class EquinoctialElementsSingularityTests
         var fitted = tle.ToStateVector(Epoch);
 
         // Assert, in m and m/s. The residual is the TLE's text grid (half a unit of the 4th decimal of M is 6.2e-3 m/s
-        // here). Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run CIRUN, 2026-12-05; the three agree
+        // here). Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 47500512305, 2026-12-05; the three agree
         // to the digits printed), 5.213 m and 5.14e-3 m/s: the TEME of #908 (the t² term of γ̄ took SOFA's sign) moved the
         // target and the fit to another point of the grid, from 5.160 m and 9.38e-3 m/s (CI run 42490199772,
         // 2026-11-08). Before 11.0.0 the epoch field was the TDB calendar of

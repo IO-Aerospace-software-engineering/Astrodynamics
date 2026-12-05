@@ -108,8 +108,8 @@ public class ItrsFrameTests
 
         _output.WriteLine($"ITRS against SOFA emulating its model: {worst:E3} rad");
         // The same model on both sides (#908: the t² term of γ̄ of the opposite sign put them 1.0e-9 rad apart), so the
-        // resolution of the dates in double, as the ERA of Iau2006SofaSweepTests: measured 8.4e-12 rad on Linux,
-        // 2026-12-05, twice it
+        // resolution of the dates in double, as the ERA of Iau2006SofaSweepTests: measured 8.4e-12 rad on Linux x64,
+        // Windows x64 and macOS arm64 alike (CI run 47500512305, 2026-12-05), twice it
         Assert.True(worst < 1.7e-11, $"ITRS deviates from SOFA emulating its model by {worst:E3} rad");
     }
 

@@ -48,8 +48,8 @@ public class TlePropagationTests
 
     private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(60.0);
 
-    // Twice the worst of TleStart_PointMass_FollowsKepler over Linux x64, Windows and macOS arm64 (CI run CIRUN, 2026-12-05), rounded up
-    // at the second significant digit: position 8.975e-7, WINPOS and MACPOS m; velocity 1.147e-9, WINVEL and MACVEL m/s. Before
+    // Twice the worst of TleStart_PointMass_FollowsKepler over Linux x64, Windows and macOS arm64 (CI run 47500512305, 2026-12-05), rounded up
+    // at the second significant digit: position 8.975e-7, 8.839e-7 and 8.975e-7 m; velocity 1.147e-9, 1.122e-9 and 1.147e-9 m/s. Before
     // #908 (the t² term of γ̄ of the opposite sign, which moved the initial ICRF state) 9.249e-7, 9.171e-7 and 9.244e-7 m,
     // 1.172e-9, 1.164e-9 and 1.173e-9 m/s (CI run 43591654097, 2026-11-14)
     private const double KeplerPosition = 1.8e-6;

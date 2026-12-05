@@ -32,7 +32,7 @@ namespace IO.Astrodynamics.Tests.Mission
         private const double FuelTolerance = 5e-3;
 
         // Bounds of PropagateSpacecraftFromTLE, m and m/s: twice the worst over Linux x64, Windows x64 and macOS arm64
-        // (CI run CIRUN, 2026-12-05, the same on the three), 9.107e-3 m and 1.199e-5 m/s at the end (GMAT's TEME,
+        // (CI run 47500512305, 2026-12-05, the same on the three), 9.107e-3 m and 1.199e-5 m/s at the end (GMAT's TEME,
         // and 2.7 mm of SGP4 at the TDB instant, whose TT the library and CSPICE convert 1 us apart); 1.263e-2 m and
         // 1.316e-5 m/s before #908 (the t² term of γ̄ of the opposite sign), 0.508 m and 5.72e-4 m/s before #599 (tsince
         // in TDB)

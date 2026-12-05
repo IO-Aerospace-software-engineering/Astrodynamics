@@ -32,7 +32,7 @@ namespace IO.Astrodynamics.Tests.Frame;
 /// </remarks>
 public class TemeFrameTests
 {
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run CIRUN, 2026-12-05), positions in m,
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 47500512305, 2026-12-05), positions in m,
     // velocities in m/s. Measured: GMAT 0.0935 m (LEO), 0.558 m (GEO), 9.39e-5 m/s; ERFA 2006/2000B 1.33e-4 m, 1.07e-3
     // m, 2.25e-7 m/s; ERFA 2006/2000A 1.89e-2 m, 0.106 m, 1.04e-5 m/s. The five TLEs at their epoch 0.369 m (TDRS 6),
     // 5.98e-5 m/s, their TEME states 9.3e-6 m from Vallado's code; at an instant 6.50e-2 m, 7.73e-5 m/s, TEME 3.65e-3 m

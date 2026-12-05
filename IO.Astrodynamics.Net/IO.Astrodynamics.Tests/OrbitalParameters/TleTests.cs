@@ -68,7 +68,7 @@ public class TleTests
         LabelAssert.Equal(epoch, Frame.TemeFrameTests.Instant(reference.Instant));
         var position = Frame.TemeFrameTests.Position(reference.Gmat);
         var velocity = Frame.TemeFrameTests.Velocity(reference.Gmat);
-        // Twice the 0.0650 m and 7.73e-5 m/s measured on Linux x64, Windows x64 and macOS arm64 (CI run CIRUN,
+        // Twice the 0.0650 m and 7.73e-5 m/s measured on Linux x64, Windows x64 and macOS arm64 (CI run 47500512305,
         // 2026-12-05), GMAT's TEME (its kinematic terms of the equation of the equinoxes); 0.0660 m and 7.57e-5 m/s before
         // #908 (the t² term of γ̄ of the opposite sign), 0.114 m and 1.3e-4 m/s before #599 (tsince counted in TDB seconds)
         _testOutputHelper.WriteLine($"MEASURE TleTests.ToStateVector: {(stateVector.Position - position).Magnitude():E3} m, " +

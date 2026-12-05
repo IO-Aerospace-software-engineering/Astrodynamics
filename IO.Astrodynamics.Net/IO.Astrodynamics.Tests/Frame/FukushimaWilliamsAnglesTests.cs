@@ -80,7 +80,7 @@ public class FukushimaWilliamsAnglesTests
 
         _output.WriteLine($"gamb {worstGamb:E3}, phib {worstPhib:E3}, psib {worstPsib:E3}, epsa {worstEpsa:E3} rad");
         // The coefficients of iauPfw06 and iauObl06 in their Horner order, so bit for bit: measured 0 for the four angles on
-        // Linux, 2026-12-05 (γ̄ 4.8e-6 rad off in 1900 and 2100 before #908, the sign of its t² term)
+        // Linux x64, Windows x64 and macOS arm64 (CI run 47500512305, 2026-12-05) (γ̄ 4.8e-6 rad off in 1900 and 2100 before #908, the sign of its t² term)
         Assert.Equal(0.0, worstGamb);
         Assert.Equal(0.0, worstPhib);
         Assert.Equal(0.0, worstPsib);
