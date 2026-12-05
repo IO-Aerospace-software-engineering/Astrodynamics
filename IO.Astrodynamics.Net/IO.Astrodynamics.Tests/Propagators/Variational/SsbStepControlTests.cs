@@ -91,7 +91,7 @@ public class SsbStepControlTests
     /// <summary>
     /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 27 and 55 steps at 1e-9 and
     /// 1e-10 (27 and 34 about the Earth); below, the step control of Φ follows the rounding of the heliocentric position
-    /// (an ulp of 3.05e-5 m), 2 647 and 33 941 steps on Linux x64. An equatorial LEO still collapses (#904). Φ is checked
+    /// (an ulp of 3.05e-5 m), 2 647 and 33 941 steps on Linux x64. An entry of Φ near zero by geometry at a segment start (an equatorial orbit, a node) still collapses (#904). Φ is checked
     /// against Φ of the same SSB propagation without the option at 1e-12 (136 steps), the same dynamics, which resolves
     /// Φ to 6.0e-10 to 1.1e-9 only over the three platforms (against 1e-13, itself 1 522 to 1 548 steps, printed): the bounds check that Φ agrees within that
     /// resolution, not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's

@@ -299,12 +299,17 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// Thrown when the elements are mean elements, as by <see cref="OrbitalParameters.ToStateVector()"/>, and when
         /// P is not finite unless the orbit is parabolic and its perigee radius is given.
         /// </exception>
+        /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0: a Lagrange point or a
+        /// site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by S. Guillet,
+        /// 2026-12-05; before, a state of zero velocity).</exception>
         public override StateVector ToStateVector()
         {
             ThrowIfMeanElements();
 
             if (_stateVector is null)
             {
+                // The velocity √(μ/p) (#863: a velocity of zero about an observer of GM 0 before)
+                double gm = ObserverGravitationalParameter(Observer, "the elements", "the state of the elements");
                 double p = SemiLatusRectumOfTheElements();
 
                 // Beyond 1e150 (i within 2e-150 rad of π), H² + K² would overflow: H, K and 1 are then scaled by the
@@ -325,7 +330,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                 double r = p / (1.0 + F * cosL + G * sinL);
                 double rf = r * cosL;
                 double rg = r * sinL;
-                double sqrtMuOverP = System.Math.Sqrt(Observer.GM / p);
+                double sqrtMuOverP = System.Math.Sqrt(gm / p);
                 double vf = -sqrtMuOverP * (G + sinL);
                 double vg = sqrtMuOverP * (F + cosL);
                 _stateVector = new StateVector(

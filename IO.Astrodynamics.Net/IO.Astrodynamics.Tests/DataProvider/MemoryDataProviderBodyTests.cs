@@ -25,8 +25,9 @@ namespace IO.Astrodynamics.Tests.DataProvider;
 /// ('3'), and the cache <see cref="ArgumentException"/>. An identifier the provider has no information on throws, through
 /// each public path, the <see cref="ArgumentException"/> naming <c>naifId</c> of the SPICE provider (#680, decided by
 /// S. Guillet, 2026-11-14), while the Earth and the Moon above, whose barycentre's information is missing, still build; a
-/// Lagrange point's, through <see cref="IO.Astrodynamics.Body.CelestialItem.Create"/>, which reads its state only, throws
-/// <see cref="InvalidOperationException"/> for its missing state, as SPICE for L3, whose state its kernels lack. The
+/// Lagrange point, through <see cref="IO.Astrodynamics.Body.CelestialItem.Create"/>, which reads its state only, builds
+/// without an orbit where its state at J2000 is missing, as SPICE's L3, whose state its kernels lack, and its read at an
+/// epoch without its state throws <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05). The
 /// class runs in the collection of <see cref="ColdStartTests"/>,
 /// alone, for the handles a child inherits on Windows.
 /// </remarks>
@@ -87,11 +88,13 @@ public class MemoryDataProviderBodyTests
     /// <summary>
     /// The Lagrange points L1 to L5, which SPICE does not name: <c>GetCelestialBodyInfo</c> and <c>new CelestialBody(id)</c>
     /// throw the <see cref="ArgumentException"/> naming <c>naifId</c> of the SPICE provider, while
-    /// <see cref="CelestialItem.Create"/> reads no information of a Lagrange point and builds it from its state: SPICE builds
-    /// the points its kernels hold and throws <see cref="InvalidOperationException"/> for L3, which they do not hold (a
-    /// <see cref="IO.Astrodynamics.Exceptions.SpiceException"/> since R03 of #668), and the memory provider without their
-    /// states throws <see cref="InvalidOperationException"/> for all five, missing data, not a bad argument (#680 review,
-    /// 2026-11-14).
+    /// <see cref="CelestialItem.Create"/> reads no information of a Lagrange point and builds it from its state at J2000 TDB:
+    /// on both providers it builds the five points, with their orbit on SPICE where its kernels hold their state, without one
+    /// for L3, which they do not hold, and for all five on the memory provider without their states, missing data, not a bad
+    /// argument; a read of the point at an epoch without its state throws <see cref="InvalidOperationException"/> on both (a
+    /// <see cref="IO.Astrodynamics.Exceptions.SpiceException"/> for SPICE's L3 since R03 of #668). Before #862 (decided by
+    /// S. Guillet, 2026-12-05), <see cref="CelestialItem.Create"/> threw that exception for the missing state at J2000 (#680
+    /// review, 2026-11-14).
     /// </summary>
     [Theory]
     [MemberData(nameof(LagrangeIdPaths))]
@@ -99,9 +102,14 @@ public class MemoryDataProviderBodyTests
     {
         if (path == "CelestialItem.Create")
         {
-            Assert.Contains($"OK Lagrange id {id}, {path}: SPICE {(id == 393 ? "SpiceException" : "no exception")}",
+            Assert.Contains($"OK Lagrange id {id}, {path}: SPICE no exception", ChildOutput.Value);
+            Assert.Contains($"OK Lagrange id {id}, {path}: memory without its state no exception", ChildOutput.Value);
+            Assert.Contains($"OK Lagrange id {id}, {path}: SPICE {(id == 393 ? "without" : "with")} an orbit", ChildOutput.Value);
+            Assert.Contains($"OK Lagrange id {id}, {path}: memory without its state, without an orbit", ChildOutput.Value);
+            Assert.Contains($"OK Lagrange id {id}, read at 2024-06-21T12:00:00.0000000 TDB: SPICE {(id == 393 ? "SpiceException" : "no exception")}",
                 ChildOutput.Value);
-            Assert.Contains($"OK Lagrange id {id}, {path}: memory without its state InvalidOperationException", ChildOutput.Value);
+            Assert.Contains($"OK Lagrange id {id}, read at 2024-06-21T12:00:00.0000000 TDB: memory without its state InvalidOperationException",
+                ChildOutput.Value);
             return;
         }
 
@@ -112,7 +120,8 @@ public class MemoryDataProviderBodyTests
 
     /// <summary>
     /// The static objects of <c>Barycenters</c>, <c>PlanetsAndMoons</c> and <c>Stars</c> on a memory provider set before any
-    /// static class is read, holding the Earth's information only: <c>CelestialItem.Create(391)</c> throws the provider's
+    /// static class is read, holding the Earth's information only: <c>CelestialItem.Create(391)</c> builds L1 without an
+    /// orbit (#862, decided by S. Guillet, 2026-12-05) and its read throws the provider's
     /// <see cref="InvalidOperationException"/> for the missing state of L1, a provider-backed member of a static object the
     /// provider's <see cref="ArgumentException"/> naming <c>naifId</c> at each read; once the data are added, the members
     /// are the data given, combined by exact subtractions. Before, the first read of <c>Barycenters</c> threw a
@@ -127,7 +136,8 @@ public class MemoryDataProviderBodyTests
             _output.WriteLine(line);
         }
 
-        Assert.Contains("OK CelestialItem.Create(391) without its state: InvalidOperationException", output);
+        Assert.Contains("OK CelestialItem.Create(391) without its state, without an orbit", output);
+        Assert.Contains("OK L1's read without its state: InvalidOperationException", output);
         Assert.Contains("OK SolarSystemBarycenter.GM without its information, read 2: ArgumentException", output);
         Assert.Contains("OK L1's state is the stored state of 391 minus that of the Earth barycentre", output);
         Assert.Contains("OK SunBody's orbit is its state about the solar system barycentre", output);

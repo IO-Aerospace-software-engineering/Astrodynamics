@@ -126,12 +126,15 @@ public class NativeAbortGuardTests
     /// <summary>
     /// The Lagrange points 391 to 395, which the solar system kernels do not name (<c>bodc2n_c</c> finds none of them), have
     /// no body information (#672), but <see cref="CelestialItem.Create"/> builds them as a <see cref="LagrangePoint"/>
-    /// without reading it, as before. L3 (393) is left out: <c>Data/SolarSystem</c> has no SPK for it, and the
-    /// <see cref="LagrangePoint"/> constructor reads its state at J2000 TDB.
+    /// without reading it, as before. Its orbit is its state at J2000 TDB about the Earth barycentre, that of the public
+    /// constructor at J2000 for the points <c>Data/SolarSystem</c> holds, and null for L3 (393), which it does not hold
+    /// (#862, decided by S. Guillet, 2026-12-05: before, <see cref="CelestialItem.Create"/> threw SPICE's error naming
+    /// J2000), as a planet the kernels do not chain to its barycentre, so that it has no centre of motion to list.
     /// </summary>
     [Theory]
     [InlineData(391)]
     [InlineData(392)]
+    [InlineData(393)]
     [InlineData(394)]
     [InlineData(395)]
     public void LagrangePoint_TheKernelsDoNotName_IsBuiltByCreateOnly(int id)
@@ -142,6 +145,16 @@ public class NativeAbortGuardTests
         var point = Assert.IsType<LagrangePoint>(CelestialItem.Create(id));
         Assert.Equal(id, point.NaifId);
         Assert.Equal($"L{id - 390}", point.Name);
+        if (id == 393)
+        {
+            Assert.Null(point.InitialOrbitalParameters);
+            Assert.Empty(point.GetCentersOfMotion());
+            return;
+        }
+
+        LabelAssert.Equal(new LagrangePoint(new SolarSystemObjects.NaifObject(id, $"L{id - 390}")).InitialOrbitalParameters,
+            point.InitialOrbitalParameters);
+        Assert.Equal([3, 0], point.GetCentersOfMotion().Select(x => x.NaifId));
     }
 
     /// <summary>

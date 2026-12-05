@@ -34,11 +34,20 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   `EARTH BARYCENTER`, `0`), a Lagrange point (391 to 395) or a body (`CelestialItem.Create`), a spacecraft from its
   kernels for a negative identifier; the object of `sub-point` likewise, but a site, which has no sub-observer point
   ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842): a barycentre exited with
-  code 2 before). A Lagrange point is read at J2000 TDB when it is built, so its SPK covers that epoch
-  ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862)). The arguments
+  code 2 before). A Lagrange point is read at the epochs asked, whatever its SPK covers at J2000 TDB, and an epoch its
+  SPK does not cover gives SPICE's error naming that epoch, exit code 1
+  ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862): before, its construction read
+  J2000 and failed there). The arguments
   that need a celestial body, the body of `celestial-body-info`, `orientation` and `sub-point`, `--body` and
   `--center`, refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded
   kernel gives them a frame, with exit code 2 and a message that names the argument and what was given.
+  An orbit needs the GM of its centre: `orbital-parameters-converter` refuses a `--center` whose GM is not finite and
+  above 0 (a body read from kernels that hold no `BODYnnn_GM`, as Elara, 507, with `gm_de440.tpc`), and `ephemeris
+  --as keplerian` or `--as equinoctial` an observer of none (a Lagrange point, a site, such a body), with exit code 2
+  and a message under `--center` or `--as` that names it and its `BODYnnn_GM`; `ephemeris --as state` needs no GM and
+  writes the states ([#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863), decided
+  by S. Guillet, 2026-12-05: before, the converter wrote Keplerian elements about Elara as a state of zero velocity
+  with exit code 0, and the elements relative to a Lagrange point ended with the library's error, exit code 1).
 - **Values.** A number in invariant culture, a dot as decimal separator and no thousands separator, finite, in SI units and
   radians, or followed by a unit of its dimension: `km` for a length, `km/s` for a speed, `deg` for an angle
   (`400000km`, `7.5km/s`, `51.6deg`); `m`, `m/s`, `rad`, `kg` and `m2` are read too.

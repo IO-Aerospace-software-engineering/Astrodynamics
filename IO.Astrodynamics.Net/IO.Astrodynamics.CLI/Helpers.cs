@@ -83,6 +83,35 @@ public class Helpers
     }
 
     /// <summary>
+    /// <paramref name="centre"/> when its GM is finite and above 0, which the conversions of orbital parameters and the
+    /// two-body motion need (#863, decided by S. Guillet, 2026-12-05: the library refuses it with an
+    /// <see cref="InvalidOperationException"/>, exit code 1, and converted before to an eccentricity of +Infinity or a
+    /// velocity of zero), otherwise an input error under <paramref name="argument"/>, as #842 reports a centre that is not
+    /// a celestial body.
+    /// </summary>
+    /// <param name="centre">The centre of motion of the orbit, or the observer of the states.</param>
+    /// <param name="text">The argument that names it, as given.</param>
+    /// <param name="argument">The argument the error is reported under.</param>
+    /// <param name="need">What needs the GM, for the message.</param>
+    /// <param name="remedy">What to give instead, for the message.</param>
+    /// <exception cref="CliInputException">The GM of <paramref name="centre"/> is not finite and above 0.</exception>
+    internal static T RequireGravitationalParameter<T>(T centre, string text, string need, string argument, string remedy) where T : ILocalizable
+    {
+        var gm = centre.GM;
+        if (IO.Astrodynamics.OrbitalParameters.OrbitalParameters.IsGravitationalParameter(gm))
+        {
+            return centre;
+        }
+
+        var given = text.Trim();
+        var id = centre.NaifId.ToString(CultureInfo.InvariantCulture);
+        throw new CliInputException(
+            $"{argument}: {need} needs the GM of {(given == id ? id : $"'{given}' ({id})")}, {centre.Name}, finite and above 0, and it has " +
+            $"{gm.ToString(CultureInfo.InvariantCulture)} m^3/s^2: a Lagrange point or a site has none, and for a body read from the kernels " +
+            $"the kernel pool holds no BODY{id}_GM. {remedy}");
+    }
+
+    /// <summary>
     /// The celestial body of an argument that needs one (the body of <c>celestial-body-info</c>, <c>orientation</c> and
     /// <c>sub-point</c>, <c>--body</c> and <c>--center</c>): <c>new CelestialBody(objectId)</c>, but for an identifier
     /// <see cref="CelestialItem.Create"/> builds as another item, a barycentre (0 to 9), a Lagrange point (391 to 395) or an

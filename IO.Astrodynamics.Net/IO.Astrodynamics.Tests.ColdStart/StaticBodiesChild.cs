@@ -27,8 +27,9 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// static class is read. Before, the first read of <see cref="Barycenters"/> threw a
 /// <see cref="TypeInitializationException"/> (its initializer read the information of the barycentres 0 to 9), which the
 /// runtime keeps for the life of the process: every later use failed, even once the data existed. Now
-/// <see cref="CelestialItem.Create"/> of L1 throws the provider's <see cref="InvalidOperationException"/> for its missing
-/// state, a provider-backed member of a static object the provider's <see cref="ArgumentException"/> naming
+/// <see cref="CelestialItem.Create"/> of L1 builds it without an orbit (#862, decided by S. Guillet, 2026-12-05: before, it
+/// threw) and its read throws the provider's <see cref="InvalidOperationException"/> for its missing state, a
+/// provider-backed member of a static object the provider's <see cref="ArgumentException"/> naming
 /// <c>naifId</c>, at each read, and once the information and the states are added the members are the data given,
 /// combined by exact subtractions, the orbits rotated into ECLIPJ2000, the frame of the static objects (#559).
 /// </para>
@@ -72,9 +73,13 @@ internal static class StaticBodiesChild
             provider.AddCelestialBodyInfo(EarthInfo);
             Configuration.Instance.SetDataProvider(provider);
 
-            // L1 reads its state about the Earth barycentre: the provider has none
-            var create = Expect<InvalidOperationException>("CelestialItem.Create(391) without its state", () => CelestialItem.Create(391));
-            Check($"the missing state names the target 391 ({create.Message})", create.Message.Contains("391"));
+            // L1 reads its state about the Earth barycentre at J2000: the provider has none, so Create builds it without an
+            // orbit (#862), and its read throws
+            var created = CelestialItem.Create(391);
+            Check("CelestialItem.Create(391) without its state, without an orbit", created.InitialOrbitalParameters == null);
+            var read = Expect<InvalidOperationException>("L1's read without its state",
+                () => created.GetEphemeris(J2000, Barycenters.EarthBarycenter, Frame.ECLIPJ2000, Aberration.None));
+            Check($"the missing state names the target 391 ({read.Message})", read.Message.Contains("391"));
 
             // A provider-backed member throws the provider's exception at each read, and nothing is cached
             for (int i = 1; i <= 2; i++)

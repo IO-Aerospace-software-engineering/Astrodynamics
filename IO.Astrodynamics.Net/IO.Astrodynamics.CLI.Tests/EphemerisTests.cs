@@ -500,4 +500,29 @@ public class EphemerisTests
             Assert.Equal(double.Parse(res, CultureInfo.InvariantCulture), json.RootElement.GetProperty("angle_rad").GetDouble());
         }
     }
+
+    /// <summary>
+    /// The elements of states relative to an observer whose GM is not finite and above 0, a Lagrange point (391), are an
+    /// input error under <c>--as</c> (exit code 2; #863, decided by S. Guillet, 2026-12-05): before, the eccentricity error
+    /// of <c>--as keplerian</c> and the NaN f of <c>--as equinoctial</c> (exit code 1). The states themselves need no GM and
+    /// are written.
+    /// </summary>
+    [Theory]
+    [InlineData("keplerian")]
+    [InlineData("equinoctial")]
+    public void Elements_RelativeToALagrangePoint_AreAnInputError(string kind)
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(2, Ephemeris("301", "391", "--as", kind));
+            _output.WriteLine(error.TrimEnd());
+            Assert.StartsWith($"Error: --as {kind}: ", error);
+            Assert.Contains("391", error);
+            Assert.Contains("BODY391_GM", error);
+            Assert.Contains("a Lagrange point or a site has none", error);
+            Assert.Single(error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+
+            Assert.NotEmpty(CliRun.Ok(Ephemeris("301", "391", "--as", "state")));
+        }
+    }
 }
