@@ -32,15 +32,18 @@ namespace IO.Astrodynamics.Tests.Frame;
 /// </remarks>
 public class TemeFrameTests
 {
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 42490199772, 2026-11-08), positions in m,
-    // velocities in m/s. Measured: GMAT 0.0936 m (LEO), 0.558 m (GEO), 9.39e-5 m/s; ERFA 2006/2000B 9.03e-4 m, 1.81e-2
-    // m, 6.43e-6 m/s; ERFA 2006/2000A 1.89e-2 m, 0.106 m, 9.40e-6 m/s. The five TLEs at their epoch 0.371 m (TDRS 6),
-    // 5.93e-5 m/s, their TEME states 9.3e-6 m from Vallado's code; at an instant 6.60e-2 m, 7.57e-5 m/s, TEME 3.65e-3 m
-    // (the ISS of 2024 at a TDB instant, whose TT the library and CSPICE convert 1 us apart). Before #599 (tsince
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run CIRUN, 2026-12-05), positions in m,
+    // velocities in m/s. Measured: GMAT 0.0935 m (LEO), 0.558 m (GEO), 9.39e-5 m/s; ERFA 2006/2000B 1.33e-4 m, 1.07e-3
+    // m, 2.25e-7 m/s; ERFA 2006/2000A 1.89e-2 m, 0.106 m, 1.04e-5 m/s. The five TLEs at their epoch 0.369 m (TDRS 6),
+    // 5.98e-5 m/s, their TEME states 9.3e-6 m from Vallado's code; at an instant 6.50e-2 m, 7.73e-5 m/s, TEME 3.65e-3 m
+    // (the ISS of 2024 at a TDB instant, whose TT the library and CSPICE convert 1 us apart). Before #908 (the t² term of
+    // γ̄ of the opposite sign, CI run 42490199772, 2026-11-08): ERFA 2006/2000B 9.03e-4 m, 1.81e-2 m, 6.43e-6 m/s, 2000A
+    // 9.40e-6 m/s, the TLEs 0.371 m and 5.93e-5 m/s at their epoch, 6.60e-2 m and 7.57e-5 m/s at an instant, GMAT and the
+    // positions of 2000A the same to the digits printed. Before #599 (tsince
     // counted in TDB seconds from the epoch the library converted): TEME 8.07e-3 m at the epoch, 0.520 m at an instant
     private const double GmatPositionLeo = 0.19, GmatPositionGeo = 1.2, GmatVelocity = 1.9e-4;
-    private const double Cip2000BPositionLeo = 1.9e-3, Cip2000BPositionGeo = 3.7e-2, Cip2000BVelocity = 1.3e-5;
-    private const double Cip2000APositionLeo = 3.8e-2, Cip2000APositionGeo = 0.22, Cip2000AVelocity = 1.9e-5;
+    private const double Cip2000BPositionLeo = 2.7e-4, Cip2000BPositionGeo = 2.2e-3, Cip2000BVelocity = 4.5e-7;
+    private const double Cip2000APositionLeo = 3.8e-2, Cip2000APositionGeo = 0.22, Cip2000AVelocity = 2.1e-5;
     private const double TlePosition = 0.75, TleVelocity = 1.2e-4, TleTemePosition = 1.9e-5;
     private const double TleInstantPosition = 0.14, TleInstantVelocity = 1.6e-4, TleInstantTemePosition = 7.4e-3;
 

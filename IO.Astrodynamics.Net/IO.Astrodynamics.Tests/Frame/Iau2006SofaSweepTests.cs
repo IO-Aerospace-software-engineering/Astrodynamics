@@ -156,7 +156,8 @@ public class Iau2006SofaSweepTests
     }
 
     // Tolerances, with the maximum deviation measured on 2026-10-04 over the 300 epochs:
-    // - CIP X, Y: IAU 2000B nutation is specified at 1 mas (4.8e-9 rad) against IAU 2000A; measured 3.55e-9.
+    // - CIP X, Y: IAU 2000B nutation is specified at 1 mas (4.8e-9 rad) against IAU 2000A; measured 3.55e-9 (X) and
+    //   2.66e-9 (Y) on 2026-12-05, after #908 (Y 3.54e-9 before, the t² term of γ̄ of the opposite sign).
     private const double CipTolerance = 5e-9;
 
     // - CIO locator s, given SOFA's X, Y: same series and arguments as iauS06; measured 9.3e-23.
@@ -165,6 +166,6 @@ public class Iau2006SofaSweepTests
     // - ERA: double resolution of the two-part date (about 2e-12 day, i.e. 1.1e-11 rad); measured 1.3e-11.
     private const double EraTolerance = 2e-11;
 
-    // - GCRS to TIRS: inherits the CIP deviation; measured 4.23e-9 rad.
+    // - GCRS to TIRS: inherits the CIP deviation; measured 4.21e-9 rad on 2026-12-05 (4.23e-9 before #908).
     private const double TirsTolerance = 5e-9;
 }

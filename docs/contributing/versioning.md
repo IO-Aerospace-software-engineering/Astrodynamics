@@ -252,6 +252,22 @@ Current version information and release notes since 8.0. Breaking changes are ca
   sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
   runner's geodetic coordinates take the same conversion, hence its four cases. Migration: none.
 
+- **The t² term of the precession angle γ̄ takes the sign of IAU SOFA**
+  ([#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908), found by #340, decided by
+  S. Guillet for 11.2.0). `Iau2006Model.FukushimaWilliamsAngles` wrote the t² term of γ̄ as −0.4932044″, where IAU SOFA's
+  `iauPfw06` (IAU 2006 precession, Hilton et al. 2006) has +0.4932044″, its other coefficients those of `iauPfw06` and
+  `iauObl06`. The CIP of `Frame.CIRS`, `Frame.TIRS`, `Frame.TEME` and `ItrsFrame` moved by 0.14 mas in 2025 (about
+  4.5 mm on the ground), growing as t² from J2000, within the 1 mas of IAU 2000B. The four angles are now `iauPfw06`'s bit
+  for bit from 1900 to 2100 (`FukushimaWilliamsAnglesTests`, reference `tools/sofa_reference/pfw06_ref.c`), and the
+  GCRS → ITRS rotation is within 8.4e-12 rad of SOFA emulating the library's model (IAU 2006 precession, IAU 2000B
+  nutation with the P03 adjustments; `ItrsFrameTests`, `itrs_ref.c`), 1.0e-9 rad before. Against ERFA's CIP route with
+  IAU 2006/2000B, TEME → ICRF is within 0.13 mm (LEO) and 1.1 mm (GEO) from 1980 to 2026, 0.9 mm and 18 mm before; the
+  other figures of [Frames](../reference/frames.md) and [Standards & Units](../standards-and-units.md#measured-agreement-with-sofa)
+  are the same to the digits shown. A TLE or TEME state rotated to ICRF moves by as much (0.14 mas, about 5 mm in LEO in
+  2025), and so the numerical propagation of a TLE spacecraft, which starts from it, and the fit of `ToTle`,
+  whose TEME target moves alike (the equatorial case of #452 fitted on another point of its text grid, 5.213 m from its
+  target, 5.160 m before). No golden moved. Migration: none.
+
 **Known limitations**
 
 Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)) and the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)), fixed by this release, and:

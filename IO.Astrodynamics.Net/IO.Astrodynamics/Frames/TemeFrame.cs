@@ -31,9 +31,10 @@ namespace IO.Astrodynamics.Frames;
 /// TIRS) the angular velocity of that frame applies.
 /// </para>
 /// <para>
-/// Measured on 2026-11-08 (<c>tools/teme_reference</c>, 1980 to 2026): within 1 mm (LEO) and 19 mm (GEO) of ERFA's CIP
-/// route with IAU 2006/2000B, 0.55 mas of it with IAU 2006/2000A; GMAT R2026a's TEME → EarthICRF is up to 9 cm (LEO) and
-/// 56 cm (GEO) from both, the kinematic terms of the 1994 equation of the equinoxes it applies from 1997-02-27.
+/// Measured on 2026-12-05 (<c>tools/teme_reference</c>, 1980 to 2026): within 0.13 mm (LEO) and 1.1 mm (GEO) of ERFA's
+/// CIP route with IAU 2006/2000B (1 mm and 19 mm before #908, the t² term of γ̄ of the opposite sign), 0.55 mas of it with
+/// IAU 2006/2000A; GMAT R2026a's TEME → EarthICRF is up to 9 cm (LEO) and 56 cm (GEO) from both, the kinematic terms of
+/// the 1994 equation of the equinoxes it applies from 1997-02-27.
 /// </para>
 /// </remarks>
 public sealed class TemeFrame : Frame

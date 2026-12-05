@@ -10,9 +10,10 @@ namespace IO.Astrodynamics.Frames;
 /// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/>.
 ///
 /// Uses IAU 2006 precession (Fukushima-Williams angles) with IAU 2000B nutation (77 luni-solar terms).
-/// Accuracy: ~1 mas for nutation, sub-µas for precession and frame bias. Against SOFA (IAU 2006/2000A)
-/// from 1990 to 2040, CIP X and Y agree within 3.6e-9 rad (0.73 mas) and the GCRS to TIRS matrix within
-/// 4.3e-9 rad (Iau2006SofaSweepTests).
+/// Accuracy: ~1 mas for nutation, sub-µas for precession and frame bias. The Fukushima-Williams angles are SOFA's
+/// iauPfw06 bit for bit from 1900 to 2100 (FukushimaWilliamsAnglesTests; before #908 the t² term of γ̄ had the opposite
+/// sign, 0.14 mas of the CIP in 2025). Against SOFA (IAU 2006/2000A) from 1990 to 2040, CIP X and Y agree within
+/// 3.6e-9 rad (0.73 mas) and the GCRS to TIRS matrix within 4.2e-9 rad (Iau2006SofaSweepTests).
 /// </summary>
 /// <remarks>
 /// The terrestrial step TIRS → ITRS (polar motion) is <see cref="ItrsFrame"/>'s: <see cref="PolarMotionMatrix"/> of the
@@ -54,7 +55,7 @@ public static class Iau2006Model
     {
         double gamb = ((-0.052928
             + (10.556378
-            + (-0.4932044
+            + (0.4932044
             + (-0.00031238
             + (-0.000002788
             + 0.0000000260

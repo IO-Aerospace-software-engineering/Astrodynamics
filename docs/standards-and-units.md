@@ -130,9 +130,16 @@ deviations, measured on 2026-10-04:
 | GCRS to TIRS rotation | 4.2e-9 rad (0.87 mas) | 5e-9 rad | inherits the CIP deviation |
 | GCRS to ITRS rotation (`ItrsFrame`), the EOP of IERS finals2000A from 2025 to 2027, `ItrsFrameTests` against `tools/sofa_reference/itrs_ref.c`, measured 2026-12-04 | 4.0e-9 rad (0.82 mas) | 5e-9 rad | inherits the CIP deviation, the pole the same on both sides |
 
+Measured again on 2026-12-05, after the t² term of γ̄ took the sign of SOFA's `iauPfw06`
+([#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908)): the same figures to the digits
+shown (CIP Y 2.7e-9 rad, 3.5e-9 before; GCRS to TIRS 4.21e-9, 4.23e-9 before; GCRS to ITRS 3.96e-9, 3.98e-9 before).
+
 `Iau2006ModelTests` also checks the nutation against SOFA `iauNut00b` with the P03 adjustments to
 1e-13 rad between 1990 and 2050, and the CIO locator against `iauS06` to 1e-11 rad where its
-periodic terms peak.
+periodic terms peak. `FukushimaWilliamsAnglesTests` checks the Fukushima-Williams precession angles against SOFA
+`iauPfw06` bit for bit from 1900 to 2100, and `ItrsFrameTests` the GCRS to ITRS rotation against SOFA emulating the
+library's model (IAU 2006 precession, IAU 2000B nutation with the P03 adjustments) to 8.4e-12 rad, the resolution of the
+dates (`tools/sofa_reference/pfw06_ref.c`, `itrs_ref.c`).
 
 ## NAIF IDs
 

@@ -158,11 +158,12 @@ namespace IO.Astrodynamics.Tests.Coordinates
         }
 
         // The TLE against the ICRF state of tools/teme_reference (Vallado's SGP4 rotated by ERFA, IAU 2006/2000B): the residual
-        // is that of the SGP4 state and of the TEME rotation (9.03e-4 m in LEO, TemeFrameTests), not the rounding of the angles.
-        // The worst, the same on Linux x64, Windows x64 and macOS arm64 (CI run 43595573884, 2026-11-14): 1.101e-13 rad in RA
-        // and 5.870e-11 rad in Dec; twice the worst, rounded up at the second significant digit
-        private const double TleRaTolerance = 2.3e-13;
-        private const double TleDecTolerance = 1.2e-10;
+        // is that of the SGP4 state and of the TEME rotation (1.33e-4 m in LEO, TemeFrameTests), not the rounding of the angles.
+        // The worst, the same on Linux x64, Windows x64 and macOS arm64 (CI run CIRUN, 2026-12-05): 1.776e-15 rad in RA
+        // and 4.076e-12 rad in Dec; twice the worst, rounded up at the second significant digit. Before #908 (the t² term of
+        // γ̄ of the opposite sign, 9.03e-4 m in LEO) 1.101e-13 rad and 5.870e-11 rad (CI run 43595573884, 2026-11-14)
+        private const double TleRaTolerance = 3.6e-15;
+        private const double TleDecTolerance = 8.2e-12;
 
         [Fact]
         public void ToEquatorial_IsInvariantUnderAChangeOfFrame()

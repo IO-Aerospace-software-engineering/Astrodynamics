@@ -235,6 +235,7 @@ before it.
 |---------|-----------|---------|
 | SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY) | IERS 20 C04, 2000 to 2026 | 1.16 mas, 3.6 cm (most of it the dX/dY left out) |
 | SOFA's IAU 2006/2000A rotation without dX/dY | finals2000A, 2025 to 2027 | 0.82 mas, 2.5 cm |
+| SOFA emulating the library's model (IAU 2006 precession, IAU 2000B nutation with the P03 adjustments), the same EOP (measured 2026-12-05, after [#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908)) | finals2000A, 2025 to 2027 | 8.4e-12 rad, 0.05 mm (the resolution of the dates; 1.0e-9 rad, 6.5 mm, before #908) |
 | SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 27 cm |
 | Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
 | Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, confirmed by S. Guillet, 2026-12-05) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
@@ -338,11 +339,14 @@ rotation about z.
   `Frame.TEME` by `SpiceDataProvider` and `MemoryDataProvider`, and `SpiceApi.TransformFrame` composes a TEME end
   through ICRF (as it composes the frame of a site only the library holds, #668); the native TEME of the C++ layer is no longer used. An ephemeris read in TEME is read in J2000
   and rotated (#558). A frame built by name equals `Frame.TEME` ([Equality](#equality), #562).
-- **Measured** (`tools/teme_reference`, 2026-11-08; a LEO and a GEO state at 13 epochs from 1980 to 2026): within
-  0.9 mm (LEO) and 18 mm (GEO) of ERFA's CIP route with IAU 2006/2000B, 19 mm and 106 mm (0.55 mas, IAU 2000B's
+- **Measured** (`tools/teme_reference`, 2026-12-05; a LEO and a GEO state at 13 epochs from 1980 to 2026): within
+  0.13 mm (LEO) and 1.1 mm (GEO) of ERFA's CIP route with IAU 2006/2000B, 19 mm and 106 mm (0.55 mas, IAU 2000B's
   accuracy) of the route with IAU 2006/2000A, and 9.4 cm and 56 cm of GMAT R2026a's TEME → EarthICRF, whose residual is
   the kinematic terms of the 1994 equation of the equinoxes that GMAT applies from 1997-02-27 (up to 2.6 mas) and
-  Vallado's TEME leaves out; velocities within 0.094 mm/s of GMAT.
+  Vallado's TEME leaves out; velocities within 0.094 mm/s of GMAT. Before 11.2.0 the t² term of the precession angle γ̄
+  had the sign opposite to IAU SOFA's `iauPfw06`
+  ([#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908)): 0.9 mm and 18 mm from the
+  2006/2000B route.
 
 Before 11.0.0 TEME was ITRF93 of the Earth's binary PCK composed with R3(GAST06) of UTC: 0.3″ to 23.3″ from the
 definition over 2000–2026 (70 to 797 m in LEO, up to 4.75 km at the geostationary radius), with a spurious rotation
