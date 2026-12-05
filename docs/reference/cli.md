@@ -34,8 +34,10 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   `EARTH BARYCENTER`, `0`), a Lagrange point (391 to 395) or a body (`CelestialItem.Create`), a spacecraft from its
   kernels for a negative identifier; the object of `sub-point` likewise, but a site, which has no sub-observer point
   ([#842](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/842): a barycentre exited with
-  code 2 before). A Lagrange point is read at J2000 TDB when it is built, so its SPK covers that epoch
-  ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862)). The arguments
+  code 2 before). A Lagrange point is read at the epochs asked, whatever its SPK covers at J2000 TDB, and an epoch its
+  SPK does not cover gives SPICE's error naming that epoch, exit code 1
+  ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862): before, its construction read
+  J2000 and failed there). The arguments
   that need a celestial body, the body of `celestial-body-info`, `orientation` and `sub-point`, `--body` and
   `--center`, refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded
   kernel gives them a frame, with exit code 2 and a message that names the argument and what was given.

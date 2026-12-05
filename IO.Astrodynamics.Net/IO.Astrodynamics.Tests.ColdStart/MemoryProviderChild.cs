@@ -34,8 +34,10 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// <see cref="ArgumentException"/> naming <c>naifId</c> that the SPICE provider throws for the same identifiers, checked
 /// against SPICE, the reference, before the swap; a body whose barycentre's information the provider lacks still builds
 /// without an orbit, as on SPICE, which names every barycentre. A Lagrange point (391 to 395) is no unknown identifier for
-/// <see cref="CelestialItem.Create"/>, which reads its state and not its information: its missing state throws
-/// <see cref="InvalidOperationException"/>, as SPICE for L3, whose state its kernels lack.
+/// <see cref="CelestialItem.Create"/>, which reads its state at J2000 TDB and not its information: the point builds on both
+/// providers, without an orbit where that state is missing, as SPICE's L3, whose state its kernels lack, and a read of it at
+/// an epoch without its state throws <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05:
+/// before, <see cref="CelestialItem.Create"/> threw for the missing state at J2000).
 /// </para>
 /// <para>
 /// The kernels are loaded and the static frames built under SPICE first, the reference: the Earth built at 1500-01-01,
@@ -83,6 +85,7 @@ internal static class MemoryProviderChild
             var spiceUnknownIds = ThrownByUnknownIds(new SpiceDataProvider());
             // The reference of the Lagrange points, which CelestialItem.Create builds without reading their information
             var spiceLagrangeIds = ThrownByIds(new SpiceDataProvider(), LagrangeIds);
+            var spiceLagrangePoints = BuiltLagrangePoints();
 
             // The Earth's info only; then with its barycentre's and the SSB's, no state
             CheckWithoutOrbit("memory, the Earth's info only", Build(399, T0, EarthInfo));
@@ -114,7 +117,7 @@ internal static class MemoryProviderChild
             CheckWithoutOrbit("memory, the Moon's info only", Build(301, T0, MoonInfo));
 
             CheckUnknownIds(spiceUnknownIds);
-            CheckLagrangeIds(spiceLagrangeIds);
+            CheckLagrangeIds(spiceLagrangeIds, spiceLagrangePoints);
             CheckOrientationCache();
             return 0;
         }
@@ -162,6 +165,30 @@ internal static class MemoryProviderChild
     private static readonly int[] LagrangeIds = [391, 392, 393, 394, 395];
 
     private const int L3 = 393;
+
+    // Under the global provider, whether the point CelestialItem.Create builds for each Lagrange id has an orbit, and the
+    // exception of its read from the solar system barycentre at T0, null for none
+    private static Dictionary<int, (bool HasOrbit, Exception Read)> BuiltLagrangePoints()
+    {
+        var points = new Dictionary<int, (bool HasOrbit, Exception Read)>();
+        foreach (int id in LagrangeIds)
+        {
+            var point = CelestialItem.Create(id);
+            Exception read = null;
+            try
+            {
+                point.GetEphemeris(T0, new Barycenter(0), Frame.ICRF, Aberration.None);
+            }
+            catch (Exception e)
+            {
+                read = e;
+            }
+
+            points[id] = (point.InitialOrbitalParameters != null, read);
+        }
+
+        return points;
+    }
 
     private static Dictionary<(int Id, string Path), Exception> ThrownByUnknownIds(IDataProvider provider) =>
         ThrownByIds(provider, UnknownIds);
@@ -215,27 +242,38 @@ internal static class MemoryProviderChild
     }
 
     // A Lagrange point is no unknown id for CelestialItem.Create, which builds a LagrangePoint from the Earth barycentre and
-    // the point's state without reading the point's information: its missing state is missing data. GetCelestialBodyInfo
-    // and new CelestialBody of an id SPICE does not name throw ArgumentException naming naifId on both providers; Create
-    // builds the point on SPICE where its kernels hold its state, throws InvalidOperationException where they do not (L3),
-    // and throws InvalidOperationException for every point on a memory provider without their states, the type of SPICE's
-    // missing L3. The static barycentres were built under SPICE by the reference (#680 review, 2026-11-14)
-    private static void CheckLagrangeIds(Dictionary<(int Id, string Path), Exception> spice)
+    // the point's state at J2000 TDB without reading the point's information: its missing state is missing data.
+    // GetCelestialBodyInfo and new CelestialBody of an id SPICE does not name throw ArgumentException naming naifId on both
+    // providers; Create builds every point on both providers (#862, decided by S. Guillet, 2026-12-05: before, it threw
+    // InvalidOperationException where the state at J2000 was missing, #680 review, 2026-11-14), with its orbit on SPICE
+    // where its kernels hold its state, without one where they do not (L3) and for every point on a memory provider without
+    // their states, as a planet the kernels do not chain to its barycentre; a read of the point at an epoch without its state
+    // throws InvalidOperationException on both, SPICE's for L3. The static barycentres were built under SPICE by the
+    // reference
+    private static void CheckLagrangeIds(Dictionary<(int Id, string Path), Exception> spice,
+        Dictionary<int, (bool HasOrbit, Exception Read)> spicePoints)
     {
         var provider = Provider(EarthInfo, EarthBarycenterInfo, SsbInfo, SunInfo);
         Configuration.Instance.SetDataProvider(provider);
         var memory = ThrownByIds(provider, LagrangeIds);
+        var memoryPoints = BuiltLagrangePoints();
         foreach (var (key, reference) in spice)
         {
             var thrown = memory[key];
             if (key.Path == "CelestialItem.Create")
             {
+                var (spiceOrbit, spiceRead) = spicePoints[key.Id];
+                var (memoryOrbit, memoryRead) = memoryPoints[key.Id];
+                Check($"Lagrange id {key.Id}, {key.Path}: SPICE {Describe(reference)}", reference == null);
+                Check($"Lagrange id {key.Id}, {key.Path}: memory without its state {Describe(thrown)}", thrown == null);
+                Check($"Lagrange id {key.Id}, {key.Path}: SPICE {(spiceOrbit ? "with" : "without")} an orbit", spiceOrbit == (key.Id != L3));
+                Check($"Lagrange id {key.Id}, {key.Path}: memory without its state, without an orbit", !memoryOrbit);
                 // SPICE's missing state is a SpiceException, an InvalidOperationException (R03 of #668)
-                var spiceExpected = key.Id == L3 ? typeof(SpiceException) : null;
-                Check($"Lagrange id {key.Id}, {key.Path}: SPICE {Describe(reference)}", reference?.GetType() == spiceExpected);
-                Check($"Lagrange id {key.Id}, {key.Path}: memory without its state {Describe(thrown)}, SPICE without L3's state " +
-                      $"{Describe(spice[(L3, key.Path)])}",
-                    thrown?.GetType() == typeof(InvalidOperationException) && spice[(L3, key.Path)] is InvalidOperationException);
+                Check($"Lagrange id {key.Id}, read at {T0}: SPICE {Describe(spiceRead)}",
+                    spiceRead?.GetType() == (key.Id == L3 ? typeof(SpiceException) : null));
+                Check($"Lagrange id {key.Id}, read at {T0}: memory without its state {Describe(memoryRead)}, SPICE without L3's state " +
+                      $"{Describe(spicePoints[L3].Read)}",
+                    memoryRead?.GetType() == typeof(InvalidOperationException) && spicePoints[L3].Read is InvalidOperationException);
                 continue;
             }
 

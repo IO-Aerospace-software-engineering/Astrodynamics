@@ -26,8 +26,9 @@ namespace IO.Astrodynamics.DataProvider;
 /// <c>naifId</c>, as the SPICE provider for an id SPICE does not name or that is not a celestial body's (#672), and so do
 /// <c>new CelestialBody(id)</c> and <see cref="CelestialItem.Create"/> of that id (#680, decided by S. Guillet,
 /// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), except <see cref="CelestialItem.Create"/> of a
-/// Lagrange point (391 to 395), which reads the point's state, not its information: a missing state throws
-/// <see cref="InvalidOperationException"/>, as on SPICE. A body whose barycentre's information the provider
+/// Lagrange point (391 to 395), which reads the point's state at J2000 TDB, not its information: a missing state builds the
+/// point without an orbit, as on SPICE, and a read of it at an epoch without its state throws
+/// <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05). A body whose barycentre's information the provider
 /// lacks still builds without an orbit, as on SPICE, which names every barycentre. The static objects of
 /// <see cref="SolarSystemObjects.Barycenters"/>, <see cref="SolarSystemObjects.PlanetsAndMoons"/> and
 /// <see cref="SolarSystemObjects.Stars"/> read the provider at the first read of a member that needs its data: a provider
