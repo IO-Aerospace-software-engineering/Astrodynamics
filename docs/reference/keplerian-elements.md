@@ -81,6 +81,18 @@ removed in 11.0.0).
 | `TimeToRadius(double radius)` | Epoch at a radius after the periapsis: the next on an ellipse (e ≤ 1 − 1e-6), before `Epoch` on an open orbit already past it, `Epoch` on a circular orbit; throws when the orbit never reaches it or `Time` cannot hold the epoch; within 1e-6 of e = 1 the conic's time in universal variables (#753) |
 | `TimeToSphereOfInfluence()` | Epoch at the sphere of influence of the centre of motion (`TimeToRadius`); throws when the sphere is infinite |
 
+The state and the two-body motion of elements are those of their observer's GM: about an observer whose GM is not
+finite and above 0 (a Lagrange point, a site, a body read from kernels that hold no `BODYnnn_GM`, as Elara with
+`gm_de440.tpc`), `ToStateVector()`, `ToStateVector(Time)`, `ToStateVector(double)`, `AtEpoch(Time)`,
+`ToKeplerianElements(Time)`, `EpochAtMeanAnomaly(double)`, `TimeToRadius(double)`, `Period()` and `MeanMotion()` throw
+`InvalidOperationException` naming the observer, its NAIF id, its GM and its `BODYnnn_GM`, the error of `SpiceApi`'s
+conversions, as SPICE's `conics` refuses such a GM (`SPICE(BADGM)`) (#863, decided by S. Guillet, 2026-12-05: before, a
+state of zero velocity, a motion that did not move, a mean motion of 0). A mean motion given to the elements (the mean
+elements of `Omm.ToMeanElements()`) is read without the observer, and so is the motion it gives. The conversions
+that read no GM keep their closed forms: `ToEquinoctial()` of Keplerian elements and `ToKeplerianElements()` of
+equinoctial elements, about any observer. The `EquinoctialElements` method `ToStateVector()` throws the same error. A
+state about such an observer has no elements either ([StateVector](state-vector.md#an-observer-without-a-gm)).
+
 ## The perigee radius of a state
 
 The semi-major axis of a `StateVector`, −μ/(2ξ) with ξ = v²/2 − μ/r, cancels as e → 1: ξ carries the rounding of v²/2

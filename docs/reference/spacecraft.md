@@ -179,8 +179,10 @@ foreign tank threw `NullReferenceException` at its burn or burnt another spacecr
 static or another spacecraft's body axes). An impulse given no engine takes the only engine of the spacecraft, and a
 maneuver given no centre the observer of the initial orbit when it is a celestial body other than a star; where either
 cannot be inferred, the propagator constructor and `Propagate` throw `InvalidOperationException` (decisions 61, 64 and
-99 of #668, [The engine and the centre](impulse-maneuvers.md#the-engine-and-the-centre)). An attitude has no engine
-since lot L5b, so a spacecraft without a tank or an engine runs a plan of attitudes.
+99 of #668, [The engine and the centre](impulse-maneuvers.md#the-engine-and-the-centre)), and so do they for an
+impulse given a centre whose GM is not finite and above 0, before the re-arm (#863, decided by S. Guillet,
+2026-12-05). An attitude has no engine since lot L5b, so a spacecraft without a tank or an engine runs a plan of
+attitudes.
 
 The exception types of these rules follow one rule (decided by S. Guillet, 2026-11-14, after the .NET Framework Design
 Guidelines: `ArgumentException` for a bad argument, `InvalidOperationException` for the state of an object):
@@ -296,7 +298,12 @@ across the jump:
   epoch only, any other read throwing as in a gap, and `WriteEphemeris` refuses it with `ArgumentException` (a segment
   needs two epochs); so is a spacecraft that stores one state only, whose window is that epoch (decision 89: before
   11.0.0 it read the two-body orbit of its initial orbital parameters, at every epoch, its own one included). Only a
-  spacecraft that stores no state reads the two-body orbit. Decisions 85 and 87 apply to arcs separated by a gap: the
+  spacecraft that stores no state reads the two-body orbit, which needs the GM of the observer of its initial orbit:
+  about an observer whose GM is not finite and above 0 (a Lagrange point, a site, a body without `BODYnnn_GM`), an
+  initial `StateVector` is read at its own epoch only, the state itself, and initial Keplerian or equinoctial elements at
+  no epoch, their own included, since they have no state without a GM; every other read throws
+  `InvalidOperationException` naming its `BODYnnn_GM`, as a `TrackedObject` of such a state does (#863, decided by S. Guillet, 2026-12-05; the error of the eccentricity before,
+  [StateVector](state-vector.md#an-observer-without-a-gm)). Decisions 85 and 87 apply to arcs separated by a gap: the
   last arc of one state that an impulse at the end of a propagation opens (#575), touching the arc before it, is also
   read within the light time past the end, the state after the impulse, and left out of the SPK, a window added after
   it or not (decision 90). Before 11.0.0 the states of every call joined the arc of their epoch, so the windows of two calls

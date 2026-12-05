@@ -586,8 +586,17 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <exception cref="OverflowException">The period of an ellipse is 922 337 203 685 s or more, about
     /// <see cref="TimeSpan.MaxValue"/> (29 227 years; from 11.0.0 also the last 0.48 s below it, #637): a within 1e-6 of e = 1,
     /// for instance (#455).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the period needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, an open orbit reported for a state, an <see cref="OverflowException"/> for elements).</exception>
     public TimeSpan Period()
     {
+        // The GM first, so that a state about an observer of none is not reported as an open orbit (#863)
+        if (!_period.HasValue)
+        {
+            ObserverGravitationalParameter("the period");
+        }
+
         double a = SemiMajorAxis();
 
         // Only an ellipse has a period: tested on a, not on e, so that the conic's finite a of the band keeps it (#663);
@@ -610,6 +619,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <see cref="EpochAtMeanAnomaly"/>, <see cref="TimeToRadius"/>) is the conic's in universal variables, which no mean
     /// motion describes, and at e = 1 Barker's (#753; before 11.0.0, Barker's anomaly at Barker's rate over the whole
     /// band).</remarks>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which a mean motion not given to the elements (<c>Omm.ToMeanElements</c>) needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, NaN or 0).</exception>
     public double MeanMotion(double orbitingBodyMass = 0.0)
     {
         if (_meanMotion.HasValue)
@@ -617,6 +629,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             return _meanMotion.Value;
         }
 
+        // Past the cache, so that a mean motion given to the elements (FromOMM, Omm.ToMeanElements) reads no observer (#863)
+        ObserverGravitationalParameter("the mean motion");
         if (IsElliptical())
         {
             _meanMotion = System.Math.Sqrt(Constants.GravitationalConstant * (Observer.Mass + orbitingBodyMass) / System.Math.Pow(SemiMajorAxis(), 3));
@@ -642,8 +656,11 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <summary>
     /// Barker's mean motion √(μ/(2q³)), q the perigee radius: the rate of Barker's mean anomaly D + D³/3 (#368).
     /// </summary>
-    private double BarkerMeanMotion(double orbitingBodyMass = 0.0) =>
-        System.Math.Sqrt(Constants.GravitationalConstant * (Observer.Mass + orbitingBodyMass) / (2.0 * System.Math.Pow(PerigeeRadius(), 3)));
+    private double BarkerMeanMotion(double orbitingBodyMass = 0.0)
+    {
+        ObserverGravitationalParameter("the mean motion");
+        return System.Math.Sqrt(Constants.GravitationalConstant * (Observer.Mass + orbitingBodyMass) / (2.0 * System.Math.Pow(PerigeeRadius(), 3)));
+    }
 
     /// <summary>
     /// The rate of <see cref="MeanAnomaly()"/> in the two-body motion: Barker's √(μ/(2q³)) at e = 1 exactly (a parabola,
@@ -677,7 +694,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
 
         double e = Eccentricity();
         double q = PerigeeRadius();
-        double gm = Observer.GM;
+        double gm = ObserverGravitationalParameter("the two-body motion");
         double time = TimeFromPeriapsis(EccentricAnomaly()) + elapsed;
         double universal = UniversalKepler.Solve(time, q, e, gm);
         var (barker, trueAnomaly) = UniversalKepler.Anomalies(universal, q, e);
@@ -690,7 +707,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     {
         double e = Eccentricity();
         double q = PerigeeRadius();
-        return UniversalKepler.TimeFromPeriapsis(UniversalKepler.FromBarkerAnomaly(barkerAnomaly, q, e), q, e, Observer.GM);
+        return UniversalKepler.TimeFromPeriapsis(UniversalKepler.FromBarkerAnomaly(barkerAnomaly, q, e), q, e,
+            ObserverGravitationalParameter("the two-body motion"));
     }
 
     /// <summary>Barker's anomaly D of Barker's mean anomaly D + D³/3, in closed form (#368).</summary>
@@ -715,12 +733,17 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// Also thrown when the true anomaly is computed from the mean anomaly and the mean anomaly or the eccentricity is
     /// not finite (#453).
     /// </exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the velocity needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, a state of zero velocity).</exception>
     public virtual StateVector ToStateVector()
     {
         ThrowIfMeanElements();
 
         if (_stateVector is null)
         {
+            // The velocity √(μ/p) (#863: a velocity of zero about an observer of GM 0 before)
+            double gm = ObserverGravitationalParameter("the state of the elements");
             var e = Eccentricity();
 
             // In the band |e − 1| < 1e-6 the conic's p = q (1 + e), 2q at e = 1 (#459; before, 2q on both sides, which put
@@ -758,8 +781,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             var r0 = p / denominator;
             var x = r0 * cosNu;
             var y = r0 * System.Math.Sin(v);
-            var dotX = -System.Math.Sqrt(Observer.GM / p) * System.Math.Sin(v);
-            var dotY = System.Math.Sqrt(Observer.GM / p) * velocityFactor;
+            var dotX = -System.Math.Sqrt(gm / p) * System.Math.Sin(v);
+            var dotY = System.Math.Sqrt(gm / p) * velocityFactor;
             Matrix r3 = Matrix.CreateRotationMatrixZ(AscendingNode());
             Matrix r1 = Matrix.CreateRotationMatrixX(Inclination());
             Matrix r3W = Matrix.CreateRotationMatrixZ(ArgumentOfPeriapsis());
@@ -827,6 +850,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// </exception>
     /// <exception cref="InvalidOperationException">A rectilinear or non-finite <see cref="StateVector"/> (r × v = 0) has no
     /// orbit plane and no two-body motion to another instant (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the two-body motion needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, the eccentricity error of a state, or a motion that did not move).</exception>
     public virtual StateVector ToStateVector(Time epoch)
     {
         if (ElementsType == OrbitalElementsType.Mean)
@@ -850,8 +876,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// </exception>
     /// <exception cref="InvalidOperationException">A <see cref="StateVector"/> at the centre (r = 0), whose eccentricity
     /// vector is zero, or a non-finite one has no orbit plane to count from (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the two-body motion needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, an argument error).</exception>
     public StateVector ToStateVector(double trueAnomaly)
     {
+        ThrowIfStateWithoutGravitationalParameter("the two-body motion");
         return ToStateVector(EpochAtMeanAnomaly(MeanAnomaly(trueAnomaly)));
     }
 
@@ -872,8 +902,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <exception cref="ArgumentOutOfRangeException">The passage lies beyond the epochs a <see cref="Time"/> holds.</exception>
     /// <exception cref="InvalidOperationException">A <see cref="StateVector"/> at the centre (r = 0), whose eccentricity
     /// vector is zero, or a non-finite one has no orbit plane to count from (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the two-body motion needs, unless a mean motion was given to the elements (<c>Omm.ToMeanElements</c>): a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, an argument error).</exception>
     public Time EpochAtMeanAnomaly(double meanAnomaly)
     {
+        ThrowIfStateWithoutGravitationalParameter("the two-body motion");
+
         // In the band but at e = 1, the conic's time between Barker's anomalies of the two mean anomalies (#753)
         if (MovesInUniversalVariables())
         {
@@ -904,10 +939,20 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// e = 1 and ±∞ elsewhere in the band, its sign set by rounding).</returns>
     /// <exception cref="InvalidOperationException">A rectilinear or non-finite <see cref="StateVector"/> (r × v = 0) has no
     /// orbit plane and no elements (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the elements of a <see cref="StateVector"/> need (those of Keplerian elements do not read it): a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, f NaN).</exception>
     public virtual EquinoctialElements ToEquinoctial()
     {
         if (_equinoctial is null)
         {
+            // The elements of a state read its GM (#863: an eccentricity of +Infinity and f NaN about an observer of GM 0
+            // before); those of Keplerian elements do not
+            if (this is StateVector)
+            {
+                ObserverGravitationalParameter("the equinoctial elements");
+            }
+
             double e = Eccentricity();
             double o = AscendingNode();
             double w = ArgumentOfPeriapsis();
@@ -1055,6 +1100,55 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         return double.IsFinite(a) && a > 0.0;
     }
 
+    /// <summary>
+    /// The GM of <paramref name="observer"/>, the centre of motion of a conversion or of a two-body motion, finite and
+    /// above 0, as SPICE requires of the GM of <c>OSCELT</c> (<c>SPICE(NONPOSITIVEMASS)</c>), <c>PROP2B</c> and
+    /// <c>CONICS</c> (<c>SPICE(BADGM)</c>): the one check of the managed conversions and of those of
+    /// <see cref="SpiceApi"/> (#711, #714, #725; #863, decided by S. Guillet, 2026-12-05: before, a managed conversion about
+    /// an observer of GM 0 built elements of an infinite eccentricity, or a state of zero velocity).
+    /// </summary>
+    /// <param name="observer">The centre of motion.</param>
+    /// <param name="subject">What has that centre of motion, "the state" or "the elements".</param>
+    /// <param name="need">What needs its GM: a SPICE routine or the managed computation.</param>
+    /// <returns>The GM of <paramref name="observer"/>, m³/s².</returns>
+    /// <exception cref="InvalidOperationException">The GM of <paramref name="observer"/> is not finite and above 0: a
+    /// Lagrange point or a site has none, and a body read from the kernels has a GM of 0 when the kernel pool holds no
+    /// <c>BODYnnn_GM</c>. It is the state of the observer, not an argument of the call.</exception>
+    internal static double ObserverGravitationalParameter(ILocalizable observer, string subject, string need)
+    {
+        var gm = observer.GM;
+        if (!IsGravitationalParameter(gm))
+        {
+            throw new InvalidOperationException(
+                $"The centre of motion of {subject}, {observer.Name} ({observer.NaifId}), has a GM of {gm} m^3/s^2, where {need} needs one finite and " +
+                $"above 0: a Lagrange point or a site has none, and for a body read from the kernels the kernel pool holds no BODY{observer.NaifId}_GM.");
+        }
+
+        return gm;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="gm"/> is a GM a conversion, a two-body motion or an impulse can take: finite and above 0, as
+    /// SPICE's <c>OSCELT</c>, <c>PROP2B</c> and <c>CONICS</c> require (#863): the one predicate of the library and the CLI.
+    /// </summary>
+    internal static bool IsGravitationalParameter(double gm) => gm > 0.0 && !double.IsInfinity(gm);
+
+    // The check of ObserverGravitationalParameter on the observer of these parameters (#863)
+    private double ObserverGravitationalParameter(string need) =>
+        ObserverGravitationalParameter(Observer, this is StateVector ? "the state" : "the elements", need);
+
+    // The check of a state, which reads the GM of its observer in its eccentricity vector before any anomaly is computed:
+    // taken first, so that a state whose eccentricity vector is NaN (a component of v × h exactly 0, a planar state) is not
+    // reported by the error of its anomaly (#863). Elements read no GM there, so that a mean motion given to them (FromOMM)
+    // reads no observer
+    private void ThrowIfStateWithoutGravitationalParameter(string need)
+    {
+        if (this is StateVector)
+        {
+            ObserverGravitationalParameter(need);
+        }
+    }
+
     /// <exception cref="InvalidOperationException">The orbit is not an ellipse (<see cref="IsClosed"/>).</exception>
     private void ThrowIfOpen(string what)
     {
@@ -1097,8 +1191,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// </remarks>
     /// <exception cref="InvalidOperationException">A rectilinear or non-finite <see cref="StateVector"/> (r × v = 0) has no
     /// orbit plane (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the two-body motion needs, unless a mean motion was given to the elements (<c>Omm.ToMeanElements</c>): a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, the eccentricity error of a state, or a mean anomaly that did not move).</exception>
     public virtual OrbitalParameters AtEpoch(Time epoch)
     {
+        ThrowIfStateWithoutGravitationalParameter("the two-body motion");
         var ke = this.ToKeplerianElements();
         double elapsed = Propagator.PropagationTimeArgument.ElapsedSeconds(Observer, Epoch, epoch);
         var (meanAnomaly, trueAnomaly) = MotionAfter(ke.MeanAnomaly(), elapsed);
@@ -1205,8 +1303,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// a <see cref="Tle"/> moves its osculating set, which stays osculating.</remarks>
     /// <exception cref="InvalidOperationException">A rectilinear or non-finite <see cref="StateVector"/> (r × v = 0) has no
     /// orbit plane and no elements (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the two-body motion needs, unless a mean motion was given to the elements (<c>Omm.ToMeanElements</c>): a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, the eccentricity error of a state).</exception>
     public virtual KeplerianElements ToKeplerianElements(Time epoch)
     {
+        ThrowIfStateWithoutGravitationalParameter("the elements of a state");
         double ellapsedTime = Propagator.PropagationTimeArgument.ElapsedSeconds(Observer, Epoch, epoch);
         var (m, trueAnomaly) = MotionAfter(MeanAnomaly(), ellapsedTime);
 
@@ -1222,6 +1324,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <returns>The Keplerian elements at the current epoch.</returns>
     /// <exception cref="InvalidOperationException">A rectilinear or non-finite <see cref="StateVector"/> (r × v = 0) has no
     /// orbit plane and no elements (#687).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the elements of a <see cref="StateVector"/> need: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, an eccentricity error naming a parameter the caller never gave).</exception>
     public virtual KeplerianElements ToKeplerianElements()
     {
         if (_keplerianElements is not null)
@@ -1455,8 +1560,12 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// is above the apoapsis of an ellipse: the orbit never reaches it (a radius within 1e-12 relative of an apsis is that
     /// apsis); or the epoch at the radius is outside the epochs a <see cref="Time"/> holds, after the last or before the
     /// first (#627).</exception>
+    /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0, which the time needs: a
+    /// Lagrange point or a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c> (#863, decided by
+    /// S. Guillet, 2026-12-05; before, an argument error).</exception>
     public Time TimeToRadius(double radius)
     {
+        ObserverGravitationalParameter("the time to a radius");
         double e = Eccentricity();
         double p = SemiLatusRectum();
         double periapsis = p / (1.0 + e);

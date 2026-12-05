@@ -42,7 +42,11 @@ loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for th
 - its name, which SPICE gives (`bodc2n_c`, built-in names or a kernel's `NAIF_BODY_NAME`); an identifier SPICE does not
   name throws `ArgumentException` (#672), as one that is not a celestial body does (#560);
 - its GM from `BODYnnn_GM`, 0 when the kernel pool has none (Elara, Nereid: 39 bodies of `pck00011.tpc` have radii and
-  no GM in `gm_de440.tpc`);
+  no GM in `gm_de440.tpc`); such a body, as a Lagrange point or a site, which have a GM of 0, has no orbits about it:
+  the conversions of orbital parameters about it and their two-body motion throw `InvalidOperationException` naming
+  its `BODYnnn_GM` (#863, decided by S. Guillet, 2026-12-05; [StateVector](state-vector.md#an-observer-without-a-gm)),
+  a propagation about it throws `ArgumentException` (`spacecraft`), and an impulse given it as `maneuverCenter` is
+  refused before the run with `InvalidOperationException` ([Spacecraft](spacecraft.md));
 - its radii from `BODYnnn_RADII`, 0 when the pool has none (Pallas, Nix, Didymos), the flattening then 0;
 - its body-fixed frame, the one `cnmfrm_c` associates with its name; a body without one (Kerberos, Styx) throws
   `InvalidOperationException`, and a barycentre (0 to 9), which has none, `ArgumentException` naming `naifId`: build it

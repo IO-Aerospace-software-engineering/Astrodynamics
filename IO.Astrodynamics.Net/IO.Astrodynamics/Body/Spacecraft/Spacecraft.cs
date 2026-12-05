@@ -796,7 +796,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException">A maneuver draws on an engine that is not one of this spacecraft's
         /// engines or on a tank that is not this spacecraft's, or points an instrument of another spacecraft (#797, decision 66
         /// of #668, decided by S. Guillet, 2026-11-23), or is not in its plan, or its engine or its centre cannot be inferred
-        /// (decision 64); nothing changes.</exception>
+        /// (decision 64), or it is an impulse given a centre whose GM is not finite and above 0 (#863, decided by S. Guillet,
+        /// 2026-12-05); nothing changes.</exception>
         internal IReadOnlyList<(Maneuver.Maneuver Maneuver, Engine Engine, CelestialItem Center)> CheckManeuverEngines()
         {
             foreach (var maneuver in Maneuver.Maneuver.Chain(PlanHead).Concat(Maneuver.Maneuver.Chain(StandbyManeuver)))
@@ -841,7 +842,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="InvalidOperationException">An impulse given no engine on a spacecraft of no engine or of
         /// several, or a law that reads its centre given none where it cannot be inferred (SSB mode: the observer is a
         /// star or a barycentre), or an impulse whose inferred centre breaks its rule (an apogee below the equatorial radius
-        /// of the centre, decision 68 of #668).</exception>
+        /// of the centre, decision 68 of #668), or an impulse given a centre whose GM is not finite and above 0 (#863, decided
+        /// by S. Guillet, 2026-12-05: before, it ran with a NaN or zero delta-V).</exception>
         internal (Engine Engine, CelestialItem Center) ResolveManeuver(Maneuver.Maneuver maneuver)
         {
             Engine engine = null;
@@ -873,6 +875,19 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     $"of the initial orbit of {Name}, {observer}, is not a celestial body other than a star (SSB mode), and the law reads its centre " +
                     "(an impulse, an orbital direction, a user target or a user attitude; decisions 61, 64 and 99 of #668). Give maneuverCenter to the " +
                     "constructor of the maneuver.");
+            }
+
+            // The GM of the centre given to an impulse, which computes its delta-V from the orbit about it (#863, decided by
+            // S. Guillet, 2026-12-05: before, a centre of GM 0 ran with a NaN or zero delta-V); an inferred centre is the
+            // observer of the initial orbit, the central body of the run, whose GM the propagation checks
+            if (maneuver.GivenCenter is { } givenCenter && maneuver is Maneuver.ImpulseManeuver &&
+                !OrbitalParameters.OrbitalParameters.IsGravitationalParameter(givenCenter.GM))
+            {
+                throw new InvalidOperationException(
+                    $"The {maneuver.GetType().Name} of {Name} ({NaifId}) was given the maneuverCenter {givenCenter.Name} ({givenCenter.NaifId}), whose GM, " +
+                    $"{givenCenter.GM} m^3/s^2, is not finite and above 0, where an impulse computes its delta-V from the orbit about its centre: " +
+                    $"a Lagrange point has none, and for a body read from the kernels the kernel pool holds no BODY{givenCenter.NaifId}_GM. " +
+                    "Give a maneuverCenter with a GM, or load a GM kernel such as gm_de440.tpc.");
             }
 
             // The rule of the centre of an impulse (the apogee of an ApogeeHeightManeuver above the surface, decision 68 of

@@ -152,6 +152,9 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <exception cref="InvalidOperationException">
         /// Thrown when the mean anomaly at the epoch or the eccentricity is not finite (#453).
         /// </exception>
+        /// <exception cref="InvalidOperationException">At another instant, the GM of the observer is not finite and above 0,
+        /// which the two-body motion needs: a Lagrange point or a site has none, nor a body read from kernels that hold no
+        /// <c>BODYnnn_GM</c> (#863, decided by S. Guillet, 2026-12-05; before, the eccentricity error of the elements).</exception>
         public override StateVector ToStateVector(Time epoch)
         {
             if (epoch.ToTdb() != Epoch.ToTdb())

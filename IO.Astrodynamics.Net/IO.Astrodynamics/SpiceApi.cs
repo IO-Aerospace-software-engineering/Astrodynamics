@@ -3271,22 +3271,7 @@ public class SpiceApi
     // SPICE(NONPOSITIVEMASS)), finite: a GM outside it is a bad argument when the caller gives it (#711: before, conics_c's
     // error was left pending for the next native call; #714: prop2b_c's and oscltx_c's aborted the process or returned the
     // stack's contents)
-    private static bool IsConicsGravitationalParameter(double gm) => gm > 0.0 && !double.IsInfinity(gm);
-
-    // The GM of the observer, finite and above 0, or the InvalidOperationException of a body whose GM the kernel pool lacks
-    // (#711, #714): the state of the observer, not an argument of the call
-    private static double ObserverGravitationalParameter(ILocalizable observer, string subject, string routine)
-    {
-        var gm = observer.GM;
-        if (!IsConicsGravitationalParameter(gm))
-        {
-            throw new InvalidOperationException(
-                $"The centre of motion of {subject}, {observer.Name} ({observer.NaifId}), has a GM of {gm} m^3/s^2, where {routine} needs one finite and " +
-                $"above 0: for a body read from the kernels, the kernel pool holds no BODY{observer.NaifId}_GM.");
-        }
-
-        return gm;
-    }
+    private static bool IsConicsGravitationalParameter(double gm) => OrbitalParameters.OrbitalParameters.IsGravitationalParameter(gm);
 
     // A state the two-body calls give SPICE: a position and a velocity that are not finite raise no SPICE error, prop2b_c and
     // oscltx_c returning NaN (measured with CSPICE N0067), so they are a bad argument checked before the native call (#714)
@@ -3333,7 +3318,7 @@ public class SpiceApi
     {
         ArgumentNullException.ThrowIfNull(stateVector);
         ThrowIfNotFinite(stateVector, nameof(stateVector));
-        return ConvertStateVectorToConicOrbitalElement(stateVector, ObserverGravitationalParameter(stateVector.Observer, "the state", "OSCELT"));
+        return ConvertStateVectorToConicOrbitalElement(stateVector, OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(stateVector.Observer, "the state", "OSCELT"));
     }
 
     /// <summary>
@@ -3468,7 +3453,7 @@ public class SpiceApi
         if (keplerianElements == null) throw new ArgumentNullException(nameof(keplerianElements));
         ThrowIfNotFinite(keplerianElements, nameof(keplerianElements));
         ThrowIfOutsideConicsDomain(keplerianElements, nameof(keplerianElements));
-        var gm = ObserverGravitationalParameter(keplerianElements.Observer, "the elements", "CONICS");
+        var gm = OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(keplerianElements.Observer, "the elements", "CONICS");
         return ConvertConicElementsToStateVector(keplerianElements, epoch, gm);
     }
 
@@ -3523,7 +3508,7 @@ public class SpiceApi
     {
         ArgumentNullException.ThrowIfNull(stateVector);
         ThrowIfNotFinite(stateVector, nameof(stateVector));
-        return Propagate2Bodies(stateVector, ObserverGravitationalParameter(stateVector.Observer, "the state", "PROP2B"), dt);
+        return Propagate2Bodies(stateVector, OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(stateVector.Observer, "the state", "PROP2B"), dt);
     }
 
     /// <summary>

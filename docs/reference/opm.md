@@ -253,7 +253,13 @@ lot L7).
   when the propagation started later.
 - A spacecraft without propagated states (never propagated, or a TLE spacecraft only sampled by `TlePropagator`) writes
   `InitialOrbitalParameters.ToStateVector(epoch)`, the two-body motion of osculating elements (SGP4 for a TLE), with its
-  mass now and the maneuvers its chain executed, none when it never ran, as before 11.0.0.
+  mass now and the maneuvers its chain executed, none when it never ran, as before 11.0.0. About an observer whose GM is
+  not finite and above 0 (a Lagrange point, a site, a body without `BODYnnn_GM`), that motion and the Keplerian
+  elements have no GM to read: the export throws `InvalidOperationException` naming its `BODYnnn_GM` (#863, decided by
+  S. Guillet, 2026-12-05; the error of the eccentricity before). Only an initial orbit given as a `StateVector`, with
+  `IncludeKeplerianElements` false and the epoch of that state, is written: the state itself, read without a GM.
+  Initial Keplerian or equinoctial elements have no state without a GM, so their export throws at every epoch, their
+  own included.
 
 Before 11.0.0 a propagated spacecraft wrote the motion of its initial orbit with the mass and every maneuver after the
 propagation: 1 212 km and 1 137 m/s off the propagated state one burn later. Every argument is optional, so name the ones you pass (`epoch: epoch`). The state is written in
