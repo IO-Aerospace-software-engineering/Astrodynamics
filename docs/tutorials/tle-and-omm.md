@@ -130,7 +130,8 @@ The fitting process converts osculating elements to mean elements consistent wit
 elements already in TEME included, but must be about the Earth: `ToTle` throws `InvalidOperationException` for an
 orbit about another centre (#607), and an identifier its TLE field cannot hold throws the `ArgumentException` of
 `Tle.Create` naming it, before the fit (#765); the TLE's epoch is the UTC of the state's epoch, rounded to the 1e-8 day of the
-field. Each field of the text is the nearest value its columns hold.
+field, and must fall within 1957 to 2056, the years its two-digit year holds, or `ToTle` throws `InvalidOperationException`
+before the fit (#880). Each field of the text is the nearest value its columns hold.
 
 A `noradId` above 99999 is encoded with the Alpha-5 convention, up to 339999:
 

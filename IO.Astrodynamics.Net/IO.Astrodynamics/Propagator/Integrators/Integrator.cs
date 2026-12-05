@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
@@ -189,6 +190,42 @@ public abstract class Integrator : IIntegrator
     {
         var label = TimeArgument.StageEpochAt(baseEpoch, t, out var exactTime);
         UpdateStageState(EvalState, position, velocity, label, exactTime);
+    }
+
+    /// <summary>
+    /// Refuses the steps of a fixed-step segment that an array cannot hold (#768, shared with Velocity-Verlet by #864,
+    /// decided by S. Guillet, 2026-12-05): its ⌈<paramref name="quotient"/>⌉ steps, the last one shortened, their count
+    /// above <see cref="Array.MaxLength"/>, or that count times <paramref name="doublesPerStep"/> doubles of the
+    /// variational equations (RK7(8) only). The count is computed in double, so a step far below the segment neither
+    /// overflows an <c>int</c> nor reaches an allocation.
+    /// </summary>
+    /// <param name="quotient">The duration of the segment over the step, 0 or more.</param>
+    /// <param name="durationSeconds">The duration of the segment, in seconds of the time argument.</param>
+    /// <param name="stepSeconds">The fixed step, in seconds.</param>
+    /// <param name="doublesPerStep">The doubles of the widest variational array per step, 0 without the variational
+    /// equations.</param>
+    /// <param name="stepName">The name of the step in the message: "fixed step" for RK7(8), "step" for
+    /// Velocity-Verlet.</param>
+    /// <param name="advice">The last sentence of the message, what the caller can change.</param>
+    /// <param name="paramName">The parameter the exception names.</param>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
+    internal static void RequireStorableFixedSegment(double quotient, double durationSeconds, double stepSeconds,
+        int doublesPerStep, string stepName, string advice, string paramName)
+    {
+        double steps = System.Math.Ceiling(quotient);
+        long storable = doublesPerStep > 0 ? Array.MaxLength / doublesPerStep : Array.MaxLength;
+        if (steps > storable)
+        {
+            throw new ArgumentException(
+                string.Create(CultureInfo.InvariantCulture,
+                    $"The {stepName} of {stepSeconds:R} s divides the segment of {durationSeconds:R} s into {steps:R} " +
+                    $"steps; at most {storable} steps of a segment can be stored") +
+                (doublesPerStep > 0
+                    ? string.Create(CultureInfo.InvariantCulture,
+                        $" with the variational equations ({doublesPerStep} doubles per step)")
+                    : "") +
+                ". " + advice, paramName);
+        }
     }
 
     /// <summary>

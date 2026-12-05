@@ -83,7 +83,7 @@ loaded. Before 11.0.0 a TLE built before the kernels kept a GM of 0 for its life
 | `ToMeanKeplerianElements()` | Get mean Keplerian elements directly |
 | `ToKeplerianElements()` | Osculating Keplerian elements of the SGP4 state at the epoch |
 | `ToOmm(string originator)` | Convert to CCSDS OMM, `MEAN_MOTION` the field of line 2 as written, without kernels |
-| `Create(OrbitalParameters, string, int, string, ...)` | Create TLE from mean orbital parameters about the Earth in `Frame.TEME`; an epoch inside a UTC leap second, which the epoch field cannot state, throws `ArgumentException` (`meanElements`), and so does `ToTle` with `InvalidOperationException` before its fit ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616): the TLE was written 1 s early) |
+| `Create(OrbitalParameters, string, int, string, ...)` | Create TLE from mean orbital parameters about the Earth in `Frame.TEME`; an epoch inside a UTC leap second, which the epoch field cannot state, throws `ArgumentException` (`meanElements`), and so does `ToTle` with `InvalidOperationException` before its fit ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616): the TLE was written 1 s early); so do an epoch outside the years 1957 to 2056 and a mean motion of 100 rev/day or more ([#880](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/880), [below](#the-epoch-range-and-the-mean-motion-field)) |
 
 The inherited members of `OrbitalParameters` (`MeanMotion()`, `SemiMajorAxis()`, `Eccentricity()`, ...) are those of
 the osculating SGP4 set at the epoch; the mean values are the `Mean…` properties. `MeanMeanMotion` replaces the method
@@ -174,6 +174,25 @@ zero state (#454), with SPICE's message (#711). So does a TLE read before the ke
 NORAD catalog numbers run from 0 to 339999. Above 99999 they are written with the Alpha-5
 convention of the 18th Space Defense Squadron, which replaces the first digit with a letter
 (`I` and `O` excluded) without changing the column layout.
+
+### The epoch range and the mean motion field
+
+The epoch field writes its year in two digits, which SGP4's `getelm_c` (its first year, `FRSTYR`, 1957), Vallado's
+`twoline2rv` and the library's reader read as 1957 to 1999 for 57 to 99 and 2000 to 2056 for 00 to 56, so a TLE states
+an epoch of the years 1957 to 2056 only. `Create` throws `ArgumentException` (`meanElements`) for an epoch whose field,
+its UTC rounded to the 1e-8 day with the carry into the next day and year (#600), falls in another year, and for a mean
+motion that is not finite or rounds to 100 rev/day or more, which the 11 characters of its field (`NN.NNNNNNNN`) cannot
+hold, after the checks of the other fields and before any line is written
+([#880](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/880), decided by S. Guillet,
+2026-12-05; before, the epoch was written with the year of another century, 2060-01-01 written `60001.00000000` and
+read back as 1960-01-01, and such a mean motion threw the line check's `ArgumentException` naming `line2` once the line
+was written). The year is that of the field: the carry happens from a time of day of 86400 s − 432 µs, so
+2056-12-31T23:59:59.9995679Z is written `56366.99999999` and 2056-12-31T23:59:59.9995680Z, which rounds to
+`57001.00000000`, is refused, while 1956-12-31T23:59:59.9995680Z is written `57001.00000000`, 1957-01-01, and
+1956-12-31T23:59:59.9995679Z is refused. `ToTle` throws `InvalidOperationException` for such an epoch before its fit
+(before, the fit ran SGP4 a century off and failed with "Best position error: 1.797e308 m"), and `Omm.ToTle` throws
+`InvalidOperationException` naming `EPOCH` and its value, as it names `MEAN_MOTION`. An object of another epoch or of a
+faster mean motion is kept as an OMM.
 
 ## Numerical propagation of a TLE
 

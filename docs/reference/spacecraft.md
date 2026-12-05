@@ -150,7 +150,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
 | `AddPropagatedStates(params StateVector[])` | Add the states of one window to the stored states, in ICRF: one window per call, a new arc when it meets no stored arc, a read in the gap between two windows throwing ([The stored states across an impulse](#the-stored-states-across-an-impulse)); a propagation replaces them |
 | `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
@@ -179,8 +179,10 @@ foreign tank threw `NullReferenceException` at its burn or burnt another spacecr
 static or another spacecraft's body axes). An impulse given no engine takes the only engine of the spacecraft, and a
 maneuver given no centre the observer of the initial orbit when it is a celestial body other than a star; where either
 cannot be inferred, the propagator constructor and `Propagate` throw `InvalidOperationException` (decisions 61, 64 and
-99 of #668, [The engine and the centre](impulse-maneuvers.md#the-engine-and-the-centre)). An attitude has no engine
-since lot L5b, so a spacecraft without a tank or an engine runs a plan of attitudes.
+99 of #668, [The engine and the centre](impulse-maneuvers.md#the-engine-and-the-centre)), and so do they for an
+impulse given a centre whose GM is not finite and above 0, before the re-arm (#863, decided by S. Guillet,
+2026-12-05). An attitude has no engine since lot L5b, so a spacecraft without a tank or an engine runs a plan of
+attitudes.
 
 The exception types of these rules follow one rule (decided by S. Guillet, 2026-11-14, after the .NET Framework Design
 Guidelines: `ArgumentException` for a bad argument, `InvalidOperationException` for the state of an object):
@@ -296,7 +298,12 @@ across the jump:
   epoch only, any other read throwing as in a gap, and `WriteEphemeris` refuses it with `ArgumentException` (a segment
   needs two epochs); so is a spacecraft that stores one state only, whose window is that epoch (decision 89: before
   11.0.0 it read the two-body orbit of its initial orbital parameters, at every epoch, its own one included). Only a
-  spacecraft that stores no state reads the two-body orbit. Decisions 85 and 87 apply to arcs separated by a gap: the
+  spacecraft that stores no state reads the two-body orbit, which needs the GM of the observer of its initial orbit:
+  about an observer whose GM is not finite and above 0 (a Lagrange point, a site, a body without `BODYnnn_GM`), an
+  initial `StateVector` is read at its own epoch only, the state itself, and initial Keplerian or equinoctial elements at
+  no epoch, their own included, since they have no state without a GM; every other read throws
+  `InvalidOperationException` naming its `BODYnnn_GM`, as a `TrackedObject` of such a state does (#863, decided by S. Guillet, 2026-12-05; the error of the eccentricity before,
+  [StateVector](state-vector.md#an-observer-without-a-gm)). Decisions 85 and 87 apply to arcs separated by a gap: the
   last arc of one state that an impulse at the end of a propagation opens (#575), touching the arc before it, is also
   read within the light time past the end, the state after the impulse, and left out of the SPK, a window added after
   it or not (decision 90). Before 11.0.0 the states of every call joined the arc of their epoch, so the windows of two calls
@@ -342,7 +349,8 @@ the heliocentric position (an ulp of 3.05e-5 m), so the positions between the ou
 2.3e-3 m at 1e-12 in ECLIPJ2000 (Linux x64, 2026-12-02). Since #389 the forces read the Earth at the exact time of the
 stage, not at its tick: the floor of the tick is gone for this orbit (20, 27 and 136 steps at 1e-10, 1e-11 and 1e-12 in
 ICRF, 23 at 1e-10 in ECLIPJ2000), a floor that depends on the orbit and the epoch remaining (an equatorial LEO: 157,
-1 686 and 17 097 steps on 2024-06-21, #904), and these tests stay at 1e-10, their limits unchanged. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
+1 686 and 17 097 steps on 2024-06-21, where the heliocentric vz is near zero; with `IncludeInStepControl`, a collapse
+where an entry of Φ is near zero by geometry, [Covariance propagation](covariance-propagation.md#options), #904), and these tests stay at 1e-10, their limits unchanged. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
 acceleration of the Sun and the Earth (point masses, kernel GMs, the Earth from the Sun of `spkezr` at the impulse),
 whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s near 2 963 s, and of the heliocentric
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
@@ -452,7 +460,33 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   file of the directory defines (before, replaced once the first handle was disposed); or the instrument `X_Y` of a
   spacecraft `S` over the frame kernel of the instrument `Y` of a spacecraft `S_X`, one frame `S_X_Y` relative to
   `S_FRAME` or to `S_X_FRAME`. A file that defines no frame,
-  body or instrument is replaced. One spacecraft per directory remains the simplest layout; the layout stays flat (R14).
+  body or instrument is replaced. The other files of the directory, those a later `SpiceApi.LoadKernels` of the
+  directory would read, follow the rule of the names and codes of #825 and #870
+  ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873), D6 of #850 extended to the
+  files outside the set, decided by S. Guillet, 2026-12-05): every kernel file of the directory and of its
+  subdirectories, symbolic links followed, but the files the call writes and the binary kernels (recognised by their ID
+  word, `DAF/`, `DAS/`, `NAIF/DAF`, `NAIF/DAS`, whatever their extension, of which only the first bytes are read), read
+  as a text kernel with its `KPL/` header or, without it, a `\begindata` marker (SPICE loads a text kernel without the
+  header), must not define a body or frame name of the set under another code, a
+  body code or frame id of the set under another name, or an instrument id of the set (`INS<id>_…`) with another
+  field-of-view frame. Otherwise the call throws `InvalidOperationException` before anything is written, created or
+  loaded, naming the file, the name or code and the two objects: the kernels of an instrument the spacecraft no longer
+  has, whose default id an instrument of the set took (a spacecraft written with `CAM`, then with `SPEC` alone, beside
+  `<name>_CAM.tf` and `.ti`: a later load of the directory gave one of the two frames the other's angles, whichever
+  file SPICE loaded last), or the kernels of an earlier name of the spacecraft under its NAIF id. Nothing is deleted:
+  remove the file the message names, or write into another directory. The rule compares names and codes only: the
+  same name under the same code is allowed whatever else the file holds, so a copy of the set in a subdirectory (an
+  archived copy, a scratch subdirectory a killed process left) is accepted even when its instrument angles, fields of
+  view or states differ from those written, and a later load of the directory reads whichever copy SPICE loads last.
+  An instrument removed is refused only when the set reuses its id; the kernels of one whose id the set does not reuse
+  stay in the directory, defining a frame of the spacecraft no instrument has. A file that cannot be read defines
+  nothing, and a file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or neither `KPL/` nor `\begindata`)
+  is not read; a meta-kernel of the tree is
+  read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed; the SPKs, CKs and clock kernels of the
+  directory define no name or code here, so the SPK, CK or clock kernel of an earlier name alone, its frame kernel
+  removed, is not detected
+  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916)). One spacecraft per directory
+  remains the simplest layout; the layout stays flat (R14).
   The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.
 
@@ -481,7 +515,31 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   record); from 25 on, where CSPICE appends each new summary record after the data, the same summaries and data, a full
   summary record followed by an empty one, so that CSPICE can append to the file (`spkopa`). An arc whose states are one
   TDB second of the file (an impulse within the resolution of the double, 1.2e-7 s in 2024, of the start or the end of
-  the propagation) cannot be a segment and is left out: SPICE reads there the neighbouring segment. The file is built and
+  the propagation) cannot be a segment and is left out: SPICE reads there the neighbouring segment. A segment holds the
+  states of its arc but those near another
+  ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), decided by S. Guillet,
+  2026-12-05): in one pass in epoch order, a state nearer the last state written than a twentieth of the mean spacing of
+  its 8-state index window, or of the same TDB second of the file as the last state written, is left out. The window is
+  the one SPICE's type-9 read (`spkr09`) interpolates around the state, the indices i − 4 to i + 3 shifted to stay
+  inside the arc, taken on the stored arc, not on the written one. The first and the last state of an arc are never left
+  out, the last taking the place of the last state written when they are near, so that the segment covers the stored
+  states. SPICE chooses its 8 states by index and cannot leave out the farther state of a near pair at each read as the
+  managed read does (#742): before, the ISS's SGP4 states every 60 s with one 11 ticks after the last read 6.8 km off
+  SGP4 in SPICE (73 m with one 100 µs after it, 0.30 m with one 11 ticks after the state at +1800 s), and states 1 or 2
+  ticks apart that round to one double of the file threw `ArgumentException` ("not strictly increasing"). A pair left
+  out then reads within the error of the stored states, not bit for bit (9.6e-4 m and 1.2e-6 m/s off SGP4 in those
+  cases, the managed read 8.7e-4 m; at a stored epoch left out SPICE interpolates the others where the managed read
+  returns the state). A pair at or just beyond a twentieth is written, and both reads amplify its error, SPICE's up to
+  about 4 times the managed read's: with a state 2.6 s after the one at +1800 s, beyond the 2.57 s of the cut, SPICE
+  reads 5.6e-3 m off SGP4, the managed read 1.5e-3 m (with one left out 2.55 s after it, 9.1e-4 m). A dense cluster may
+  leave in the file a pair nearer than a twentieth of the window SPICE reads, since the window is taken on the stored
+  arc: four states 0.6 s apart after the one at +1800 s write it and the one at +1801.8 s, which SPICE reads 8.0e-3 m
+  off SGP4 (7.1 m before; the managed read 6.3e-3 m). An arc of three states may become an arc of two, read linearly, as
+  the managed read reads it; an arc of mixed steps may lose states at the edges of its dense part, where its 8 states
+  mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
+  s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
+  is that near another, and its SPK is unchanged, byte for byte. The stored states stay as given.
+  `SpiceApi.WriteEphemeris`, the raw writer, writes every state it is given, as `spkw09_c`. The file is built and
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree
   15 across every impulse, of type 8 for equal steps (SSB mode, other central bodies); `Star` and `Site` keep it.

@@ -749,7 +749,7 @@ public class SpiceApi
     /// (<see cref="KernelFiles"/>): where two of them assign the same variable or cover the same object, the later file
     /// wins, on every platform (11.0.0; before, the order of the directory listing, which depends on the file system). The
     /// other files, from which SPICE would load nothing (a geopotential model, a readme), are left out
-    /// (<see cref="IsKernelFile"/>). The path is taken as what it is on disk, whatever its type: a <see cref="FileInfo"/>
+    /// (<see cref="IsKernelFile(string)"/>). The path is taken as what it is on disk, whatever its type: a <see cref="FileInfo"/>
     /// that names a directory loads the directory, a <see cref="DirectoryInfo"/> that names a file loads the file.
     /// </para>
     /// <para>
@@ -1302,7 +1302,7 @@ public class SpiceApi
     /// <remarks>
     /// The other files of a directory (a geopotential model, a readme) are left out: SPICE would load nothing from
     /// them, and opening them from the native layer could lock them on Windows while the library reads them
-    /// (<see cref="IsKernelFile"/>).
+    /// (<see cref="IsKernelFile(string)"/>).
     /// </remarks>
     internal static IEnumerable<string> KernelFiles(FileSystemInfo path)
     {
@@ -1335,7 +1335,7 @@ public class SpiceApi
     /// loader skipped what is not a regular file: a dangling link has no target, and a named pipe or a device reports no
     /// length, while reading it could block. An empty file holds no ID word and no data, so SPICE loads nothing from it.
     /// </summary>
-    private static bool HasContent(string entry)
+    internal static bool HasContent(string entry)
     {
         try
         {
@@ -1368,6 +1368,15 @@ public class SpiceApi
     internal static bool IsKernelFile(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return IsKernelFile(stream);
+    }
+
+    /// <summary>
+    /// Whether SPICE can load anything from the file read by <paramref name="stream"/>, from its current position, by the
+    /// rule of <see cref="IsKernelFile(string)"/>.
+    /// </summary>
+    internal static bool IsKernelFile(Stream stream)
+    {
         Span<byte> buffer = new byte[KernelScanBufferLength];
         int read = stream.ReadAtLeast(buffer, buffer.Length, false);
         var head = buffer[..read];
@@ -1413,7 +1422,7 @@ public class SpiceApi
     }
 
     // The ID words of a binary kernel, DAF or DAS (NAIF, Kernel Required Reading, "SPICE Kernel Type Identification")
-    private static bool HasBinaryIdWord(ReadOnlySpan<byte> head) =>
+    internal static bool HasBinaryIdWord(ReadOnlySpan<byte> head) =>
         head.StartsWith("DAF/"u8) || head.StartsWith("DAS/"u8) || head.StartsWith("NAIF/DAF"u8) || head.StartsWith("NAIF/DAS"u8);
 
     /// <summary>
@@ -2503,7 +2512,9 @@ public class SpiceApi
     /// <see cref="LoadKernels(FileSystemInfo)"/> loaded is first unloaded as <see cref="UnloadKernels(FileSystemInfo)"/> does, so that
     /// <see cref="GetLoadedKernels"/> no longer lists it (#706: before, it stayed listed while SPICE no longer held it), then
     /// every other load of it SPICE holds, under the names <see cref="WriteEphemeris"/> finds (review of #706: before, a
-    /// single unload, which left a second load, a meta-kernel's, holding the replaced data).
+    /// single unload, which left a second load, a meta-kernel's, holding the replaced data). A raw writer, as
+    /// <c>spkw09</c>: it writes every state it is given, two states a few ticks apart included, whose SPK SPICE reads far off
+    /// them (#858); <c>Spacecraft.WriteEphemeris</c> leaves such a state out before it writes.
     /// </summary>
     /// <param name="filePath">The SPK; the caller's <see cref="FileInfo"/> is refreshed once the file is written.</param>
     /// <param name="naifId">The NAIF identifier of the object.</param>
@@ -2658,6 +2669,10 @@ public class SpiceApi
     /// it (a link to the file, the file in a directory loaded through a link; review of #706). A hard link to the file and
     /// the file a symbolic link given as <paramref name="filePath"/> names keep what they name and stay loaded; a relative
     /// name other than the path (a meta-kernel's) is not found, and SPICE goes on reading the replaced data through it.
+    /// A raw writer: it writes every state it is given, as <c>spkw09_c</c> does; two states nearer each other than a small
+    /// fraction of the spacing of their neighbours make SPICE's Lagrange read of the file amplify the error of each state,
+    /// kilometres off for states a few ticks apart. <c>Spacecraft.WriteEphemeris</c> leaves such a state out of its SPK
+    /// (#858); here the caller gives the states the file holds.
     /// </remarks>
     /// <exception cref="ArgumentException">The full path of <paramref name="filePath"/> is longer than the 255 characters
     /// (UTF-8 bytes) of a kernel name SPICE takes; nothing is written (#673: CSPICE wrote under the name truncated to 255,
@@ -3271,22 +3286,7 @@ public class SpiceApi
     // SPICE(NONPOSITIVEMASS)), finite: a GM outside it is a bad argument when the caller gives it (#711: before, conics_c's
     // error was left pending for the next native call; #714: prop2b_c's and oscltx_c's aborted the process or returned the
     // stack's contents)
-    private static bool IsConicsGravitationalParameter(double gm) => gm > 0.0 && !double.IsInfinity(gm);
-
-    // The GM of the observer, finite and above 0, or the InvalidOperationException of a body whose GM the kernel pool lacks
-    // (#711, #714): the state of the observer, not an argument of the call
-    private static double ObserverGravitationalParameter(ILocalizable observer, string subject, string routine)
-    {
-        var gm = observer.GM;
-        if (!IsConicsGravitationalParameter(gm))
-        {
-            throw new InvalidOperationException(
-                $"The centre of motion of {subject}, {observer.Name} ({observer.NaifId}), has a GM of {gm} m^3/s^2, where {routine} needs one finite and " +
-                $"above 0: for a body read from the kernels, the kernel pool holds no BODY{observer.NaifId}_GM.");
-        }
-
-        return gm;
-    }
+    private static bool IsConicsGravitationalParameter(double gm) => OrbitalParameters.OrbitalParameters.IsGravitationalParameter(gm);
 
     // A state the two-body calls give SPICE: a position and a velocity that are not finite raise no SPICE error, prop2b_c and
     // oscltx_c returning NaN (measured with CSPICE N0067), so they are a bad argument checked before the native call (#714)
@@ -3333,7 +3333,7 @@ public class SpiceApi
     {
         ArgumentNullException.ThrowIfNull(stateVector);
         ThrowIfNotFinite(stateVector, nameof(stateVector));
-        return ConvertStateVectorToConicOrbitalElement(stateVector, ObserverGravitationalParameter(stateVector.Observer, "the state", "OSCELT"));
+        return ConvertStateVectorToConicOrbitalElement(stateVector, OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(stateVector.Observer, "the state", "OSCELT"));
     }
 
     /// <summary>
@@ -3468,7 +3468,7 @@ public class SpiceApi
         if (keplerianElements == null) throw new ArgumentNullException(nameof(keplerianElements));
         ThrowIfNotFinite(keplerianElements, nameof(keplerianElements));
         ThrowIfOutsideConicsDomain(keplerianElements, nameof(keplerianElements));
-        var gm = ObserverGravitationalParameter(keplerianElements.Observer, "the elements", "CONICS");
+        var gm = OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(keplerianElements.Observer, "the elements", "CONICS");
         return ConvertConicElementsToStateVector(keplerianElements, epoch, gm);
     }
 
@@ -3523,7 +3523,7 @@ public class SpiceApi
     {
         ArgumentNullException.ThrowIfNull(stateVector);
         ThrowIfNotFinite(stateVector, nameof(stateVector));
-        return Propagate2Bodies(stateVector, ObserverGravitationalParameter(stateVector.Observer, "the state", "PROP2B"), dt);
+        return Propagate2Bodies(stateVector, OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(stateVector.Observer, "the state", "PROP2B"), dt);
     }
 
     /// <summary>

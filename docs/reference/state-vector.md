@@ -105,6 +105,23 @@ A moving state off the centre keeps `Eccentricity()` (1) and `TrueAnomaly()` (π
 the members that read no plane. Only r × v = 0 exactly throws: a state near it is ill-conditioned, its plane that of a
 small angular momentum.
 
+### An observer without a GM
+
+The elements and the two-body motion of a state are those of its observer's GM. An observer whose GM is not finite and
+above 0 (a Lagrange point, a site, a body read from kernels that hold no `BODYnnn_GM`, as Elara with `gm_de440.tpc`) has
+none, and the members that need it throw `InvalidOperationException` naming the observer, its NAIF id, its GM and its
+`BODYnnn_GM`, the error of `SpiceApi`'s conversions (#714, #725), as SPICE's `oscelt` (`SPICE(NONPOSITIVEMASS)`) and
+`conics` (`SPICE(BADGM)`) refuse such a GM (#863, decided by S. Guillet, 2026-12-05):
+`ToKeplerianElements()`, `ToKeplerianElements(Time)`, `ToEquinoctial()`, `AtEpoch(Time)`, `ToStateVector(Time)` at
+another instant, `ToStateVector(double)`, `EpochAtMeanAnomaly(double)`, `TimeToRadius(double)`, `Period()` and
+`MeanMotion()`, each before it computes an anomaly, whatever the eccentricity vector, and so the two-body ephemeris of a spacecraft or a tracked object that is not propagated. Before, the
+conversion built elements of an eccentricity of +Infinity, whose check named `eccentricity`, a parameter the caller never
+gave, and the other members threw argument errors or returned NaN. The scalar members keep their IEEE values
+(`Eccentricity()` +Infinity, or NaN where a component of v × h is exactly 0, as for a planar state of z = vz = 0;
+`SemiMajorAxis()` −0, `SemiLatusRectum()` +Infinity, NaN anomalies), which the library reads
+where the GM of the centre does not matter. Give the state relative to a body with a GM (`RelativeTo`) to read its
+elements.
+
 ## Conversion Methods
 
 | Method | Description |

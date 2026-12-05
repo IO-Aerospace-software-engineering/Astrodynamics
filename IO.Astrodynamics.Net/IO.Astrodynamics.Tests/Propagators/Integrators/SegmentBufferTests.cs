@@ -7,6 +7,7 @@ using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Forces;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.SolarSystemObjects;
@@ -25,7 +26,10 @@ namespace IO.Astrodynamics.Tests.Propagators.Integrators;
 /// <see cref="OutOfMemoryException"/> at 2e-4 s, and over a day at 1e-5 s an <see cref="ArgumentOutOfRangeException"/> of
 /// the list before any step. The capacity is now at most <see cref="RK78Integrator.AdaptiveCapacityLimit"/> + 16 steps in
 /// adaptive mode, and a fixed step whose segment cannot be stored is refused with an <see cref="ArgumentException"/>
-/// naming the step and the duration.
+/// naming the step and the duration. Velocity-Verlet (#864, decided by S. Guillet, 2026-12-05) keeps its exact
+/// reservation, the step count of the segment plus 2, now computed in double, and is refused the same way: a step of one
+/// tick over a day, 8.64e11 steps, saturated the <c>int</c> and wrapped to a negative capacity, an
+/// <see cref="ArgumentOutOfRangeException"/> of the list after the re-arm.
 /// </summary>
 public class SegmentBufferTests
 {
@@ -284,6 +288,166 @@ public class SegmentBufferTests
             RK78Integrator.InitialStepCapacity(false, storable - 0.5, 1.0, 36));
         Assert.Throws<ArgumentException>(() => RK78Integrator.InitialStepCapacity(false, storable + 0.5, 1.0, 36));
     }
+
+    /// <summary>
+    /// A Velocity-Verlet step whose segment holds more steps than an array can store (#864): one tick over a day, 8.64e11
+    /// steps, is refused when the propagator is built, by the options constructor and by <see cref="Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/>,
+    /// before the run re-arms the spacecraft, with an <see cref="ArgumentException"/> naming the options, the step, the
+    /// duration and the count. The states a former propagation stored are kept.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VelocityVerlet_StepThatCannotBeStored_Throws(bool throughTheSpacecraft)
+    {
+        // Arrange: a spacecraft propagated once
+        var spacecraft = NewSpacecraft(false);
+        spacecraft.Propagate(TenMinutes, new PropagationOptions { CovariancePropagation = CovariancePropagationOptions.None });
+        var stored = spacecraft.PropagatedStates.ToArray();
+        var window = new Window(Start, Start.AddSeconds(86400.0));
+        var options = new PropagationOptions
+        {
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromTicks(1) },
+            OutputStep = TimeSpan.FromSeconds(60.0), CovariancePropagation = CovariancePropagationOptions.None
+        };
+
+        // Act
+        var exception = Assert.Throws<ArgumentException>(() =>
+        {
+            if (throughTheSpacecraft)
+            {
+                spacecraft.Propagate(window, options);
+            }
+            else
+            {
+                _ = new CentralBodyPropagator(window, spacecraft, options);
+            }
+        });
+
+        // Assert: the duration is the TT seconds of the window between its TDB labels, within a tick of its length, and
+        // the count ⌈duration / step⌉ in double, the arithmetic of the rule
+        _output.WriteLine(exception.Message);
+        Assert.Equal("options", exception.ParamName);
+        double duration = PropagationTimeArgument.Tt.SecondsBetween(window.StartDate.ToTdb(), window.EndDate.ToTdb());
+        Assert.Contains(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The step of 1E-07 s divides the segment of {duration:R} s into {System.Math.Ceiling(duration / 1e-7):R} steps; " +
+            $"at most {Array.MaxLength} steps of a segment can be stored. Take a longer step."), exception.Message);
+        var kept = spacecraft.PropagatedStates.ToArray();
+        Assert.Equal(stored.Length, kept.Length);
+        Assert.True(stored.Zip(kept).All(pair => ReferenceEquals(pair.First, pair.Second)));
+    }
+
+    /// <summary>
+    /// The constructor of a Velocity-Verlet instance refuses the same step, naming the integrator (#864).
+    /// </summary>
+    [Fact]
+    public void VelocityVerlet_StepThatCannotBeStored_ThroughAnIntegratorInstance_Throws()
+    {
+        var spacecraft = NewSpacecraft(false);
+        var integrator = new VVIntegrator(TimeSpan.FromTicks(1));
+        var exception = Assert.Throws<ArgumentException>(() =>
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
+                TimeSpan.FromSeconds(60.0)));
+        Assert.Equal("integrator", exception.ParamName);
+        Assert.Contains("Take a longer step.", exception.Message);
+    }
+
+    /// <summary>
+    /// <see cref="VVIntegrator.IntegrateSegment"/> called directly (a custom propagator) refuses a segment whose
+    /// ⌈duration / step⌉ steps exceed <see cref="Array.MaxLength"/> before anything is allocated, naming its duration
+    /// (#864).
+    /// </summary>
+    [Theory]
+    [InlineData(86400.0)]
+    [InlineData(214748359.2)]
+    public void VelocityVerlet_IntegrateSegment_RefusesASegmentThatCannotBeStored(double duration)
+    {
+        // 0.1 s: 214 748 359.2 s is ⌈2 147 483 592⌉ steps, Array.MaxLength + 1 (the quotient in double, as the rule)
+        var step = duration == 86400.0 ? TimeSpan.FromTicks(1) : TimeSpan.FromSeconds(0.1);
+        Assert.True(System.Math.Ceiling(duration / step.TotalSeconds) > Array.MaxLength);
+        var integrator = new VVIntegrator(step);
+        var exception = Assert.Throws<ArgumentException>(() =>
+            integrator.IntegrateSegment(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), Start, duration));
+        Assert.Equal("durationSeconds", exception.ParamName);
+    }
+
+    /// <summary>
+    /// The capacity of a Velocity-Verlet segment is the exact reservation ⌊duration / step⌋ + 2 (#864, choice (b) of
+    /// S. Guillet, 2026-12-05), as before for every count an <c>int</c> holds, computed in double: no bound, and up to
+    /// <see cref="Array.MaxLength"/> steps; one more refused. A duration of zero, negative or NaN reserves 2.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 1.0, 2)]
+    [InlineData(-5.0, 1.0, 2)]
+    [InlineData(double.NaN, 1.0, 2)]
+    [InlineData(65534.0, 1.0, 65536)]
+    [InlineData(65535.0, 1.0, 65537)]
+    [InlineData(65535.5, 1.0, 65537)]
+    [InlineData(86400.0, 1.0, 86402)]
+    [InlineData(600.0, 7.0, 87)]
+    [InlineData(2147483591.0, 1.0, 2147483593)]
+    [InlineData(2147483590.5, 1.0, 2147483592)]
+    public void VelocityVerlet_InitialStepCapacity_IsTheExactReservation(double duration, double step, int expected)
+    {
+        Assert.Equal(2147483591, Array.MaxLength);
+        Assert.Equal(expected, VVIntegrator.InitialStepCapacity(duration, step));
+    }
+
+    [Theory]
+    [InlineData(2147483592.0, 1.0)]
+    [InlineData(2147483591.5, 1.0)]
+    [InlineData(86400.0, 1e-7)]
+    [InlineData(1e300, 1e-300)]
+    public void VelocityVerlet_InitialStepCapacity_RefusesASegmentThatCannotBeStored(double duration, double step)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => VVIntegrator.InitialStepCapacity(duration, step));
+        Assert.Equal("durationSeconds", exception.ParamName);
+        Assert.Contains("Take a longer step.", exception.Message);
+        Assert.DoesNotContain("variational", exception.Message);
+    }
+
+    /// <summary>
+    /// A Velocity-Verlet segment of 70 000 steps (0.01 s over 700 s, a point-mass LEO) reserves its exact count and takes
+    /// it, and its end state agrees with the two-body closed form of <see cref="KeplerClosedForm"/> to the truncation and
+    /// rounding of the integrator: the capacity does not enter the arithmetic (#864).
+    /// </summary>
+    [Fact]
+    public void VelocityVerlet_SegmentOf70000Steps_TakesItsExactReservation()
+    {
+        // Arrange
+        var earth = PlanetsAndMoons.EarthBody;
+        var position = new Vector3(6800000.0, 0.0, 0.0);
+        var velocity = new Vector3(0.0, 7700.0, 0.0);
+        var initialState = new StateVector(position, velocity, earth, Start, Frames.Frame.ICRF);
+        var integrator = new VVIntegrator(TimeSpan.FromSeconds(0.01));
+        integrator.AddForce(new GravitationalAcceleration(earth));
+        integrator.Initialize(initialState);
+        const double duration = 700.0;
+
+        // Act
+        var segment = integrator.IntegrateSegment(position, velocity, Start, duration).Segment;
+
+        // Assert: the reservation ⌊q⌋ + 2 in double, which the steps fit without growing it: ⌈q⌉, and one step more when
+        // the sum of the steps falls short of the duration by its rounding (70 001 here)
+        double quotient = duration / 0.01;
+        int reservation = (int)(System.Math.Floor(quotient) + 2.0);
+        Assert.Equal(70002, reservation);
+        Assert.InRange(segment.Steps.Count, (int)System.Math.Ceiling(quotient), reservation);
+        Assert.Equal(reservation, segment.StepCapacity);
+        var (endPosition, endVelocity) = segment.InterpolateAt(duration);
+        var (expectedPosition, expectedVelocity) = new KeplerClosedForm(earth.GM, position, velocity, 0.0).StateAt(duration);
+        double distance = (endPosition - expectedPosition).Magnitude();
+        double speed = (endVelocity - expectedVelocity).Magnitude();
+        _output.WriteLine($"MEASURE #864 Velocity-Verlet 0.01 s over 700 s, point mass, against Kepler: {distance:E2} m, " +
+                          $"{speed:E2} m/s ({segment.Steps.Count} steps, capacity {segment.StepCapacity})");
+        Assert.True(distance < DistanceThreshold, $"{distance:E2} m");
+        Assert.True(speed < SpeedThreshold, $"{speed:E2} m/s");
+    }
+
+    // Thresholds of the Velocity-Verlet segment against Kepler (#864): twice the worst over Linux x64, Windows x64 and
+    // macOS arm64, the same on the three (1.05e-4 m, 1.07e-7 m/s; CI run 47551949473, 2026-12-05), rounded up at the second significant digit
+    private const double DistanceThreshold = 2.1e-4;
+    private const double SpeedThreshold = 2.2e-7;
 
     /// <summary>
     /// The arrays of the variational data are sized in <c>long</c>: a capacity whose product with the length of Y exceeds

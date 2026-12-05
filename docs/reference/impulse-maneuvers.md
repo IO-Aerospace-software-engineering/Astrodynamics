@@ -356,6 +356,15 @@ writing nothing, and writes the values it uses on the maneuver right after its r
   library cannot know. Without it the propagator constructor and `Propagate` throw `InvalidOperationException` (decision 99 of #668,
   decided by S. Guillet, 2026-11-24; before, such a law received a heliocentric state silently). A state read from an
   SSB-mode solution is about the Sun, so an initial orbit built from it infers the Sun.
+- **The GM of the centre** of an impulse, which computes its delta-V from the orbit about it: a centre given to an
+  impulse whose GM is not finite and above 0 (a Lagrange point, a body read from kernels that hold no `BODYnnn_GM`, as
+  Elara with `gm_de440.tpc`) is refused by the same checks, when the propagator is built and at `Propagate`, before the
+  re-arm, with `InvalidOperationException` naming the maneuver, the centre and its `BODYnnn_GM` (#863, decided by
+  S. Guillet, 2026-12-05: before, the run executed it with a NaN or zero delta-V). An inferred centre is the central
+  body of the run, whose GM the propagation checks. The check is on impulses only, the maneuvers whose delta-V the
+  defect gave as NaN or zero: an attitude computes its orientation from the state about its centre and reads no GM of
+  it, so a prograde attitude about L2 keeps working. The preview `ComputeDeltaV` throws the same error for a centre
+  of no GM, the given one or else the observer of the state it receives (#863; before, a NaN or zero delta-V).
 
 Before a run, `Engine` and `ManeuverCenter` return the values the maneuver was given (null for an inferred one); after
 it, the values the run used, the last run's values (decision 52); the re-arm of the next run restores the given ones,
