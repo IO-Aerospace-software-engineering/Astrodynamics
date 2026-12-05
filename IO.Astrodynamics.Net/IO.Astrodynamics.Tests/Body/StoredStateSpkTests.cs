@@ -74,12 +74,11 @@ public sealed class StoredStateSpkTests : IDisposable
         return sc;
     }
 
-    // Provisional thresholds of the SPK of this class against SGP4 (the lines MEASURE #858 SPK against SGP4), twice the
-    // worst of its reads on Linux x64 (2026-12-05), rounded up: 9.566e-4 m and 1.154e-6 m/s, a state 11 ticks or 100 µs
+    // Thresholds of the SPK of this class against SGP4 (the lines MEASURE #858 SPK against SGP4), twice the worst of its
+    // reads over Linux x64, Windows x64 and macOS arm64, the same on the three (CI run 47551949473, 2026-12-05), rounded up: 9.566e-4 m and 1.154e-6 m/s, a state 11 ticks or 100 µs
     // after the last left out, and the two states 1 and 2 ticks after it; the interpolation of the 60 s grid and the
     // rounding of the epochs of SGP4, within the epochs of the file (double TDB seconds), type 9 interpolating the
-    // velocities on their own. Above StoredStateStencilTests.EndPosition (1.8e-3 m), the managed read's. To be confirmed
-    // from the CI logs of Linux x64, Windows x64 and macOS arm64 (twice the worst of the three)
+    // velocities on their own. Above StoredStateStencilTests.EndPosition (1.8e-3 m), the managed read's
     private const double SpkPosition = 1.92e-3;
     private const double SpkVelocity = 2.31e-6;
 
@@ -153,18 +152,17 @@ public sealed class StoredStateSpkTests : IDisposable
         Assert.True(velocity <= SpkVelocity, $"{velocity:E3} m/s");
 
         // The segment covers the stored states: its summary holds the TDB seconds of the first and the last stored epochs
-        var bytes = File.ReadAllBytes(WrittenFile(sc).FullName);
+        var bytes = ReadShared(WrittenFile(sc).FullName);
         var (start, end, count) = Segment(bytes);
         Assert.Equal(SpkWriter.Seconds(arc[0]), start);
         Assert.Equal(SpkWriter.Seconds(arc[^1]), end);
         Assert.Equal(61, count);
     }
 
-    // Provisional thresholds of a pair just beyond the cut (the lines MEASURE #858 SPK against SGP4, a pair beyond the cut),
-    // twice the worst of its reads on Linux x64 (2026-12-05), rounded up: 5.579e-3 m and 6.289e-6 m/s, 2.6 s after the state
+    // Thresholds of a pair just beyond the cut (the lines MEASURE #858 SPK against SGP4, a pair beyond the cut), twice the
+    // worst of its reads over Linux x64, Windows x64 and macOS arm64, the same on the three (CI run 47551949473, 2026-12-05), rounded up: 5.579e-3 m and 6.289e-6 m/s, 2.6 s after the state
     // at +1800 s (the managed read 1.456e-3 m; 2.186e-3 m in SPICE and 7.594e-4 m managed 2.7 s after the last). The pair is
-    // written, as decided, and both reads amplify the error of its states, SPICE's up to about 4 times the managed read's.
-    // To be confirmed from the CI logs of Linux x64, Windows x64 and macOS arm64 (twice the worst of the three)
+    // written, as decided, and both reads amplify the error of its states, SPICE's up to about 4 times the managed read's
     private const double BeyondCutPosition = 1.12e-2;
     private const double BeyondCutVelocity = 1.26e-5;
 
@@ -259,7 +257,7 @@ public sealed class StoredStateSpkTests : IDisposable
         var sc = Storing(-858108, arc);
         var file = new FileInfo(Path.Combine(_root.FullName, "ticks.bsp"));
         sc.WriteEphemeris(file);
-        var (start, end, count) = Segment(File.ReadAllBytes(file.FullName));
+        var (start, end, count) = Segment(ReadShared(file.FullName));
         Assert.Equal(SpkWriter.Seconds(arc[0]), start);
         Assert.Equal(SpkWriter.Seconds(arc[^1]), end);
         Assert.Equal(nodes.Length, count);
@@ -344,7 +342,7 @@ public sealed class StoredStateSpkTests : IDisposable
         var stored = arcs.Where((arc, k) => !(k > 0 && arc.Length == 1 && arc[0].Epoch == arcs[k - 1][^1].Epoch)).ToArray();
         var file = new FileInfo(Path.Combine(_root.FullName, $"run{index}.bsp"));
         run.Spacecraft.WriteEphemeris(file);
-        Assert.Equal(SpkWriter.BuildType9(run.Spacecraft.NaifId, 1, stored), File.ReadAllBytes(file.FullName));
+        Assert.Equal(SpkWriter.BuildType9(run.Spacecraft.NaifId, 1, stored), ReadShared(file.FullName));
         file.Delete();
     }
 
@@ -361,14 +359,14 @@ public sealed class StoredStateSpkTests : IDisposable
         sc.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, Start.AddSeconds(3600.0), sc.Frame));
         var file = new FileInfo(Path.Combine(_root.FullName, "single.bsp"));
         sc.WriteEphemeris(file);
-        var expected = File.ReadAllBytes(file.FullName);
+        var expected = ReadShared(file.FullName);
         file.Delete();
         Assert.Equal(61, Segment(expected).Count);
 
         double position = 0.0, velocity = 0.0;
         using (var kernels = sc.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "kernels"))))
         {
-            Assert.Equal(expected, File.ReadAllBytes(kernels.Ephemeris.FullName));
+            Assert.Equal(expected, ReadShared(kernels.Ephemeris.FullName));
             foreach (var epoch in Around(3600.0, extra))
             {
                 var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, sc.NaifId, Frame.ICRF, Aberration.None);
@@ -406,14 +404,14 @@ public sealed class StoredStateSpkTests : IDisposable
 
         var file = new FileInfo(Path.Combine(_root.FullName, "sc858.bsp"));
         sc.WriteEphemeris(file);
-        var expected = File.ReadAllBytes(file.FullName);
+        var expected = ReadShared(file.FullName);
         file.Delete();
         Assert.Equal(11, Segment(expected).Count);
 
         var output = Directory.CreateDirectory(Path.Combine(_root.FullName, "export"));
         await new CosmographiaExporter().ExportAsync(scenario, output);
         var exported = Directory.EnumerateFiles(Path.Combine(output.FullName, "Spk858_Export", "Spacecrafts", "SC858", "Ephemeris")).Single();
-        Assert.Equal(expected, File.ReadAllBytes(exported));
+        Assert.Equal(expected, ReadShared(exported));
     }
 
     private FileInfo WrittenFile(Spacecraft sc)
@@ -421,6 +419,16 @@ public sealed class StoredStateSpkTests : IDisposable
         var file = new FileInfo(Path.Combine(_root.FullName, $"{sc.Name}.layout.bsp"));
         sc.WriteEphemeris(file);
         return file;
+    }
+
+    // The bytes of a file SPICE may hold: CSPICE opens a binary kernel it loads read-write on Windows, so a read must share
+    // writing (FileShare.ReadWrite, as WriteKernelsTests and KernelShadowing), or it fails with a sharing violation
+    private static byte[] ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     // The first segment of a file of the managed writer: its start and end, the TDB seconds of the summary (the second

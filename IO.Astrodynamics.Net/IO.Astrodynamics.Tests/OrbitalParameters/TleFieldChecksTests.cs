@@ -349,9 +349,9 @@ public class TleFieldChecksTests
         Assert.InRange(worst, 0.0, GetelmEpochTolerance);
     }
 
-    // The getelm_c epoch against the instant the field states, s (#880): provisional, twice the worst value measured on
-    // Linux x64 (4.76837158203125e-7 s, at 2056-06-01, two units of the last place of an ET of 1.8e9 s), to be confirmed
-    // from the CI logs of Linux x64, Windows x64 and macOS arm64
+    // The getelm_c epoch against the instant the field states, s (#880): twice the worst value over Linux x64, Windows x64
+    // and macOS arm64, the same on the three (4.76837158203125e-7 s, at 2056-06-01, two units of the last place of an ET
+    // of 1.8e9 s; CI run 47551949473, 2026-12-05)
     private const double GetelmEpochTolerance = 9.5367431640625e-7;
 
     [Fact]

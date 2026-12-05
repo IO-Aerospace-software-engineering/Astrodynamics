@@ -75,7 +75,8 @@ public class MemoryDataProviderStencilTests
     // The bounds of StoredStateStencilTests, twice the worst of its reads against SGP4 over Linux x64, Windows x64 and macOS
     // arm64 (CI run 46534531126, 2026-11-30): the reads of this provider are those of the stored states of a spacecraft
     // holding the same states, bit for bit (asserted below), so the measurement of #742 holds for them. Measured here on
-    // Linux x64 (2026-12-05) at most 8.674e-4 m and 1.007e-6 m/s, the pair at the end; before #859, 5.116e3 m
+    // Linux x64, Windows x64 and macOS arm64 at most 8.674e-4 m and 1.007e-6 m/s, the pair at the end, within half the bounds
+    // (CI run 47551949473, 2026-12-05); before #859, 5.116e3 m
     private const double Position = 1.8e-3;
     private const double Velocity = 2.1e-6;
 
@@ -350,8 +351,8 @@ public class MemoryDataProviderStencilTests
         return lo;
     }
 
-    // Provisional, twice the 2.486 measured on Linux x64 (2026-12-05), to be confirmed from the CI logs of Linux x64,
-    // Windows x64 and macOS arm64 (MEASURE #859 public Lagrange.Interpolate)
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (MEASURE #859 public Lagrange.Interpolate: 2.486 on Linux
+    // and macOS, 2.471 on Windows; CI run 47551949473, 2026-12-05)
     private const double RoundingUnits = 5.0;
 
     /// <summary>

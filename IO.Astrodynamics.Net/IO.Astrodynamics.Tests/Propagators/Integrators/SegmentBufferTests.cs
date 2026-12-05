@@ -444,9 +444,8 @@ public class SegmentBufferTests
         Assert.True(speed < SpeedThreshold, $"{speed:E2} m/s");
     }
 
-    // Provisional thresholds of the Velocity-Verlet segment against Kepler (#864): twice the Linux x64 measurement
-    // (1.05e-4 m, 1.07e-7 m/s), rounded up at the second significant digit, to be confirmed from the CI logs of Linux x64,
-    // Windows x64 and macOS arm64
+    // Thresholds of the Velocity-Verlet segment against Kepler (#864): twice the worst over Linux x64, Windows x64 and
+    // macOS arm64, the same on the three (1.05e-4 m, 1.07e-7 m/s; CI run 47551949473, 2026-12-05), rounded up at the second significant digit
     private const double DistanceThreshold = 2.1e-4;
     private const double SpeedThreshold = 2.2e-7;
 

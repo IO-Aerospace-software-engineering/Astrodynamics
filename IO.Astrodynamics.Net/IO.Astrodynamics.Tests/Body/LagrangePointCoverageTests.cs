@@ -77,9 +77,8 @@ public class LagrangePointCoverageTests : IClassFixture<L3Kernel>
     private readonly ITestOutputHelper _output;
 
     // The library's occultation search with the front body given by its identifier against gfoclt_c on the same kernels,
-    // both at their 1e-6 s convergence tolerance, the worst end of the window: 5.000e-7 s on Linux x64 (the MEASURE line,
-    // 2026-12-05). Provisional: twice the Linux x64 value, to be confirmed from the CI logs of Linux x64, Windows x64 and
-    // macOS arm64
+    // both at their 1e-6 s convergence tolerance, the worst end of the window: 5.000e-7 s on Linux x64, Windows x64 and macOS
+    // arm64 alike (the MEASURE line, CI run 47551949473, 2026-12-05), twice that
     private const double OccultationThreshold = 1.0e-6;
 
     private static readonly TimeSystem.Time NoData = new(2030, 1, 1, 0, 0, 0, TimeScale.TDB);
