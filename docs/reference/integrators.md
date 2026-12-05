@@ -84,6 +84,8 @@ integrator runs RK7(8) at its defaults (`RK78IntegratorOptions.Default`, R07 of 
   of first order with a force that depends on the velocity).
 - Event detection occurs at step boundaries only (no sub-step refinement); the step that holds an event is integrated
   again to the tick of the label of its end, the state the next segment starts from (#572).
+- Its steps are reserved exactly, and a step whose steps no array can hold is refused when the propagator is built
+  (#864); see [The buffers of a segment](#the-buffers-of-a-segment).
 
 ```csharp
 var integrator = new VVIntegrator(TimeSpan.FromSeconds(1.0));
@@ -134,6 +136,20 @@ duration and the step count: 1e-5 s over a day, or over 600 s with Φ. `Integrat
 (`durationSeconds`), before any step. Until #768 was fixed the adaptive estimate was not bounded: an initial step of
 1e-5 s over 600 s asked for 9.6 GB of steps, and with Φ threw `OverflowException` (2e-4 s: `OutOfMemoryException`), and
 over a day threw `ArgumentOutOfRangeException` before any step.
+
+Velocity-Verlet stores its accepted steps the same way and reserves their exact count, the duration of the segment over
+the step plus 2, computed in double
+([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864), decided by S. Guillet,
+2026-12-05), which it takes, up to a step of rounding, unless an event ends the segment (beyond about 1e8 steps the sum
+of its steps can drift by a few steps and the list grows): its memory is the run's, 160 B per step (13.8 MB for a day at
+the default 1 s step), and the results are bit for bit those of before. The rule bounds the count, not the memory: a
+step of 1 µs over 600 s, 6e8 steps, still reserves 96 GB and fails with `OutOfMemoryException` after the re-arm; keep a
+step of the order of a second. A window whose steps, ⌈duration / step⌉, an array cannot hold (more than about 2.1e9) is
+refused as in fixed mode, when the propagator is built, before a run re-arms the spacecraft, with an `ArgumentException`
+naming `options` (`integrator` for the constructor of an integrator instance), the step, the duration and the step
+count, and by `IntegrateSegment` (`durationSeconds`) before anything is allocated. Until #864 was fixed the count was
+taken in `int`: a step of one tick over a day threw `ArgumentOutOfRangeException` (`capacity`) after the re-arm, before
+any step.
 
 ### Properties
 

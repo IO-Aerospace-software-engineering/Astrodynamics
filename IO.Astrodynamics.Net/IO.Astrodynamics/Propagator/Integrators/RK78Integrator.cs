@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator.Events;
 using IO.Astrodynamics.Propagator.Forces;
@@ -310,25 +309,13 @@ public sealed class RK78Integrator : Integrator
         return (int)System.Math.Min(System.Math.Floor(quotient) + 2.0, FixedCapacityLimit);
     }
 
-    // The steps of a fixed-step segment, ⌈duration / step⌉, the last one shortened, refused when an array cannot hold
-    // them: their count above Array.MaxLength, or their count times the doubles per step
+    // The steps of a fixed-step segment that an array cannot hold, refused with the message of #768 (the shared rule of
+    // the Integrator base, #864)
     private static void RequireStorableFixedSegment(double quotient, double durationSeconds, double stepSeconds,
         int doublesPerStep, string paramName)
     {
-        double steps = System.Math.Ceiling(quotient);
-        long storable = doublesPerStep > 0 ? Array.MaxLength / doublesPerStep : Array.MaxLength;
-        if (steps > storable)
-        {
-            throw new ArgumentException(
-                string.Create(CultureInfo.InvariantCulture,
-                    $"The fixed step of {stepSeconds:R} s divides the segment of {durationSeconds:R} s into {steps:R} " +
-                    $"steps; at most {storable} steps of a segment can be stored") +
-                (doublesPerStep > 0
-                    ? string.Create(CultureInfo.InvariantCulture,
-                        $" with the variational equations ({doublesPerStep} doubles per step)")
-                    : "") +
-                ". Take a longer fixed step or the adaptive mode.", paramName);
-        }
+        RequireStorableFixedSegment(quotient, durationSeconds, stepSeconds, doublesPerStep, "fixed step",
+            "Take a longer fixed step or the adaptive mode.", paramName);
     }
 
     /// <summary>
