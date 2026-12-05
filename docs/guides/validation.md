@@ -33,6 +33,16 @@ crossing encounters 6 h to 7 days after the initial states, initial covariances 
 10 m/s, non-linearity indices from 1.3e-3 to 1.42 (`FosterMonteCarloValidationTests`, `LongValidation`, 2026-10-17, ν measured again on 2026-10-18); the
 table and the threshold it sets are in [Conjunction Assessment](../reference/conjunction-assessment.md#non-linearity-index).
 
+Beyond those encounters ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403),
+2026-12-04), with an independent universal-variable Kepler Monte Carlo and a Monte Carlo of the full force model: the
+sagitta of the along-track spread moves Foster by at most 3.5 %, drag with EGM2008 8×8 at 72 h agrees to ±7 % (at
+R = 1000 m), and
+slow encounters depart, Foster 31 % to 49 % low at 3 m/s with a kilometre-class covariance, unseen by the non-linearity
+index (ν ≤ 0.05). The validation asserts |Foster/MC − 1| ≤ 10 % wherever `LowRelativeVelocityEncounter` is not raised,
+and the flag wherever a departure beyond 10 % is established at 99 %; the encounter arc θ = n (R + 3σ_v) / v_rel now
+raises it at θ ≥ 2.5; see
+[Slow encounters](../reference/conjunction-assessment.md#slow-encounters).
+
 ## Conformance Tests
 
 The conformance cases come from the

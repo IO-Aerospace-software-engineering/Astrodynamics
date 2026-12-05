@@ -2639,11 +2639,21 @@ public static class ConjunctionAssessment
             qualityFlags |= EncounterQualityFlags.CovarianceUnavailable;
         }
 
+        double combinedHardBodyRadius = protectedSpacecraft.HardBodyRadius + options.SecondaryHardBodyRadiusMeters!.Value;
+
+        // A long encounter, whatever the relative speed: the rectilinear relative motion of Foster fails (#403)
+        if (!double.IsPositiveInfinity(options.EncounterArcThresholdRadians) &&
+            EncounterArc(protectedState, relativeState.RelativeVelocityInertial, combinedCovarianceIcrf,
+                combinedHardBodyRadius) >= options.EncounterArcThresholdRadians)
+        {
+            qualityFlags |= EncounterQualityFlags.LowRelativeVelocityEncounter;
+        }
+
         var collisionRisk = BuildCollisionRisk(
             relativeState,
             combinedCovarianceIcrf,
             combinedCovarianceRtn,
-            protectedSpacecraft.HardBodyRadius + options.SecondaryHardBodyRadiusMeters!.Value,
+            combinedHardBodyRadius,
             ref qualityFlags);
 
         var encounterState = new EncounterState(
@@ -2752,6 +2762,41 @@ public static class ConjunctionAssessment
     private static double CaseProbabilitySortKey(EncounterCase encounterCase)
     {
         return encounterCase.CollisionRisk?.ProbabilityOfCollision ?? double.NegativeInfinity;
+    }
+
+    /// <summary>
+    /// The encounter arc θ = n (R + 3 σ_v) / v_rel (#403): the angle the protected object turns about its centre, at its
+    /// angular rate n = |r × v| / |r|², while the relative motion crosses the combined hard-body radius R and three
+    /// combined position sigmas σ_v along the relative velocity; σ_v = 0 for a combined covariance of zeros (none given);
+    /// +∞ for a relative velocity of zero.
+    /// </summary>
+    /// <param name="protectedState">The protected object at TCA, about its centre.</param>
+    /// <param name="relativeVelocity">The velocity of the secondary relative to the protected object, in the frame of the
+    /// covariance.</param>
+    /// <param name="combinedCovariance">The combined 6 × 6 covariance of the two participants, position first.</param>
+    /// <param name="combinedHardBodyRadius">R, in metres.</param>
+    internal static double EncounterArc(StateVector protectedState, Vector3 relativeVelocity, Matrix combinedCovariance,
+        double combinedHardBodyRadius)
+    {
+        double speed = relativeVelocity.Magnitude();
+        if (speed == 0.0)
+        {
+            return double.PositiveInfinity;
+        }
+
+        var r = protectedState.Position;
+        double angularRate = r.Cross(protectedState.Velocity).Magnitude() / r.Dot(r);
+        var u = new[] { relativeVelocity.X / speed, relativeVelocity.Y / speed, relativeVelocity.Z / speed };
+        double variance = 0.0;
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                variance += u[i] * combinedCovariance[i, j] * u[j];
+            }
+        }
+
+        return angularRate * (combinedHardBodyRadius + 3.0 * System.Math.Sqrt(System.Math.Max(variance, 0.0))) / speed;
     }
 
     private static RelativeState BuildRelativeState(StateVector primaryState, StateVector secondaryState)

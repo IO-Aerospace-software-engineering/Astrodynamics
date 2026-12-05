@@ -62,6 +62,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
   `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
   ([Force models](../reference/force-models.md#atmosphere-models)).
 
+- `ConjunctionAnalysisOptions.EncounterArcThresholdRadians` (default 2.5, `double.PositiveInfinity` off; NaN, zero or
+  negative `ArgumentOutOfRangeException` at init): the encounter arc θ = n (R + 3σ_v) / v_rel at or above which
+  `EncounterQualityFlags.LowRelativeVelocityEncounter` is raised
+  ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), decided by S. Guillet,
+  2026-12-04). Measured against a Monte Carlo of the probability, Foster is 31 % to 49 % low in a 3 m/s encounter with a
+  kilometre-class covariance, which the relative-speed threshold of 1 m/s does not flag and the non-linearity index
+  (ν ≤ 0.05) does not see; it agrees within 1.4 % at θ = 2.6. `FosterMonteCarloValidationTests` (`LongValidation`) covers
+  slow encounters, the sagitta of the along-track spread and drag with the geopotential, and asserts |Foster/MC − 1| ≤
+  10 % wherever the flag is not raised. This closes the known limitation of #403 (the threshold of the non-linearity
+  index measured on two-body crossing encounters only): the index keeps its threshold of 1.0 and stays off by default,
+  blind to the encounter geometry by construction.
+
 **Changed**
 
 - **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
@@ -92,6 +104,14 @@ Current version information and release notes since 8.0. Breaking changes are ca
   to reduce it. The XML remarks of `PropagationOptions.OutputStep` and `SpacecraftFrame` say so, and
   `AttitudeBetweenOutputsTests` (category Validation) pins the figures against the law. Migration: none; shorten the
   output step where the attitude between outputs matters.
+
+- `EncounterQualityFlags.LowRelativeVelocityEncounter` is also raised at θ ≥ `EncounterArcThresholdRadians`
+  ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403)), so an encounter long for the
+  size of its covariance is flagged in `EncounterState.QualityFlags`, `EncounterCase.ToString` and the quality-flag
+  comment of the CDM, `Cdm.ToEncounter` included (it takes the default threshold); the probability, the TCA and the
+  miss distance are unchanged.
+  **Migration:** `EncounterArcThresholdRadians = double.PositiveInfinity` restores the former flags; suppressing the
+  flag altogether takes that and `LowRelativeSpeedThresholdMetersPerSecond = 0`.
 
 **Fixed**
 

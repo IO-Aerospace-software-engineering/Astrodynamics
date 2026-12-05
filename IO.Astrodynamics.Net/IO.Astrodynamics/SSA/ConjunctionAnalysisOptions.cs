@@ -130,6 +130,34 @@ public sealed record ConjunctionAnalysisOptions
     public double LowRelativeSpeedThresholdMetersPerSecond { get; init; } = 1.0;
 
     /// <summary>
+    /// Gets the encounter arc at or above which <see cref="EncounterQualityFlags.LowRelativeVelocityEncounter"/> is raised
+    /// too, in radians: θ = n (R + 3 σ_v) / v_rel, the angle the protected object turns about its centre while the relative
+    /// motion crosses the combined hard-body radius R and three combined position sigmas σ_v along the relative velocity
+    /// v_rel, n = |r × v| / |r|² its angular rate about the observer of the analysis (the centre of its initial orbital
+    /// parameters: about the Sun or a barycentre, n is the heliocentric rate and θ is far smaller than about the Earth). A long encounter breaks the rectilinear relative motion of the Foster
+    /// probability, whatever the relative speed: measured against a Monte Carlo of the probability (#403), Foster agreed
+    /// within 1.4 % at θ = 2.6 and was 31 % to 49 % low at θ of 16.6 to 24 (3 m/s, a kilometre-class covariance), which the
+    /// relative-speed threshold <see cref="LowRelativeSpeedThresholdMetersPerSecond"/> does not flag. σ_v is 0 when no
+    /// covariance is available. Default: 2.5, the largest θ measured in agreement, rounded down (decided by S. Guillet,
+    /// 2026-12-04); <see cref="double.PositiveInfinity"/> turns the criterion off.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is NaN, zero or negative.</exception>
+    public double EncounterArcThresholdRadians
+    {
+        get => _encounterArcThresholdRadians;
+        init => _encounterArcThresholdRadians = value > 0.0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(EncounterArcThresholdRadians), value,
+                "The encounter arc threshold must be positive (PositiveInfinity turns the criterion off).");
+    }
+
+    private readonly double _encounterArcThresholdRadians = DefaultEncounterArcThresholdRadians;
+
+    /// <summary>The default threshold of the encounter arc, set by the measurement of
+    /// <c>FosterMonteCarloValidationTests</c> (#403).</summary>
+    internal const double DefaultEncounterArcThresholdRadians = 2.5;
+
+    /// <summary>
     /// Gets the covariance age beyond which <see cref="EncounterQualityFlags.StaleCovarianceUsed"/> is raised.
     /// The age is the time between the epoch of a participant's initial-state covariance, used when no covariance
     /// is available at the encounter epoch, and the encounter epoch; that covariance is not propagated, it is held fixed
