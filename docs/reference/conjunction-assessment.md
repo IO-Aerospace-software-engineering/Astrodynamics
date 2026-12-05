@@ -379,8 +379,8 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 
 `ConjunctionAnalysisOptions.Default` is `new ConjunctionAnalysisOptions()`, the one record of the settings of an analysis,
 read by `Analyze` and `AnalyzeAll` and contained in `ScreeningOptions.Analysis` and `AvoidanceSearchOptions.Analysis`
-(structuring choice 2 of #668). A value out of its range throws where it is set, at init, naming the property (D1 of
-#668; before 11.0.0, at the start of the analysis): a `SampleStep` or a `MaxEventSearchStep` that is not positive and
+(structuring choice 2 of #668). A value out of its range throws where it is set, at init, naming the property (D1
+of #668; before 11.0.0, at the start of the analysis): a `SampleStep` or a `MaxEventSearchStep` that is not positive and
 a `SecondaryHardBodyRadiusMeters` that is not finite or is negative `ArgumentOutOfRangeException`, a
 `NonlinearityIndexThreshold` that is not positive and finite and an `EncounterArcThresholdRadians` that is NaN, zero
 or negative `ArgumentOutOfRangeException`, a `CovariancePropagation`

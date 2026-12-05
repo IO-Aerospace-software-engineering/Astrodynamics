@@ -46,6 +46,9 @@ jobs:
       with:
         python-version: '3.x'
 
+    - name: Check that no wrapped line becomes a heading
+      run: python3 tools/ci/check-markdown-headings.py
+
     - name: Install MkDocs and dependencies
       run: pip install -r docs/requirements.txt
 
