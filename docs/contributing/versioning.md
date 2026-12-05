@@ -48,6 +48,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+A patch of 11.2.0: seven defects found by the reviews of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850) and of 11.2.0, fixed. The new refusals are patches under D1 of #850, since the results they remove were wrong. The limit of SSB mode is stated again with its trigger and its cause.
+
+**Known limitations**
+
+Those of [11.2.0](#1120). The limitations restated or new:
+
+- **SSB mode with `IncludeInStepControl`** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)): both floors come from the per-component error scale atol + rtol·|y|, which meets the rounding of the heliocentric state where a component is near zero. With the option, Φ starts at the identity at each segment start (the window start, each impulse), and an entry the geometry holds near zero is measured against atol alone: a segment start near a coordinate plane of the frame, an equatorial orbit or a node at any inclination (a burn at a node included), collapses, depending on the epoch (an hour of an equatorial LEO collapses at 1e-9, 1e-10 and 1e-11 on 2024-03-01 and completes at 1e-9 in 51 110 steps on 2024-09-21; an inclined LEO starting at its node collapses at 1e-11). Without it, the state's step control has a floor where the heliocentric velocity component is near zero (an equatorial LEO at 1e-11: 1 686 steps on 2024-06-21 near the solstice, 37 on 2024-07-01, 27 about the Earth). `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` with an integrator the caller filled reads SPICE at the tick and keeps the former floor. Propagate about the Earth, or set the option to false ([Covariance propagation](../reference/covariance-propagation.md#options)).
+- **A read beside an added window of a much shorter step** ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861)): windows given to `AddPropagatedStates` at different steps join one arc; a read just outside a window of a much shorter step than its neighbours takes its 8 states on one side and extrapolates them (the ISS every 60 s with a window over [3600, 3660] s every 0.5 s: 4.86e3 m off SGP4 28 s before it). The propagations do not meet it. Workaround: windows of comparable steps.
+- **The SPK of a dense window beside a sparse one** ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915)): SPICE's type-9 read takes its 8 states by index, so beside a dense part of an arc it reads states of one side (the ISS every 60 s with a window every 0.1 s: 2.8e3 m off SGP4; 4.6e-3 m at 0.5 s). The propagations do not meet it. Workaround: windows of comparable steps.
+
 ### 11.2.0
 
 A minor version of 11.1.0, on the design track of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the ITRS and the Earth orientation parameters of the

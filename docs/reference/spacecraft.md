@@ -342,7 +342,8 @@ the heliocentric position (an ulp of 3.05e-5 m), so the positions between the ou
 2.3e-3 m at 1e-12 in ECLIPJ2000 (Linux x64, 2026-12-02). Since #389 the forces read the Earth at the exact time of the
 stage, not at its tick: the floor of the tick is gone for this orbit (20, 27 and 136 steps at 1e-10, 1e-11 and 1e-12 in
 ICRF, 23 at 1e-10 in ECLIPJ2000), a floor that depends on the orbit and the epoch remaining (an equatorial LEO: 157,
-1 686 and 17 097 steps on 2024-06-21, #904), and these tests stay at 1e-10, their limits unchanged. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
+1 686 and 17 097 steps on 2024-06-21, where the heliocentric vz is near zero; with `IncludeInStepControl`, a collapse
+where an entry of Φ is near zero by geometry, [Covariance propagation](covariance-propagation.md#options), #904), and these tests stay at 1e-10, their limits unchanged. The velocity 1 µs before the impulse is also measured against the anchored reference: the state before the impulse moved back by 1 µs with the closed-form
 acceleration of the Sun and the Earth (point masses, kernel GMs, the Earth from the Sun of `spkezr` at the impulse),
 whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s near 2 963 s, and of the heliocentric
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on

@@ -223,7 +223,9 @@ Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the E
 barycentre with the Earth, the Moon and the Sun), RK7(8) costs about 1 ms per propagated hour at 1e-9 (1.0 to 1.1 ms,
 111 steps over 6 h; 1.11 ms and 101 steps since #389 on Linux x64) and 64 to 76 ms at 1e-12, which completes since #576
 (92 907 to 93 267 steps over 6 h, the count differing by platform, the floor of the step control below 1e-10 in SSB
-mode, which depends on the orbit and the epoch: 5 210 for the hour of the LEO of #544; since #389, which reads the
+mode, which depends on the orbit and the epoch, the error of a state component near zero being measured against
+atol alone while the heliocentric position rounds it (#904, [Covariance propagation](covariance-propagation.md#options)):
+5 210 for the hour of the LEO of #544; since #389, which reads the
 Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour), and
 Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
 (2 160 steps) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
