@@ -1,0 +1,8 @@
+NOISE|2024-03-01|399 from 10|x rms 1.55E-005 max 4.15E-005|y rms 3.65E-006 max 1.17E-005|z rms 2.36E-006 max 6.01E-006
+NOISE|2024-03-01|10 from 399|x rms 1.55E-005 max 4.15E-005|y rms 3.65E-006 max 1.17E-005|z rms 2.36E-006 max 6.01E-006
+NOISE|2024-03-01|301 from 399|x rms 2.72E-008 max 7.31E-008|y rms 1.60E-008 max 3.36E-008|z rms 8.15E-009 max 2.22E-008
+NOISE|2024-03-01|399 from 0|x rms 1.36E-005 max 3.27E-005|y rms 3.89E-006 max 9.77E-006|z rms 1.79E-006 max 4.70E-006
+NOISE|2024-06-21|399 from 10|x rms 1.24E-006 max 2.82E-006|y rms 1.56E-005 max 4.67E-005|z rms 4.35E-006 max 1.19E-005
+NOISE|2024-06-21|10 from 399|x rms 1.24E-006 max 2.82E-006|y rms 1.56E-005 max 4.67E-005|z rms 4.35E-006 max 1.19E-005
+NOISE|2024-06-21|301 from 399|x rms 5.19E-009 max 1.16E-008|y rms 2.94E-008 max 7.34E-008|z rms 1.32E-008 max 3.71E-008
+NOISE|2024-06-21|399 from 0|x rms 1.24E-006 max 2.91E-006|y rms 1.39E-005 max 4.03E-005|z rms 3.54E-006 max 8.53E-006
