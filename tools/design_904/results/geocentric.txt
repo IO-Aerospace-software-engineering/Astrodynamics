@@ -1,0 +1,78 @@
+REFERENCE|golden-leo-drag-srp|1e-13|150 steps|against 1e-14: 1.16E-005 m|-
+MEASURE|golden-leo-drag-srp|1E-009|off|S0|-|57|0.10|2.00E-002|2.21E-005|gmat -|vx:28 vz:15 vy:12|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-drag-srp|1E-009|off|S1|-|55|0.10|3.38E-002|3.79E-005|gmat -|vx:55|moves main by 1.38E-002 m 1.58E-005 m/s
+MEASURE|golden-leo-drag-srp|1E-009|off|S4|-|61|0.10|6.86E-003|7.68E-006|gmat -|vx:60 x:1|moves main by 1.31E-002 m 1.44E-005 m/s
+MEASURE|golden-leo-drag-srp|1E-010|off|S0|-|72|0.13|1.81E-003|2.02E-006|gmat -|vx:34 vz:19 vy:16|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-drag-srp|1E-010|off|S1|-|66|0.10|3.60E-003|4.01E-006|gmat -|vx:66|moves main by 1.80E-003 m 1.99E-006 m/s
+MEASURE|golden-leo-drag-srp|1E-010|off|S4|-|80|0.13|5.43E-004|6.10E-007|gmat -|vx:78 x:2|moves main by 1.26E-003 m 1.41E-006 m/s
+MEASURE|golden-leo-drag-srp|1E-011|off|S0|-|89|0.11|1.91E-004|2.15E-007|gmat -|vx:41 vz:23 vy:17|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-drag-srp|1E-011|off|S1|-|84|0.11|4.11E-004|4.59E-007|gmat -|vx:84|moves main by 2.20E-004 m 2.44E-007 m/s
+MEASURE|golden-leo-drag-srp|1E-011|off|S4|-|104|0.14|5.31E-005|5.74E-008|gmat -|vx:103 x:1|moves main by 1.38E-004 m 1.57E-007 m/s
+MEASURE|golden-leo-drag-srp|1E-012|off|S0|-|112|0.12|3.92E-005|4.42E-008|gmat -|vx:50 vz:29 vy:21|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-drag-srp|1E-012|off|S1|-|106|0.14|1.19E-004|1.33E-007|gmat -|vx:106|moves main by 7.97E-005 m 8.87E-008 m/s
+MEASURE|golden-leo-drag-srp|1E-012|off|S4|-|147|0.16|3.83E-006|4.85E-009|gmat -|vx:146 x:1|moves main by 4.29E-005 m 4.89E-008 m/s
+REFERENCE|golden-geo|1e-13|76 steps|against 1e-14: 1.47E-006 m|-
+MEASURE|golden-geo|1E-009|off|S0|-|28|0.06|2.23E-002|1.65E-006|gmat -|vx:13 vy:11 x:2|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-geo|1E-009|off|S1|-|27|0.06|3.57E-002|2.65E-006|gmat -|vx:26 x:1|moves main by 1.35E-002 m 1.01E-006 m/s
+MEASURE|golden-geo|1E-009|off|S4|-|31|0.11|9.03E-003|6.64E-007|gmat -|vx:30 x:1|moves main by 1.33E-002 m 9.84E-007 m/s
+MEASURE|golden-geo|1E-010|off|S0|-|36|0.07|2.40E-003|1.74E-007|gmat -|vx:18 vy:15 x:1|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-geo|1E-010|off|S1|-|33|0.09|4.09E-003|2.98E-007|gmat -|vx:32 x:1|moves main by 1.69E-003 m 1.24E-007 m/s
+MEASURE|golden-geo|1E-010|off|S4|-|40|0.09|7.46E-004|5.39E-008|gmat -|vx:40|moves main by 1.66E-003 m 1.20E-007 m/s
+MEASURE|golden-geo|1E-011|off|S0|-|46|0.07|2.49E-004|1.79E-008|gmat -|vx:22 vy:19 y:2|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-geo|1E-011|off|S1|-|42|0.07|4.33E-004|3.11E-008|gmat -|vx:41 x:1|moves main by 1.84E-004 m 1.33E-008 m/s
+MEASURE|golden-geo|1E-011|off|S4|-|52|0.24|5.54E-005|3.95E-009|gmat -|vx:52|moves main by 1.93E-004 m 1.39E-008 m/s
+MEASURE|golden-geo|1E-012|off|S0|-|59|0.07|2.42E-005|1.72E-009|gmat -|vx:25 vy:24 x:4|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-geo|1E-012|off|S1|-|53|0.06|4.21E-005|3.00E-009|gmat -|vx:53|moves main by 1.80E-005 m 1.29E-009 m/s
+MEASURE|golden-geo|1E-012|off|S4|-|70|0.06|2.11E-006|1.42E-010|gmat -|vx:70|moves main by 2.21E-005 m 1.58E-009 m/s
+REFERENCE|golden-leo-maneuver|1e-13|163 steps|against 1e-14: 4.73E-007 m|-
+MEASURE|golden-leo-maneuver|1E-009|off|S0|-|57|0.06|2.48E-002|2.24E-005|gmat -|vx:26 vz:15 x:7|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-maneuver|1E-009|off|S1|-|54|0.06|4.65E-002|4.15E-005|gmat -|vx:53 x:1|moves main by 2.26E-002 m 1.91E-005 m/s
+MEASURE|golden-leo-maneuver|1E-009|off|S4|-|63|0.06|8.43E-003|7.43E-006|gmat -|vx:59 x:4|moves main by 1.79E-002 m 1.50E-005 m/s
+MEASURE|golden-leo-maneuver|1E-010|off|S0|-|72|0.06|1.74E-003|1.57E-006|gmat -|vx:32 vz:19 x:11|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-maneuver|1E-010|off|S1|-|68|0.06|4.84E-003|4.31E-006|gmat -|vx:65 x:3|moves main by 3.17E-003 m 2.76E-006 m/s
+MEASURE|golden-leo-maneuver|1E-010|off|S4|-|83|0.07|3.90E-004|3.42E-007|gmat -|vx:79 x:4|moves main by 1.71E-003 m 1.23E-006 m/s
+MEASURE|golden-leo-maneuver|1E-011|off|S0|-|94|0.06|9.13E-005|8.26E-008|gmat -|vx:43 vz:25 x:12|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-maneuver|1E-011|off|S1|-|88|0.06|2.78E-004|2.46E-007|gmat -|vx:83 x:5|moves main by 2.00E-004 m 1.66E-007 m/s
+MEASURE|golden-leo-maneuver|1E-011|off|S4|-|113|0.04|1.97E-005|1.73E-008|gmat -|vx:110 x:3|moves main by 1.08E-004 m 6.70E-008 m/s
+MEASURE|golden-leo-maneuver|1E-012|off|S0|-|123|0.02|5.09E-006|4.83E-009|gmat -|vx:59 vz:32 x:14|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|golden-leo-maneuver|1E-012|off|S1|-|115|0.02|1.78E-005|1.58E-008|gmat -|vx:111 x:4|moves main by 1.59E-005 m 1.17E-008 m/s
+MEASURE|golden-leo-maneuver|1E-012|off|S4|-|154|0.02|1.09E-006|9.52E-010|gmat -|vx:148 x:6|moves main by 8.96E-006 m 4.43E-009 m/s
+REFERENCE|gmat-001|1e-13|1149 steps|against 1e-14: 4.34E-005 m|GMAT 2.00E-002 m
+MEASURE|gmat-001|1E-009|off|S0|-|396|0.04|8.93E-001|1.01E-003|gmat 9.13E-001|vz:86 vy:80 vx:73|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-001|1E-009|off|S1|-|348|0.04|2.43E+000|2.74E-003|gmat 2.45E+000|vx:348|moves main by 1.54E+000 m 1.74E-003 m/s
+MEASURE|gmat-001|1E-009|off|S4|-|408|0.04|5.66E-001|6.39E-004|gmat 5.86E-001|vx:408|moves main by 3.27E-001 m 3.70E-004 m/s
+MEASURE|gmat-001|1E-010|off|S0|-|516|0.05|7.82E-002|8.82E-005|gmat 9.81E-002|vz:110 vy:105 vx:90|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-001|1E-010|off|S1|-|450|0.04|2.35E-001|2.65E-004|gmat 2.55E-001|vx:450|moves main by 1.56E-001 m 1.77E-004 m/s
+MEASURE|gmat-001|1E-010|off|S4|-|547|0.05|4.03E-002|4.55E-005|gmat 6.02E-002|vx:547|moves main by 3.79E-002 m 4.28E-005 m/s
+MEASURE|gmat-001|1E-011|off|S0|-|675|0.05|6.72E-003|7.59E-006|gmat 2.67E-002|vz:145 vy:139 vx:118|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-001|1E-011|off|S1|-|584|0.07|2.25E-002|2.54E-005|gmat 4.24E-002|vx:584|moves main by 1.58E-002 m 1.78E-005 m/s
+MEASURE|gmat-001|1E-011|off|S4|-|736|0.05|2.74E-003|3.10E-006|gmat 2.27E-002|vx:735 x:1|moves main by 3.98E-003 m 4.49E-006 m/s
+MEASURE|gmat-001|1E-012|off|S0|-|881|0.06|5.63E-004|6.35E-007|gmat 2.06E-002|vz:187 vy:178 vx:157|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-001|1E-012|off|S1|-|760|0.05|2.04E-003|2.30E-006|gmat 2.20E-002|vx:760|moves main by 1.47E-003 m 1.66E-006 m/s
+MEASURE|gmat-001|1E-012|off|S4|-|996|0.06|1.34E-004|1.51E-007|gmat 2.02E-002|vx:996|moves main by 4.29E-004 m 4.84E-007 m/s
+REFERENCE|gmat-002|1e-13|290 steps|against 1e-14: 4.59E-007 m|GMAT 8.32E-003 m
+MEASURE|gmat-002|1E-009|off|S0|-|289|0.28|7.72E-007|4.01E-011|gmat 8.32E-003|vy:108 vz:85 vx:68|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-009|off|S1|-|289|0.41|7.72E-007|4.01E-011|gmat 8.32E-003|vx:266 x:23|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-009|off|S4|-|289|0.29|7.72E-007|4.01E-011|gmat 8.32E-003|vx:266 x:23|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-010|off|S0|-|289|0.32|7.72E-007|4.01E-011|gmat 8.32E-003|vy:108 vz:85 vx:68|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-010|off|S1|-|289|0.33|7.72E-007|4.01E-011|gmat 8.32E-003|vx:266 x:23|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-010|off|S4|-|289|0.32|1.58E-007|7.92E-012|gmat 8.32E-003|vx:262 x:27|moves main by 8.72E-007 m 4.54E-011 m/s
+MEASURE|gmat-002|1E-011|off|S0|-|289|0.32|7.72E-007|4.01E-011|gmat 8.32E-003|vy:108 vz:85 vx:68|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-011|off|S1|-|289|0.32|7.72E-007|4.01E-011|gmat 8.32E-003|vx:266 x:23|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-011|off|S4|-|290|0.33|3.58E-007|3.75E-011|gmat 8.32E-003|vx:265 x:25|moves main by 1.10E-006 m 7.69E-011 m/s
+MEASURE|gmat-002|1E-012|off|S0|-|289|0.33|6.06E-007|3.26E-011|gmat 8.32E-003|vz:104 vy:98 vx:61|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-002|1E-012|off|S1|-|289|0.27|2.94E-007|2.95E-011|gmat 8.32E-003|vx:260 x:29|moves main by 1.02E-006 m 4.85E-011 m/s
+MEASURE|gmat-002|1E-012|off|S4|-|290|0.26|5.08E-007|4.05E-011|gmat 8.32E-003|vx:262 x:28|moves main by 3.90E-007 m 3.32E-011 m/s
+REFERENCE|gmat-003|1e-13|1055 steps|against 1e-14: 7.20E-005 m|GMAT 1.17E-002 m
+MEASURE|gmat-003|1E-009|off|S0|-|364|0.04|9.37E-001|9.86E-004|gmat 9.38E-001|vz:111 vy:108 vx:75|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-003|1E-009|off|S1|-|326|0.03|2.25E+000|2.37E-003|gmat 2.26E+000|vx:326|moves main by 1.32E+000 m 1.39E-003 m/s
+MEASURE|gmat-003|1E-009|off|S4|-|383|0.03|5.16E-001|5.44E-004|gmat 5.18E-001|vx:383|moves main by 4.20E-001 m 4.42E-004 m/s
+MEASURE|gmat-003|1E-010|off|S0|-|474|0.03|8.43E-002|8.88E-005|gmat 8.66E-002|vz:148 vy:128 vx:103|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-003|1E-010|off|S1|-|422|0.03|2.18E-001|2.30E-004|gmat 2.20E-001|vx:422|moves main by 1.34E-001 m 1.41E-004 m/s
+MEASURE|gmat-003|1E-010|off|S4|-|513|0.03|3.67E-002|3.87E-005|gmat 3.99E-002|vx:513|moves main by 4.76E-002 m 5.01E-005 m/s
+MEASURE|gmat-003|1E-011|off|S0|-|619|0.03|7.40E-003|7.79E-006|gmat 1.46E-002|vz:191 vy:158 vx:130|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-003|1E-011|off|S1|-|547|0.03|2.05E-002|2.15E-005|gmat 2.48E-002|vx:547|moves main by 1.31E-002 m 1.38E-005 m/s
+MEASURE|gmat-003|1E-011|off|S4|-|690|0.05|2.46E-003|2.59E-006|gmat 1.23E-002|vx:690|moves main by 4.94E-003 m 5.20E-006 m/s
+MEASURE|gmat-003|1E-012|off|S0|-|809|0.06|6.13E-004|6.45E-007|gmat 1.18E-002|vz:247 vy:201 vx:164|moves main by 0.00E+000 m 0.00E+000 m/s
+MEASURE|gmat-003|1E-012|off|S1|-|712|0.05|1.83E-003|1.93E-006|gmat 1.21E-002|vx:712|moves main by 1.22E-003 m 1.28E-006 m/s
+MEASURE|gmat-003|1E-012|off|S4|-|933|0.06|9.83E-005|1.03E-007|gmat 1.17E-002|vx:933|moves main by 5.14E-004 m 5.42E-007 m/s
