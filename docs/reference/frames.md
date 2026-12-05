@@ -225,7 +225,7 @@ nutation offsets dX, dY are not read. Between the daily values, `x_p`, `y_p` and
 4-point Lagrange window of the IERS program `interp.f` (shifted inward in the first and last interval), the leap
 seconds of the library's table removed at each node. Its diurnal and sub-diurnal ocean tide and libration terms are
 left out: tenths of a mas in the pole and tens of µs in UT1, a few cm on the ground (IERS Conventions 2010, §5.5.1 and
-§8.2, to be verified by S. Guillet), in none of the figures below. Rows without values before the first day are
+§8.2, confirmed by S. Guillet, 2026-12-05), in none of the figures below. Rows without values before the first day are
 skipped. An epoch outside the file throws, so a light-time corrected read at the start of the coverage can fall just
 before it.
 
@@ -237,7 +237,7 @@ before it.
 | SOFA's IAU 2006/2000A rotation without dX/dY | finals2000A, 2025 to 2027 | 0.82 mas, 2.5 cm |
 | SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 27 cm |
 | Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
-| Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, to be verified by S. Guillet) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
+| Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, confirmed by S. Guillet, 2026-12-05) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
 | `new TirsFrame(eop)`, real UT1 and no polar motion | IERS 20 C04, 2000 to 2026 | 17 m |
 | `Frame.TIRS`, UT1 = UTC | 2000 to 2026 | 314 m |
 

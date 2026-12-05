@@ -26,14 +26,14 @@ namespace IO.Astrodynamics.Frames;
 /// Between the daily values, x_p, y_p and UT1 − TAI are interpolated by Lagrange's polynomial of 4 points, two on each side,
 /// the window shifted inward in the first and last interval (the window of the IERS program <c>interp.f</c>), without its
 /// diurnal and sub-diurnal ocean tide and libration terms, tenths of a mas in the pole and tens of µs in UT1, a few cm on the
-/// ground (IERS Conventions 2010, §5.5.1 and §8.2, to be verified by S. Guillet). UT1 − UTC is read as UT1 − TAI, the TAI − UTC of the
+/// ground (IERS Conventions 2010, §5.5.1 and §8.2, confirmed by S. Guillet, 2026-12-05). UT1 − UTC is read as UT1 − TAI, the TAI − UTC of the
 /// library's leap second table removed at each node and that of the epoch added back, so that a leap second does not
 /// enter the interpolation (interpolating UT1 − UTC itself across one is up to 0.97 s off, 450 m at the equator).
 /// </para>
 /// <para>
 /// The file is supplied by the caller and refreshed as the SPICE kernels are: the library reads no network. Bulletin A
 /// predicts a year ahead (<see cref="PredictionStart"/>); the 1σ errors its own formulas give, S_xy = 0.68 mas · d^0.8
-/// and S_t = 0.25 ms · d^0.75 for d days (Bulletin A Vol. XXXIX No. 049, 2026-12-03, to be verified by S. Guillet), are
+/// and S_t = 0.25 ms · d^0.75 for d days (Bulletin A Vol. XXXIX No. 049, 2026-12-03, confirmed by S. Guillet, 2026-12-05), are
 /// 0.3 m (pole) and 1.5 m (UT1) on the ground at 30 days, 2.4 m and 9.8 m at a year. The data are a work of the U.S. government, in the public domain
 /// (confirmed by S. Guillet, 2026-12-04).
 /// </para>
