@@ -322,12 +322,17 @@ that same ellipsoid, so it can differ slightly from a frame kernel built on anot
 latitude between the `pck00011` ellipsoid and the WGS84 spheroid of `earth_topo_201023.tf`, 2.1e-9 rad of the axes). A
 site from the kernels has the kernel frame of its id ([Reads in the site's frame](#reads-in-the-sites-frame), #690).
 
-`StateVector.ToPlanetodetic()` is `ToPlanetocentric()` then `ToPlanetodetic(body)`, bit for bit, and so differs from
-`recgeo_c` where the planetocentric step does: within about 1e-5 rad of the poles its latitude is 7.6e-12 rad off (the
-planetocentric latitude asin(z / r)); at the centre of the body the latitude and the altitude are NaN, where `recgeo_c`
-gives (0, π/2, −b), and `ToPlanetocentric()` gives a NaN latitude where `reclat_c` gives (0, 0, 0); on the polar axis
-with a negative-zero x (and y) the longitude is ±π, where both give 0 (on the axis with +0, the latitude is ±π/2 and the
-longitude 0 exactly). See **Known limitations** of 11.0.0 in [Versioning](../contributing/versioning.md).
+`StateVector.ToPlanetodetic()` is `ToPlanetocentric()` then `ToPlanetodetic(body)`, bit for bit, the planetocentric
+step that of CSPICE `reclat_c` ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)):
+the latitude atan2(z, √(x² + y²)) in `reclat_c`'s arithmetic (the components divided by the largest), the longitude
+0 on the polar axis whatever the signs of the zeros of x and y, (0, 0, 0) at the centre of the body. The geodetic
+coordinates are then those of `recgeo_c`: (0, π/2, −b) at the centre, the longitude 0 on the axis and −π on the branch
+cut (y = −0, x < 0); within 4.4e-16 rad of `recgeo_c` in latitude on the Earth points of `tools/geodetic_reference`, and
+within 2.2e-16 rad of the exact latitude near the poles (`tools/geodetic_reference/reclat_recgeo_edges.c`). The
+sub-observer points of `CelestialItem` and `Site` and the coordinates of a site from the kernels take the same
+planetocentric step. Before #777 its latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the
+polar axis, where z / r rounds to 1 (at most 11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance
+of the Moon), NaN at the centre of the body, and the longitude ±π on the axis with a negative-zero x.
 
 ### Horizontal
 

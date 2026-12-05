@@ -118,8 +118,6 @@ Current version information and release notes since 8.0. Breaking changes are ca
   10 s, modelled as a whole second); every other result is unchanged. Migration: the workaround of 11.0.0 (search such
   a window in TDB) is no longer needed.
 
-**Fixed**
-
 - **The adaptive RK7(8) takes no step across a shadow contact** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445),
   design track of #850, PR #899). Near a contact of the Sun's disc with the disc of an occulting body the shadow
   fraction grows as δ^(3/2): a step across one lost its order and its error estimate, and its error depended on where
@@ -158,9 +156,34 @@ Current version information and release notes since 8.0. Breaking changes are ca
   150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
   `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
 
+- **The planetocentric and geodetic coordinates are `reclat_c`'s and `recgeo_c`'s at the centre, on the axis and near
+  the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), on the design track
+  of #850, decided by S. Guillet, 2026-12-04). `OrbitalParameters.ToPlanetocentric()`, both
+  `CelestialItem.SubObserverPoint` overloads, `Site.SubObserverPoint` and the coordinates of a site from the kernels
+  (`Site.Planetodetic`) take one conversion, CSPICE `reclat_c`'s (internal `Planetocentric.FromBodyFixed`): the latitude
+  atan2(z, √(x² + y²)) of the components divided by the largest, the longitude atan2(y, x), 0 on the polar axis whatever
+  the signs of the zeros of x and y, (0, 0, 0) at the centre of the body; `ToPlanetodetic()` stays `ToPlanetocentric()`
+  then `ToPlanetodetic(body)`, bit for bit (R20 of #668), and so the geodetic coordinate searches. Each took the latitude
+  asin(z / r), which z / r rounding to 1 put up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis (at most
+  11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance of the Moon; 7.6e-12 rad at 1.75e-5 rad from the
+  poles), NaN at the centre of the body, where `reclat_c` gives (0, 0, 0) and `recgeo_c` (0, π/2, −b), and the longitude
+  ±π on the polar axis with a negative-zero x, where both give 0. Against `reclat_c`, `recgeo_c` and the exact latitudes
+  in binary128 on 140 points of the Earth (`tools/geodetic_reference/reclat_recgeo_edges.c`, `ReclatRecgeoEdgeTests`):
+  the latitudes within 2.2e-16 rad, the altitude 3.5e-16 of max(|r|, a), the longitude atan2(y, x) as before, within
+  2 ulps of `reclat_c`'s off the axis (5.6e-17 rad on these points) and exactly CSPICE's on it, at the centre and on the
+  branch cut; on the 960 Earth points of
+  `geodetic_reference.json`, `ToPlanetodetic()` within 4.4e-16 rad of `recgeo_c` in latitude (7.6e-12 before). Elsewhere
+  the latitudes move at rounding: the radius, the longitude off the axis and the geodetic step are unchanged, no golden
+  of SPICE, SOFA or GMAT moves; the conformance runner moves in four geodetic cases of its frame transformations, toward
+  the suite's CSPICE values, alike on Linux, Windows and macOS arm64 (`frame_transformation_geodetic_near_pole_024`, latitude
+  1.2e-11° → 1.4e-14°; `_lat89p9_400km_031` 1.3e-13° → 0; `_south_023` and `_below_surface_027` at 1e-15 relative of their
+  deltas); the tests that asserted asin(z / r) bit for bit (`GeodeticOneCallTests` and the
+  sub-point tests of the CLI) assert `reclat_c`'s closed form, written out, one ulp away; the conformance
+  runner's geodetic coordinates take the same conversion, hence its four cases. Migration: none.
+
 **Known limitations**
 
-Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)), fixed by this release, and:
+Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)) and the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)), fixed by this release, and:
 
 - **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
   `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the

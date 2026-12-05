@@ -263,9 +263,11 @@ public class SpacecraftKernelsTests
             var position = Spkezr(epoch, "ITRF93", Aberration.None).Position;
             var n = Numbers(output);
             Assert.Equal(3, n.Length);
-            Assert.Equal(System.Math.Atan2(position.Y, position.X), n[0]);
-            Assert.Equal(System.Math.Asin(position.Z / position.Magnitude()), n[1]);
-            Assert.Equal(position.Magnitude(), n[2]);
+            // reclat_c of the read (#777; asin(z / r) before)
+            var expected = ReclatReference.Of(position);
+            Assert.Equal(expected.Longitude, n[0]);
+            Assert.Equal(expected.Latitude, n[1]);
+            Assert.Equal(expected.Radius, n[2]);
         }
     }
 

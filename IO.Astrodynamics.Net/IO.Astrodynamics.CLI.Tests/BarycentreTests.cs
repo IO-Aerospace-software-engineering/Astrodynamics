@@ -127,9 +127,11 @@ public class BarycentreTests
             Assert.Equal("ITRF93", earth.Frame.Name);
             var position = SpiceApi.Instance.ReadEphemeris(Begin, 399, objectId, earth.Frame, correction).Position;
 
-            Assert.Equal(System.Math.Atan2(position.Y, position.X), json.GetProperty("longitude_rad").GetDouble());
-            Assert.Equal(System.Math.Asin(position.Z / position.Magnitude()), json.GetProperty("latitude_rad").GetDouble());
-            Assert.Equal(position.Magnitude(), json.GetProperty("radius_m").GetDouble());
+            // reclat_c of the read (#777; asin(z / r) before)
+            var expected = ReclatReference.Of(position);
+            Assert.Equal(expected.Longitude, json.GetProperty("longitude_rad").GetDouble());
+            Assert.Equal(expected.Latitude, json.GetProperty("latitude_rad").GetDouble());
+            Assert.Equal(expected.Radius, json.GetProperty("radius_m").GetDouble());
         }
     }
 
@@ -144,8 +146,8 @@ public class BarycentreTests
             SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
             var res = CliRun.Ok("sub-point", "3", "399", "-K", "Data", "--epoch", "0.0");
             var position = SpiceApi.Instance.ReadEphemeris(Time.J2000Tdb, 399, 3, new Body.CelestialBody(399).Frame, Aberration.None).Position;
-            var expected = new Coordinates.Planetocentric(System.Math.Atan2(position.Y, position.X), System.Math.Asin(position.Z / position.Magnitude()),
-                position.Magnitude());
+            // reclat_c of the read (#777; asin(z / r) before)
+            var expected = ReclatReference.Of(position);
             Assert.Equal($"{expected}{Environment.NewLine}", res);
         }
     }

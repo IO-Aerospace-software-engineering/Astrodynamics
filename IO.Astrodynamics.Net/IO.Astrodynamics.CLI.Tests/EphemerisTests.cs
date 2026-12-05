@@ -392,8 +392,8 @@ public class EphemerisTests
 
                 var subPoint = CliRun.Ok("sub-point", "398989", "399", "-K", "Data", "--epoch", begin.ToString());
                 var fixedPosition = SpiceApi.Instance.ReadEphemeris(begin, 399, 398989, earth.Frame, Aberration.None).Position;
-                var planetocentric = new Coordinates.Planetocentric(System.Math.Atan2(fixedPosition.Y, fixedPosition.X),
-                    System.Math.Asin(fixedPosition.Z / fixedPosition.Magnitude()), fixedPosition.Magnitude());
+                // reclat_c of the read (#777; asin(z / r) before)
+                var planetocentric = ReclatReference.Of(fixedPosition);
                 Assert.Equal($"{planetocentric}{Environment.NewLine}", subPoint);
             }
             finally

@@ -28,8 +28,8 @@ namespace IO.Astrodynamics.Tests.Coordinates;
 /// <c>georec_c</c> on the pck00011 Earth (<c>Data/GeodeticReference/geodetic_reference.json</c>, written by
 /// <c>tools/geodetic_reference/geodetic_ref.c</c>: its points at latitude ±π/2 lie 3.9e-10 m off the polar axis, those
 /// of <c>georec_c</c>), and the closed forms, on the exact polar axis and the equator among them; the one-call paths
-/// equal, bit for bit, the two calls they replace. The centre of the body and the axis with a negative-zero coordinate,
-/// where the two calls differ from <c>reclat_c</c> and <c>recgeo_c</c> (NaN, ±π), are a known limitation of 11.0.0.
+/// equal, bit for bit, the two calls they replace. The centre of the body, the axis with a negative-zero coordinate and the
+/// neighbourhood of the poles are <c>ReclatRecgeoEdgeTests</c>'s (#777).
 /// </summary>
 public class GeodeticOneCallTests
 {
@@ -101,9 +101,12 @@ public class GeodeticOneCallTests
             AssertSameBits(planetocentric.ToPlanetodetic(earth), oneCall);
             AssertSameBits(planetocentric.ToPlanetodetic(earth.Flattening, earth.EquatorialRadius), oneCall);
 
-            // The planetocentric coordinates are the closed form of the position
+            // The planetocentric coordinates of #777 written out: reclat_c's latitude, that of the components divided by the
+            // largest (asin(z / r) before), and the longitude atan2(y, x)
+            double big = System.Math.Max(System.Math.Abs(p.SpiceXyz.X), System.Math.Max(System.Math.Abs(p.SpiceXyz.Y), System.Math.Abs(p.SpiceXyz.Z)));
+            double sx = p.SpiceXyz.X / big, sy = p.SpiceXyz.Y / big, sz = p.SpiceXyz.Z / big;
             AssertSameBits(System.Math.Atan2(p.SpiceXyz.Y, p.SpiceXyz.X), planetocentric.Longitude);
-            AssertSameBits(System.Math.Asin(p.SpiceXyz.Z / p.SpiceXyz.Magnitude()), planetocentric.Latitude);
+            AssertSameBits(System.Math.Atan2(sz, System.Math.Sqrt(sx * sx + sy * sy)), planetocentric.Latitude);
             AssertSameBits(p.SpiceXyz.Magnitude(), planetocentric.Radius);
 
             // Against recgeo_c of the same position
@@ -122,13 +125,13 @@ public class GeodeticOneCallTests
 
         _output.WriteLine($"ToPlanetodetic() against recgeo_c, {EarthPoints().Length} Earth points: longitude {longitude:E2} rad, " +
                           $"latitude {latitude:E2} rad ({latitudeOffPoles:E2} below 1.5 rad), altitude {altitude:E2} of max(|h|, a)");
-        // Measured 2026-11-21 (Linux): 0 rad; 7.6e-12 rad in latitude at 1.75e-5 rad from the poles (112 m from the axis),
-        // 5.6e-16 rad below 1.5 rad; 6.5e-16. The latitude is that of the two calls the one call equals bit for bit (R20's
-        // design): the planetocentric latitude asin(z / r) loses digits where z / r is within ~1e-10 of 1, while the
-        // direct conversion of GeodeticCoordinatesTests.FromBodyFixed_AgainstSpice holds 1e-15 there; reported as a
-        // defect outside lot L3, not fixed here (the geodetic coordinate searches read the same path)
+        // Measured 2026-12-04 on Linux, Windows and macOS arm64 (CI run 47336810512): 0 rad (5.6e-17 on Windows and
+        // macOS); 4.4e-16 rad in latitude, also below 1.5 rad; 6.5e-16. The latitude is that of
+        // the two calls the one call equals bit for bit (R20's design), whose planetocentric step is reclat_c's since #777:
+        // before, its asin(z / r) put the latitude 7.6e-12 rad off at 1.75e-5 rad from the poles (112 m from the axis),
+        // 5.6e-16 rad below 1.5 rad
         Assert.True(longitude < 1e-15, $"longitude {longitude:E2}");
-        Assert.True(latitude < 2e-11, $"latitude {latitude:E2}");
+        Assert.True(latitude < 9e-16, $"latitude {latitude:E2}");
         Assert.True(latitudeOffPoles < 2e-15, $"latitude below 1.5 rad {latitudeOffPoles:E2}");
         Assert.True(altitude < 2e-15, $"altitude {altitude:E2}");
     }

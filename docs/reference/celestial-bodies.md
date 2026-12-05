@@ -80,7 +80,7 @@ DSS-13.
 | `FindCoordinateWindows(...)` | Find the windows of a coordinate of a target seen from this item, the observer (`WindowSearches`) |
 | `FindOccultationWindows(...)` | Find occultation/eclipse windows seen from this item, the observer (`WindowSearches`, [Occultations](occultations.md)) |
 | `AngularSeparation(Time, ILocalizable, ILocalizable, Aberration)` | Compute angular separation |
-| `SubObserverPoint(CelestialBody, Time, Aberration)` | Get sub-observer point |
+| `SubObserverPoint(CelestialBody, Time, Aberration)` | The planetocentric coordinates of this item seen from the body in its body-fixed frame: the longitude and latitude of the sub-observer point and the distance to the body's centre, CSPICE `reclat_c` of the read ((0, 0, 0) at the centre, the longitude 0 on the polar axis; [#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777): asin(z / r) before, up to 1.8e-8 rad off near the axis) |
 | `GetAtmosphere(double)` / `GetAtmosphere(AtmosphericContext)` | Get atmospheric data: from the configured atmospheric model of the body; for an Earth without one, NRLMSISE-00 at nominal space weather (the atmosphere of its drag) when the context holds the geodetic position and the epoch, and otherwise the U.S. Standard Atmosphere 1976 (`EarthStandardAtmosphere`), its base atmosphere, which needs the altitude only: `GetAtmosphere(double)` and every altitude-only or partial context (decided by S. Guillet, 2026-11-14); a null context, which holds no altitude, and another body without a model give a NaN temperature and a zero pressure and density. `GetAirDensity`, `GetAirPressure` and `GetAirTemperature` give the same values (#674) |
 
 ### Example

@@ -67,8 +67,8 @@ public class FrameTransformationSolver : ICategorySolver
         if (inputs.Ellipsoid != null)
         {
             var position = result.Position;
-            var geodetic = new Planetocentric(System.Math.Atan2(position.Y, position.X),
-                    System.Math.Asin(position.Z / position.Magnitude()), position.Magnitude())
+            // The library's planetocentric step (reclat_c's, #777), then its geodetic one on the case's ellipsoid
+            var geodetic = Planetocentric.FromBodyFixed(position)
                 .ToPlanetodetic(inputs.Ellipsoid.Flattening, UnitConversion.KmToM(inputs.Ellipsoid.EquatorialRadiusKm));
             outputs["latitude_deg"] = UnitConversion.RadToDeg(geodetic.Latitude);
             outputs["longitude_deg"] = UnitConversion.RadToDeg(geodetic.Longitude);

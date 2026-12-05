@@ -33,6 +33,48 @@ namespace IO.Astrodynamics.Coordinates
             Radius = radius;
         }
 
+        /// <summary>
+        /// The planetocentric coordinates of a Cartesian position in the frame of the angles, CSPICE <c>reclat_c</c>'s
+        /// (#777): the latitude atan2(z/m, √((x/m)² + (y/m)²)) of the components divided by the largest of their
+        /// magnitudes m, <c>reclat_c</c>'s arithmetic (its latitude bit for bit on glibc), within an ulp of the exact one
+        /// from the poles to the equator and free of overflow and underflow; the longitude atan2(y, x), 0 on the polar axis
+        /// whatever the signs of the zeros of x and y, within 2 ulps of <c>reclat_c</c>'s atan2(y/m, x/m) where that does
+        /// not round onto the axis; the radius <see cref="Vector3.Magnitude"/>; (0, 0, 0) at the origin. A component that
+        /// is not finite takes the undivided atan2(z, √(x² + y²)), where <c>reclat_c</c> gives NaN: a single infinite
+        /// component, the others zero, gives the angles of its axis, and a NaN component a NaN latitude and radius.
+        /// </summary>
+        /// <remarks>The one conversion of the planetocentric coordinates of a position, read by
+        /// <see cref="OrbitalParameters.OrbitalParameters.ToPlanetocentric()"/>, the sub-observer points of
+        /// <see cref="CelestialItem"/> and <see cref="Surface.Site"/>, and the coordinates of a site from the kernels. Before
+        /// #777 each took the latitude asin(z / r), up to 1.8e-8 rad off within about 1.8e-8 rad of the polar axis, where
+        /// z / r rounds to 1, NaN at the origin, and the longitude ±π on the axis with a negative-zero x.</remarks>
+        /// <param name="position">The position, m.</param>
+        /// <returns>The longitude and planetocentric latitude (rad) and the radius (m) of the position.</returns>
+        internal static Planetocentric FromBodyFixed(in Vector3 position)
+        {
+            double x = position.X, y = position.Y, z = position.Z;
+            double radius = position.Magnitude();
+            if (radius == 0.0)
+            {
+                return new Planetocentric(0.0, 0.0, 0.0);
+            }
+
+            double largest = System.Math.Max(System.Math.Abs(x), System.Math.Max(System.Math.Abs(y), System.Math.Abs(z)));
+            double latitude;
+            if (double.IsFinite(largest))
+            {
+                double sx = x / largest, sy = y / largest, sz = z / largest;
+                latitude = System.Math.Atan2(sz, System.Math.Sqrt(sx * sx + sy * sy));
+            }
+            else
+            {
+                latitude = System.Math.Atan2(z, System.Math.Sqrt(x * x + y * y));
+            }
+
+            double longitude = x == 0.0 && y == 0.0 ? 0.0 : System.Math.Atan2(y, x);
+            return new Planetocentric(longitude, latitude, radius);
+        }
+
         /// <summary>Deconstruct into the longitude, the planetocentric latitude and the radius.</summary>
         /// <param name="longitude">The longitude, rad.</param>
         /// <param name="latitude">The planetocentric latitude, rad.</param>
