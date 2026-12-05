@@ -29,7 +29,7 @@ dotnet test --filter "Category!=LongValidation"
 # Skip the Validation category too (bit-for-bit goldens, heavy validations), which CI runs on Linux only
 dotnet test --filter "Category!=Validation&Category!=LongValidation"
 
-# Run the LongValidation category (Linux, about 83 min on the CI runner: 83 min 9 s, tests 80.86 min, run 47423784461, 2026-12-04, after #403)
+# Run the LongValidation category (Linux, about 117 min on the CI runner: 117 min 0 s, tests 114.29 min, run 47505025202, 2026-12-05, after #389 and #445)
 IO_ASTRODYNAMICS_LONG_VALIDATION=1 dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj -c Release --filter "Category=LongValidation"
 
 # Run a single test by name

@@ -26,7 +26,7 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// <para>
 /// Two-body Monte Carlo: pairs of initial states drawn from the two initial covariances (fixed seed), each propagated
 /// exactly by the universal-variable Kepler solution of this file (Vallado, <i>Fundamentals of Astrodynamics and
-/// Applications</i>, 4th ed., algorithm 8, to be verified by S. Guillet; independent of the library, checked against
+/// Applications</i>, 4th ed., algorithm 8, confirmed by S. Guillet, 2026-12-05; independent of the library, checked against
 /// <see cref="OrbitalParameters.OrbitalParameters.AtEpoch"/> by <see cref="Kepler_AgainstLibrary"/>), over the TT seconds
 /// from the start (#501); a hit when the pair's minimum distance over the analysis window is below the combined radius,
 /// the range rate sampled every 20 s over the window (slow encounters) or refined from the TCA alone (fast ones), each

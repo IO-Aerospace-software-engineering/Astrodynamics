@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.1.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.1.0` |
+| NuGet (`IO.Astrodynamics`) | `11.2.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.2.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -48,7 +48,28 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 11.2.0
+
+A minor version of 11.1.0, on the design track of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850): the ITRS and the Earth orientation parameters of the
+IERS ([#340](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/340), PR #898), whose references found the sign of the t² term of the precession angle γ̄ of the IAU frames
+([#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908), PR #909); the encounter arc that raises `LowRelativeVelocityEncounter`, with Foster measured against a Monte
+Carlo of the probability beyond two-body crossing encounters ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), PR #906); a thermosphere for Mars, set by its
+solar input ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431), PR #901); the bodies and the orientation of a propagation read at the exact time of the stage,
+so that SSB mode with `IncludeInStepControl` completes for an inclined LEO ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), PR #902); no step of the
+adaptive RK7(8) across a shadow contact ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), PR #899, its citations confirmed in PR #907); a UTC leap second in
+the window searches, the conjunction analysis and the UT1 of TIRS and TEME ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830), PR #897); the planetocentric and
+geodetic coordinates of `reclat_c` and `recgeo_c` at the centre, on the polar axis and near the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), PR
+#903); the near-parabolic band refused by `Omm.ToMeanElements` from a mean motion ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845), PR #895); and the
+attitude record between outputs documented, not densified ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592), PR #900). The API added makes it a minor version:
+`ItrsFrame` and `IersEarthOrientationParameters` (#340), `ConjunctionAnalysisOptions.EncounterArcThresholdRadians`
+(#403), and the constructor `MarsStandardAtmosphere(f107, heliocentricDistance)` with `F107` and
+`HeliocentricDistance` (#431). `MemoryDataProvider.AddStateOrientationToIcrf` of the name ITRS and
+`Omm.ToMeanElements` of the near-parabolic band from `MEAN_MOTION` now throw (patches under D1 of #850). Results move
+for an adaptive RK7(8) propagation with solar radiation pressure that crosses a shadow, the drag of a Mars orbit above
+the base of its thermosphere, every propagation that reads a body or an orientation from its caches (at the rounding
+level), the CIP of the IAU frames (0.14 mas in 2025), a time computed inside a UTC leap second and the flags of slow
+encounters: see **Fixed** and **Changed**. The cost per orbit of the integrators in `docs/reference/integrators.md`
+was measured again at 2530886 (PR #894, documentation only).
 
 **Added**
 
@@ -270,7 +291,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Known limitations**
 
-Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)) and the planetocentric latitude at the poles ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)), fixed by this release, and:
+Those of [11.1.0](#1110), but the Mars atmosphere ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)), the planetocentric latitude at the poles
+([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777)), a crossing during a UTC leap second in the library's threshold search ([#830](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/830)), the
+integration accuracy across a shadow ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)) and the non-linearity index ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403)), fixed by this release; the
+angles brought into [0, 2π) ([#471](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/471)), the cost of the conjunction analysis ([#447](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/447)) and the orientation cache
+built for every central body ([#595](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/595)), fixed by 11.1.0 (steps 16, 19 and 20 of #850) and inherited from 11.0.0
+since; and SSB mode about the Earth ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389)) and the attitudes ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592)), restated below; and:
 
 - **The thermosphere of Mars is a global mean** ([#431](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/431)).
   `MarsStandardAtmosphere` depends on the altitude and its solar input only: against the Mars Climate Database v6.2 the
@@ -284,6 +310,24 @@ Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.co
   and without the option follows a floor that depends on the epoch (#904). Propagate about the Earth. A propagation through
   `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` with an integrator the caller filled reads
   the bodies from SPICE at the tick, without the caches, and keeps the floor of the tick.
+- **Attitudes** ([#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592)). Between output epochs the
+  attitude record is the spherical linear interpolation of its samples, not the law, and so is the CK the library
+  writes; the record is not densified (option D of #592, decided by S. Guillet, 2026-12-04). Its residual against the
+  law grows as the square of the output step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s outputs (4.5e-5 rad at
+  10 s), the front axis of a `NadirAttitude` 2.0° off nadir at 300 s and 7.3° at 600 s, 3.8e-4 rad for a TRIAD law on a
+  Molniya; near the opposite of its body axis a single-vector law turns its roll by a full turn, which the samples cut
+  across (π in roll and 1.037° off nadir in #592's case at 60 s). The trajectory, the states and the SPK are unaffected
+  ([Attitudes](../reference/attitudes.md#frames-and-interpolation)). Shorten the output step where it matters, or give
+  the attitude as a `TriadAttitude`. `TriadAttitude` rejects vectors collinear to the rounding of normal components at
+  every separation ([#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), fourth round), but a subnormal component (below about 2.2e-308) rounds by an absolute
+  4.9e-324: v = (1, 2, 3)·1e-320 and fl(0.7 v) have a sine of 1.1e-4 and pass a separation below that, with a roll set
+  by rounding; give body vectors of a normal magnitude.
+- **A TLE epoch outside 1957–2056, and a mean motion of 100 rev/day or more** ([#880](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/880)). `Tle.Create`
+  (and so `ToTle` and `Omm.ToTle`) writes the two digits of the epoch's year, which the reader takes as 1957 to 2056:
+  mean elements at 2060-01-01T00:00:00Z give a TLE whose `Epoch` reads 1960-01-01T00:00:00Z, with no exception. A mean
+  motion that rounds to 100 rev/day or more fails after the line is formatted, with `ArgumentException` naming `line2`,
+  where `Omm.ToTle` names `MEAN_MOTION`. Give `Tle.Create` an epoch within 1957–2056 and a mean motion below
+  100 rev/day, or use an OMM.
 
 ### 11.1.0
 
