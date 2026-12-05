@@ -21,7 +21,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 1. **The release PR**, `chore(release): prepare <version>`, sets the version in `IO.Astrodynamics.csproj`,
    `IO.Astrodynamics.CLI.csproj` and the table above. The CI docs job runs `tools/ci/check-versions.sh`, which fails
    when they disagree. The PR also finalizes the release notes,
-   with the issues still open under **Known limitations**.
+   with the issues still open under **Known limitations**. Each version opens with one or two sentences, then the
+   headings **Added**, **Changed**, **Removed**, **Fixed** and **Known limitations**. Each entry is one bullet of one
+   physical line: a short bold title (or a plain sentence), what changed in a few words, its issue link(s) in the form
+   `[#123](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/123)`, a link to the section of
+   the documentation that holds the details, and for a breaking change `**Breaking**:` with its migration on the same
+   line. Measurements, review rounds and decision trails stay in the issues and pull requests.
 2. **Before it merges**:
    - `long-validation.yml` green on the tree being released, or on a tree that differs from it only in comments
      and documentation;
