@@ -29,8 +29,9 @@ references and their tests. The code of this tutorial runs as a smoke test again
 - **The tolerance.** Φ, Ψ and P come from the stages of the state step, at the accuracy of the integrator.
 - **`IncludeInStepControl` when Ψ_Cr matters.** By default the steps are controlled on the state only, so the trajectory
   is the same with and without the variational equations; Ψ then carries an integration error that the control does
-  not see, largest for Cr across the shadow crossings of SRP (up to 3.5e-3 of its largest value over the arc at 1e-12 in
-  an eclipsing LEO). When Cr is a consider parameter in an orbit with eclipses, set it: the step then follows Φ and Ψ too
+  not see, largest for Cr across the shadow crossings of SRP (7.4e-6 of its largest value over the arc at 1e-12 in an
+  eclipsing LEO since [#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), up to
+  3.7e-3 before). When Cr is a consider parameter in an orbit with eclipses, set it: the step then follows Φ and Ψ too
   ([Options](../reference/covariance-propagation.md#options)).
 
 ## The case

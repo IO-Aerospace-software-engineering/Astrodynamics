@@ -118,17 +118,22 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   [#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501), 9.6e-4 to 2.3e-3 at 1e-12 and
   2.5e-5 at most at 1e-14 (Linux, 2026-11-01), another draw of where the steps fall; with the nearest tick of
   [#625](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/625), 9.6e-4 to 3.7e-3 at 1e-12 and
-  2.25e-5 at most at 1e-14 (Linux CI job 130260609740, 2026-11-11), another draw again. Relative to the local Ψ_Cr, it
+  2.25e-5 at most at 1e-14 (Linux CI job 130260609740, 2026-11-11), another draw again; with no step across a shadow
+  contact of [#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), 4.1e-6 (position)
+  and 7.4e-6 (velocity) at 1e-12 and 1.8e-6 and 3.2e-6 at 1e-14, the same in both frames (the Linux job `build-dotnet`
+  of CI run 47515556247, 2026-12-05, on the tree of 11.2.0): two to three orders of magnitude below the figures before it at 1e-12.
+  Relative to the local Ψ_Cr, it
   reached 1.5e-2 at 1e-12 just after the first shadow exit, where Ψ_Cr is still below a millimetre, but also 1.2e-2 at a
   later crossing (4.45 h), where Ψ_Cr is 0.28 m; at 1e-14, 1.6e-4 at that later crossing (measured 2026-10-15, before
   [#423](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/423) and
   [#434](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/434)). With the option, at 1e-12,
   Ψ_Cr is within 7.7e-8 (J2000) and 1.9e-8 (ECLIPJ2000) of the same propagation at 1e-13, relative to the local Ψ_Cr,
   over the whole arc (1.5e-8 and 2.7e-8 with the TT time argument, 2026-11-01; 3.2e-8 and 6.5e-9 with the nearest tick
-  of #625, 2026-11-11). When Ψ_Cr matters (Cr as a consider parameter, in an orbit with eclipses), use the option: a
-  tighter tolerance reduces the error a hundredfold or more, not below 1e-4 at every crossing. In the same case, Φ and
-  Ψ_Cd stay below 2.1e-8 and 4.4e-7 (at 5.123 h; measured 2026-10-24; 2.0e-8 and 3.6e-7 on 2026-11-01, 2.0e-8 and
-  2.7e-7 on 2026-11-11).
+  of #625, 2026-11-11; 1.7e-8 in both with #445, 2026-12-05). When Ψ_Cr matters (Cr as a consider parameter, in an
+  orbit with eclipses), use the option. Before #445 a tighter tolerance reduced the error without it a hundredfold or
+  more, not below 1e-4 at every crossing; since #445 that error is 7.4e-6 of the largest Ψ_Cr at 1e-12, and 1e-14
+  halves it (3.2e-6). In the same case, Φ and Ψ_Cd stay below 2.1e-8 and 4.4e-7 (at 5.123 h; measured 2026-10-24;
+  2.0e-8 and 3.6e-7 on 2026-11-01, 2.0e-8 and 2.7e-7 on 2026-11-11, 1.6e-9 and 1.3e-8 on 2026-12-05 with #445).
 - `IncludeInStepControl` has no effect with a fixed-step `RK78Integrator(fixedStepSizeSeconds)`, which controls no step.
 - With `IncludeInStepControl`, the step follows the error of Φ and Ψ, so it needs partial derivatives that are smooth
   along the trajectory. The density gradient of the drag partials is taken in geodetic coordinates, without rounding

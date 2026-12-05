@@ -263,7 +263,8 @@ any case). `tolerances.yaml` keeps the one-day values, 1e-3 km and 1e-6 km/s; th
 of the case: 0.25 m and 0.25 mm/s for 007 (6 h), 2 m and 2 mm/s for 012 (2 days), 3 m and 3 mm/s for 010 and 013 to
 015 (3 days), 30 m and 30 mm/s for 018 (30 days). Release, Linux, 2026-11-01, the largest component of the error of the
 final state and the largest ratio to its tolerance (the runner on the suite at 09d10cd, the same cases as the branch of
-lot 2; `conformance-report.json`):
+lot 2; `conformance-report.json`), the rows that later changes moved measured again (below): 008 to 015 with #625, then
+the SRP cases with #445, 010 to 012 on its branch and 015 at 11.2.0:
 
 | Case | Position | Velocity | Tolerance | Largest ratio |
 |------|----------|----------|-----------|---------------|
@@ -276,7 +277,7 @@ lot 2; `conformance-report.json`):
 | `propagator_48h_meo_grav10_srp_012` | 0.76 mm | 1.3e-4 mm/s | 2 m, 2 mm/s | 3.8e-4 |
 | `propagator_72h_molniya_grav10_013` | 0.29 mm | 1.5e-4 mm/s | 3 m, 3 mm/s | 9.7e-5 |
 | `propagator_72h_gto_grav10_014` | 0.54 mm | 9.4e-5 mm/s | 3 m, 3 mm/s | 1.8e-4 |
-| `propagator_72h_gto_grav10_drag_srp_015` | 3.9 mm | 5.4e-4 mm/s | 3 m, 3 mm/s | 0.0013 |
+| `propagator_72h_gto_grav10_drag_srp_015` | 10.1 mm | 0.0014 mm/s | 3 m, 3 mm/s | 0.0034 |
 | `propagator_24h_llo_grav20_016` | 0.44 mm | 4.8e-4 mm/s | 1 m, 1 mm/s | 4.8e-4 |
 | `propagator_24h_lmo_grav20_017` | 3.6 mm | 0.0030 mm/s | 1 m, 1 mm/s | 0.0036 |
 | `propagator_30d_helio_nbody_018` | 4.6 mm | 8.8e-6 mm/s | 30 m, 30 mm/s | 1.5e-4 |
@@ -293,7 +294,12 @@ Measured again with [#445](https://github.com/IO-Aerospace-software-engineering/
 Linux, 2026-12-04, the fixture of `Lot2CaseTests`): the adaptive RK7(8) takes no step across a shadow contact, so the
 SRP cases 010 to 012 and 015 take other steps and their rows moved by the integration error of those steps, at the
 millimetre level (before it, on main at 2530886: 010 0.15 mm and 4.9e-5; 011 2.1 mm, 0.0023 mm/s and 0.0023; 012 0.62
-mm, 1.1e-4 mm/s and 3.1e-4; 015 8.8 mm, 0.0012 mm/s and 0.0029); the others are bit for bit.
+mm, 1.1e-4 mm/s and 3.1e-4; 015 8.8 mm, 0.0012 mm/s and 0.0029); the others are bit for bit. The row of 015, which
+the table held at #625's 3.9 mm, 5.4e-4 mm/s and 0.0013 until then, is that of 11.2.0 (`conformance-report.json` of the
+conformance job and the `MEASURE` lines of `Lot2CaseTests` in the Linux job `build-dotnet` of CI run 47515556247,
+2026-12-05, on the tree of the release, after
+[#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too): 10.1 mm, 0.0014 mm/s and
+0.0034.
 
 About the Earth the library integrates over the TT seconds of the window since #501, as the suite does (its `spec.md`
 §12.1) and GMAT (its native A1 rate), the forces at TT₀ + t
@@ -824,11 +830,23 @@ with SRP. Thresholds of the specification: R1 below 1e-7, R2 to R5 below 1e-4 ou
 |------|------|------|------|------|-------------|-------------|-----------------|
 | R1 | 1.3e-8 | 1.6e-8 | 1.4e-8 | 1.7e-8 | | | |
 | R2 | 1.9e-8 | 2.1e-8 | 1.9e-8 | 2.1e-8 | Cd 1.3e-7 | Cd 1.3e-7 | |
-| R3 | 4.7e-7 | 3.7e-7 | 4.6e-7 | 3.6e-7 | Cr 2.0e-5 | Cr 1.5e-4 (local, a record) | 30 crossings: Φ 3.5e-7 to 4.6e-7, Ψ_Cr 9.0e-6 |
-| R4 | 6.5e-8 | 2.8e-9 | 5.2e-8 | 2.5e-9 | Cr 6.9e-7 | Cr 1.7e-8 | 2 crossings: Φ 2.5e-10 to 4.8e-8, Ψ_Cr 1.9e-9 |
+| R3 | 4.6e-7 | 4.5e-7 | 4.7e-7 | 4.5e-7 | Cr 1.7e-6 | Cr 9.2e-6 (local, a record) | 30 crossings: Φ 4.5e-7 to 4.6e-7, Ψ_Cr 7.4e-7 |
+| R4 | 9.8e-9 | 2.1e-9 | 1.4e-8 | 1.5e-9 | Cr 1.4e-6 | Cr 1.5e-8 | 2 crossings: Φ 5.3e-10 to 5.2e-9, Ψ_Cr 2.0e-9 |
 | R5 | 1.4e-7 | 7.9e-7 | 1.4e-7 | 7.8e-7 | Cd 6.4e-8 | Cd 6.5e-8 | |
 
-Worst over the arc, outside the penumbra, each relative to the local reference (`StmValidationTests`). R1 to R5
+Worst over the arc, outside the penumbra, each relative to the local reference (`StmValidationTests`). R3 and R4
+measured again at 11.2.0 with no step across a shadow contact of
+[#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445) (the Linux job `build-dotnet` of
+CI run 47515556247, 2026-12-05, on the tree of the release, after
+[#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too), which moves the steps of
+every propagation that crosses the shadow, the references included (the figures of 2026-11-17 before #445, which the
+table held: R3 4.7e-7, 3.7e-7, 4.6e-7, 3.6e-7, Ψ_Cr 2.0e-5 and 1.5e-4, in the penumbra Φ 3.5e-7 to 4.6e-7, Ψ_Cr
+9.0e-6; R4 6.5e-8, 2.8e-9, 5.2e-8, 2.5e-9, Ψ_Cr 6.9e-7 and 1.7e-8, in the penumbra Φ 2.5e-10 to 4.8e-8, Ψ_Cr 1.9e-9).
+The local Ψ_Cr of R3 in velocity, still worst at 9.50 h, is 9.2e-6, below the threshold and its record of 4.5e-4
+(5.1e-6 at a reference step of 5 % of Cr, 7.3e-6 at 20 %); over the arc relative to its largest value, Ψ_Cr is 4.4e-7
+and 6.4e-7 for R3, 5.3e-10 and 6.0e-10 for R4; without `IncludeInStepControl`, Ψ_Cr is off by 1.9e-5 and 1.4e-4 (R3),
+1.4e-6 and 1.5e-8 (R4), relative to the local reference. Every record holds. R1, R2 and R5, whose cases have no SRP,
+keep the figures below. R1 to R5
 measured again on 2026-11-17 with the exact SLERP of the orientation cache of
 [#561](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/561) (Linux x64, Release), which moves
 the Earth's orientation by up to 3.4e-10 rad and so the steps of the references: another draw of their noise (the
@@ -924,7 +942,9 @@ equations: moved by one tick of 100 ns, it takes the sweep from 5 % to 30 % from
 [#411](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/411) and
 [#409](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/409)). The record is twice the worst at
 30 % of seven burns from −20 to +20 ticks: 2.05e-7, a record of 4.1e-7 (3.5e-7 and 7.0e-7 before #411 and #409). The reference runs at
-1e-14 rather than the 1e-13 of the specification. Its smallest error on Φ is lower in R1 to R4: R1 1.7e-8 against
+1e-14 rather than the 1e-13 of the specification. Its smallest error on Φ is lower in R1 to R4 (since
+[#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445) in R1 and R2 only, R3 again at
+11.2.0, below): R1 1.7e-8 against
 2.3e-8, R2 2.4e-8 against 1.0e-7, R3 1.4e-7 against 1.8e-6, R4 4.6e-8 against 5.6e-8 (run 39977618859 of
 `long-validation.yml`, with the constants of #410; R2 4.6e-8 against 1.4e-7, R3 1.9e-7 against 1.0e-6, R4 2.8e-8
 against 5.6e-8 on 2026-10-16). Both resolve R5 alike: over five
@@ -969,6 +989,22 @@ runs on Linux only, and so do the starts. The sweeps published and not asserted,
 6.6e-9 and 2.6e-9, the chosen 10 % 2.2 times the smallest; Ψ_Cd of R2 1.6e-7, 1.1e-7, 3.0e-6, 1.2e-5, 4.9e-5 and 1.1e-4;
 Ψ_Cr of the eclipsing case 8.8e-3, 4.2e-4, 6.4e-4, 2.6e-4, 4.8e-5 and 5.5e-6. The chosen steps stay.
 
+With no step across a shadow contact of [#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)
+(run 47394600784 of `long-validation.yml`, 2026-12-04), which moves the steps of the reference propagations of the
+cases with SRP, the smallest error on Φ at 1e-14 and at 1e-13 is R3 2.37e-8 and 1.84e-8 (1 m at 1e-13, 2.56e-8 at
+10 m), R4 7.24e-9 and 3.46e-9, both at 10 m: both tolerances now resolve R3 and R4 alike, the reference better than
+before (R3 1.3e-7 and 9.7e-7, R4 9.6e-9 and 3.6e-8 since #625), and the comparison with 1e-13 no longer holds for them.
+Since #445, R3 and R4 are therefore held at 1e-14 to a reference-resolution record, as R5: twice the worst of five
+starts moved by −2e-9 to 2e-9 m along x, rounded up at the second significant digit (decision (b) of
+[#412](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/412) applied to R3 and R4 by
+S. Guillet, 2026-12-04): R3 2.36e-8 to 2.41e-8 at 1e-14 (2.35e-8 to 2.56e-8 at 1e-13 on 10 m and 100 m), a record of
+4.9e-8; R4 7.24e-9 at every start, which round to one state at its about 3.65e7 m along x (one ulp 7.5e-9 m), a record
+of 1.5e-8. The chosen steps stay, 10 m the smallest of the sweeps of Φ of R3 and R4 at 1e-14. On the tree of 11.2.0,
+after [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too (run 47505025202 of
+`long-validation.yml`, 2026-12-05), another draw: R1 1.68e-8 and 2.30e-8, R2 3.44e-8 and 1.66e-7, R3 2.24e-8 and
+2.44e-8, R4 8.93e-9 and 6.51e-9, R5 4.18e-7 and 7.65e-7, the eclipsing case 9.66e-9 and 2.36e-8, every chosen step of Φ
+the smallest of its sweep at 1e-14 and R3, R4 and R5 within their records.
+
 **Start of the reference.** A propagation takes a state vector given at the start of its window as it is, so each
 reference propagation starts from exactly its perturbed state. Until
 [#398](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/398), the initial state went through
@@ -1004,6 +1040,16 @@ ulps along x with Ψ_Cr under test unchanged, Ψ_Cr over the arc in velocity spa
 a85098d, where 9 of the 11 exceed the record of 1.2e-5: it held at the nominal start alone). The arc record of Ψ_Cr is
 set again at twice its measurement, 3.9e-5 (1.94e-5 on Linux x64 in CI run 44225490669), twice the Linux worst as every
 record of the Validation category, which CI runs on Linux x64 alone (decided by S. Guillet, 2026-11-18).
+
+With no step across a shadow contact of
+[#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), measured at 11.2.0 (the Linux job
+`build-dotnet` of CI run 47515556247, 2026-12-05, on the tree of the release, after
+[#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too), the tested propagation and
+its references take other steps through the 7 penumbra crossings: Φ 9.9e-9 at most per block, 9.3e-9 in the penumbra
+(3.2e-8 and 3.1e-8 before #445, with #561); Ψ_Cd 5.8e-8 over the arc, 4.5e-7 after the burn, 1.4e-7 in the penumbra
+(1.4e-7, 1.4e-6 and 2.0e-7); Ψ_Cr 2.2e-6 and 3.8e-6 over the arc, 2.7e-5 after the burn, 6.8e-6 in the penumbra
+(1.1e-5 and 1.9e-5, 7.3e-5, 1.5e-5), while Ψ_Cr under test stays within 2.6e-10 over the arc of the same propagation
+at 1e-14 with the step control (1.1e-10 before), 4.8e-7 relative to the local value. Every record holds.
 
 Another draw of the noise of the references, by analogy with R2, R4 and R5 above, where the Φ under test was compared
 on both behaviours (the burn case was not split): about half of the TDB labels at which the forces read the time move
@@ -1213,8 +1259,16 @@ variational equation enters). Computation: each tool's Φ against its own centra
 | G2 | 8.4e-9 | 1.8e-8 | 1.7e-8 | 1.9e-8 | 5.7 cm, 6.4e-5 m/s |
 | G3 | 4.8e-12 | 1.4e-8 | 1.7e-8 | 4.8e-9 | 58 µm, 2.8e-9 m/s |
 | G4 | 3.8e-8 | 6.7e-8 | 4.6e-8 | 1.9e-8 | 25 cm, 1.8e-4 m/s |
-| G5 | 1.0e-4 | 1.6e-7 | 9.9e-5 | 6.4e-7 | 8.3 mm, 9.4e-6 m/s |
+| G5 | 9.9e-5 | 1.8e-7 | 9.9e-5 | 4.7e-7 | 8.5 mm, 9.6e-6 m/s |
 | G6 | 3.7e-5 | 1.1e-6 | 3.6e-5 | 1.6e-8 | 11 cm, 1.3e-4 m/s |
+
+G5 measured again with no step across a shadow contact of
+[#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445) (run 47505049374 of
+`gmat-reference.yml`, 2026-12-05, on 84b534c, the parent of the release commit c3fbb99, after
+[#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too): the library takes other steps
+through the penumbra, so its Φ, its central differences and its state move; GMAT's computation does not. The values
+before #445 in parentheses: the total 9.9e-5 (1.0e-4), the models 1.8e-7 (1.6e-7), the library's computation 4.7e-7
+(6.4e-7), the state 8.5 mm and 9.6e-6 m/s (8.3 mm and 9.4e-6 m/s). Every bound holds.
 
 Measured again on 2026-11-11 with the nearest tick of
 [#625](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/625) (Linux CI job 130260609740),
@@ -1248,7 +1302,7 @@ within what they resolve.
 - G5: the total departure is GMAT's computation. Its Φ leaves out the derivative of the shadow function in the
   penumbra, which the library differentiates (analytically since #423, by central differences before; GMAT's
   Mathematical Specification, §4.2.5, has the derivative that its build leaves out); left out, the library
-  departed by 1.05e-4 after one day in step 5b. The models agree to 1.6e-7 (2.5e-7 before #625, 1.5e-7 before #501, 2.8e-7 before #410 and 1.9e-7 before #434,
+  departed by 1.05e-4 after one day in step 5b. The models agree to 1.8e-7 (1.6e-7 before #445, 2.5e-7 before #625, 1.5e-7 before #501, 2.8e-7 before #410 and 1.9e-7 before #434,
   each of which reshuffled the steps of the central differences of the library through the penumbra). GMAT prints, 23 times in the console log of
   each G5 run (`G5/nominal.log`, committed with the reports): *"Warning: The orbit state transition matrix does not
   currently contain SRP contributions from shadow partial derivatives when using Spherical SRP."* On this point the
@@ -1260,8 +1314,9 @@ within what they resolve.
   #411 and #409 were fixed, the densities differed and the models departed by 7.1e-4 (total 6.9e-4, state 3.9 km).
 
 **Ψ**, over the arc relative to its largest value, against GMAT's central differences on the coefficient (GMAT has no
-Ψ): Ψ_Cr of G5 5.5e-6 (position) and 7.9e-6 (velocity), the central differences of the two tools against each other
-4.6e-6 and 6.5e-6 since #625 (5.9e-6 and 8.5e-6 on main in the CI of #630, 2026-11-10, against the 3.1e-6 and 4.4e-6 published here
+Ψ): Ψ_Cr of G5 5.5e-6 (position) and 7.9e-6 (velocity), the same since #445, the central differences of the two tools
+against each other 6.0e-6 and 8.6e-6 since #445 (run 47505049374 of `gmat-reference.yml`, 2026-12-05; 4.6e-6 and 6.5e-6
+since #625, 5.9e-6 and 8.5e-6 on main in the CI of #630, 2026-11-10, against the 3.1e-6 and 4.4e-6 published here
 since #410 and not measured again until #625; 9.6e-6 and 1.4e-5 before #410, 4.1e-6 and 5.7e-6 before #434: the library's central differences
 moved, its Ψ against GMAT did not, to two digits); Ψ_Cd of G6 7.8e-7 and 7.6e-7, the central differences of the two
 tools against each other 8.0e-7 and 7.9e-7 (8.2e-7 and 8.1e-7 before #625, 1.3e-2 before #411 and #409, the density).

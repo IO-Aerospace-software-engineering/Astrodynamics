@@ -73,8 +73,8 @@ the process). The rules of every object are one table: [SPICE API](spice-api.md#
 
 A frame is checked by name at each transform, not at `new Frame(name)`, since a frame kernel loaded afterwards defines
 it. A name the loaded kernels do not define throws `ArgumentException` on every path that hands it to SPICE:
-`SpiceApi.TransformFrame` (naming `fromFrame` or `toFrame`, also when the other end is TEME, CIRS, TIRS or a site frame
-only the library holds), `ToFrame` of a frame or of a state, either way (naming `targetFrame` or `frame` for the target,
+`SpiceApi.TransformFrame` (naming `fromFrame` or `toFrame`, also when the other end is TEME, CIRS, TIRS, an `ItrsFrame` or a
+site frame only the library holds), `ToFrame` of a frame or of a state, either way (naming `targetFrame` or `frame` for the target,
 no parameter for the frame of the instance or of the state, which is no argument of the call, nor for
 `GetStateOrientationToIcrf` and `ToEquatorial`; `SpiceDataProvider.FrameTransformationToIcrf` names `source`), the ephemeris
 reads (`GetEphemeris`, `SpiceApi.ReadEphemeris`, at an epoch or over a window, naming `frame`), `SpiceApi.ReadOrientation`

@@ -189,8 +189,8 @@ A transformation SPICE cannot give between two frames it knows throws `SpiceExce
 AUG 22 04:00:00.000 TDB were not found. ..." past the coverage of the frame data
 ([#714](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/714); before, the native layer dropped
 SPICE's message and the call named the coverage whatever the cause). A frame SPICE does not know throws
-`ArgumentException` naming `fromFrame` or `toFrame`, also when the other end is TEME, CIRS, TIRS or a site frame only the
-library holds, that `SpiceException`, with `SPICE(UNKNOWNFRAME)`'s "The frame NOT_A_FRAME was not recognized as a known
+`ArgumentException` naming `fromFrame` or `toFrame`, also when the other end is TEME, CIRS, TIRS, an `ItrsFrame` or a site
+frame only the library holds, that `SpiceException`, with `SPICE(UNKNOWNFRAME)`'s "The frame NOT_A_FRAME was not recognized as a known
 reference frame.", its inner exception (R25 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668); see
 [Frames](frames.md#names-spice-does-not-know)). A native caller of
@@ -418,11 +418,13 @@ rotated by the provider's orientation of it), subtracts them and rotates the dif
 provider's orientation of that frame, r' = R r and v' = R v + ω × r' as `ToFrame`; a read in ICRF or GCRF is the
 stored difference, unrotated. Besides the frames whose orientations were added, the provider knows ICRF and GCRF (the
 identity), ECLIPJ2000 (SPICE's rotation of the J2000 obliquity, 84381.448″ about x; the default frame of the bodies)
-and the managed TEME, CIRS and TIRS, in any case; another frame throws `ArgumentException`. No orientation can be added
-under ICRF, GCRF, TEME, CIRS or TIRS, the frames it defines and never reads from stored entries: `AddStateOrientationToIcrf`
-throws `ArgumentException` naming `frame` for them, by name in any case, and stores nothing (#744, decided by S. Guillet,
-2026-11-18; before, an orientation stored under ICRF or GCRF was returned by `FrameTransformationToIcrf` while
-`GetEphemeris` took the identity, and one stored under TEME, CIRS or TIRS was never read). It holds geometric states
+and the managed TEME, CIRS and TIRS, in any case, and an `ItrsFrame` instance by its type (11.2.0, #340); another frame
+throws `ArgumentException`. No orientation can be added under ICRF, GCRF, TEME, CIRS or TIRS, the frames it defines and
+never reads from stored entries, nor under ITRS, the name of `ItrsFrame`, which computes its own orientation:
+`AddStateOrientationToIcrf` throws `ArgumentException` naming `frame` for them, by name in any case, and stores nothing
+(#744, decided by S. Guillet, 2026-11-18, and #340 for ITRS; before, an orientation stored under ICRF or GCRF was
+returned by `FrameTransformationToIcrf` while `GetEphemeris` took the identity, and one stored under TEME, CIRS or TIRS
+was never read). It holds geometric states
 only: an aberration other than `Aberration.None` throws `NotSupportedException` (#559, decided by S. Guillet,
 2026-11-17). Before 11.0.0 the ICRF difference came back labelled with the frame asked, and an aberrated read was
 geometric.

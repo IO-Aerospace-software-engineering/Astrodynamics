@@ -61,13 +61,14 @@ uncertainty, about 7 mm/s for 100 m in an Earth-fixed frame. See [Frames](../ref
     These high-accuracy Earth orientation frames account for precession, nutation and the
     Earth rotation angle.
 
-These three frames follow the CIO-based IAU chain, IAU 2006 precession with IAU 2000B nutation:
+These frames follow the CIO-based IAU chain, IAU 2006 precession with IAU 2000B nutation:
 
 | Frame | Description |
 |-------|-------------|
 | GCRF | Geocentric Celestial Reference Frame (same axes as ICRF) |
 | CIRS | Celestial Intermediate Reference System (accounts for precession and nutation) |
 | TIRS | Terrestrial Intermediate Reference System (accounts for Earth rotation angle) |
+| ITRS | International Terrestrial Reference System: TIRS turned by the polar motion, `new ItrsFrame(eop)` from Earth orientation parameters such as the IERS file `IersEarthOrientationParameters` reads (see [The ITRS](../reference/frames.md#the-itrs)) |
 
 ```csharp
 // Inputs: svICRF (StateVector), epoch (Time)
@@ -152,5 +153,5 @@ Vector3 position = coords.ToCartesianCoordinates(earth); // body-fixed position,
 
 - All frame transforms pivot through ICRF. Use `ToFrame` to convert between any supported frames.
 - Body-fixed frames (`IAU_EARTH`, `IAU_MOON`, etc.) rotate with the body.
-- GCRF, CIRS, and TIRS frames provide the IAU CIO-based Earth orientation chain.
+- GCRF, CIRS, TIRS and the ITRS (`ItrsFrame`, from Earth orientation parameters) provide the IAU CIO-based Earth orientation chain.
 - `ToEquatorial` extracts the ICRF RA/Dec whatever the frame of the state; `Planetodetic` represents geodetic surface coordinates, and `ToPlanetodetic()` gives those of a state in one call.
