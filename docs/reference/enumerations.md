@@ -115,8 +115,8 @@ before 11.0.0, of the avoidance options only).
 ## CloseApproachSearch
 
 The search that found the epoch of an encounter (`EncounterCase.Search`, [Conjunction
-Assessment](conjunction-assessment.md#conjunctionassessment-methods)); in the `IO.Astrodynamics.Ssa` namespace (R18 of
-#668).
+Assessment](conjunction-assessment.md#conjunctionassessment-methods)); in the `IO.Astrodynamics.Ssa` namespace (R18
+of #668).
 
 | Value | Description |
 |-------|-------------|

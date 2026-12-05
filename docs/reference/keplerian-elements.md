@@ -156,8 +156,8 @@ Barker's law and outside the band Kepler's equation, both bit for bit as before.
 
 In doubles the band is not symmetric: fl(1 − 1e-6) = 0.999999 is outside it (the largest eccentricity `IsElliptical()`
 accepts), the next double, 0.9999990000000001, inside it; the double nearest 1.000001 is inside it. So elements given at
-e = 0.999999 can come back in the band from their state, whose eccentricity carries rounding (about one time in four,
-#459): their semi-major axis is then the conic's (since 11.0.0) and their anomalies Barker's.
+e = 0.999999 can come back in the band from their state, whose eccentricity carries rounding (about one time in
+four, #459): their semi-major axis is then the conic's (since 11.0.0) and their anomalies Barker's.
 
 ## Equality
 
