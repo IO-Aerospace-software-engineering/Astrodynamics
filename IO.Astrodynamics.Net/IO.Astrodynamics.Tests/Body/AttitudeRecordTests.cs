@@ -260,7 +260,10 @@ public class AttitudeRecordTests
     /// velocity 1 µs before an impulse against the solution, 5.4e-7 m/s at 1e-9, up to 3.7e-7 m/s at 1e-10 (4.4e-8 m/s on
     /// the three platforms); the burns of the two <c>Propagate</c> commands, up to 2.2e-5 s at 1e-9 and 1.5e-5 s at 1e-10
     /// (5e-7 s on the three). The cost is that of 1e-9: the SSB rows of the six classes took 2.5 min on Linux x64 at each
-    /// tolerance from 1e-9 to 1e-12.</summary>
+    /// tolerance from 1e-9 to 1e-12. Since #389 the forces read the Earth at the exact time of the stage, not at its
+    /// tick, the floor of the tick gone (the LEO of <c>SsbModeThirdBodyTests</c>: 16, 20, 27 and 136 steps from 1e-9 to
+    /// 1e-12 in ICRF; a floor that depends on the orbit and the epoch remains, #904); the tolerance stays at 1e-10 and the
+    /// limits below, set there, hold (D10 of #850).</summary>
     internal const double SsbRk78Tolerance = 1e-10;
 
     private const double Length = 3600.0;

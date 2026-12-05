@@ -221,9 +221,11 @@ These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (decision
 27.12 km, 271.24 m and 1.364 m on Linux x64, Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on
 Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System
 barycentre with the Earth, the Moon and the Sun), RK7(8) costs about 1 ms per propagated hour at 1e-9 (1.0 to 1.1 ms,
-111 steps over 6 h) and 64 to 76 ms at 1e-12, which completes since #576 (92 907 to 93 267 steps over 6 h, the count
-differs by platform, the floor of the step control below 1e-10 in SSB mode, which depends on the orbit and the epoch:
-5 210 for the hour of the LEO of #544), and Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
+111 steps over 6 h; 1.11 ms and 101 steps since #389 on Linux x64) and 64 to 76 ms at 1e-12, which completes since #576
+(92 907 to 93 267 steps over 6 h, the count differing by platform, the floor of the step control below 1e-10 in SSB
+mode, which depends on the orbit and the epoch: 5 210 for the hour of the LEO of #544; since #389, which reads the
+Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour), and
+Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
 (2 160 steps) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
 macOS arm64, no threshold; decision 30 of lot L4).
 A value out of range (not finite, zero or negative) throws `ArgumentOutOfRangeException` naming the property, in `init`.

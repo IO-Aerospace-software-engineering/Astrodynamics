@@ -129,6 +129,8 @@ public abstract class Integrator : IIntegrator
     /// </summary>
     public Vector3 ComputeAcceleration(StateVector stateVector)
     {
+        // The caches read the bodies and the orientation at the exact time of the state, when it carries one (#389)
+        using var stageTime = StageTime.Enter(stateVector);
         Vector3 res = Vector3.Zero;
         if (_forceContext.HasValue)
         {
@@ -179,6 +181,17 @@ public abstract class Integrator : IIntegrator
     }
 
     /// <summary>
+    /// Update the reusable EvalState at the time <paramref name="t"/>, in seconds of the time argument from
+    /// <paramref name="baseEpoch"/>: its label and its exact time (<see cref="StageTime"/>, #389), for an evaluation of
+    /// the forces there.
+    /// </summary>
+    private protected void UpdateEvalState(in Vector3 position, in Vector3 velocity, in Time baseEpoch, double t)
+    {
+        var label = TimeArgument.StageEpochAt(baseEpoch, t, out var exactTime);
+        UpdateStageState(EvalState, position, velocity, label, exactTime);
+    }
+
+    /// <summary>
     /// Update any StateVector with new position, velocity, and epoch.
     /// Used by the library's steppers that maintain their own StateVector pools (e.g., RK78 stage pool). Internal since
     /// 11.0.0 (decision 55 of #668, decided by S. Guillet, 2026-11-23, #796): a subclass outside the library could
@@ -189,6 +202,18 @@ public abstract class Integrator : IIntegrator
         sv.UpdatePosition(position);
         sv.UpdateVelocity(velocity);
         sv.UpdateEpoch(epoch);
+    }
+
+    /// <summary>
+    /// Update a state the integrator evaluates its forces at, with the exact time of which <paramref name="epoch"/> is
+    /// the nearest tick (<see cref="StageTime"/>, #389).
+    /// </summary>
+    internal static void UpdateStageState(StateVector sv, in Vector3 position, in Vector3 velocity, in Time epoch,
+        in StageTime exactTime)
+    {
+        sv.UpdatePosition(position);
+        sv.UpdateVelocity(velocity);
+        sv.UpdateEpoch(epoch, exactTime);
     }
 
     /// <summary>

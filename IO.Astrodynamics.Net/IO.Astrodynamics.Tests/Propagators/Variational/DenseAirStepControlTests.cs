@@ -205,42 +205,44 @@ public class DenseAirStepControlTests
     }
 
     [Fact]
-    public void SsbMode_TheStepCollapse_ThrowsAClearException()
+    public void SsbMode_WithDrag_Completes()
     {
-        // Arrange: the same state relative to the solar system barycenter. In SSB mode the step control on Φ and Ψ fails
-        // with or without drag: the columns of Y are scaled by |r0| relative to the barycenter, about 1.5e11 m instead of
-        // 6.6e6 m, and the state alone takes 75 183 steps over 2 min at 1e-11 (#389). At 1e-9 the step collapsed without
-        // end before #420; the guard now stops it
+        // Arrange: the same state relative to the solar system barycenter, the Earth a third body. Before #389 the step
+        // control on Φ and Ψ collapsed in SSB mode with or without drag, and the guard of #420 stopped it at 1e-9 and
+        // 1e-11: the forces read the Earth at the stage epochs rounded to the tick (100 ns), millimetres of its motion
+        // about the Sun, a relative jitter of its gravity gradient of about 6e-10 between the stages, which held the error
+        // of Φ_vr above the tolerance whatever the step. They read it at the exact time of the stage since #389
         var body = Body("US 1976");
         var geocentric = NewSpacecraft(body, 400e3, -1451);
         var ssbState = ((StateVector)geocentric.InitialOrbitalParameters)
             .RelativeTo(SolarSystemObjects.Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector();
-        var ssb = new Spacecraft(-1452, "DENSEAIRSSB", 100.0, ssbState, 1000.0, new Clock("denseairssb", 65536), 10.0,
-            2.2, null, 1.0);
         var bodies = new CelestialItem[] { body, SolarSystemObjects.Stars.SunBody };
 
-        // Act
-        var exception = Assert.Throws<InvalidOperationException>(() => ssb.PropagateWithVariational(Window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-9, RelativeTolerance = 1e-9 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true },
-            new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true)));
+        foreach (double tolerance in new[] { 1e-9, 1e-11 })
+        {
+            var ssb = new Spacecraft(tolerance == 1e-9 ? -1452 : -1453, "DENSEAIRSSB", 100.0, ssbState, 1000.0,
+                new Clock("denseairssb", 65536), 10.0, 2.2, null, 1.0);
 
-        // Assert
-        _output.WriteLine(exception.Message);
-        Assert.StartsWith("RK7(8) with the variational equations in the step control (IncludeInStepControl)",
-            exception.Message);
+            // Act
+            var solution = ssb.PropagateWithVariational(Window,
+                new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true },
+                new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true));
 
-        // At 1e-11 the error of Y exceeds the tolerance at the minimum step, that of the state does not: the steps are
-        // accepted there on the error of the state (#468), and the collapse guard stops it, its message naming Y (error
-        // of Y 35.8, of the state 3.9e-4 at the last step; 2026-10-26, Linux). Before #468 the 100 rejections stopped it
-        // at the start (error of Y 15.45 at 1e-6 s)
-        var collapse = Assert.Throws<InvalidOperationException>(() => ssb.PropagateWithVariational(Window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true },
-            new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true)));
-        _output.WriteLine(collapse.Message);
-        Assert.StartsWith("RK7(8) with the variational equations in the step control (IncludeInStepControl): 10000 " +
-                          "consecutive steps over ", collapse.Message);
-        Assert.EndsWith("Relax the tolerance, or set IncludeInStepControl to false.", collapse.Message);
+            // Assert
+            int steps = Steps(solution);
+            _output.WriteLine($"MEASURE SSB mode with drag and the option, {tolerance:E0}: {steps} steps over 2 min");
+            Assert.True(steps <= SsbStepBudget(tolerance), $"{steps} steps at {tolerance:E0}");
+        }
     }
+
+    // Twice the worst count over Linux x64, Windows x64 and macOS arm64 (CI of #902): 3 and 1 595 steps on Linux x64, 3 and 1 602
+    // on Windows x64 (run 47347580060); 3 and 1 605 on macOS arm64.
+    // At 1e-11 the step control follows the rounding of the heliocentric position (an ulp of 3.05e-5 m in the Earth's
+    // relative position, a relative jitter of its gradient of about 7e-12), which no read epoch removes (#389)
+    private static int SsbStepBudget(double tolerance) => tolerance == 1e-9 ? SsbStepBudget9 : SsbStepBudget11;
+
+    private const int SsbStepBudget9 = 6;
+    private const int SsbStepBudget11 = 3210;
 
     [Theory]
     [InlineData(false)]

@@ -20,7 +20,12 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// 1 + q put a noise of about 1e-6 m/s² on the Earth's attraction, so RK7(8)'s step control followed the noise (tens of
 /// thousands of steps for an hour), its step sequence changed with the last bits of its inputs, it did not finish at
 /// 1e-12, and a start from ECLIPJ2000 or GALACTIC ended decimetres from its ICRF twin. The case of #544: a = 6 778 km,
-/// e = 0.001, i = 51.6°, 2024-03-01 12:00 TDB, 1 h, outputs every 10 s.
+/// e = 0.001, i = 51.6°, 2024-03-01 12:00 TDB, 1 h, outputs every 10 s. With the direct difference the steps still met
+/// a floor below 1e-10 (49, 523 and 5 210 steps at 1e-10, 1e-11 and 1e-12): the forces read the Earth at the stage epochs
+/// rounded to the tick (100 ns) and the caches interpolated in TDB seconds from J2000 as a double (ulp 1.2e-7 s),
+/// millimetres of the Earth's motion about the Sun between the stages of a step. Since #389 they read it at the exact
+/// time of the stage (internal <c>StageTime</c>): 20 and 136 steps at 1e-10 and 1e-12 for this orbit and epoch. A floor
+/// that depends on the orbit and the epoch remains (an equatorial LEO, #904).
 /// </summary>
 public class SsbModeThirdBodyTests
 {
@@ -66,14 +71,14 @@ public class SsbModeThirdBodyTests
     /// about as many when the tolerance moves by one ulp: the step control no longer follows Battin's noise of 1e-6 m/s².
     /// </summary>
     /// <remarks>Measured on a85098d (Linux x64, Release, 2026-11-17): 21 363 steps, 21 317 one ulp looser, the final
-    /// positions 8.8e-2 m apart. With the fix (CI run 44225490669): 49 and 47 steps, 5.632e-3 m apart, on Linux x64 and
-    /// Windows x64; 46 and 41 steps, 2.636e-3 m apart, on macOS arm64 (the tolerance relative to 1.5e11 m allows metres per
-    /// step). Thresholds twice the worst of the three platforms. The step count is not the same one ulp apart: in SSB mode,
-    /// below 1e-10, the step control still meets a floor of about 1e-8 m/s² on the Earth's attraction, the quantization of
-    /// the epoch at which the third bodies are read (ticks of 100 ns, TDB seconds near 7.6e8 s in a double, 1.2e-7 s,
-    /// millimetres of the Earth's position at 30 km/s), absent about the Earth. Draws one ulp apart on Linux x64 (the
-    /// tolerance moved by 1 to 40 ulps or the start by 1 to 30 ulps) take 38 to 62 steps, two consecutive draws up to 20 steps apart, so
-    /// <see cref="NudgedStepDifference"/> is set from those draws (decided by S. Guillet, 2026-11-18).</remarks>
+    /// positions 8.8e-2 m apart. With the direct difference of #576 (CI run 44225490669): 49 and 47 steps, 5.632e-3 m
+    /// apart, on Linux x64 and Windows x64; 46 and 41 steps, 2.636e-3 m apart, on macOS arm64; the step control still met
+    /// a floor of about 1e-8 m/s² on the Earth's attraction, the epoch at which the third bodies were read rounded to the
+    /// tick (100 ns) and to the double of TDB seconds from J2000 (1.2e-7 s near 7.6e8 s), millimetres of the Earth's
+    /// position at 30 km/s, and draws one ulp apart took 38 to 62 steps, two consecutive draws up to 20 steps apart. With
+    /// the bodies read at the exact time of the stage (#389): 20 and 20 steps, 3.243e-4 m apart, on Linux x64; draws one
+    /// ulp apart on Linux x64 (the tolerance moved by 1 to 30 ulps, or the start by 1 to 30 ulps) take 20 to 21 steps, two
+    /// consecutive draws at most 1 step apart. Thresholds twice the worst of the three platforms (CI of #389).</remarks>
     [Fact]
     public void Rk78_StepsFollowTheDynamics_NotTheRounding()
     {
@@ -98,25 +103,23 @@ public class SsbModeThirdBodyTests
         Assert.True(apart < NudgedApart, $"{apart:E3} m");
     }
 
-    /// <summary>Twice the worst count with the fix, 49 on Linux x64 and Windows x64 (46 on macOS arm64; CI run
-    /// 44225490669).</summary>
-    private const int Rk78StepBudget = 98;
+    /// <summary>Twice the worst count, 20 on Linux x64, Windows x64 and macOS arm64 (CI of #902); 49 before #389 (CI run 44225490669).</summary>
+    private const int Rk78StepBudget = 40;
 
-    /// <summary>Twice the worst difference of the draws one ulp apart on Linux x64, 20 steps (the start moved by one
-    /// ulp; 16 for the tolerance), above the CI's 5 steps on macOS arm64 (46 and 41; 2 on Linux x64 and Windows x64; CI
-    /// run 44225490669): the rule's 10 would be crossed by a later redraw of the dynamics without a defect (decided by
-    /// S. Guillet, 2026-11-18).</summary>
-    private const int NudgedStepDifference = 40;
+    /// <summary>Twice the worst difference of two consecutive draws one ulp apart, 0 steps on the three platforms (CI of #902), the budget kept at 2; 20
+    /// before #389, the floor of the tick (decided by S. Guillet, 2026-11-18, for that floor).</summary>
+    private const int NudgedStepDifference = 2;
 
-    /// <summary>Twice the worst distance with the fix, 5.632e-3 m on Linux x64 and Windows x64 (2.636e-3 m on macOS arm64;
-    /// CI run 44225490669), rounded up.</summary>
-    private const double NudgedApart = 1.2e-2;
+    /// <summary>Twice the worst distance, 3.243e-4 m on Linux x64 and Windows x64 (0 on macOS arm64; CI of #902), rounded up; 5.632e-3 m before #389 (CI
+    /// run 44225490669).</summary>
+    private const double NudgedApart = 6.5e-4;
 
     /// <summary>
     /// RK7(8) at 1e-12 in SSB mode finishes (#389, #544: it did not finish in minutes in the attitude tests, hence their
     /// tolerance of 1e-9 in SSB mode, 1e-10 since #752, below which the steps follow a noise floor, tenfold per decade);
-    /// measured on a85098d (Linux x64, Release, 2026-11-17): 2 093 091 steps for the hour; with the fix 5 210 on Linux
-    /// x64, 5 216 on Windows x64 and 5 172 on macOS arm64 (CI run 44225490669).
+    /// measured on a85098d (Linux x64, Release, 2026-11-17): 2 093 091 steps for the hour; with the direct difference 5 210
+    /// on Linux x64, 5 216 on Windows x64 and 5 172 on macOS arm64 (CI run 44225490669); with the bodies read at the exact
+    /// time of the stage (#389) 136 on Linux x64.
     /// </summary>
     [Fact]
     public void Rk78_AtOneEMinus12_Finishes()
@@ -131,8 +134,8 @@ public class SsbModeThirdBodyTests
         Assert.True(steps <= Rk78StepBudgetAt1e12, $"{steps} steps");
     }
 
-    /// <summary>Twice the worst count with the fix, 5 216 on Windows x64.</summary>
-    private const int Rk78StepBudgetAt1e12 = 10432;
+    /// <summary>Twice the worst count, 136 on Linux x64 and Windows x64, 127 on macOS arm64 (CI of #902); 5 216 on Windows x64 before #389.</summary>
+    private const int Rk78StepBudgetAt1e12 = 272;
 
     /// <summary>
     /// The same state given in ECLIPJ2000 and in GALACTIC ends where its ICRF twin ends, to the integration error:
@@ -169,9 +172,10 @@ public class SsbModeThirdBodyTests
     /// 44225490669; 1.14 m on a85098d), rounded up.</summary>
     private const double TwinApartVelocityVerlet = 1.3e-3;
 
-    /// <summary>Twice the worst with the fix, 2.029e-2 m on macOS arm64 (ECLIPJ2000, 421 and 46 steps; 1.051e-2 m on
-    /// Linux x64 and Windows x64, 405 and 49 steps; CI run 44225490669; 6.0e-2 m on a85098d), rounded up: the integration
-    /// error at 1e-10 of two step sequences (the ecliptic twin's z, of geocentric size, tightens the relative error
-    /// control).</summary>
-    private const double TwinApartRk78 = 4.1e-2;
+    /// <summary>Twice the worst, 1.779e-3 m on macOS arm64 (ECLIPJ2000, 24 and 20 steps; 1.419e-3 m, 23 and 20 steps, on Linux x64 and
+    /// Windows x64; CI of #902), rounded up: the
+    /// integration error at 1e-10 of two step sequences. Before #389, 2.029e-2 m on macOS arm64 (421 and 46 steps; CI run
+    /// 44225490669), the ecliptic twin's z, of geocentric size, tightening the relative error control onto the floor of the
+    /// tick.</summary>
+    private const double TwinApartRk78 = 3.6e-3;
 }

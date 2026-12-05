@@ -278,6 +278,19 @@ public class PropagationFrameOrientationCacheTests
     private const double AngleBound = 2.1e-13;
     private const double AngularVelocityBound = 2.3e-17;
 
+    // What SPICE resolves of the rotation at an epoch: sxform reads the frame at the ET of the epoch, a double, whose ulp
+    // is 1.19e-7 s near 8.3e8 s, so the reference and each grid point the cache read from SPICE stand up to half an ulp
+    // from their tick, a rotation of ω ulp at most between the two. Before #389 the cache read its grid and its epochs in
+    // those same doubles and the two errors cancelled; it now reads at the exact tick (the grid in whole ticks, the read
+    // in seconds from the grid origin), so near the coverage end, at 8.3e8 s, the reference resolves 8.7e-12 rad of the
+    // Earth's rotation (6.0e-12 rad measured at worst over the window, Linux x64), and near J2000 (the window start test) still
+    // far below the bound
+    private static double EtResolution(TimeSystem.Time epoch, double angularVelocity)
+    {
+        double et = epoch.TimeSpanFromJ2000().TotalSeconds;
+        return angularVelocity * (System.Math.BitIncrement(System.Math.Abs(et)) - System.Math.Abs(et));
+    }
+
     [Theory]
     [InlineData(0.0, UnalignedLength)]
     [InlineData(-30.0, UnalignedLength)]
@@ -302,12 +315,13 @@ public class PropagationFrameOrientationCacheTests
             double angularVelocity = (direct.AngularVelocity - cached.AngularVelocity).Magnitude();
             worstAngle = System.Math.Max(worstAngle, angle);
             worstAngularVelocity = System.Math.Max(worstAngularVelocity, angularVelocity);
-            Assert.True(angle < AngleBound, $"{fromEnd} s from the window end: {angle:E3} rad");
+            Assert.True(angle < AngleBound + EtResolution(epoch, direct.AngularVelocity.Magnitude()),
+                $"{fromEnd} s from the window end: {angle:E3} rad");
             Assert.True(angularVelocity < AngularVelocityBound, $"{fromEnd} s from the window end: {angularVelocity:E3} rad/s");
             Assert.Equal(direct.Rotation.Magnitude(), cached.Rotation.Magnitude(), 12);
         }
 
-        _output.WriteLine($"MEASURE KR-1 cache end {endFromCoverageEnd} s, {length} s: worst {worstAngle:E3} rad, {worstAngularVelocity:E3} rad/s");
+        _output.WriteLine($"MEASURE KR-1 cache end {endFromCoverageEnd} s, {length} s: worst {worstAngle:E3} rad (the reference resolves {EtResolution(end, 7.292115e-5):E3} rad), {worstAngularVelocity:E3} rad/s");
 
         // At the window end, the orientation read there: 0 rad measured (Linux x64, 2026-11-09), bounded by twice the
         // resolution of the angle (1.1e-16 rad), a floor rather than a measurement; passed on Linux x64, Windows x64

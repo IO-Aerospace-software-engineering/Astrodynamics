@@ -196,7 +196,7 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
     step size of 1e-4, 1e-3 and 9.9e-3 s, Φ within 3.9e-11, 3.7e-11 and 3.8e-11 of Φ at 1e-14 (3.8e-11 at 1e-6 s;
     Linux).
   - A Y that stays noisy at the minimum step is stopped by the guard below, after 10 000 to 20 000 accepted steps (in
-    SSB mode at 1e-11, 1.7 s against 0.1 s for the 100 rejections before). A state that misses its tolerance at the
+    SSB mode at 1e-11 before #389, 1.7 s against 0.1 s for the 100 rejections before #468). A state that misses its tolerance at the
     minimum step is stopped by the 100 rejections, whose message names Φ and Ψ only when the state met its tolerance
     at the last rejection.
 - When the step collapses all the same (a force whose partials are not smooth at the tolerance), RK7(8) stops with an
@@ -205,7 +205,9 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   of the segment, so a collapse is caught after 10 000 to 20 000 steps. Its message names the option, the epoch, the
   mean and last step and the errors of Y and of the state, and the remedies for the error that held the step: relax
   the tolerance or set `IncludeInStepControl` to false when it is that of Y, relax the tolerance when it is that of
-  the state (a force that is not smooth itself). No legitimate propagation measured takes 10 000 steps with the option:
+  the state (a force that is not smooth itself). No legitimate propagation measured takes 10 000 steps with the option
+  within 100 s: the guard holds on the mean step, and the longest runs of the option are far above it (SSB mode about
+  the Earth at 1e-12, 33 941 steps for an hour since #389, a mean of 0.11 s; at 1e-11, 2 647 steps, 1.4 s);
   the closest before [#423](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/423), R3 at 1e-13,
   took 10 000 consecutive steps over 5 947 s at its shadow crossings (a mean of 0.595 s, 60 times the threshold), and
   1 000 over 0.174 s; it now takes 2 578 steps a day on Linux with no step across a shadow contact (#445; 2 964 with
@@ -214,9 +216,21 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   measured again). The threshold is 50 times above the mildest collapse measured before
   [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420). Without the option the guard
   does not apply.
-- In SSB mode (initial orbital parameters relative to a barycenter or a star), the columns of Y are scaled by |r0|
-  relative to the barycenter, about 1.5e11 m for a spacecraft near the Earth: with the option the step control then
-  fails, with or without drag ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389)).
+- In SSB mode (initial orbital parameters relative to a barycenter or a star, integrated relative to the Sun), the
+  option takes, for an hour of the inclined LEO of #544, the steps of the propagation about the Earth at 1e-9 (27) and
+  55 against 34 at 1e-10, and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of
+  3.05e-5 m): 2 287 to 2 647 and 33 908 to 34 106 steps at 1e-11 and 1e-12 over Linux x64, Windows x64 and macOS
+  arm64, 0.3 and 1.4 s on Linux x64, Φ within 2.3e-9 of Φ at 1e-12 without the option, which resolves it to 6.0e-10 to
+  1.1e-9 only. An equatorial LEO still collapses at 1e-9 and below
+  ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Propagate about the planet.
+  Before
+  [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) the forces read the Earth at
+  the stage epochs rounded to the tick, a relative jitter of its gradient of about 6e-10, and the option failed below
+  1e-9 (299 and 11 112 steps at 1e-9 and 1e-10, the collapse guard at 1e-11 and 1e-12), with or without drag; the
+  bodies and the orientation are now read at the exact time of the stage (internal `StageTime`), and the scale |r0| of
+  the columns of Y, relative to the Sun (1.5e11 m), which was not the cause, is kept. An integrator the caller filled
+  with its forces and gave to `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` has no
+  propagation caches: its forces read SPICE at the tick, and the floor before #389 stays on that path.
 - The RTN axes of the process noise are those of the state relative to the central body of the propagation. When the
   central body is the Sun (initial orbital parameters relative to a star or a barycenter), they are heliocentric, even
   for a spacecraft near a planet.

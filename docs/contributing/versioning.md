@@ -175,6 +175,31 @@ Current version information and release notes since 8.0. Breaking changes are ca
   m²/kg, 150 m along track; in `MarsDragTests` (A/m 0.1 m²/kg) the semi-major axis lowers by 1587 m in one hour at
   150 km (3818 m before), by 759 m in a day at 200 km (151 m) and by 10.5 m at 300 km (8.5e-4 m). Migration: pass
   `f107` and `heliocentricDistance` for the conditions of the mission; the density below Z_F does not change.
+- **The bodies and the orientation read at the exact time of the stage**
+  ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), design PR #902, decided by
+  S. Guillet, 2026-12-04). The forces of a propagation read the bodies (internal `PropagationEphemerisCache`) and the
+  orientation of the central body (`PropagationFrameOrientationCache`) at the stage epoch rounded to the tick (100 ns),
+  and both caches interpolated in TDB seconds from J2000 as a double (an ulp of 1.2e-7 s near 2024): a body read up to
+  about 1e-7 s from the time of the state, millimetres of the Earth's motion about the Sun. Where a third body dominates
+  the motion (SSB mode about the Earth, an orbit about the Moon propagated about the Earth) that jitter between the
+  stages of a step held the step control of the state at a floor (in SSB mode 49, 523 and 5 210 steps for an hour of
+  LEO at 1e-10, 1e-11 and 1e-12, against 22, 28 and 36 about the Earth), and that of Φ with `IncludeInStepControl`,
+  whose error relative to Φ_vr was about 6e-10 whatever the step, failed: 299 and 11 112 steps at 1e-9 and 1e-10, the
+  collapse guard of #420 at 1e-11 and 1e-12, with or without drag. For that orbit the scale |r0| of the columns of Y,
+  which the issue named, was not the cause (with the scales of the Earth the failures stayed) and is kept. Both integrators now carry
+  the exact time of each stage or step end (the TDB label of the segment base and the TDB seconds from it, those of TT
+  converted without the tick about the Earth) on the state they evaluate their forces at, and both caches read at that
+  time when they are asked for the label of that state (internal `StageTime`, the label itself unchanged), in seconds
+  from their grid origin, their grid points read at whole ticks from it. In SSB mode: 20 and 136 steps at 1e-10 and
+  1e-12 without the option (two runs one ulp apart 3.2e-4 m apart after the hour, 5.6e-3 m before), 27, 55, 2 647 and
+  33 941 steps from 1e-9 to 1e-12 with it on Linux x64 (2 287 to 2 647 and 33 908 to 34 106 at 1e-11 and 1e-12 over Linux
+  x64, Windows x64 and macOS arm64); the lunar orbit about the Earth 18, 23 and 29 steps at 1e-10 to 1e-12 (23,
+  412 and 4 205 before), and with the option 22 to 357 steps where it stopped at 1e-11. Every propagation that reads a
+  body or an orientation from the caches moves at the rounding level: about the Earth a day of LEO at 1e-12 ends
+  5.0e-6 m from before, the goldens of `PropagationGoldenTests` 2.3e-6 m (SRP case, 89 steps as with the shadow
+  contacts of #445 alone), 1.8e-6 m (GEO) and 1.6e-6 m (maneuver), recaptured. Migration: none; the inclined LEO
+  of #544 in SSB mode with `IncludeInStepControl`, which failed or ran slowly, completes (an equatorial LEO still
+  collapses, #904).
 
 - **The planetocentric and geodetic coordinates are `reclat_c`'s and `recgeo_c`'s at the centre, on the axis and near
   the poles** ([#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777), on the design track
@@ -210,6 +235,13 @@ Those of [11.1.0](#1110), but the thermosphere of Mars ([#431](https://github.co
   cases of four seasons and three latitudes spread from 0.32 to 7.5 times it, and above 160 km it is 1.3 to 2.2 times the
   database's geometric mean. The heavy gases at its base take the bulk composition of the atmosphere, not Stewart's own
   fractions, which the memoranda do not print (+14 % at 200 km with Mars-GRAM's CO and N₂).
+- **SSB mode with `IncludeInStepControl`** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389),
+  [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Below 1e-10 the step control
+  of Φ follows the rounding of the heliocentric position (an ulp of 3.05e-5 m): the inclined LEO of #544 takes 2 647 and
+  33 941 steps for an hour at 1e-11 and 1e-12 on Linux x64 (0.3 and 1.4 s). An equatorial LEO still collapses at 1e-9 and below,
+  and without the option follows a floor that depends on the epoch (#904). Propagate about the Earth. A propagation through
+  `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` with an integrator the caller filled reads
+  the bodies from SPICE at the tick, without the caches, and keeps the floor of the tick.
 
 ### 11.1.0
 
