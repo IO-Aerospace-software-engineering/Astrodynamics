@@ -192,7 +192,7 @@ internal sealed class VariationalEquations
     }
 
     /// <summary>
-    /// The size of the initial perturbation each column of Y stands for, for <see cref="ScaledError"/>: |r0| for the
+    /// The size of the initial perturbation each column of Y stands for, for ScaledError: |r0| for the
     /// position columns, |v0| for the velocity columns, |p| for a parameter (1 when p = 0).
     /// </summary>
     /// <param name="position">Position at the start of the segment.</param>
@@ -236,7 +236,11 @@ internal sealed class VariationalEquations
     /// <returns>The normalized error; the step is acceptable for Y when it is at most 1.</returns>
     /// <exception cref="InvalidOperationException">No step has been computed.</exception>
     internal double ScaledError(ReadOnlySpan<double> y0, ReadOnlySpan<double> y1, ReadOnlySpan<double> columnScales,
-        double absoluteTolerance, double relativeTolerance)
+        double absoluteTolerance, double relativeTolerance) =>
+        ScaledError(y0, y1, columnScales, absoluteTolerance, relativeTolerance, out _);
+
+    internal double ScaledError(ReadOnlySpan<double> y0, ReadOnlySpan<double> y1, ReadOnlySpan<double> columnScales,
+        double absoluteTolerance, double relativeTolerance, out int argMax)
     {
         if (double.IsNaN(_lastStepSize))
         {
@@ -249,6 +253,9 @@ internal sealed class VariationalEquations
 
         var e = RK78ButcherTableau.E;
         double maxError = 0.0;
+        argMax = 0;
+        string norm = IO.Astrodynamics.Propagator.Integrators.ErrorNormPrototype.Y;
+        Span<double> errors = stackalloc double[YLength];
         for (int index = 0; index < YLength; index++)
         {
             double error = 0.0;
@@ -260,9 +267,83 @@ internal sealed class VariationalEquations
                 }
             }
 
-            double scale = columnScales[index % ColumnCount];
-            maxError = System.Math.Max(maxError, RK78Integrator.ScaledComponentError(y0[index] * scale,
-                y1[index] * scale, error * scale, absoluteTolerance, relativeTolerance));
+            errors[index] = error;
+            if (norm is "Y0" or "Y1")
+            {
+                double scale = columnScales[index % ColumnCount];
+                double c = RK78Integrator.ScaledComponentError(y0[index] * scale, y1[index] * scale, error * scale,
+                    absoluteTolerance, relativeTolerance);
+                if (c > maxError)
+                {
+                    maxError = c;
+                    argMax = index;
+                }
+            }
+        }
+
+        if (norm is "Y0" or "Y1")
+            return maxError;
+
+        int n = ColumnCount;
+        for (int rowBlock = 0; rowBlock < 2; rowBlock++)
+        {
+            for (int column = 0; column < n; column++)
+            {
+                double scale = columnScales[column];
+                if (norm == "Y2")
+                {
+                    // the block of this column: columns 0-2, 3-5, or the parameter column alone
+                    int c0 = column < 3 ? 0 : column < 6 ? 3 : column;
+                    int c1 = column < 6 ? c0 + 3 : column + 1;
+                    double block = 0.0;
+                    for (int r = 3 * rowBlock; r < 3 * rowBlock + 3; r++)
+                    for (int c = c0; c < c1; c++)
+                    {
+                        block = System.Math.Max(block, System.Math.Max(System.Math.Abs(y0[r * n + c]),
+                            System.Math.Abs(y1[r * n + c])) * columnScales[c]);
+                    }
+
+                    double sc = absoluteTolerance + relativeTolerance * block;
+                    for (int r = 3 * rowBlock; r < 3 * rowBlock + 3; r++)
+                    {
+                        double v = System.Math.Abs(errors[r * n + column]) * scale / sc;
+                        if (v > maxError)
+                        {
+                            maxError = v;
+                            argMax = r * n + column;
+                        }
+                    }
+                }
+                else if (norm == "Y3")
+                {
+                    double a0 = 0.0, a1 = 0.0, ee = 0.0;
+                    int worst = 3 * rowBlock * n + column;
+                    double worstAbs = -1.0;
+                    for (int r = 3 * rowBlock; r < 3 * rowBlock + 3; r++)
+                    {
+                        a0 += y0[r * n + column] * y0[r * n + column];
+                        a1 += y1[r * n + column] * y1[r * n + column];
+                        ee += errors[r * n + column] * errors[r * n + column];
+                        if (System.Math.Abs(errors[r * n + column]) > worstAbs)
+                        {
+                            worstAbs = System.Math.Abs(errors[r * n + column]);
+                            worst = r * n + column;
+                        }
+                    }
+
+                    double sc = absoluteTolerance + relativeTolerance * System.Math.Sqrt(System.Math.Max(a0, a1)) * scale;
+                    double v = System.Math.Sqrt(ee) * scale / sc;
+                    if (v > maxError)
+                    {
+                        maxError = v;
+                        argMax = worst;
+                    }
+                }
+                else
+                {
+                    throw new InvalidOperationException("P904_Y " + norm);
+                }
+            }
         }
 
         return maxError;

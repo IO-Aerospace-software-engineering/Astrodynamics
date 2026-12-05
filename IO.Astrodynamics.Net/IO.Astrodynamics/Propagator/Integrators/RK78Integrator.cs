@@ -101,6 +101,14 @@ public sealed class RK78Integrator : Integrator
     private double[] _variationalQ1;
     private double[] _variationalScales;
 
+    // Prototype of #904: the dominant body of the segment (null: the central body), its id, the base epoch of the
+    // segment, the component that drove the last state error and the entry that drove the last error of Y
+    private PropagationEphemerisCache _p904Cache;
+    private int _p904Id;
+    private Time _p904Base;
+    private int _p904StateArg;
+    private int _p904YArg;
+
     // The next segment, set by BeginVariationalSegment
     private bool _variationalSegmentPending;
     private ForceEvaluationContext _variationalContext;
@@ -366,6 +374,7 @@ public sealed class RK78Integrator : Integrator
             _variationalSegmentPending ? VariationalDoublesPerStep : 0);
         AcceptedSeconds = 0.0;
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
+        P904ChooseDominant(startPosition, baseEpoch);
         var variational = StartVariationalSegment(segment, estimatedSteps, startPosition, startVelocity);
 
         var pos = startPosition;
@@ -435,7 +444,7 @@ public sealed class RK78Integrator : Integrator
             {
                 AdvanceVariational(h);
                 variationalError = _variational.ScaledError(_variationalY0, _variationalY1, _variationalScales,
-                    AbsoluteTolerance, RelativeTolerance);
+                    AbsoluteTolerance, RelativeTolerance, out _p904YArg);
                 err = System.Math.Max(err, variationalError);
             }
 
@@ -471,6 +480,11 @@ public sealed class RK78Integrator : Integrator
                 }
 
                 rejections = 0;
+                ErrorNormPrototype.Accepted++;
+                if (variationalError > stateError)
+                    ErrorNormPrototype.YDrivers[System.Math.Min(_p904YArg, ErrorNormPrototype.YDrivers.Length - 1)]++;
+                else
+                    ErrorNormPrototype.StateDrivers[_p904StateArg]++;
 
                 // Store accepted step
                 segment.AddStep(new AcceptedStep(t, h, pos, vel, posNew, velNew, _stepper.StartAcceleration,
@@ -726,7 +740,15 @@ public sealed class RK78Integrator : Integrator
         Array.Clear(_variationalQ0);
         if (_variationalInStepControl)
         {
-            _variational.ColumnScales(startPosition, startVelocity, _variationalContext, _variationalScales);
+            if (ErrorNormPrototype.Y == "Y1" && _p904Cache != null)
+            {
+                var (d0, dv0) = _p904Cache.GetState(_p904Id, Aberration.None, _p904Base);
+                _variational.ColumnScales(startPosition - d0, startVelocity - dv0, _variationalContext, _variationalScales);
+            }
+            else
+            {
+                _variational.ColumnScales(startPosition, startVelocity, _variationalContext, _variationalScales);
+            }
         }
 
         return data;
@@ -902,7 +924,9 @@ public sealed class RK78Integrator : Integrator
         _stepper.Step(pos0, vel0, baseEpoch, tOffset, h, out var posNew, out var velNew, out var errPos,
             out var errVel);
 
-        double err = ComputeErrorNorm(pos0, posNew, vel0, velNew, errPos, errVel);
+        double err = ErrorNormPrototype.State == "S0"
+            ? ComputeErrorNorm(pos0, posNew, vel0, velNew, errPos, errVel)
+            : P904ErrorNorm(pos0, posNew, vel0, velNew, errPos, errVel, baseEpoch, tOffset, h);
 
         return (posNew, velNew, err);
     }
@@ -920,18 +944,111 @@ public sealed class RK78Integrator : Integrator
         in Vector3 errPos, in Vector3 errVel)
     {
         double maxErr = 0.0;
+        Span<double> c = stackalloc double[6];
+        c[0] = ComponentError(pos0.X, posNew.X, errPos.X);
+        c[1] = ComponentError(pos0.Y, posNew.Y, errPos.Y);
+        c[2] = ComponentError(pos0.Z, posNew.Z, errPos.Z);
+        c[3] = ComponentError(vel0.X, velNew.X, errVel.X);
+        c[4] = ComponentError(vel0.Y, velNew.Y, errVel.Y);
+        c[5] = ComponentError(vel0.Z, velNew.Z, errVel.Z);
+        _p904StateArg = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            if (c[i] > maxErr)
+            {
+                maxErr = c[i];
+                _p904StateArg = i;
+            }
+        }
 
-        // Position components
-        maxErr = System.Math.Max(maxErr, ComponentError(pos0.X, posNew.X, errPos.X));
-        maxErr = System.Math.Max(maxErr, ComponentError(pos0.Y, posNew.Y, errPos.Y));
-        maxErr = System.Math.Max(maxErr, ComponentError(pos0.Z, posNew.Z, errPos.Z));
-
-        // Velocity components
-        maxErr = System.Math.Max(maxErr, ComponentError(vel0.X, velNew.X, errVel.X));
-        maxErr = System.Math.Max(maxErr, ComponentError(vel0.Y, velNew.Y, errVel.Y));
-        maxErr = System.Math.Max(maxErr, ComponentError(vel0.Z, velNew.Z, errVel.Z));
-
+        // The same doubles as main: the maximum of the six, in the same order
         return maxErr;
+    }
+
+    // Prototype of #904: the dominant body of the segment, the largest point-mass acceleration at its start among the
+    // central body and the bodies of the ephemeris cache
+    private void P904ChooseDominant(in Vector3 position, in Time baseEpoch)
+    {
+        _p904Cache = null;
+        _p904Id = 0;
+        _p904Base = baseEpoch;
+        ErrorNormPrototype.LastDominant = 0;
+        if (!ErrorNormPrototype.UsesDominantBody)
+            return;
+
+        double best = -1.0;
+        foreach (var force in ForceList)
+        {
+            if (force is not ThirdBodyPerturbation third || third.EphemerisCache == null ||
+                !third.EphemerisCache.Contains(third.PerturbingBody.NaifId, Aberration.None))
+                continue;
+
+            if (best < 0.0)
+            {
+                double r = position.Magnitude();
+                best = third.CentralBody.GM / (r * r);
+            }
+
+            var d = third.EphemerisCache.GetPosition(third.PerturbingBody.NaifId, Aberration.None, baseEpoch);
+            double rho = (position - d).Magnitude();
+            double a = third.PerturbingBody.GM / (rho * rho);
+            if (a > best)
+            {
+                best = a;
+                _p904Cache = third.EphemerisCache;
+                _p904Id = third.PerturbingBody.NaifId;
+                ErrorNormPrototype.LastDominant = _p904Id;
+            }
+        }
+    }
+
+    private (Vector3 Position, Vector3 Velocity) P904Origin(in Time baseEpoch, double t)
+    {
+        if (_p904Cache == null)
+            return (Vector3.Zero, Vector3.Zero);
+        return _p904Cache.GetState(_p904Id, Aberration.None, TimeArgument.EpochAt(baseEpoch, t));
+    }
+
+    private double P904ErrorNorm(in Vector3 pos0, in Vector3 posNew, in Vector3 vel0, in Vector3 velNew,
+        in Vector3 errPos, in Vector3 errVel, in Time baseEpoch, double tOffset, double h)
+    {
+        double atol = AbsoluteTolerance, rtol = RelativeTolerance;
+        double er, ev;
+        switch (ErrorNormPrototype.State)
+        {
+            case "S1":
+                er = errPos.Magnitude() / (atol + rtol * System.Math.Max(pos0.Magnitude(), posNew.Magnitude()));
+                ev = errVel.Magnitude() / (atol + rtol * System.Math.Max(vel0.Magnitude(), velNew.Magnitude()));
+                break;
+            case "S5" when _p904Cache == null:
+                return ComputeErrorNorm(pos0, posNew, vel0, velNew, errPos, errVel);
+            case "S2":
+            case "S5":
+            {
+                var (d0, w0) = P904Origin(baseEpoch, tOffset);
+                var (d1, w1) = P904Origin(baseEpoch, tOffset + h);
+                er = errPos.Magnitude() /
+                     (atol + rtol * System.Math.Max((pos0 - d0).Magnitude(), (posNew - d1).Magnitude()));
+                ev = errVel.Magnitude() /
+                     (atol + rtol * System.Math.Max((vel0 - w0).Magnitude(), (velNew - w1).Magnitude()));
+                break;
+            }
+            case "S3":
+            {
+                var (d0, w0) = P904Origin(baseEpoch, tOffset);
+                var (d1, w1) = P904Origin(baseEpoch, tOffset + h);
+                return ComputeErrorNorm(pos0 - d0, posNew - d1, vel0 - w0, velNew - w1, errPos, errVel);
+            }
+            case "S4":
+                er = errPos.Magnitude() / (atol + rtol * (posNew - pos0).Magnitude());
+                ev = errVel.Magnitude() / (atol + rtol * (velNew - vel0).Magnitude());
+                break;
+            default:
+                throw new InvalidOperationException("P904_STATE " + ErrorNormPrototype.State);
+        }
+
+        _p904StateArg = er >= ev ? 0 : 3;
+        return System.Math.Max(er, ev);
     }
 
     /// <summary>
