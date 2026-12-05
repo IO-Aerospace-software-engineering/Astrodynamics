@@ -397,8 +397,17 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two
-entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange interpolation of the nearest added
-states. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
+entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange interpolation of the added states
+nearest to the epoch by their own epochs, with the rule of the stored states of a spacecraft (#742, see
+[Spacecraft](spacecraft.md)): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
+farther from the epoch is left out and the next one outwards taken, since two nodes δ apart among nodes h apart amplify
+the errors of the states by about h/δ (11.2.1, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
+and the ISS's SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off SGP4, 8.7e-4 m since);
+without such a pair the read is the former one, bit for bit, for states added under epochs in the order of their
+own. Of states added under different epochs whose own epochs
+are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
+The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
+read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
 state read for a target without entries or outside them and an orientation read outside a frame's entries, the type
 SPICE throws for the same reads. A bad argument throws `ArgumentException` (#680, decided by S. Guillet, 2026-11-14): a
 frame neither added nor known (below), from `GetEphemeris` too since #559, and the information of an identifier never

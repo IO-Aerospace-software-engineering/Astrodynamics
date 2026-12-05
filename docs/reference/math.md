@@ -170,6 +170,13 @@ double sigmaX = System.Math.Sqrt(cov[0, 0]);                            // 10 m
 
 Lagrange interpolation for polynomial fitting of ephemeris data. Used internally by the ephemeris cache of a propagation (internal since 11.0.0) for 8-point interpolation of celestial body positions.
 
+`Lagrange.Interpolate(StateVector[], Time, int)` is the polynomial through the `k` states nearest to the epoch, every one
+of them a node whatever their spacing. Two nodes δ apart among nodes h apart make basis polynomials of the order of h/δ,
+which amplify the errors of the states: the ISS's SGP4 states every 60 s with one more 11 ticks after the last read
+5.1e3 m off SGP4 over the last 120 s, 8.7e-4 m without it (#859). Give it spaced states. The library's reads of stored
+states (the propagated states of a spacecraft, the states of a `MemoryDataProvider`) leave out the farther state of
+such a pair (#742; #859, decided by S. Guillet, 2026-12-05).
+
 ## Tsiolkovsky
 
 Rocket equation utilities for propulsion calculations. All methods are static.

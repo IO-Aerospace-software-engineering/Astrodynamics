@@ -51,8 +51,16 @@ namespace IO.Astrodynamics.Math
         /// </summary>
         /// <param name="stateVectors">Array of state vectors to interpolate from.</param>
         /// <param name="epoch">The epoch at which to interpolate the state vector.</param>
-        /// <param name="k"></param>
+        /// <param name="k">The number of states of the polynomial, the nearest to <paramref name="epoch"/>.</param>
         /// <returns>The interpolated state vector at the given epoch.</returns>
+        /// <remarks>
+        /// The result is the polynomial through the <paramref name="k"/> states nearest to <paramref name="epoch"/>, every one
+        /// of them a node, whatever their spacing. Two nodes δ apart, among nodes about h apart, make Lagrange basis
+        /// polynomials of the order of h/δ, which amplify the error of each state: with the ISS's SGP4 states every 60 s and
+        /// one more 11 ticks after the last, a read over the last 120 s is 5.1e3 m off SGP4, where 8.7e-4 m without it
+        /// (#859). Give spaced states: the library's reads of stored states (the propagated states of a spacecraft, the
+        /// states of a <see cref="DataProvider.MemoryDataProvider"/>) leave out the farther state of such a pair (#742).
+        /// </remarks>
         public static StateVector Interpolate(StateVector[] stateVectors, Time epoch, int k = 8)
         {
             // Obtenir les k points les plus proches
