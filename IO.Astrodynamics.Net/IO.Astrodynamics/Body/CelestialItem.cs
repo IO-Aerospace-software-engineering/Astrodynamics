@@ -813,14 +813,14 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <summary>
     /// A state that CSPICE read in J2000 with a light-time correction (<paramref name="corrected"/>, relative to
     /// <paramref name="observer"/>, labelled ICRF at the epoch of the observation), in a frame that only the library holds
-    /// (<see cref="SpiceApi.ManagedReadFrame"/>: TEME, CIRS, TIRS, the frame of a site built from coordinates or of a
+    /// (<see cref="SpiceApi.ManagedReadFrame"/>: TEME, CIRS, TIRS, an <see cref="Frames.ItrsFrame"/>, the frame of a site built from coordinates or of a
     /// managed spacecraft with an attitude record) as <c>spkezr_c</c> rotates a non-inertial frame (#739): at t ∓ lt_c,
     /// lt_c the light time from the observer to the frame's centre (<see cref="SpiceApi.NonInertialFrameCenter"/>) by the
     /// light-time method of <paramref name="aberration"/>, the derivative of the rotation scaled by 1 ∓ dlt_c/dt, the rule
     /// of the reference-body path (<see cref="ToApparentFrame"/>, #593). The centre's light time is that of <c>spkltc</c>,
     /// both read from the solar system barycenter as CSPICE reads them: the observer from SPICE by its identifier, the
     /// centre as the object of the frame when it is the frame's site or spacecraft, from SPICE by its identifier
-    /// otherwise (the Earth of TEME, CIRS and TIRS). Null for <see cref="Aberration.None"/>, a frame without a centre and a
+    /// otherwise (the Earth of TEME, CIRS, TIRS and the ITRS). Null for <see cref="Aberration.None"/>, a frame without a centre and a
     /// frame centred on the observer, which the caller rotates at the epoch.
     /// </summary>
     /// <remarks>Called under the lock of the SPICE calls, which is re-entrant; it reads no static class whose type

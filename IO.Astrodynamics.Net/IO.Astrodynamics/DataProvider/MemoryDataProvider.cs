@@ -45,7 +45,8 @@ public class MemoryDataProvider : IDataProvider
     /// <paramref name="source"/> (#680; <see cref="ArgumentException"/> before 11.0.0).</exception>
     /// <remarks>
     /// A frame named TEME, CIRS or TIRS, in any case, is <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
-    /// <see cref="Frame.TIRS"/>, the managed frames, which need no stored orientation (#451, the routing of #562, #656); its
+    /// <see cref="Frame.TIRS"/>, the managed frames, which need no stored orientation (#451, the routing of #562, #656), and
+    /// so is an instance of <see cref="ItrsFrame"/>, by its type (#340); its
     /// orientation is labelled with <paramref name="source"/>. An orientation added under one of those names is not read
     /// (#656; before 11.0.0 the stored orientations of a frame named CIRS or TIRS were read), and none can be since #744. Any other frame is read from
     /// the orientations added under its name; a frame without any is known by its definition when the library has it (#559):
@@ -237,6 +238,9 @@ public class MemoryDataProvider : IDataProvider
         }
     }
 
+    // The name of the ITRS, which a frame built by name does not route to an ItrsFrame (no Earth orientation parameters)
+    private static bool IsItrsName(Frame frame) => string.Equals(frame.Name, "ITRS", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Store the orientation of <paramref name="frame"/> to ICRF at <paramref name="epoch"/>, read by
     /// <see cref="FrameTransformationToIcrf"/> and by the ephemeris reads in that frame.
@@ -245,14 +249,16 @@ public class MemoryDataProvider : IDataProvider
     /// stored entries, by name in any case: ICRF (J2000) and GCRF, the identity (the stored states are ICRF, #559; GCRF
     /// shares its axes, #543), and the managed TEME, CIRS and TIRS (#656) (#744, decided by S. Guillet, 2026-11-18; before
     /// 11.0.0 an orientation stored under ICRF or GCRF was returned by <see cref="FrameTransformationToIcrf"/> while the
-    /// ephemeris reads took the identity, and one stored under TEME, CIRS or TIRS was never read). Nothing is stored.</exception>
+    /// ephemeris reads took the identity, and one stored under TEME, CIRS or TIRS was never read), and ITRS, the name of
+    /// <see cref="ItrsFrame"/>, which computes its own orientation (#340: an orientation stored under that name would be read
+    /// by <c>new Frame("ITRS")</c> while an equal <see cref="ItrsFrame"/> computes its own). Nothing is stored.</exception>
     public void AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        if (HasIcrfAxes(frame) || SpiceApi.ManagedFrame(frame) != null)
+        if (HasIcrfAxes(frame) || SpiceApi.ManagedFrame(frame) != null || IsItrsName(frame))
         {
             throw new ArgumentException(
-                $"The provider defines the frame {frame.Name} and never reads its stored orientations: ICRF and GCRF are the identity, TEME, CIRS and TIRS the managed frames.",
+                $"The provider defines the frame {frame.Name} and never reads its stored orientations: ICRF and GCRF are the identity, TEME, CIRS, TIRS and ITRS the managed frames.",
                 nameof(frame));
         }
 

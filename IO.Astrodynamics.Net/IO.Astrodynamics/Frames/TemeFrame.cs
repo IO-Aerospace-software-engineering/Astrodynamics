@@ -21,7 +21,8 @@ namespace IO.Astrodynamics.Frames;
 /// <para>
 /// No file is read: UT1 enters GMST82 and the ERA alike, so UT1 − UTC cancels between them to 0.03 mm in LEO and
 /// 0.2 mm at the geostationary radius; UT1 = UTC (<see cref="NullEop"/>) unless another provider is given. TEME ↔ ICRF
-/// works at any epoch, before the Earth's binary PCK and after it.
+/// works at any epoch, before the Earth's binary PCK and after it, with <see cref="NullEop"/>; with a provider, within
+/// its coverage (<see cref="IersEarthOrientationParameters"/> throws outside its file).
 /// </para>
 /// <para>
 /// TEME is quasi-inertial: the angular velocity is zero, so a state transforms as r' = R r and v' = R v, as Vallado's

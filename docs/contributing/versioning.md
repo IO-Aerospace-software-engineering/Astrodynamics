@@ -61,6 +61,25 @@ Current version information and release notes since 8.0. Breaking changes are ca
   of a body (`ArgumentException` for two bodies of one NAIF identifier with them, #674's rule). The CDM's
   `ATMOSPHERIC_MODEL` stays `MARS STANDARD ATMOSPHERE` whatever the solar input
   ([Force models](../reference/force-models.md#atmosphere-models)).
+- **The ITRS and the Earth orientation parameters of the IERS** ([#340](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/340),
+  design track of #850, PR #898, decided by S. Guillet, 2026-12-04; a minor version). `ItrsFrame` ends the IAU chain,
+  `GCRF → CIRS → TIRS → ITRS`: TIRS turned by the polar motion of its Earth orientation parameters, SOFA's `iauC2tcio`
+  with `iauPom00` (`Iau2006Model.PolarMotionMatrix`) and the TIO locator, its angular velocity the rate of TIRS in ITRS
+  axes; `new ItrsFrame(eop)` throws `ArgumentNullException` for a null provider. `IersEarthOrientationParameters` reads
+  an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`, or `finals.all`: Bulletin A's pole and UT1 − UTC,
+  daily since 1973 with a year of predictions, from the IERS Rapid Service/Prediction Centre at USNO, public domain) by
+  `Load`, `Parse` (text or reader), `TryLoad` and `TryParse`, a malformed line, a gap, a row with values after the end
+  of the series, a jump of UT1 − TAI above 0.5 s (a leap second the library's table lacks) or fewer than 4 days a
+  `FormatException` naming the line; `Coverage` and `PredictionStart`; `GetDeltaUT1`, `GetXp` and `GetYp` interpolate
+  x_p, y_p and UT1 − TAI by the 4-point Lagrange window of the IERS `interp.f` (no tidal terms), an epoch outside the
+  file `InvalidOperationException`; it also serves `new TirsFrame(eop)` and `new TemeFrame(eop)`. The frame is routed by
+  its type (the data providers, the ephemeris reads, the managed searches, `SpiceApi.TransformFrame`), not by the name
+  ITRS, which carries no parameters. It is within 3.6 cm of SOFA's IERS conventional rotation with the same EOP (IERS
+  20 C04 from 2000 to 2026: 1.16 mas, most of it the dX/dY it does not read) and within 27 cm of SPICE's `ITRF93`
+  (finals2000A from 2016-12 to 2026-02), where `Frame.TIRS` is up to 314 m off and TIRS with the real UT1 17 m from
+  2000 to 2026 (`tools/eop_reference`, `tools/sofa_reference/itrs_ref.c`; [Frames](../reference/frames.md#the-itrs)).
+  The library reads no network: the application supplies and refreshes the file, whose predictions the 1σ formulas of
+  Bulletin A put at about 1.5 m on the ground after 30 days and 10 m after a year.
 
 - `ConjunctionAnalysisOptions.EncounterArcThresholdRadians` (default 2.5, `double.PositiveInfinity` off; NaN, zero or
   negative `ArgumentOutOfRangeException` at init): the encounter arc θ = n (R + 3σ_v) / v_rel at or above which
@@ -75,6 +94,13 @@ Current version information and release notes since 8.0. Breaking changes are ca
   blind to the encounter geometry by construction.
 
 **Changed**
+
+- **`MemoryDataProvider.AddStateOrientationToIcrf` refuses the name ITRS**
+  ([#340](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/340), choice C7 of PR #898, decided by
+  S. Guillet, 2026-12-04; a patch under D1 of #850). An orientation stored under a frame named ITRS, in any case,
+  throws `ArgumentException` naming `frame`, as for TEME, CIRS and TIRS (#744): it would be read by `new Frame("ITRS")`
+  while an equal `ItrsFrame` computes its own. Migration: store the orientations of a terrestrial frame of your own
+  under another name, or read the ITRS from an `ItrsFrame`.
 
 - **`Omm.ToMeanElements` refuses the near-parabolic band from a mean motion**
   ([#845](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/845), design track of #850, PR

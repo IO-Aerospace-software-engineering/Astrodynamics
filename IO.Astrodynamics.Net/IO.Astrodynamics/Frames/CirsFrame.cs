@@ -12,8 +12,7 @@ namespace IO.Astrodynamics.Frames;
 /// </summary>
 /// <remarks>
 /// CIRS depends on precession-nutation only, so it takes no Earth orientation parameters:
-/// UT1-UTC enters at <see cref="TirsFrame"/>. Polar motion belongs to the TIRS to ITRS step, which the
-/// library does not provide yet.
+/// UT1-UTC enters at <see cref="TirsFrame"/>, polar motion at <see cref="ItrsFrame"/> (#340).
 /// </remarks>
 public sealed class CirsFrame : Frame
 {

@@ -6,8 +6,8 @@ namespace IO.Astrodynamics.Frames;
 
 /// <summary>
 /// IAU 2006 precession with IAU 2000B nutation, CIO based.
-/// Provides the CIO-based chain GCRS → CIRS → TIRS used by <see cref="GcrfFrame"/>,
-/// <see cref="CirsFrame"/> and <see cref="TirsFrame"/>.
+/// Provides the CIO-based chain GCRS → CIRS → TIRS → ITRS used by <see cref="GcrfFrame"/>,
+/// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/>.
 ///
 /// Uses IAU 2006 precession (Fukushima-Williams angles) with IAU 2000B nutation (77 luni-solar terms).
 /// Accuracy: ~1 mas for nutation, sub-µas for precession and frame bias. Against SOFA (IAU 2006/2000A)
@@ -15,8 +15,8 @@ namespace IO.Astrodynamics.Frames;
 /// 4.3e-9 rad (Iau2006SofaSweepTests).
 /// </summary>
 /// <remarks>
-/// The chain stops at TIRS. The terrestrial step TIRS → ITRS (polar motion) is not part of any frame yet:
-/// <see cref="PolarMotionMatrix"/> and <see cref="TioLocator"/> are validated against SOFA but used by no frame.
+/// The terrestrial step TIRS → ITRS (polar motion) is <see cref="ItrsFrame"/>'s: <see cref="PolarMotionMatrix"/> of the
+/// pole of its Earth orientation parameters and <see cref="TioLocator"/> (#340).
 /// </remarks>
 public static class Iau2006Model
 {
@@ -309,9 +309,14 @@ public static class Iau2006Model
     }
 
     /// <summary>
-    /// Builds the polar motion matrix W(t).
-    /// W = R3(-s') * R2(xp) * R1(yp)
+    /// Builds the polar motion matrix of SOFA <c>iauPom00</c>, which maps TIRS to ITRS:
+    /// <c>rpom = R1(−y_p) · R2(−x_p) · R3(s')</c> in SOFA's rotations of the axes, the transpose of the IERS W(t) =
+    /// R3(−s') · R2(x_p) · R1(y_p) of IERS Conventions 2010 eq. 5.3, which maps ITRS to TIRS (#340).
     /// </summary>
+    /// <param name="xp">The polar motion x_p, in radians.</param>
+    /// <param name="yp">The polar motion y_p, in radians.</param>
+    /// <param name="sp">The TIO locator s' (<see cref="TioLocator"/>), in radians.</param>
+    /// <returns>The matrix that turns a vector of TIRS into ITRS: [ITRS] = rpom · [TIRS].</returns>
     public static Matrix PolarMotionMatrix(double xp, double yp, double sp)
     {
         // SOFA iauPom00 left-accumulates: Rz(sp), Ry(-xp), Rx(-yp)

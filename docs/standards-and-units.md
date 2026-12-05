@@ -81,12 +81,13 @@ transforms as `r' = R r` and `v' = R v - (R ω) × r'`. See [Frames & Orientatio
 ## Earth-Centered Inertial And Intermediate Frames
 
 !!! note
-    These frames are exposed as `Frame.GCRF`, `Frame.CIRS` and `Frame.TIRS`.
+    These frames are exposed as `Frame.GCRF`, `Frame.CIRS` and `Frame.TIRS`; the ITRS as `new ItrsFrame(eop)`.
 
 - `ICRF`: shared inertial frame used throughout the API, the SPICE frame `J2000`, treated as ICRF-aligned
 - `GCRF`: ICRS axes centred on the Earth, the same axes as `ICRF`
 - `CIRS`: celestial intermediate frame, CIO-based, IAU 2006 precession with IAU 2000B nutation
 - `TIRS`: terrestrial intermediate frame adding Earth rotation angle to `CIRS`
+- `ITRS`: terrestrial frame adding the polar motion of IERS Bulletin A to `TIRS` (`ItrsFrame`, `IersEarthOrientationParameters`)
 
 These frames are useful when you need an explicit IAU Earth-orientation chain instead of relying only on SPICE-defined built-in frames.
 
@@ -108,10 +109,12 @@ default `NullEop` (`Frame.TIRS`, `new TirsFrame()`):
 | Quantity | Neglected | Effect |
 |----------|-----------|--------|
 | UT1 - UTC | up to 0.9 s, the IERS limit | up to about 13.5 arcseconds of Earth rotation angle in TIRS, about 420 m for a point fixed on the equator |
-| Polar motion | up to about 0.5 arcsecond | about 15 m on the ground; never applied, with or without a provider, because the chain stops at TIRS (no ITRS frame) |
+| Polar motion | up to about 0.5 arcsecond | up to 17 m on the ground from 2000 to 2026; applied by `ItrsFrame` alone, from its provider (`IersEarthOrientationParameters` reads the IERS values), never by TIRS |
 
 SPICE body-fixed frames, such as `ITRF93` with `earth_latest_high_prec.bpc`, include the EOP and are
-not affected.
+not affected. With the IERS values of `IersEarthOrientationParameters`, `ItrsFrame` is within 3.6 cm of SOFA's IERS
+conventional rotation (IERS 20 C04 from 2000 to 2026) and 27 cm of SPICE's `ITRF93` (finals2000A from 2016-12 to
+2026-02); see [The ITRS](reference/frames.md#the-itrs).
 
 ### Measured Agreement With SOFA
 
@@ -125,6 +128,7 @@ deviations, measured on 2026-10-04:
 | CIO locator s, from SOFA's X, Y | 9.3e-23 rad | 1e-11 rad | none: same series and arguments as `iauS06` |
 | Earth rotation angle | 1.3e-11 rad | 2e-11 rad | double resolution of the date |
 | GCRS to TIRS rotation | 4.2e-9 rad (0.87 mas) | 5e-9 rad | inherits the CIP deviation |
+| GCRS to ITRS rotation (`ItrsFrame`), the EOP of IERS finals2000A from 2025 to 2027, `ItrsFrameTests` against `tools/sofa_reference/itrs_ref.c`, measured 2026-12-04 | 4.0e-9 rad (0.82 mas) | 5e-9 rad | inherits the CIP deviation, the pole the same on both sides |
 
 `Iau2006ModelTests` also checks the nutation against SOFA `iauNut00b` with the P03 adjustments to
 1e-13 rad between 1990 and 2050, and the CIO locator against `iauS06` to 1e-11 rad where its
