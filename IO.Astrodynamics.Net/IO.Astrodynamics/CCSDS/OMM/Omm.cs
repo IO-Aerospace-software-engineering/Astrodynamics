@@ -30,8 +30,6 @@ public class Omm
     private const int MAX_TLE_REVOLUTION_NUMBER = 99999;
 
     // The mean motion field of a TLE's line 2, columns 53-63: NN.NNNNNNNN rev/day
-    private const string TLE_MEAN_MOTION_FORMAT = "0.00000000";
-    private const int TLE_MEAN_MOTION_FIELD_LENGTH = 11;
     /// <summary>
     /// The CCSDS OMM format version.
     /// </summary>
@@ -251,7 +249,9 @@ public class Omm
     /// <c>MEAN_MOTION_DOT</c> of 1 or more once rounded to eight decimals, #843: before, the exception of
     /// <see cref="OrbitalParameters.Tle.Create"/> naming <c>value</c> or <c>line1</c>), or when <c>EPOCH</c> lies inside a
     /// UTC leap second, whatever <c>TIME_SYSTEM</c>, which the epoch of a TLE cannot state (#616; before, the TLE was written
-    /// 1 s early).
+    /// 1 s early), or when <c>EPOCH</c>, as its UTC rounded to the 1e-8 day of the epoch field, falls outside the years 1957
+    /// to 2056, which the two-digit year of that field holds, the message naming <c>EPOCH</c> and its value (#880, decided
+    /// by S. Guillet, 2026-12-05; before, the TLE was written a century off, 2060 read back as 1960).
     /// </exception>
     /// <remarks>
     /// <para>
@@ -301,13 +301,13 @@ public class Omm
 
         // The mean motion field of line 2 (columns 53-63, NN.NNNNNNNN) holds at most 99.99999999 rev/day. Beyond it the
         // value cannot be represented (#729: above about 2.86e307 rev/day its conversion to rad/s and back overflowed and the
-        // TLE was written with the text Infinity)
-        var meanMotionText = meanElements.MeanMotion.Value.ToString(TLE_MEAN_MOTION_FORMAT, CultureInfo.InvariantCulture);
-        if (meanMotionText.Length > TLE_MEAN_MOTION_FIELD_LENGTH)
+        // TLE was written with the text Infinity). The rule of Tle.Create (#880)
+        if (!OrbitalParameters.Tle.TryFormatMeanMotion(meanElements.MeanMotion.Value, out _))
         {
             throw new InvalidOperationException(
                 $"MEAN_MOTION {meanElements.MeanMotion.Value.ToString("R", CultureInfo.InvariantCulture)} rev/day cannot be " +
-                $"represented in a TLE: the {TLE_MEAN_MOTION_FIELD_LENGTH}-character field holds at most 99.99999999 rev/day.");
+                $"represented in a TLE: the {OrbitalParameters.Tle.MeanMotionFieldLength}-character field holds at most " +
+                "99.99999999 rev/day.");
         }
 
         // A mean motion defines an ellipse, and the eccentricity field of line 2 (columns 27-33, decimal point assumed) holds
@@ -394,6 +394,16 @@ public class Omm
             "a sign and eight decimals, below 1 rev/day² in magnitude");
         RequireTleField(nDDot, "MEAN_MOTION_DDOT", static v => OrbitalParameters.Tle.CheckExponentField(v, "meanMotionDDot"),
             "a five-digit mantissa and a one-digit exponent, below 1e9 in magnitude");
+        // The two-digit year of the epoch field holds 1957 to 2056, which SGP4 (getelm_c) and the reader read back: another
+        // year is refused rather than written as another century, 2060 read back as 1960 (#880); checked after the other
+        // fields, as in Tle.Create, so an OMM with several faults reports as before
+        if (!OrbitalParameters.Tle.IsEpochRepresentable(instant))
+        {
+            throw new InvalidOperationException(
+                $"EPOCH {instant} cannot be represented in a TLE: the epoch field, a two-digit year, holds the years " +
+                $"{OrbitalParameters.Tle.FirstEpochYear} to {OrbitalParameters.Tle.LastEpochYear}. Keep this object in OMM form.");
+        }
+
         // One default with Tle.Create and the TLE Configuration (#606)
         var elementSetNumber = tleParams.ElementSetNumber ?? OrbitalParameters.Tle.DefaultElementSetNumber;
 

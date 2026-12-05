@@ -1667,7 +1667,9 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// (#607; before 11.0.0, the fit took them for an Earth orbit and failed, or wrote a TLE of another orbit). Thrown by
     /// the fit for mean elements, which have no state to fit, and when it does not converge. Thrown before the fit when the
     /// epoch lies inside a UTC leap second, which the epoch of a TLE cannot state (#616; before, the TLE was written 1 s
-    /// early).
+    /// early). Thrown before the fit when the epoch, as its UTC rounded to the 1e-8 day of the epoch field, falls outside the
+    /// years 1957 to 2056, which the two-digit year of that field holds (#880, decided by S. Guillet, 2026-12-05; before,
+    /// the fit ran SGP4 a century off and failed with "Best position error").
     /// </exception>
     /// <exception cref="ArgumentNullException">Thrown before the fit when <paramref name="name"/> is null, as
     /// <see cref="Tle.Create"/> throws it (#765).</exception>
@@ -1694,6 +1696,15 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         {
             throw new InvalidOperationException(
                 $"The epoch {Epoch} lies inside a UTC leap second (23:59:60), which the epoch of a TLE cannot state.");
+        }
+
+        // The two-digit year of the epoch field holds 1957 to 2056, as Tle.Create refuses another, before the fit, whose SGP4
+        // run a century off failed with "Best position error: 1.797e308 m" (#880)
+        if (!Tle.IsEpochRepresentable(Epoch))
+        {
+            throw new InvalidOperationException(
+                $"The epoch {Epoch} cannot be stated by a TLE: its epoch field, a two-digit year, holds the years " +
+                $"{Tle.FirstEpochYear} to {Tle.LastEpochYear}, which SGP4 and the reader read back.");
         }
 
         var meanElements = _sharedMeanElementsConverter.Convert(this, noradId, name, cosparId, options.RevolutionNumberAtEpoch,

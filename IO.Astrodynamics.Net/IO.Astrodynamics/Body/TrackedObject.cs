@@ -96,8 +96,8 @@ public sealed class TrackedObject : CelestialItem
     /// <param name="name">The name; the <c>OBJECT_NAME</c> of the OMM by default.</param>
     /// <exception cref="ArgumentNullException"><paramref name="omm"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The OMM is not TLE-compatible, or holds a value its TLE cannot represent
-    /// (<c>NORAD_CAT_ID</c>, <c>REV_AT_EPOCH</c>, <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more), as
-    /// <see cref="Omm.ToTle"/>.</exception>
+    /// (<c>NORAD_CAT_ID</c>, <c>REV_AT_EPOCH</c>, <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more, an <c>EPOCH</c>
+    /// outside the years 1957 to 2056, #880), as <see cref="Omm.ToTle"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="hardBodyRadiusMeters"/> is not finite or is negative, or
     /// <paramref name="naifId"/> is not negative.</exception>
     public static TrackedObject FromOmm(Omm omm, double hardBodyRadiusMeters = 0.0, int? naifId = null,

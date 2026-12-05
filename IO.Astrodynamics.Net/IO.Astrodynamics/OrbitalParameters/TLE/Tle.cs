@@ -423,7 +423,9 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// 1 as the nearest value of [0, 0.9999999] (#602), one of 1 or more refused (#844); B* and n̈/6 as a five-digit
     /// mantissa and a one-digit exponent, zero below 5e-11 (#601); a value that rounds to zero, −0.0 included, without a
     /// sign (#480). The eccentricity, B*, n̈/6, ṅ/2 and the classification are checked before any line is written
-    /// (#843, #844).
+    /// (#843, #844), then the epoch and the mean motion (#880, decided by S. Guillet, 2026-12-05): the two-digit year of the
+    /// epoch field holds the years 1957 to 2056, the years SGP4 (<c>getelm_c</c>) and the reader read back, and the mean
+    /// motion field at most 99.99999999 rev/day.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when meanElements or name is null.</exception>
     /// <exception cref="ArgumentException">Thrown when meanElements are not mean elements, are not in <see cref="Frame.TEME"/>
@@ -434,7 +436,12 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// 11.0.0); or when the eccentricity of meanElements is 1 or more, naming <c>meanElements</c>: the field holds an
     /// eccentricity below 1, and SGP4 propagates an ellipse (#844, as <see cref="Ccsds.Omm.ToTle"/> since #759; before, it
     /// was written 0.9999999, a TLE of another orbit); or when the epoch of meanElements lies inside a UTC leap second,
-    /// naming <c>meanElements</c>: the epoch field holds no 23:59:60 (#616; before, the TLE was written 1 s early).</exception>
+    /// naming <c>meanElements</c>: the epoch field holds no 23:59:60 (#616; before, the TLE was written 1 s early); or, after
+    /// the checks of the other fields, when the epoch of meanElements, as its UTC rounded to the 1e-8 day with the carry into
+    /// the next day and year (#600), falls outside the years 1957 to 2056, which the two-digit year of the epoch field holds,
+    /// or when its mean motion is not finite or rounds to 100 rev/day or more, which the 11 characters of its field cannot
+    /// hold, naming <c>meanElements</c> (#880; before, an epoch of another century was written and read back a century off,
+    /// 2060 as 1960, and such a mean motion threw the line check's exception naming <c>line2</c>).</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when noradId, revolutionNumberAtEpoch or elementSetNumber falls outside the range its TLE field can represent;
     /// when bStar or meanMotionDDot is not finite or, rounded to its five digits, is 1e9 or more in magnitude (its exponent
@@ -478,7 +485,8 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
                 "epoch of a TLE cannot state.", nameof(meanElements));
         }
 
-        return CreateInternal(meanElements, name, noradId, cosparId, revolutionNumberAtEpoch, classification, bStar, meanMotionDot, meanMotionDDot, elementSetNumber);
+        return CreateInternal(meanElements, name, noradId, cosparId, revolutionNumberAtEpoch, classification, bStar, meanMotionDot, meanMotionDDot, elementSetNumber,
+            nameof(meanElements));
     }
 
     /// <summary>
@@ -557,9 +565,12 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// <summary>
     /// Internal method for creating TLE from orbital parameters during the fitting process.
     /// This method does not validate ElementsType, allowing iterative convergence from osculating to mean elements.
+    /// An epoch or a mean motion its field cannot hold throws <see cref="ArgumentException"/> naming
+    /// <paramref name="elementsParameterName"/>, the public parameter of the elements (#880).
     /// </summary>
     internal static Tle CreateInternal(OrbitalParameters orbitalParams, string name, int noradId, string cosparId, int revolutionNumberAtEpoch,
-        TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber)
+        TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber,
+        string elementsParameterName = "orbitalParams")
     {
         if (orbitalParams == null) throw new ArgumentNullException(nameof(orbitalParams));
         cosparId = CheckFields(name, noradId, cosparId, revolutionNumberAtEpoch, elementSetNumber);
@@ -584,8 +595,25 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         // MeanMotion() returns cached value (rad/s) if available, otherwise computes from semi-major axis
         double meanMotion = kep.MeanMotion() * 86400.0 / Constants.TwoPi;
 
-        // Format epoch: YYDDD.DDDDDDDD, in UTC whatever the time scale of the elements' epoch (#479)
-        string epochStr = FormatTleEpoch(kep.Epoch.ToUtc().DateTime);
+        // Format epoch: YYDDD.DDDDDDDD, in UTC whatever the time scale of the elements' epoch (#479). Its two-digit year
+        // holds 1957 to 2056, which SGP4 (getelm_c) and the reader read back; another year would be read as another
+        // century, so it is refused before any line is written (#880)
+        if (!TryFormatTleEpoch(kep.Epoch.ToUtc().DateTime, out string epochStr))
+        {
+            throw new ArgumentException(
+                $"The epoch of the mean elements, {kep.Epoch}, cannot be stated by a TLE: its epoch field, a two-digit year, " +
+                $"holds the years {FirstEpochYear} to {LastEpochYear}, which SGP4 and the reader read back.", elementsParameterName);
+        }
+
+        // The mean motion field holds at most 99.99999999 rev/day (#880: before, a line of 70 characters, refused by the
+        // line check naming line2)
+        if (!TryFormatMeanMotion(meanMotion, out string meanMotionStr))
+        {
+            throw new ArgumentException(
+                $"The mean motion of the mean elements, {meanMotion.ToString("R", CultureInfo.InvariantCulture)} rev/day, cannot " +
+                $"be stated by a TLE: its {MeanMotionFieldLength}-character field holds at most 99.99999999 rev/day.",
+                elementsParameterName);
+        }
 
         // Format eccentricity: 7 digits, no decimal point; e = 0 is written 0000000 (#602)
         double clampedE = System.Math.Clamp(kep.Eccentricity(), 0.0, MAX_ECCENTRICITY);
@@ -633,7 +661,7 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
             .Append(' ')
             .Append(mDeg.ToString(AngleFormat, CultureInfo.InvariantCulture).PadLeft(8))
             .Append(' ')
-            .Append(meanMotion.ToString("0.00000000", CultureInfo.InvariantCulture).PadLeft(11))
+            .Append(meanMotionStr)
             .Append(revolutionNumberAtEpoch.ToString().PadLeft(5));
 
         int checksum2 = ComputeTleChecksumFromBuilder(line2Builder);
@@ -648,24 +676,68 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     // One unit of the 8th decimal of a day: 864 µs, 8640 ticks
     private const long EpochLatticeTicks = TimeSpan.TicksPerDay / 100_000_000L;
 
+    // The years the two-digit year of the epoch field holds: 57 to 99 are 1957 to 1999 and 00 to 56 are 2000 to 2056, the
+    // pivot of SGP4's getelm_c (FRSTYR 1957, the native TLE.h), of Vallado's twoline2rv and of ExtractEpochFromTLE (#880)
+    internal const int FirstEpochYear = 1957;
+    internal const int LastEpochYear = 2056;
+
     /// <summary>
     /// The epoch field of line 1, YYDDD.DDDDDDDD, of a UTC calendar instant: the instant rounded to the nearest 1e-8 day
     /// (a tie up), then split into the day of the year and its fraction, a fraction that rounds to one day carried into
-    /// the next day and year (#600).
+    /// the next day and year (#600). False, with no field, when the year of the date the field states, after that rounding
+    /// and carry, lies outside <see cref="FirstEpochYear"/> to <see cref="LastEpochYear"/>, which the two-digit year would
+    /// read back as another century (#880).
     /// </summary>
-    internal static string FormatTleEpoch(DateTime utc)
+    internal static bool TryFormatTleEpoch(DateTime utc, out string field)
     {
+        field = null;
         long units = (utc.TimeOfDay.Ticks + EpochLatticeTicks / 2) / EpochLatticeTicks;
         var date = utc.Date;
+        if (date.Year > LastEpochYear)
+            return false;
         if (units == 100_000_000L)
         {
             date = date.AddDays(1.0);
             units = 0;
         }
 
-        return string.Create(CultureInfo.InvariantCulture,
+        if (date.Year is < FirstEpochYear or > LastEpochYear)
+            return false;
+
+        field = string.Create(CultureInfo.InvariantCulture,
             $"{date.Year % 100:00}{date.DayOfYear:000}.{units:00000000}");
+        return true;
     }
+
+    /// <summary>
+    /// Whether the epoch field of a TLE can state <paramref name="epoch"/>: its UTC, rounded to the 1e-8 day with the carry
+    /// of #600, falls in the years 1957 to 2056 (#880). The rule of <see cref="Create"/>, <see cref="OrbitalParameters.ToTle"/>
+    /// and <see cref="Ccsds.Omm.ToTle"/>; a leap second is checked apart (#616).
+    /// </summary>
+    internal static bool IsEpochRepresentable(Time epoch) => TryFormatTleEpoch(epoch.ToUtc().DateTime, out _);
+
+    /// <summary>
+    /// The mean motion field of line 2, columns 53-63, NN.NNNNNNNN: the mean motion in rev/day to eight decimals in 11
+    /// characters. False, with no field, for a value that is not finite or whose text does not fit, one that rounds to
+    /// 100 rev/day or more (#880; #729 for <see cref="Ccsds.Omm.ToTle"/>).
+    /// </summary>
+    internal static bool TryFormatMeanMotion(double revolutionsPerDay, out string field)
+    {
+        field = null;
+        if (!double.IsFinite(revolutionsPerDay))
+            return false;
+
+        string text = revolutionsPerDay.ToString(MeanMotionFormat, CultureInfo.InvariantCulture);
+        if (text.Length > MeanMotionFieldLength)
+            return false;
+
+        field = text.PadLeft(MeanMotionFieldLength);
+        return true;
+    }
+
+    // The mean motion field of line 2: eight decimals in 11 characters, at most 99.99999999 rev/day
+    private const string MeanMotionFormat = "0.00000000";
+    internal const int MeanMotionFieldLength = 11;
 
     /// <summary>
     /// Normalizes an angle to [0, 360) range with single-pass validation
