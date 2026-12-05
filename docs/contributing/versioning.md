@@ -55,7 +55,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
-A patch of 11.2.0: seven defects found by the reviews of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850) and of 11.2.0, fixed. The new refusals are patches under D1 of #850, since the results they remove were wrong. The limit of SSB mode is stated again with its trigger and its cause.
+A patch of 11.2.0 that fixes seven defects found by the reviews of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850) and of 11.2.0, its new refusals patches under D1 of #850 since the results they remove were wrong. It also states again the limit of SSB mode, with its trigger and its cause.
 
 **Changed**
 
