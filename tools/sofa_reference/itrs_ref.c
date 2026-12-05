@@ -8,7 +8,10 @@
  *     back; computed in long double;
  *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04, at varying times of day, the GCRS -> ITRS matrix of SOFA
  *     (iauC2tcio: IAU 2006/2000A CIP from iauXy06, iauS06, iauEra00, iauPom00 with iauSp00), without the nutation offsets
- *     dX/dY, with the interpolated EOP.
+ *     dX/dY, with the interpolated EOP;
+ *   - in the same rows, the GCRS -> ITRS matrix of SOFA emulating the library's model (#908): the CIP of the IAU 2006
+ *     precession (iauPn06, so iauPfw06) with the IAU 2000B nutation (iauNut00b) adjusted for P03 as iauNut06a adjusts
+ *     IAU 2000A (Iau2006Model.CipXY), then iauS06, iauEra00 and iauPom00 as above.
  *
  * Build and run from the repository root (SOFA release 2023-10-11, vendored):
  *   gcc -O2 -I external-lib/sofa-src tools/sofa_reference/itrs_ref.c external-lib/sofa-src/[a-z]*.c -lm -o itrs_ref
@@ -118,6 +121,18 @@ static void label(int mjd, double sod, char *text, int *iy, int *im, int *id, in
     sprintf(text, "%04d-%02d-%02dT%02d:%02d:%010.7f", *iy, *im, *id, *ih, *imin, *sec);
 }
 
+/* The CIP of the library's model: IAU 2006 precession, IAU 2000B nutation with the P03 adjustments of iauNut06a */
+static void model_xy(double tt1, double tt2, double *x, double *y) {
+    double dpsi, deps, epsa, rb[3][3], rp[3][3], rbp[3][3], rn[3][3], rbpn[3][3];
+    iauNut00b(tt1, tt2, &dpsi, &deps);
+    double t = ((tt1 - DJ00) + tt2) / DJC;
+    double fj2 = -2.7774e-6 * t;
+    dpsi += dpsi * (0.4697e-6 + fj2);
+    deps += deps * fj2;
+    iauPn06(tt1, tt2, dpsi, deps, &epsa, rb, rp, rbp, rn, rbpn);
+    iauBpn2xy(rbpn, x, y);
+}
+
 static void print_matrix(const char *name, double r[3][3]) {
     printf("\"%s\": [", name);
     for (int i = 0; i < 3; i++)
@@ -193,6 +208,12 @@ int main(int argc, char **argv) {
         iauC2ixys(x, y, s, rc2i);
         iauC2tcio(rc2i, era, rpom, r);
         print_matrix("gcrs_to_itrs_2000a", r);
+        printf(", ");
+        model_xy(t1, t2, &x, &y);
+        s = iauS06(t1, t2, x, y);
+        iauC2ixys(x, y, s, rc2i);
+        iauC2tcio(rc2i, era, rpom, r);
+        print_matrix("gcrs_to_itrs_model", r);
         printf("}%s\n", k < 299 ? "," : "");
     }
     printf("]\n}\n");
