@@ -15,6 +15,7 @@ using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 using Xunit;
+using Xunit.Abstractions;
 using Spacecraft = IO.Astrodynamics.Body.Spacecraft.Spacecraft;
 using StateOrientation = IO.Astrodynamics.OrbitalParameters.StateOrientation;
 
@@ -35,9 +36,11 @@ public sealed class WriteKernelsTests : IDisposable
     private static readonly TimeSystem.Time Start = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly TimeSystem.Time Min = new(DateTime.MinValue, TimeScale.TDB);
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("write-kernels-");
+    private readonly ITestOutputHelper _output;
 
-    public WriteKernelsTests()
+    public WriteKernelsTests(ITestOutputHelper output)
     {
+        _output = output;
         TestKernels.EnsureSolarSystem();
     }
 
@@ -54,7 +57,28 @@ public sealed class WriteKernelsTests : IDisposable
     }
 
     // A spacecraft with two instruments and a nadir attitude, an apogee raise and a TRIAD after it, propagated 1 h, the burn about 45 min in
-    private static Spacecraft Propagated(int naifId, string integrator, string name = null, params (string Name, int Id)[] instruments)
+    private static Spacecraft Propagated(int naifId, string integrator, string name = null, params (string Name, int Id)[] instruments) =>
+        Propagated(naifId, integrator, name, spacecraft =>
+        {
+            spacecraft.AddCircularInstrument("CAM", 0.5, Vector3.VectorZ, Vector3.VectorY, new Vector3(0.3, 0.5, 0.2));
+            spacecraft.AddRectangularInstrument("SPEC", 0.3, 0.2, Vector3.VectorZ, Vector3.VectorX, new Vector3(0.0, System.Math.PI / 2.0, 0.0));
+            foreach (var (instrumentName, id) in instruments)
+            {
+                spacecraft.AddCircularInstrument(instrumentName, 0.4, Vector3.VectorZ, Vector3.VectorX, naifId: id);
+            }
+        });
+
+    // The spacecraft of Propagated with the instruments given, each of its Euler angles and the default id, in their order
+    private static Spacecraft PropagatedWith(int naifId, string name, params (string Name, Vector3 Orientation)[] instruments) =>
+        Propagated(naifId, "VV", name, spacecraft =>
+        {
+            foreach (var (instrumentName, orientation) in instruments)
+            {
+                spacecraft.AddCircularInstrument(instrumentName, 0.5, Vector3.VectorZ, Vector3.VectorY, orientation);
+            }
+        });
+
+    private static Spacecraft Propagated(int naifId, string integrator, string name, Action<Spacecraft> addInstruments)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);
         var sun = new CelestialBody(Stars.Sun);
@@ -64,13 +88,7 @@ public sealed class WriteKernelsTests : IDisposable
         var spacecraft = new Spacecraft(naifId, name, 1000.0, orbit, 3000.0, new Clock(name + "_CLK", 65536));
         var tank = spacecraft.AddFuelTank(new FuelTank("ft", 1000.0, 1000.0));
         var engine = spacecraft.AddEngine(new Engine("eng", 300.0, 10.0, tank));
-        spacecraft.AddCircularInstrument("CAM", 0.5, Vector3.VectorZ, Vector3.VectorY, new Vector3(0.3, 0.5, 0.2));
-        spacecraft.AddRectangularInstrument("SPEC", 0.3, 0.2, Vector3.VectorZ, Vector3.VectorX, new Vector3(0.0, System.Math.PI / 2.0, 0.0));
-        foreach (var (instrumentName, id) in instruments)
-        {
-            spacecraft.AddCircularInstrument(instrumentName, 0.4, Vector3.VectorZ, Vector3.VectorX, naifId: id);
-        }
-
+        addInstruments(spacecraft);
         spacecraft.SetManeuvers(new NadirAttitude(Min, TimeSpan.Zero, earth),
             new ApogeeHeightManeuver(7200000.0, engine, Start.AddSeconds(100.0), TimeSpan.Zero, earth),
             new TriadAttitude(Spacecraft.Front, new CelestialAttitudeTarget(earth), Spacecraft.Up, new CelestialAttitudeTarget(sun), Start.AddSeconds(100.0),
@@ -619,6 +637,223 @@ public sealed class WriteKernelsTests : IDisposable
         var loaded = Loaded();
         Assert.Contains(a.Frame.FullName, loaded);
         Assert.Contains(b.Frame.FullName, loaded);
+    }
+
+    /// <summary>
+    /// #873's case (D6 of #850 extended to the files outside the set, decided by S. Guillet, 2026-12-05): a spacecraft
+    /// written with an instrument CAM, its handle disposed, then written into the same directory with a single instrument
+    /// SPEC, which takes the default id of CAM. WK9440_CAM.tf and .ti, which the call does not replace, define the frame id
+    /// and body code -9440001 as WK9440_CAM, and a later load of the directory would read whichever kernel SPICE loads
+    /// last, giving one of the two frames the other's angles: refused before anything is written, created or loaded,
+    /// naming the stale file. Once the stale files are removed, written; SPICE, loading the directory, reads the id as
+    /// SPEC's frame, and pxform(SPEC frame, spacecraft frame) is eul2m of SPEC's Euler angles (Frames Required Reading,
+    /// "Defining a TK Frame Using Euler Angles"), not CAM's.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideTheKernelsOfAnInstrumentWhoseIdItReuses_IsRefused_ThenWrittenOnceTheyAreRemoved()
+    {
+        var cam = new Vector3(0.3, 0.5, 0.2);
+        var spec = new Vector3(-0.7, 1.1, 2.3);
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "stale"));
+        PropagatedWith(-9440, "WK9440", ("CAM", cam)).WriteKernels(target).Dispose();
+        var spacecraft = PropagatedWith(-9440, "WK9440", ("SPEC", spec));
+        Assert.Equal(-9440001, spacecraft.Instruments.Single().NaifId);
+        var staleFrame = Path.Combine(target.FullName, "WK9440_CAM.tf");
+        var staleKernel = Path.Combine(target.FullName, "WK9440_CAM.ti");
+
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + staleFrame);
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        Assert.Contains("the instrument 'SPEC' of the spacecraft 'WK9440'", exception.Message);
+        Assert.Contains("frame id -9440001 (as WK9440_CAM and WK9440_SPEC)", exception.Message);
+        Assert.Contains("body code -9440001 (as WK9440_CAM and WK9440_SPEC)", exception.Message);
+        Assert.Contains("an instrument the spacecraft no longer has", exception.Message);
+        Assert.True(File.Exists(staleKernel));
+
+        File.Delete(staleFrame);
+        File.Delete(staleKernel);
+        spacecraft.WriteKernels(target).Dispose();
+
+        SpiceApi.Instance.LoadKernels(target);
+        try
+        {
+            Assert.Equal("WK9440_SPEC", SpiceApi.KernelFrameNameOf(-9440001));
+            var pxform = SpiceApi.Instance.TransformFrame(Start, new Frames.Frame("WK9440_SPEC"), new Frames.Frame("WK9440_FRAME")).Rotation;
+            double angle = AttitudeRecordTests.RotationAngle(v => AttitudeRecordTests.EulerToSpacecraft(spec, v), v => v.Rotate(pxform));
+            double fromCam = AttitudeRecordTests.RotationAngle(v => AttitudeRecordTests.EulerToSpacecraft(cam, v), v => v.Rotate(pxform));
+            _output.WriteLine($"MEASURE #873 pxform(SPEC, spacecraft) - eul2m of SPEC's angles: {angle:E2} rad (of CAM's: {fromCam:E2} rad)");
+            // The bound of the same quantity measured on the three platforms for these angles (#524)
+            Assert.True(angle <= InstrumentTests.EulerAgainstFrameKernel, $"{angle:E3} rad");
+            Assert.True(fromCam > 0.1, $"{fromCam:E3} rad");
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(target);
+        }
+    }
+
+    /// <summary>
+    /// The instrument kernel of an instrument the spacecraft no longer has, alone in the directory (its frame kernel
+    /// removed by hand): INS-9441001_FOV_FRAME names WK9441_CAM, while the instrument SPEC of the set, of that id, names
+    /// WK9441_SPEC, and a later load of the directory would read the variables of whichever instrument kernel SPICE loads
+    /// last (#873): refused on the instrument id, naming the file.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideTheInstrumentKernelAloneOfAnInstrumentWhoseIdItReuses_IsRefused()
+    {
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "stale-ti"));
+        PropagatedWith(-9441, "WK9441", ("CAM", Vector3.Zero)).WriteKernels(target).Dispose();
+        File.Delete(Path.Combine(target.FullName, "WK9441_CAM.tf"));
+        var spacecraft = PropagatedWith(-9441, "WK9441", ("SPEC", Vector3.Zero));
+
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(target.FullName, "WK9441_CAM.ti"));
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        Assert.Contains("the instrument 'SPEC' of the spacecraft 'WK9441' both define the instrument INS-9441001", exception.Message);
+        Assert.Contains("(of field-of-view frame WK9441_CAM and WK9441_SPEC)", exception.Message);
+    }
+
+    /// <summary>
+    /// A spacecraft renamed with the same NAIF id, written into the directory of its earlier name (#873): WK9442.tf defines
+    /// the body code -9442 as WK9442 and the frame id -9442000 as WK9442_FRAME, which the set defines as WK9442B and
+    /// WK9442B_FRAME: refused on both, naming the file, the remedy the earlier name.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_RenamedWithTheSameNaifId_IntoTheDirectoryOfItsEarlierName_IsRefused()
+    {
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "renamed"));
+        PropagatedWith(-9442, "WK9442", ("CAM", Vector3.Zero)).WriteKernels(target).Dispose();
+        var spacecraft = PropagatedWith(-9442, "WK9442B", ("CAM", Vector3.Zero));
+
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(target.FullName, "WK9442.tf"));
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        Assert.Contains("the spacecraft 'WK9442B' both define the body code -9442 (as WK9442 and WK9442B)", exception.Message);
+        Assert.Contains("the frame of the spacecraft 'WK9442B' both define the frame id -9442000 (as WK9442_FRAME and WK9442B_FRAME)", exception.Message);
+        Assert.Contains("an earlier name of the spacecraft", exception.Message);
+    }
+
+    /// <summary>
+    /// A spacecraft renumbered under the same name, written into a directory whose subdirectory holds the kernels of its
+    /// earlier NAIF id (#873, the direction name to code): old/WK9449.tf defines the body name WK9449 as -9449, which SPICE
+    /// reads from it (the reference: <c>bodn2c_c</c> once it is loaded), and the frame name WK9449_FRAME as -9449000, which
+    /// the set defines as -9450 and -9450000: refused on both, naming the file.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_RenumberedUnderTheSameName_BesideTheKernelsOfItsEarlierNaifId_IsRefused()
+    {
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "renumbered"));
+        var old = new DirectoryInfo(Path.Combine(target.FullName, "old"));
+        PropagatedWith(-9449, "WK9449").WriteKernels(old).Dispose();
+        var stale = new FileInfo(Path.Combine(old.FullName, "WK9449.tf"));
+        SpiceApi.Instance.LoadKernels(stale);
+        try
+        {
+            Assert.True(SpiceApi.Instance.TryGetNaifId("WK9449", out int code));
+            Assert.Equal(-9449, code);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(stale);
+        }
+
+        var spacecraft = PropagatedWith(-9450, "WK9449");
+
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + stale.FullName);
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        Assert.Contains("body name WK9449 (as -9449 and -9450)", exception.Message);
+        Assert.Contains("frame name WK9449_FRAME (as -9449000 and -9450000)", exception.Message);
+    }
+
+    /// <summary>
+    /// A text kernel without its <c>KPL/</c> header, which SPICE loads as a text kernel all the same (the reference: its
+    /// body name is read by <c>bodn2c_c</c> once the file is loaded), defining the NAIF id of the spacecraft under another
+    /// name in a subdirectory: refused (#873). A binary kernel (an SPK copied into the directory) is not read as text.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideATextKernelWithoutItsHeaderThatDefinesItsNaifId_IsRefused()
+    {
+        var spacecraft = PropagatedWith(-9443, "WK9443", ("CAM", Vector3.Zero));
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "no-header"));
+        spacecraft.WriteKernels(target).Dispose();
+        var notes = new FileInfo(Path.Combine(target.CreateSubdirectory("notes").FullName, "notes.txt"));
+        File.WriteAllText(notes.FullName, "Notes\n\\begindata\nNAIF_BODY_NAME += 'OTHER9443'\nNAIF_BODY_CODE += -9443\n\\begintext\n");
+        SpiceApi.Instance.LoadKernels(notes);
+        try
+        {
+            Assert.True(SpiceApi.Instance.TryGetNaifId("OTHER9443", out int code));
+            Assert.Equal(-9443, code);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(notes);
+        }
+
+        AssertRefusedUnchanged(spacecraft, target, "body code -9443 (as OTHER9443 and WK9443)");
+
+        // Removed, the SPK copied beside the kernels is ignored
+        notes.Delete();
+        File.Copy(Path.Combine(target.FullName, "WK9443.bsp"), Path.Combine(target.FullName, "notes", "copy.bsp"));
+        spacecraft.WriteKernels(target).Dispose();
+    }
+
+    /// <summary>
+    /// No false positive (#873, the rule of #825 and #870: the same name under the same code is one definition): two
+    /// spacecraft of disjoint codes in one directory, the first handle disposed, the second written twice; an instrument
+    /// removed whose id the set does not reuse, its kernels kept in the directory; an identical copy of the set in a
+    /// subdirectory (an archive, or a scratch subdirectory a killed process left).
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideKernelsThatDefineNoNameOrCodeOtherwise_IsWritten()
+    {
+        var shared = new DirectoryInfo(Path.Combine(_root.FullName, "disjoint"));
+        Propagated(-9444, "VV").WriteKernels(shared).Dispose();
+        var second = Propagated(-9445, "VV");
+        second.WriteKernels(shared).Dispose();
+        second.WriteKernels(shared).Dispose();
+
+        var removed = new DirectoryInfo(Path.Combine(_root.FullName, "removed"));
+        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero), ("B", Vector3.Zero)).WriteKernels(removed).Dispose();
+        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero)).WriteKernels(removed).Dispose();
+        Assert.True(File.Exists(Path.Combine(removed.FullName, "WK9446_B.tf")));
+        Assert.True(File.Exists(Path.Combine(removed.FullName, "WK9446_B.ti")));
+
+        var copied = new DirectoryInfo(Path.Combine(_root.FullName, "copied"));
+        var spacecraft = Propagated(-9447, "VV");
+        spacecraft.WriteKernels(copied).Dispose();
+        var archive = copied.CreateSubdirectory("archive");
+        foreach (var file in copied.GetFiles())
+        {
+            file.CopyTo(Path.Combine(archive.FullName, file.Name));
+        }
+
+        using var kernels = spacecraft.WriteKernels(copied);
+        Assert.Contains(kernels.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// The directory is read as a load of it reads it, symbolic links followed (#873): a link to another directory that
+    /// holds a frame kernel of the spacecraft's frame id under another name refuses the call, and so does a link to that
+    /// file; a link back to the directory, a cycle the walk reads once, does not.
+    /// </summary>
+    [NotOnWindowsFact("A symbolic link needs a privilege on Windows")]
+    public void WriteKernels_ReadsTheDirectoriesItsSymbolicLinksName_AndEndsOnACycle()
+    {
+        var spacecraft = PropagatedWith(-9448, "WK9448", ("CAM", Vector3.Zero));
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_root.FullName, "elsewhere"));
+        var other = new FileInfo(Path.Combine(elsewhere.FullName, "other.tf"));
+        File.WriteAllText(other.FullName, "KPL/FK\n\\begindata\nFRAME_OTHER9448 = -9448000\nFRAME_-9448000_NAME = 'OTHER9448'\n\\begintext\n");
+        var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "with-links"));
+        var link = Directory.CreateSymbolicLink(Path.Combine(target.FullName, "linked"), elsewhere.FullName);
+
+        AssertRefusedUnchanged(spacecraft, target, "frame id -9448000 (as OTHER9448 and WK9448_FRAME)");
+        Assert.Contains(Path.Combine(link.FullName, "other.tf"), Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose()).Message);
+
+        link.Delete();
+        var fileLink = File.CreateSymbolicLink(Path.Combine(target.FullName, "linked.tf"), other.FullName);
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + fileLink.FullName);
+
+        fileLink.Delete();
+        Directory.CreateSymbolicLink(Path.Combine(target.FullName, "loop"), target.FullName);
+        using var kernels = spacecraft.WriteKernels(target);
+        Assert.Contains(kernels.Frame.FullName, Loaded());
     }
 
     [Fact]

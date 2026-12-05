@@ -156,7 +156,13 @@ public sealed record CovariancePropagationOptions
     /// <see cref="InvalidOperationException"/> after 10 000 consecutive accepted steps within 100 s of flight, whose
     /// message names this option. In SSB mode about a planet, below 1e-10, the step control follows the rounding of the
     /// heliocentric position (an hour of an inclined LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at
-    /// 1e-10); an equatorial LEO still collapses there at 1e-9 and below (#904). Propagate about the planet.
+    /// 1e-10). The option still collapses where an entry of Φ is near zero by geometry (#904): Φ starts at the identity
+    /// at each segment start, and an entry that the geometry holds near zero is measured against the absolute tolerance
+    /// alone, where the rounding of the heliocentric coordinate dominates it. That is a segment start where the position
+    /// relative to the planet lies near a coordinate plane of the frame: an equatorial orbit, or a node at any
+    /// inclination (a burn at a node included). It depends on the epoch: an hour of an equatorial LEO collapses at 1e-9
+    /// on 2024-03-01 and completes at 1e-9 in 51 110 steps on 2024-09-21; an inclined LEO starting at its node collapses
+    /// at 1e-11. Propagate about the planet, or set the option to false.
     /// </para>
     /// </remarks>
     public bool IncludeInStepControl { get; init; }

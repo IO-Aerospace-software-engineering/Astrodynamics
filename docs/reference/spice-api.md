@@ -66,8 +66,12 @@ call or undefined bytes (#672). The same checks guard the ellipsoid of an occult
 body (`FindWindowsOnOccultationConstraint` without frames, `ArgumentException` naming `frontBodyId` or `targetId`) and the
 observer of `ReadEphemeris` by identifiers built as a celestial body. A Lagrange point (391 to 395) is the exception:
 `CelestialItem.Create`, and so the observer of `ReadEphemeris`, builds it as a `LagrangePoint` without reading its body
-information, whether the kernels name it or not (`Data/SolarSystem` names none of them; the `LagrangePoint` constructor
-reads its state at J2000 TDB, so its SPK must cover that epoch), while `GetCelestialBodyInfo` and `new CelestialBody` of
+information, whether the kernels name it or not (`Data/SolarSystem` names none of them). Its `InitialOrbitalParameters` are
+its state at J2000 TDB about the Earth barycentre, null when the kernels do not cover that epoch or no kernel is loaded
+yet, as for a planet the kernels do not chain to its barycentre, so that it is read at the epochs its SPK covers and an
+epoch it does not cover gives SPICE's error naming that epoch ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862),
+decided by S. Guillet, 2026-12-05: before, `CelestialItem.Create` threw SPICE's error naming J2000; the public
+`LagrangePoint` constructors keep reading their epoch, J2000 TDB by default), while `GetCelestialBodyInfo` and `new CelestialBody` of
 an unnamed one throw. `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
 frame, throws `ArgumentException` naming `naifId` once it has read their information, which holds no frame: they are no
 body ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818), [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 `InvalidOperationException`
@@ -397,8 +401,17 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two
-entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange interpolation of the nearest added
-states. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
+entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange interpolation of the added states
+nearest to the epoch by their own epochs, with the rule of the stored states of a spacecraft (#742, see
+[Spacecraft](spacecraft.md)): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
+farther from the epoch is left out and the next one outwards taken, since two nodes δ apart among nodes h apart amplify
+the errors of the states by about h/δ (11.2.1, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
+and the ISS's SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off SGP4, 8.7e-4 m since);
+without such a pair the read is the former one, bit for bit, for states added under epochs in the order of their
+own. Of states added under different epochs whose own epochs
+are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
+The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
+read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
 state read for a target without entries or outside them and an orientation read outside a frame's entries, the type
 SPICE throws for the same reads. A bad argument throws `ArgumentException` (#680, decided by S. Guillet, 2026-11-14): a
 frame neither added nor known (below), from `GetEphemeris` too since #559, and the information of an identifier never
@@ -406,8 +419,9 @@ added, whose `ParamName` is `naifId`, the type and the
 parameter `SpiceDataProvider.GetCelestialBodyInfo` throws for an identifier SPICE does not name or that is not a
 celestial body's (#672); `new CelestialBody(id)` and `CelestialItem.Create(id)` of that identifier throw it too, on both
 providers, except `CelestialItem.Create` of a Lagrange point (391 to 395), which reads the point's state and not its
-information (above): a provider without that state throws `InvalidOperationException`, as SPICE for L3, whose state
-`Data/SolarSystem` lacks. A body whose barycentre's data, information included, the provider lacks builds with
+information (above): a provider without that state at J2000 TDB builds the point with `InitialOrbitalParameters` null,
+as SPICE for L3, whose state `Data/SolarSystem` lacks, and a read of the point at an epoch without its state throws
+`InvalidOperationException` (#862, decided by S. Guillet, 2026-12-05: before, `CelestialItem.Create` threw it). A body whose barycentre's data, information included, the provider lacks builds with
 `InitialOrbitalParameters` null and an infinite sphere of influence, as a body the kernels do not chain to its
 barycentre (SPICE names every barycentre), and the orientation cache of a propagation keeps the points the entries do not
 reach unavailable. Before 11.0.0 the state and orientation reads threw `ArgumentException` and the information of an

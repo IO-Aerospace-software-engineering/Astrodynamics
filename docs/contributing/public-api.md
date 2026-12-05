@@ -59,7 +59,8 @@ of what each version adds, changes and removes.
    parameters and a `CancellationToken`; values only, never an integrator, a force or a delegate.
 3. Document it in the code: a `<summary>`, a `<param>` for each parameter, the exceptions it throws.
 4. Document it in `docs/`: its page of the reference (a member a table cites must exist), and its entry under
-   **Added** in the release notes of the coming version ([Versioning](versioning.md)).
+   **Added** in the release notes of the coming version ([Versioning](versioning.md)), one line as
+   [Releasing](versioning.md#releasing) describes.
 
 ## Renaming, replacing or removing a member
 
@@ -69,7 +70,8 @@ old name, and no member is kept as an error-level trap: nothing of the old surfa
 
 The pull request instead:
 
-1. lists the change in the release notes ([Versioning](versioning.md)): under **Changed**, an entry marked
-   **Breaking** with its **Migration** line (the old name, the new one, what a caller writes instead), or under
-   **Removed** with what replaces the member;
+1. lists the change in the release notes ([Versioning](versioning.md)), one line per entry as
+   [Releasing](versioning.md#releasing) describes: under **Changed**, an entry marked **Breaking** with its migration
+   on the same line (the old name, the new one, what a caller writes instead), or under **Removed** with what replaces
+   the member;
 2. updates the reference pages of `docs/` that cite the member, and the examples (the C# blocks are compiled).

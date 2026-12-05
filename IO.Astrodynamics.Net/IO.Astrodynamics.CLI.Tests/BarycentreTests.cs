@@ -74,6 +74,89 @@ public class BarycentreTests
     }
 
     /// <summary>
+    /// #862: L3 (393), which the CLI data hold no SPK of, as target or observer of <c>ephemeris</c>: the error names the
+    /// epoch asked, exit code 1, where the construction of the point read J2000 TDB and failed there.
+    /// </summary>
+    [Theory]
+    [InlineData("393", "399")]
+    [InlineData("399", "393")]
+    public void Ephemeris_OfAPointWithoutData_NamesTheEpochAsked(string target, string observer)
+    {
+        using (Configuration.Lock())
+        {
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+            var error = CliRun.Fails(1, Ephemeris(target, observer, "NONE"));
+            _output.WriteLine(error.TrimEnd());
+            Assert.StartsWith("Error: ", error);
+            Assert.Contains("393", error);
+            Assert.Contains("2023 JAN 01 01:00:00", error);
+            Assert.DoesNotContain("2000 JAN 01", error);
+        }
+    }
+
+    /// <summary>
+    /// #862: with an SPK of L3 (393) that covers the epochs read and not J2000 TDB (test states, L2's about the Earth
+    /// barycentre, written by <see cref="SpiceApi.WriteEphemeris"/>; the reference is <c>spkezr_c</c> on that kernel), the
+    /// states of <c>ephemeris</c> with L3 as target or observer are those of <c>spkezr_c</c> bit for bit, and so are
+    /// <c>sub-point</c> of L3 on the Earth and <c>angular-separation</c> seen from L3. Before, every one exited with code 1
+    /// and SPICE's error at J2000.
+    /// </summary>
+    [Fact]
+    public void Commands_OfAPointWhoseSpkMissesJ2000_AreSpkezr()
+    {
+        using (Configuration.Lock())
+        {
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+            var directory = Directory.CreateTempSubdirectory("cli862-");
+            var spk = new FileInfo(Path.Combine(directory.FullName, "l3cli862.bsp"));
+            var states = new Window(Begin.AddHours(-1.0), Begin.AddHours(1.0)).Sample(TimeSpan.FromSeconds(300.0))
+                .Select(t => SpiceApi.Instance.ReadEphemeris(t, 3, 392, Frames.Frame.ICRF, Aberration.None)).ToArray();
+            SpiceApi.Instance.WriteEphemeris(spk, 393, states);
+            SpiceApi.Instance.LoadKernels(spk);
+            try
+            {
+                foreach (var (targetId, observerId, aberration) in new[] { (393, 399, "NONE"), (399, 393, "NONE"), (393, 399, "LT"), (399, 393, "CN+S") })
+                {
+                    var csv = CliRun.Ok(Ephemeris(targetId.ToString(CultureInfo.InvariantCulture), observerId.ToString(CultureInfo.InvariantCulture),
+                        aberration)).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+                    Assert.Equal(4, csv.Length);
+                    var correction = Enum.GetValues<Aberration>().Single(x => x.GetDescription() == aberration);
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var epoch = Begin.AddSeconds(60.0 * i);
+                        var expected = SpiceApi.Instance.ReadEphemeris(epoch, observerId, targetId, Frames.Frame.ICRF, correction);
+                        var row = csv[i + 1].Split(',');
+                        Assert.Equal(epoch.ToString(), row[0]);
+                        Assert.Equal(expected.Position, new Math.Vector3(Real(row[2]), Real(row[3]), Real(row[4])));
+                        Assert.Equal(expected.Velocity, new Math.Vector3(Real(row[5]), Real(row[6]), Real(row[7])));
+                    }
+                }
+
+                var subPoint = System.Text.Json.JsonDocument.Parse(CliRun.Ok("sub-point", "393", "399", "-K", "Data", "--epoch", Begin.ToString(),
+                    "--aberration", "LT", "--format", "json")).RootElement;
+                var earth = new Body.CelestialBody(399);
+                var reclat = ReclatReference.Of(SpiceApi.Instance.ReadEphemeris(Begin, 399, 393, earth.Frame, Aberration.LT).Position);
+                Assert.Equal(reclat.Longitude, subPoint.GetProperty("longitude_rad").GetDouble());
+                Assert.Equal(reclat.Latitude, subPoint.GetProperty("latitude_rad").GetDouble());
+                Assert.Equal(reclat.Radius, subPoint.GetProperty("radius_m").GetDouble());
+
+                var separation = System.Text.Json.JsonDocument.Parse(CliRun.Ok("angular-separation", "393", "399", "10", "-K", "Data",
+                    "--epoch", Begin.ToString(), "--aberration", "NONE", "--format", "json")).RootElement;
+                var earthPosition = SpiceApi.Instance.ReadEphemeris(Begin, 393, 399, Frames.Frame.ICRF, Aberration.None).Position;
+                var sunPosition = SpiceApi.Instance.ReadEphemeris(Begin, 393, 10, Frames.Frame.ICRF, Aberration.None).Position;
+                // The check targets the construction of 393 (#862), not the angle: the CLI's angle of SPICE's positions, as
+                // AngularSeparation_WithABarycentre_IsTheAngleOfTheSpkezrPositions.
+                Assert.Equal(earthPosition.Angle(sunPosition), separation.GetProperty("angle_rad").GetDouble());
+            }
+            finally
+            {
+                SpiceApi.Instance.UnloadKernels(spk);
+                directory.Delete(true);
+            }
+        }
+    }
+
+    /// <summary>
     /// The text form of a barycentre's states is the library's <c>ToString</c> of the states <c>spkezr_c</c> gives, its
     /// observer the barycentre: the probe of #842, <c>ephemeris 3 10</c> and <c>ephemeris 399 3</c>, which exited with
     /// code 2.

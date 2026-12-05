@@ -73,7 +73,9 @@ internal static class SpkWriter
     /// centre of their first state; <paramref name="frameCode"/> the SPICE code of their frame (1 for J2000). An
     /// arc whose states are all one TDB second of the file (its epochs within the resolution of the double, 1.2e-7 s in
     /// 2024: an impulse that close to the start or the end of the propagation) cannot be a segment and is left out: SPICE
-    /// reads there the neighbouring segment, which starts or ends at that second.
+    /// reads there the neighbouring segment, which starts or ends at that second. The mirror of <c>spkw09</c>: every other
+    /// state given is written, two states a few ticks apart included, which SPICE's read amplifies; the stored states of a
+    /// spacecraft are thinned before (<c>Spacecraft.SpkNodes</c>, #858).
     /// </summary>
     /// <exception cref="ArgumentException">No arc, an arc of fewer than two states, or epochs not strictly increasing in
     /// an arc.</exception>

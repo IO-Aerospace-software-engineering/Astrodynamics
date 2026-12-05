@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.TimeSystem;
@@ -24,8 +26,9 @@ namespace IO.Astrodynamics.DataProvider;
 /// <c>naifId</c>, as the SPICE provider for an id SPICE does not name or that is not a celestial body's (#672), and so do
 /// <c>new CelestialBody(id)</c> and <see cref="CelestialItem.Create"/> of that id (#680, decided by S. Guillet,
 /// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), except <see cref="CelestialItem.Create"/> of a
-/// Lagrange point (391 to 395), which reads the point's state, not its information: a missing state throws
-/// <see cref="InvalidOperationException"/>, as on SPICE. A body whose barycentre's information the provider
+/// Lagrange point (391 to 395), which reads the point's state at J2000 TDB, not its information: a missing state builds the
+/// point without an orbit, as on SPICE, and a read of it at an epoch without its state throws
+/// <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05). A body whose barycentre's information the provider
 /// lacks still builds without an orbit, as on SPICE, which names every barycentre. The static objects of
 /// <see cref="SolarSystemObjects.Barycenters"/>, <see cref="SolarSystemObjects.PlanetsAndMoons"/> and
 /// <see cref="SolarSystemObjects.Stars"/> read the provider at the first read of a member that needs its data: a provider
@@ -35,7 +38,7 @@ namespace IO.Astrodynamics.DataProvider;
 public class MemoryDataProvider : IDataProvider
 {
     private Dictionary<string, SortedDictionary<Time, StateOrientation>> _stateOrientationsToICRF = new Dictionary<string, SortedDictionary<Time, StateOrientation>>();
-    private Dictionary<int, SortedDictionary<Time, StateVector>> _stateVectors = new Dictionary<int, SortedDictionary<Time, StateVector>>();
+    private Dictionary<int, StoredStates> _stateVectors = new Dictionary<int, StoredStates>();
     private Dictionary<int, CelestialBodyInfo> _celestialBodies = new Dictionary<int, CelestialBodyInfo>();
 
     /// <exception cref="ArgumentException">No orientation of <paramref name="source"/> was ever added, and the provider does not
@@ -126,19 +129,23 @@ public class MemoryDataProvider : IDataProvider
         }
 
         // A known item without data: the type SPICE throws (#680)
-        if (!_stateVectors.TryGetValue(target.NaifId, out var stateVectors) || stateVectors.Count == 0)
+        if (!_stateVectors.TryGetValue(target.NaifId, out var stored) || stored.Entries.Count == 0)
         {
             throw new InvalidOperationException($"No state vectors found for this target ({target.NaifId}) at this date {date}");
         }
 
+        var stateVectors = stored.Entries;
         if (date < stateVectors.Keys.First() || date > stateVectors.Keys.Last())
         {
             throw new InvalidOperationException($"No state vector found for this target {target.NaifId} at this date {date}");
         }
 
         // The stored states only: an interpolated read is not stored, so that it does not become a node of the reads after
-        // it (#548)
-        var state = stateVectors.TryGetValue(date, out var stateVector) ? stateVector : Lagrange.Interpolate(stateVectors.Values.ToArray(), date);
+        // it (#548); the 8 states nearest to the date by their own epochs, of a near-coincident pair the farther one left
+        // out, as the stored states of a spacecraft (#742, #859)
+        var state = stateVectors.TryGetValue(date, out var stateVector)
+            ? stateVector
+            : Lagrange.InterpolateSorted(stored.Sorted(), date, 8, PropagatedEphemeris.StencilSpacingFraction);
         var orientation = OrientationToIcrfForStates(date, state.Frame);
         if (orientation == null)
         {
@@ -165,6 +172,16 @@ public class MemoryDataProvider : IDataProvider
     /// The provider holds geometric states only: it computes no light time and no stellar aberration (#559, decided by
     /// S. Guillet, 2026-11-17), so any <paramref name="aberration"/> but <see cref="Aberration.None"/> throws; before 11.0.0
     /// the geometric state was returned.
+    /// <para>
+    /// A stored state is read at the epoch it was added under; between them, the state is the 8-point Lagrange interpolation
+    /// of the states of the item nearest to <paramref name="epoch"/> by their own epochs, the rule of the stored states of
+    /// a spacecraft (#742): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
+    /// farther from the epoch is left out and the next one outwards taken, so that a near-coincident pair does not amplify
+    /// the errors of the states (#859, decided by S. Guillet, 2026-12-05: before 11.2.1 every state was kept, the ISS's
+    /// SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off). Without such a pair the read is the
+    /// former one, bit for bit, for states added under epochs in the order of their own. Of states of one epoch, the one added under the latest epoch is read
+    /// (<see cref="AddStateVector"/>).
+    /// </para>
     /// </remarks>
     /// <exception cref="NotSupportedException"><paramref name="aberration"/> is not <see cref="Aberration.None"/> (#559).</exception>
     /// <exception cref="InvalidOperationException">The target or the observer has no stored state, or none around
@@ -270,13 +287,75 @@ public class MemoryDataProvider : IDataProvider
         _stateOrientationsToICRF[frame.Name][epoch] = stateOrientation;
     }
 
+    /// <summary>
+    /// Store the state of the object <paramref name="naifId"/> about the solar system barycentre under
+    /// <paramref name="epoch"/>, replacing the state stored under an equal epoch (the same instant, #512).
+    /// </summary>
+    /// <remarks>
+    /// A read at a stored epoch returns the state stored under it; a read between them interpolates the states by their own
+    /// <see cref="OrbitalParameters.OrbitalParameters.Epoch"/> (<see cref="GetEphemeris"/>). Of states whose own epochs are
+    /// the same instant, stored under different epochs, the reads between the entries interpolate the one stored under the
+    /// latest epoch (#859, decided by S. Guillet, 2026-12-05). Reads may run concurrently; an add must not overlap a read
+    /// or another add.
+    /// </remarks>
+    /// <param name="naifId">The NAIF identifier of the object.</param>
+    /// <param name="epoch">The epoch the state is stored under, normally its own.</param>
+    /// <param name="stateVector">The state, about the solar system barycentre.</param>
     public void AddStateVector(int naifId, Time epoch, StateVector stateVector)
     {
-        if (!_stateVectors.ContainsKey(naifId))
+        if (!_stateVectors.TryGetValue(naifId, out var stored))
         {
-            _stateVectors[naifId] = new SortedDictionary<Time, StateVector>();
+            stored = new StoredStates();
+            _stateVectors[naifId] = stored;
         }
 
-        _stateVectors[naifId][epoch] = stateVector;
+        stored.Entries[epoch] = stateVector;
+        stored.Invalidate();
+    }
+
+    // The states of one object: the entries by the epoch they were added under, and the states sorted by their own epochs
+    // that the interpolation reads, built at the first read after an add (n adds cost one sort, not n) and published as an
+    // immutable array, so that concurrent reads need no lock: each may build it, the builds are equal and the first one
+    // published is kept. An add, as the entries' SortedDictionary, is not concurrent with a read (#859)
+    private sealed class StoredStates
+    {
+        internal SortedDictionary<Time, StateVector> Entries { get; } = new();
+
+        private StateVector[] _sorted;
+
+        internal void Invalidate() => Volatile.Write(ref _sorted, null);
+
+        internal StateVector[] Sorted()
+        {
+            var sorted = Volatile.Read(ref _sorted);
+            if (sorted != null)
+            {
+                return sorted;
+            }
+
+            sorted = Build(Entries);
+            return Interlocked.CompareExchange(ref _sorted, sorted, null) ?? sorted;
+        }
+
+        // The states in strictly increasing order of their own epochs, as Lagrange.InterpolateSorted requires: a stable sort
+        // of the entries, which are in the order of their keys, so of states of one epoch (one instant, #512) the last is
+        // the one stored under the latest key, which is kept (#859, decided by S. Guillet, 2026-12-05)
+        private static StateVector[] Build(SortedDictionary<Time, StateVector> entries)
+        {
+            var states = new List<StateVector>(entries.Count);
+            foreach (var state in entries.Values.OrderBy(x => x.Epoch))
+            {
+                if (states.Count > 0 && states[^1].Epoch == state.Epoch)
+                {
+                    states[^1] = state;
+                }
+                else
+                {
+                    states.Add(state);
+                }
+            }
+
+            return states.ToArray();
+        }
     }
 }

@@ -44,6 +44,14 @@ public class EphemerisCommand
             var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), searchWindow.StartDate);
             var outputFrame = CliValues.Frame(frame, "--frame");
 
+            // Elements are those of the two-body motion about the observer, which needs its GM; a state does not (#863)
+            if (kind != "state")
+            {
+                Helpers.RequireGravitationalParameter(observerObject, observer,
+                    $"the conversion of the states to {(kind == "keplerian" ? "Keplerian" : "equinoctial")} elements about the observer", $"--as {kind}",
+                    "Read the elements relative to a body with a GM, or write the states with --as state.");
+            }
+
             IEnumerable<OrbitalParameters.OrbitalParameters> ephemeris = targetObject
                 .GetEphemeris(searchWindow, observerObject, outputFrame, correction, step)
                 .Select(x => CliTime.Relabel(x, scale))

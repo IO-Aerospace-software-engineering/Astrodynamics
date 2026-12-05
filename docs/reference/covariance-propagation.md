@@ -226,8 +226,20 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   55 against 34 at 1e-10, and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of
   3.05e-5 m): 2 287 to 2 647 and 33 908 to 34 106 steps at 1e-11 and 1e-12 over Linux x64, Windows x64 and macOS
   arm64, 0.3 and 1.4 s on Linux x64, Φ within 2.3e-9 of Φ at 1e-12 without the option, which resolves it to 6.0e-10 to
-  1.1e-9 only. An equatorial LEO still collapses at 1e-9 and below
-  ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)). Propagate about the planet.
+  1.1e-9 only. The option still collapses where an entry of Φ is near zero by geometry
+  ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), open). Φ starts at the identity at
+  each segment start (the window start and each impulse), and the error of each entry is scaled by atol + rtol·|y| on
+  its own, so an entry that the geometry holds near zero is measured against atol alone, where the rounding of the
+  heliocentric coordinate of the spacecraft dominates it. The trigger is a segment start where the position relative to
+  the planet lies near a coordinate plane of the frame: an equatorial orbit throughout, or a node at any inclination
+  (a burn at a node, such as a `PlaneAlignmentManeuver`, included). It depends on the epoch: an hour of an equatorial
+  LEO collapses at 1e-9, 1e-10 and 1e-11 on 2024-03-01 but completes at 1e-9 in 51 110 steps on 2024-09-21, and an
+  inclined LEO (0.9 rad) starting at its node takes 27 steps at 1e-9 and 6 430 at 1e-10, then collapses at 1e-11
+  (Linux x64, 11.2.0). Without the option the step control of the state has a floor of the same origin, which costs
+  steps but does not fail: the heliocentric velocity component near zero is measured against atol alone, so an hour of
+  an equatorial LEO at 1e-11 takes 1 686 steps on 2024-06-21 at 12:00 TDB, near the solstice, where the Earth's vz is
+  6.7 m/s, 301 steps twelve hours earlier and 37 on 2024-07-01, against 27 about the Earth. Propagate about the planet,
+  or set the option to false.
   Before
   [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) the forces read the Earth at
   the stage epochs rounded to the tick, a relative jitter of its gradient of about 6e-10, and the option failed below

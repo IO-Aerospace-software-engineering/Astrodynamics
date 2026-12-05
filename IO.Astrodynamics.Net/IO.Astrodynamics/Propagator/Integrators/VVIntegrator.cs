@@ -63,13 +63,62 @@ public sealed class VVIntegrator : Integrator
     /// <inheritdoc />
     internal override Integrator WithSameSettings() => new VVIntegrator(DeltaT);
 
+    // The advice of the message that refuses a step no array can hold
+    private const string StorableStepAdvice = "Take a longer step.";
+
+    /// <summary>
+    /// The initial capacity, in steps, of the list of accepted steps of a segment of <paramref name="durationSeconds"/> at
+    /// the step <paramref name="stepSeconds"/> (#864, decided by S. Guillet, 2026-12-05): the exact reservation, the step
+    /// count of the segment ⌊duration / step⌋ plus 2, as before, computed in double, so that it neither saturates nor
+    /// wraps an <c>int</c> (before, a step of one tick over a day gave a negative capacity). Velocity-Verlet takes it, up
+    /// to a step of rounding, unless an event ends the segment; beyond about 1e8 steps the sum of its steps can drift by a
+    /// few steps and the list grows. The capacity does not enter the arithmetic: results do not depend on it. It bounds
+    /// the count, not the memory: a count an array holds may still not fit in memory.
+    /// </summary>
+    /// <param name="durationSeconds">The duration of the segment, in seconds of the time argument.</param>
+    /// <param name="stepSeconds">The step, in seconds.</param>
+    /// <exception cref="ArgumentException">The ⌈duration / step⌉ steps of the segment exceed
+    /// <see cref="Array.MaxLength"/>, naming <paramref name="durationSeconds"/>, the step, the duration and the
+    /// count.</exception>
+    internal static int InitialStepCapacity(double durationSeconds, double stepSeconds)
+    {
+        double quotient = durationSeconds / stepSeconds;
+        if (!(quotient > 0.0))
+        {
+            quotient = 0.0;
+        }
+
+        RequireStorableFixedSegment(quotient, durationSeconds, stepSeconds, 0, "step", StorableStepAdvice,
+            nameof(durationSeconds));
+        // At most ⌊Array.MaxLength⌋ + 2, within an int
+        return (int)(System.Math.Floor(quotient) + 2.0);
+    }
+
+    /// <summary>
+    /// Refuses a propagation whose first segment, the whole of its <paramref name="durationSeconds"/>, holds more steps
+    /// than an array can store (#864), as <see cref="InitialStepCapacity"/> would when the segment starts: checked by the
+    /// propagator when it is built, before a run re-arms the spacecraft. A segment after an event is shorter.
+    /// </summary>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
+    /// <paramref name="paramName"/>.</exception>
+    internal void RequireStorableSteps(double durationSeconds, string paramName)
+    {
+        double quotient = durationSeconds / DeltaTs;
+        RequireStorableFixedSegment(quotient > 0.0 ? quotient : 0.0, durationSeconds, DeltaTs, 0, "step",
+            StorableStepAdvice, paramName);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">The steps of the segment, ⌈<paramref name="durationSeconds"/> / step⌉, exceed
+    /// <see cref="Array.MaxLength"/>, named <paramref name="durationSeconds"/>, before anything is allocated
+    /// (#864).</exception>
     public override IntegrationResult IntegrateSegment(
         Vector3 startPosition, Vector3 startVelocity,
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
         AcceptedSeconds = 0.0;
-        int estimatedSteps = (int)(durationSeconds / DeltaTs) + 2;
+        int estimatedSteps = InitialStepCapacity(durationSeconds, DeltaTs);
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
 
         var pos = startPosition;

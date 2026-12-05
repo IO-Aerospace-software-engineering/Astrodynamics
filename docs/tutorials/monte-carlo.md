@@ -71,8 +71,8 @@ var config = new MonteCarloConfiguration
 
 Each run builds its own integrator, forces and geopotential field from `Propagation` (11.0.0, R06 of #668), so the runs
 share their bodies, the template's central body with a geopotential included. The `CelestialBodiesFactory`, `DeltaT`
-and `IntegratorFactory` of 10.x, which gave each run its own bodies and integrator, were removed in 11.0.0 (R07 of
-#668).
+and `IntegratorFactory` of 10.x, which gave each run its own bodies and integrator, were removed in 11.0.0 (R07
+of #668).
 
 ## Running the campaign
 

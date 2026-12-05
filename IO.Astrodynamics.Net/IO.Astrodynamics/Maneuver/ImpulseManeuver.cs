@@ -161,10 +161,19 @@ namespace IO.Astrodynamics.Maneuver
         /// which is the node the run locked at its crossing.
         /// </remarks>
         /// <exception cref="ArgumentNullException"><paramref name="stateVector"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The centre the state is taken about, the one the maneuver was given or
+        /// else the observer of <paramref name="stateVector"/>, has a GM that is not finite and above 0: a Lagrange point or
+        /// a site has none, nor a body read from kernels that hold no <c>BODYnnn_GM</c>. A run refuses such a given centre
+        /// before it starts (#863, decided by S. Guillet, 2026-12-05; before, a NaN or zero delta-V).</exception>
         public Vector3 ComputeDeltaV(StateVector stateVector)
         {
             ArgumentNullException.ThrowIfNull(stateVector);
-            return Execute(PreviewState(stateVector));
+            var state = PreviewState(stateVector);
+
+            // The rule of the run's maneuver checks, on the centre of the preview: an impulse computes its delta-V from the
+            // orbit about it (#863)
+            OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(state.Observer, "the state", "the delta-V of an impulse");
+            return Execute(state);
         }
 
         /// <summary>

@@ -322,4 +322,47 @@ public class OrbitalParametersTests
             Assert.Contains($"Ecc. : {json.GetProperty("e").GetDouble().ToString("R", CultureInfo.InvariantCulture)},", text);
         }
     }
+
+    /// <summary>
+    /// A conversion about a centre whose GM is not finite and above 0 is an input error under <c>--center</c> (exit code 2),
+    /// as #842 reports a centre that is not a celestial body (#863, decided by S. Guillet, 2026-12-05): ELARA (507), which
+    /// SPICE names and the GM kernel of the tests gives no <c>BODY507_GM</c>. Before, Keplerian elements about it converted
+    /// to a state of zero velocity with success, and a state to the eccentricity error (exit code 1). SPICE refuses such a
+    /// GM too: <c>conics</c> with <c>SPICE(BADGM)</c>, <c>oscelt</c> with <c>SPICE(NONPOSITIVEMASS)</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("keplerian", "1e7 0.1 0.5 1 1 1", "state")]
+    [InlineData("keplerian", "1e7 0.1 0.5 1 1 1", "equinoctial")]
+    [InlineData("state", "1e7 2e6 3e5 100 2000 300", "keplerian")]
+    [InlineData("state", "1e7 2e6 3e5 100 2000 300", "state")]
+    [InlineData("equinoctial", "1e7 0.01 0.0 0.1 0.0 0.5", "state")]
+    public void Converter_AboutACentreWithoutGm_IsAnInputError(string from, string values, string @as)
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(2, Convert(from, values, "507", @as));
+            _output.WriteLine(error.TrimEnd());
+            Assert.StartsWith("Error: --center: ", error);
+            Assert.Contains("ELARA", error);
+            Assert.Contains("507", error);
+            Assert.Contains("BODY507_GM", error);
+            Assert.Single(error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        }
+    }
+
+    // A centre with a GM keeps its conversion, bit for bit the library's: a test of the CLI wrapper only, its expected value
+    // the library's own chain; that the library's result about a centre with a GM is unchanged is carried by the goldens of
+    // the conversions, the GM checked being the same Observer.GM value (#863)
+    [Fact]
+    public void Converter_AboutACentreWithGm_IsUnchanged()
+    {
+        using (Configuration.Lock())
+        {
+            var res = CliRun.Ok(Convert("keplerian", "1e7 0.1 0.5 1 1 1", "399", "state"));
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+            var expected = new OrbitalParameters.KeplerianElements(1e7, 0.1, 0.5, 1.0, 1.0, 1.0, new Body.CelestialBody(399), TimeSystem.Time.J2000Tdb,
+                Frames.Frame.ICRF).AtEpoch(TimeSystem.Time.J2000Tdb).ToFrame(Frames.Frame.ICRF).ToStateVector();
+            Assert.Equal($"{expected}{Environment.NewLine}", res);
+        }
+    }
 }
