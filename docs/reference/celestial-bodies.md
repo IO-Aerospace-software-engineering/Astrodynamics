@@ -161,11 +161,11 @@ in the frame of a spacecraft held as an attitude record of ITRF93, which the lib
 its centre where CSPICE reads the double of that epoch (6e-8 s apart at most in 2024). Before 11.0.0 the frame was evaluated at the epoch of the observation: the Moon from
 DSS-13 with `LT` 620 m off in ITRF93 and 1.48 km in MOON_ME, a site given by its coordinates 38 km off in its own
 topocentric frame from the Moon. The CSPICE path (an observer and a target SPICE reads) is `spkezr`'s; in a frame only
-the library holds (TEME, CIRS, TIRS, the frame of a site given by its coordinates, the frame of a managed spacecraft
-with an attitude record), it reads J2000 and rotates by the same rule
+the library holds (TEME, CIRS, TIRS, an `ItrsFrame`, the frame of a site given by its coordinates, the frame of a
+managed spacecraft with an attitude record), it reads J2000 and rotates by the same rule
 ([#739](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/739)): at t ∓ lt_c with the rate of
 lt_c, lt_c the light time of the frame's centre from the observer (both read from the solar system barycenter, the
-centre the frame's site or spacecraft, or the Earth from SPICE for TEME, CIRS and TIRS), at the epoch for a geometric
+centre the frame's site or spacecraft, or the Earth from SPICE for TEME, CIRS, TIRS and an `ItrsFrame`), at the epoch for a geometric
 read and in a frame centred on the observer. Measured against `spkezr` in the frame of a site given by its coordinates
 (an SPK and a TK frame of the site) and in the frame of a spacecraft held as an attitude record of ITRF93, the Moon from
 the Earth and the Earth from the Moon: 3.3e-7 m and 7.6e-9 m/s, and 1.6e-3 m (the resolution of the record's epoch, as
