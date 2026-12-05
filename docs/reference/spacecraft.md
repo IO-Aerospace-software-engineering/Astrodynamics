@@ -460,7 +460,33 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   file of the directory defines (before, replaced once the first handle was disposed); or the instrument `X_Y` of a
   spacecraft `S` over the frame kernel of the instrument `Y` of a spacecraft `S_X`, one frame `S_X_Y` relative to
   `S_FRAME` or to `S_X_FRAME`. A file that defines no frame,
-  body or instrument is replaced. One spacecraft per directory remains the simplest layout; the layout stays flat (R14).
+  body or instrument is replaced. The other files of the directory, those a later `SpiceApi.LoadKernels` of the
+  directory would read, follow the rule of the names and codes of #825 and #870
+  ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873), D6 of #850 extended to the
+  files outside the set, decided by S. Guillet, 2026-12-05): every kernel file of the directory and of its
+  subdirectories, symbolic links followed, but the files the call writes and the binary kernels (recognised by their ID
+  word, `DAF/`, `DAS/`, `NAIF/DAF`, `NAIF/DAS`, whatever their extension, of which only the first bytes are read), read
+  as a text kernel with its `KPL/` header or, without it, a `\begindata` marker (SPICE loads a text kernel without the
+  header), must not define a body or frame name of the set under another code, a
+  body code or frame id of the set under another name, or an instrument id of the set (`INS<id>_…`) with another
+  field-of-view frame. Otherwise the call throws `InvalidOperationException` before anything is written, created or
+  loaded, naming the file, the name or code and the two objects: the kernels of an instrument the spacecraft no longer
+  has, whose default id an instrument of the set took (a spacecraft written with `CAM`, then with `SPEC` alone, beside
+  `<name>_CAM.tf` and `.ti`: a later load of the directory gave one of the two frames the other's angles, whichever
+  file SPICE loaded last), or the kernels of an earlier name of the spacecraft under its NAIF id. Nothing is deleted:
+  remove the file the message names, or write into another directory. The rule compares names and codes only: the
+  same name under the same code is allowed whatever else the file holds, so a copy of the set in a subdirectory (an
+  archived copy, a scratch subdirectory a killed process left) is accepted even when its instrument angles, fields of
+  view or states differ from those written, and a later load of the directory reads whichever copy SPICE loads last.
+  An instrument removed is refused only when the set reuses its id; the kernels of one whose id the set does not reuse
+  stay in the directory, defining a frame of the spacecraft no instrument has. A file that cannot be read defines
+  nothing, and a file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or neither `KPL/` nor `\begindata`)
+  is not read; a meta-kernel of the tree is
+  read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed; the SPKs, CKs and clock kernels of the
+  directory define no name or code here, so the SPK, CK or clock kernel of an earlier name alone, its frame kernel
+  removed, is not detected
+  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916)). One spacecraft per directory
+  remains the simplest layout; the layout stays flat (R14).
   The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.
 

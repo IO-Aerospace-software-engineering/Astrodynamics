@@ -1354,7 +1354,23 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// spacecraft A, left A_B.ti naming a frame no file of the directory defined). A file that defines no frame, body
         /// or instrument is replaced. The codes of its frame kernels follow the rule of the names: a body code or a frame
         /// id that a loaded set of another call defines under another name is refused (#870: an instrument given the frame
-        /// id or the NAIF id of another spacecraft, a spacecraft whose frame id is the NAIF id of another).
+        /// id or the NAIF id of another spacecraft, a spacecraft whose frame id is the NAIF id of another). The other files
+        /// of the directory follow the same rule, those a later <see cref="SpiceApi.LoadKernels(System.IO.FileSystemInfo)"/> of the directory would
+        /// read (#873, D6 of #850 extended to the files outside the set, decided by S. Guillet, 2026-12-05): every kernel
+        /// file of the directory and of its subdirectories, symbolic links followed, but the files the call writes and the
+        /// binary kernels (recognised by their ID word, of which only the first bytes are read), read as a text kernel
+        /// with its <c>KPL/</c> header or, without it, a <c>\begindata</c> marker, must not define a body or frame name of the set under another code, a body code or frame id of the set under
+        /// another name, or an instrument id of the set (<c>INS&lt;id&gt;_…</c>) with another field-of-view frame: the
+        /// kernels of an instrument the spacecraft no longer has, whose id an instrument of the set took (a later load of
+        /// the directory gives one of them the other's angles, whichever SPICE loads last), or of an earlier name of the
+        /// spacecraft under its NAIF id. The rule compares names and codes only: the same name under the same code is
+        /// allowed whatever else the file holds, so a copy of the set in a subdirectory is accepted even when its
+        /// instrument angles, fields of view or states differ from those written, and a later load of the directory reads
+        /// whichever copy SPICE loads last; an instrument removed is refused only when the set reuses its id, and the
+        /// kernels of one whose id the set does not reuse stay. A file that cannot be read defines nothing; a meta-kernel's <c>KERNELS_TO_LOAD</c> is not followed; the
+        /// SPKs, CKs and clock kernels of the directory define no name or code here, so the SPK, CK or clock kernel of an
+        /// earlier name alone is not detected (#916). Nothing is deleted: remove the file the message names, or write
+        /// into another directory.
         /// </para>
         /// <para>
         /// The files are written into a new subdirectory of the directory, the clock kernel loaded only while the CK is
@@ -1362,7 +1378,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// in the order the CK needs, the clock and the frames first. A failure before the move leaves the directory as it
         /// was (one the call created is removed); a failure during the move can leave a mix of the old and the new files; a
         /// failed load unloads what the call loaded and throws, the files staying on disk. The subdirectory is deleted in
-        /// every case, but a process killed meanwhile leaves it, and a later load of the directory loads its files.
+        /// every case, but a process killed meanwhile leaves it, and a later load of the directory loads its files. They
+        /// follow the rule of any other file of the directory (#873): those that define the names of the set under its
+        /// codes do not stop a later call, whatever their angles, fields of view or states, and a later load of the
+        /// directory reads whichever copy SPICE loads last; those that define a name or a code of the set otherwise (an
+        /// instrument removed whose id the set reuses, an earlier name of the spacecraft) are refused with their path
+        /// named. Remove a subdirectory left so by hand.
         /// </para>
         /// <para>
         /// A spacecraft sampled by a <see cref="Propagator.TlePropagator"/> records no attitude: it is written once given
@@ -1384,7 +1405,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// not a portable file name; the directory is, or lies inside, a loaded directory; SPICE holds a file the call
         /// would write; a loaded set of another call defines one of its body or frame names under another id (#825), or
         /// one of its body codes or frame ids under another name (#870); or a frame or instrument kernel of the directory
-        /// that a file of the call would replace defines another object (#869). Nothing is written, created or loaded.</exception>
+        /// that a file of the call would replace defines another object (#869); or another text kernel of the directory or
+        /// of its subdirectories defines one of its body or frame names under another code, one of its codes under another
+        /// name, or one of its instrument ids with another field-of-view frame (#873). Nothing is written, created or
+        /// loaded.</exception>
         /// <exception cref="ArgumentException">A file, or a file of the subdirectory the call writes in first, would have
         /// a full path longer than the 255 characters (UTF-8 bytes) of a kernel name SPICE takes (parameter
         /// <c>directory</c>, #673); nothing is written, created or loaded.</exception>
@@ -1431,6 +1455,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 SpiceApi.Instance.ThrowIfKernelSetTargetHeld(target, files.Files, $"the spacecraft '{Name}'");
                 SpacecraftKernels.ThrowIfDefinedByLoadedSets(names, $"the spacecraft '{Name}'");
                 ThrowIfReplacingAnotherObjectsKernel(files);
+                ThrowIfDirectoryDefinesItsCodes(target, files, names);
                 bool created = !Directory.Exists(target.FullName);
                 Directory.CreateDirectory(target.FullName);
                 while (Directory.Exists(Path.Combine(target.FullName, scratchName)) || File.Exists(Path.Combine(target.FullName, scratchName)))
@@ -1509,6 +1534,64 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     throw new InvalidOperationException(
                         $"The kernels of the spacecraft '{Name}' cannot be written into {file.DirectoryName}: {file.Name} there is the kernel of another object, which defines {Kernels.TextKernelDefinitions.Describe(existing)}, and the {kind} would replace it with {Kernels.TextKernelDefinitions.Describe(definitions)}. Write the spacecraft into another directory (one spacecraft per directory), or remove {file.FullName} first.");
                 }
+            }
+        }
+
+        // The other text kernels of the directory, those a load of it reads (its subdirectories and links included; binary
+        // kernels skipped by their ID word), must not define a name of the set under another code, nor a code of
+        // the set under another name, nor an instrument id of the set with another field-of-view frame: a later
+        // LoadKernels of the directory would read whichever kernel SPICE loads last, the stale frame kernel of an
+        // instrument the spacecraft no longer has giving its angles to the instrument of its id, or the kernels of an
+        // earlier name of the spacecraft its NAIF id and frame id (#873, D6 of #850 extended to the files outside the set,
+        // decided by S. Guillet, 2026-12-05). The rule of #825 and #870 (KernelSetNames.Conflict): the same name under the
+        // same code is allowed whatever else the file holds (a copy of the set, its angles the same or not). Refused before anything is written,
+        // created or loaded; nothing is deleted
+        private void ThrowIfDirectoryDefinesItsCodes(DirectoryInfo target, SpacecraftKernels files, IReadOnlyList<Kernels.KernelSetNames.Definition> names)
+        {
+            var kernels = Kernels.DirectoryTextKernels.Read(target, files.Files);
+            if (kernels.Count == 0)
+            {
+                return;
+            }
+
+            var instruments = files.Instruments.ToDictionary(x => x.Instrument.NaifId,
+                x => (Frame: Name.ToUpperInvariant() + "_" + x.Instrument.Name.ToUpperInvariant(), x.Instrument));
+            var conflicts = new List<string>();
+            string path = null;
+            foreach (var (file, text) in kernels)
+            {
+                var codes = Kernels.TextKernelDefinitions.ReadCodes(text);
+                string owner = $"the kernel {file}";
+                var defined = codes.Bodies.Select(x => new Kernels.KernelSetNames.Definition(Kernels.KernelSetNames.Space.Body, x.Name, x.Code, owner, file))
+                    .Concat(codes.Frames.Select(x => new Kernels.KernelSetNames.Definition(Kernels.KernelSetNames.Space.Frame, x.Name, x.Id, owner, file)));
+                foreach (var definition in defined)
+                {
+                    foreach (var name in names.Where(x => Kernels.KernelSetNames.Conflict(x, definition)))
+                    {
+                        conflicts.Add(Kernels.KernelSetNames.Describe(definition, name));
+                    }
+                }
+
+                foreach (var (id, fieldOfViewFrame) in codes.Instruments)
+                {
+                    if (instruments.TryGetValue(id, out var instrument) && fieldOfViewFrame != instrument.Frame)
+                    {
+                        conflicts.Add($"{owner} and the instrument '{instrument.Instrument.Name}' of the spacecraft '{Name}' both define the instrument INS{id} " +
+                                      $"(of field-of-view frame {fieldOfViewFrame ?? "none"} and {instrument.Frame}), and SPICE reads whichever instrument kernel it loads last");
+                    }
+                }
+
+                if (conflicts.Count > 0)
+                {
+                    path = file;
+                    break;
+                }
+            }
+
+            if (path != null)
+            {
+                throw new InvalidOperationException(
+                    $"The kernels of the spacecraft '{Name}' cannot be written into {target.FullName}: a load of the directory would read {path}, which defines what the set defines otherwise: {string.Join("; ", conflicts.Distinct())}. Remove {path} (a kernel of an earlier write, such as the kernel of an instrument the spacecraft no longer has, or of an earlier name of the spacecraft), or write the spacecraft into another directory.");
             }
         }
 

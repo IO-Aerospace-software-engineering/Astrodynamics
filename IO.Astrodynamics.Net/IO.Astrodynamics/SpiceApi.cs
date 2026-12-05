@@ -749,7 +749,7 @@ public class SpiceApi
     /// (<see cref="KernelFiles"/>): where two of them assign the same variable or cover the same object, the later file
     /// wins, on every platform (11.0.0; before, the order of the directory listing, which depends on the file system). The
     /// other files, from which SPICE would load nothing (a geopotential model, a readme), are left out
-    /// (<see cref="IsKernelFile"/>). The path is taken as what it is on disk, whatever its type: a <see cref="FileInfo"/>
+    /// (<see cref="IsKernelFile(string)"/>). The path is taken as what it is on disk, whatever its type: a <see cref="FileInfo"/>
     /// that names a directory loads the directory, a <see cref="DirectoryInfo"/> that names a file loads the file.
     /// </para>
     /// <para>
@@ -1302,7 +1302,7 @@ public class SpiceApi
     /// <remarks>
     /// The other files of a directory (a geopotential model, a readme) are left out: SPICE would load nothing from
     /// them, and opening them from the native layer could lock them on Windows while the library reads them
-    /// (<see cref="IsKernelFile"/>).
+    /// (<see cref="IsKernelFile(string)"/>).
     /// </remarks>
     internal static IEnumerable<string> KernelFiles(FileSystemInfo path)
     {
@@ -1335,7 +1335,7 @@ public class SpiceApi
     /// loader skipped what is not a regular file: a dangling link has no target, and a named pipe or a device reports no
     /// length, while reading it could block. An empty file holds no ID word and no data, so SPICE loads nothing from it.
     /// </summary>
-    private static bool HasContent(string entry)
+    internal static bool HasContent(string entry)
     {
         try
         {
@@ -1368,6 +1368,15 @@ public class SpiceApi
     internal static bool IsKernelFile(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return IsKernelFile(stream);
+    }
+
+    /// <summary>
+    /// Whether SPICE can load anything from the file read by <paramref name="stream"/>, from its current position, by the
+    /// rule of <see cref="IsKernelFile(string)"/>.
+    /// </summary>
+    internal static bool IsKernelFile(Stream stream)
+    {
         Span<byte> buffer = new byte[KernelScanBufferLength];
         int read = stream.ReadAtLeast(buffer, buffer.Length, false);
         var head = buffer[..read];
@@ -1413,7 +1422,7 @@ public class SpiceApi
     }
 
     // The ID words of a binary kernel, DAF or DAS (NAIF, Kernel Required Reading, "SPICE Kernel Type Identification")
-    private static bool HasBinaryIdWord(ReadOnlySpan<byte> head) =>
+    internal static bool HasBinaryIdWord(ReadOnlySpan<byte> head) =>
         head.StartsWith("DAF/"u8) || head.StartsWith("DAS/"u8) || head.StartsWith("NAIF/DAF"u8) || head.StartsWith("NAIF/DAS"u8);
 
     /// <summary>
