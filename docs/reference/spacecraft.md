@@ -150,7 +150,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
 | `AddPropagatedStates(params StateVector[])` | Add the states of one window to the stored states, in ICRF: one window per call, a new arc when it meets no stored arc, a read in the gap between two windows throwing ([The stored states across an impulse](#the-stored-states-across-an-impulse)); a propagation replaces them |
 | `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
@@ -489,7 +489,31 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   record); from 25 on, where CSPICE appends each new summary record after the data, the same summaries and data, a full
   summary record followed by an empty one, so that CSPICE can append to the file (`spkopa`). An arc whose states are one
   TDB second of the file (an impulse within the resolution of the double, 1.2e-7 s in 2024, of the start or the end of
-  the propagation) cannot be a segment and is left out: SPICE reads there the neighbouring segment. The file is built and
+  the propagation) cannot be a segment and is left out: SPICE reads there the neighbouring segment. A segment holds the
+  states of its arc but those near another
+  ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), decided by S. Guillet,
+  2026-12-05): in one pass in epoch order, a state nearer the last state written than a twentieth of the mean spacing of
+  its 8-state index window, or of the same TDB second of the file as the last state written, is left out. The window is
+  the one SPICE's type-9 read (`spkr09`) interpolates around the state, the indices i − 4 to i + 3 shifted to stay
+  inside the arc, taken on the stored arc, not on the written one. The first and the last state of an arc are never left
+  out, the last taking the place of the last state written when they are near, so that the segment covers the stored
+  states. SPICE chooses its 8 states by index and cannot leave out the farther state of a near pair at each read as the
+  managed read does (#742): before, the ISS's SGP4 states every 60 s with one 11 ticks after the last read 6.8 km off
+  SGP4 in SPICE (73 m with one 100 µs after it, 0.30 m with one 11 ticks after the state at +1800 s), and states 1 or 2
+  ticks apart that round to one double of the file threw `ArgumentException` ("not strictly increasing"). A pair left
+  out then reads within the error of the stored states, not bit for bit (9.6e-4 m and 1.2e-6 m/s off SGP4 in those
+  cases, the managed read 8.7e-4 m; at a stored epoch left out SPICE interpolates the others where the managed read
+  returns the state). A pair at or just beyond a twentieth is written, and both reads amplify its error, SPICE's up to
+  about 4 times the managed read's: with a state 2.6 s after the one at +1800 s, beyond the 2.57 s of the cut, SPICE
+  reads 5.6e-3 m off SGP4, the managed read 1.5e-3 m (with one left out 2.55 s after it, 9.1e-4 m). A dense cluster may
+  leave in the file a pair nearer than a twentieth of the window SPICE reads, since the window is taken on the stored
+  arc: four states 0.6 s apart after the one at +1800 s write it and the one at +1801.8 s, which SPICE reads 8.0e-3 m
+  off SGP4 (7.1 m before; the managed read 6.3e-3 m). An arc of three states may become an arc of two, read linearly, as
+  the managed read reads it; an arc of mixed steps may lose states at the edges of its dense part, where its 8 states
+  mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
+  s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
+  is that near another, and its SPK is unchanged, byte for byte. The stored states stay as given.
+  `SpiceApi.WriteEphemeris`, the raw writer, writes every state it is given, as `spkw09_c`. The file is built and
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree
   15 across every impulse, of type 8 for equal steps (SSB mode, other central bodies); `Star` and `Site` keep it.

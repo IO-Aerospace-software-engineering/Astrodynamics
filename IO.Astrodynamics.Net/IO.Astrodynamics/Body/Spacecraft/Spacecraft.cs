@@ -1368,7 +1368,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// A spacecraft sampled by a <see cref="Propagator.TlePropagator"/> records no attitude: it is written once given
         /// attitudes by <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, after the run, whose re-arm drops those
         /// added before it (decision 81 of #668: refused by content, not by provenance). The centre of the SPK is not
-        /// checked (decision 79: the managed SPK writer writes any centre, #655). The call is not made during a run on the
+        /// checked (decision 79: the managed SPK writer writes any centre, #655). The SPK is that of <see cref="WriteEphemeris"/>:
+        /// a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same
+        /// TDB second of the file as the last written, is left out, the ends of each arc kept (#858, decided by S. Guillet,
+        /// 2026-12-05). The call is not made during a run on the
         /// spacecraft (decisions 43 and 96 of #668: one run at a time per spacecraft).
         /// </para>
         /// </remarks>
@@ -1743,6 +1746,22 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <see cref="AddPropagatedStates"/> follows it (decision 90 of #668, decided by S. Guillet, 2026-11-23), so that its run
         /// of arcs ends with the arc before it, and SPICE reads the state before the impulse at its epoch, where
         /// <c>GetEphemeris</c> reads the state after it.
+        /// A state nearer the last state written than a twentieth (0.05) of the mean spacing of its 8-state index window
+        /// (the stored arc's indices i - 4 to i + 3, shifted to stay inside it, the window SPICE's type-9 read takes around
+        /// it on the stored arc, not on the written one), or of the same TDB second of the file as the last state written,
+        /// is left out of the SPK, the first and the last state of each arc kept (the last in place of the last state
+        /// written when they are near), so that the segment covers the stored states (#858, decided by S. Guillet,
+        /// 2026-12-05): SPICE chooses its 8 states by index and cannot leave out the farther state of a near pair at each
+        /// read as <c>GetEphemeris</c> does (#742), and read kilometres off states a few ticks apart (6.8 km for the ISS's
+        /// SGP4 states every 60 s with one 11 ticks after the last), and states 1 or 2 ticks apart that round to one double
+        /// of the file threw <see cref="ArgumentException"/>. A pair left out reads within the error of the stored states,
+        /// not bit for bit: at a stored epoch left out SPICE interpolates the others. A pair at or just beyond a twentieth
+        /// is written, and both reads amplify its error, SPICE's up to about 4 times the managed read's (5.6e-3 m against
+        /// 1.5e-3 m for the ISS at 60 s with a state 2.6 s after the one at +1800 s); a dense cluster may leave a pair
+        /// below a twentieth of the window of the written states (8.0e-3 m for four states 0.6 s apart after the one at
+        /// +1800 s, 7.1 m before). An arc of mixed steps may lose states at the edges of its dense part, where the 8
+        /// states mix both steps. No output of a propagation is that near another: its SPK is unchanged, byte for byte.
+        /// The stored states stay as given.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or it stores no state: nothing is
         /// written (decision 81 of #668, decided by S. Guillet, 2026-11-23; #799(e): before 11.0.0,
@@ -1764,21 +1783,76 @@ namespace IO.Astrodynamics.Body.Spacecraft
         // The arcs an SPK holds: an impulse at the end of a propagation opens an arc of one state at the epoch where the arc
         // before it ends (#575), which no segment can hold (type 9 needs two epochs at least): it is not written, whether it
         // is the last arc or a window added after a gap follows it (decision 90 of #668), and SPICE reads the state before
-        // the impulse there; an arc of one state apart from the others is passed on, and refused (decision 87)
+        // the impulse there; an arc of one state apart from the others is passed on, and refused (decision 87). Each arc
+        // written holds its SpkNodes (#858)
         private static IReadOnlyList<StateVector[]> SpkArcs(IReadOnlyList<StateVector[]> arcs)
         {
             var written = new List<StateVector[]>(arcs.Count);
+            bool changed = false;
             for (int i = 0; i < arcs.Count; i++)
             {
                 if (i > 0 && arcs[i].Length == 1 && arcs[i][0].Epoch == arcs[i - 1][^1].Epoch)
                 {
+                    changed = true;
                     continue;
                 }
 
-                written.Add(arcs[i]);
+                var nodes = SpkNodes(arcs[i]);
+                changed |= !ReferenceEquals(nodes, arcs[i]);
+                written.Add(nodes);
             }
 
-            return written.Count == arcs.Count ? arcs : written;
+            return changed ? written : arcs;
+        }
+
+        /// <summary>
+        /// The states of an arc its SPK segment holds (#858, decided by S. Guillet, 2026-12-05): the stored states, in one
+        /// pass in epoch order, but a state nearer the last state kept than <see cref="PropagatedEphemeris.StencilSpacingFraction"/>
+        /// of the mean spacing of its 8-state index window on the stored arc (the indices i - 4 to i + 3 of the arc,
+        /// shifted to stay inside it, as <c>spkr09</c> takes them, but on the arc given, not on the arc written, so that a
+        /// dense cluster may leave a pair nearer than that fraction of the window SPICE reads), and a state whose epoch is the TDB second of
+        /// the file of the last state kept (<see cref="Kernels.SpkWriter.Seconds"/>), which no segment can hold; the first
+        /// and the last state are never left out, the last taking the place of the last state kept when it is near it, so
+        /// that the segment covers the stored states. Two nodes δ apart make Lagrange basis polynomials of the order of h/δ,
+        /// which amplify the error of each state: SPICE, which chooses its 8 nodes by index and cannot leave one out per
+        /// read as the managed read does (#742), read kilometres off them. An arc of two states, and an arc without such a
+        /// state (every arc of a propagation), is returned as it is, the same instance, so that its file is unchanged.
+        /// </summary>
+        internal static StateVector[] SpkNodes(StateVector[] arc)
+        {
+            int n = arc.Length;
+            if (n <= 2) return arc;
+            List<StateVector> kept = null;
+            int keptCount = 1;
+            var last = arc[0];
+            double lastSeconds = Kernels.SpkWriter.Seconds(last);
+            for (int i = 1; i < n; i++)
+            {
+                int lo = System.Math.Max(0, System.Math.Min(i - 4, n - 8));
+                int hi = System.Math.Min(n - 1, lo + 7);
+                double minimum = PropagatedEphemeris.StencilSpacingFraction * Lagrange.Gap(arc[lo], arc[hi]) / (hi - lo);
+                double seconds = Kernels.SpkWriter.Seconds(arc[i]);
+                if (Lagrange.Gap(last, arc[i]) >= minimum && seconds > lastSeconds)
+                {
+                    kept?.Add(arc[i]);
+                    keptCount++;
+                    last = arc[i];
+                    lastSeconds = seconds;
+                    continue;
+                }
+
+                // Left out: the states kept so far are arc[0 .. i - 1] when none was left out before
+                kept ??= new List<StateVector>(arc[..i]);
+                if (i == n - 1)
+                {
+                    // The end of the arc replaces the last state kept, never the first: a last state of the first state's
+                    // second, the arc's states all of one second, gives an arc the writer leaves out as before
+                    if (keptCount > 1) kept[^1] = arc[i];
+                    else kept.Add(arc[i]);
+                }
+            }
+
+            return kept == null ? arc : kept.ToArray();
         }
 
         /// <summary>

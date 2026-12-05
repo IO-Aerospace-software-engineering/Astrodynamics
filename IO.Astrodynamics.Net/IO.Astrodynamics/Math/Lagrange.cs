@@ -174,8 +174,9 @@ namespace IO.Astrodynamics.Math
             return n;
         }
 
-        // The seconds between two states, in the arithmetic of the distances
-        private static double Gap(StateVector a, StateVector b) => System.Math.Abs((b.Epoch - a.Epoch).TotalSeconds);
+        // The seconds between two states, in the arithmetic of the distances; also the gaps of the states an SPK of the stored
+        // states leaves out (#858, Spacecraft.SpkNodes)
+        internal static double Gap(StateVector a, StateVector b) => System.Math.Abs((b.Epoch - a.Epoch).TotalSeconds);
 
         // The distance of the former sort, in the same arithmetic
         private static double Distance(StateVector sv, in Time date) => System.Math.Abs((sv.Epoch - date).TotalSeconds);

@@ -2503,7 +2503,9 @@ public class SpiceApi
     /// <see cref="LoadKernels(FileSystemInfo)"/> loaded is first unloaded as <see cref="UnloadKernels(FileSystemInfo)"/> does, so that
     /// <see cref="GetLoadedKernels"/> no longer lists it (#706: before, it stayed listed while SPICE no longer held it), then
     /// every other load of it SPICE holds, under the names <see cref="WriteEphemeris"/> finds (review of #706: before, a
-    /// single unload, which left a second load, a meta-kernel's, holding the replaced data).
+    /// single unload, which left a second load, a meta-kernel's, holding the replaced data). A raw writer, as
+    /// <c>spkw09</c>: it writes every state it is given, two states a few ticks apart included, whose SPK SPICE reads far off
+    /// them (#858); <c>Spacecraft.WriteEphemeris</c> leaves such a state out before it writes.
     /// </summary>
     /// <param name="filePath">The SPK; the caller's <see cref="FileInfo"/> is refreshed once the file is written.</param>
     /// <param name="naifId">The NAIF identifier of the object.</param>
@@ -2658,6 +2660,10 @@ public class SpiceApi
     /// it (a link to the file, the file in a directory loaded through a link; review of #706). A hard link to the file and
     /// the file a symbolic link given as <paramref name="filePath"/> names keep what they name and stay loaded; a relative
     /// name other than the path (a meta-kernel's) is not found, and SPICE goes on reading the replaced data through it.
+    /// A raw writer: it writes every state it is given, as <c>spkw09_c</c> does; two states nearer each other than a small
+    /// fraction of the spacing of their neighbours make SPICE's Lagrange read of the file amplify the error of each state,
+    /// kilometres off for states a few ticks apart. <c>Spacecraft.WriteEphemeris</c> leaves such a state out of its SPK
+    /// (#858); here the caller gives the states the file holds.
     /// </remarks>
     /// <exception cref="ArgumentException">The full path of <paramref name="filePath"/> is longer than the 255 characters
     /// (UTF-8 bytes) of a kernel name SPICE takes; nothing is written (#673: CSPICE wrote under the name truncated to 255,

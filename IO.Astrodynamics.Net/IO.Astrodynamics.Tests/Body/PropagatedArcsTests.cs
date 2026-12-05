@@ -330,6 +330,8 @@ public class PropagatedArcsTests
         }
 
         Assert.True(run.ImpulseEpochs.Length >= 1, "no impulse executed");
+        // Every arc of a propagation is written whole, its SPK byte for byte as before #858 (Spacecraft.SpkNodes)
+        Assert.All(arcs, arc => Assert.Same(arc, Spacecraft.SpkNodes(arc)));
         Assert.True(m.FarReads > 0, "no far read");
         // Far from the impulses, the reads are those of the former sort of every stored state, to the bit
         Assert.Equal(0, m.FarDiffering);
