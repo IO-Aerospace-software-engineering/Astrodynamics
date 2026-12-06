@@ -59,15 +59,18 @@ public class StoredStateBalanceTests
     private const double Bound = PropagatedEphemeris.StencilLebesgueBound;
 
     // The thresholds: twice the worst of the reads of each test against its reference over Linux x64, Windows x64 and
-    // macOS arm64, rounded up (set from the CI of PR #920). The floor of the 60 s grid is that of #742
-    // (StoredStateStencilTests: 8.674e-4 m and 1.007e-6 m/s, 1.8e-3 m and 2.1e-6 m/s)
+    // macOS arm64, rounded up, the three alike to four digits (CI run 47630878195, 2026-12-06): the windows every 0.1 s
+    // and their clusters 8.083e-3 m and 9.101e-6 m/s (the MemoryDataProvider 8.047e-3 m), the mixed steps 9.200e-3 m and
+    // 1.038e-5 m/s, the 20 random configurations 1.948e-2 m and 3.935e-5 m/s. The windows every 2, 1 and 0.5 s read the
+    // floor of the 60 s grid, 8.646e-4 m and 9.749e-7 m/s, within the bounds of #742 for that grid (StoredStateStencilTests:
+    // twice 8.674e-4 m and 1.007e-6 m/s over the three platforms, 1.8e-3 m and 2.1e-6 m/s)
     private const double FloorPosition = 1.8e-3;
     private const double FloorVelocity = 2.1e-6;
     private const double DensePosition = 1.7e-2;
     private const double DenseVelocity = 1.9e-5;
     private const double MixedPosition = 1.9e-2;
     private const double MixedVelocity = 2.1e-5;
-    private const double RandomPosition = 4.3e-2;
+    private const double RandomPosition = 3.9e-2;
     private const double RandomVelocity = 7.9e-5;
 
     // ------------------------------------------------------------------------------------------------ arcs
@@ -248,7 +251,7 @@ public class StoredStateBalanceTests
     /// <summary>
     /// Random configurations: a grid of 30, 60 or 120 s over 2 h, one to three windows of a step h/10^0.5 to h/10^3 and of 5
     /// to 120 s, zero to three clusters of 2 to 4 states 1 to 11 ticks apart, read at 3000 random epochs (20 of the 160
-    /// configurations of the design, whose worst read 2.11e-2 m and 3.94e-5 m/s; before #861, 5.03e12 m). Within
+    /// configurations of the design, whose worst read 2.11e-2 m and 3.94e-5 m/s on Linux; before #861, 5.03e12 m). Within
     /// <see cref="RandomPosition"/> of SGP4, never worse than the read without the rule.
     /// </summary>
     [Fact]
