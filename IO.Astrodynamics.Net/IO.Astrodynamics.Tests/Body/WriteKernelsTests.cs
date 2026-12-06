@@ -57,7 +57,7 @@ public sealed class WriteKernelsTests : IDisposable
     }
 
     // A spacecraft with two instruments and a nadir attitude, an apogee raise and a TRIAD after it, propagated 1 h, the burn about 45 min in
-    private static Spacecraft Propagated(int naifId, string integrator, string name = null, params (string Name, int Id)[] instruments) =>
+    internal static Spacecraft Propagated(int naifId, string integrator, string name = null, params (string Name, int Id)[] instruments) =>
         Propagated(naifId, integrator, name, spacecraft =>
         {
             spacecraft.AddCircularInstrument("CAM", 0.5, Vector3.VectorZ, Vector3.VectorY, new Vector3(0.3, 0.5, 0.2));
@@ -140,7 +140,7 @@ public sealed class WriteKernelsTests : IDisposable
         return memory.ToArray();
     }
 
-    private static string[] Loaded() => SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName).ToArray();
+    internal static string[] Loaded() => SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName).ToArray();
 
     [Theory]
     [InlineData("VV")]
@@ -916,10 +916,49 @@ public sealed class WriteKernelsTests : IDisposable
     }
 
     [Fact]
+    public void WriteKernels_OfAKernelBackedSpacecraft_IsRefused()
+    {
+        var spacecraft = Propagated(-9318, "VV");
+        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "source")));
+        var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
+
+        AssertRefusedUnchanged(twin, new DirectoryInfo(Path.Combine(_root.FullName, "twin")), "kernel-backed");
+    }
+}
+
+/// <summary>
+/// <see cref="SpacecraftKernels.Dispose"/> after the directory of the set is deleted, its files still loaded (#673), in
+/// <see cref="ColdStartCollection"/>, which runs alone (#925): CSPICE keeps a limited number of DAFs open and reconnects
+/// the others as it reads them, so an SPK read of another class while the deleted SPK is loaded failed with
+/// "Attempt to reconnect logical unit to file ... failed".
+/// </summary>
+[Collection(nameof(ColdStartCollection))]
+public sealed class WriteKernelsDeletedDirectoryTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("write-kernels-deleted-");
+
+    public WriteKernelsDeletedDirectoryTests()
+    {
+        TestKernels.EnsureSolarSystem();
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            _root.Delete(true);
+        }
+        catch (IOException)
+        {
+            // A file a failed test left loaded on Windows
+        }
+    }
+
+    [Fact]
     public void Dispose_AfterTheDirectoryIsDeleted_UnloadsEverything()
     {
         // #673: the unloads of one pass repair each other's failures on the deleted text kernels
-        var spacecraft = Propagated(-9317, "VV");
+        var spacecraft = WriteKernelsTests.Propagated(-9317, "VV");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "deleted"));
         var kernels = spacecraft.WriteKernels(target);
         var files = kernels.Files.ToArray();
@@ -936,18 +975,8 @@ public sealed class WriteKernelsTests : IDisposable
 
         kernels.Dispose();
         Assert.False(kernels.IsLoaded);
-        var loaded = Loaded();
+        var loaded = WriteKernelsTests.Loaded();
         Assert.All(files, x => Assert.DoesNotContain(x.FullName, loaded));
         Assert.All(files, x => Assert.False(SpiceApi.Instance.HoldsKernelFile(x)));
-    }
-
-    [Fact]
-    public void WriteKernels_OfAKernelBackedSpacecraft_IsRefused()
-    {
-        var spacecraft = Propagated(-9318, "VV");
-        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "source")));
-        var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
-
-        AssertRefusedUnchanged(twin, new DirectoryInfo(Path.Combine(_root.FullName, "twin")), "kernel-backed");
     }
 }
