@@ -145,9 +145,9 @@ public sealed record CovariancePropagationOptions
     /// <para>
     /// On, the step follows the error of Φ and Ψ, so it needs partials that are smooth along the trajectory. The density
     /// gradient of the drag partials is taken in geodetic coordinates, without rounding noise of its own, so the steps
-    /// stay ordinary in dense air (US 1976 at 200 km over 2 min: 6 to 10 steps from 1e-11 to 1e-13, against 107 290 at
+    /// stay ordinary in dense air (US 1976 at 200 km over 2 min: 3 to 5 steps from 1e-11 to 1e-13, against 107 290 at
     /// 1e-11 and no end at 1e-13 before #420). The SRP partials take the analytic derivative of the shadow function in
-    /// the penumbra, so the steps stay ordinary through eclipses too (a Sun-synchronous LEO over one day: 1 645 to 4 639
+    /// the penumbra, so the steps stay ordinary through eclipses too (a Sun-synchronous LEO over one day: 884 to 2 583
     /// steps from 1e-11 to 1e-14, against 23 967 at 1e-13 and a failure at 1e-14 before #423). At the minimum step size
     /// of <see cref="Integrators.RK78Integrator"/> (below 10 ms), a step that only the error of Φ and Ψ rejects, the
     /// state meeting its tolerance, is accepted on the error of the state: on the first steps of a segment in dense air
@@ -160,7 +160,7 @@ public sealed record CovariancePropagationOptions
     /// 11.3.0, and in SSB mode about a planet, where the rounding of the heliocentric coordinates dominates its error,
     /// collapsed the step (an hour of an equatorial LEO at every tolerance on 2024-03-01; 21, 26, 56 steps at 1e-9 to
     /// 1e-11 since). In SSB mode about a planet, at 1e-12, the step control follows the rounding of the heliocentric
-    /// position (574 to 2 033 steps for an hour of LEO), and a trajectory does not converge below a few millimetres per
+    /// position (574 to 2 071 steps for an hour of LEO), and a trajectory does not converge below a few millimetres per
     /// hour whatever the tolerance: propagate about the planet for better.
     /// </para>
     /// </remarks>

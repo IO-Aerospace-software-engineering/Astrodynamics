@@ -115,8 +115,9 @@ public class SegmentBufferTests
         _output.WriteLine($"MEASURE #768 initial step {initialStep:E0} s, {mode}, 600 s at {Tolerance:E0}: {steps} steps " +
                           $"(capacity {solution.Segments.Sum(s => s.StepCapacity)}), against the default initial step " +
                           $"{distance:E2} m, Φ {phi:E2}");
-        // Twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second significant digit; Linux x64
-        // (2026-12-06): 1.58e-8 m and 5.06e-14 at 1e-5 s, 1.91e-8 m and 6.55e-14 at 2e-4 s (before #904, which measures
+        // Twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second significant digit (CI run
+        // 47631111926 at 1a65dff): 1.58e-8 m and 5.06e-14 at 1e-5 s, 1.91e-8 m and 6.55e-14 at 2e-4 s, on every platform
+        // (before #904, which measures
         // each entry of Φ against its 3×3 block and so takes fewer steps, 23 to 27 here: 7.51e-9 m and 3.07e-15, 3.84e-9 m
         // and 1.23e-15, CI run 46611949377)
         Assert.True(distance < 3.9e-8, $"{distance:E2} m");

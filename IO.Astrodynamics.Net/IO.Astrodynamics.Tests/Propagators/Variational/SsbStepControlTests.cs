@@ -91,11 +91,12 @@ public class SsbStepControlTests
     }
 
     /// <summary>
-    /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 21, 28, 137 and 2 033 steps
-    /// from 1e-9 to 1e-12 on Linux x64 (before #904 27, 55, 2 647 and 33 941; 27 and 34 about the Earth at 1e-9 and
-    /// 1e-10); at 1e-12 the step control of Φ still follows the rounding of the heliocentric position (an ulp of
-    /// 3.05e-5 m). Φ is checked against Φ of the same SSB propagation without the option at 1e-12, the same dynamics,
-    /// which resolves Φ to 8.6e-10 only on Linux x64 (against 1e-13, itself 1 988 steps, printed): a bound below that
+    /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 21, 28, 137 and 2 002 to 2 071
+    /// steps from 1e-9 to 1e-12 over the three platforms (before #904 27, 55, 2 287 to 2 647 and 33 908 to 34 106; 27 and
+    /// 34 about the Earth at 1e-9 and 1e-10); at 1e-12 the step control of Φ still follows the rounding of the
+    /// heliocentric position (an ulp of 3.05e-5 m). Φ is checked against Φ of the same SSB propagation without the option
+    /// at 1e-12, the same dynamics, which resolves Φ to 4.5e-10 to 1.1e-9 only over the three platforms (against 1e-13,
+    /// itself 1 921 to 1 988 steps, printed): a bound below that
     /// resolution would measure the reference, so the bounds are not below twice it, and check that Φ agrees within it,
     /// not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's acceleration by
     /// the unlisted planets (the two runs end 0.39 m apart after the hour, their Φ 5e-8 apart). The equatorial orbits and
@@ -127,23 +128,27 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64; Linux x64 (2026-12-06): 21, 28, 137 and 2 033 steps
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 47631111926 at 1a65dff, 2026-12-06): 21, 28, 137
+    // steps on the three, and 2 033 (Linux), 2 002 (Windows), 2 071 (macOS) at 1e-12
     private const int SsbSteps9 = 42;
     private const int SsbSteps10 = 56;
     private const int SsbSteps11 = 274;
-    private const int SsbSteps12 = 4066;
+    private const int SsbSteps12 = 4142;
 
     // Φ against Φ at 1e-12 without the option, relative per 3×3 block: twice the worst over the three platforms, and not
-    // below twice the worst resolution of that reference (the floor of 1e-9 to 1e-11); Linux x64 (2026-12-06): 4.0e-10,
-    // 1.3e-10, 9.2e-11 and 2.8e-9, the reference resolved to 8.6e-10
-    private const double SsbPhi9 = 1.8e-9;
-    private const double SsbPhi10 = 1.8e-9;
-    private const double SsbPhi11 = 1.8e-9;
-    private const double SsbPhi12 = 5.6e-9;
+    // below twice the worst resolution of that reference, 1.09e-9 on Windows x64 (the floor of 1e-9 to 1e-11; CI run
+    // 47631111926): Linux x64 4.0e-10, 1.3e-10, 9.2e-11, 2.8e-9 (reference 8.6e-10); Windows x64 4.0e-10, 1.3e-10,
+    // 9.2e-11, 2.6e-9 (1.09e-9); macOS arm64 1.4e-10, 3.8e-10, 4.3e-10, 3.7e-9 (4.5e-10). The bounds of #902 at 1e-9 and
+    // 1e-10, 3.0e-10 and 3.7e-10, lay below that resolution
+    private const double SsbPhi9 = 2.2e-9;
+    private const double SsbPhi10 = 2.2e-9;
+    private const double SsbPhi11 = 2.2e-9;
+    private const double SsbPhi12 = 7.5e-9;
 
     /// <summary>
     /// The lunar orbit propagated about the Earth with the option completes, its error measured relative to the Moon,
-    /// which dominates it (#904): 17, 22, 27 and 36 steps from 1e-9 to 1e-12 on Linux x64; before #904 22, 28, 37 and 357
+    /// which dominates it (#904): 17, 22, 27 and 36 steps from 1e-9 to 1e-12 on the three platforms; before #904 22, 28,
+    /// 37 and 309 to 357
     /// (part of it the scale |r0| of the columns of Y about the Earth, which the design of #389 keeps, an entry of Y now
     /// measured against its block), and 22, 28, 37 and 48 for the same orbit propagated about the Moon.
     /// </summary>
@@ -165,7 +170,7 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over the three platforms; Linux x64 (2026-12-06): 17, 22, 27 and 36 steps
+    // Twice the worst over the three platforms (CI run 47631111926): 17, 22, 27 and 36 steps on each
     private const int LunarSteps9 = 34;
     private const int LunarSteps10 = 44;
     private const int LunarSteps11 = 54;

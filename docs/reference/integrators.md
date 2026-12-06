@@ -255,8 +255,9 @@ barycentre with the Earth, the Moon and the Sun), RK7(8) costs about 1 ms per pr
 mode, a state component near zero measured against atol alone while the heliocentric position rounded it:
 5 210 for the hour of the LEO of #544; since #389, which reads the
 Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour; since
-[#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), the error of the state relative to the Earth, 1 083 steps over these 6 h on Linux x64, 193 for that
-hour), and
+[#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), the error of the state relative to the Earth, 1.6 to 1.9 ms per propagated hour and
+1 070 to 1 095 steps over these 6 h on Linux x64, Windows x64 and macOS arm64, CI run 47631111926, 193 for that hour on
+Linux x64), and
 Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
 (2 160 steps) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
 macOS arm64, no threshold; decision 30 of lot L4).

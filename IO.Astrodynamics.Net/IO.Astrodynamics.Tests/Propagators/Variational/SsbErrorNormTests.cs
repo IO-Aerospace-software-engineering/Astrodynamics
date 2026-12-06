@@ -170,9 +170,10 @@ public class SsbErrorNormTests
         }
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64; Linux x64 (2026-12-05): equatorial 03-01 16, 20, 32,
-    // 193 steps; 06-21 16, 21, 31, 185 (main: 28, 157, 1 686, 17 097); 09-21 16, 21, 30, 149 (main: 17, 22, 50, 1 596);
-    // node 17, 21, 32, 215
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 47631111926 at 1a65dff, 2026-12-06): equatorial
+    // 03-01 16, 20, 32, 193 steps on the three; 06-21 16, 21, 31, 185 (Linux, Windows), 182 at 1e-12 (macOS) (before
+    // #904: 28, 157, 1 686, 17 097); 09-21 16, 21, 30, 149 (before: 17, 22, 50, 1 596); node 17, 21, 32, 215 (Linux,
+    // macOS), 213 at 1e-12 (Windows)
     private static int[] StepsWithoutTheOption(string name) => name switch
     {
         "equatorial-0301" => new[] { 32, 40, 64, 386 },
@@ -181,23 +182,26 @@ public class SsbErrorNormTests
         _ => new[] { 34, 42, 64, 430 }
     };
 
-    // Twice the worst over the three platforms; Linux x64 (2026-12-05): equatorial 03-01 21, 26, 56, 1 992 steps; 06-21
-    // 21, 27, 55, 1 389; 09-21 21, 27, 54, 574 (main collapsed on the three, but 51 110 steps at 1e-9 on 09-21); node 21,
-    // 27, 122, 1 897 (main: 27, 50, then a collapse)
+    // Twice the worst over the three platforms (CI run 47631111926): equatorial 03-01 21, 26, 56 steps on the three, at
+    // 1e-12 1 992 (Linux), 1 927 (Windows), 1 965 (macOS); 06-21 21, 27, 55, then 1 389, 1 389, 1 381; 09-21 21, 27, 54,
+    // then 574, 574, 578 (before #904 a collapse on the three dates, but 51 110 steps at 1e-9 on 09-21); node 21, 27, then
+    // 122, 97, 97 at 1e-11 and 1 897, 1 897, 1 870 at 1e-12 (before: 27, 50, then a collapse)
     private static int[] StepsWithTheOption(string name) => name switch
     {
         "equatorial-0301" => new[] { 42, 52, 112, 3984 },
         "equatorial-0621" => new[] { 42, 54, 110, 2778 },
-        "equatorial-0921" => new[] { 42, 54, 108, 1148 },
+        "equatorial-0921" => new[] { 42, 54, 108, 1156 },
         _ => new[] { 42, 54, 244, 3794 }
     };
 
-    // The end state against the fixed steps, at the floor of SSB mode: twice the worst over the three platforms; Linux x64
-    // (2026-12-05) 3.3e-4 to 4.6e-3 m
+    // The end state against the fixed steps, at the floor of SSB mode: twice the worst over the three platforms (CI run
+    // 47631111926); 3.3e-4 to 4.6e-3 m on each (the fixed steps of 30 s against 20 s 2.2e-4 to 2.4e-3 m)
     private const double EndBound = 9.2e-3;
 
-    // Φ against the fixed-step Φ, relative per 3×3 block: twice the worst over the three platforms; Linux x64
-    // (2026-12-05) 1.1e-10 to 7.0e-10 at 1e-9 to 1e-11, 6.0e-10 to 3.9e-9 at 1e-12
+    // Φ against the fixed-step Φ, relative per 3×3 block: twice the worst over the three platforms (CI run 47631111926),
+    // and not below the resolution of the fixed-step Φ (30 s against 20 s: 7.5e-11 to 6.4e-10); 9.7e-11 to 7.0e-10 at
+    // 1e-9 to 1e-11 on each; at 1e-12, where the step control of Φ follows the rounding of the heliocentric position,
+    // 6.0e-10 to 3.9e-9 (Linux), 6.0e-10 to 3.9e-9 (Windows), 5.4e-10 to 9.8e-9 (macOS, 03-01)
     private const double PhiBound = 1.4e-9;
-    private const double PhiBound12 = 7.8e-9;
+    private const double PhiBound12 = 2.0e-8;
 }

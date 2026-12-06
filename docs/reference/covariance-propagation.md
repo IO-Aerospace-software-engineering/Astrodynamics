@@ -129,11 +129,12 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   [#434](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/434)). With the option, at 1e-12,
   Ψ_Cr is within 7.7e-8 (J2000) and 1.9e-8 (ECLIPJ2000) of the same propagation at 1e-13, relative to the local Ψ_Cr,
   over the whole arc (1.5e-8 and 2.7e-8 with the TT time argument, 2026-11-01; 3.2e-8 and 6.5e-9 with the nearest tick
-  of #625, 2026-11-11; 1.7e-8 in both with #445, 2026-12-05). When Ψ_Cr matters (Cr as a consider parameter, in an
+  of #625, 2026-11-11; 1.7e-8 in both with #445, 2026-12-05; 7.4e-8 and 6.7e-8 with the block norm of
+  [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), the Linux job of CI run 47631111926, 2026-12-06). When Ψ_Cr matters (Cr as a consider parameter, in an
   orbit with eclipses), use the option. Before #445 a tighter tolerance reduced the error without it a hundredfold or
   more, not below 1e-4 at every crossing; since #445 that error is 7.4e-6 of the largest Ψ_Cr at 1e-12, and 1e-14
   halves it (3.2e-6). In the same case, Φ and Ψ_Cd stay below 2.1e-8 and 4.4e-7 (at 5.123 h; measured 2026-10-24;
-  2.0e-8 and 3.6e-7 on 2026-11-01, 2.0e-8 and 2.7e-7 on 2026-11-11, 1.6e-9 and 1.3e-8 on 2026-12-05 with #445).
+  2.0e-8 and 3.6e-7 on 2026-11-01, 2.0e-8 and 2.7e-7 on 2026-11-11, 1.6e-9 and 1.3e-8 on 2026-12-05 with #445, 1.6e-9 and 1.2e-8 on 2026-12-06 with #904).
 - `IncludeInStepControl` has no effect with a fixed-step `RK78Integrator(fixedStepSizeSeconds)`, which controls no step.
 - With `IncludeInStepControl`, the embedded error of Y joins the error of the state: each column of Y is scaled by the
   perturbation it stands for (|r0|, |v0|, or |p|, 1 when p = 0), and each entry is measured against atol + rtol times
@@ -149,8 +150,10 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   along the trajectory. The density gradient of the drag partials is taken in geodetic coordinates, without rounding
   noise of its own (dρ/dh in closed form for the US 1976 and Mars atmospheres, the derivatives of NRLMSISE-00 in its
   inputs): in dense air the steps stay ordinary. Over 2 min of flight on a circular orbit with drag alone (A/m =
-  0.1 m²/kg): US 1976 at 200 km, 6, 7 and 10 steps at 1e-11, 1e-12 and 1e-13; NRLMSISE-00 at 200 km (on its 200 km
-  cutoff), 6, 26 and 321; at 400 km, 11 at 1e-13; 2 steps without the option. Before [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420) the same cases took 107 290
+  0.1 m²/kg): US 1976 at 200 km, 3, 4 and 5 steps at 1e-11, 1e-12 and 1e-13; NRLMSISE-00 at 200 km (on its 200 km
+  cutoff), 3, 3 to 4 and 8 to 10; at 400 km, 3 at 1e-13; 2 steps without the option (Linux x64, Windows x64 and macOS
+  arm64, CI run 47631111926, 2026-12-06, with the block norm of #904; before it 6, 7 and 12, then 6, 24 to 32 and 321 to 336, and
+  11 to 14). Before [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420) the same cases took 107 290
   steps or did not finish. On a whole propagation (R2: LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag, one
   day, with Ψ_Cd; Linux, Release, best of 3, measured 2026-10-21): without the option, the same steps and 15 % (1e-12)
   to 22 % (1e-13) more time than before, for the two more model evaluations of each drag partials call; with the
@@ -178,7 +181,11 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   466 on Windows, 252 and 458 on macOS arm64. With no step across a shadow contact
   ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445), Linux, Release,
   2026-12-04): R3 1 226, 1 737, 2 578 and 4 269 with the option, 653, 825, 1 093 and 1 451 without it; R4 218 and 315
-  (89 and 119 without it); the eclipsing case with a maneuver 453, 645 and 933 at 1e-12, 1e-13 and 1e-14. Before #423 the central differences of the acceleration carried the
+  (89 and 119 without it); the eclipsing case with a maneuver 453, 645 and 933 at 1e-12, 1e-13 and 1e-14. With the block
+  norm of Y of [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (CI run
+  47631111926, 2026-12-06, Linux x64, Windows x64 and macOS arm64): R3 884 to 889, 1 247 to 1 259, 1 747 to 1 753 and
+  2 556 to 2 583 with the option, the steps without it unchanged; R4 155 to 156 and 231 to 232; the eclipsing case 324
+  to 327, 451 to 455 and 640 to 652. Before #423 the central differences of the acceleration carried the
   rounding of the shadow fraction, which the step of the velocity rows of Φ followed: R3 took 1 947, 4 379 and 23 967
   steps, 21 596 of them in its 265 s of penumbra at 1e-13, and stopped on the guard below at 13.3 h at 1e-14 (on 100
   rejections at 15.0 h before [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420)); R4
@@ -224,10 +231,11 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   the tolerance or set `IncludeInStepControl` to false when it is that of Y, relax the tolerance when it is that of
   the state (a force that is not smooth itself). No legitimate propagation measured takes 10 000 steps with the option
   within 100 s: the guard holds on the mean step, and the longest runs of the option are far above it (SSB mode about
-  the Earth at 1e-12, up to 2 033 steps for an hour since #904, a mean of 1.8 s; 33 941 since #389 before it, 0.11 s);
+  the Earth at 1e-12, up to 2 071 steps for an hour since #904, a mean of 1.7 s; 33 941 since #389 before it, 0.11 s);
   the closest before [#423](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/423), R3 at 1e-13,
   took 10 000 consecutive steps over 5 947 s at its shadow crossings (a mean of 0.595 s, 60 times the threshold), and
-  1 000 over 0.174 s; it now takes 2 578 steps a day on Linux with no step across a shadow contact (#445; 2 964 with
+  1 000 over 0.174 s; it now takes 1 753 steps a day on Linux with the block norm of #904 (1 747 to 1 753 over the
+  three platforms; 2 566 before it), 2 578 with no step across a shadow contact (#445; 2 964 with
   the nearest tick of #625, 2 984 with the TT time
   argument of #501, 2 970 before it, 2 972 before #410), and at 1e-14 its shortest 1 000 consecutive steps covered 17 666 s before #501 (16 368 s before #434; not
   measured again). The threshold is 50 times above the mildest collapse measured before
@@ -245,10 +253,10 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   frame, a node at any inclination, a burn at a node included) collapsed the step: an hour of an equatorial LEO at every
   tolerance on 2024-03-01 and 2024-06-21, and on 2024-09-21 from 1e-10 (51 110 steps at 1e-9), an orbit of 0.9 rad
   starting at its node at 1e-11. It now takes 21 steps at 1e-9, 26 to 27 at 1e-10 and 54 to 56 at 1e-11 on these three
-  dates, 122 at 1e-11 for the node, and the inclined LEO of #544 21, 28 and 137 steps at 1e-9 to 1e-11 (27, 55 and
-  2 647 before) (Linux x64). At 1e-12 the step control of Φ still follows the rounding of the heliocentric position, the
-  relative jitter of the gravity gradient (about 7e-12) meeting rtol: 574 to 2 033 steps for these hours (33 941 for
-  the LEO of #544 before). Without the option the floor of the state is gone as well: the equatorial LEO takes 16 to 31
+  dates, 97 to 122 at 1e-11 for the node, and the inclined LEO of #544 21, 28 and 137 steps at 1e-9 to 1e-11 (27, 55 and
+  2 287 to 2 647 before) (Linux x64, Windows x64 and macOS arm64, CI run 47631111926). At 1e-12 the step control of Φ still
+  follows the rounding of the heliocentric position, the relative jitter of the gravity gradient (about 7e-12) meeting
+  rtol: 574 to 2 071 steps for these hours (33 908 to 34 106 for the LEO of #544 before). Without the option the floor of the state is gone as well: the equatorial LEO takes 16 to 31
   steps at 1e-9 to 1e-11 and 149 to 215 at 1e-12 on the three dates (157, 1 686 and 17 097 at 1e-10 to 1e-12 on
   2024-06-21 before), against 17 to 35 about the Earth. In SSB mode about a planet a trajectory does not converge below
   a few millimetres per hour, whatever the integrator: fixed RK7(8) steps from 60 s to 6 s scatter by 0.6 to 6.7 mm
