@@ -1018,7 +1018,12 @@ of 1.5e-8. The chosen steps stay, 10 m the smallest of the sweeps of Φ of R3 an
 after [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too (run 47505025202 of
 `long-validation.yml`, 2026-12-05), another draw: R1 1.68e-8 and 2.30e-8, R2 3.44e-8 and 1.66e-7, R3 2.24e-8 and
 2.44e-8, R4 8.93e-9 and 6.51e-9, R5 4.18e-7 and 7.65e-7, the eclipsing case 9.66e-9 and 2.36e-8, every chosen step of Φ
-the smallest of its sweep at 1e-14 and R3, R4 and R5 within their records.
+the smallest of its sweep at 1e-14 and R3, R4 and R5 within their records. With the block norm of
+[#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (run 47631112576 of
+`long-validation.yml`, 2026-12-06), which moves the steps of the propagations under test that take Φ and Ψ into their
+step control, the references unchanged: R3 2.23e-8 and 2.43e-8, the eclipsing case 1.96e-8 and 3.45e-8, R1, R2, R4 and
+R5 as above, every chosen step of Φ still the smallest of its sweep at 1e-14, and Ψ_Cd of the eclipsing case 6.57e-8 at
+its chosen step of 30 % (8.62e-8 before), against its record of 4.1e-7.
 
 **Start of the reference.** A propagation takes a state vector given at the start of its window as it is, so each
 reference propagation starts from exactly its perturbed state. Until
