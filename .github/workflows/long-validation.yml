@@ -5,8 +5,8 @@ name: Long validation
 # partials, the cost of the conjunction analysis; phase 2, feature 1), excluded from the CI and the CD (decisions of
 # S. Guillet, 2026-10-06 and 2026-10-22). They are skipped unless IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this
 # workflow sets. Run by hand, on Linux, with the native library built from the sources as in the CI: before each
-# release, and on a pull request that changes the dynamics these tests measure. About 117 min on the runner (117 min 0 s,
-# tests 114.29 min, run 47505025202, 2026-12-05, after #389 and #445).
+# release, and on a pull request that changes the dynamics these tests measure. About 85 min on the runner (84 min 53 s,
+# tests 82.67 min, run 47655047352, 2026-12-06, on the tree of 11.3.0).
 on:
   workflow_dispatch:
 

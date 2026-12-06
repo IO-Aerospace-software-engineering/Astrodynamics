@@ -28,7 +28,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// SGP4 (CSPICE <c>evsgp4_c</c>) at the instant read, the states given to <c>Spacecraft.AddPropagatedStates</c> its own
 /// states, as in the measurement of the issue, or the two-body closed form (<see cref="KeplerianElements"/>) of a GTO from
 /// its perigee; the reads the rule leaves as they were are compared bit for bit with the read without it
-/// (<see cref="Lagrange.InterpolateSorted"/> without a bound, the read of 11.2.1), and the rule itself with an independent
+/// (<see cref="Lagrange.InterpolateSorted"/> without a bound, the read of #859), and the rule itself with an independent
 /// implementation of its statement (<see cref="Reference"/>).
 /// </summary>
 public class StoredStateBalanceTests

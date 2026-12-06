@@ -405,7 +405,7 @@ entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange
 nearest to the epoch by their own epochs, with the rule of the stored states of a spacecraft (#742, see
 [Spacecraft](spacecraft.md)): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
 farther from the epoch is left out and the next one outwards taken, since two nodes δ apart among nodes h apart amplify
-the errors of the states by about h/δ (11.2.1, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
+the errors of the states by about h/δ (11.3.0, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
 and the ISS's SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off SGP4, 8.7e-4 m since);
 without such a pair the read is the former one, bit for bit, for states added under epochs in the order of their
 own. A read strictly between the first and the last state of an item whose 8 nodes amplify the errors of the states by

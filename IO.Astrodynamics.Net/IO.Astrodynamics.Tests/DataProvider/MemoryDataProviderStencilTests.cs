@@ -24,7 +24,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// stored states of a spacecraft (#742, <see cref="PropagatedEphemeris.StencilSpacingFraction"/>). The reference is SGP4
 /// (CSPICE <c>evsgp4_c</c>) at the instant read, the states added being its own states, as in #742's measurement; the reads
 /// without a near pair are compared bit for bit with the public <see cref="Lagrange.Interpolate(StateVector[], Time, int)"/>
-/// of the entries, the read before 11.2.1, and that public method, unchanged, with the exact Lagrange polynomial through
+/// of the entries, the read before 11.3.0, and that public method, unchanged, with the exact Lagrange polynomial through
 /// its 8 nearest states, computed in rational arithmetic. The providers are instances read directly: no test of this
 /// process sets the global provider (#631).
 /// </summary>
@@ -176,7 +176,7 @@ public class MemoryDataProviderStencilTests
     /// <summary>
     /// Entries without a near pair (the 60 s grid, the grid with a state 5 s after the last, beyond a twentieth of the
     /// mean spacing, and states at random steps of 20 to 60 s), read bit for bit as the public
-    /// <see cref="Lagrange.Interpolate(StateVector[], Time, int)"/> of the entries, the read before 11.2.1; and so are
+    /// <see cref="Lagrange.Interpolate(StateVector[], Time, int)"/> of the entries, the read before 11.3.0; and so are
     /// entries added under epochs 0.3 s after their own, in the same order, whose reads interpolate the states by their own
     /// epochs, a read at an entry's epoch returning that entry.
     /// </summary>

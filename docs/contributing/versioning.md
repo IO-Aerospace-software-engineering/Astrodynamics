@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.2.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.2.0` |
+| NuGet (`IO.Astrodynamics`) | `11.3.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.3.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -53,9 +53,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 11.3.0
 
-A patch of 11.2.0 that fixes seven defects found by the reviews of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850) and of 11.2.0, its new refusals patches under D1 of #850 since the results they remove were wrong. It also states again the limit of SSB mode, with its trigger and its cause.
+A minor version of 11.2.0 that carries the defects found after it and the fixes of [#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861) and [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904); its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
 
 **Changed**
 
@@ -75,13 +75,15 @@ A patch of 11.2.0 that fixes seven defects found by the reviews of [#850](https:
 
 **Known limitations**
 
-Those of [11.2.0](#1120), except a TLE epoch outside 1957–2056 ([#880](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/880)), the kernels of a removed instrument ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)), the int count of Velocity-Verlet ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)), an SPK of stored states a few ticks apart ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858)), the stencil of `MemoryDataProvider` ([#859](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/859)), a Lagrange point built at J2000 ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862)) and the elements about an observer of GM 0 ([#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863)) and a read beside an added window of a much shorter step ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861)), fixed by this release. The limitations restated or new:
+Those of [11.2.0](#1120), but a TLE epoch outside 1957–2056 ([#880](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/880)), SSB mode with `IncludeInStepControl` ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)), the kernels of a removed instrument ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873)), the step of Velocity-Verlet ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)), an SPK written from two stored states a few ticks apart ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858)), the stencil of `MemoryDataProvider` ([#859](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/859)), a read beside an added window of a much shorter step ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861)), a Lagrange point built from its state at J2000 TDB ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862)) and the elements of a state about an observer of GM 0 ([#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863)), fixed by this release, and:
 
 - **SSB mode about a planet** ([#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389), [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904)): a trajectory does not converge below a few millimetres per hour, the rounding of the heliocentric state (fixed steps of 60 s to 6 s scatter by 0.6 to 6.7 mm over an hour of LEO); at 1e-12 the step control with `IncludeInStepControl` follows that rounding (574 to 2 071 steps for an hour of LEO), and an integrator the caller filled with its forces keeps the floors of before. Propagate about the planet ([Covariance propagation](../reference/covariance-propagation.md#options)).
 - **A read past a dense window at the end of an arc** ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861), decision 4 of its design): within the light-time margin outside an arc, a read extrapolates the 8 nearest states as before, so past a window of a much shorter step at the end of an arc it extrapolates that window (1.02e3 m off SGP4 1.28 s past a window every 0.1 s in a 60 s grid). The propagations do not meet it. Workaround: end an added arc on states of the step of its neighbours.
 - **The SPK of a dense window beside a sparse one** ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915)): SPICE's type-9 read takes its 8 states by index, so beside a dense part of an arc it reads states of one side (the ISS every 60 s with a window every 0.1 s: 2.8e3 m off SGP4; 4.6e-3 m at 0.5 s). The propagations do not meet it. Workaround: windows of comparable steps.
 - **The memory of Velocity-Verlet** ([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864)): Velocity-Verlet reserves the exact count of its steps, so a count an array holds but memory does not (a step of 1 µs over 600 s, 6e8 steps, 96 GB) fails with `OutOfMemoryException` after the re-arm. Keep a step of the order of a second (the default, 1 s).
 - **Kernels `WriteKernels` does not read** ([#873](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/873), [#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916)): it compares the names and codes of the text kernels of its directory only, so a copy of the set with other angles or states is accepted and a later load of the directory reads whichever copy SPICE loads last; a stale SPK, CK or clock kernel of an earlier name, without its frame kernel, is not detected, and a meta-kernel of the tree is not followed. Write one spacecraft per directory, cleaned before it is written under another name.
+- **The centre and barycentre of motion of a Lagrange point** ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)): `LagrangePoint` reports a `CenterOfMotionId` of 10 and a `BarycenterOfMotionId` of 3 for all five points, which contradicts `CelestialItem.FindCenterOfMotionId`, `FindBarycenterOfMotionId` and the point's own orbit about the Earth barycentre. Read the observer of its `InitialOrbitalParameters` instead.
+- **Gauss's orbit determination about a centre without a GM** ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)): `InitialOrbitDetermination.CreateFromGaussMethod` reads the GM of its expected centre unchecked, so about a Lagrange point or a body without `BODYnnn_GM` it returns an orbit without meaning and no exception, where the conversions throw since [#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863). Determine the orbit about a body with a GM.
 
 ### 11.2.0
 
