@@ -265,7 +265,26 @@ across the jump:
   spoil could have bettered where the truncation of a sparse grid dominates (the ISS every 300 s, 26 m at the end
   with a state 0.003 to 0.03 step after the last left out, 1.6 m with it). The rule reads the mean spacing of the 8, so
   it also leaves out states of a dense window given beside a sparse one when both are among the 8 nearest. No output
-  of a propagation is that near another, and its reads are unchanged, to the bit. A read
+  of a propagation is that near another, and its reads are unchanged, to the bit. A read strictly inside an arc
+  whose stencil amplifies the errors of its states by more than 32 (its Lebesgue function at the epoch, the sum of the
+  absolute values of its Lagrange coefficients; internal `PropagatedEphemeris.StencilLebesgueBound`) reads a balanced
+  stencil instead ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861), decided by
+  S. Guillet, 2026-12-05): beside a window of a much shorter step given to `AddPropagatedStates`, the 8 nearest states
+  lie in the window, on one side of the read, which extrapolated them (the ISS every 60 s with a window over
+  [3600, 3660] s every 2, 1, 0.5 and 0.1 s: 0.444 m, 12.5 m, 4.83e3 m and 5.07e11 m off SGP4 before 11.3.0, 8.65e-4 m,
+  the floor of the 60 s grid, at 2 to 0.5 s and 8.05e-3 m at 0.1 s since). The balanced stencil takes 4 states on each
+  side of the epoch, the other side filling a side that has fewer, each the first state outwards at least
+  max(f h̄, β d) from the node before it on its side (d its distance to the epoch, f h̄ the minimum of the rule above),
+  ordered by distance; β is the smallest of 1/8, 1/4 and 1/2 whose stencil is within the bound, else the stencil of the
+  least amplification is read, the 8 nearest when they have it. The outputs of every propagation stay well within the
+  bound (8.55 at most), so their reads are unchanged, to the bit; arcs of mixed steps given to `AddPropagatedStates`
+  read better (the random steps of 0.5 to 10 s of #742's tests: 8.0e-2 m before, 9.2e-3 m since). The rule bounds the
+  amplification of the errors of the states, not the truncation of a grid too sparse for the motion: where the grid
+  itself is metres off (a GTO sampled every 120 to 600 s near its perigee), a balanced stencil spans farther than the
+  one-sided stencil it replaces and can read worse locally (up to 8.3 times: 1.6e4 m against 1.9e3 m on a GTO every
+  600 s, whose grid reads kilometres off without the window). A read outside the
+  arc, within the light-time margin below, extrapolates the 8 nearest as before, a dense window at the end of an arc
+  included (1.02e3 m 1.28 s past a window every 0.1 s). A read
   stays within the stored states: an epoch before the first or after the last throws `InvalidOperationException`, as a
   read past the coverage of SPICE, and so does a read in a gap between the windows given to `AddPropagatedStates`
   (#792, below), where the 8-point polynomial was extrapolated without an error before 11.0.0 (567 km
