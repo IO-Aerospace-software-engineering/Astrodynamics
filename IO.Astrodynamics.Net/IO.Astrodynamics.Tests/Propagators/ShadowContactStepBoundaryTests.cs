@@ -126,7 +126,7 @@ public class ShadowContactStepBoundaryTests
     /// <summary>
     /// No accepted step holds a contact: the switching functions keep their sign over every step, from 1 ms after its
     /// start to 1 ms before its end (<see cref="RK78Integrator.ContactMarginSeconds"/>), at its ends and at nine points of
-    /// its cubic Hermite; and the eight contacts of the window each end a step.
+    /// its cubic Hermite; and each of the eight contacts of the window lies at an end of a step.
     /// </summary>
     [Theory]
     [InlineData(1e-9, 60.0)]
@@ -144,7 +144,7 @@ public class ShadowContactStepBoundaryTests
 
         // Assert
         int contactEnds = CheckSteps(solution, srp, PropagationTimeArgument.Tt);
-        _output.WriteLine($"MEASURE #445 {tolerance:E0}, initial step {initialStep} s: {solution.Segments.Sum(s => s.Steps.Count)} steps, {contactEnds} ending at a contact");
+        _output.WriteLine($"MEASURE #445 {tolerance:E0}, initial step {initialStep} s: {solution.Segments.Sum(s => s.Steps.Count)} steps, {contactEnds} contacts at a step end");
         Assert.Equal(8, contactEnds);
     }
 
@@ -176,12 +176,13 @@ public class ShadowContactStepBoundaryTests
 
         // Assert
         int contactEnds = CheckSteps(solution, srp, PropagationTimeArgument.Tdb);
-        _output.WriteLine($"MEASURE #445 SSB mode, 1e-10: {solution.Segments.Sum(s => s.Steps.Count)} steps, {contactEnds} ending at a contact");
+        _output.WriteLine($"MEASURE #445 SSB mode, 1e-10: {solution.Segments.Sum(s => s.Steps.Count)} steps, {contactEnds} contacts at a step end");
         Assert.Equal(8, contactEnds);
     }
 
-    // Checks that no step holds a zero of the switching functions away from its ends, and counts the steps whose ends
-    // differ in sign
+    // Checks that no step holds a zero of the switching functions away from its ends, and counts the contacts at the
+    // ends of the steps: the switching functions whose sign differs between the two ends of a step (a step can end at
+    // two contacts, one at each end: in SSB mode since #904 the umbra exit and the penumbra exit bound one 8 s step)
     private static int CheckSteps(PropagationSolution solution, ForceBase srp, PropagationTimeArgument timeArgument)
     {
         int count = srp.SwitchingFunctionCount;
@@ -212,8 +213,9 @@ public class ShadowContactStepBoundaryTests
                 foreach (double t in samples)
                     Assert.Equal(inner, Signs(segment, step, t));
 
-                if (!Signs(segment, step, t0).SequenceEqual(Signs(segment, step, t1)))
-                    contactEnds++;
+                var start = Signs(segment, step, t0);
+                var end = Signs(segment, step, t1);
+                contactEnds += start.Zip(end).Count(pair => pair.First != pair.Second);
             }
         }
 

@@ -21,7 +21,9 @@ namespace IO.Astrodynamics.Tests.Propagators.Variational;
 /// 100 km lunar orbit propagated about the Earth. Before #389 the forces read the dominant body at the stage epochs
 /// rounded to the tick, a relative jitter of its gravity gradient of about 6e-10 between the stages, which held the error
 /// of Φ_vr above the tolerance whatever the step: in SSB mode 299 and 11 112 steps for the hour at 1e-9 and 1e-10, the
-/// collapse guard of #420 at 1e-11 and 1e-12; the lunar orbit about the Earth stopped at 1e-11 and 1e-12.
+/// collapse guard of #420 at 1e-11 and 1e-12; the lunar orbit about the Earth stopped at 1e-11 and 1e-12. Since #904
+/// (design PR #919, decided by S. Guillet, 2026-12-05) the error of a state the Earth (or the Moon) dominates is measured
+/// relative to it, and each entry of Φ against its 3×3 block, which removed the floors of #389's figures.
 /// </summary>
 public class SsbStepControlTests
 {
@@ -89,13 +91,15 @@ public class SsbStepControlTests
     }
 
     /// <summary>
-    /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 27 and 55 steps at 1e-9 and
-    /// 1e-10 (27 and 34 about the Earth); below, the step control of Φ follows the rounding of the heliocentric position
-    /// (an ulp of 3.05e-5 m), 2 647 and 33 941 steps on Linux x64. An entry of Φ near zero by geometry at a segment start (an equatorial orbit, a node) still collapses (#904). Φ is checked
-    /// against Φ of the same SSB propagation without the option at 1e-12 (136 steps), the same dynamics, which resolves
-    /// Φ to 6.0e-10 to 1.1e-9 only over the three platforms (against 1e-13, itself 1 522 to 1 548 steps, printed): the bounds check that Φ agrees within that
-    /// resolution, not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's
-    /// acceleration by the unlisted planets (the two runs end 0.39 m apart after the hour, their Φ 5e-8 apart).
+    /// SSB mode with the option completes at every tolerance for the inclined LEO of #544: 21, 28, 137 and 2 033 steps
+    /// from 1e-9 to 1e-12 on Linux x64 (before #904 27, 55, 2 647 and 33 941; 27 and 34 about the Earth at 1e-9 and
+    /// 1e-10); at 1e-12 the step control of Φ still follows the rounding of the heliocentric position (an ulp of
+    /// 3.05e-5 m). Φ is checked against Φ of the same SSB propagation without the option at 1e-12, the same dynamics,
+    /// which resolves Φ to 8.6e-10 only on Linux x64 (against 1e-13, itself 1 988 steps, printed): a bound below that
+    /// resolution would measure the reference, so the bounds are not below twice it, and check that Φ agrees within it,
+    /// not the integration error of Φ. The geocentric Φ is no reference here, SSB mode omitting the Sun's acceleration by
+    /// the unlisted planets (the two runs end 0.39 m apart after the hour, their Φ 5e-8 apart). The equatorial orbits and
+    /// the node of #904, which collapsed, are <see cref="SsbErrorNormTests"/>.
     /// </summary>
     [Fact]
     public void SsbMode_WithTheOption_CompletesAndGivesPhi()
@@ -123,26 +127,25 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI of #902); Linux x64: 27, 55, 2 647 and 33 941 steps;
-    // Windows x64: 27, 55, 2 287 and 34 106 (run 47347580060); macOS arm64: 27, 55, 2 320 and 33 908
-    private const int SsbSteps9 = 54;
-    private const int SsbSteps10 = 110;
-    private const int SsbSteps11 = 5294;
-    private const int SsbSteps12 = 68212;
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64; Linux x64 (2026-12-06): 21, 28, 137 and 2 033 steps
+    private const int SsbSteps9 = 42;
+    private const int SsbSteps10 = 56;
+    private const int SsbSteps11 = 274;
+    private const int SsbSteps12 = 4066;
 
-    // Φ against Φ at 1e-12 without the option, relative per 3×3 block: twice the worst over the three platforms (CI of
-    // #902); Linux x64: 1.45e-10, 1.83e-10, 9.34e-10 and 2.10e-9; Windows x64: 1.45e-10, 1.83e-10, 1.54e-9 and 2.21e-9
-    // (run 47347580060); macOS arm64: 7.8e-11, 6.8e-11, 9.70e-10 and 2.27e-9; at the resolution of that reference (6.0e-10
-    // on Linux x64, 8.7e-10 on Windows x64, 1.1e-9 on macOS arm64)
-    private const double SsbPhi9 = 3.0e-10;
-    private const double SsbPhi10 = 3.7e-10;
-    private const double SsbPhi11 = 3.1e-9;
-    private const double SsbPhi12 = 4.6e-9;
+    // Φ against Φ at 1e-12 without the option, relative per 3×3 block: twice the worst over the three platforms, and not
+    // below twice the worst resolution of that reference (the floor of 1e-9 to 1e-11); Linux x64 (2026-12-06): 4.0e-10,
+    // 1.3e-10, 9.2e-11 and 2.8e-9, the reference resolved to 8.6e-10
+    private const double SsbPhi9 = 1.8e-9;
+    private const double SsbPhi10 = 1.8e-9;
+    private const double SsbPhi11 = 1.8e-9;
+    private const double SsbPhi12 = 5.6e-9;
 
     /// <summary>
-    /// The lunar orbit propagated about the Earth with the option completes, its steps those of the same orbit about the
-    /// Moon to within a few (22, 28, 37 about the Moon from 1e-9 to 1e-11, 48 at 1e-12) but at 1e-12 (357 on Linux x64,
-    /// part of it the scale |r0| of the columns of Y about the Earth, which the design of #389 keeps).
+    /// The lunar orbit propagated about the Earth with the option completes, its error measured relative to the Moon,
+    /// which dominates it (#904): 17, 22, 27 and 36 steps from 1e-9 to 1e-12 on Linux x64; before #904 22, 28, 37 and 357
+    /// (part of it the scale |r0| of the columns of Y about the Earth, which the design of #389 keeps, an entry of Y now
+    /// measured against its block), and 22, 28, 37 and 48 for the same orbit propagated about the Moon.
     /// </summary>
     [Fact]
     public void LunarOrbitAboutTheEarth_WithTheOption_Completes()
@@ -162,10 +165,9 @@ public class SsbStepControlTests
         }
     }
 
-    // Twice the worst over the three platforms (CI of #902); Linux x64: 22, 28, 37 and 357 steps; Windows x64: 22, 28, 37
-    // and 353 (run 47347580060); macOS arm64: 22, 28, 37 and 309
-    private const int LunarSteps9 = 44;
-    private const int LunarSteps10 = 56;
-    private const int LunarSteps11 = 74;
-    private const int LunarSteps12 = 714;
+    // Twice the worst over the three platforms; Linux x64 (2026-12-06): 17, 22, 27 and 36 steps
+    private const int LunarSteps9 = 34;
+    private const int LunarSteps10 = 44;
+    private const int LunarSteps11 = 54;
+    private const int LunarSteps12 = 72;
 }
