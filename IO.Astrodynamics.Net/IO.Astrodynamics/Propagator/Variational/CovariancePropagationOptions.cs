@@ -145,24 +145,23 @@ public sealed record CovariancePropagationOptions
     /// <para>
     /// On, the step follows the error of Φ and Ψ, so it needs partials that are smooth along the trajectory. The density
     /// gradient of the drag partials is taken in geodetic coordinates, without rounding noise of its own, so the steps
-    /// stay ordinary in dense air (US 1976 at 200 km over 2 min: 6 to 10 steps from 1e-11 to 1e-13, against 107 290 at
+    /// stay ordinary in dense air (US 1976 at 200 km over 2 min: 3 to 5 steps from 1e-11 to 1e-13, against 107 290 at
     /// 1e-11 and no end at 1e-13 before #420). The SRP partials take the analytic derivative of the shadow function in
-    /// the penumbra, so the steps stay ordinary through eclipses too (a Sun-synchronous LEO over one day: 1 645 to 4 639
+    /// the penumbra, so the steps stay ordinary through eclipses too (a Sun-synchronous LEO over one day: 884 to 2 583
     /// steps from 1e-11 to 1e-14, against 23 967 at 1e-13 and a failure at 1e-14 before #423). At the minimum step size
     /// of <see cref="Integrators.RK78Integrator"/> (below 10 ms), a step that only the error of Φ and Ψ rejects, the
     /// state meeting its tolerance, is accepted on the error of the state: on the first steps of a segment in dense air
     /// that error is the rounding noise of the drag Jacobian, which no smaller step lowers (#468, decided by S. Guillet,
     /// 2026-10-26). When the step collapses all the same, the propagation stops with an
     /// <see cref="InvalidOperationException"/> after 10 000 consecutive accepted steps within 100 s of flight, whose
-    /// message names this option. In SSB mode about a planet, below 1e-10, the step control follows the rounding of the
-    /// heliocentric position (an hour of an inclined LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at
-    /// 1e-10). The option still collapses where an entry of Φ is near zero by geometry (#904): Φ starts at the identity
-    /// at each segment start, and an entry that the geometry holds near zero is measured against the absolute tolerance
-    /// alone, where the rounding of the heliocentric coordinate dominates it. That is a segment start where the position
-    /// relative to the planet lies near a coordinate plane of the frame: an equatorial orbit, or a node at any
-    /// inclination (a burn at a node included). It depends on the epoch: an hour of an equatorial LEO collapses at 1e-9
-    /// on 2024-03-01 and completes at 1e-9 in 51 110 steps on 2024-09-21; an inclined LEO starting at its node collapses
-    /// at 1e-11. Propagate about the planet, or set the option to false.
+    /// message names this option. Each entry of Φ and Ψ, scaled by the perturbation its column stands for, is measured
+    /// against the largest entry of its 3×3 block (#904, decided by S. Guillet, 2026-12-05): an entry the geometry holds
+    /// at zero at a segment start (an equatorial orbit, a node) was measured against the absolute tolerance alone before
+    /// 11.3.0, and in SSB mode about a planet, where the rounding of the heliocentric coordinates dominates its error,
+    /// collapsed the step (an hour of an equatorial LEO at every tolerance on 2024-03-01; 21, 26, 56 steps at 1e-9 to
+    /// 1e-11 since). In SSB mode about a planet, at 1e-12, the step control follows the rounding of the heliocentric
+    /// position (574 to 2 071 steps for an hour of LEO), and a trajectory does not converge below a few millimetres per
+    /// hour whatever the tolerance: propagate about the planet for better.
     /// </para>
     /// </remarks>
     public bool IncludeInStepControl { get; init; }

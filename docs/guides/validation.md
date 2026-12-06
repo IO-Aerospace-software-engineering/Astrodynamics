@@ -1018,7 +1018,12 @@ of 1.5e-8. The chosen steps stay, 10 m the smallest of the sweeps of Φ of R3 an
 after [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) too (run 47505025202 of
 `long-validation.yml`, 2026-12-05), another draw: R1 1.68e-8 and 2.30e-8, R2 3.44e-8 and 1.66e-7, R3 2.24e-8 and
 2.44e-8, R4 8.93e-9 and 6.51e-9, R5 4.18e-7 and 7.65e-7, the eclipsing case 9.66e-9 and 2.36e-8, every chosen step of Φ
-the smallest of its sweep at 1e-14 and R3, R4 and R5 within their records.
+the smallest of its sweep at 1e-14 and R3, R4 and R5 within their records. With the block norm of
+[#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (run 47631112576 of
+`long-validation.yml`, 2026-12-06), which moves the steps of the propagations under test that take Φ and Ψ into their
+step control, the references unchanged: R3 2.23e-8 and 2.43e-8, the eclipsing case 1.96e-8 and 3.45e-8, R1, R2, R4 and
+R5 as above, every chosen step of Φ still the smallest of its sweep at 1e-14, and Ψ_Cd of the eclipsing case 6.57e-8 at
+its chosen step of 30 % (8.62e-8 before), against its record of 4.1e-7.
 
 **Start of the reference.** A propagation takes a state vector given at the start of its window as it is, so each
 reference propagation starts from exactly its perturbed state. Until
@@ -1064,7 +1069,12 @@ its references take other steps through the 7 penumbra crossings: Φ 9.9e-9 at m
 (3.2e-8 and 3.1e-8 before #445, with #561); Ψ_Cd 5.8e-8 over the arc, 4.5e-7 after the burn, 1.4e-7 in the penumbra
 (1.4e-7, 1.4e-6 and 2.0e-7); Ψ_Cr 2.2e-6 and 3.8e-6 over the arc, 2.7e-5 after the burn, 6.8e-6 in the penumbra
 (1.1e-5 and 1.9e-5, 7.3e-5, 1.5e-5), while Ψ_Cr under test stays within 2.6e-10 over the arc of the same propagation
-at 1e-14 with the step control (1.1e-10 before), 4.8e-7 relative to the local value. Every record holds.
+at 1e-14 with the step control (1.1e-10 before), 4.8e-7 relative to the local value. Every record holds. With the
+block norm of Y of [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (the Linux job
+`build-dotnet` of CI run 47631111926, 2026-12-06), the Ψ_Cr under test, the one propagation of these with Φ and Ψ in
+the step control, is within 1.2e-9 over the arc of the same propagation at 1e-14 with the step control (6.5e-10 in
+position), 8.5e-7 relative to the local value; the references, propagated without the option, do not move, nor any
+figure of the table above.
 
 Another draw of the noise of the references, by analogy with R2, R4 and R5 above, where the Φ under test was compared
 on both behaviours (the burn case was not split): about half of the TDB labels at which the forces read the time move

@@ -270,7 +270,8 @@ public class StandardAtmosphereBoundaryTests
         }
 
         // Assert: every run reaches the end of its window (2026-10-26, Linux: 2369 to 2723 steps, those that completed
-        // before #468 bit for bit as before)
+        // before #468 bit for bit as before; 2 461 to 2 597 over the three platforms before #904, 1 634 to 1 742 with its
+        // block norm of Y, CI run 47631111926)
         _output.WriteLine($"MEASURE #468 initial steps 60 s ± 100 ulp: {201 - failures.Count} of 201 complete, " +
                           $"{fewest} to {most} steps");
         Assert.Empty(failures);

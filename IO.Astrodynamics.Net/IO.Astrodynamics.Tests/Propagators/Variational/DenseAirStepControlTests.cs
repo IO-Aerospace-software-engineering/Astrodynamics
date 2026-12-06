@@ -50,8 +50,10 @@ public class DenseAirStepControlTests
                 new Nrlmsise00Model(SpaceWeather.Nominal)),
             "Mars" => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Mars, Frames.Frame.ICRF, Epoch, null,
                 new MarsStandardAtmosphere()),
+            "noisier" => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, null,
+                new NoisyAtmosphere(NoisierPartials)),
             _ => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, null,
-                new NoisyAtmosphere())
+                new NoisyAtmosphere(1e-10))
         };
     }
 
@@ -89,21 +91,29 @@ public class DenseAirStepControlTests
     // on Linux before #422; 80 km at 1e-13: 272, 294, 304, 142 on Linux before #422. The US 1976 budgets at 200 km set
     // again when the model became the U.S. Standard Atmosphere 1976 (#437; decision of S. Guillet, 2026-10-23): 6, 7, 10
     // steps at 1e-11, 1e-12, 1e-13 on Linux, Windows and macOS arm64 (CI of 945e92d), where the NASA Glenn curve fit,
-    // 38.7 times denser at 200 km, took 8, 10 and 33 (budgets 16, 20, 66); at 400 km 9, as before.
+    // 38.7 times denser at 200 km, took 8, 10 and 33 (budgets 16, 20, 66); at 400 km 9, as before. Every budget set
+    // again with the block norm of Y of #904 (decided by S. Guillet, 2026-12-05), twice the worst over Linux x64, Windows
+    // x64 and macOS arm64 (CI run 47631111926 at 1a65dff, 2026-12-06), Linux / Windows / macOS: US 1976 at 200 km 3, 4, 5
+    // steps at 1e-11 to 1e-13 on the three, at 400 km 3; NRLMSISE-00 at 200 km 3 / 3 / 3, 4 / 3 / 4, 10 / 8 / 10, at
+    // 220 km 8 / 5 / 7, at 400 km 3; Mars at 100 km 5, 7 on the three and 12 / 11 / 18 at 1e-13, at 80 km 31 / 23 / 33.
+    // Before #904 (CI of 62b960c on main's library, 2026-12-05), Linux / Windows / macOS: US 1976 6, 7, 12, at 400 km 9;
+    // NRLMSISE-00 6, 32 / 24 / 24, 321 / 322 / 336, at 220 km 89 / 82 / 104, at 400 km 11 / 14 / 12; Mars 11, 15,
+    // 137 / 128 / 146, at 80 km 238 / 238 / 237: the per-entry norm measured the entries of Φ_rv and Φ_vr that start at
+    // zero against atol alone
     [Theory]
-    [InlineData("US 1976", 200000.0, 1e-11, 12)]
-    [InlineData("US 1976", 200000.0, 1e-12, 14)]
-    [InlineData("US 1976", 200000.0, 1e-13, 20)]
-    [InlineData("US 1976", 400000.0, 1e-13, 18)]
-    [InlineData("NRLMSISE-00", 200000.0, 1e-11, 12)]
-    [InlineData("NRLMSISE-00", 200000.0, 1e-12, 70)]
-    [InlineData("NRLMSISE-00", 200000.0, 1e-13, 674)]
-    [InlineData("NRLMSISE-00", 220000.0, 1e-13, 198)]
-    [InlineData("NRLMSISE-00", 400000.0, 1e-13, 28)]
-    [InlineData("Mars", 100000.0, 1e-11, 22)]
-    [InlineData("Mars", 100000.0, 1e-12, 34)]
-    [InlineData("Mars", 100000.0, 1e-13, 310)]
-    [InlineData("Mars", 80000.0, 1e-13, 608)]
+    [InlineData("US 1976", 200000.0, 1e-11, 6)]
+    [InlineData("US 1976", 200000.0, 1e-12, 8)]
+    [InlineData("US 1976", 200000.0, 1e-13, 10)]
+    [InlineData("US 1976", 400000.0, 1e-13, 6)]
+    [InlineData("NRLMSISE-00", 200000.0, 1e-11, 6)]
+    [InlineData("NRLMSISE-00", 200000.0, 1e-12, 8)]
+    [InlineData("NRLMSISE-00", 200000.0, 1e-13, 20)]
+    [InlineData("NRLMSISE-00", 220000.0, 1e-13, 16)]
+    [InlineData("NRLMSISE-00", 400000.0, 1e-13, 6)]
+    [InlineData("Mars", 100000.0, 1e-11, 10)]
+    [InlineData("Mars", 100000.0, 1e-12, 14)]
+    [InlineData("Mars", 100000.0, 1e-13, 36)]
+    [InlineData("Mars", 80000.0, 1e-13, 66)]
     public void IncludeInStepControl_InDenseAir_CompletesWithinItsBudget(string model, double altitude,
         double tolerance, int budget)
     {
@@ -191,7 +201,9 @@ public class DenseAirStepControlTests
                                                                state.Position.Z * state.Position.Z) < body.EquatorialRadius;
         });
 
-        // Assert: within the budget of 198 steps: 99, 101 and 101 on Linux, Windows and macOS arm64 with the shadow fraction
+        // Assert: within the budget of 112 steps, twice the 56 of Linux, Windows and macOS arm64 with the block norm of Y of
+        // #904 (CI run 47631111926, 2026-12-06; 79 on Linux before it, with the shadow contacts of #445); formerly 198 steps:
+        // 99, 101 and 101 on Linux, Windows and macOS arm64 with the shadow fraction
         // of #434 (CI of ab411fb); 102, 101 and 100 before it with the U.S. Standard Atmosphere 1976 (#437, CI of 945e92d;
         // the budget kept, decision of S. Guillet, 2026-10-23); 98, 99 and 99 with
         // the NASA Glenn curve fit (CI of aed79f2, 2026-10-22, with the derivative of the shadow function of #423); 120, 121
@@ -199,7 +211,7 @@ public class DenseAirStepControlTests
         int steps = Steps(solution);
         _output.WriteLine($"Ψ_Cd and Ψ_Cr through the shadow: {steps} steps, {shadowed} minutes in the shadow cylinder");
         Assert.True(shadowed > 0, "the orbit never enters the shadow");
-        Assert.True(steps <= 198, $"{steps} steps");
+        Assert.True(steps <= 112, $"{steps} steps");
         Assert.Equal((6, 2), (solution.GetParameterSensitivity(window.EndDate).Rows,
             solution.GetParameterSensitivity(window.EndDate).Columns));
     }
@@ -235,14 +247,15 @@ public class DenseAirStepControlTests
         }
     }
 
-    // Twice the worst count over Linux x64, Windows x64 and macOS arm64 (CI of #902): 3 and 1 595 steps on Linux x64, 3 and 1 602
-    // on Windows x64 (run 47347580060); 3 and 1 605 on macOS arm64.
-    // At 1e-11 the step control follows the rounding of the heliocentric position (an ulp of 3.05e-5 m in the Earth's
-    // relative position, a relative jitter of its gradient of about 7e-12), which no read epoch removes (#389)
+    // Twice the worst count over Linux x64, Windows x64 and macOS arm64 (CI run 47631111926 at 1a65dff, 2026-12-06): 2 and
+    // 6 steps on Linux x64, 2 and 39 on Windows x64 and macOS arm64. Before #904 (CI of #902) 3 and 1 595 to 1 605: at
+    // 1e-11 the step control followed the rounding of the heliocentric position (an ulp of 3.05e-5 m in the Earth's
+    // relative position, a relative jitter of its gradient of about 7e-12), which no read epoch removes (#389); the state
+    // and Φ now measured relative to the Earth and by block (#904), the steps follow it no longer at 1e-11
     private static int SsbStepBudget(double tolerance) => tolerance == 1e-9 ? SsbStepBudget9 : SsbStepBudget11;
 
-    private const int SsbStepBudget9 = 6;
-    private const int SsbStepBudget11 = 3210;
+    private const int SsbStepBudget9 = 4;
+    private const int SsbStepBudget11 = 78;
 
     [Theory]
     [InlineData(false)]
@@ -328,15 +341,16 @@ public class DenseAirStepControlTests
             exception.Message);
     }
 
-    // An exponential atmosphere whose density carries a deterministic relative noise of 1e-10, far above the rounding of
-    // a model, so that its derivatives, and so the error of Y, are noisy at any step
-    private sealed class NoisyAtmosphere : IAtmosphericModel, IGeodeticDensityModel
+    // An exponential atmosphere whose density carries a deterministic relative noise of the given amplitude (1e-10, or
+    // NoisierPartials), far above the rounding of a model, so that its derivatives, and so the error of Y, are noisy at
+    // any step
+    private sealed class NoisyAtmosphere(double amplitude) : IAtmosphericModel, IGeodeticDensityModel
     {
-        private static double Density(double altitude)
+        private double Density(double altitude)
         {
             double noise = System.Math.Sin(altitude * 1000.0) * 43758.5453;
             noise -= System.Math.Floor(noise) + 0.5;
-            return 1e-10 * System.Math.Exp(-(altitude - 200000.0) / 40000.0) * (1.0 + 1e-10 * noise);
+            return 1e-10 * System.Math.Exp(-(altitude - 200000.0) / 40000.0) * (1.0 + amplitude * noise);
         }
 
         double IGeodeticDensityModel.GetDensity(double altitude, double geodeticLatitude, double geodeticLongitude,
@@ -398,11 +412,18 @@ public class DenseAirStepControlTests
                         "tolerance.", exception.Message);
     }
 
+    // The relative noise of the density whose partials collapse the step with the option under the block norm of Y (#904,
+    // decided by S. Guillet, 2026-12-05): measured against the largest entry of its 3×3 block, the noise of 1e-10 the
+    // per-entry norm collapsed on (an entry of Φ_vr that starts at 0, against atol alone) no longer holds the step; at
+    // 1e-12 a noise of 1e-9 collapses after 0.059 s of flight, 1e-8 after 0.014 s (error of Y 0.32), 1e-6 after 0.010 s
+    // (73.6; Linux x64, 2026-12-05)
+    private const double NoisierPartials = 1e-8;
+
     [Fact]
     public void NoisyPartials_TheStepCollapse_ThrowsAClearException()
     {
         // Arrange
-        var body = Body("noisy");
+        var body = Body("noisier");
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => Propagate(body, 200e3, 1e-12, true));

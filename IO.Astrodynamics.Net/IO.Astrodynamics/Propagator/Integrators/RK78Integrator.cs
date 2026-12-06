@@ -100,6 +100,11 @@ public sealed class RK78Integrator : Integrator
     private double[] _variationalQ1;
     private double[] _variationalScales;
 
+    // The bodies that can dominate a state of the run, from its forces (#904): read at the first step after Initialize,
+    // null when no third-body force has an ephemeris cache
+    private DominantBody _dominantBody;
+    private bool _dominantBodyRead;
+
     // The next segment, set by BeginVariationalSegment
     private bool _variationalSegmentPending;
     private ForceEvaluationContext _variationalContext;
@@ -177,6 +182,7 @@ public sealed class RK78Integrator : Integrator
         // nearby events (e.g., a periapsis crossing immediately after a burn).
         _currentH = _initialH;
         _controller?.Reset();
+        _dominantBodyRead = false;
     }
 
     /// <summary>
@@ -889,13 +895,70 @@ public sealed class RK78Integrator : Integrator
         _stepper.Step(pos0, vel0, baseEpoch, tOffset, h, out var posNew, out var velNew, out var errPos,
             out var errVel);
 
+        // The error of an adaptive step: relative to the dominant body where a third body dominates (#904), the
+        // per-component norm otherwise, bit for bit main's; a fixed step or a step of zero length controls nothing
         double err = ComputeErrorNorm(pos0, posNew, vel0, velNew, errPos, errVel);
+        if (AdaptiveMode && h != 0.0)
+        {
+            var dominant = DominantBodyOfTheRun;
+            if (dominant != null)
+            {
+                var start = TimeArgument.EpochAt(baseEpoch, tOffset);
+                int index = dominant.Find(pos0, start);
+                if (index >= 0)
+                {
+                    var (d0, w0) = dominant.StateOf(index, start);
+                    var (d1, w1) = dominant.StateOf(index, TimeArgument.EpochAt(baseEpoch, tOffset + h));
+                    err = MagnitudeErrorNorm(pos0 - d0, posNew - d1, vel0 - w0, velNew - w1, errPos, errVel,
+                        AbsoluteTolerance, RelativeTolerance);
+                }
+            }
+        }
 
         return (posNew, velNew, err);
     }
 
+    // The dominant bodies of the forces, read once per Initialize: the propagator gives the forces their ephemeris cache
+    // after the integrator is built
+    private DominantBody DominantBodyOfTheRun
+    {
+        get
+        {
+            if (!_dominantBodyRead)
+            {
+                _dominantBody = DominantBody.FromForces(ForceList);
+                _dominantBodyRead = true;
+            }
+
+            return _dominantBody;
+        }
+    }
+
     /// <summary>
-    /// Compute the normalized error using a mixed absolute/relative tolerance per component.
+    /// The error of a step of a state relative to the body that dominates it (#904, decided by S. Guillet, 2026-12-05):
+    /// the Euclidean error of the position against atol + rtol max(|r0|, |r1|), and that of the velocity against
+    /// atol + rtol max(|v0|, |v1|), the larger of the two; r and v relative to that body.
+    /// </summary>
+    /// <remarks>
+    /// Where a third body dominates, the per-component norm measures a component of the state that sits near zero (the
+    /// z velocity of an equatorial orbit about a planet in SSB mode) against atol alone, while its error estimate carries
+    /// the rounding of the coordinates far from that body: the step then held a floor (1 686 steps for an hour of an
+    /// equatorial LEO at 1e-11 near a solstice, 31 with this norm). The magnitudes give the state the tolerance it has
+    /// about the body it orbits.
+    /// </remarks>
+    internal static double MagnitudeErrorNorm(in Vector3 pos0, in Vector3 posNew, in Vector3 vel0, in Vector3 velNew,
+        in Vector3 errPos, in Vector3 errVel, double absoluteTolerance, double relativeTolerance)
+    {
+        double position = errPos.Magnitude() /
+                          (absoluteTolerance + relativeTolerance * System.Math.Max(pos0.Magnitude(), posNew.Magnitude()));
+        double velocity = errVel.Magnitude() /
+                          (absoluteTolerance + relativeTolerance * System.Math.Max(vel0.Magnitude(), velNew.Magnitude()));
+        return System.Math.Max(position, velocity);
+    }
+
+    /// <summary>
+    /// Compute the normalized error using a mixed absolute/relative tolerance per component, wherever the central body
+    /// dominates the state (#904; <see cref="MagnitudeErrorNorm"/> otherwise).
     /// Position and velocity components are scaled independently.
     /// Uses infinity norm (max over all 6 components) — step accepted when result &lt;= 1.0.
     /// Reference: Hairer, Norsett, Wanner §II.4: sc_i = Atol + max(|y0i|, |y1i|) Rtol is Eq. (4.10), and the maximum

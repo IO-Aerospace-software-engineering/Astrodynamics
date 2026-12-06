@@ -225,9 +225,23 @@ internal sealed class VariationalEquations
 
     /// <summary>
     /// The error of Y over the last <see cref="Step"/>, for the step-size control: each column of the embedded error
-    /// estimate, of Y_0 and of Y_1 is multiplied by its scale, which makes it a position and velocity error, then goes
-    /// through the component norm of the state (<see cref="RK78Integrator.ScaledComponentError"/>), infinity norm.
+    /// estimate, of Y_0 and of Y_1 is multiplied by its scale, which makes it a position and velocity error, and each
+    /// entry is measured against atol + rtol times the largest scaled entry of its block over Y_0 and Y_1, infinity norm.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The blocks are the 3×3 blocks of Φ (position or velocity rows, position or velocity columns) and the three
+    /// position or velocity rows of a parameter column (#904, decided by S. Guillet, 2026-12-05). An entry that the
+    /// geometry holds at zero (Φ_vz,x on an equatorial orbit, every entry of Φ_vr at a segment start) gets its error from
+    /// the noise of the stage Jacobians of its block, so it is measured against its block, not against itself: before
+    /// 11.3.0 the per-entry norm measured it against atol alone, which collapsed the step in SSB mode (the error times
+    /// |r0| ≈ 1.5e11 m) wherever a segment started near a coordinate plane.
+    /// </para>
+    /// <para>
+    /// No allocation: each block's largest entry is read from Y_0 and Y_1 first, then the embedded error of each of its
+    /// entries is formed once and measured against it.
+    /// </para>
+    /// </remarks>
     /// <param name="y0">Y at the start of the step.</param>
     /// <param name="y1">Y at the end of the step.</param>
     /// <param name="columnScales">The n scales, from <see cref="ColumnScales"/>.</param>
@@ -247,25 +261,57 @@ internal sealed class VariationalEquations
         ValidateLength(y1, YLength, nameof(y1));
         ValidateLength(columnScales, ColumnCount, nameof(columnScales));
 
-        var e = RK78ButcherTableau.E;
+        int columns = ColumnCount;
         double maxError = 0.0;
-        for (int index = 0; index < YLength; index++)
+        for (int rowBlock = 0; rowBlock < StateDimension; rowBlock += 3)
         {
-            double error = 0.0;
-            for (int j = 0; j < Stages; j++)
+            int column = 0;
+            while (column < columns)
             {
-                if (e[j] != 0.0)
+                // The columns of the block: the three of a 3×3 block of Φ, or one parameter column
+                int width = column < StateDimension ? 3 : 1;
+                double block = 0.0;
+                for (int row = rowBlock; row < rowBlock + 3; row++)
                 {
-                    error += _ky[j * YLength + index] * (_lastStepSize * e[j]);
+                    for (int c = column; c < column + width; c++)
+                    {
+                        int index = row * columns + c;
+                        block = System.Math.Max(block, System.Math.Max(System.Math.Abs(y0[index]),
+                            System.Math.Abs(y1[index])) * columnScales[c]);
+                    }
                 }
-            }
 
-            double scale = columnScales[index % ColumnCount];
-            maxError = System.Math.Max(maxError, RK78Integrator.ScaledComponentError(y0[index] * scale,
-                y1[index] * scale, error * scale, absoluteTolerance, relativeTolerance));
+                double scale = absoluteTolerance + relativeTolerance * block;
+                for (int row = rowBlock; row < rowBlock + 3; row++)
+                {
+                    for (int c = column; c < column + width; c++)
+                    {
+                        maxError = System.Math.Max(maxError,
+                            System.Math.Abs(EmbeddedError(row * columns + c) * columnScales[c]) / scale);
+                    }
+                }
+
+                column += width;
+            }
         }
 
         return maxError;
+    }
+
+    // The embedded error estimate of the element index of Y over the last step
+    private double EmbeddedError(int index)
+    {
+        var e = RK78ButcherTableau.E;
+        double error = 0.0;
+        for (int j = 0; j < Stages; j++)
+        {
+            if (e[j] != 0.0)
+            {
+                error += _ky[j * YLength + index] * (_lastStepSize * e[j]);
+            }
+        }
+
+        return error;
     }
 
     /// <summary>

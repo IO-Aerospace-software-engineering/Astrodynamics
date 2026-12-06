@@ -42,14 +42,19 @@ public class PenumbraStepControlTests : IClassFixture<ReferenceCases>
     // 2 243, 2 974, 4 595 (Windows), 1 643, 2 230, 2 919, 4 584 (macOS arm64); R4 258, 464; 250, 466; 253, 466. Measured
     // again with the constants of the geopotential of #410 (CI of ad40b45, 2026-10-23), budgets unchanged: R3 1 645,
     // 2 214, 2 970, 4 639 (Linux), 1 652, 2 231, 2 983, 4 615 (Windows), 1 681, 2 234, 2 968, 4 610 (macOS arm64);
-    // R4 256, 466; 247, 465; 247, 469
+    // R4 256, 466; 247, 465; 247, 469. Set again with the block norm of Y of #904 (decided by S. Guillet, 2026-12-05), at
+    // twice the worst (CI run 47631111926 at 1a65dff, 2026-12-06): R3 886, 1 259, 1 753, 2 583 (Linux), 884, 1 249,
+    // 1 747, 2 560 (Windows), 889, 1 247, 1 750, 2 556 (macOS arm64); R4 155, 232; 156, 232; 155, 231. Before #904 (CI of
+    // 62b960c on main's library, 2026-12-05): R3 1 224, 1 727, 2 566, 3 610 (Linux), 1 242, 1 727, 2 557, 3 647
+    // (Windows), 1 245, 1 721, 2 549, 3 643 (macOS arm64); R4 216, 315; 217, 308; 218, 310; without the option, 653 to
+    // 1 452 for R3 and 89 to 118 for R4, unchanged
     [Theory]
-    [InlineData("R3", 1e-11, 3384)]
-    [InlineData("R3", 1e-12, 4506)]
-    [InlineData("R3", 1e-13, 6050)]
-    [InlineData("R3", 1e-14, 9532)]
-    [InlineData("R4", 1e-13, 504)]
-    [InlineData("R4", 1e-14, 930)]
+    [InlineData("R3", 1e-11, 1778)]
+    [InlineData("R3", 1e-12, 2518)]
+    [InlineData("R3", 1e-13, 3506)]
+    [InlineData("R3", 1e-14, 5166)]
+    [InlineData("R4", 1e-13, 312)]
+    [InlineData("R4", 1e-14, 464)]
     public void IncludeInStepControl_ThroughThePenumbra_CompletesWithinItsBudget(string name, double tolerance,
         int budget)
     {
@@ -73,11 +78,13 @@ public class PenumbraStepControlTests : IClassFixture<ReferenceCases>
     // The eclipsing LEO with its apogee raise, drag and SRP, Ψ_Cd and Ψ_Cr, 6 h, in the shadow at the start. At 1e-12 to
     // 1e-14: 547, 771, 1 064 (Linux), 550, 754, 1 059 (Windows), 548, 738, 1 068 (macOS arm64) (571, 837 and 1 335 before
     // #423 on Linux; 213, 286 and 394 without the option); with #434, 559, 763, 1 056; 551, 750, 1 056; 552, 759,
-    // 1 063. Budgets at twice the worst
+    // 1 063. Budgets at twice the worst. Set again with the block norm of Y of #904 (CI run 47631111926, 2026-12-06): 324,
+    // 455, 652 (Linux), 327, 451, 640 (Windows), 326, 453, 644 (macOS arm64); before #904 (CI of 62b960c on main's
+    // library) 444, 641, 943; 457, 644, 940; 454, 635, 926
     [Theory]
-    [InlineData(1e-12, 1100)]
-    [InlineData(1e-13, 1542)]
-    [InlineData(1e-14, 2136)]
+    [InlineData(1e-12, 654)]
+    [InlineData(1e-13, 910)]
+    [InlineData(1e-14, 1304)]
     public void IncludeInStepControl_EclipsingCaseWithAManeuver_CompletesWithinItsBudget(double tolerance, int budget)
     {
         // Act
