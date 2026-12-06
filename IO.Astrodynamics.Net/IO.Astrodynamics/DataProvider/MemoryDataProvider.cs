@@ -178,7 +178,7 @@ public class MemoryDataProvider : IDataProvider
     /// of the states of the item nearest to <paramref name="epoch"/> by their own epochs, the rule of the stored states of
     /// a spacecraft (#742): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
     /// farther from the epoch is left out and the next one outwards taken, so that a near-coincident pair does not amplify
-    /// the errors of the states (#859, decided by S. Guillet, 2026-12-05: before 11.2.1 every state was kept, the ISS's
+    /// the errors of the states (#859, decided by S. Guillet, 2026-12-05: before 11.3.0 every state was kept, the ISS's
     /// SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off). Without such a pair the read is the
     /// former one, bit for bit, for states added under epochs in the order of their own. Of states of one epoch, the one added under the latest epoch is read
     /// (<see cref="AddStateVector"/>). A read strictly between the first and the last state of the item whose stencil
