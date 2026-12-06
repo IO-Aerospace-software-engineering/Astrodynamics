@@ -1064,7 +1064,12 @@ its references take other steps through the 7 penumbra crossings: Φ 9.9e-9 at m
 (3.2e-8 and 3.1e-8 before #445, with #561); Ψ_Cd 5.8e-8 over the arc, 4.5e-7 after the burn, 1.4e-7 in the penumbra
 (1.4e-7, 1.4e-6 and 2.0e-7); Ψ_Cr 2.2e-6 and 3.8e-6 over the arc, 2.7e-5 after the burn, 6.8e-6 in the penumbra
 (1.1e-5 and 1.9e-5, 7.3e-5, 1.5e-5), while Ψ_Cr under test stays within 2.6e-10 over the arc of the same propagation
-at 1e-14 with the step control (1.1e-10 before), 4.8e-7 relative to the local value. Every record holds.
+at 1e-14 with the step control (1.1e-10 before), 4.8e-7 relative to the local value. Every record holds. With the
+block norm of Y of [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (the Linux job
+`build-dotnet` of CI run 47631111926, 2026-12-06), the Ψ_Cr under test, the one propagation of these with Φ and Ψ in
+the step control, is within 1.2e-9 over the arc of the same propagation at 1e-14 with the step control (6.5e-10 in
+position), 8.5e-7 relative to the local value; the references, propagated without the option, do not move, nor any
+figure of the table above.
 
 Another draw of the noise of the references, by analogy with R2, R4 and R5 above, where the Φ under test was compared
 on both behaviours (the burn case was not split): about half of the TDB labels at which the forces read the time move
