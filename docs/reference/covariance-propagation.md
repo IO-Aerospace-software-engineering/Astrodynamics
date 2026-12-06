@@ -135,6 +135,16 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   halves it (3.2e-6). In the same case, Φ and Ψ_Cd stay below 2.1e-8 and 4.4e-7 (at 5.123 h; measured 2026-10-24;
   2.0e-8 and 3.6e-7 on 2026-11-01, 2.0e-8 and 2.7e-7 on 2026-11-11, 1.6e-9 and 1.3e-8 on 2026-12-05 with #445).
 - `IncludeInStepControl` has no effect with a fixed-step `RK78Integrator(fixedStepSizeSeconds)`, which controls no step.
+- With `IncludeInStepControl`, the embedded error of Y joins the error of the state: each column of Y is scaled by the
+  perturbation it stands for (|r0|, |v0|, or |p|, 1 when p = 0), and each entry is measured against atol + rtol times
+  the largest scaled entry of its block over the start and the end of the step, the blocks being the four 3×3 blocks
+  of Φ and the position and velocity rows of each column of Ψ ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), decided by S. Guillet, 2026-12-05).
+  An entry the geometry holds at zero (every entry of Φ_vr and Φ_rv at a segment start, Φ_vz,x of an equatorial orbit)
+  gets its error from the noise of the stage Jacobians of its block, so it is measured against its block, not against
+  atol alone as the per-entry norm did before 11.3.0, which collapsed the step in SSB mode (below). About the Earth the
+  block norm takes 20 % to 28 % fewer steps than the per-entry norm for a Φ 2.4 to 11 times farther from Φ at 1e-13
+  (70 to 130 times the tolerance, against 11 to 40), measured on hours of LEO and of a lunar orbit (Linux x64,
+  2026-12-05).
 - With `IncludeInStepControl`, the step follows the error of Φ and Ψ, so it needs partial derivatives that are smooth
   along the trajectory. The density gradient of the drag partials is taken in geodetic coordinates, without rounding
   noise of its own (dρ/dh in closed form for the US 1976 and Mars atmospheres, the derivatives of NRLMSISE-00 in its
@@ -183,7 +193,9 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   smaller step lowers: at 1e-13, 22 km above the Earth with A/m = 1e-3 m²/kg (a drag of 400 g), 1 to 13 times the
   tolerance down to the minimum step. RK7(8) rejected that step until it stopped after 100 rejections, at random: for 3
   of 201 initial steps 60 s ± 100 ulp of that case on Linux (measured 2026-10-26), and on macOS arm64 for its start
-  moved by 1e-5 m (the CI of [#467](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/467)). The
+  moved by 1e-5 m (the CI of [#467](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/467)). Since
+  #904 those elements are measured against their 3×3 block, not against atol alone; the rule stays for the noise of a
+  block itself, which no smaller step lowers either. The
   state is never accepted above its tolerance: the step accepted is the one Hipparchus, Orekit and GMAT take, which keep
   Φ out of the step control. Φ of such a start stays within 1.2e-7 of central differences of whole propagations at
   1e-14, the resolution of that reference, and within 1.4e-10 of Φ at 1e-14 on the steps of the state (Linux x64,
@@ -212,7 +224,7 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   the tolerance or set `IncludeInStepControl` to false when it is that of Y, relax the tolerance when it is that of
   the state (a force that is not smooth itself). No legitimate propagation measured takes 10 000 steps with the option
   within 100 s: the guard holds on the mean step, and the longest runs of the option are far above it (SSB mode about
-  the Earth at 1e-12, 33 941 steps for an hour since #389, a mean of 0.11 s; at 1e-11, 2 647 steps, 1.4 s);
+  the Earth at 1e-12, up to 2 033 steps for an hour since #904, a mean of 1.8 s; 33 941 since #389 before it, 0.11 s);
   the closest before [#423](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/423), R3 at 1e-13,
   took 10 000 consecutive steps over 5 947 s at its shadow crossings (a mean of 0.595 s, 60 times the threshold), and
   1 000 over 0.174 s; it now takes 2 578 steps a day on Linux with no step across a shadow contact (#445; 2 964 with
@@ -221,25 +233,29 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   measured again). The threshold is 50 times above the mildest collapse measured before
   [#420](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/420). Without the option the guard
   does not apply.
-- In SSB mode (initial orbital parameters relative to a barycenter or a star, integrated relative to the Sun), the
-  option takes, for an hour of the inclined LEO of #544, the steps of the propagation about the Earth at 1e-9 (27) and
-  55 against 34 at 1e-10, and below 1e-10 its step control follows the rounding of the heliocentric position (an ulp of
-  3.05e-5 m): 2 287 to 2 647 and 33 908 to 34 106 steps at 1e-11 and 1e-12 over Linux x64, Windows x64 and macOS
-  arm64, 0.3 and 1.4 s on Linux x64, Φ within 2.3e-9 of Φ at 1e-12 without the option, which resolves it to 6.0e-10 to
-  1.1e-9 only. The option still collapses where an entry of Φ is near zero by geometry
-  ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), open). Φ starts at the identity at
-  each segment start (the window start and each impulse), and the error of each entry is scaled by atol + rtol·|y| on
-  its own, so an entry that the geometry holds near zero is measured against atol alone, where the rounding of the
-  heliocentric coordinate of the spacecraft dominates it. The trigger is a segment start where the position relative to
-  the planet lies near a coordinate plane of the frame: an equatorial orbit throughout, or a node at any inclination
-  (a burn at a node, such as a `PlaneAlignmentManeuver`, included). It depends on the epoch: an hour of an equatorial
-  LEO collapses at 1e-9, 1e-10 and 1e-11 on 2024-03-01 but completes at 1e-9 in 51 110 steps on 2024-09-21, and an
-  inclined LEO (0.9 rad) starting at its node takes 27 steps at 1e-9 and 6 430 at 1e-10, then collapses at 1e-11
-  (Linux x64, 11.2.0). Without the option the step control of the state has a floor of the same origin, which costs
-  steps but does not fail: the heliocentric velocity component near zero is measured against atol alone, so an hour of
-  an equatorial LEO at 1e-11 takes 1 686 steps on 2024-06-21 at 12:00 TDB, near the solstice, where the Earth's vz is
-  6.7 m/s, 301 steps twelve hours earlier and 37 on 2024-07-01, against 27 about the Earth. Propagate about the planet,
-  or set the option to false.
+- In SSB mode (initial orbital parameters relative to a barycenter or a star, integrated relative to the Sun), and
+  wherever a third body dominates the motion (a lunar orbit propagated about the Earth), the error of the state is
+  measured by the magnitudes of its position and velocity relative to that body
+  ([Integrators](integrators.md#key-features)), and each entry of Φ and Ψ against its 3×3 block (above), since
+  [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904) (design PR [#919](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/919),
+  decided by S. Guillet, 2026-12-05). Before, the per-component norms measured a component near zero against atol
+  alone, where the rounding of the heliocentric coordinates (an ulp of 3.05e-5 m) dominates its error estimate through
+  the planet's gravity gradient. Φ starts at the identity at each segment start (the window start and each impulse), so
+  an entry the geometry holds at zero (Φ_vz,x of an equatorial orbit; a segment start near a coordinate plane of the
+  frame, a node at any inclination, a burn at a node included) collapsed the step: an hour of an equatorial LEO at every
+  tolerance on 2024-03-01 and 2024-06-21, and on 2024-09-21 from 1e-10 (51 110 steps at 1e-9), an orbit of 0.9 rad
+  starting at its node at 1e-11. It now takes 21 steps at 1e-9, 26 to 27 at 1e-10 and 54 to 56 at 1e-11 on these three
+  dates, 122 at 1e-11 for the node, and the inclined LEO of #544 21, 28 and 137 steps at 1e-9 to 1e-11 (27, 55 and
+  2 647 before) (Linux x64). At 1e-12 the step control of Φ still follows the rounding of the heliocentric position, the
+  relative jitter of the gravity gradient (about 7e-12) meeting rtol: 574 to 2 033 steps for these hours (33 941 for
+  the LEO of #544 before). Without the option the floor of the state is gone as well: the equatorial LEO takes 16 to 31
+  steps at 1e-9 to 1e-11 and 149 to 215 at 1e-12 on the three dates (157, 1 686 and 17 097 at 1e-10 to 1e-12 on
+  2024-06-21 before), against 17 to 35 about the Earth. In SSB mode about a planet a trajectory does not converge below
+  a few millimetres per hour, whatever the integrator: fixed RK7(8) steps from 60 s to 6 s scatter by 0.6 to 6.7 mm
+  after an hour of the equatorial LEO, against about 1e-7 m about the Earth, the rounding of the heliocentric state
+  (the ephemeris reads are clean to half an ulp), and Φ is resolved to a few 1e-10; the end states of every tolerance
+  above lie within 4.6 mm of the fixed steps of 30 s, and a tolerance below 1e-10 buys no accuracy there. Propagate
+  about the planet for a trajectory or a Φ better than that.
   Before
   [#389](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/389) the forces read the Earth at
   the stage epochs rounded to the tick, a relative jitter of its gradient of about 6e-10, and the option failed below
@@ -247,7 +263,8 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   bodies and the orientation are now read at the exact time of the stage (internal `StageTime`), and the scale |r0| of
   the columns of Y, relative to the Sun (1.5e11 m), which was not the cause, is kept. An integrator the caller filled
   with its forces and gave to `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` has no
-  propagation caches: its forces read SPICE at the tick, and the floor before #389 stays on that path.
+  propagation caches: its forces read SPICE at the tick, the floor before #389 stays on that path, and with no ephemeris
+  cache it finds no dominant body, so the state keeps the per-component norm there and its floor of #904.
 - The RTN axes of the process noise are those of the state relative to the central body of the propagation. When the
   central body is the Sun (initial orbital parameters relative to a star or a barycenter), they are heliocentric, even
   for a spacecraft near a planet.

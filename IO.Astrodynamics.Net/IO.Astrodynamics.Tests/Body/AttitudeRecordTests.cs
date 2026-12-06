@@ -262,7 +262,8 @@ public class AttitudeRecordTests
     /// (5e-7 s on the three). The cost is that of 1e-9: the SSB rows of the six classes took 2.5 min on Linux x64 at each
     /// tolerance from 1e-9 to 1e-12. Since #389 the forces read the Earth at the exact time of the stage, not at its
     /// tick, the floor of the tick gone (the LEO of <c>SsbModeThirdBodyTests</c>: 16, 20, 27 and 136 steps from 1e-9 to
-    /// 1e-12 in ICRF; a floor that depends on the orbit and the epoch remains, #904); the tolerance stays at 1e-10 and the
+    /// 1e-12 in ICRF; since #904 the floor of a heliocentric component near zero is gone too, an SSB trajectory resolved to a few
+    /// millimetres per hour); the tolerance stays at 1e-10 and the
     /// limits below, set there, hold (D10 of #850).</summary>
     internal const double SsbRk78Tolerance = 1e-10;
 

@@ -378,13 +378,13 @@ public class VariationalEquationsTests : IClassFixture<PartialsTestCases>
         Assert.Equal(39, equations.StageJacobianEvaluations);
     }
 
-    [Fact]
-    public void ScaledError_IsTheStateErrorOfTheScaledUnitStates()
+    // The step of the linear force of ScaledError's tests: the equations after it, Y at its start and end, the column
+    // scales, and the embedded error of each entry of Y, from the state step of its unit state (for a linear force, the
+    // embedded error of column j of Y is that of the state step from e_j with Cd = Cr = 0, and that of a parameter column
+    // the one from the zero state with the parameter at 1), row-major as Y
+    private (VariationalEquations Equations, double[] Y0, double[] Y1, double[] Scales, double[] Errors)
+        ScaledErrorStep()
     {
-        // Arrange: for a linear force, the embedded error of column j of Y is the embedded error of the state step from
-        // e_j (Cd = Cr = 0), and that of a parameter column is the one from the zero state with the parameter at 1.
-        const double absoluteTolerance = 1e-9;
-        const double relativeTolerance = 1e-10;
         var forces = new List<ForceBase> { new LinearTestForce(Omega, Damping, DragDirection, ReflectivityDirection) };
         var equations = new VariationalEquations(new VariationalOptions(ForceParameters.DragCoefficient |
                                                                          ForceParameters.ReflectivityCoefficient));
@@ -396,11 +396,7 @@ public class VariationalEquationsTests : IClassFixture<PartialsTestCases>
         var scales = new double[8];
         equations.ColumnScales(start.Position, start.Velocity, context, scales);
 
-        // Act
-        double error = equations.ScaledError(y0, y1, scales, absoluteTolerance, relativeTolerance);
-
-        // Assert
-        double expected = 0.0;
+        var errors = new double[48];
         var stepper = new RK78Stepper(forces);
         stepper.Reset(start.Observer, start.Frame, start.Epoch);
         for (int column = 0; column < 8; column++)
@@ -413,20 +409,95 @@ public class VariationalEquationsTests : IClassFixture<PartialsTestCases>
 
             stepper.Context = new ForceEvaluationContext(1.0, column == 6 ? 1.0 : 0.0, column == 7 ? 1.0 : 0.0);
             stepper.Step(new Vector3(unit[0], unit[1], unit[2]), new Vector3(unit[3], unit[4], unit[5]), start.Epoch,
-                0.0, 600.0, out var p, out var v, out var errP, out var errV);
-            var start6 = unit;
-            var end6 = new[] { p.X, p.Y, p.Z, v.X, v.Y, v.Z };
+                0.0, 600.0, out _, out _, out var errP, out var errV);
             var error6 = new[] { errP.X, errP.Y, errP.Z, errV.X, errV.Y, errV.Z };
             for (int row = 0; row < 6; row++)
             {
-                expected = System.Math.Max(expected, RK78Integrator.ScaledComponentError(start6[row] * scales[column],
-                    end6[row] * scales[column], error6[row] * scales[column], absoluteTolerance, relativeTolerance));
+                errors[row * 8 + column] = error6[row];
             }
         }
 
+        return (equations, y0, y1, scales, errors);
+    }
+
+    // The block norm of #904 from its definition: each entry's scaled error against atol + rtol times the largest scaled
+    // entry of its block over Y0 and Y1 (the 3×3 blocks of Φ, three rows of a parameter column), the largest of them
+    private static double BlockNorm(double[] y0, double[] y1, double[] scales, double[] errors, double atol,
+        double rtol)
+    {
+        double norm = 0.0;
+        for (int row = 0; row < 6; row++)
+        {
+            for (int column = 0; column < 8; column++)
+            {
+                int rowBlock = row / 3 * 3;
+                int firstColumn = column < 6 ? column / 3 * 3 : column;
+                int lastColumn = column < 6 ? firstColumn + 2 : column;
+                double block = 0.0;
+                for (int r = rowBlock; r < rowBlock + 3; r++)
+                for (int c = firstColumn; c <= lastColumn; c++)
+                {
+                    block = System.Math.Max(block, System.Math.Max(System.Math.Abs(y0[r * 8 + c]),
+                        System.Math.Abs(y1[r * 8 + c])) * scales[c]);
+                }
+
+                norm = System.Math.Max(norm, System.Math.Abs(errors[row * 8 + column] * scales[column]) / (atol + rtol * block));
+            }
+        }
+
+        return norm;
+    }
+
+    [Fact]
+    public void ScaledError_IsTheBlockNormOfTheScaledUnitStateErrors()
+    {
+        // Arrange
+        const double absoluteTolerance = 1e-9;
+        const double relativeTolerance = 1e-10;
+        var (equations, y0, y1, scales, errors) = ScaledErrorStep();
+
+        // Act
+        double error = equations.ScaledError(y0, y1, scales, absoluteTolerance, relativeTolerance);
+
+        // Assert
+        double expected = BlockNorm(y0, y1, scales, errors, absoluteTolerance, relativeTolerance);
         _output.WriteLine($"scaled error {error:E6}, from the unit states {expected:E6}");
         Assert.True(expected > 0.0);
         Assert.Equal(expected, error, expected * RoundingTolerance);
+    }
+
+    [Fact]
+    public void ScaledError_AnEntryAtZero_IsMeasuredAgainstItsBlock_NotAgainstAtolAlone()
+    {
+        // Arrange: the entry of Φ_vr of the largest error held at zero at both ends of the step, the rest of its block
+        // not (#904: an entry the geometry holds at zero, Φ_vz,x on an equatorial orbit, whose error the per-entry norm
+        // measured against atol alone, which collapsed the step in SSB mode)
+        const double absoluteTolerance = 1e-9;
+        const double relativeTolerance = 1e-10;
+        var (equations, y0, y1, scales, errors) = ScaledErrorStep();
+        int entry = 3 * 8;
+        for (int row = 3; row < 6; row++)
+        for (int column = 0; column < 3; column++)
+        {
+            if (System.Math.Abs(errors[row * 8 + column]) > System.Math.Abs(errors[entry]))
+            {
+                entry = row * 8 + column;
+            }
+        }
+
+        y0[entry] = 0.0;
+        y1[entry] = 0.0;
+
+        // Act
+        double error = equations.ScaledError(y0, y1, scales, absoluteTolerance, relativeTolerance);
+
+        // Assert: the block norm, and far below what atol alone would give that entry (1.19e4 against 246 on Linux x64,
+        // 2026-12-05, 48 times; the step of 600 s of the linear force is far from tolerance on purpose)
+        double expected = BlockNorm(y0, y1, scales, errors, absoluteTolerance, relativeTolerance);
+        double againstAtol = System.Math.Abs(errors[entry] * scales[0]) / absoluteTolerance;
+        _output.WriteLine($"scaled error {error:E6}, block norm {expected:E6}, the entry against atol alone {againstAtol:E6}");
+        Assert.Equal(expected, error, expected * RoundingTolerance);
+        Assert.True(againstAtol > 10.0 * error, $"{againstAtol:E3} against {error:E3}");
     }
 
     [Fact]

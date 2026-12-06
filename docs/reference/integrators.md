@@ -162,6 +162,19 @@ any step.
 ### Key Features
 
 - **Adaptive PI step control**: Adjusts step size to maintain error within tolerances.
+- **The error norm of the state**: Hairer, Nørsett and Wanner's per-component norm, each component's embedded error
+  against `atol + rtol max(|y0_i|, |y1_i|)`, the largest of the six, wherever the central body dominates the state.
+  Where a third body dominates it (the largest point-mass acceleration GM/ρ² among the central body and the third bodies
+  of the propagation, chosen at each step attempt: SSB mode about a planet, a lunar orbit propagated about the Earth),
+  the Euclidean errors of the position and of the velocity against `atol + rtol max(|r0|, |r1|)` and
+  `atol + rtol max(|v0|, |v1|)`, r and v relative to that body ([#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), decided by S. Guillet,
+  2026-12-05). The coordinates of such a state are far from the body that moves it, so their rounding (an ulp of
+  3.05e-5 m at 1 AU) reaches the error estimate of every component through that body's gravity gradient; the
+  per-component norm measured a component near zero (the heliocentric vz of an equatorial LEO near a solstice, vx near
+  an equinox) against atol alone and held the step at a floor: 157, 1 686 and 17 097 steps for an hour at 1e-10 to
+  1e-12 on 2024-06-21, 31 at 1e-11 since. A run whose central body dominates throughout (every Earth orbit about the
+  Earth) takes the steps it took before, bit for bit. An integrator the caller filled with its forces has no ephemeris
+  cache, so no dominant body to find: the per-component norm stays on that path.
 - **Shadow contacts** ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)): in
   adaptive mode no step crosses a contact of the Sun's disc with the disc of an occulting body of the solar radiation
   pressure (penumbra entry, umbra entry, umbra exit, penumbra exit). There the shadow fraction grows as δ^(3/2), δ the
@@ -237,12 +250,13 @@ These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (decision
 27.12 km, 271.24 m and 1.364 m on Linux x64, Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on
 Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System
 barycentre with the Earth, the Moon and the Sun), RK7(8) costs about 1 ms per propagated hour at 1e-9 (1.0 to 1.1 ms,
-111 steps over 6 h; 1.11 ms and 101 steps since #389 on Linux x64) and 64 to 76 ms at 1e-12, which completes since #576
-(92 907 to 93 267 steps over 6 h, the count differing by platform, the floor of the step control below 1e-10 in SSB
-mode, which depends on the orbit and the epoch, the error of a state component near zero being measured against
-atol alone while the heliocentric position rounds it (#904, [Covariance propagation](covariance-propagation.md#options)):
+111 steps over 6 h; 1.11 ms and 101 steps since #389 on Linux x64; 87 steps since #904) and 64 to 76 ms at 1e-12, which completes since #576
+(92 907 to 93 267 steps over 6 h, the count differing by platform, then the floor of the step control below 1e-10 in SSB
+mode, a state component near zero measured against atol alone while the heliocentric position rounded it:
 5 210 for the hour of the LEO of #544; since #389, which reads the
-Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour), and
+Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour; since
+[#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), the error of the state relative to the Earth, 1 083 steps over these 6 h on Linux x64, 193 for that
+hour), and
 Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
 (2 160 steps) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
 macOS arm64, no threshold; decision 30 of lot L4).

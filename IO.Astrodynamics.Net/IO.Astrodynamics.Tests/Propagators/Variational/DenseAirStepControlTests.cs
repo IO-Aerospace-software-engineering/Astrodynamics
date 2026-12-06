@@ -50,8 +50,10 @@ public class DenseAirStepControlTests
                 new Nrlmsise00Model(SpaceWeather.Nominal)),
             "Mars" => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Mars, Frames.Frame.ICRF, Epoch, null,
                 new MarsStandardAtmosphere()),
+            "noisier" => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, null,
+                new NoisyAtmosphere(NoisierPartials)),
             _ => new CelestialBody(SolarSystemObjects.PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, null,
-                new NoisyAtmosphere())
+                new NoisyAtmosphere(1e-10))
         };
     }
 
@@ -328,15 +330,16 @@ public class DenseAirStepControlTests
             exception.Message);
     }
 
-    // An exponential atmosphere whose density carries a deterministic relative noise of 1e-10, far above the rounding of
-    // a model, so that its derivatives, and so the error of Y, are noisy at any step
-    private sealed class NoisyAtmosphere : IAtmosphericModel, IGeodeticDensityModel
+    // An exponential atmosphere whose density carries a deterministic relative noise of the given amplitude (1e-10, or
+    // NoisierPartials), far above the rounding of a model, so that its derivatives, and so the error of Y, are noisy at
+    // any step
+    private sealed class NoisyAtmosphere(double amplitude) : IAtmosphericModel, IGeodeticDensityModel
     {
-        private static double Density(double altitude)
+        private double Density(double altitude)
         {
             double noise = System.Math.Sin(altitude * 1000.0) * 43758.5453;
             noise -= System.Math.Floor(noise) + 0.5;
-            return 1e-10 * System.Math.Exp(-(altitude - 200000.0) / 40000.0) * (1.0 + 1e-10 * noise);
+            return 1e-10 * System.Math.Exp(-(altitude - 200000.0) / 40000.0) * (1.0 + amplitude * noise);
         }
 
         double IGeodeticDensityModel.GetDensity(double altitude, double geodeticLatitude, double geodeticLongitude,
@@ -398,11 +401,18 @@ public class DenseAirStepControlTests
                         "tolerance.", exception.Message);
     }
 
+    // The relative noise of the density whose partials collapse the step with the option under the block norm of Y (#904,
+    // decided by S. Guillet, 2026-12-05): measured against the largest entry of its 3×3 block, the noise of 1e-10 the
+    // per-entry norm collapsed on (an entry of Φ_vr that starts at 0, against atol alone) no longer holds the step; at
+    // 1e-12 a noise of 1e-9 collapses after 0.059 s of flight, 1e-8 after 0.014 s (error of Y 0.32), 1e-6 after 0.010 s
+    // (73.6; Linux x64, 2026-12-05)
+    private const double NoisierPartials = 1e-8;
+
     [Fact]
     public void NoisyPartials_TheStepCollapse_ThrowsAClearException()
     {
         // Arrange
-        var body = Body("noisy");
+        var body = Body("noisier");
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => Propagate(body, 200e3, 1e-12, true));

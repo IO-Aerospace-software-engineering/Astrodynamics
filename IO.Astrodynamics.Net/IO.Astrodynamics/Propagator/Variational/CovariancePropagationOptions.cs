@@ -154,15 +154,14 @@ public sealed record CovariancePropagationOptions
     /// that error is the rounding noise of the drag Jacobian, which no smaller step lowers (#468, decided by S. Guillet,
     /// 2026-10-26). When the step collapses all the same, the propagation stops with an
     /// <see cref="InvalidOperationException"/> after 10 000 consecutive accepted steps within 100 s of flight, whose
-    /// message names this option. In SSB mode about a planet, below 1e-10, the step control follows the rounding of the
-    /// heliocentric position (an hour of an inclined LEO: 2 647 and 33 941 steps at 1e-11 and 1e-12, against 55 at
-    /// 1e-10). The option still collapses where an entry of Φ is near zero by geometry (#904): Φ starts at the identity
-    /// at each segment start, and an entry that the geometry holds near zero is measured against the absolute tolerance
-    /// alone, where the rounding of the heliocentric coordinate dominates it. That is a segment start where the position
-    /// relative to the planet lies near a coordinate plane of the frame: an equatorial orbit, or a node at any
-    /// inclination (a burn at a node included). It depends on the epoch: an hour of an equatorial LEO collapses at 1e-9
-    /// on 2024-03-01 and completes at 1e-9 in 51 110 steps on 2024-09-21; an inclined LEO starting at its node collapses
-    /// at 1e-11. Propagate about the planet, or set the option to false.
+    /// message names this option. Each entry of Φ and Ψ, scaled by the perturbation its column stands for, is measured
+    /// against the largest entry of its 3×3 block (#904, decided by S. Guillet, 2026-12-05): an entry the geometry holds
+    /// at zero at a segment start (an equatorial orbit, a node) was measured against the absolute tolerance alone before
+    /// 11.3.0, and in SSB mode about a planet, where the rounding of the heliocentric coordinates dominates its error,
+    /// collapsed the step (an hour of an equatorial LEO at every tolerance on 2024-03-01; 21, 26, 56 steps at 1e-9 to
+    /// 1e-11 since). In SSB mode about a planet, at 1e-12, the step control follows the rounding of the heliocentric
+    /// position (574 to 2 033 steps for an hour of LEO), and a trajectory does not converge below a few millimetres per
+    /// hour whatever the tolerance: propagate about the planet for better.
     /// </para>
     /// </remarks>
     public bool IncludeInStepControl { get; init; }
