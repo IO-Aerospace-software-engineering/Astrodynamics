@@ -408,7 +408,11 @@ farther from the epoch is left out and the next one outwards taken, since two no
 the errors of the states by about h/δ (11.2.1, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
 and the ISS's SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off SGP4, 8.7e-4 m since);
 without such a pair the read is the former one, bit for bit, for states added under epochs in the order of their
-own. Of states added under different epochs whose own epochs
+own. A read strictly between the first and the last state of an item whose 8 nodes amplify the errors of the states by
+more than 32 (the sum of the absolute values of their Lagrange coefficients) reads a balanced stencil instead, 4 states
+on each side of the epoch spaced as their distance to it, as the stored states of a spacecraft (11.3.0, #861, see
+[Spacecraft](spacecraft.md#the-stored-states-across-an-impulse)): beside states added at a much shorter step, the 8
+nearest lie on one side of the epoch. Of states added under different epochs whose own epochs
 are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
 The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
 read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a

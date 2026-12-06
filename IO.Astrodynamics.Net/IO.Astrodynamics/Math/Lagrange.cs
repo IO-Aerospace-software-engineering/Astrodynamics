@@ -59,7 +59,9 @@ namespace IO.Astrodynamics.Math
         /// polynomials of the order of h/δ, which amplify the error of each state: with the ISS's SGP4 states every 60 s and
         /// one more 11 ticks after the last, a read over the last 120 s is 5.1e3 m off SGP4, where 8.7e-4 m without it
         /// (#859). Give spaced states: the library's reads of stored states (the propagated states of a spacecraft, the
-        /// states of a <see cref="DataProvider.MemoryDataProvider"/>) leave out the farther state of such a pair (#742).
+        /// states of a <see cref="DataProvider.MemoryDataProvider"/>) leave out the farther state of such a pair (#742), and read
+        /// a balanced stencil where the nearest states, all on one side of the epoch beside states of a much shorter step,
+        /// amplify the errors of the states by more than 32 (#861); this method keeps the k nearest.
         /// </remarks>
         public static StateVector Interpolate(StateVector[] stateVectors, Time epoch, int k = 8)
         {
