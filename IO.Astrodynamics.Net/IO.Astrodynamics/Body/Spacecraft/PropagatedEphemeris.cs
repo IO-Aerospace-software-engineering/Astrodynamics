@@ -37,7 +37,11 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// search, in the order and arithmetic of the former sort of every stored state (<see cref="Lagrange.InterpolateSorted"/>):
 /// far from the impulses, a read is bit for bit what it was before 11.0.0. Of two states nearer each other than
 /// <see cref="StencilSpacingFraction"/> of the mean spacing of those 8, the one farther from the epoch is left out of the
-/// read (#742); no output of a propagation is that near another.
+/// read (#742); no output of a propagation is that near another. A read inside an arc whose stencil amplifies the errors of
+/// its states by more than <see cref="StencilLebesgueBound"/> takes a balanced stencil, 4 states on each side spaced as
+/// their distance to the epoch (#861): beside a window of a much shorter step, the 8 nearest lie on one side of the read;
+/// no read of the outputs of a propagation comes near the bound, and a read at a stored epoch or within the light-time
+/// margin outside an arc is unchanged.
 /// </para>
 /// <para>
 /// Without an impulse the states make one arc, never filled, as before 11.0.0.
@@ -95,6 +99,28 @@ internal sealed class PropagatedEphemeris
     /// </para>
     /// </remarks>
     internal const double StencilSpacingFraction = 0.05;
+
+    /// <summary>
+    /// The largest amplification of the errors of its states a read inside an arc takes as it is, the Lebesgue function of
+    /// its stencil at its epoch, Σ|ℓᵢ| (<see cref="Lagrange.InterpolateSorted"/>, #861, decided by S. Guillet, 2026-12-05):
+    /// above it, the read takes a balanced stencil, 4 states on each side of the epoch spaced as their distance to it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The floor: no read of the outputs of a propagation may change. Their stencils reach 8.55 (the 218 arcs of the 93
+    /// cases of <c>PropagatedArcsTests</c>, the outputs of <c>TlePropagator</c>, RK7(8) and Velocity-Verlet over windows of
+    /// 606, 663 and 3600 s; 6.1e6 reads, Linux x64, 2026-12-05), and those of any grid of one step whose first and last
+    /// steps are 0.1 to 1 and 0.1 to 1.05 step 8.39: a bound of 32 leaves them unchanged, to the bit, with a margin of 3.7.
+    /// </para>
+    /// <para>
+    /// The ceiling: beside a window of a much shorter step given to <c>Spacecraft.AddPropagatedStates</c>, the 8 nearest
+    /// states lie in the window, on one side of the read, and amplify the errors of the states by 6.4e6 to 4.8e15 (the ISS's
+    /// SGP4 states every 60 s with a window over [3600, 3660] s every 2 to 0.1 s: 0.444 m to 5.07e11 m off SGP4). With the
+    /// bound of 32 they read 8.65e-4 m (the floor of the 60 s grid) at 2, 1 and 0.5 s and 8.05e-3 m at 0.1 s, the error of
+    /// a state, about 0.25 mm, times the bound; 16 is within 2 of the floor, 64 reads 1.7e-2 m at 0.1 s.
+    /// </para>
+    /// </remarks>
+    internal const double StencilLebesgueBound = 32.0;
 
     /// <summary>An arc bounded by an impulse with fewer stored states than this is filled from the solution.</summary>
     internal const int MinimumArcStates = 4;
@@ -489,7 +515,7 @@ internal sealed class PropagatedEphemeris
             if (k < 0) return null;
         }
 
-        return Lagrange.InterpolateSorted(arcs[k], epoch, 8, StencilSpacingFraction);
+        return Lagrange.InterpolateSorted(arcs[k], epoch, 8, StencilSpacingFraction, StencilLebesgueBound);
     }
 
     // Whether a TDB epoch lies within an arc, its ends included
@@ -523,6 +549,6 @@ internal sealed class PropagatedEphemeris
         var snapshot = _snapshot;
         if (snapshot.Arcs.Length == 0)
             throw new InvalidOperationException("No propagated state is stored.");
-        return Lagrange.InterpolateSorted(snapshot.Arcs[snapshot.ArcIndex(epoch)], epoch, 8, StencilSpacingFraction);
+        return Lagrange.InterpolateSorted(snapshot.Arcs[snapshot.ArcIndex(epoch)], epoch, 8, StencilSpacingFraction, StencilLebesgueBound);
     }
 }

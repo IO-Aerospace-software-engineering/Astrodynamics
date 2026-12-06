@@ -1,2 +1,0 @@
-60 s grid, no trigger: library 533 ns, rule 347 ns per read (best of 7 rounds of 200000, 0 triggered)
-119 s before a 0.1 s window, every read triggered: library 1002 ns, rule 1875 ns per read (best of 7 rounds of 200000, 199904 triggered)

@@ -142,10 +142,11 @@ public class MemoryDataProvider : IDataProvider
 
         // The stored states only: an interpolated read is not stored, so that it does not become a node of the reads after
         // it (#548); the 8 states nearest to the date by their own epochs, of a near-coincident pair the farther one left
-        // out, as the stored states of a spacecraft (#742, #859)
+        // out, and a balanced stencil where they amplify the errors of the states more than the bound, as the stored states
+        // of a spacecraft (#742, #859, #861)
         var state = stateVectors.TryGetValue(date, out var stateVector)
             ? stateVector
-            : Lagrange.InterpolateSorted(stored.Sorted(), date, 8, PropagatedEphemeris.StencilSpacingFraction);
+            : Lagrange.InterpolateSorted(stored.Sorted(), date, 8, PropagatedEphemeris.StencilSpacingFraction, PropagatedEphemeris.StencilLebesgueBound);
         var orientation = OrientationToIcrfForStates(date, state.Frame);
         if (orientation == null)
         {
@@ -180,7 +181,12 @@ public class MemoryDataProvider : IDataProvider
     /// the errors of the states (#859, decided by S. Guillet, 2026-12-05: before 11.2.1 every state was kept, the ISS's
     /// SGP4 states every 60 s with one more 11 ticks after the last read 5.1e3 m off). Without such a pair the read is the
     /// former one, bit for bit, for states added under epochs in the order of their own. Of states of one epoch, the one added under the latest epoch is read
-    /// (<see cref="AddStateVector"/>).
+    /// (<see cref="AddStateVector"/>). A read strictly between the first and the last state of the item whose stencil
+    /// amplifies the errors of the states by more than 32 (the sum of the absolute values of its Lagrange coefficients)
+    /// takes a balanced stencil, 4 states on each side of the epoch spaced as their distance to it, as the stored states of
+    /// a spacecraft (#861, decided by S. Guillet, 2026-12-05): beside states added at a much shorter step, the 8 nearest lie
+    /// on one side of the epoch and were extrapolated (5.1e11 m off SGP4 beside the ISS every 0.1 s amid states every
+    /// 60 s, 8.0e-3 m now).
     /// </para>
     /// </remarks>
     /// <exception cref="NotSupportedException"><paramref name="aberration"/> is not <see cref="Aberration.None"/> (#559).</exception>
