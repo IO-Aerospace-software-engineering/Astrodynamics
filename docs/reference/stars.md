@@ -4,7 +4,7 @@
 
 A star of a catalog: its position at the catalog epoch, its proper motion, its parallax and its radial velocity, moved
 along a straight line to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
-catalog number, and every identifier from 1 000 000 000 is a star's (`IsStar`), the star of catalog number 0 included,
+catalog number, from 0 to 1 147 483 647 ([#936](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/936)), and every identifier from 1 000 000 000 is a star's (`IsStar`), the star of catalog number 0 included,
 read by the library and not by SPICE (`IsSpiceBacked` false), which the natural-body reads by identifier refuse
 ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931): before 11.3.1 the star of catalog number 0 was neither a star nor an asteroid, so a read with it as observer went
 to SPICE, which knows no such object, and threw).
@@ -31,6 +31,7 @@ The second takes the radial velocity, last and required, so that a call that mis
 
 | Parameter | Unit and convention |
 |-----------|---------------------|
+| `catalogNumber` | From 0 to 1 147 483 647 (`int.MaxValue` − 1 000 000 000), the range whose identifier, 1 000 000 000 plus the catalog number, is a star's (`IsStar`). A catalog number outside it throws `ArgumentOutOfRangeException` naming it, first, before anything is built or read, the name and the mass included ([#936](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/936), decided by S. Guillet, 2026-12-07; before 11.3.1 a negative catalog number gave an identifier below 1 000 000 000, an asteroid's or another body's, and one above the range overflowed to a negative identifier, a spacecraft's) |
 | `mass` | kg, finite and not negative; the GM is the mass times `Constants.GravitationalConstant`. NaN, an infinity and a negative value throw `ArgumentOutOfRangeException` naming it, before anything is built ([#929](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/929), decided by S. Guillet, 2026-12-07; before, NaN and +Infinity were accepted, a NaN or infinite GM with them, and a negative mass threw `ArgumentException` naming no parameter). A mass of 0 is accepted: its GM of 0 is refused where a GM is needed, the conversions of orbital parameters about the star ([State vectors](state-vector.md#an-observer-without-a-gm)) |
 | `parallax` | Arcseconds, finite and positive: 0, a negative value, NaN, an infinity and a value whose distance overflows a double throw `ArgumentOutOfRangeException` (#732, decided by S. Guillet, 2026-11-17). `Distance` is 1/`parallax` parsecs, the parsec 648000/π au (`Constants.Parsec2Meters`, 3.0856775814913673e16 m, IAU 2015 Resolution B2; 3.085677581e16 m before 11.0.0, #733) |
 | `equatorialCoordinatesAtEpoch` | Right ascension and declination in ICRF at the catalog epoch, radians; its distance is not read |
