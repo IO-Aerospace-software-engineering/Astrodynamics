@@ -14,8 +14,10 @@ namespace IO.Astrodynamics.Kernels;
 /// (<see cref="SpiceApi.KernelFiles"/>: every file of the directory and of its subdirectories, symbolic links followed,
 /// that holds at least one byte and is a kernel by <see cref="SpiceApi.IsKernelFile(string)"/>), but the binary kernels,
 /// recognised by their ID word (<see cref="SpiceApi.HasBinaryIdWord"/>: <c>DAF/</c>, <c>DAS/</c>, <c>NAIF/DAF</c>,
-/// <c>NAIF/DAS</c>) whatever their extension, of which only the first bytes are read. Every other file of the walk is
-/// read as a text kernel, with its <c>KPL/</c> header or, without it, a <c>\begindata</c> marker, as SPICE reads one.
+/// <c>NAIF/DAS</c>) whatever their extension, of which only the first bytes are read by <see cref="Read"/>. Every other
+/// file of the walk is read as a text kernel, with its <c>KPL/</c> header or, without it, a <c>\begindata</c> marker, as
+/// SPICE reads one. <see cref="ReadKernels"/> reads, in the same walk, the summaries of the SPKs and CKs among the binary
+/// kernels (<see cref="DafSummaries"/>, #916).
 /// </summary>
 /// <remarks>
 /// A file that cannot be read (its rights, a lock, a file removed meanwhile) defines nothing: the check that reads them
@@ -37,19 +39,37 @@ internal static class DirectoryTextKernels
     /// The path and the text of each text kernel of <paramref name="directory"/> and its subdirectories, but the files of
     /// <paramref name="except"/> (compared by the path their links resolve to), in ordinal order of their paths.
     /// </summary>
-    internal static IReadOnlyList<(string Path, string Text)> Read(DirectoryInfo directory, IEnumerable<FileInfo> except)
+    internal static IReadOnlyList<(string Path, string Text)> Read(DirectoryInfo directory, IEnumerable<FileInfo> except) =>
+        Walk(directory, except, binary: false).Select(x => (x.Path, x.Text)).ToArray();
+
+    /// <summary>
+    /// A kernel a load of a directory reads: a text kernel and its text, or an SPK or a CK and what its segments cover
+    /// (<see cref="DafSummaries"/>), the other of the two null.
+    /// </summary>
+    internal sealed record Kernel(string Path, string Text, DafSummaries.Coverage Segments);
+
+    /// <summary>
+    /// The text kernels of <see cref="Read"/>, and the SPKs and CKs of <paramref name="directory"/> and its
+    /// subdirectories with what their segments cover (#916), but the files of <paramref name="except"/>, in ordinal order
+    /// of their paths. A binary kernel that is not an SPK or a CK (a binary PCK, a DAS), or whose file record cannot be
+    /// read, is left out.
+    /// </summary>
+    internal static IReadOnlyList<Kernel> ReadKernels(DirectoryInfo directory, IEnumerable<FileInfo> except) =>
+        Walk(directory, except, binary: true);
+
+    private static IReadOnlyList<Kernel> Walk(DirectoryInfo directory, IEnumerable<FileInfo> except, bool binary)
     {
         var excluded = except.Select(x => RealPath(x.FullName)).Where(x => x != null).ToHashSet(PathComparer);
-        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var files = new SortedDictionary<string, Kernel>(StringComparer.Ordinal);
         var directories = new HashSet<string>(PathComparer);
-        Walk(directory.FullName, directories, files, excluded);
-        return files.Select(x => (x.Key, x.Value)).ToArray();
+        Walk(directory.FullName, directories, files, excluded, binary);
+        return files.Values.ToArray();
     }
 
     // The paths of the file system compared as it compares them: case-insensitive on Windows and macOS (by default)
     private static StringComparer PathComparer => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-    private static void Walk(string directory, HashSet<string> directories, SortedDictionary<string, string> files, HashSet<string> excluded)
+    private static void Walk(string directory, HashSet<string> directories, SortedDictionary<string, Kernel> files, HashSet<string> excluded, bool binary)
     {
         string real = RealPath(directory);
         if (real == null || !Directory.Exists(directory) || !directories.Add(real))
@@ -72,7 +92,7 @@ internal static class DirectoryTextKernels
             // A link is followed, as SpiceApi.KernelFiles follows it
             if (Directory.Exists(entry))
             {
-                Walk(entry, directories, files, excluded);
+                Walk(entry, directories, files, excluded, binary);
             }
             else if (File.Exists(entry))
             {
@@ -82,18 +102,19 @@ internal static class DirectoryTextKernels
                     continue;
                 }
 
-                string text = ReadText(entry);
-                if (text != null)
+                var kernel = ReadKernel(entry, binary);
+                if (kernel != null)
                 {
-                    files[entry] = text;
+                    files[entry] = kernel;
                 }
             }
         }
     }
 
-    // The text of a text kernel, or null: a binary kernel, of which only the ID word is read, a file that is not a kernel
-    // (no KPL/ and no \begindata, scanned as SpiceApi.LoadKernels scans it), an empty one or one that cannot be read
-    private static string ReadText(string path)
+    // A text kernel and its text; with binary, an SPK or a CK and its coverage; or null: another binary kernel, or any
+    // binary kernel without binary, of which only the ID word is read, a file that is not a kernel (no KPL/ and no
+    // \begindata, scanned as SpiceApi.LoadKernels scans it), an empty one or one that cannot be read
+    private static Kernel ReadKernel(string path, bool binary)
     {
         try
         {
@@ -108,7 +129,8 @@ internal static class DirectoryTextKernels
             int read = stream.ReadAtLeast(head, head.Length, false);
             if (SpiceApi.HasBinaryIdWord(head[..read]))
             {
-                return null;
+                var segments = binary ? DafSummaries.Read(stream) : DafSummaries.Coverage.None;
+                return segments.Kind == DafSummaries.Kind.None ? null : new Kernel(path, null, segments);
             }
 
             stream.Position = 0;
@@ -119,7 +141,7 @@ internal static class DirectoryTextKernels
 
             stream.Position = 0;
             using var reader = new StreamReader(stream, new UTF8Encoding(false), false);
-            return reader.ReadToEnd();
+            return new Kernel(path, reader.ReadToEnd(), null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

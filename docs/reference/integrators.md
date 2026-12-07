@@ -166,6 +166,17 @@ its capacity before it reset the end of its last accepted step, which a run neve
 starts from a fresh count, and no later segment is longer than the first), only a call of `IntegrateSegment` of your own
 before the integrator is given to a propagator.
 
+`Scenario.Simulate` checks the rule for every spacecraft before anything runs
+([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923)): on the integrator its options
+build and the window, with the doubles per step of the variational equations the spacecraft's run would enable (36 to 48:
+6 (6 + p) for the parameters Cd and Cr of its forces, when the covariance is asked for, or under Auto when the initial
+orbital parameters carry one at the start of the window), read only where they can decide, beyond about 4.5e7 steps
+(`Array.MaxLength` / 48); its `ArgumentException` names `options`, as the propagator of that run, spacecraft by
+spacecraft before the mass check and before the token, ahead of the other refusals of that run, which its propagator
+makes before its own check of the step ([Propagators](propagators.md#propagation-loop)). Until #923 was fixed the
+scenario met the refusal of the first spacecraft's propagator after it had set `IsSimulated` false and propagated its
+stars again.
+
 ### Properties
 
 | Property | Description |

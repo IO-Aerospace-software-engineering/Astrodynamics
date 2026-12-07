@@ -281,7 +281,7 @@ public sealed class RK78Integrator : Integrator
 
     // The doubles the variational equations store per accepted step in their widest array: Y, or Q with process noise
     private int VariationalDoublesPerStep =>
-        System.Math.Max(_variational.YLength, _variational.HasProcessNoise ? VariationalEquations.CovarianceLength : 0);
+        VariationalEquations.StoredDoublesPerStep(_variational.ParameterCount, _variational.HasProcessNoise);
 
     /// <summary>
     /// The initial capacity, in steps, of the buffers of a segment of <paramref name="durationSeconds"/> from a current
@@ -343,6 +343,31 @@ public sealed class RK78Integrator : Integrator
         double quotient = durationSeconds / _initialH;
         RequireStorableFixedSegment(quotient > 0.0 ? quotient : 0.0, durationSeconds, _initialH,
             _variational != null ? VariationalDoublesPerStep : 0, paramName);
+    }
+
+    /// <summary>
+    /// The rule of <see cref="RequireStorableFixedSteps(double, string)"/> with the doubles per step of the variational
+    /// equations a run will enable, given by <paramref name="doublesPerStep"/> (0 without them), for a caller that holds
+    /// the integrator a run builds but not its equations (<see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/>, #923). The doubles are
+    /// read only where they can decide: in fixed mode, for a segment of more steps than an array holds at the most doubles
+    /// of the equations (<see cref="VariationalEquations.MaximumStoredDoublesPerStep"/>, 48: Cd and Cr); below, every count
+    /// of doubles stores them; above, the refusal and its message are those of the run.
+    /// </summary>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
+    /// <paramref name="paramName"/>.</exception>
+    internal void RequireStorableFixedSteps(double durationSeconds, Func<int> doublesPerStep, string paramName)
+    {
+        if (AdaptiveMode)
+        {
+            return;
+        }
+
+        double quotient = durationSeconds / _initialH;
+        quotient = quotient > 0.0 ? quotient : 0.0;
+        int doubles = System.Math.Ceiling(quotient) > Array.MaxLength / VariationalEquations.MaximumStoredDoublesPerStep
+            ? doublesPerStep()
+            : 0;
+        RequireStorableFixedSegment(quotient, durationSeconds, _initialH, doubles, paramName);
     }
 
     /// <summary>

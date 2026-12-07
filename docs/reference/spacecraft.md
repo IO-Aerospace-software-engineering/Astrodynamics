@@ -496,17 +496,35 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   `<name>_CAM.tf` and `.ti`: a later load of the directory gave one of the two frames the other's angles, whichever
   file SPICE loaded last), or the kernels of an earlier name of the spacecraft under its NAIF id. Nothing is deleted:
   remove the file the message names, or write into another directory. The rule compares names and codes only: the
-  same name under the same code is allowed whatever else the file holds, so a copy of the set in a subdirectory (an
-  archived copy, a scratch subdirectory a killed process left) is accepted even when its instrument angles, fields of
-  view or states differ from those written, and a later load of the directory reads whichever copy SPICE loads last.
+  same name under the same code is allowed whatever else the file holds, so the frame and instrument kernels of a copy
+  of the set in a subdirectory (an archived copy, a scratch subdirectory a killed process left) are accepted even when
+  its instrument angles or fields of view differ from those written, and a later load of the directory reads whichever
+  copy SPICE loads last.
   An instrument removed is refused only when the set reuses its id; the kernels of one whose id the set does not reuse
-  stay in the directory, defining a frame of the spacecraft no instrument has. A file that cannot be read defines
-  nothing, and a file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or neither `KPL/` nor `\begindata`)
-  is not read; a meta-kernel of the tree is
-  read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed; the SPKs, CKs and clock kernels of the
-  directory define no name or code here, so the SPK, CK or clock kernel of an earlier name alone, its frame kernel
-  removed, is not detected
-  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916)). One spacecraft per directory
+  stay in the directory, defining a frame of the spacecraft no instrument has. Nor may another file of the directory,
+  whatever its name, be a clock kernel of the spacecraft's NAIF id, an SPK of segments of its NAIF id or a CK of
+  segments of its CK frame id (NaifId × 1000)
+  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916), D6 of #850 extended to the
+  binary kernels and the clock kernel, decided by S. Guillet, 2026-12-07): a text kernel that assigns the SCLK
+  variables of its clock (`SCLK_DATA_TYPE_<n>`, `SCLK01_…_<n>`, `SCLK_PARTITION_…_<n>`, n = −NaifId; SCLK Required
+  Reading), or a DAF whose summaries hold its id as the body of an SPK segment or the instrument of a CK segment, read
+  in managed code from the file record and the chain of summary records (DAF Required Reading), little- or big-endian
+  (`LTL-IEEE`, `BIG-IEEE`, which CSPICE reads at run time; a blank format word in the order of the machine), a DAF of
+  the oldest ID word (`NAIF/DAF`), which SPICE loads as an SPK or a CK, read as both. The call throws
+  `InvalidOperationException` before anything is written, created or loaded, naming the file and the id, once the
+  rule of #873 has found nothing (a directory it refuses names the same file as before): the SPK, CK or clock kernel of
+  an earlier name of the spacecraft, its frame kernel removed, or of a copy of the set, which a later load of the
+  directory reads in place of the set's where SPICE loads it last (an `archive/` subdirectory is loaded after the files
+  of the directory, `W` before `a` in ordinal order). No kernel is loaded or opened by SPICE for the check, and only
+  the file record and the summary records of a DAF are read: 200 SPKs and 200 text kernels are read in 6.7 to 7.6 ms,
+  6.0 to 7.1 ms for the text kernels alone, the difference within the noise of two runs (best of five each, a test run on
+  Linux x64, measured 2026-12-07). A file that cannot be read defines
+  nothing, and so does a DAF whose file record cannot be read (shorter than a record, an ND or NI that no summary
+  record holds, a VAX format), as a load of the directory would fail on it; a chain of summary records cut short (a
+  truncated file, a record number or a count no DAF holds, a record read twice) keeps the summaries read before the
+  cut, which SPICE reads as it searches the file. A file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or
+  neither `KPL/` nor `\begindata`) is not read; a binary PCK, a DSK or an EK covers no id here; a meta-kernel of the
+  tree is read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed. One spacecraft per directory
   remains the simplest layout; the layout stays flat (R14).
   The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.

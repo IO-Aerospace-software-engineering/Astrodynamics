@@ -250,27 +250,13 @@ public class CentralBodyPropagator : PropagatorBase
                 : (null, "PropagationOptions.CovariancePropagation is CovariancePropagationOptions.None.");
         }
 
-        var initial = InertialInitialOrbit(spacecraft.InitialOrbitalParameters, tdbStart);
-        var covariance = initial.ToStateVector().Covariance;
-        if (!covariance.HasValue)
+        var (covariance, absence) = AutoCovariance(spacecraft, tdbStart, integrator);
+        if (absence != null)
         {
-            return (null, "the initial orbital parameters of the spacecraft carry no covariance.");
+            return (null, absence);
         }
 
-        if (integrator is not RK78Integrator)
-        {
-            return (null, "under Auto the covariance is propagated by the RK7(8) integrator only, and the propagation " +
-                          "used Velocity-Verlet.");
-        }
-
-        if (initial.Epoch.ToTdb() != tdbStart)
-        {
-            return (null, $"the covariance of the initial orbital parameters is given at {initial.Epoch.ToTdb()}, and the " +
-                          $"propagation starts at {tdbStart}: the propagator does not carry a covariance from another " +
-                          "epoch.");
-        }
-
-        if (InitialCovarianceRejection(covariance.Value, out _) is { } reason)
+        if (InitialCovarianceRejection(covariance, out _) is { } reason)
         {
             throw new InvalidOperationException(
                 $"The covariance of spacecraft '{spacecraft.Name}' is propagated under Auto " +
@@ -280,6 +266,88 @@ public class CentralBodyPropagator : PropagatorBase
         }
 
         return (new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance }, null);
+    }
+
+    /// <summary>
+    /// The covariance Auto propagates (<see cref="PropagationOptions.CovariancePropagation"/> null): that of the initial
+    /// orbital parameters, when they carry one at the start of the window and the integrator is RK7(8), not yet checked;
+    /// otherwise none, and why (R06 of #668, D4.3).
+    /// </summary>
+    private static (Math.Matrix Covariance, string Absence) AutoCovariance(Spacecraft spacecraft, in Time tdbStart,
+        Integrator integrator)
+    {
+        var initial = InertialInitialOrbit(spacecraft.InitialOrbitalParameters, tdbStart);
+        var covariance = initial.ToStateVector().Covariance;
+        if (!covariance.HasValue)
+        {
+            return (default, "the initial orbital parameters of the spacecraft carry no covariance.");
+        }
+
+        if (integrator is not RK78Integrator)
+        {
+            return (default, "under Auto the covariance is propagated by the RK7(8) integrator only, and the propagation " +
+                             "used Velocity-Verlet.");
+        }
+
+        if (initial.Epoch.ToTdb() != tdbStart)
+        {
+            return (default, $"the covariance of the initial orbital parameters is given at {initial.Epoch.ToTdb()}, and " +
+                             $"the propagation starts at {tdbStart}: the propagator does not carry a covariance from " +
+                             "another epoch.");
+        }
+
+        return (covariance.Value, null);
+    }
+
+    /// <summary>
+    /// Refuses, for <see cref="Mission.Scenario.Simulate"/> before anything runs (#923), a fixed step whose segment the run
+    /// of <paramref name="spacecraft"/> over <paramref name="window"/> with <paramref name="options"/> could not store, with
+    /// the exception of that run (the options constructor's, #768, #864): the integrator its options build, the seconds of
+    /// its time argument between the TDB ends of the window, and the doubles per step of the variational equations the run
+    /// will enable (<see cref="PropagatedVariationalDoublesPerStep"/>), read only where they can decide. The step comes
+    /// first: the other refusals of the run, which its constructor makes before its own check of the step, are left to it.
+    /// </summary>
+    /// <exception cref="ArgumentException">The settings of the integrator contradict each other (the first check of the
+    /// run), or its steps over the window cannot be stored, naming <c>options</c>.</exception>
+    /// <exception cref="InvalidOperationException">Where the doubles are read, under Auto, SGP4 cannot give the state of a
+    /// TLE at the start of the window, as the run's own read of it.</exception>
+    internal static void RequireStorableSteps(in Window window, Spacecraft spacecraft, PropagationOptions options)
+    {
+        var integrator = options.Integrator.CreateIntegrator();
+        var tdbStart = window.StartDate.ToTdb();
+        double duration = PropagationTimeArgument.For(spacecraft.InitialOrbitalParameters.Observer)
+            .SecondsBetween(tdbStart, window.EndDate.ToTdb());
+        RequireStorableSteps(integrator, duration, "options",
+            () => PropagatedVariationalDoublesPerStep(spacecraft, tdbStart, integrator, options));
+    }
+
+    /// <summary>
+    /// The doubles per step of the variational equations a run of <paramref name="options"/> enables, 0 without them: those
+    /// of the covariance it propagates (<see cref="ResolveCovariance"/>, before the checks of the covariance, which the run
+    /// makes) and of the parameters of its forces (<see cref="PropagationOptions.VariationalParameterCount"/>) (#923). Under
+    /// Auto an initial orbit the run refuses before its covariance (not in an inertial frame, or of mean elements other than
+    /// a TLE), which has no state to read a covariance from, counts none: its run refuses it.
+    /// </summary>
+    private static int PropagatedVariationalDoublesPerStep(Spacecraft spacecraft, in Time tdbStart, Integrator integrator,
+        PropagationOptions options)
+    {
+        var covariance = options.CovariancePropagation;
+        if (covariance == null)
+        {
+            var initial = spacecraft.InitialOrbitalParameters;
+            if (!IsInertialPropagationFrame(PropagationFrame(initial))
+                || (initial is not OrbitalParameters.Tle && initial.ElementsType == OrbitalElementsType.Mean)
+                || AutoCovariance(spacecraft, tdbStart, integrator).Absence != null)
+            {
+                return 0;
+            }
+
+            covariance = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance };
+        }
+
+        return covariance.IsActive
+            ? VariationalEquations.StoredDoublesPerStep(options.VariationalParameterCount(), covariance.ProcessNoise != null)
+            : 0;
     }
 
     // The options constructors once their forces are planned and the integrator claimed (PlanOptions)

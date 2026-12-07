@@ -119,6 +119,21 @@ internal sealed class VariationalEquations
     internal bool HasProcessNoise => _processNoise != null;
 
     /// <summary>
+    /// The doubles the equations of <paramref name="parameterCount"/> parameters store per accepted step in their widest
+    /// array: Y, 6 (6 + p), or Q, <see cref="CovarianceLength"/>, with process noise. The count by which a fixed-step
+    /// RK7(8) refuses a segment it cannot store (#768), for its own equations and for those a run of
+    /// <see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/> will enable (#923); at least 36.
+    /// </summary>
+    internal static int StoredDoublesPerStep(int parameterCount, bool hasProcessNoise) =>
+        System.Math.Max(StateDimension * (StateDimension + parameterCount), hasProcessNoise ? CovarianceLength : 0);
+
+    /// <summary>
+    /// The most doubles the equations store per accepted step: those of the two parameters they support, Cd and Cr, 48
+    /// (#923).
+    /// </summary>
+    internal static readonly int MaximumStoredDoublesPerStep = StoredDoublesPerStep(2, true);
+
+    /// <summary>
     /// Number of elements of the cumulative Q carried from segment to segment: 21 with process noise, or when the
     /// covariance is propagated, so that Q holds the execution errors of the maneuvers (C5) even without noise; 0
     /// otherwise.

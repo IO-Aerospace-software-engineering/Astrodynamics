@@ -954,13 +954,20 @@ public abstract class PropagatorBase : IPropagator
     /// adaptive RK7(8) or an integrator outside the library. Called by the constructors of
     /// <see cref="CentralBodyPropagator"/> and by <see cref="Propagate"/> before the re-arm, for every subclass (#924). A
     /// caller without a propagator gives it an integrator built as the run builds it: the variational equations counted
-    /// are those <paramref name="integrator"/> holds, none for one fresh from its options.
+    /// are those <paramref name="integrator"/> holds, none for one fresh from its options, unless
+    /// <paramref name="doublesPerStep"/> gives the doubles per step of those the run will enable
+    /// (<see cref="RK78Integrator.RequireStorableFixedSteps(double, Func{int}, string)"/>; <see cref="CentralBodyPropagator"/>
+    /// for <see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/>, #923).
     /// </summary>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
-    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName)
+    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName,
+        Func<int> doublesPerStep = null)
     {
         switch (integrator)
         {
+            case RK78Integrator rk78 when doublesPerStep != null:
+                rk78.RequireStorableFixedSteps(durationSeconds, doublesPerStep, paramName);
+                break;
             case RK78Integrator rk78:
                 rk78.RequireStorableFixedSteps(durationSeconds, paramName);
                 break;
@@ -1751,18 +1758,16 @@ public abstract class PropagatorBase : IPropagator
 
     internal static void ValidateInertialFrame(Spacecraft spacecraft)
     {
-        var frame = PropagationFrame(spacecraft.InitialOrbitalParameters);
-        if (frame != Frame.ICRF
-            && frame != Frame.GCRF
-            && frame != Frame.B1950
-            && frame != Frame.FK4
-            && frame != Frame.ECLIPJ2000
-            && frame != Frame.ECLIPB1950
-            && frame != Frame.GALACTIC)
+        if (!IsInertialPropagationFrame(PropagationFrame(spacecraft.InitialOrbitalParameters)))
         {
             throw new ArgumentException("Spacecraft initial orbital parameters must be defined in inertial frame", nameof(spacecraft));
         }
     }
+
+    // The inertial frames a propagation runs in (ValidateInertialFrame)
+    internal static bool IsInertialPropagationFrame(Frame frame) =>
+        frame == Frame.ICRF || frame == Frame.GCRF || frame == Frame.B1950 || frame == Frame.FK4
+        || frame == Frame.ECLIPJ2000 || frame == Frame.ECLIPB1950 || frame == Frame.GALACTIC;
 
     /// <summary>
     /// The initial orbit the propagation starts from (#675): a TLE becomes the SGP4 state at the start of the window,
