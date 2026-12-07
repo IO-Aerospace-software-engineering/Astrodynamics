@@ -465,13 +465,19 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     }
 
     /// <summary>
-    /// Constructor
+    /// Constructor of an item built from custom parameters
     /// </summary>
     /// <param name="naifId"></param>
     /// <param name="name"></param>
-    /// <param name="mass"></param>
+    /// <param name="mass">The mass in kg, finite and not negative; its GM is the mass times
+    /// <see cref="Constants.GravitationalConstant"/>. A mass of 0 is accepted: its GM of 0 is refused where a GM is
+    /// needed (the conversions of orbital parameters about the item, #863, and the solvers, #913).</param>
     /// <param name="initialOrbitalParameters"></param>
     /// <param name="geopotentialModelParameters"></param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is NaN, an infinity or negative, before
+    /// anything is built or read (#929, decided by S. Guillet, 2026-12-07; before, NaN and +Infinity were accepted, a NaN or
+    /// infinite GM with them, and a negative mass threw <see cref="ArgumentException"/> naming no parameter).</exception>
     protected CelestialItem(int naifId, string name, double mass, OrbitalParameters.OrbitalParameters initialOrbitalParameters,
         GeopotentialModelParameters geopotentialModelParameters = null)
     {
@@ -480,9 +486,10 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
             throw new ArgumentException("CelestialItem must have a name");
         }
 
-        if (mass < 0)
+        // #929: a mass that is not finite gave a GM that is not finite, accepted until a conversion or a solver refused it
+        if (!double.IsFinite(mass) || mass < 0.0)
         {
-            throw new ArgumentException("CelestialItem can't have a negative mass");
+            throw new ArgumentOutOfRangeException(nameof(mass), mass, "The mass of a celestial item must be finite and not negative (kg).");
         }
 
         _dataProvider = Configuration.Instance.DataProvider;

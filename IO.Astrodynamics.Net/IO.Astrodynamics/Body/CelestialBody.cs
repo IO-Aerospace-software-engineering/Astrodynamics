@@ -262,13 +262,15 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// </summary>
     /// <param name="naifId"></param>
     /// <param name="name"></param>
-    /// <param name="mass"></param>
+    /// <param name="mass">The mass in kg, finite and not negative; its GM is the mass times the gravitational constant.</param>
     /// <param name="polarRadius"></param>
     /// <param name="equatorialRadius"></param>
     /// <param name="initialOrbitalParameters"></param>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is NaN, an infinity or negative, before anything
+    /// is built or read (#929); a mass of 0 is accepted, its GM of 0 refused where a GM is needed.</exception>
     protected CelestialBody(int naifId, string name, double mass, double polarRadius = 0.0, double equatorialRadius = 0.0,
         OrbitalParameters.OrbitalParameters initialOrbitalParameters = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : base(naifId, name, mass, initialOrbitalParameters)

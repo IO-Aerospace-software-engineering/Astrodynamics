@@ -57,6 +57,26 @@ public class MemoryDataProviderBodyTests
     }
 
     /// <summary>
+    /// The Lambert solver and Gauss's method about a centre whose GM is not finite, NaN or +Infinity, which a data provider
+    /// can give (#913): the <see cref="InvalidOperationException"/> of the conversions (#863) naming the centre, its id and
+    /// its <c>BODY399_GM</c>, before any state or observation is read. Since #929 a body built from custom parameters can no
+    /// longer have such a GM, its mass refused, so the provider's is the path that reaches this refusal.
+    /// </summary>
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("+Infinity")]
+    public void Solvers_AboutACentreOfAGmNotFinite_ThrowNamingItsGm(string gm)
+    {
+        foreach (string need in new[] { "the Lambert solver", "Gauss's method" })
+        {
+            Assert.Contains($"OK #913 memory, a centre of GM {gm}, {need}, InvalidOperationException naming the centre, its BODY399_GM and its need",
+                ChildOutput.Value);
+        }
+
+        Assert.Contains($"OK #913 memory, a centre of GM {gm}, its GM", ChildOutput.Value);
+    }
+
+    /// <summary>
     /// A propagation about an Earth whose frame has no orientation in a <see cref="IO.Astrodynamics.DataProvider.MemoryDataProvider"/> (#595): a point
     /// mass reads no orientation and runs (before #595 its propagator read the orientation grid when it was built and threw
     /// the provider's <see cref="ArgumentException"/>), and drag, which reads it, still throws that exception when its

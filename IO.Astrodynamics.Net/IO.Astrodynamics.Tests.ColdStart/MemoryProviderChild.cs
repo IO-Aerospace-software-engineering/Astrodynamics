@@ -8,6 +8,8 @@ using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.DataProvider;
 using IO.Astrodynamics.Exceptions;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Coordinates;
+using IO.Astrodynamics.Maneuver.Lambert;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
@@ -119,6 +121,7 @@ internal static class MemoryProviderChild
             CheckUnknownIds(spiceUnknownIds);
             CheckLagrangeIds(spiceLagrangeIds, spiceLagrangePoints);
             CheckOrientationCache();
+            CheckSolversAboutANonFiniteGm();
             return 0;
         }
         catch (Exception e)
@@ -338,6 +341,46 @@ internal static class MemoryProviderChild
             Check($"#595 memory, drag about a frame without orientations throws ArgumentException when its propagator is built ({e.Message.Split('\n')[0]})",
                 e.Message.Contains("ITRF93"));
         }
+    }
+
+    // #913 for a centre whose GM is not finite: a body whose information gives a GM of NaN or +Infinity, which a data
+    // provider can give (a body built from custom parameters can no longer have one since #929, which refuses its mass).
+    // The Lambert solver and Gauss's method refuse it with the InvalidOperationException of the conversions (#863), naming
+    // the centre, its id and its BODYnnn_GM, before any state or observation is read: the states and the observer are
+    // about the centre itself, whose state the provider does not hold
+    private static void CheckSolversAboutANonFiniteGm()
+    {
+        foreach (double gm in new[] { double.NaN, double.PositiveInfinity })
+        {
+            var centre = Build(399, T0, EarthInfo with { GM = gm }, EarthBarycenterInfo);
+            string label = $"#913 memory, a centre of GM {(double.IsNaN(gm) ? "NaN" : "+Infinity")}";
+            Check($"{label}, its GM", centre.GM.Equals(gm));
+            var start = new StateVector(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7.5e3, 0.0), centre, T0, Frame.ICRF);
+            var end = new StateVector(new Vector3(0.0, 7.0e6, 0.0), new Vector3(-7.5e3, 0.0, 0.0), centre, T0.AddSeconds(3000.0), Frame.ICRF);
+            CheckGravitationalParameterError($"{label}, the Lambert solver", centre, "the Lambert solver",
+                () => new LambertSolver().Solve(false, start, end, centre, 0));
+            CheckGravitationalParameterError($"{label}, Gauss's method", centre, "Gauss's method",
+                () => InitialOrbitDetermination.CreateFromGaussMethod(Equatorial.FromRightAscensionDeclination(0.1, 0.2, T0),
+                    Equatorial.FromRightAscensionDeclination(0.15, 0.22, T0.AddSeconds(120.0)),
+                    Equatorial.FromRightAscensionDeclination(0.2, 0.24, T0.AddSeconds(240.0)), centre, centre, 4.2e7));
+        }
+    }
+
+    private static void CheckGravitationalParameterError(string label, CelestialItem centre, string need, Action call)
+    {
+        try
+        {
+            call();
+        }
+        catch (InvalidOperationException e) when (e.GetType() == typeof(InvalidOperationException))
+        {
+            Check($"{label}, InvalidOperationException naming the centre, its BODY399_GM and its need",
+                e.Message.Contains($"{centre.Name} ({centre.NaifId})") && e.Message.Contains($"BODY{centre.NaifId}_GM") &&
+                e.Message.Contains($"where {need} needs one finite and above 0"));
+            return;
+        }
+
+        throw new InvalidOperationException($"Failed: {label}, no InvalidOperationException");
     }
 
     private static void Check(string label, bool condition)

@@ -64,7 +64,7 @@ public class Star : CelestialBody
     /// </summary>
     /// <param name="catalogNumber">The catalog number of the star.</param>
     /// <param name="name">The name of the star.</param>
-    /// <param name="mass">The mass of the star.</param>
+    /// <param name="mass">The mass of the star in kg, finite and not negative (#929; 0 accepted, a GM of 0).</param>
     /// <param name="spectralType">The spectral type of the star.</param>
     /// <param name="visualMagnitude">The visual magnitude of the star.</param>
     /// <param name="parallax">The parallax of the star in arcseconds, finite and positive; its distance is 1/parallax
@@ -86,7 +86,9 @@ public class Star : CelestialBody
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
     /// that 1/parallax parsecs overflows a double (below about 1.7e-292″): no distance in front of the star (#732, decided
     /// by S. Guillet, 2026-11-17). Before 11.0.0 it was accepted: 0 gave an infinite distance, a negative parallax put the
-    /// star in the opposite direction, NaN a NaN distance, an infinite one a distance of 0.</exception>
+    /// star in the opposite direction, NaN a NaN distance, an infinite one a distance of 0. <paramref name="mass"/> is NaN,
+    /// an infinity or negative, before anything is built or read (#929, decided by S. Guillet, 2026-12-07; before, NaN and
+    /// +Infinity were accepted, the GM with them, and a negative mass threw <see cref="ArgumentException"/>).</exception>
     public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
         double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
         double rightAscensionSigmaProperMotion, Time epoch) : this(catalogNumber, name, mass, spectralType, visualMagnitude, parallax,
@@ -100,7 +102,7 @@ public class Star : CelestialBody
     /// </summary>
     /// <param name="catalogNumber">The catalog number of the star.</param>
     /// <param name="name">The name of the star.</param>
-    /// <param name="mass">The mass of the star.</param>
+    /// <param name="mass">The mass of the star in kg, finite and not negative (#929; 0 accepted, a GM of 0).</param>
     /// <param name="spectralType">The spectral type of the star.</param>
     /// <param name="visualMagnitude">The visual magnitude of the star.</param>
     /// <param name="parallax">The parallax of the star in arcseconds, finite and positive; its distance is 1/parallax
@@ -123,7 +125,8 @@ public class Star : CelestialBody
     /// the star as SOFA's <c>iauStarpm</c> does, its light-time and relativistic terms included
     /// (<see cref="GetEquatorialCoordinates"/>).</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
-    /// that 1/parallax parsecs overflows a double (#732). <paramref name="radialVelocity"/> is NaN or infinite, or not 0
+    /// that 1/parallax parsecs overflows a double (#732). <paramref name="mass"/> is NaN, an infinity or negative, before
+    /// anything is built or read (#929). <paramref name="radialVelocity"/> is NaN or infinite, or not 0
     /// and the space velocity at the catalog epoch, √((r0 μ)² + rv²) with r0 the catalog distance and μ the total proper
     /// motion, is above 0.5 c, where <c>iauStarpv</c> sets the velocity to zero (its status 2) and the star would not move
     /// (#723, decided by S. Guillet, 2026-12-03).</exception>

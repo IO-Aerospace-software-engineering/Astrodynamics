@@ -68,6 +68,15 @@ associates a frame with one of them (`OBJECT_398989_FRAME`) makes it a body of t
 `CelestialItem.Create` alike, as `earth_topo_201023.tf` does
 DSS-13.
 
+A body built from custom parameters (the protected constructors of `CelestialItem` and `CelestialBody` for a subclass of
+your own, and both [`Star`](stars.md#constructors) constructors) takes its mass in kg, finite and not negative, its GM
+the mass times `Constants.GravitationalConstant`: NaN, an infinity and a negative mass throw
+`ArgumentOutOfRangeException` naming `mass`, before anything is built or read, the item listed nowhere
+([#929](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/929), decided by S. Guillet,
+2026-12-07; before, NaN and +Infinity were accepted, a NaN or infinite GM with them, and a negative mass threw
+`ArgumentException` naming no parameter), as for a [spacecraft](spacecraft.md) since #800. A mass of 0 is accepted; its
+GM of 0 is refused where a GM is needed, as that of a body of the kernels without `BODYnnn_GM` above.
+
 ### Methods
 
 | Method | Description |

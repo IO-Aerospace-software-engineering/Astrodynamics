@@ -24,7 +24,8 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <see cref="ArgumentException"/> for a GM of 0 or below and ran on a GM not finite, and
 /// <see cref="InitialOrbitDetermination.CreateFromGaussMethod"/> returned an orbit without meaning. The centres: a Lagrange
 /// point (<c>CelestialItem.Create(391)</c>), ELARA (507), which SPICE names and <c>gm_de440.tpc</c> gives no
-/// <c>BODY507_GM</c>, and a body built from custom parameters of a mass of 0, +Infinity or NaN.
+/// <c>BODY507_GM</c>, and a body built from custom parameters of a mass of 0 (a mass of +Infinity or NaN, which gave a GM
+/// that is not finite, is refused by its constructor since #929).
 /// </summary>
 public class SolverCentreWithoutGravitationalParameterTests
 {
@@ -39,7 +40,7 @@ public class SolverCentreWithoutGravitationalParameterTests
     private static readonly Time Epoch = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
 
     // A body built from custom parameters, of the identifier of the Earth: its GM is its mass times G, which the
-    // constructor takes for any mass that is not negative
+    // constructor takes for a mass finite and not negative (#929)
     private sealed class CustomBody : CelestialItem
     {
         public CustomBody(double mass) : base(399, "CUSTOM", mass, null)
@@ -47,15 +48,13 @@ public class SolverCentreWithoutGravitationalParameterTests
         }
     }
 
-    public static TheoryData<string> Centres => new() { "L1", "ELARA", "mass 0", "mass +Infinity", "mass NaN" };
+    public static TheoryData<string> Centres => new() { "L1", "ELARA", "mass 0" };
 
     private static CelestialItem Centre(string which) => which switch
     {
         "L1" => CelestialItem.Create(391),
         "ELARA" => new CelestialBody(507),
-        "mass 0" => new CustomBody(0.0),
-        "mass +Infinity" => new CustomBody(double.PositiveInfinity),
-        _ => new CustomBody(double.NaN)
+        _ => new CustomBody(0.0)
     };
 
     // The message of the check of #863: the centre's name, its identifier and its BODYnnn_GM
