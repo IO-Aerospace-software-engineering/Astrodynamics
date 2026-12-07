@@ -178,8 +178,14 @@ namespace IO.Astrodynamics.Mission
         /// <see cref="Body.Spacecraft.Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/>).</exception>
         /// <exception cref="ArgumentException">The window of the scenario has zero length, whatever the scenario holds
         /// (stars alone included), checked before anything runs (decisions 7 and 18 of lot L4 of #668); or
-        /// <see cref="PropagationOptions.ThirdBodies"/> differs from the bodies of the scenario; or a propagation throws
-        /// it.</exception>
+        /// <see cref="PropagationOptions.ThirdBodies"/> differs from the bodies of the scenario; or the fixed step of
+        /// <see cref="PropagationOptions.Integrator"/>, a fixed-step <see cref="RK78Integrator"/> (#768) or a
+        /// <see cref="VVIntegrator"/> (#864), divides the run of a spacecraft into more steps than an array can store, with
+        /// the variational equations its run would enable (the covariance it propagates, under Auto when its initial
+        /// orbital parameters carry one at the start of the window), naming <c>options</c> as that run's propagator does:
+        /// checked spacecraft by spacecraft before its mass check, after the third-body check and before the token, so no
+        /// star or spacecraft runs (#923: before, the stars were propagated again first), ahead of the other refusals of
+        /// its run; or a propagation throws it.</exception>
         public ScenarioSummary Simulate(PropagationOptions options = null, CancellationToken cancellationToken = default)
         {
             options ??= PropagationOptions.Default;
@@ -208,12 +214,15 @@ namespace IO.Astrodynamics.Mission
                     }
                 }
 
-                // A spacecraft of mass 0 with a force that divides by its mass, refused before anything runs, as its own run
-                // refuses it before anything changes (#813, step 10 of #850); a kernel-backed spacecraft, which takes no run,
-                // left to its own refusal
+                // A fixed step whose segment the run of a spacecraft could not store (#768, #864), refused before anything
+                // runs with the exception of that run, which its propagator's constructor throws, before its run checks the
+                // mass (#923); then a spacecraft of mass 0 with a force that divides by its mass, refused before anything
+                // runs, as its own run refuses it before anything changes (#813, step 10 of #850); spacecraft by spacecraft,
+                // in the order of their runs; a kernel-backed spacecraft, which takes no run, left to its own refusal
                 var massForces = options.MassDependentForces();
                 foreach (var spacecraft in spacecrafts.Where(item => !item.IsSpiceBacked))
                 {
+                    Propagator.CentralBodyPropagator.RequireStorableSteps(Window, spacecraft, options);
                     Propagator.PropagatorBase.RequirePositiveMass(spacecraft, spacecraft.GetMassAtRunStart(), massForces);
                 }
 
