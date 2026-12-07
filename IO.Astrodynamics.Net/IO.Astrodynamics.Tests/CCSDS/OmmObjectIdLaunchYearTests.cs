@@ -100,6 +100,27 @@ public class OmmObjectIdLaunchYearTests
         Assert.Equal(expected, Omm.ConvertObjectIdToCosparId(objectId));
     }
 
+    // A designator already in TLE form whose first four digits are not a year of the range is written as it is: 20571AB
+    // (2020-571AB) is not read as a launch year 2057, and reads back as 2020 (#917: before, 2057 was stripped, "571AB")
+    [Fact]
+    public void ToTle_TleFormDesignatorOfFourDigitsOutsideRange_WrittenAsItIs()
+    {
+        var tle = TleOmm("20571AB").ToTle();
+
+        Assert.Equal("20571AB", tle.CosparId);
+        Assert.Equal("2020-571AB", tle.ToOmm().ObjectId);
+    }
+
+    // TrackedObject.FromOmm converts through ToTle, and so throws its exception
+    [Theory]
+    [InlineData("2057-001A")]
+    [InlineData("1956-001A")]
+    public void TrackedObjectFromOmm_LaunchYearOutsideRange_ThrowsNamingCosparId(string objectId)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Body.TrackedObject.FromOmm(TleOmm(objectId)));
+        Assert.Equal("cosparId", ex.ParamName);
+    }
+
     // TLE → OMM → TLE at the bounds of the pivot: 57 is 1957, 56 is 2056, and back
     [Theory]
     [InlineData("57001A", "1957-001A")]

@@ -472,7 +472,9 @@ public class Omm
             char.IsDigit(cleanId[2]) && char.IsDigit(cleanId[3]))
         {
             // A launch year the two-digit year of the designator reads back, 1957 to 2056 (#917: before, up to 2099, so 2057
-            // to 2099 were written as 1957 to 1999); another keeps its century, which Tle.Create refuses naming cosparId
+            // to 2099 were written as 1957 to 1999); otherwise the text is kept as written: a YYYY-NNNP of another year keeps
+            // its century, which Tle.Create refuses naming cosparId, and a designator already in TLE form whose first four
+            // digits are not such a year (20571AB, 2020-571AB) is written as it is
             if (int.TryParse(cleanId.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year4) &&
                 OmmMetadata.IsLaunchYearInTleRange(year4))
             {
