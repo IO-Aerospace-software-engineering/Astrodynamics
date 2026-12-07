@@ -787,6 +787,12 @@ public abstract class PropagatorBase : IPropagator
     /// #850: before, the run failed in its integration with an unrelated exception after the re-arm; checked after the
     /// engines and before the token; a custom <see cref="IIntegrator"/>, whose forces the run cannot read, is not
     /// checked). Nothing runs.</exception>
+    /// <exception cref="ArgumentException">The integrator, a fixed-step <see cref="RK78Integrator"/> (#768) or a
+    /// <see cref="VVIntegrator"/> (#864), divides the propagation into more steps than an array can store, naming
+    /// <c>integrator</c>, the parameter of the constructor of <see cref="PropagatorBase"/> that took it (#924): the last
+    /// of the run's checks, after the mass of #813 and before the token, so nothing runs (before, a subclass other than
+    /// <see cref="CentralBodyPropagator"/>, whose constructors refuse it, met the refusal of the first segment after the
+    /// re-arm, the spacecraft left re-armed and partial).</exception>
     public PropagationSolution Propagate(CancellationToken cancellationToken = default)
     {
         // The orientation cache is active on this thread only, so concurrent propagations sharing a central body do not
@@ -936,6 +942,35 @@ public abstract class PropagatorBase : IPropagator
     }
 
     /// <summary>
+    /// Throws <see cref="ArgumentException"/> naming <paramref name="paramName"/> when <paramref name="integrator"/>, a
+    /// fixed-step <see cref="RK78Integrator"/> (#768) or a <see cref="VVIntegrator"/> (#864), divides a segment of
+    /// <paramref name="durationSeconds"/>, in seconds of the time argument, into more steps than an array can store, with
+    /// the variational equations it holds: the rule its <see cref="IIntegrator.IntegrateSegment"/> applies when the
+    /// segment starts (internal <c>Integrator.RequireStorableFixedSegment</c>). The first segment of a propagation is the
+    /// longest, the whole of its span (<see cref="PropagationSpan.Duration"/>), each later one starting after it and
+    /// ending at the same end, so a propagation this check accepts for its span stores every segment (the constructors
+    /// of <see cref="CentralBodyPropagator"/> check the TT seconds between the TDB labels of the window, within a tick of
+    /// the span in TT, the same seconds in TDB). Nothing for an
+    /// adaptive RK7(8) or an integrator outside the library. Called by the constructors of
+    /// <see cref="CentralBodyPropagator"/> and by <see cref="Propagate"/> before the re-arm, for every subclass (#924). A
+    /// caller without a propagator gives it an integrator built as the run builds it: the variational equations counted
+    /// are those <paramref name="integrator"/> holds, none for one fresh from its options.
+    /// </summary>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
+    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName)
+    {
+        switch (integrator)
+        {
+            case RK78Integrator rk78:
+                rk78.RequireStorableFixedSteps(durationSeconds, paramName);
+                break;
+            case VVIntegrator verlet:
+                verlet.RequireStorableSteps(durationSeconds, paramName);
+                break;
+        }
+    }
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when <paramref name="spacecraft"/> no longer holds
     /// <paramref name="initialOrbit"/>, the initial orbital parameters a propagator was built from, compared by reference
     /// (#783, decision 37 of #668, decided by S. Guillet, 2026-11-23): a propagator keeps the orbit of its construction,
@@ -986,6 +1021,11 @@ public abstract class PropagatorBase : IPropagator
 
         // A force that divides by the total mass of a spacecraft of mass 0 at the start of the run (#813)
         RequireMassForTheForces();
+
+        // A fixed step whose segment no array can hold (#768, #864), refused before the re-arm whatever the subclass
+        // (#924): the last of the run's checks, as in the constructors of CentralBodyPropagator, on the duration the first
+        // segment is given, so that no segment of the run is refused after the re-arm
+        RequireStorableSteps(Integrator, propagationDuration, "integrator");
 
         // Before the re-arm, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
         cancellationToken.ThrowIfCancellationRequested();

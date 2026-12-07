@@ -327,8 +327,9 @@ public sealed class RK78Integrator : Integrator
     /// <summary>
     /// In fixed mode, refuses a propagation whose first segment, the whole of its <paramref name="durationSeconds"/>, the
     /// integrator cannot store (#768), as <see cref="InitialStepCapacity"/> would when its first segment starts: checked
-    /// by the propagator when it is built, before a run re-arms the spacecraft, with the variational equations it
-    /// enabled. A segment after an event is shorter. Nothing in adaptive mode.
+    /// by the propagator when it is built and by every run before it re-arms the spacecraft, whatever the subclass of
+    /// <see cref="PropagatorBase"/> (#924), with the variational equations it enabled. A segment after an event is
+    /// shorter. Nothing in adaptive mode.
     /// </summary>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
     /// <paramref name="paramName"/>.</exception>
@@ -350,14 +351,19 @@ public sealed class RK78Integrator : Integrator
     /// Each accepted step is stored as an AcceptedStep for dense output.
     /// Event detectors are checked after each accepted step.
     /// </summary>
+    /// <exception cref="ArgumentException">In fixed mode, the steps of the segment cannot be stored (#768), named
+    /// <paramref name="durationSeconds"/>, before anything is allocated; <see cref="Integrator.AcceptedSeconds"/> is 0
+    /// then, the segment having accepted no step (#924).</exception>
     public override IntegrationResult IntegrateSegment(
         Vector3 startPosition, Vector3 startVelocity,
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
+        // Before the capacity check, as Velocity-Verlet since #864: a segment refused has accepted no step, so a run that
+        // throws there has reached the base of the segment, not the end of the previous segment's last step (#924)
+        AcceptedSeconds = 0.0;
         int estimatedSteps = InitialStepCapacity(AdaptiveMode, durationSeconds, _currentH,
             _variationalSegmentPending ? VariationalDoublesPerStep : 0);
-        AcceptedSeconds = 0.0;
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
         var variational = StartVariationalSegment(segment, estimatedSteps, startPosition, startVelocity);
 
