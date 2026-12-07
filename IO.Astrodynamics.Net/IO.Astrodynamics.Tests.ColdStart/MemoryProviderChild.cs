@@ -363,13 +363,13 @@ internal static class MemoryProviderChild
             var start = new StateVector(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7.5e3, 0.0), centre, T0, Frame.ICRF);
             var end = new StateVector(new Vector3(0.0, 7.0e6, 0.0), new Vector3(-7.5e3, 0.0, 0.0), centre, T0.AddSeconds(3000.0), Frame.ICRF);
             var elements = new KeplerianElements(7.0e6, 0.01, 0.5, 0.0, 0.0, 0.0, centre, T0, Frame.ICRF);
-            CheckGravitationalParameterError($"{label}, a state's Keplerian elements", centre, null, () => start.ToKeplerianElements());
-            CheckGravitationalParameterError($"{label}, a state's equinoctial elements", centre, null, () => start.ToEquinoctial());
-            CheckGravitationalParameterError($"{label}, the state of elements", centre, null, () => elements.ToStateVector());
-            CheckGravitationalParameterError($"{label}, the two-body motion of a state", centre, null, () => start.AtEpoch(T0.AddSeconds(600.0)));
-            CheckGravitationalParameterError($"{label}, the two-body motion of elements", centre, null, () => elements.AtEpoch(T0.AddSeconds(600.0)));
-            CheckGravitationalParameterError($"{label}, the period", centre, null, () => elements.Period());
-            CheckGravitationalParameterError($"{label}, the mean motion", centre, null, () => elements.MeanMotion());
+            CheckGravitationalParameterError($"{label}, a state's Keplerian elements", centre, "the elements of a state", () => start.ToKeplerianElements());
+            CheckGravitationalParameterError($"{label}, a state's equinoctial elements", centre, "the equinoctial elements", () => start.ToEquinoctial());
+            CheckGravitationalParameterError($"{label}, the state of elements", centre, "the state of the elements", () => elements.ToStateVector());
+            CheckGravitationalParameterError($"{label}, the two-body motion of a state", centre, "the two-body motion", () => start.AtEpoch(T0.AddSeconds(600.0)));
+            CheckGravitationalParameterError($"{label}, the two-body motion of elements", centre, "the two-body motion", () => elements.AtEpoch(T0.AddSeconds(600.0)));
+            CheckGravitationalParameterError($"{label}, the period", centre, "the period", () => elements.Period());
+            CheckGravitationalParameterError($"{label}, the mean motion", centre, "the mean motion", () => elements.MeanMotion());
             CheckGravitationalParameterError($"{label}, the Lambert solver", centre, "the Lambert solver",
                 () => new LambertSolver().Solve(false, start, end, centre, 0));
             CheckGravitationalParameterError($"{label}, Gauss's method", centre, "Gauss's method",
@@ -427,7 +427,7 @@ internal static class MemoryProviderChild
         {
             Check($"{label}, InvalidOperationException naming the centre, its BODY399_GM and its need",
                 e.Message.Contains($"{centre.Name} ({centre.NaifId})") && e.Message.Contains($"BODY{centre.NaifId}_GM") &&
-                e.Message.Contains(need == null ? "needs one finite and above 0" : $"where {need} needs one finite and above 0"));
+                e.Message.Contains($"where {need} needs one finite and above 0"));
             return;
         }
 

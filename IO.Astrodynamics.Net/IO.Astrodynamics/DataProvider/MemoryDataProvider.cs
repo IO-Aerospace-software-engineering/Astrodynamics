@@ -25,12 +25,13 @@ namespace IO.Astrodynamics.DataProvider;
 /// IAU_EARTH or ITRF93 included, unless its orientations were added). A NAIF id without body information throws <see cref="ArgumentException"/> naming
 /// <c>naifId</c>, as the SPICE provider for an id SPICE does not name or that is not a celestial body's (#672), and so do
 /// <c>new CelestialBody(id)</c> and <see cref="CelestialItem.Create"/> of that id (#680, decided by S. Guillet,
-/// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), and so does an identifier of 1000000000 and above, a
-/// star's, which the provider neither stores nor gives (#931), except <see cref="CelestialItem.Create"/> of a
+/// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), except <see cref="CelestialItem.Create"/> of a
 /// Lagrange point (391 to 395), which reads the point's state at J2000 TDB, not its information: a missing state builds the
 /// point without an orbit, as on SPICE, and a read of it at an epoch without its state throws
 /// <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05). A body whose barycentre's information the provider
-/// lacks still builds without an orbit, as on SPICE, which names every barycentre. The static objects of
+/// lacks still builds without an orbit, as on SPICE, which names every barycentre. An identifier of 1000000000 and above, a star's, throws the
+/// <see cref="ArgumentException"/> of the SPICE provider, naming <c>naifId</c>, before the lookup, and a record of one is
+/// not stored (#931). The static objects of
 /// <see cref="SolarSystemObjects.Barycenters"/>, <see cref="SolarSystemObjects.PlanetsAndMoons"/> and
 /// <see cref="SolarSystemObjects.Stars"/> read the provider at the first read of a member that needs its data: a provider
 /// set before their first read and lacking their data makes each such read throw its exception, until the data are added

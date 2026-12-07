@@ -55,7 +55,9 @@ loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for th
   the same places, each requiring a GM finite and above 0, and by `LambertSolver.Solve` and
   `InitialOrbitDetermination.CreateFromGaussMethod` about the body
   ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)); a third body of a
-  propagation is not checked ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940))
+  propagation is not checked ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940)),
+  and the other uses take it as it is (the scalar members of orbital parameters about the body keep their IEEE values,
+  `EvaluateGravitationalAcceleration` gives its point mass)
   ([#935](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/935), decided by S. Guillet,
   2026-12-07);
 - its radii from `BODYnnn_RADII`, 0 when the pool has none (Pallas, Nix, Didymos), the flattening then 0;
