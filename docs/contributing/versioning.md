@@ -80,6 +80,8 @@ A patch of 11.3.0 that carries the defects found after it; its new refusals are 
 
 Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)), Gauss's orbit determination about a centre without a GM ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)) and the SPK of a dense window beside a sparse one ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915)).
 
+- **The SPK of an arc that ends a step or two after a dense window** ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)): since [#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), the end of such an arc has no 8 states of comparable steps: one 60 s step after 30 s of ISS states every 0.1 s reads 55 m off SGP4 in SPICE (3.6e10 m before 11.3.1; the managed read 69 m), two such steps 117 m (4.6e9 m before; the managed read, which chooses its stencil per epoch, 4.2 m); see `docs/reference/spacecraft.md`.
+
 ### 11.3.0
 
 A minor version of 11.2.0 that carries the defects found after it and the fixes of [#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861) and [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904); its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
