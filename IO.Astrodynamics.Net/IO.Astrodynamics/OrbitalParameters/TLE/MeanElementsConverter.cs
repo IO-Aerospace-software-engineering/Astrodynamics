@@ -109,7 +109,10 @@ namespace IO.Astrodynamics.OrbitalParameters
                 {
                     // Convert current equinoctial back to Keplerian for TLE creation
                     // Use internal method since we're iteratively fitting from osculating elements
-                    var testTle = Tle.CreateInternal(currentEquinoctial, name, noradId, cosparId, revAtEpoch, TleClassification.Unclassified, bstar);
+                    // The fit has no public parameter of the elements, so an epoch or a mean motion its field cannot hold is refused
+                    // under none, its message embedded in the fit's without a parameter of CreateInternal (#912)
+                    var testTle = Tle.CreateInternal(currentEquinoctial, name, noradId, cosparId, revAtEpoch, TleClassification.Unclassified, bstar,
+                        elementsParameterName: null);
 
                     // Propagate TLE and convert back to equinoctial for comparison
                     var propagatedState = testTle.ToStateVector(epoch);
@@ -214,9 +217,10 @@ namespace IO.Astrodynamics.OrbitalParameters
                 ? $": iteration {lastFailedIteration + 1} of {maxIterations} failed: {lastFailure.Message}"
                 : maxIterations == 0
                     ? ": the maximum number of iterations is 0."
-                    : ": no position error of the TLEs it produced was finite.";
+                    : ": none of their position errors was finite.";
             return new InvalidOperationException(
-                $"TLE conversion using Equinoctial elements failed: no iteration produced a TLE{reason}", lastFailure);
+                $"TLE conversion using Equinoctial elements failed: no iteration produced a TLE whose position error was measured{reason}",
+                lastFailure);
         }
 
         /// <summary>

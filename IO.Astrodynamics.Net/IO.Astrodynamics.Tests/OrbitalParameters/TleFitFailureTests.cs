@@ -13,7 +13,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters;
 /// <see cref="InvalidOperationException"/> says so and why, with the exception of the iteration that ended the fit as
 /// inner exception, and prints no best position error (before, "Best position error: 1797693134862315…m", the
 /// <see cref="double.MaxValue"/> of no TLE, and no cause); a fit that produced TLEs but did not converge reports its best
-/// position error as before; a fit that converges returns the TLE it returned before.
+/// position error as before; a fit that converges returns a TLE of the elements it fits.
 /// </summary>
 public class TleFitFailureTests
 {
@@ -58,7 +58,9 @@ public class TleFitFailureTests
         var inner = Assert.IsType<ArgumentException>(e.InnerException);
         Assert.Contains("mean motion", inner.Message);
         Assert.Contains("99.99999999 rev/day", inner.Message);
+        Assert.Null(inner.ParamName);
         Assert.Contains(inner.Message, e.Message);
+        Assert.DoesNotContain("orbitalParams", e.Message);
     }
 
     [Fact]
@@ -99,7 +101,8 @@ public class TleFitFailureTests
     public void ToTle_ProducesTlesWithoutConverging_ReportsTheBestPositionError()
     {
         // One iteration writes the osculating elements of the ISS as mean elements, whose SGP4 state lies kilometres off
-        // the state (the short-period terms), above the 10 km the fit accepts, and stops: no TLE within the tolerance
+        // the state (the short-period terms), above the 10 km the fit accepts (asserted below), and stops: no TLE within
+        // the tolerance
         var state = new Tle("ISS", IssLines[0], IssLines[1]).ToOsculating();
 
         var e = Assert.Throws<InvalidOperationException>(() =>
@@ -107,6 +110,10 @@ public class TleFitFailureTests
         _output.WriteLine(e.Message);
 
         Assert.Contains("failed after 1 iterations. Best position error: ", e.Message);
+        // Measured 11750.66 m on Linux x64
+        var error = double.Parse(e.Message[(e.Message.LastIndexOf(": ", StringComparison.Ordinal) + 2)..^1],
+            System.Globalization.CultureInfo.CurrentCulture);
+        Assert.True(error >= 1e4, $"best position error {error} m");
         Assert.DoesNotContain("no iteration produced a TLE", e.Message);
         Assert.DoesNotContain("1797693134862315", e.Message);
         Assert.Null(e.InnerException);
@@ -118,7 +125,7 @@ public class TleFitFailureTests
         // The case no orbit reached in the tests: iterations ran, none threw, none measured a finite position error
         var e = MeanElementsConverter.FitFailure(false, double.MaxValue, 15, null, -1);
         Assert.Contains("no iteration produced a TLE", e.Message);
-        Assert.Contains("no position error of the TLEs it produced was finite", e.Message);
+        Assert.Contains("none of their position errors was finite", e.Message);
         Assert.Null(e.InnerException);
     }
 

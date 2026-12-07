@@ -114,7 +114,7 @@ of 10.x (decision 113 of #668, decided by S. Guillet, 2026-11-26):
 
 The fit returns the TLE of the first iteration that converges, or its best TLE when that lies within 10 km of the
 state; otherwise it throws `InvalidOperationException`. An iteration that throws ends the fit, a cancellation or an
-`OutOfMemoryException` passing through. When no iteration produced a TLE, the message says so and why, the exception of
+`OutOfMemoryException` passing through. When no iteration produced a TLE whose position error was measured, the message says so and why, the exception of
 the iteration that ended the fit as inner exception and its message in the text, as a first trial whose mean motion is
 100 rev/day or more (a sub-surface orbit), or a `MaxIterations` of 0; otherwise the message gives the best position
 error, the exception that ended the fit, if any, as inner exception
