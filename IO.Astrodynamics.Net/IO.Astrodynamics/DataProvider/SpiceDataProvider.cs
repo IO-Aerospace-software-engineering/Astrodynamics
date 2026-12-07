@@ -56,8 +56,8 @@ public class SpiceDataProvider : IDataProvider
     /// <summary>The information of the celestial body of <paramref name="naifId"/> in the loaded kernels
     /// (<see cref="SpiceApi.GetCelestialBodyInfo"/>).</summary>
     /// <param name="naifId">The NAIF identifier of the body.</param>
-    /// <exception cref="ArgumentException">The identifier is not a celestial body's, or SPICE does not name it
-    /// (<c>naifId</c>).</exception>
+    /// <exception cref="ArgumentException">The identifier is not a celestial body's (a star of the library, 1000000000 and
+    /// above, among them, before any read, #931), or SPICE does not name it (<c>naifId</c>).</exception>
     CelestialBodyInfo IDataProvider.GetCelestialBodyInfo(int naifId)
     {
         return SpiceApi.Instance.GetCelestialBodyInfo(naifId);

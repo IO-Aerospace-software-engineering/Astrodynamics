@@ -245,7 +245,9 @@ namespace IO::Astrodynamics::Body
          * An asteroid is a small rocky object that orbits the sun, typically in the asteroid belt between Mars and Jupiter.
          *
          * @param celestialBodyId The ID of the celestial body to be checked.
-         * @return True if the celestial body is an asteroid, false otherwise.
+         * @return True if the celestial body is an asteroid, an identifier from 1001 to 999999999, as the .NET
+         * CelestialItem.IsAsteroid, false otherwise: 1000000000 and above are the stars of the library, for which
+         * FindCenterOfMotionId and FindBarycenterOfMotionId throw (#931; before, every identifier above 1000).
          */
 
         static bool IsAsteroid(int celestialBodyId);
@@ -287,7 +289,9 @@ namespace IO::Astrodynamics::Body
          *
          * @param celestialBodyNaifId The NAIF ID of the celestial body for which the center of motion ID needs to be found.
          *
-         * @return The center of motion ID for the given celestial body. If no center of motion ID is found, returns -1.
+         * @return The center of motion ID for the given celestial body.
+         * @throws IO::Astrodynamics::Exception::InvalidArgumentException For an identifier no category holds: a negative
+         * one, 11 to 100, 1000, or 1000000000 and above, the stars of the library (#931; before, the Sun for the last).
          *
          * @note The value of NAIF ID should be a valid integer. Otherwise, the behavior of this function is undefined.
          *
@@ -309,6 +313,8 @@ namespace IO::Astrodynamics::Body
          *
          * @param celestialBodyNaifId The Naif ID of the celestial body.
          * @return The barycenter of motion ID for the given celestial body Naif ID.
+         * @throws IO::Astrodynamics::Exception::InvalidArgumentException As FindCenterOfMotionId (#931; before, 0 for
+         * 1000000000 and above).
          */
 
         static int FindBarycenterOfMotionId(int celestialBodyNaifId);

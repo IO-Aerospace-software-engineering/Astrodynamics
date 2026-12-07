@@ -901,8 +901,9 @@ static double ReadDefinedGM(int bodyId)
 static IO::Astrodynamics::API::DTO::CelestialBodyDTO ReadCelestialBodyInfo(int bodyId);
 
 // No C++ exception crosses P/Invoke (#711): the search of the centre of motion throws InvalidArgumentException for a named
-// identifier outside the celestial categories (a spacecraft such as GALILEO ORBITER, -77); the record is then the one of an
-// identifier SPICE does not name (Id -1), the exception's message in lastError
+// identifier outside the celestial categories (a spacecraft such as GALILEO ORBITER, -77, or an identifier of 1000000000 and
+// above, the stars of the library, #931); the record is then the one of an identifier SPICE does not name (Id -1), the
+// exception's message in lastError
 IO::Astrodynamics::API::DTO::CelestialBodyDTO GetCelestialBodyInfoProxy(int bodyId)
 {
     ActivateErrorManagement();

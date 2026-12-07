@@ -4,7 +4,10 @@
 
 A star of a catalog: its position at the catalog epoch, its proper motion, its parallax and its radial velocity, moved
 along a straight line to any epoch. `Star` derives from `CelestialBody`; its NAIF identifier is 1 000 000 000 plus its
-catalog number.
+catalog number, and every identifier from 1 000 000 000 is a star's (`IsStar`), the star of catalog number 0 included,
+read by the library and not by SPICE (`IsSpiceBacked` false), which the natural-body reads by identifier refuse
+([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931): before 11.3.1 the star of catalog number 0 was neither a star nor an asteroid, so a read with it as observer went
+to SPICE, which knows no such object, and threw).
 
 ### Constructors
 

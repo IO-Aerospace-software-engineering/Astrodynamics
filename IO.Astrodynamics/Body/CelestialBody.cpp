@@ -217,9 +217,13 @@ bool IO::Astrodynamics::Body::CelestialBody::IsPlanet(int celestialBodyId)
     return celestialBodyId > 100 && celestialBodyId < 1000 && (celestialBodyId % 100) == 99;
 }
 
+// 1001 to 999999999, as the .NET CelestialItem.IsAsteroid: 1000000000 and above are the stars of the library, which the
+// .NET identifier rules class as stars and the record of GetCelestialBodyInfoProxy refuses, the search of the centre of
+// motion throwing for them (#931, decided by S. Guillet, 2026-12-07: before, every identifier above 1000, so that the record
+// of an identifier of that range a kernel names held the Sun and 0, which the .NET searches did not give)
 bool IO::Astrodynamics::Body::CelestialBody::IsAsteroid(int celestialBodyId)
 {
-    return celestialBodyId > 1000;
+    return celestialBodyId > 1000 && celestialBodyId < 1000000000;
 }
 
 // The Lagrange points 391 to 395 are not moons of the Earth, as in the .NET CelestialItem.IsMoon, so that the centre and the
