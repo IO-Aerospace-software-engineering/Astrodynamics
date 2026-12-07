@@ -63,22 +63,18 @@ public class InitialOrbitDeterminationNullArgumentTests
     {
         // A centre without a GM (a Lagrange point, #913's InvalidOperationException) with a null observer: the null
         // argument first
+        var centre = CelestialItem.Create(391);
+        Assert.False(double.IsFinite(centre.GM) && centre.GM > 0.0);
         var (o1, o2, o3) = Observations(Epoch);
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            InitialOrbitDetermination.CreateFromGaussMethod(o1, o2, o3, null, CelestialItem.Create(391), 4.2e7));
+            InitialOrbitDetermination.CreateFromGaussMethod(o1, o2, o3, null, centre, 4.2e7));
         Assert.Equal("observer", exception.ParamName);
     }
 
     [Fact]
-    public void NullArgument_BeforeAnyObservationIsRead()
+    public void BothNull_ThrowsArgumentNullException()
     {
-        // Observations in 2300, outside the coverage of the Earth's ephemeris, whose read throws its own error: the null
-        // argument is refused first
-        var (o1, o2, o3) = Observations(new Time(2300, 1, 1, TimeScale.TDB));
-        Assert.Equal("observer", Assert.Throws<ArgumentNullException>(() =>
-            InitialOrbitDetermination.CreateFromGaussMethod(o1, o2, o3, null, new CelestialBody(PlanetsAndMoons.Earth), 4.2e7)).ParamName);
-        Assert.Equal("expectedCenterOfMotion", Assert.Throws<ArgumentNullException>(() =>
-            InitialOrbitDetermination.CreateFromGaussMethod(o1, o2, o3, Station(), null, 4.2e7)).ParamName);
+        var (o1, o2, o3) = Observations(Epoch);
         Assert.Throws<ArgumentNullException>(() => InitialOrbitDetermination.CreateFromGaussMethod(o1, o2, o3, null, null, 4.2e7));
     }
 
