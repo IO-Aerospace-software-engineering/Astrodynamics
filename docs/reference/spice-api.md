@@ -72,7 +72,13 @@ yet, as for a planet the kernels do not chain to its barycentre, so that it is r
 epoch it does not cover gives SPICE's error naming that epoch ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862),
 decided by S. Guillet, 2026-12-05: before, `CelestialItem.Create` threw SPICE's error naming J2000; the public
 `LagrangePoint` constructors keep reading their epoch, J2000 TDB by default), while `GetCelestialBodyInfo` and `new CelestialBody` of
-an unnamed one throw. `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
+an unnamed one throw. Every `LagrangePoint`, whichever path builds it, has the `CenterOfMotionId` and `BarycenterOfMotionId`
+of the identifier rules of `CelestialItem`: 3 and 3 for L1 (391) and L2 (392), about the Earth barycentre; 10 and 0 for
+L3 (393), L4 (394) and L5 (395), about the Sun and the solar system barycentre, its orbit about the Earth barycentre
+whatever they are, and an item built from custom parameters about a point has the point's barycentre as its own
+([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914): before 11.3.1, 10 and 3 for all
+five); the record `GetCelestialBodyInfo` reads for a point a loaded kernel names still gives the 399 and 3 of a moon of
+the Earth, which the native layer computes ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)). `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
 frame, throws `ArgumentException` naming `naifId` once it has read their information, which holds no frame: they are no
 body ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818), [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 `InvalidOperationException`
 "frame can't be defined").
