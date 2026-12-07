@@ -112,6 +112,15 @@ of 10.x (decision 113 of #668, decided by S. Guillet, 2026-11-26):
 | `TleFitOptions.ElementSetNumber` | `Tle.DefaultElementSetNumber` (999) | The element set number, 0 to 9999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
 | `TleFitOptions.MaxIterations` | 15 | The maximum number of iterations of the fit; a negative value throws `ArgumentOutOfRangeException` at init |
 
+The fit returns the TLE of the first iteration that converges, or its best TLE when that lies within 10 km of the
+state; otherwise it throws `InvalidOperationException`. An iteration that throws ends the fit, a cancellation or an
+`OutOfMemoryException` passing through. When no iteration produced a TLE whose position error was measured, the message says so and why, the exception of
+the iteration that ended the fit as inner exception and its message in the text, as a first trial whose mean motion is
+100 rev/day or more (a sub-surface orbit), or a `MaxIterations` of 0; otherwise the message gives the best position
+error, the exception that ended the fit, if any, as inner exception
+([#912](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/912); before, the message of a fit
+that produced no TLE gave a best position error of `double.MaxValue`, 1.797e308 m, and dropped the cause).
+
 ## SGP4/SDP4
 
 The model is CSPICE's `evsgp4_c`, Vallado's 2006 code (Vallado, Crawford, Hujsak and Kelso, AIAA 2006-6753), in the

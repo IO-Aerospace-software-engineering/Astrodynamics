@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Kernels;
 /// <remarks>
 /// <para>
 /// An arc whose every window amplifies by at most <see cref="Body.Spacecraft.PropagatedEphemeris.StencilLebesgueBound"/>
-/// (32) between its states is one segment, as before: the outputs of every propagation (8.52 at most, over the cases of
+/// (32) between its states is one segment, as before: the outputs of every propagation (8.49 at most, over the cases of
 /// the arcs' tests) and any grid of one step whose end steps are 0.1 to 1.1 step (12.6). Another is split into runs of
 /// consecutive states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the
 /// later segment. A run starts at the end of the previous one and takes the next state as long as every window of the run
@@ -30,7 +30,13 @@ namespace IO.Astrodynamics.Kernels;
 /// its coverage read (3 on a side, more at an end of the arc, where the windows shift inwards), so that the windows at the
 /// ends of a run read its neighbours thinned to its own step: the sparse states that continue a grid across a dense
 /// window, a single step between two dense windows read as the grid, where a segment of its two states alone read 3.9 km
-/// off. SPICE never reads a guard alone: the coverage of the segment, its summary's interval, is the run.
+/// off. SPICE never reads a guard alone: the coverage of the segment, its summary's interval, is the run. Where the guards
+/// at that fraction leave the segment fewer than the 8 states of SPICE's window (or than the arc), the fraction is halved
+/// until they do, on both sides, the nearest states below a millionth of the step: only an end of the arc whose few sparse
+/// steps border a denser part meets it, which would otherwise be read linearly (3.9 km off SGP4 for one 60 s step after 30 s of the ISS's
+/// states every 0.1 s, 54.8 m since; 117 m for two such steps, where the managed read, which chooses its stencil per
+/// epoch, reads 4.2 m).
+/// Each guard is found by a binary search, so the cost of a run does not grow with the dense window beside it.
 /// </para>
 /// <para>
 /// Λ is sampled at the 7 eighths of each interval (within 2.6 % of its maximum over the interval in the configurations
@@ -49,6 +55,9 @@ internal static class SpkSegmentation
     // The states of SPICE's window, degree 7, and the most guards a side can need (an end of the arc)
     private const int Window = SpkWriter.MaximumDegree + 1;
     private const int MaximumGuards = Window - 1;
+
+    // Below this fraction of a step the guards are the nearest states outwards, whatever their spacing
+    private const double MinimumFraction = 1e-6;
 
     // The interior points of an interval at which Λ is sampled: its eighths
     private const int Samples = 7;
@@ -72,12 +81,23 @@ internal static class SpkSegmentation
         while (s < n - 1)
         {
             int e = s + 1;
+            var previous = new Run(t, s, e, withGuards: true);
             while (e < n - 1)
             {
-                // The windows a further state changes: those of the last 8 intervals of the run (the earlier ones read the
-                // run's own states, checked when they were the last)
+                // The windows a further state changes: those that hold it, the others reading the left guards and the run's
+                // own states, checked before; every window when the left guards changed (a run whose guards at the
+                // fraction were too few, fewer than 8 states)
                 var run = new Run(t, s, e + 1, withGuards: true);
-                if (!WithinBound(run, System.Math.Max(run.FirstIndex + 1, run.LastIndex - Window), run.LastIndex, bound)) break;
+                int from = run.FirstIndex + 1;
+                if (run.SameLeftGuards(previous))
+                {
+                    // A window holds the state when it starts 7 states before it or later: the intervals from j - 3 on
+                    from = System.Math.Max(from, run.LastIndex - Window);
+                    while (from < run.LastIndex && run.WindowStart(from) + System.Math.Min(Window, run.Count) - 1 < run.LastIndex) from++;
+                }
+
+                if (!WithinBound(run, from, run.LastIndex, bound)) break;
+                previous = run;
                 e++;
             }
 
@@ -157,11 +177,26 @@ internal static class SpkSegmentation
         {
             _t = t;
             _s = s;
-            _left = withGuards ? Guards(t, s, -1, t[s + 1] - t[s]) : [];
-            _right = withGuards ? Guards(t, e, +1, t[e] - t[e - 1]) : [];
-            FirstIndex = _left.Length;
-            LastIndex = _left.Length + e - s;
-            Count = LastIndex + 1 + _right.Length;
+            _left = [];
+            _right = [];
+            FirstIndex = 0;
+            LastIndex = e - s;
+            Count = LastIndex + 1;
+            if (!withGuards) return;
+            // The guards at the fraction of the run's steps, the fraction halved where they leave the segment fewer states
+            // than SPICE's window, which only an end of the arc beyond a denser part meets (a single sparse step after a
+            // dense window would otherwise be a segment of two states, read linearly)
+            int least = System.Math.Min(Window, t.Length);
+            for (double fraction = GuardSpacingFraction; ; fraction /= 2.0)
+            {
+                _left = Guards(t, s, -1, fraction * (t[s + 1] - t[s]));
+                _right = Guards(t, e, +1, fraction * (t[e] - t[e - 1]));
+                FirstIndex = _left.Length;
+                LastIndex = _left.Length + e - s;
+                Count = LastIndex + 1 + _right.Length;
+                if (Count >= least || fraction == 0.0) break;
+                if (fraction < MinimumFraction) fraction = 0.0;
+            }
         }
 
         // The index of the first and the last state of the run, and the count of the states with the guards
@@ -173,6 +208,9 @@ internal static class SpkSegmentation
         private int Node(int k) => k < FirstIndex ? _left[FirstIndex - 1 - k] : k <= LastIndex ? _s + k - FirstIndex : _right[k - LastIndex - 1];
 
         internal double Time(int k) => _t[Node(k)];
+
+        // Whether another run of the same start holds the same left guards
+        internal bool SameLeftGuards(in Run other) => _left.AsSpan().SequenceEqual(other._left);
 
         // The first state of SPICE's window of the interval j: j - 4, shifted to stay inside the segment
         internal int WindowStart(int j) => Count <= Window ? 0 : System.Math.Clamp(j - Window / 2, 0, Count - Window);
@@ -187,21 +225,63 @@ internal static class SpkSegmentation
             return new SpkSegment(states, FirstIndex - first, LastIndex - first);
         }
 
-        // The guards on one side of a run's end: the states outwards, each at least the fraction of the run's step at that
-        // end from the one before it, up to the most a side can need
-        private static int[] Guards(double[] t, int end, int direction, double step)
+        // The guards on one side of a run's end: the states outwards, each at least the minimum from the one before it, up
+        // to the most a side can need; each found by a binary search on its distance, which grows outwards
+        private static int[] Guards(double[] t, int end, int direction, double minimum)
         {
             var guards = new List<int>(MaximumGuards);
-            double minimum = GuardSpacingFraction * step;
-            double previous = t[end];
-            for (int i = end + direction; i >= 0 && i < t.Length && guards.Count < MaximumGuards; i += direction)
+            int previous = end;
+            while (guards.Count < MaximumGuards)
             {
-                if (System.Math.Abs(t[i] - previous) < minimum) continue;
-                guards.Add(i);
-                previous = t[i];
+                int next = direction < 0 ? LastAtLeast(t, previous, minimum) : FirstAtLeast(t, previous, minimum);
+                if (next < 0) break;
+                guards.Add(next);
+                previous = next;
             }
 
             return guards.ToArray();
+        }
+
+        // The largest index before the state from at least the minimum before it, -1 when none
+        private static int LastAtLeast(double[] t, int from, double minimum)
+        {
+            int lo = 0, hi = from - 1, found = -1;
+            while (lo <= hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (t[from] - t[mid] >= minimum)
+                {
+                    found = mid;
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+
+            return found;
+        }
+
+        // The smallest index after the state from at least the minimum after it, -1 when none
+        private static int FirstAtLeast(double[] t, int from, double minimum)
+        {
+            int lo = from + 1, hi = t.Length - 1, found = -1;
+            while (lo <= hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (t[mid] - t[from] >= minimum)
+                {
+                    found = mid;
+                    hi = mid - 1;
+                }
+                else
+                {
+                    lo = mid + 1;
+                }
+            }
+
+            return found;
         }
     }
 }

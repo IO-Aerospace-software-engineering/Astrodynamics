@@ -110,7 +110,8 @@ public class TleFitOptionsTests
     // #765: the fit of ToTle called Tle.CreateInternal at each iteration and caught every exception, so an identifier its
     // TLE field cannot hold came back as the fit's InvalidOperationException "failed after 15 iterations" (measured with
     // "ABC" in #755). The identifiers are checked before the fit with the exceptions of Tle.Create; a fit of zero
-    // iterations, which throws InvalidOperationException "failed after 0 iterations", shows that no iteration ran.
+    // iterations, which throws InvalidOperationException "no iteration produced a TLE" (#912; "failed after 0 iterations"
+    // before), shows that no iteration ran.
     private static readonly TleFitOptions NoIteration = new() { MaxIterations = 0 };
 
     [Theory]
