@@ -40,8 +40,8 @@ public class EphemerisCommand
             var scale = CliValues.TimeScale(timeScale.TimeScale, searchWindow.StartDate.Scale);
 
             CliKernels.Load(kernels.Kernels);
-            var targetObject = Helpers.CreateLocalizable(CliValues.Object(target, "target"), searchWindow.StartDate);
-            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), searchWindow.StartDate);
+            var targetObject = Helpers.CreateLocalizable(CliValues.Object(target, "target"), target, "target", searchWindow.StartDate);
+            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), observer, "observer", searchWindow.StartDate);
             var outputFrame = CliValues.Frame(frame, "--frame");
 
             // Elements are those of the two-body motion about the observer, which needs its GM; a state does not (#863)
@@ -115,7 +115,7 @@ public class EphemerisCommand
                     $"object: sub-point projects a celestial body or a spacecraft; {@object} is a site.");
             }
 
-            var celestialItem = Helpers.CreateCelestialItem(objectId, at);
+            var celestialItem = Helpers.CreateCelestialItem(objectId, @object, "object", at);
             var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
             var planetocentric = celestialItem.SubObserverPoint(celestialBody, at, correction);
 
@@ -159,9 +159,9 @@ public class EphemerisCommand
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
 
             CliKernels.Load(kernels.Kernels);
-            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), at);
-            var firstObject = Helpers.CreateLocalizable(CliValues.Object(first, "first"), at);
-            var secondObject = Helpers.CreateLocalizable(CliValues.Object(second, "second"), at);
+            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), observer, "observer", at);
+            var firstObject = Helpers.CreateLocalizable(CliValues.Object(first, "first"), first, "first", at);
+            var secondObject = Helpers.CreateLocalizable(CliValues.Object(second, "second"), second, "second", at);
 
             var angle = observerObject.AngularSeparation(at, firstObject, secondObject, correction);
             Write(format, CliOutput.Real(angle), [new CliOutput.Field("angle_rad", angle)]);

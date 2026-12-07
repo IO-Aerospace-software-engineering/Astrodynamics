@@ -41,6 +41,12 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   that need a celestial body, the body of `celestial-body-info`, `orientation` and `sub-point`, `--body` and
   `--center`, refuse a barycentre, a Lagrange point, and NOTO or NEW NORCIA when no loaded
   kernel gives them a frame, with exit code 2 and a message that names the argument and what was given.
+  Every one of those arguments and the objects of `ephemeris`, `angular-separation` and `sub-point` refuse an
+  identifier of 1000000000 and above, a star of the library (1000000000 plus its catalog number), given or named by a
+  loaded kernel, with exit code 2 and a message that names the argument and what was given and says that it is a star's
+  identifier, which the command does not take
+  ([#937](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/937): before, the library's message,
+  which pointed to `new Star(...)`, with the same exit code); the window searches pass it to SPICE as any identifier.
   An orbit needs the GM of its centre: `orbital-parameters-converter` refuses a `--center` whose GM is not finite and
   above 0 (a body read from kernels that hold no `BODYnnn_GM`, as Elara, 507, with `gm_de440.tpc`), and `ephemeris
   --as keplerian` or `--as equinoctial` an observer of none (a Lagrange point, a site, such a body), with exit code 2
