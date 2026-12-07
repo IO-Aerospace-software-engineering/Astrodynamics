@@ -37,7 +37,7 @@ namespace IO.Astrodynamics.DataProvider;
 /// </remarks>
 public class MemoryDataProvider : IDataProvider
 {
-    private Dictionary<string, SortedDictionary<Time, StateOrientation>> _stateOrientationsToICRF = new Dictionary<string, SortedDictionary<Time, StateOrientation>>();
+    private Dictionary<string, StoredOrientations> _stateOrientationsToICRF = new Dictionary<string, StoredOrientations>();
     private Dictionary<int, StoredStates> _stateVectors = new Dictionary<int, StoredStates>();
     private Dictionary<int, CelestialBodyInfo> _celestialBodies = new Dictionary<int, CelestialBodyInfo>();
 
@@ -70,22 +70,24 @@ public class MemoryDataProvider : IDataProvider
                 $"Frame not found ({source}): no orientation was added to this MemoryDataProvider under the name '{source.Name}', and it does not define it."));
         }
 
-        if (stateOrientations.TryGetValue(epoch, out var stateOrientation))
+        if (stateOrientations.Entries.TryGetValue(epoch, out var stateOrientation))
         {
             return stateOrientation;
         }
 
-        // A frame is added with its first entry (AddStateOrientationToIcrf): its entries are never empty
-        if (epoch < stateOrientations.Keys.First() || epoch > stateOrientations.Keys.Last())
+        // A frame is added with its first entry (AddStateOrientationToIcrf): its entries are never empty, and their first and
+        // last keys are kept by each add, so the range is checked without enumerating the keys (#922)
+        if (stateOrientations.IsOutside(epoch))
         {
             throw new InvalidOperationException($"No state orientation found for the frame ({source}) at this epoch {epoch}");
         }
 
         // The entries around the epoch, interpolated by the exact SLERP of StateOrientation.Interpolate; the result is not
-        // stored, so that a read depends on the entries only, not on the reads before it (#548)
-        var dates = stateOrientations.Keys.ToList();
-        int next = ~dates.BinarySearch(epoch);
-        return stateOrientations[dates[next - 1]].Interpolate(stateOrientations[dates[next]], epoch);
+        // stored, so that a read depends on the entries only, not on the reads before it (#548); the entries in the order of
+        // their keys, built at the first read after an add (#922: a list of the keys was built at each read)
+        var sorted = stateOrientations.Sorted();
+        int next = ~Array.BinarySearch(sorted.Epochs, epoch);
+        return sorted.Orientations[next - 1].Interpolate(sorted.Orientations[next], epoch);
     }
 
     /// <summary>
@@ -134,8 +136,9 @@ public class MemoryDataProvider : IDataProvider
             throw new InvalidOperationException($"No state vectors found for this target ({target.NaifId}) at this date {date}");
         }
 
+        // The first and last keys kept by each add: the range is checked without enumerating the keys (#922)
         var stateVectors = stored.Entries;
-        if (date < stateVectors.Keys.First() || date > stateVectors.Keys.Last())
+        if (stored.IsOutside(date))
         {
             throw new InvalidOperationException($"No state vector found for this target {target.NaifId} at this date {date}");
         }
@@ -275,6 +278,12 @@ public class MemoryDataProvider : IDataProvider
     /// ephemeris reads took the identity, and one stored under TEME, CIRS or TIRS was never read), and ITRS, the name of
     /// <see cref="ItrsFrame"/>, which computes its own orientation (#340: an orientation stored under that name would be read
     /// by <c>new Frame("ITRS")</c> while an equal <see cref="ItrsFrame"/> computes its own). Nothing is stored.</exception>
+    /// <remarks>
+    /// An orientation added under an epoch equal to a stored one (the same instant, #512) replaces it. Each add keeps the first
+    /// and last epochs of the frame's entries, which bound the reads, and the first read between the entries after the adds
+    /// lists them once in the order of their epochs, so a read enumerates no entry (#922: each read listed every epoch). Reads
+    /// may run concurrently; an add must not overlap a read or another add.
+    /// </remarks>
     public void AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -285,12 +294,13 @@ public class MemoryDataProvider : IDataProvider
                 nameof(frame));
         }
 
-        if (!_stateOrientationsToICRF.ContainsKey(frame.Name))
+        if (!_stateOrientationsToICRF.TryGetValue(frame.Name, out var stored))
         {
-            _stateOrientationsToICRF[frame.Name] = new SortedDictionary<Time, StateOrientation>();
+            stored = new StoredOrientations();
+            _stateOrientationsToICRF[frame.Name] = stored;
         }
 
-        _stateOrientationsToICRF[frame.Name][epoch] = stateOrientation;
+        stored.Add(epoch, stateOrientation);
     }
 
     /// <summary>
@@ -302,7 +312,9 @@ public class MemoryDataProvider : IDataProvider
     /// <see cref="OrbitalParameters.OrbitalParameters.Epoch"/> (<see cref="GetEphemeris"/>). Of states whose own epochs are
     /// the same instant, stored under different epochs, the reads between the entries interpolate the one stored under the
     /// latest epoch (#859, decided by S. Guillet, 2026-12-05). Reads may run concurrently; an add must not overlap a read
-    /// or another add.
+    /// or another add. Each add keeps the first and last epochs the states were added under, which bound the reads, and the
+    /// first read after the adds sorts the states once, so a read enumerates no entry (#922: each read enumerated every
+    /// epoch to find the last).
     /// </remarks>
     /// <param name="naifId">The NAIF identifier of the object.</param>
     /// <param name="epoch">The epoch the state is stored under, normally its own.</param>
@@ -315,23 +327,50 @@ public class MemoryDataProvider : IDataProvider
             _stateVectors[naifId] = stored;
         }
 
-        stored.Entries[epoch] = stateVector;
-        stored.Invalidate();
+        stored.Add(epoch, stateVector);
     }
 
-    // The states of one object: the entries by the epoch they were added under, and the states sorted by their own epochs
-    // that the interpolation reads, built at the first read after an add (n adds cost one sort, not n) and published as an
-    // immutable array, so that concurrent reads need no lock: each may build it, the builds are equal and the first one
-    // published is kept. An add, as the entries' SortedDictionary, is not concurrent with a read (#859)
-    private sealed class StoredStates
+    // The entries of one object or frame, by the epoch they were added under: their first and last keys, kept by each add,
+    // bound the reads (#922: LINQ's Last() of a SortedDictionary enumerated every key at each read), and what the reads
+    // between the entries need, built at the first read after an add (n adds cost one build, not n) and published as an
+    // immutable value, so that concurrent reads need no lock: each may build it, the builds are equal and the first one
+    // published is kept. An add, as the entries' SortedDictionary and the bounds, is not concurrent with a read (#859)
+    private abstract class StoredEntries<TValue, TSorted> where TSorted : class
     {
-        internal SortedDictionary<Time, StateVector> Entries { get; } = new();
+        internal SortedDictionary<Time, TValue> Entries { get; } = new();
 
-        private StateVector[] _sorted;
+        private Time _first;
 
-        internal void Invalidate() => Volatile.Write(ref _sorted, null);
+        private Time _last;
 
-        internal StateVector[] Sorted()
+        private TSorted _sorted;
+
+        // An epoch outside the keys, compared as the keys of the entries are, by instant (#512): the bounds are the least and
+        // the greatest key, an epoch equal to a key as an instant keeping the bound already held, as the entries keep the
+        // key they hold (the comparison of the reads does not depend on which of two labels of one instant is held)
+        internal bool IsOutside(in Time epoch) => epoch < _first || epoch > _last;
+
+        internal void Add(in Time epoch, TValue value)
+        {
+            if (Entries.Count == 0)
+            {
+                _first = epoch;
+                _last = epoch;
+            }
+            else if (epoch < _first)
+            {
+                _first = epoch;
+            }
+            else if (epoch > _last)
+            {
+                _last = epoch;
+            }
+
+            Entries[epoch] = value;
+            Volatile.Write(ref _sorted, null);
+        }
+
+        internal TSorted Sorted()
         {
             var sorted = Volatile.Read(ref _sorted);
             if (sorted != null)
@@ -343,10 +382,16 @@ public class MemoryDataProvider : IDataProvider
             return Interlocked.CompareExchange(ref _sorted, sorted, null) ?? sorted;
         }
 
+        protected abstract TSorted Build(SortedDictionary<Time, TValue> entries);
+    }
+
+    // The states of one object, the interpolation reading them sorted by their own epochs
+    private sealed class StoredStates : StoredEntries<StateVector, StateVector[]>
+    {
         // The states in strictly increasing order of their own epochs, as Lagrange.InterpolateSorted requires: a stable sort
         // of the entries, which are in the order of their keys, so of states of one epoch (one instant, #512) the last is
         // the one stored under the latest key, which is kept (#859, decided by S. Guillet, 2026-12-05)
-        private static StateVector[] Build(SortedDictionary<Time, StateVector> entries)
+        protected override StateVector[] Build(SortedDictionary<Time, StateVector> entries)
         {
             var states = new List<StateVector>(entries.Count);
             foreach (var state in entries.Values.OrderBy(x => x.Epoch))
@@ -364,4 +409,20 @@ public class MemoryDataProvider : IDataProvider
             return states.ToArray();
         }
     }
+
+    // The orientations of one frame, the interpolation reading them in the order of their keys
+    private sealed class StoredOrientations : StoredEntries<StateOrientation, SortedOrientations>
+    {
+        protected override SortedOrientations Build(SortedDictionary<Time, StateOrientation> entries)
+        {
+            var epochs = new Time[entries.Count];
+            var orientations = new StateOrientation[entries.Count];
+            entries.Keys.CopyTo(epochs, 0);
+            entries.Values.CopyTo(orientations, 0);
+            return new SortedOrientations(epochs, orientations);
+        }
+    }
+
+    // The keys of a frame's entries in increasing order, and the orientation of each
+    private sealed record SortedOrientations(Time[] Epochs, StateOrientation[] Orientations);
 }

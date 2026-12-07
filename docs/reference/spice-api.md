@@ -422,7 +422,8 @@ on each side of the epoch spaced as their distance to it, as the stored states o
 nearest lie on one side of the epoch. Of states added under different epochs whose own epochs
 are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
 The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
-read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
+read no longer sorts them; so are a frame's orientations in the order of their epochs, and the first and last epochs of
+the entries, which bound the reads, are kept by each add, so a read no longer enumerates the entries (11.3.1, #922). Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
 state read for a target without entries or outside them and an orientation read outside a frame's entries, the type
 SPICE throws for the same reads. A bad argument throws `ArgumentException` (#680, decided by S. Guillet, 2026-11-14): a
 frame neither added nor known (below), from `GetEphemeris` too since #559, and the information of an identifier never
