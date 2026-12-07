@@ -367,7 +367,8 @@ internal static class MemoryProviderChild
             CheckGravitationalParameterError($"{label}, a state's equinoctial elements", centre, "the equinoctial elements", () => start.ToEquinoctial());
             CheckGravitationalParameterError($"{label}, the state of elements", centre, "the state of the elements", () => elements.ToStateVector());
             CheckGravitationalParameterError($"{label}, the two-body motion of a state", centre, "the two-body motion", () => start.AtEpoch(T0.AddSeconds(600.0)));
-            CheckGravitationalParameterError($"{label}, the two-body motion of elements", centre, "the two-body motion", () => elements.AtEpoch(T0.AddSeconds(600.0)));
+            // An ellipse moves at its mean motion, which reads the GM
+            CheckGravitationalParameterError($"{label}, the two-body motion of elements", centre, "the mean motion", () => elements.AtEpoch(T0.AddSeconds(600.0)));
             CheckGravitationalParameterError($"{label}, the period", centre, "the period", () => elements.Period());
             CheckGravitationalParameterError($"{label}, the mean motion", centre, "the mean motion", () => elements.MeanMotion());
             CheckGravitationalParameterError($"{label}, the Lambert solver", centre, "the Lambert solver",
