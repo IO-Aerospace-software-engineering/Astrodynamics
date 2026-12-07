@@ -82,6 +82,13 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    Velocity-Verlet run stored NaN states with no exception). A mass of 0 without those forces is propagated. A custom
    `IIntegrator`, whose forces the run cannot read, is not checked
    ([Force models](force-models.md#the-mass-the-forces-divide-by)).
+   A fixed-step RK7(8) or a Velocity-Verlet whose steps over the window no array can hold (more than about 2.1e9) is
+   refused by the constructors of `CentralBodyPropagator` (`options`, or `integrator`) and, whatever the subclass of
+   `PropagatorBase`, by `Propagate` before the re-arm, the last of the run's checks, after the mass and before the token,
+   with `ArgumentException` naming `integrator`
+   ([#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924); before, a subclass of your
+   own met the refusal of its first segment after the re-arm, the spacecraft left re-armed and partial;
+   [Integrators](integrators.md#the-buffers-of-a-segment)).
 
 ### Supported Perturbations
 

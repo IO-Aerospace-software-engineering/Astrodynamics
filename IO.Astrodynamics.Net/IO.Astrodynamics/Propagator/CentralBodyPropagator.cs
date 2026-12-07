@@ -77,7 +77,7 @@ public class CentralBodyPropagator : PropagatorBase
         : this(window, spacecraft, plan.Integrator, plan.OutputStep, plan.Forces)
     {
         EnableCovariancePropagation(plan.CovariancePropagation);
-        RequireStorableFixedSteps("options");
+        RequireStorableSteps("options");
         ResolvedOptions = plan.Resolved;
         CovarianceAbsence = plan.CovarianceAbsence;
     }
@@ -410,23 +410,13 @@ public class CentralBodyPropagator : PropagatorBase
     {
         integrator.Initialize(InitialState);
         EnableCovariancePropagation(options);
-        RequireStorableFixedSteps(nameof(integrator));
+        RequireStorableSteps(nameof(integrator));
     }
 
     // A fixed-step RK7(8) (#768) or a Velocity-Verlet (#864) whose steps over the window cannot be stored is refused when
-    // the propagator is built, before a run re-arms the spacecraft
-    private void RequireStorableFixedSteps(string paramName)
-    {
-        switch (Integrator)
-        {
-            case RK78Integrator rk78:
-                rk78.RequireStorableFixedSteps(TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
-                break;
-            case VVIntegrator verlet:
-                verlet.RequireStorableSteps(TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
-                break;
-        }
-    }
+    // the propagator is built; every run checks it again before its re-arm, whatever the subclass (#924)
+    private void RequireStorableSteps(string paramName) =>
+        RequireStorableSteps(Integrator, TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
 
     // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly,
     // with the length of its window as its step
