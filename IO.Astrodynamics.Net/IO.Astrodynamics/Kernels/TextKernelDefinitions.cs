@@ -33,6 +33,11 @@ internal static class TextKernelDefinitions
     private static readonly Regex RelativeKeyword = new(@"^TKFRAME_(.+)_RELATIVE$", RegexOptions.CultureInvariant);
     private static readonly Regex InstrumentKeyword = new(@"^INS(-?\d+)_(.+)$", RegexOptions.CultureInvariant);
 
+    // A variable of the SCLK of a spacecraft (SCLK Required Reading, "The SCLK Kernel File"): SCLK_DATA_TYPE_<n>,
+    // SCLK_PARTITION_START_<n>, SCLK01_COEFFICIENTS_<n>, ..., n the negative of the spacecraft's NAIF id; SCLK_KERNEL_ID,
+    // which every SCLK kernel assigns, is of no spacecraft
+    private static readonly Regex ClockKeyword = new(@"^SCLK(\d\d)?_[A-Z0-9_]+_(\d+)$", RegexOptions.CultureInvariant);
+
     /// <summary>The definition of a frame named <paramref name="name"/>.</summary>
     internal static string Frame(string name) => $"the frame {name.ToUpperInvariant()}";
 
@@ -135,10 +140,13 @@ internal static class TextKernelDefinitions
     /// <c>NAIF_BODY_NAME</c> and <c>NAIF_BODY_CODE</c> pairs.</param>
     /// <param name="Instruments">Each instrument id of an <c>INS&lt;id&gt;_…</c> assignment with its
     /// <c>INS&lt;id&gt;_FOV_FRAME</c>, upper-cased and trimmed, or null.</param>
+    /// <param name="Clocks">Each spacecraft whose SCLK variables the kernel assigns (<c>SCLK_DATA_TYPE_&lt;n&gt;</c>,
+    /// <c>SCLK01_…_&lt;n&gt;</c>, <c>SCLK_PARTITION_…_&lt;n&gt;</c>), by its NAIF id, −n (#916).</param>
     internal sealed record Codes(
         IReadOnlyList<(string Name, int Id)> Frames,
         IReadOnlyList<(string Name, int Code)> Bodies,
-        IReadOnlyList<(int Id, string FieldOfViewFrame)> Instruments);
+        IReadOnlyList<(int Id, string FieldOfViewFrame)> Instruments,
+        IReadOnlyList<int> Clocks);
 
     /// <summary>
     /// The codes the text kernel <paramref name="text"/> defines, read by the parser of <see cref="Read"/> (#873, D6 of
@@ -152,8 +160,20 @@ internal static class TextKernelDefinitions
         var variables = Variables(text);
         var frames = new List<(string Name, int Id)>();
         var instruments = new Dictionary<int, string>();
+        var clocks = new SortedSet<int>();
         foreach (var (name, values) in variables)
         {
+            var clock = ClockKeyword.Match(name);
+            if (clock.Success)
+            {
+                if (int.TryParse(clock.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+                {
+                    clocks.Add(-n);
+                }
+
+                continue;
+            }
+
             var frameId = FrameIdKeyword.Match(name);
             if (frameId.Success)
             {
@@ -196,7 +216,8 @@ internal static class TextKernelDefinitions
             }
         }
 
-        return new Codes(frames.Distinct().ToArray(), bodies.Distinct().ToArray(), instruments.Select(x => (x.Key, x.Value)).ToArray());
+        return new Codes(frames.Distinct().ToArray(), bodies.Distinct().ToArray(), instruments.Select(x => (x.Key, x.Value)).ToArray(),
+            clocks.ToArray());
     }
 
     // An integer code as gipool_c reads it: an integer, or a real (SPICE's exponent D or E) rounded to the nearest integer,
