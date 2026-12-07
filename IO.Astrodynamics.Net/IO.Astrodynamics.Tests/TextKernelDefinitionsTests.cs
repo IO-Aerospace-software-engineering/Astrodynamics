@@ -197,13 +197,13 @@ public class TextKernelDefinitionsTests
     /// The clocks of a text kernel (#916): each spacecraft whose SCLK variables it assigns, keyed by the negative of its
     /// NAIF id (SCLK Required Reading, "The SCLK Kernel File": <c>SCLK_DATA_TYPE_77</c>, <c>SCLK01_COEFFICIENTS_77</c> for
     /// the spacecraft -77), after <c>=</c> or <c>+=</c>; <c>SCLK_KERNEL_ID</c>, of no spacecraft, a variable outside the
-    /// data, and a suffix outside an <see cref="int"/> define none.
+    /// data, a suffix outside an <see cref="int"/> and one of a leading zero, which SPICE never writes, define none.
     /// </summary>
     [Fact]
     public void ReadCodes_TheClocksOfATextKernel()
     {
         const string text = "SCLK_DATA_TYPE_5 = ( 1 )\n\\begindata\nSCLK_KERNEL_ID = ( @2000-01-01 )\nSCLK_DATA_TYPE_82 = ( 1 )\n" +
-                            "SCLK01_COEFFICIENTS_77 += ( 0 0 1 )\nSCLK_PARTITION_START_77 = ( 0 )\nSCLK01_MODULI_3000000000 = ( 1 )\n\\begintext\n";
+                            "SCLK01_COEFFICIENTS_77 += ( 0 0 1 )\nSCLK_PARTITION_START_77 = ( 0 )\nSCLK01_MODULI_3000000000 = ( 1 )\nSCLK_DATA_TYPE_09455 = ( 1 )\n\\begintext\n";
 
         Assert.Equal(new[] { -82, -77 }, TextKernelDefinitions.ReadCodes(text).Clocks);
     }

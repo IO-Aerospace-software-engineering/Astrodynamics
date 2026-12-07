@@ -516,8 +516,9 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   an earlier name of the spacecraft, its frame kernel removed, or of a copy of the set, which a later load of the
   directory reads in place of the set's where SPICE loads it last (an `archive/` subdirectory is loaded after the files
   of the directory, `W` before `a` in ordinal order). No kernel is loaded or opened by SPICE for the check, and only
-  the file record and the summary records of a DAF are read: 200 SPKs and 200 text kernels are read in 7.6 ms, 6.0 ms
-  for the text kernels alone (best of five, a test run on Linux x64, measured 2026-12-07). A file that cannot be read defines
+  the file record and the summary records of a DAF are read: 200 SPKs and 200 text kernels are read in 6.7 to 7.6 ms,
+  6.0 to 7.1 ms for the text kernels alone, the difference within the noise of two runs (best of five each, a test run on
+  Linux x64, measured 2026-12-07). A file that cannot be read defines
   nothing, and so does a DAF whose file record cannot be read (shorter than a record, an ND or NI that no summary
   record holds, a VAX format), as a load of the directory would fail on it; a chain of summary records cut short (a
   truncated file, a record number or a count no DAF holds, a record read twice) keeps the summaries read before the

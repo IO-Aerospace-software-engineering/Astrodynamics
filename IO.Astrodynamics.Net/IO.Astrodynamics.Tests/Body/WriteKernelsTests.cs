@@ -958,8 +958,10 @@ public sealed class WriteKernelsTests : IDisposable
 
     /// <summary>
     /// A binary kernel SPICE could not load (#916): a file of the ID word of an SPK whose file record is cut short covers
-    /// nothing, as a load of the directory would fail on it, and the call writes; an SPK of the NAIF id truncated after its
-    /// summary record, its data lost, still covers it by its summaries, which SPICE reads as it searches the file: refused.
+    /// nothing, as SPICE refuses to load it (the reference: its load throws), and the call writes; an SPK of the NAIF id
+    /// truncated after its summary record, its data lost, still covers it by its summaries: SPICE loads it, and its read
+    /// of the body finds the segment and fails on its data, not on the missing segment of SPKINSUFFDATA (the reference),
+    /// so refused.
     /// </summary>
     [Fact]
     public void WriteKernels_BesideACorruptOrTruncatedSpk_CoversWhatItsSummariesHold()
@@ -971,11 +973,27 @@ public sealed class WriteKernelsTests : IDisposable
 
         var corrupt = Path.Combine(target.FullName, "corrupt.bsp");
         File.WriteAllBytes(corrupt, spk[..700]);
+        Assert.ThrowsAny<InvalidOperationException>(() => SpiceApi.Instance.LoadKernels(new FileInfo(corrupt)));
+        Assert.DoesNotContain(corrupt, Loaded());
         spacecraft.WriteKernels(target).Dispose();
 
-        var truncated = Path.Combine(target.FullName, "truncated.bsp");
-        File.WriteAllBytes(truncated, spk[..(3 * 1024)]);
-        AssertRefusedUnchanged(spacecraft, target, $"the kernel {truncated} is an SPK of segments of the body -9456");
+        var truncated = new FileInfo(Path.Combine(_root.FullName, "truncated.bsp"));
+        File.WriteAllBytes(truncated.FullName, spk[..(3 * 1024)]);
+        SpiceApi.Instance.LoadKernels(truncated);
+        try
+        {
+            var error = Assert.IsType<IO.Astrodynamics.Exceptions.SpiceException>(Assert.ThrowsAny<InvalidOperationException>(() =>
+                SpiceApi.Instance.ReadEphemeris(Start.AddSeconds(1205.0), 399, -9456, Frames.Frame.ICRF, Aberration.None)));
+            _output.WriteLine($"MEASURE #916 read of a truncated SPK: {error.ShortMessage}");
+            Assert.NotEqual("SPICE(SPKINSUFFDATA)", error.ShortMessage);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(truncated);
+        }
+
+        File.Move(truncated.FullName, Path.Combine(target.FullName, "truncated.bsp"));
+        AssertRefusedUnchanged(spacecraft, target, $"the kernel {Path.Combine(target.FullName, "truncated.bsp")} is an SPK of segments of the body -9456");
     }
 
     /// <summary>

@@ -35,8 +35,9 @@ internal static class TextKernelDefinitions
 
     // A variable of the SCLK of a spacecraft (SCLK Required Reading, "The SCLK Kernel File"): SCLK_DATA_TYPE_<n>,
     // SCLK_PARTITION_START_<n>, SCLK01_COEFFICIENTS_<n>, ..., n the negative of the spacecraft's NAIF id; SCLK_KERNEL_ID,
-    // which every SCLK kernel assigns, is of no spacecraft
-    private static readonly Regex ClockKeyword = new(@"^SCLK(\d\d)?_[A-Z0-9_]+_(\d+)$", RegexOptions.CultureInvariant);
+    // which every SCLK kernel assigns, is of no spacecraft; n is written as SPICE writes an integer, without leading zero
+    // (SCLK_DATA_TYPE_09455 is no variable SPICE reads)
+    private static readonly Regex ClockKeyword = new(@"^SCLK(\d\d)?_[A-Z0-9_]+_([1-9]\d*)$", RegexOptions.CultureInvariant);
 
     /// <summary>The definition of a frame named <paramref name="name"/>.</summary>
     internal static string Frame(string name) => $"the frame {name.ToUpperInvariant()}";
