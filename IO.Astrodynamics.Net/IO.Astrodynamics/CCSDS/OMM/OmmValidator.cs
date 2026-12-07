@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -409,7 +410,8 @@ internal class OmmValidator
             if (!IsValidInternationalDesignator(metadata.ObjectId))
             {
                 result.AddInfo(InvalidValue,
-                    $"OBJECT_ID '{metadata.ObjectId}' does not match standard international designator format (YYYY-NNNP).",
+                    $"OBJECT_ID '{metadata.ObjectId}' does not match standard international designator format (YYYY-NNNP, " +
+                    "a launch year from 1957 to 2056).",
                     "Metadata.ObjectId");
             }
         }
@@ -699,8 +701,9 @@ internal class OmmValidator
         if (parts.Length != 2)
             return false;
 
-        // Check year part (4 digits)
-        if (parts[0].Length != 4 || !int.TryParse(parts[0], out int year) || year < 1957 || year > 2100)
+        // Check year part (4 digits), a launch year of 1957 to 2056, the range of Omm.ToTle (#917: before, up to 2100)
+        if (parts[0].Length != 4 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int year) ||
+            !OmmMetadata.IsLaunchYearInTleRange(year))
             return false;
 
         // Check launch number and piece (3 digits + 1-3 letters)

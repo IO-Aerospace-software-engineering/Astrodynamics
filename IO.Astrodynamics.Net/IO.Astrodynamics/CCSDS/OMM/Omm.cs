@@ -253,6 +253,10 @@ public class Omm
     /// to 2056, which the two-digit year of that field holds, the message naming <c>EPOCH</c> and its value (#880, decided
     /// by S. Guillet, 2026-12-05; before, the TLE was written a century off, 2060 read back as 1960).
     /// </exception>
+    /// <exception cref="ArgumentException">The designator <c>OBJECT_ID</c> gives is not one a TLE holds (the exception of
+    /// <see cref="OrbitalParameters.Tle.Create"/>, naming <c>cosparId</c>): among others, a launch year outside 1957 to 2056,
+    /// which the two-digit year of columns 10-11 would read back as another century or cannot hold (#917, decided by
+    /// S. Guillet, 2026-12-07; before, 2057 to 2099 were written as 1957 to 1999).</exception>
     /// <remarks>
     /// <para>
     /// This conversion requires TLE parameters to be present in the OMM,
@@ -261,7 +265,9 @@ public class Omm
     /// <para>
     /// The object ID (international designator) is used as the COSPAR ID in the TLE. <c>OBJECT_ID = UNKNOWN</c> (trimmed,
     /// in any letter case), which <see cref="OrbitalParameters.Tle.ToOmm"/> writes for a TLE without a designator, gives
-    /// blank columns 10-17 (#604, decided by S. Guillet, 2026-11-18; before 11.0.0 the TLE could not be built).
+    /// blank columns 10-17 (#604, decided by S. Guillet, 2026-11-18; before 11.0.0 the TLE could not be built). A
+    /// designator YYYY-NNNP loses its century when its launch year lies within 1957 to 2056, the years the two-digit year
+    /// holds and <see cref="OrbitalParameters.Tle.ToOmm"/> reads back; another year is refused (#917).
     /// </para>
     /// <para>
     /// The OMM must be an SGP4 OMM in TEME about the Earth (<see cref="IsTleCompatible"/>): the TLE is in TEME, the frame
@@ -445,7 +451,8 @@ public class Omm
     /// <remarks>
     /// OMM format: YYYY-NNNP (e.g., "1998-067A")
     /// TLE format: YYNNNP (e.g., "98067A")
-    /// - YY: Last two digits of launch year
+    /// - YY: Last two digits of launch year, for a launch year of 1957 to 2056, which the pivot of the TLE (57) reads back;
+    ///   another four-digit year is kept whole, which no TLE designator holds (#917)
     /// - NNN: Sequential launch number
     /// - P: Piece identifier (A, B, C, etc.)
     /// </remarks>
@@ -464,8 +471,10 @@ public class Omm
         if (cleanId.Length >= 7 && char.IsDigit(cleanId[0]) && char.IsDigit(cleanId[1]) &&
             char.IsDigit(cleanId[2]) && char.IsDigit(cleanId[3]))
         {
-            // Check if first 4 chars form a valid year (1957-2056)
-            if (int.TryParse(cleanId.Substring(0, 4), out var year4) && year4 >= 1957 && year4 <= 2099)
+            // A launch year the two-digit year of the designator reads back, 1957 to 2056 (#917: before, up to 2099, so 2057
+            // to 2099 were written as 1957 to 1999); another keeps its century, which Tle.Create refuses naming cosparId
+            if (int.TryParse(cleanId.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year4) &&
+                OmmMetadata.IsLaunchYearInTleRange(year4))
             {
                 // Remove first two digits (century)
                 return cleanId.Substring(2);

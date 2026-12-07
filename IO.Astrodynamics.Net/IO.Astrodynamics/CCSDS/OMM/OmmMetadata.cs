@@ -86,6 +86,17 @@ public class OmmMetadata
         objectId != null && string.Equals(objectId.Trim(), UnknownObjectId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Whether <paramref name="year"/>, the launch year of an <c>OBJECT_ID</c> (YYYY-NNNP), lies within 1957 to 2056, the
+    /// years the two-digit year of a TLE designator (columns 10-11) holds and <see cref="OrbitalParameters.Tle.ToOmm"/> reads
+    /// back (57 to 99 are 1957 to 1999, 00 to 56 are 2000 to 2056: the pivot of SGP4's <c>getelm_c</c>, <c>FRSTYR</c> 1957,
+    /// the range of the TLE epoch, #880): the one range of <see cref="Omm.ToTle"/> and of the validator (#917, decided by
+    /// S. Guillet, 2026-12-07; before, the conversion took 1957 to 2099 and wrote 2057 to 2099 a century off, and the
+    /// validator took 1957 to 2100).
+    /// </summary>
+    internal static bool IsLaunchYearInTleRange(int year) =>
+        year is >= OrbitalParameters.Tle.FirstEpochYear and <= OrbitalParameters.Tle.LastEpochYear;
+
+    /// <summary>
     /// Gets the mean element theory as an enum value (if recognized), parsed from <see cref="MeanElementTheory"/> trimmed
     /// and in any letter case, the text kept as read for the writer (#749).
     /// </summary>
