@@ -187,6 +187,55 @@ public class MemoryDataProviderBoundsTests
     }
 
     [Fact]
+    public void BoundsAddedInOtherScales_AreComparedAsInstants()
+    {
+        // Arrange: a middle entry in TDB, then a new first entry labelled in UTC and a new last one labelled in GPS
+        var provider = new MemoryDataProvider();
+        Add(provider, 300.0);
+        var first = Start.ToUtc();
+        var last = Start.AddSeconds(600.0).ToGps();
+        provider.AddStateVector(TestHelpers.EarthAtJ2000.NaifId, first, State(Start, 0.0));
+        provider.AddStateOrientationToIcrf(TestFrame, first, Orientation(Start, 0.0));
+        provider.AddStateVector(TestHelpers.EarthAtJ2000.NaifId, last, State(Start.AddSeconds(600.0), 600.0));
+        provider.AddStateOrientationToIcrf(TestFrame, last, Orientation(Start.AddSeconds(600.0), 600.0));
+
+        // Act and assert: the bounds are those instants, read and refused a tick beyond them whatever the scale of the read
+        AssertInside(provider, first, last);
+        AssertInside(provider, first.ToTai(), last.ToTdb());
+        AssertInside(provider, first.ToTdb(), last.ToUtc());
+    }
+
+    [Fact]
+    public void ConcurrentFirstReadsAfterTheAdds_ReadAsOneThread()
+    {
+        // Arrange: the orientations and states listed by the first read after the adds, which every thread may build at
+        // once (the first build published is kept); the reference is a provider read on one thread
+        var epochs = Enumerable.Range(0, 64).Select(i => Start.AddSeconds(18.7 * i + 3.0)).ToArray();
+        var reference = new MemoryDataProvider();
+        for (int i = 0; i <= 20; i++) Add(reference, 60.0 * i);
+        var expected = epochs.Select(e => (reference.FrameTransformationToIcrf(e, TestFrame).Rotation, Read(reference, e).Position))
+            .ToArray();
+
+        for (int run = 0; run < 20; run++)
+        {
+            var provider = new MemoryDataProvider();
+            for (int i = 20; i >= 0; i--) Add(provider, 60.0 * i);
+
+            // Act
+            var read = new (Quaternion Rotation, Vector3 Position)[epochs.Length];
+            System.Threading.Tasks.Parallel.For(0, epochs.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 16 },
+                k => read[k] = (provider.FrameTransformationToIcrf(epochs[k], TestFrame).Rotation, Read(provider, epochs[k]).Position));
+
+            // Assert
+            for (int k = 0; k < epochs.Length; k++)
+            {
+                Assert.Equal(expected[k].Rotation, read[k].Rotation);
+                Assert.Equal(expected[k].Position, read[k].Position);
+            }
+        }
+    }
+
+    [Fact]
     public void StatesStoredUnderOtherEpochsThanTheirOwn_AreBoundedByTheirKeys()
     {
         // Arrange: the bounds are the epochs the states were added under (the keys), not their own epochs, as before #922
