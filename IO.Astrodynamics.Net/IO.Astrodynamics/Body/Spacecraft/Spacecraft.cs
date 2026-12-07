@@ -1852,7 +1852,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// beyond it the states of its neighbours its windows read, thinned to its step (#915, decided by S. Guillet,
         /// 2026-12-07, <see cref="SpkSegmentation"/>): beside a dense window SPICE read the states of one side, 2.85e3 m
         /// off SGP4 for the ISS's states every 60 s with a window every 0.1 s, and 9.1e-3 m since. The outputs of every
-        /// propagation stay within the bound (8.52 at most): their SPK is one segment per arc, unchanged, byte for byte.
+        /// propagation stay within the bound (8.49 at most): their SPK is one segment per arc, unchanged, byte for byte.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or it stores no state: nothing is
         /// written (decision 81 of #668, decided by S. Guillet, 2026-11-23; #799(e): before 11.0.0,

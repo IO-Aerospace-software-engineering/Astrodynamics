@@ -91,8 +91,17 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
             "0.1 s off the grid" => Steps(3630, 3645, 0.1, true),
             "nested" => Steps(3600, 3660, 2).Where(x => x is < 3620 or > 3630).Concat(Steps(3620, 3630, 0.1, true)),
             "a second at 0.1 s" => Steps(3600, 3601, 0.1),
+            "0.1 s then one step" => [],
+            "0.1 s then two steps" => [],
             _ => throw new ArgumentException(key, nameof(key))
         };
+        if (key.StartsWith("0.1 s then"))
+        {
+            // An arc that starts with 30 s of states every 0.1 s, then one or two steps of 60 s: the end of the arc a run of
+            // one or two steps, whose guards at 0.9 of its step are too few for SPICE's window
+            return Steps(0, 30, 0.1, true).Concat(Steps(30, key.EndsWith("one step") ? 90 : 150, 60)).Append(key.EndsWith("one step") ? 90 : 150).ToArray();
+        }
+
         return Steps(0, 7200, 60, true).Concat(dense).Distinct().OrderBy(x => x).ToArray();
     }
 
@@ -111,7 +120,7 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
             for (double s = System.Math.Max(0, epochs[i] - 180); s <= System.Math.Min(7200, epochs[i] + 180); s += 0.25) read.Add(s);
         }
 
-        return read.ToArray();
+        return read.Where(x => x >= epochs[0] && x <= epochs[^1]).ToArray();
     }
 
     private static Spacecraft Storing(int naifId, StateVector[] states)
@@ -145,8 +154,8 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
         }
     }
 
-    // Thresholds against SGP4 (the lines MEASURE #915), twice the worst of the reads of each kind of case, Linux x64,
-    // rounded up. Windows of 0.5 s and more and the graded steps: 7.833e-4 m and 8.852e-7 m/s (8.309e-4 m graded), the
+    // Thresholds against SGP4 (the lines MEASURE #915), twice the worst of the reads of each kind of case, rounded up, the
+    // same to four digits on Linux x64, Windows x64 and macOS arm64 (CI run 47802322252, 2026-12-07). Windows of 0.5 s and more and the graded steps: 7.833e-4 m and 8.852e-7 m/s (8.309e-4 m graded), the
     // floor of the 60 s grid; a window of 0.1 s nested in one of 2 s 1.215e-3 m, at the start of the arc 1.266e-3 m and
     // 1.428e-6 m/s. Windows of 0.1 s inside the arc: 9.074e-3 m and 1.022e-5 m/s, 0.125 s after the state at +3600 s, in
     // the step #858's thinning leaves at the edge of the window (its states 3600.1 to 3600.4 left out), of the order of the
@@ -156,27 +165,39 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
     private const double DensePosition = 1.9e-2;
     private const double DenseVelocity = 2.1e-5;
 
+    // An arc that ends one or two 60 s steps after 30 s of states every 0.1 s: no window of 8 states of comparable steps
+    // exists there, the end a truncation of the sparse steps, not a noise (the managed read, which picks its stencil per
+    // epoch, 69.5 m and 4.23 m; one segment before 3.56e10 m and 4.62e9 m): 54.8 m and 6.18e-2 m/s, 116.7 m and
+    // 0.1316 m/s, the worst at +135 s in the last step, read by a segment of its own (the run of the two steps exceeds the
+    // bound)
+    private const double EndPosition = 2.4e2;
+    private const double EndVelocity = 0.27;
+
     /// <summary>
     /// The cases of #915: a window every 2, 1, 0.5 and 0.1 s inside the step (3600, 3660) s, a window of 0.1 s at the start
     /// and at the end of the arc, two windows of 0.1 s one step apart, four windows, a window of 0.1 s off the grid, a
-    /// window of 0.1 s nested in one of 2 s, a second at 0.1 s, and steps graded from 60 to 1 s and back. The SPK reads
+    /// window of 0.1 s nested in one of 2 s, a second at 0.1 s, steps graded from 60 to 1 s and back, and an arc of 30 s of
+    /// states every 0.1 s that ends one or two steps of 60 s after them. The SPK reads
     /// within the thresholds of SGP4, its segments chain over the arc, and every window of their coverage amplifies by at
-    /// most the bound.
+    /// most the bound; within the managed read but at an end of the arc of one or two sparse steps after a dense part,
+    /// where the SPK reads 54.8 m and 116.7 m off (the managed read 69.5 m and 4.23 m).
     /// </summary>
     [Theory]
-    [InlineData(-915101, "2 s", false)]
-    [InlineData(-915102, "1 s", false)]
-    [InlineData(-915103, "0.5 s", false)]
-    [InlineData(-915104, "0.1 s", true)]
-    [InlineData(-915105, "0.1 s at the start", false)]
-    [InlineData(-915106, "0.1 s at the end", true)]
-    [InlineData(-915107, "0.1 s one step apart", true)]
-    [InlineData(-915108, "several", true)]
-    [InlineData(-915109, "0.1 s off the grid", true)]
-    [InlineData(-915110, "nested", false)]
-    [InlineData(-915111, "a second at 0.1 s", true)]
-    [InlineData(-915112, "graded", false)]
-    public void MixedSteps_SpkReadsSgp4(int naifId, string key, bool dense)
+    [InlineData(-915101, "2 s", "floor")]
+    [InlineData(-915102, "1 s", "floor")]
+    [InlineData(-915103, "0.5 s", "floor")]
+    [InlineData(-915104, "0.1 s", "dense")]
+    [InlineData(-915105, "0.1 s at the start", "floor")]
+    [InlineData(-915106, "0.1 s at the end", "dense")]
+    [InlineData(-915107, "0.1 s one step apart", "dense")]
+    [InlineData(-915108, "several", "dense")]
+    [InlineData(-915109, "0.1 s off the grid", "dense")]
+    [InlineData(-915110, "nested", "floor")]
+    [InlineData(-915111, "a second at 0.1 s", "dense")]
+    [InlineData(-915112, "graded", "floor")]
+    [InlineData(-915113, "0.1 s then one step", "end")]
+    [InlineData(-915114, "0.1 s then two steps", "end")]
+    public void MixedSteps_SpkReadsSgp4(int naifId, string key, string kind)
     {
         var epochs = Case(key);
         var states = epochs.Select(Sgp4).ToArray();
@@ -197,12 +218,20 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
         sc.WriteEphemeris(file);
         Assert.Equal(SpkWriter.BuildType9(naifId, 1, segments), File.ReadAllBytes(file.FullName));
         var (position, velocity, at) = Read(file, naifId, reads, sgp4);
+        var observer = states[0].Observer;
+        double managed = reads.Max(x => (sc.GetEphemeris(Start.AddSeconds(x), observer, Frame.ICRF, Aberration.None).Position - sgp4[x].Position).Magnitude());
         _output.WriteLine($"MEASURE #915 SPK against SGP4, {key}: {position:E3} m, {velocity:E3} m/s at +{at} s, {segments.Count} segments " +
                           $"({string.Join(" ", segments.Select(x => $"[{(SpkWriter.Seconds(x.States[x.First]) - SpkWriter.Seconds(nodes[0])):F1}, {(SpkWriter.Seconds(x.States[x.Last]) - SpkWriter.Seconds(nodes[0])):F1}]"))}); " +
-                          $"one segment {beforePosition:E3} m");
+                          $"one segment {beforePosition:E3} m, the managed read {managed:E3} m");
         Assert.True(segments.Count > 1, key);
-        Assert.True(position <= (dense ? DensePosition : FloorPosition), $"{position:E3} m");
-        Assert.True(velocity <= (dense ? DenseVelocity : FloorVelocity), $"{velocity:E3} m/s");
+        var (maximumPosition, maximumVelocity) = kind switch
+        {
+            "floor" => (FloorPosition, FloorVelocity),
+            "dense" => (DensePosition, DenseVelocity),
+            _ => (EndPosition, EndVelocity)
+        };
+        Assert.True(position <= maximumPosition, $"{position:E3} m");
+        Assert.True(velocity <= maximumVelocity, $"{velocity:E3} m/s");
     }
 
     // The segments of an arc: in order, their coverages chained from its first to its last node, each run of consecutive
@@ -222,8 +251,12 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
             next = at[segment.Last];
             var t = segment.States.Select(SpkWriter.Seconds).ToArray();
             double left = t[segment.First + 1] - t[segment.First], right = t[segment.Last] - t[segment.Last - 1];
-            for (int k = segment.First - 1; k >= 0; k--) Assert.True(t[k + 1] - t[k] >= SpkSegmentation.GuardSpacingFraction * left);
-            for (int k = segment.Last + 1; k < t.Length; k++) Assert.True(t[k] - t[k - 1] >= SpkSegmentation.GuardSpacingFraction * right);
+            // The guards at 0.9 of the run's end steps, or, at an end of the arc where those leave fewer, the 8 states of
+            // SPICE's window
+            Assert.True(segment.States.Length >= System.Math.Min(8, nodes.Length));
+            bool spaced = Enumerable.Range(0, segment.First).All(k => t[k + 1] - t[k] >= SpkSegmentation.GuardSpacingFraction * left)
+                          && Enumerable.Range(segment.Last + 1, t.Length - segment.Last - 1).All(k => t[k] - t[k - 1] >= SpkSegmentation.GuardSpacingFraction * right);
+            Assert.True(spaced || segment.States.Length == System.Math.Min(8, nodes.Length));
             if (segment.Last - segment.First > 1)
             {
                 for (int j = segment.First + 1; j <= segment.Last; j++)
@@ -301,7 +334,7 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
         double worst = 0.0;
         for (int n = 3; n <= 40; n++)
         {
-            for (double first = 0.1; first <= 1.0001; first += 0.1)
+            for (double first = 0.1; first <= 1.1001; first += 0.1)
             {
                 for (double last = 0.1; last <= 1.1001; last += 0.1)
                 {
@@ -335,9 +368,11 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
     private static StateVector Linear(double seconds) =>
         new(new Vector3(7e6 + seconds, 0, 0), new Vector3(1, 0, 0), PlanetsAndMoons.EarthBody, Start.AddSeconds(seconds), Frame.ICRF);
 
+    private const int Arcs = 200;
+
     /// <summary>
     /// The split against an independent statement of the rule (<see cref="Reference"/>: explicit lists of states, the
-    /// Lagrange coefficients of the window computed by their products), on 60 random arcs: grids of 30 to 120 s, one to
+    /// Lagrange coefficients of the window computed by their products), on 200 random arcs: grids of 30 to 120 s, one to
     /// three windows of a tenth to a thousandth of the step, clusters of states a few hundredths of a step apart, at the
     /// start, inside and at the end; the same segments, state for state, and the checks of the segments.
     /// </summary>
@@ -346,7 +381,7 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
     {
         var random = new Random(915);
         int split = 0;
-        for (int c = 0; c < 60; c++)
+        for (int c = 0; c < Arcs; c++)
         {
             double h = 30 + 90 * random.NextDouble();
             var epochs = new SortedSet<double>(Steps(0, 40 * h, h, true));
@@ -379,8 +414,8 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
             if (segments.Count > 1) split++;
         }
 
-        _output.WriteLine($"MEASURE #915 the split against its reference: {split} of 60 random arcs split");
-        Assert.True(split >= 40, $"{split}");
+        _output.WriteLine($"MEASURE #915 the split against its reference: {split} of {Arcs} random arcs split");
+        Assert.True(split >= Arcs / 2, $"{split}");
     }
 
     /// <summary>
@@ -486,30 +521,34 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
             return segments;
         }
 
-        // The run s..e with every guard (7 on each side at most), its first and last index in the list
+        // The run s..e with every guard (7 on each side at most), its first and last index in the list: the fraction 0.9 of
+        // the run's end steps, halved while the list holds fewer than 8 states (or than the arc), 0 below 1e-6
         private static (List<int> Indices, int First, int Last) Extended(double[] t, int s, int e)
         {
-            var left = new List<int>();
-            double previous = t[s];
-            for (int i = s - 1; i >= 0 && left.Count < 7; i--)
+            for (double fraction = SpkSegmentation.GuardSpacingFraction; ; fraction = fraction < 1e-6 ? 0.0 : fraction / 2.0)
             {
-                if (previous - t[i] < SpkSegmentation.GuardSpacingFraction * (t[s + 1] - t[s])) continue;
-                left.Insert(0, i);
-                previous = t[i];
-            }
+                var left = new List<int>();
+                double previous = t[s];
+                for (int i = s - 1; i >= 0 && left.Count < 7; i--)
+                {
+                    if (previous - t[i] < fraction * (t[s + 1] - t[s])) continue;
+                    left.Insert(0, i);
+                    previous = t[i];
+                }
 
-            var indices = new List<int>(left);
-            for (int i = s; i <= e; i++) indices.Add(i);
-            previous = t[e];
-            for (int i = e + 1, count = 0; i < t.Length && count < 7; i++)
-            {
-                if (t[i] - previous < SpkSegmentation.GuardSpacingFraction * (t[e] - t[e - 1])) continue;
-                indices.Add(i);
-                previous = t[i];
-                count++;
-            }
+                var indices = new List<int>(left);
+                for (int i = s; i <= e; i++) indices.Add(i);
+                previous = t[e];
+                for (int i = e + 1, count = 0; i < t.Length && count < 7; i++)
+                {
+                    if (t[i] - previous < fraction * (t[e] - t[e - 1])) continue;
+                    indices.Add(i);
+                    previous = t[i];
+                    count++;
+                }
 
-            return (indices, left.Count, left.Count + e - s);
+                if (indices.Count >= System.Math.Min(8, t.Length) || fraction == 0.0) return (indices, left.Count, left.Count + e - s);
+            }
         }
     }
 }

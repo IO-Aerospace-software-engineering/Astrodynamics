@@ -569,7 +569,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   of 0.1 s one step after the first). The writer measures each window as the managed read measures its stencil, by its
   Lebesgue function, against the same bound of 32 (internal `PropagatedEphemeris.StencilLebesgueBound`), at the 7
   eighths of each step between two states. An arc whose every window is within the bound is one segment, as before:
-  the outputs of every propagation are (8.52 at most), and so is any grid of one step whose first and last steps are 0.1
+  the outputs of every propagation are (8.49 at most), and so is any grid of one step whose first and last steps are 0.1
   to 1.1 step (12.6), so the SPK of a propagation is unchanged, byte for byte. Another is cut into runs of consecutive
   states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the later
   segment: a run takes the next state as long as every window of its segment stays within the bound, a run of one step
@@ -577,10 +577,15 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   the run that its windows read, nearest first, each at least 0.9 of the run's step at that end from the one before it
   (internal `Kernels/SpkSegmentation`): the windows at the ends of a run read its neighbours thinned to its own step, the
   grid that continues across a dense window, so that a single step between two dense windows reads as the grid (3.9e3 m
-  off SGP4 with a segment of its two states alone). SPICE never reads such a state alone, and `spkw09_c`, given each
-  segment with its coverage as `first` and `last`, writes the same file, byte for byte. The same cases then read
-  8.7e-4 m and 9.1e-3 m off SGP4, and 9.1e-3 m with the second window, of the order of the managed read (8.7e-4 m and
-  8.2e-3 m), the worst in the step that #858's thinning leaves at the edge of the window. As for the managed read, the
+  off SGP4 with a segment of its two states alone). Where those states leave a segment fewer than the 8 of SPICE's
+  window, at an end of the arc whose few sparse steps border a denser part, the fraction is halved until they do. SPICE never
+  reads such a state alone, and `spkw09_c`, given each segment with its coverage as `first` and `last`, writes the same
+  file, byte for byte. The same cases then read 7.8e-4 m (the floor of the 60 s grid, as the managed read) and 9.1e-3 m
+  off SGP4, and 9.1e-3 m with the second window, where the managed read reads 1.1e-2 m, the worst in the step that
+  #858's thinning leaves at the edge of the window. An end of an arc of one or two sparse steps after a dense part has
+  no 8 states of comparable steps: one 60 s step after 30 s of states every 0.1 s reads 55 m off SGP4 (3.6e10 m in one
+  segment; the managed read 69 m), two such steps 117 m, where the managed read, which chooses its stencil per epoch,
+  reads 4.2 m ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)). As for the managed read, the
   rule bounds the amplification of the errors of the states, not the truncation of a grid too sparse for the motion:
   on a GTO sampled every 60 to 600 s near its perigee, whose states are exact, the segments read as the grid alone or
   better, where one segment, which extrapolated the window from both sides, could read closer (up to 7.5 times:
