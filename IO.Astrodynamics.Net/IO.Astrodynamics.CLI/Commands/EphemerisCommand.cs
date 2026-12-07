@@ -115,7 +115,7 @@ public class EphemerisCommand
                     $"object: sub-point projects a celestial body or a spacecraft; {@object} is a site.");
             }
 
-            var celestialItem = Helpers.CreateCelestialItem(objectId, @object, "object", at);
+            var celestialItem = Helpers.CreateCelestialItem(objectId, @object, "object", at, Helpers.ProjectedObjectRemedy);
             var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
             var planetocentric = celestialItem.SubObserverPoint(celestialBody, at, correction);
 

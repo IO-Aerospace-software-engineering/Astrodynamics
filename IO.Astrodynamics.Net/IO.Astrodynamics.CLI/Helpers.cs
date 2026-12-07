@@ -73,10 +73,12 @@ public class Helpers
     /// <param name="text">The argument as given: an identifier or a name.</param>
     /// <param name="argument">The name of the argument, for the message.</param>
     /// <param name="epoch">An epoch the SPK of a spacecraft covers, which its constructor reads.</param>
+    /// <param name="remedy">What the argument takes, for the message: by default an object of <c>ephemeris</c> and
+    /// <c>angular-separation</c>, which may be a site; the object of <c>sub-point</c> takes none.</param>
     /// <exception cref="CliInputException">The identifier of a star.</exception>
-    internal static CelestialItem CreateCelestialItem(int objectId, string text, string argument, in Time epoch)
+    internal static CelestialItem CreateCelestialItem(int objectId, string text, string argument, in Time epoch, string remedy = ObjectRemedy)
     {
-        RefuseStarIdentifier(objectId, text, argument, ObjectRemedy);
+        RefuseStarIdentifier(objectId, text, argument, remedy);
         if (SpiceApi.IsSiteId(objectId))
         {
             return SpiceApi.CreateKernelObject(objectId);
@@ -169,8 +171,11 @@ public class Helpers
     // What an argument that needs a celestial body takes (#842)
     private const string BodyRemedy = "give a body with a frame (a planet, a moon, the Sun).";
 
-    // What an object of ephemeris, angular-separation and sub-point takes (CreateLocalizable, CreateCelestialItem)
+    // What an object of ephemeris and angular-separation takes (CreateLocalizable, CreateCelestialItem)
     private const string ObjectRemedy = "give a body, a barycentre, a Lagrange point, a site or a spacecraft of the loaded kernels.";
+
+    // What the object of sub-point takes: an object of ephemeris but a site, which has no sub-observer point (#681)
+    internal const string ProjectedObjectRemedy = "give a body, a barycentre, a Lagrange point or a spacecraft of the loaded kernels.";
 
     /// <summary>
     /// Refuses the identifier of a star of the library, 1000000000 and above (1000000000 plus its catalog number, internal

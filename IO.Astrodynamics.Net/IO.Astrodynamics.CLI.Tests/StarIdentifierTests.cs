@@ -1,4 +1,5 @@
 using System.Globalization;
+using IO.Astrodynamics.CLI.Cli;
 using IO.Astrodynamics.TimeSystem;
 using Xunit.Abstractions;
 
@@ -22,6 +23,9 @@ public class StarIdentifierTests
     private const string BodyRemedy = "give a body with a frame (a planet, a moon, the Sun).";
 
     private const string ObjectRemedy = "give a body, a barycentre, a Lagrange point, a site or a spacecraft of the loaded kernels.";
+
+    // The object of sub-point takes no site (#681)
+    private const string ProjectedObjectRemedy = "give a body, a barycentre, a Lagrange point or a spacecraft of the loaded kernels.";
 
     public StarIdentifierTests(ITestOutputHelper output)
     {
@@ -89,7 +93,9 @@ public class StarIdentifierTests
 
     /// <summary>
     /// The last identifier below the stars, 999999999, an asteroid's that SPICE does not name, keeps the library's error,
-    /// "has no name in SPICE", exit code 2, on the argument of a body and on the object of <c>ephemeris</c>.
+    /// "has no name in SPICE", exit code 2, on every argument that builds a body (the body of <c>celestial-body-info</c>,
+    /// <c>--center</c>, under <c>--orbit</c> as before, #943, <c>--body</c>) and on the objects of <c>ephemeris</c> and
+    /// <c>sub-point</c>.
     /// </summary>
     [Fact]
     public void TheLastIdentifierBelowTheStars_KeepsTheLibrarysError()
@@ -100,10 +106,39 @@ public class StarIdentifierTests
             var fromBody = Assert.Throws<ArgumentException>(() => new Body.CelestialBody(999999999));
             Assert.Contains("has no name in SPICE", fromBody.Message);
             Assert.Equal(CliRun.ErrorLine(fromBody), CliRun.Fails(2, "celestial-body-info", "999999999", "-K", "Data"));
+            // The centre of an orbit is built while the orbit is read, its ArgumentException reported under --orbit (#943)
+            var underOrbit = $"Error: --orbit: {CliContext.OneLine(fromBody.Message)}{Environment.NewLine}";
+            Assert.Equal(underOrbit, CliRun.Fails(2, "orbital-parameters-converter", "-K", "Data", "--from", "state",
+                "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "--center", "999999999", "--epoch", "0.0", "--frame", "ICRF", "--as", "keplerian"));
+            var output = Path.Combine(Path.GetTempPath(), $"cli937-{Guid.NewGuid():N}");
+            Assert.Equal(underOrbit, CliRun.Fails(2, "propagate", "P937", "-K", "Data", "--output", output, "--from", "state",
+                "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "--center", "999999999", "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0"));
+            Assert.Equal(CliRun.ErrorLine(fromBody), CliRun.Fails(2, PropagateTests.Propagate("P937", output, "state", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
+                "ICRF", "0.0", "60.0", "--body", "999999999")));
+            Assert.False(Directory.Exists(output));
 
             var fromItem = Assert.Throws<ArgumentException>(() => Body.CelestialItem.Create(999999999));
             Assert.Equal(CliRun.ErrorLine(fromItem), CliRun.Fails(2, "ephemeris", "999999999", "399", "-K", "Data", "--begin", Begin.ToString(),
                 "--end", Begin.AddSeconds(60.0).ToString(), "--step", "1min"));
+            Assert.Equal(CliRun.ErrorLine(fromItem), CliRun.Fails(2, "sub-point", "999999999", "399", "-K", "Data", "--epoch", Begin.ToString()));
+        }
+    }
+
+    /// <summary>
+    /// The window searches build no body or item from their objects: they pass a star's identifier to the raw searches of
+    /// <see cref="SpiceApi"/> as any identifier, so a distance search reaches SPICE, which has no ephemeris of it, and
+    /// fails with SPICE's error, exit code 1, not with the refusal of the tool (#937; an ellipsoid of the occultation search
+    /// is refused by the library as not a celestial body, the message and exit code of which #942 follows).
+    /// </summary>
+    [Fact]
+    public void TheWindowSearches_PassAStarIdentifierToSpice()
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(1, "find-windows-from-distance-constraint", "399", "1000000000", "--relation", ">", "--value", "1", "-K", "Data",
+                "--begin", Begin.ToString(), "--end", Begin.AddSeconds(3600.0).ToString(), "--step", "1min");
+            Assert.Contains("Insufficient ephemeris data", error);
+            Assert.DoesNotContain("is the identifier of a star", error);
         }
     }
 
@@ -118,7 +153,7 @@ public class StarIdentifierTests
             ("body", BodyRemedy, ["celestial-body-info", given, "-K", "Data"]),
             ("object", BodyRemedy, ["orientation", given, "-K", "Data", "--begin", begin, "--end", end, "--step", "1min"]),
             ("body", BodyRemedy, ["sub-point", "301", given, "-K", "Data", "--epoch", begin]),
-            ("object", ObjectRemedy, ["sub-point", given, "399", "-K", "Data", "--epoch", begin]),
+            ("object", ProjectedObjectRemedy, ["sub-point", given, "399", "-K", "Data", "--epoch", begin]),
             ("target", ObjectRemedy, ["ephemeris", given, "399", "-K", "Data", "--begin", begin, "--end", end, "--step", "1min"]),
             ("observer", ObjectRemedy, ["ephemeris", "301", given, "-K", "Data", "--begin", begin, "--end", end, "--step", "1min", "--as", "keplerian"]),
             ("observer", ObjectRemedy, ["angular-separation", given, "399", "301", "-K", "Data", "--epoch", begin]),
