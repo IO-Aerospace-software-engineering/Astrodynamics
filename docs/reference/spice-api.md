@@ -65,7 +65,9 @@ does not name, by its built-in names or the loaded kernels (12345678, 2000003): 
 call or undefined bytes (#672). An identifier of 1000000000 and above, a star of the
 library (`CelestialItem.IsStar`, a `Star` being 1000000000 plus its catalog number), throws `ArgumentException` naming
 `naifId` before any read of SPICE, from `GetCelestialBodyInfo`, `SpiceDataProvider.GetCelestialBodyInfo`, the
-natural-body constructors and `CelestialItem.Create` alike: build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
+natural-body constructors and `CelestialItem.Create` alike, and `MemoryDataProvider.GetCelestialBodyInfo` with the same
+message before its lookup, its `AddCelestialBodyInfo` refusing a record of such an identifier (`ArgumentException`
+naming `celestialBodyInfos`, nothing of the call stored): build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
 2026-12-07: before 11.3.1 the native layer classed it as an asteroid, so the record of such an identifier a kernel names
 gave the Sun and 0, and the constructors then threw an `ArgumentException` "Invalid Naif Id" naming no parameter; the
 native `CelestialBody::IsAsteroid` now stops below 1000000000, as `CelestialItem.IsAsteroid`). The same checks guard the ellipsoid of an occultation search whose frame is read from the

@@ -143,6 +143,60 @@ public class StarIdentifierRangeTests
         }
     }
 
+    // A record of the identifier given, of the radii and GM of an asteroid
+    private static CelestialBodyInfo Record(int naifId) => new(naifId, "IOA_931_" + naifId, 10, 0, new IO.Astrodynamics.Math.Vector3(1000.0, 1000.0, 1000.0), 1.0e9,
+        "IAU_EARTH", 0, double.NaN, double.NaN, double.NaN);
+
+    [Theory]
+    [InlineData(1000000000)]
+    [InlineData(1000000001)]
+    [InlineData(int.MaxValue)]
+    public void MemoryDataProvider_RefusesAStarIdentifier_AsTheSpiceProvider(int naifId)
+    {
+        // A record of the last asteroid stored, so that a star identifier is refused for its range, not for want of a record
+        var provider = new MemoryDataProvider();
+        provider.AddCelestialBodyInfo(Record(999999999));
+
+        var memory = Assert.Throws<ArgumentException>(() => provider.GetCelestialBodyInfo(naifId));
+        var spice = Assert.Throws<ArgumentException>(() => ((IDataProvider)new SpiceDataProvider()).GetCelestialBodyInfo(naifId));
+
+        // The exception, the parameter and the message of the SPICE provider (#931)
+        Assert.Equal(typeof(ArgumentException), memory.GetType());
+        Assert.Equal("naifId", memory.ParamName);
+        Assert.Equal(spice.Message, memory.Message);
+    }
+
+    [Theory]
+    [InlineData(1000000000)]
+    [InlineData(1000000001)]
+    [InlineData(int.MaxValue)]
+    public void MemoryDataProvider_StoresNoRecordOfAStarIdentifier(int naifId)
+    {
+        var provider = new MemoryDataProvider();
+        var earth = Record(399);
+
+        // A record of the range, alone or after a valid one: refused, naming the array, and nothing stored
+        foreach (var records in new[] { new[] { Record(naifId) }, new[] { earth, Record(naifId) } })
+        {
+            var ex = Assert.Throws<ArgumentException>(() => provider.AddCelestialBodyInfo(records));
+            Assert.Equal(typeof(ArgumentException), ex.GetType());
+            Assert.Equal("celestialBodyInfos", ex.ParamName);
+            Assert.Contains($"the NAIF identifier {naifId}, that of a star of the library", ex.Message, StringComparison.Ordinal);
+        }
+
+        var missing = Assert.Throws<ArgumentException>(() => provider.GetCelestialBodyInfo(399));
+        Assert.Contains("No celestial body information for the NAIF id 399", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MemoryDataProvider_KeepsTheLastAsteroid()
+    {
+        var provider = new MemoryDataProvider();
+        var asteroid = Record(999999999);
+        provider.AddCelestialBodyInfo(asteroid);
+        Assert.Same(asteroid, provider.GetCelestialBodyInfo(999999999));
+    }
+
     [Fact]
     public void NaturalBodyReads_OfTheLastAsteroid_KeepTheirRule()
     {

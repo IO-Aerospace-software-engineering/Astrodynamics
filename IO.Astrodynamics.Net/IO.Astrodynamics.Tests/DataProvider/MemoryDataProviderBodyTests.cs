@@ -57,23 +57,39 @@ public class MemoryDataProviderBodyTests
     }
 
     /// <summary>
-    /// The Lambert solver and Gauss's method about a centre whose GM is not finite, NaN or +Infinity, which a data provider
-    /// can give (#913): the <see cref="InvalidOperationException"/> of the conversions (#863) naming the centre, its id and
-    /// its <c>BODY399_GM</c>, before any state or observation is read. Since #929 a body built from custom parameters can no
-    /// longer have such a GM, its mass refused, so the provider's is the path that reaches this refusal.
+    /// A natural body whose data provider gives a GM that is not finite and above 0 (NaN, ±Infinity, a negative value) keeps
+    /// it, its mass GM / G, and every user of a GM refuses it (#935, decided by S. Guillet, 2026-12-07): the conversions and
+    /// the two-body motion about it, the Lambert solver and Gauss's method with the <see cref="InvalidOperationException"/>
+    /// of the conversions (#863, #913) naming the centre, its id and its <c>BODY399_GM</c>, before any state or observation
+    /// is read; a propagation about it with the <see cref="ArgumentException"/> of its central body (<c>spacecraft</c>); an
+    /// impulse given it as <c>maneuverCenter</c> with the <see cref="InvalidOperationException"/> of the maneuver checks
+    /// (#863), naming <c>BODY301_GM</c>. Since #929 a body built from custom parameters can no longer have such a GM, its
+    /// mass refused, so the provider's is the path that reaches these refusals. A third body of such a GM is not checked
+    /// (#940).
     /// </summary>
     [Theory]
     [InlineData("NaN")]
-    [InlineData("+Infinity")]
-    public void Solvers_AboutACentreOfAGmNotFinite_ThrowNamingItsGm(string gm)
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("-398600441800000")]
+    public void UsersOfAGm_AboutACentreOfAGmNotAboveZero_RefuseIt(string gm)
     {
-        foreach (string need in new[] { "the Lambert solver", "Gauss's method" })
+        string label = $"OK #935 memory, a centre of GM {gm}";
+        foreach (string user in new[]
+                 {
+                     "a state's Keplerian elements", "a state's equinoctial elements", "the state of elements", "the two-body motion of a state",
+                     "the two-body motion of elements", "the period", "the mean motion", "the Lambert solver", "Gauss's method"
+                 })
         {
-            Assert.Contains($"OK #913 memory, a centre of GM {gm}, {need}, InvalidOperationException naming the centre, its BODY399_GM and its need",
-                ChildOutput.Value);
+            Assert.Contains($"{label}, {user}, InvalidOperationException naming the centre, its BODY399_GM and its need", ChildOutput.Value);
         }
 
-        Assert.Contains($"OK #913 memory, a centre of GM {gm}, its GM", ChildOutput.Value);
+        Assert.Contains($"{label}, its GM kept", ChildOutput.Value);
+        Assert.Contains($"{label}, its mass GM / G", ChildOutput.Value);
+        Assert.Contains($"{label}, a propagation about it: ArgumentException (spacecraft) naming the centre and its GM", ChildOutput.Value);
+        Assert.Contains($"{label}, the Moon of that GM", ChildOutput.Value);
+        Assert.Contains($"{label}, an impulse given it as maneuverCenter: InvalidOperationException naming the centre and its BODY301_GM",
+            ChildOutput.Value);
     }
 
     /// <summary>

@@ -49,7 +49,15 @@ loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for th
   the conversions of orbital parameters about it and their two-body motion throw `InvalidOperationException` naming
   its `BODYnnn_GM` (#863, decided by S. Guillet, 2026-12-05; [StateVector](state-vector.md#an-observer-without-a-gm)),
   a propagation about it throws `ArgumentException` (`spacecraft`), and an impulse given it as `maneuverCenter` is
-  refused before the run with `InvalidOperationException` ([Spacecraft](spacecraft.md));
+  refused before the run with `InvalidOperationException` ([Spacecraft](spacecraft.md)); the body keeps the GM its data
+  provider gives, and its mass GM / G, whatever it is: 0 as above, and NaN, an infinity or a negative value from a
+  provider that gives one (a record added to a `MemoryDataProvider`, a custom `IDataProvider`), which are refused at
+  the same places, each requiring a GM finite and above 0, and by `LambertSolver.Solve` and
+  `InitialOrbitDetermination.CreateFromGaussMethod` about the body
+  ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)); a third body of a
+  propagation is not checked ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940))
+  ([#935](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/935), decided by S. Guillet,
+  2026-12-07);
 - its radii from `BODYnnn_RADII`, 0 when the pool has none (Pallas, Nix, Didymos), the flattening then 0;
 - its body-fixed frame, the one `cnmfrm_c` associates with its name; a body without one (Kerberos, Styx) throws
   `InvalidOperationException`, and a barycentre (0 to 9), which has none, `ArgumentException` naming `naifId`: build it

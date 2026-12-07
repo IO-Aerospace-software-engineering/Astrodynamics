@@ -25,7 +25,8 @@ namespace IO.Astrodynamics.DataProvider;
 /// IAU_EARTH or ITRF93 included, unless its orientations were added). A NAIF id without body information throws <see cref="ArgumentException"/> naming
 /// <c>naifId</c>, as the SPICE provider for an id SPICE does not name or that is not a celestial body's (#672), and so do
 /// <c>new CelestialBody(id)</c> and <see cref="CelestialItem.Create"/> of that id (#680, decided by S. Guillet,
-/// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), except <see cref="CelestialItem.Create"/> of a
+/// 2026-11-14: a bad argument gives <see cref="ArgumentException"/>), and so does an identifier of 1000000000 and above, a
+/// star's, which the provider neither stores nor gives (#931), except <see cref="CelestialItem.Create"/> of a
 /// Lagrange point (391 to 395), which reads the point's state at J2000 TDB, not its information: a missing state builds the
 /// point without an orbit, as on SPICE, and a read of it at an epoch without its state throws
 /// <see cref="InvalidOperationException"/> (#862, decided by S. Guillet, 2026-12-05). A body whose barycentre's information the provider
@@ -230,9 +231,14 @@ public class MemoryDataProvider : IDataProvider
     /// <exception cref="ArgumentException">No information was added for <paramref name="naifId"/>, the exception's
     /// <see cref="ArgumentException.ParamName"/> <c>naifId</c>: the type and the parameter <see cref="SpiceDataProvider"/>
     /// throws for an identifier SPICE does not name (#672). #680, decided by S. Guillet, 2026-11-14: a bad argument gives
-    /// <see cref="ArgumentException"/>; <see cref="System.Collections.Generic.KeyNotFoundException"/> before 11.0.0.</exception>
+    /// <see cref="ArgumentException"/>; <see cref="System.Collections.Generic.KeyNotFoundException"/> before 11.0.0. Or
+    /// <paramref name="naifId"/> is 1000000000 or above, the identifier of a star of the library
+    /// (<see cref="CelestialItem.IsStar"/>), refused before the lookup with the exception and the message of
+    /// <see cref="SpiceDataProvider"/>, naming <c>naifId</c> (#931, decided by S. Guillet, 2026-12-07: before, the record
+    /// held under such an identifier, which <see cref="AddCelestialBodyInfo"/> no longer stores, was returned).</exception>
     public CelestialBodyInfo GetCelestialBodyInfo(int naifId)
     {
+        CelestialItem.ThrowIfStarId(naifId);
         if (!_celestialBodies.TryGetValue(naifId, out var info))
         {
             throw new ArgumentException(
@@ -250,12 +256,23 @@ public class MemoryDataProvider : IDataProvider
     /// <param name="celestialBodyInfos">The records (<see cref="CelestialBodyInfo"/> since 11.0.0, the interop struct
     /// <c>IO.Astrodynamics.DTO.CelestialBody</c> before).</param>
     /// <exception cref="ArgumentNullException">The array or one of its records is null; nothing is stored.</exception>
+    /// <exception cref="ArgumentException">A record's <see cref="CelestialBodyInfo.NaifId"/> is 1000000000 or above, the
+    /// identifier of a star of the library (<see cref="CelestialItem.IsStar"/>), which <see cref="GetCelestialBodyInfo"/>
+    /// refuses, so that the provider holds no record it would refuse to give (#931, decided by S. Guillet, 2026-12-07:
+    /// before, it was stored and returned); <c>celestialBodyInfos</c>, nothing stored.</exception>
     public void AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)
     {
         ArgumentNullException.ThrowIfNull(celestialBodyInfos);
         if (Array.IndexOf(celestialBodyInfos, null) >= 0)
         {
             throw new ArgumentNullException(nameof(celestialBodyInfos), "A record of the array is null.");
+        }
+
+        if (Array.Find(celestialBodyInfos, info => info.NaifId >= CelestialItem.FirstStarNaifId) is { } star)
+        {
+            throw new ArgumentException(
+                $"The record {star.Name} has the NAIF identifier {star.NaifId}, that of a star of the library (1000000000 plus its catalog number), not of a natural body the data provider describes: {nameof(GetCelestialBodyInfo)} refuses it, so nothing is stored. Build a star with new Star(...) from its catalog.",
+                nameof(celestialBodyInfos));
         }
 
         foreach (var body in celestialBodyInfos)
