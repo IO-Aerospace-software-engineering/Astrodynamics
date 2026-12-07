@@ -403,15 +403,17 @@ internal class OmmValidator
         }
 
         // Validate object ID format (should be international designator format for cataloged objects); UNKNOWN, trimmed and in
-        // any letter case, is CCSDS's value for an unknown designator, which Tle.ToOmm writes for blank columns (#604, #764)
+        // any letter case, is CCSDS's value for an unknown designator, which Tle.ToOmm writes for blank columns (#604, #764).
+        // The syntax and the range of Omm.ToTle (#917, #939: before, any letter for the piece and a launch number read with a
+        // sign or blanks, which ToTle refuses), so that each designator taken here is one ToTle writes
         if (!string.IsNullOrWhiteSpace(metadata.ObjectId) && !OmmMetadata.IsUnknownObjectId(metadata.ObjectId) &&
             WarnOnMissingOptionalFields)
         {
-            if (!IsValidInternationalDesignator(metadata.ObjectId))
+            if (!OmmMetadata.IsStandardInternationalDesignator(metadata.ObjectId))
             {
                 result.AddInfo(InvalidValue,
-                    $"OBJECT_ID '{metadata.ObjectId}' does not match standard international designator format (YYYY-NNNP, " +
-                    "a launch year from 1957 to 2056).",
+                    $"OBJECT_ID '{metadata.ObjectId}' does not match standard international designator format (YYYY-NNNP: " +
+                    "a launch year from 1957 to 2056, a three-digit launch number, a piece of one to three capital letters A-Z).",
                     "Metadata.ObjectId");
             }
         }
@@ -686,36 +688,5 @@ internal class OmmValidator
                 $"TLE parameters present but mean element theory is {metadata.MeanElementTheory}. Expected SGP4.",
                 "Metadata.MeanElementTheory");
         }
-    }
-
-    private static bool IsValidInternationalDesignator(string objectId)
-    {
-        // International designator format: YYYY-NNNP or YYYY-NNNPP
-        // YYYY = 4-digit year
-        // NNN = 3-digit launch number
-        // P or PP = 1-3 letter piece designation
-        if (string.IsNullOrWhiteSpace(objectId))
-            return false;
-
-        var parts = objectId.Split('-');
-        if (parts.Length != 2)
-            return false;
-
-        // Check year part (4 digits), a launch year of 1957 to 2056, the range of Omm.ToTle (#917: before, up to 2100)
-        if (parts[0].Length != 4 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int year) ||
-            !OmmMetadata.IsLaunchYearInTleRange(year))
-            return false;
-
-        // Check launch number and piece (3 digits + 1-3 letters)
-        if (parts[1].Length < 4 || parts[1].Length > 6)
-            return false;
-
-        // First 3 characters should be digits
-        if (!int.TryParse(parts[1].Substring(0, 3), out _))
-            return false;
-
-        // Remaining characters should be letters
-        string piece = parts[1].Substring(3);
-        return piece.All(char.IsLetter);
     }
 }
