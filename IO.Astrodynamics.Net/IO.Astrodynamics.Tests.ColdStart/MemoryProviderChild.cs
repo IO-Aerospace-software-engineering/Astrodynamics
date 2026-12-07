@@ -610,16 +610,19 @@ internal static class MemoryProviderChild
                 scenario.AddCelestialItem(moonOfZero);
                 scenario.Simulate(options);
                 var alone = new Spacecraft(-940008, "TB940F", 100.0,
-                    new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF)).Propagate(window, options);
+                    new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF));
+                alone.Propagate(window, options);
+                // The same read of both: the stored states of each spacecraft, at outputs and between them
                 bool sameStates = true;
-                foreach (double dt in new[] { 0.0, 600.0, 1200.0, 1800.0 })
+                foreach (double dt in new[] { 0.0, 437.25, 600.0, 1111.0, 1800.0 })
                 {
                     var epoch = T0.AddSeconds(dt);
                     var read = scenarioSpacecraft.GetGeometricStateRelativeTo(epoch, earthOfZero).ToStateVector();
-                    sameStates &= read.Position == alone.GetStateVector(epoch).Position && read.Velocity == alone.GetStateVector(epoch).Velocity;
+                    var reference = alone.GetGeometricStateRelativeTo(epoch, earthOfZero).ToStateVector();
+                    sameStates &= read.Position == reference.Position && read.Velocity == reference.Velocity;
                 }
 
-                Check($"#940 memory, a third body of GM {value}, {integratorName}, a scenario: simulated, bit for bit the run without it",
+                Check($"#940 memory, a third body of GM {value}, {integratorName}, a scenario: simulated ({scenario.IsSimulated}), bit for bit the run without it ({sameStates})",
                     scenario.IsSimulated && sameStates);
             }
         }

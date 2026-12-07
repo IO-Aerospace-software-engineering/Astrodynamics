@@ -145,7 +145,7 @@ public class MemoryDataProviderBodyTests
 
                 Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, an integrator with its forces: accepted, bit for bit the run without it",
                     ChildOutput.Value);
-                Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, a scenario: simulated, bit for bit the run without it",
+                Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, a scenario: simulated (True), bit for bit the run without it (True)",
                     ChildOutput.Value);
             }
         }
