@@ -14,9 +14,9 @@ namespace IO.Astrodynamics.DataProvider;
 /// <param name="NaifId">The NAIF identifier of the body.</param>
 /// <param name="Name">Its name, as SPICE names it (<c>EARTH</c>); a body without a name cannot be built.</param>
 /// <param name="CenterOfMotionId">The NAIF identifier of the body it orbits: 10 for a planet, its planet for a moon, its
-/// body for a site.</param>
+/// body for a site; 3 for L1 and L2, 10 for L3, L4 and L5 (#928).</param>
 /// <param name="BarycenterOfMotionId">The NAIF identifier of the barycentre of its system (3 for the Earth and the Moon), 0
-/// for the Sun and the barycentres.</param>
+/// for the Sun and the barycentres; 3 for L1 and L2, 0 for L3, L4 and L5 (#928).</param>
 /// <param name="Radii">The radii of its ellipsoid along its body-fixed x, y and z axes, in m (SPICE's <c>BODYnnn_RADII</c>,
 /// in km in the kernels); zero for a body the kernels give none, such as a barycentre.</param>
 /// <param name="GM">Its gravitational parameter, in m³/s² (SPICE's <c>BODYnnn_GM</c>, in km³/s² in the kernels); 0 for a

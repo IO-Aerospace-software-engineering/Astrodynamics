@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Tests.Body;
 /// <summary>
 /// #914: a <see cref="LagrangePoint"/> reports the centre and the barycentre of motion of the identifier rules of every
 /// <see cref="CelestialItem"/> (<c>FindCenterOfMotionId</c>, <c>FindBarycenterOfMotionId</c>; the native record of
-/// <c>GetCelestialBodyInfoProxy</c> classes the points as moons of the Earth, #928): L1 (391) and L2 (392) about the Earth
+/// <c>GetCelestialBodyInfoProxy</c> too since #928, <see cref="LagrangePointRecordTests"/>): L1 (391) and L2 (392) about the Earth
 /// barycentre, 3 and 3; L3 (393), L4 (394) and L5 (395) about the Sun, 10, and the solar system barycentre, 0. Before the
 /// fix every point reported 10 and 3 (measured on 8755c05: L1 10 and 3, L4 10 and 3), whatever its identifier.
 /// </summary>

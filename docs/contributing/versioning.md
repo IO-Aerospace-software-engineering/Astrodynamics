@@ -60,14 +60,13 @@ A patch of 11.3.0 that carries the defects found after it, [#912](https://github
 **Changed**
 
 - **The centre and barycentre of motion of a Lagrange point** ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)): `LagrangePoint` reports the `CenterOfMotionId` and `BarycenterOfMotionId` of the identifier rules of `CelestialItem`, 3 and 3 for L1 and L2, 10 and 0 for L3, L4 and L5, where it reported 10 and 3 for all five; an item built from custom parameters about L3, L4 or L5 has a `BarycenterOfMotionId` of 0, where it had 3 ([SPICE API](../reference/spice-api.md#spiceapi)). Migration: for the body a point orbits, read the observer of its `InitialOrbitalParameters`, the Earth barycentre for all five.
+- **The body record of a Lagrange point** ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)): once a loaded kernel names a point (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`), `SpiceApi.GetCelestialBodyInfo` and `SpiceDataProvider.GetCelestialBodyInfo` give it the `CenterOfMotionId` and `BarycenterOfMotionId` of the identifier rules, those of its `LagrangePoint`, 3 and 3 for L1 and L2, 10 and 0 for L3, L4 and L5, where they gave the 399 and 3 of a moon of the Earth for all five: the native layer no longer classes the points as moons, and counts L5 (395) among them ([SPICE API](../reference/spice-api.md#spiceapi)). Migration: code that took 399 from the record as the body a point orbits reads the observer of the point's `InitialOrbitalParameters`, the Earth barycentre for all five.
 
 **Fixed**
 
 **Known limitations**
 
-Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)).
-
-- **The body record of a Lagrange point** ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)): once a loaded kernel names a point, `SpiceApi.GetCelestialBodyInfo` and `SpiceDataProvider.GetCelestialBodyInfo` give it the `CenterOfMotionId` 399 and `BarycenterOfMotionId` 3 of a moon of the Earth, which the native layer computes, where `LagrangePoint` gives those of the identifier rules. Read the ids of the `LagrangePoint` of `CelestialItem.Create`.
+Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)) and of its body record ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)).
 
 ### 11.3.0
 

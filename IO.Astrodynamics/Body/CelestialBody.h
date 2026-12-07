@@ -258,7 +258,7 @@ namespace IO::Astrodynamics::Body
          *
          * @param celestialBodyId The ID of the celestial body to be checked.
          *
-         * @return True if the celestial body is a moon, False otherwise.
+         * @return True if the celestial body is a moon, False otherwise: a Lagrange point (391 to 395) is not one (#928).
          */
 
         static bool IsMoon(int celestialBodyId);
@@ -274,7 +274,7 @@ namespace IO::Astrodynamics::Body
         * whether it is a Lagrange point or not.
         *
         * @param celestialBodyId The identifier of the celestial body to check.
-        * @return True if the celestial body is a Lagrange point, false otherwise.
+        * @return True if the celestial body is a Lagrange point, L1 to L5 (391 to 395; 395 since #928), false otherwise.
         */
 
         static bool IsLagrangePoint(int celestialBodyId);

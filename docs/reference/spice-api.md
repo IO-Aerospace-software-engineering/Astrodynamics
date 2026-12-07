@@ -77,8 +77,9 @@ of the identifier rules of `CelestialItem`: 3 and 3 for L1 (391) and L2 (392), a
 L3 (393), L4 (394) and L5 (395), about the Sun and the solar system barycentre, its orbit about the Earth barycentre
 whatever they are, and an item built from custom parameters about a point has the point's barycentre as its own
 ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914): before 11.3.1, 10 and 3 for all
-five); the record `GetCelestialBodyInfo` reads for a point a loaded kernel names still gives the 399 and 3 of a moon of
-the Earth, which the native layer computes ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)). `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
+five). The record `GetCelestialBodyInfo` reads for a point a loaded kernel names (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`)
+gives the same ids, which the native layer computes by the same rules ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928): before 11.3.1, the 399
+and 3 of a moon of the Earth for all five). `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
 frame, throws `ArgumentException` naming `naifId` once it has read their information, which holds no frame: they are no
 body ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818), [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 `InvalidOperationException`
 "frame can't be defined").
