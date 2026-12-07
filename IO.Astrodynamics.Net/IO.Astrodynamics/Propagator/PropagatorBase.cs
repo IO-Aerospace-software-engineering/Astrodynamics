@@ -954,13 +954,20 @@ public abstract class PropagatorBase : IPropagator
     /// adaptive RK7(8) or an integrator outside the library. Called by the constructors of
     /// <see cref="CentralBodyPropagator"/> and by <see cref="Propagate"/> before the re-arm, for every subclass (#924). A
     /// caller without a propagator gives it an integrator built as the run builds it: the variational equations counted
-    /// are those <paramref name="integrator"/> holds, none for one fresh from its options.
+    /// are those <paramref name="integrator"/> holds, none for one fresh from its options, unless
+    /// <paramref name="doublesPerStep"/> gives the doubles per step of those the run will enable
+    /// (<see cref="RK78Integrator.RequireStorableFixedSteps(double, Func{int}, string)"/>; <see cref="CentralBodyPropagator"/>
+    /// for <see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/>, #923).
     /// </summary>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
-    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName)
+    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName,
+        Func<int> doublesPerStep = null)
     {
         switch (integrator)
         {
+            case RK78Integrator rk78 when doublesPerStep != null:
+                rk78.RequireStorableFixedSteps(durationSeconds, doublesPerStep, paramName);
+                break;
             case RK78Integrator rk78:
                 rk78.RequireStorableFixedSteps(durationSeconds, paramName);
                 break;

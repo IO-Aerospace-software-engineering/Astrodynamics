@@ -88,7 +88,13 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    with `ArgumentException` naming `integrator`
    ([#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924); before, a subclass of your
    own met the refusal of its first segment after the re-arm, the spacecraft left re-armed and partial;
-   [Integrators](integrators.md#the-buffers-of-a-segment)).
+   [Integrators](integrators.md#the-buffers-of-a-segment)). `Scenario.Simulate` checks it for every spacecraft before
+   anything runs, with the `ArgumentException` naming `options` of that spacecraft's run, its steps counted with the
+   variational equations the run would enable (the covariance propagated under Auto or asked for, 6 (6 + p) doubles per
+   step, p the parameters Cd and Cr of its forces): spacecraft by spacecraft before the mass check, after the third-body
+   check and before the token, so no star is propagated and `IsSimulated` is unchanged, ahead of the other refusals of
+   that spacecraft's run ([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923); before,
+   the scenario set `IsSimulated` false and propagated its stars again before the refusal).
 
 ### Supported Perturbations
 
