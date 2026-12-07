@@ -66,7 +66,10 @@ public static class MonteCarloPropagator
     /// before anything is sampled, when <see cref="MonteCarloConfiguration.Window"/> has zero length, naming <c>window</c>
     /// (decisions 7 and 15 of lot L4 of #668), or when the template spacecraft has a maneuver plan, which the runs do not
     /// execute, naming <c>config</c> (decision 41 of #668, decided by S. Guillet, 2026-11-23; before 11.0.0 it was
-    /// dropped silently).</exception>
+    /// dropped silently), or, before anything is sampled, after the window and before the mass of #813, when a third body
+    /// of <see cref="MonteCarloConfiguration.Propagation"/> has a GM that is NaN, ±Infinity or negative, naming
+    /// <c>config</c> (#940, decided by S. Guillet, 2026-12-07: before, every run failed or was repelled by it; a GM of 0 is
+    /// accepted).</exception>
     /// <exception cref="InvalidOperationException">Thrown, before anything is sampled, when the template spacecraft
     /// starts its run with a total mass of 0 while <see cref="MonteCarloConfiguration.Propagation"/> turns on drag, solar,
     /// albedo or thermal radiation pressure, which divide by it (#813).</exception>
@@ -183,6 +186,11 @@ public static class MonteCarloPropagator
         // A window of zero length throws at the start of the call, as on every propagation path (decisions 7 and 15 of
         // lot L4 of #668): before, each run failed inside the batch and the campaign returned no statistics and no reason
         PropagatorBase.RequireWindowLength(config.Window);
+
+        // A third body whose GM is NaN, +-Infinity or negative fails every run, refused before anything is sampled (#940),
+        // after the window and before the mass of #813; a GM of 0 is accepted
+        PropagatorBase.RequireThirdBodyGravitationalParameters((config.Propagation ?? PropagationOptions.Default).ThirdBodies,
+            CentralBodyPropagator.CentralBodyId(config.TemplateSpacecraft), nameof(config));
 
         // The runs propagate a spacecraft of the template's mass at the start of its run: a mass of 0 with a force that
         // divides by it fails every run, refused before anything is sampled (#813, step 10 of #850; before, the campaign

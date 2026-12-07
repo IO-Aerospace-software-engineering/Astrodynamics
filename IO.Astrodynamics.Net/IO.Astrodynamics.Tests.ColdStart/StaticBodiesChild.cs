@@ -68,7 +68,10 @@ internal static class StaticBodiesChild
     {
         try
         {
-            // Before any static class of the library is read
+            // Before any static class of the library is read: a provider whose GMs are not finite and above 0 (#940: the
+            // predicate of the users of a GM, so +Infinity too, which passed before)
+            CheckGravitationalParametersNotAboveZero();
+
             var provider = new MemoryDataProvider();
             provider.AddCelestialBodyInfo(EarthInfo);
             Configuration.Instance.SetDataProvider(provider);
@@ -412,6 +415,40 @@ internal static class StaticBodiesChild
         8 => Barycenters.NeptuneBarycenter,
         _ => Barycenters.PlutoBarycenter
     };
+
+    // #940, decided by S. Guillet, 2026-12-07: a static object takes the predicate of the other users of a GM, finite and
+    // above 0, so a provider GM of +Infinity is refused with the InvalidOperationException naming the missing variable,
+    // as NaN, -Infinity, a negative GM and 0 were (third round of #668), at each read, nothing kept; and so is the deferred
+    // Earth of a TLE (Tle.MeanSemiMajorAxis gave +Infinity before). Each value on its own provider, set before the reads
+    private static void CheckGravitationalParametersNotAboveZero()
+    {
+        foreach (double gm in new[] { double.PositiveInfinity, double.NaN, double.NegativeInfinity, -1.0, 0.0 })
+        {
+            string value = gm.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            var provider = new MemoryDataProvider();
+            provider.AddCelestialBodyInfo(EarthInfo with { GM = gm }, EarthBarycenterInfo with { GM = gm }, SsbInfo with { GM = gm },
+                SunInfo with { GM = gm });
+            Configuration.Instance.SetDataProvider(provider);
+            foreach (var (name, variable, read) in new (string, string, Func<object>)[]
+                     {
+                         ("EarthBody.GM", "BODY399_GM", () => PlanetsAndMoons.EarthBody.GM),
+                         ("EARTH_BARYCENTER.GM", "BODY3_GM", () => Barycenters.EarthBarycenter.GM),
+                         ("SolarSystemBarycenter.GM", "BODY1_GM to BODY10_GM", () => Barycenters.SolarSystemBarycenter.GM),
+                         ("SunBody.GM", "BODY10_GM", () => Stars.SunBody.GM),
+                         ("Tle.MeanSemiMajorAxis", "BODY399_GM", () => new Tle("ISS",
+                             "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
+                             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703").MeanSemiMajorAxis)
+                     })
+            {
+                for (int i = 1; i <= 2; i++)
+                {
+                    var e = Expect<InvalidOperationException>($"#940 {name} of a provider GM of {value}, read {i}", read);
+                    Check($"#940 {name} of a provider GM of {value}, read {i}: the message names {variable} ({e.Message})",
+                        e.Message.Contains(variable));
+                }
+            }
+        }
+    }
 
     private static TException Expect<TException>(string label, Func<object> read) where TException : Exception
     {

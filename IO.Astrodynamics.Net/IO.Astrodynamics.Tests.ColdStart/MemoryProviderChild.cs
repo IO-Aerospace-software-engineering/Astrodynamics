@@ -416,6 +416,200 @@ internal static class MemoryProviderChild
                     e.Message.Contains("ApogeeHeightManeuver") && e.Message.Contains($"{moon.Name} (301)") && e.Message.Contains("BODY301_GM"));
             }
         }
+
+        CheckThirdBodiesOfAGmThatIsNotAboveZero();
+    }
+
+    // The integrators of the third-body checks: RK7(8) at its defaults and Velocity-Verlet at 10 s
+    private static readonly (string Name, IO.Astrodynamics.Propagator.Integrators.IntegratorOptions Options)[] ThirdBodyIntegrators =
+    [
+        ("RK7(8)", IO.Astrodynamics.Propagator.Integrators.RK78IntegratorOptions.Default),
+        ("Velocity-Verlet", new IO.Astrodynamics.Propagator.Integrators.VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) })
+    ];
+
+    // The states of the third-body checks, about the solar system barycentre every 300 s from T0 - 1800 s to T0 + 5400 s:
+    // the Earth and its barycentre on straight lines, the Sun at rest, the Moon on a circle of 384400 km about the Earth; set
+    // as the global provider, which the barycentre of the states reads
+    private static void SetThirdBodyProvider(double moonGm)
+    {
+        var provider = Provider(EarthInfo, EarthBarycenterInfo, SsbInfo, SunInfo, MoonInfo with { GM = moonGm });
+        Configuration.Instance.SetDataProvider(provider);
+        const double omega = 2.6617e-6;
+        const double moonRadius = 3.844e8;
+        for (double dt = -1800.0; dt <= 5400.0; dt += 300.0)
+        {
+            var t = T0.AddSeconds(dt);
+            var ssb = new Barycenter(0, t);
+            var earthPosition = new Vector3(1.5e11, 3.0e4 * dt, 0.0);
+            var earthVelocity = new Vector3(0.0, 3.0e4, 0.0);
+            provider.AddStateVector(3, t, new StateVector(earthPosition + new Vector3(-4.6e6, 0.0, 0.0), earthVelocity, ssb, t, Frame.ICRF));
+            provider.AddStateVector(10, t, new StateVector(Vector3.Zero, Vector3.Zero, ssb, t, Frame.ICRF));
+            provider.AddStateVector(399, t, new StateVector(earthPosition, earthVelocity, ssb, t, Frame.ICRF));
+            double angle = omega * dt;
+            provider.AddStateVector(301, t, new StateVector(
+                earthPosition + new Vector3(moonRadius * System.Math.Cos(angle), moonRadius * System.Math.Sin(angle), 0.0),
+                earthVelocity + new Vector3(-moonRadius * omega * System.Math.Sin(angle), moonRadius * omega * System.Math.Cos(angle), 0.0),
+                ssb, t, Frame.ICRF));
+        }
+    }
+
+    // #940, decided by S. Guillet, 2026-12-07: a third body whose GM is NaN, +Infinity, -Infinity or negative is refused at the
+    // start of the run, before its re-arm, with an ArgumentException naming the parameter that carries the bodies (options for
+    // PropagationOptions.ThirdBodies and the bodies of a scenario, config for a Monte Carlo campaign, integrator for the
+    // third-body forces of an integrator), the message naming the body, its id, its GM and its BODYnnn_GM; on every path, both
+    // integrators, SSB mode included, nothing changed. A third body of GM 0 is accepted, its run bit for bit the run without it
+    private static void CheckThirdBodiesOfAGmThatIsNotAboveZero()
+    {
+        var window = new Window(T0, T0.AddSeconds(1800.0));
+        foreach (double gm in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -4.9e12 })
+        {
+            string label = $"#940 memory, a third body of GM {gm.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}";
+            SetThirdBodyProvider(gm);
+            var earth = new CelestialBody(399, Frame.ICRF, T0);
+            var moon = new CelestialBody(301, Frame.ICRF, T0);
+            Check($"{label}, the Moon of that GM", moon.GM.Equals(gm));
+            foreach (var (integratorName, integratorOptions) in ThirdBodyIntegrators)
+            {
+                string run = $"{label}, {integratorName}";
+                var options = new PropagationOptions
+                {
+                    Integrator = integratorOptions,
+                    OutputStep = TimeSpan.FromSeconds(60.0),
+                    CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
+                };
+                var withMoon = options with { ThirdBodies = [moon] };
+
+                // A spacecraft propagated once without the Moon: a refused run leaves it as that run left it
+                var spacecraft = new Spacecraft(-940001, "TB940A", 100.0,
+                    new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earth, T0, Frame.ICRF));
+                // (the re-arm drops the stored arcs, which a refused run keeps by instance)
+                spacecraft.Propagate(window, options);
+                var arcs = spacecraft.PropagatedArcs;
+                void Unchanged(string path) => Check($"{run}, {path}: the spacecraft not re-armed",
+                    spacecraft.IsPropagated && arcs.Count == 1 && ReferenceEquals(spacecraft.PropagatedArcs[0], arcs[0]));
+
+                ExpectThirdBodyError($"{run}, CentralBodyPropagator of options", moon, "options",
+                    () => new CentralBodyPropagator(window, spacecraft, withMoon));
+                Unchanged("CentralBodyPropagator of options");
+                ExpectThirdBodyError($"{run}, Spacecraft.Propagate", moon, "options", () => spacecraft.Propagate(window, withMoon));
+                Unchanged("Spacecraft.Propagate");
+
+                // A batch records the refusal of its task, the spacecraft unchanged
+                var batch = BatchPropagator.Propagate([new PropagationTask(spacecraft, window, withMoon)]);
+                ExpectThirdBodyError($"{run}, PropagationTask in a batch", moon, "options",
+                    () => throw batch.Results[0].Error ?? new InvalidOperationException("no error"));
+                Unchanged("PropagationTask in a batch");
+
+                // The integrator with its forces: its constructor, then a run whose integrator was given the force after it
+                var integrator = integratorOptions.CreateIntegrator();
+                integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.GravitationalAcceleration(earth));
+                integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.ThirdBodyPerturbation(moon, earth));
+                ExpectThirdBodyError($"{run}, CentralBodyPropagator of an integrator", moon, "integrator",
+                    () => new CentralBodyPropagator(window, spacecraft, integrator, TimeSpan.FromSeconds(60.0)));
+                Unchanged("CentralBodyPropagator of an integrator");
+                var later = integratorOptions.CreateIntegrator();
+                later.AddForce(new IO.Astrodynamics.Propagator.Forces.GravitationalAcceleration(earth));
+                var propagator = new CentralBodyPropagator(window, spacecraft, later, TimeSpan.FromSeconds(60.0));
+                later.AddForce(new IO.Astrodynamics.Propagator.Forces.ThirdBodyPerturbation(moon, earth));
+                ExpectThirdBodyError($"{run}, PropagatorBase.Propagate", moon, "integrator", () => propagator.Propagate());
+                Unchanged("PropagatorBase.Propagate");
+
+                // A scenario: its bodies, or PropagationOptions.ThirdBodies, before anything runs, its star included
+                foreach (bool listedInOptions in new[] { false, true })
+                {
+                    string path = listedInOptions ? "Scenario.Simulate of ThirdBodies" : "Scenario.Simulate of its bodies";
+                    var scenario = new IO.Astrodynamics.Mission.Scenario("TB940", new IO.Astrodynamics.Mission.Mission("TB940"), window);
+                    var star = new Star(940, "STAR940", 1e30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, T0),
+                        0.1, 0.1, 0, 0, 0, 0, T0);
+                    scenario.AddStar(star);
+                    scenario.AddSpacecraft(spacecraft);
+                    if (!listedInOptions)
+                    {
+                        scenario.AddCelestialItem(moon);
+                    }
+
+                    ExpectThirdBodyError($"{run}, {path}", moon, "options",
+                        () => scenario.Simulate(listedInOptions ? withMoon : options));
+                    Check($"{run}, {path}: not simulated, no star propagated", !scenario.IsSimulated && !star.IsPropagated);
+                    Unchanged(path);
+                }
+
+                // A Monte Carlo campaign, before it samples (the template carries no covariance, which it reads after)
+                ExpectThirdBodyError($"{run}, MonteCarloPropagator", moon, "config",
+                    () => IO.Astrodynamics.Propagator.MonteCarlo.MonteCarloPropagator.Propagate(
+                        new IO.Astrodynamics.Propagator.MonteCarlo.MonteCarloConfiguration
+                        {
+                            RunCount = 2, Seed = 940, TemplateSpacecraft = spacecraft, Window = window, Propagation = withMoon
+                        }));
+                Unchanged("MonteCarloPropagator");
+
+                // SSB mode: the bodies listed about the Sun
+                var heliocentric = new Spacecraft(-940002, "TB940B", 100.0,
+                    new StateVector(new Vector3(1.5e11, 1.0e9, 0.0), new Vector3(0.0, 2.9e4, 0.0), new Barycenter(0, T0), T0, Frame.ICRF));
+                ExpectThirdBodyError($"{run}, SSB mode", moon, "options", () => heliocentric.Propagate(window, withMoon));
+                Check($"{run}, SSB mode: the spacecraft not propagated", !heliocentric.IsPropagated);
+            }
+        }
+
+        // A third body of GM 0, a body of the kernels without BODYnnn_GM: accepted, its run bit for bit the run without it,
+        // about the Earth and in SSB mode, under both integrators
+        SetThirdBodyProvider(0.0);
+        var earthOfZero = new CelestialBody(399, Frame.ICRF, T0);
+        var moonOfZero = new CelestialBody(301, Frame.ICRF, T0);
+        foreach (var (integratorName, integratorOptions) in ThirdBodyIntegrators)
+        {
+            var options = new PropagationOptions
+            {
+                Integrator = integratorOptions,
+                OutputStep = TimeSpan.FromSeconds(60.0),
+                CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
+            };
+            foreach (var (mode, initial) in new (string, Func<StateVector>)[]
+                     {
+                         ("about the Earth", () => new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0,
+                             Frame.ICRF)),
+                         ("SSB mode", () => new StateVector(new Vector3(1.5e11, 1.0e9, 0.0), new Vector3(0.0, 2.9e4, 0.0), new Barycenter(0, T0), T0,
+                             Frame.ICRF))
+                     })
+            {
+                string label = $"#940 memory, a third body of GM 0, {integratorName}, {mode}";
+                var without = new Spacecraft(-940003, "TB940C", 100.0, initial()).Propagate(window, options);
+                var with = new Spacecraft(-940004, "TB940D", 100.0, initial()).Propagate(window, options with { ThirdBodies = [moonOfZero] });
+                Check($"{label}: the Moon of GM 0 is a third body of the run", with.Options.ThirdBodies.Count == 1 && with.Options.ThirdBodies[0].NaifId == 301);
+                bool same = without.StateVectors.Count == with.StateVectors.Count;
+                for (int i = 0; same && i < without.StateVectors.Count; i++)
+                {
+                    same = without.StateVectors[i].Position == with.StateVectors[i].Position &&
+                           without.StateVectors[i].Velocity == with.StateVectors[i].Velocity;
+                }
+
+                foreach (double dt in new[] { 0.0, 437.25, 1111.0, 1800.0 })
+                {
+                    var epoch = T0.AddSeconds(dt);
+                    same &= without.GetStateVector(epoch).Position == with.GetStateVector(epoch).Position &&
+                            without.GetStateVector(epoch).Velocity == with.GetStateVector(epoch).Velocity;
+                }
+
+                Check($"{label}: accepted, bit for bit the run without it ({without.StateVectors.Count} outputs)", same);
+            }
+        }
+    }
+
+    private static void ExpectThirdBodyError(string label, CelestialItem body, string paramName, Func<object> call)
+    {
+        try
+        {
+            call();
+        }
+        catch (ArgumentException e) when (e.GetType() == typeof(ArgumentException))
+        {
+            Check($"{label}: ArgumentException ({paramName}) naming the third body, its GM and its BODY{body.NaifId}_GM ({e.ParamName})",
+                e.ParamName == paramName && e.Message.Contains($"The third body {body.Name} ({body.NaifId}) has a GM of") &&
+                e.Message.Contains($"BODY{body.NaifId}_GM"));
+            return;
+        }
+
+        throw new InvalidOperationException($"Failed: {label}, no ArgumentException");
     }
 
     private static void CheckGravitationalParameterError(string label, CelestialItem centre, string need, Action call)

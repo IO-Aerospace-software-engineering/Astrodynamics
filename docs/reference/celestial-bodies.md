@@ -54,9 +54,10 @@ loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for th
   provider that gives one (a record added to a `MemoryDataProvider`, a custom `IDataProvider`), which are refused at
   the same places, each requiring a GM finite and above 0, and by `LambertSolver.Solve` and
   `InitialOrbitDetermination.CreateFromGaussMethod` about the body
-  ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)); a third body of a
-  propagation is not checked ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940)),
-  and the other uses take it as it is (the scalar members of orbital parameters about the body keep their IEEE values,
+  ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)); a propagation refuses a
+  third body whose GM is NaN, ±Infinity or negative with `ArgumentException` before anything changes, a GM of 0
+  accepted ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940),
+  [Propagators](propagators.md#propagation-loop)), and the other uses take it as it is (the scalar members of orbital parameters about the body keep their IEEE values,
   `EvaluateGravitationalAcceleration` gives its point mass)
   ([#935](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/935), decided by S. Guillet,
   2026-12-07);

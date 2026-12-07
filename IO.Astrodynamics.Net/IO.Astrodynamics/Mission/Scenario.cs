@@ -183,9 +183,15 @@ namespace IO.Astrodynamics.Mission
         /// <see cref="VVIntegrator"/> (#864), divides the run of a spacecraft into more steps than an array can store, with
         /// the variational equations its run would enable (the covariance it propagates, under Auto when its initial
         /// orbital parameters carry one at the start of the window), naming <c>options</c> as that run's propagator does:
-        /// checked spacecraft by spacecraft before its mass check, after the third-body check and before the token, so no
+        /// checked spacecraft by spacecraft before its mass check, after the third-body checks and before the token, so no
         /// star or spacecraft runs (#923: before, the stars were propagated again first), ahead of the other refusals of
-        /// its run; or the settings of <see cref="PropagationOptions.Integrator"/> contradict each other, the first check of
+        /// its run but the GM of its third bodies; or a third body of a spacecraft (a body of the scenario, or of <see cref="PropagationOptions.ThirdBodies"/>,
+        /// its central body left out) has a GM that is NaN, ±Infinity or negative, naming <c>options</c> as that run's
+        /// propagator does: checked spacecraft by spacecraft, a kernel-backed one left out, after the check of
+        /// <see cref="PropagationOptions.ThirdBodies"/> against the bodies of the scenario and before the steps of #923, so
+        /// no star or spacecraft runs and <see cref="IsSimulated"/> is unchanged (#940, decided by S. Guillet, 2026-12-07:
+        /// before, NaN and ±Infinity failed inside the run of the spacecraft after its re-arm, the stars propagated, and a
+        /// negative GM repelled it); a body of GM 0 is accepted; or the settings of <see cref="PropagationOptions.Integrator"/> contradict each other, the first check of
         /// each run, which the integrator of that check makes before anything runs (#923); or a propagation throws
         /// it.</exception>
         public ScenarioSummary Simulate(PropagationOptions options = null, CancellationToken cancellationToken = default)
@@ -214,6 +220,17 @@ namespace IO.Astrodynamics.Mission
                     {
                         RequireSameThirdBodies(options.ThirdBodies, spacecraft);
                     }
+                }
+
+                // A third body whose GM is NaN, +-Infinity or negative, the bodies of the scenario or
+                // PropagationOptions.ThirdBodies, one setting of options, refused before anything runs with the exception of
+                // the run's propagator (#940): spacecraft by spacecraft, its central body left out, after the third-body
+                // check and before the steps of #923; a kernel-backed spacecraft, which takes no run, left out
+                var thirdBodies = options.ThirdBodies ?? (IReadOnlyCollection<Body.CelestialItem>)_celestialBodies;
+                foreach (var spacecraft in spacecrafts.Where(item => !item.IsSpiceBacked))
+                {
+                    Propagator.PropagatorBase.RequireThirdBodyGravitationalParameters(thirdBodies,
+                        Propagator.CentralBodyPropagator.CentralBodyId(spacecraft), nameof(options));
                 }
 
                 // A fixed step whose segment the run of a spacecraft could not store (#768, #864), refused before anything

@@ -64,8 +64,8 @@ public class MemoryDataProviderBodyTests
     /// is read; a propagation about it with the <see cref="ArgumentException"/> of its central body (<c>spacecraft</c>); an
     /// impulse given it as <c>maneuverCenter</c> with the <see cref="InvalidOperationException"/> of the maneuver checks
     /// (#863), naming <c>BODY301_GM</c>. Since #929 a body built from custom parameters can no longer have such a GM, its
-    /// mass refused, so the provider's is the path that reaches these refusals. A third body of such a GM is not checked
-    /// (#940).
+    /// mass refused, so the provider's is the path that reaches these refusals. A third body of such a GM is refused too
+    /// (#940, <see cref="ThirdBodies_OfAGmNotFiniteOrNegative_AreRefusedOnEveryPath_AndOfGmZeroAccepted"/>).
     /// </summary>
     [Theory]
     [InlineData("NaN")]
@@ -90,6 +90,56 @@ public class MemoryDataProviderBodyTests
         Assert.Contains($"{label}, the Moon of that GM", ChildOutput.Value);
         Assert.Contains($"{label}, an impulse given it as maneuverCenter: InvalidOperationException naming the centre and its BODY301_GM",
             ChildOutput.Value);
+    }
+
+    /// <summary>
+    /// A third body whose GM is NaN, ±Infinity or negative (#940, decided by S. Guillet, 2026-12-07) is refused at the start
+    /// of the run, before its re-arm, with an <see cref="ArgumentException"/> naming the parameter that carries the bodies
+    /// (<c>options</c> for <c>PropagationOptions.ThirdBodies</c> and the bodies of a scenario, <c>config</c> for a Monte
+    /// Carlo campaign, <c>integrator</c> for the third-body forces of an integrator) and, in its message, the body, its id,
+    /// its GM and its <c>BODY301_GM</c>: on every path (the options constructor, <c>Spacecraft.Propagate</c>, a batch task,
+    /// the integrator constructor, the run of a propagator whose integrator was given the force after it, a scenario of
+    /// bodies or of <c>ThirdBodies</c>, a Monte Carlo campaign, SSB mode), under RK7(8) and Velocity-Verlet, the spacecraft
+    /// not re-armed, the scenario not simulated and its star not propagated. A third body of GM 0 is accepted, its run bit for
+    /// bit the run without it, about the Earth and in SSB mode.
+    /// </summary>
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("-4900000000000")]
+    public void ThirdBodies_OfAGmNotFiniteOrNegative_AreRefusedOnEveryPath_AndOfGmZeroAccepted(string gm)
+    {
+        foreach (string integrator in new[] { "RK7(8)", "Velocity-Verlet" })
+        {
+            string label = $"OK #940 memory, a third body of GM {gm}, {integrator}";
+            foreach (var (path, paramName) in new[]
+                     {
+                         ("CentralBodyPropagator of options", "options"), ("Spacecraft.Propagate", "options"),
+                         ("PropagationTask in a batch", "options"), ("CentralBodyPropagator of an integrator", "integrator"),
+                         ("PropagatorBase.Propagate", "integrator"), ("Scenario.Simulate of its bodies", "options"),
+                         ("Scenario.Simulate of ThirdBodies", "options"), ("MonteCarloPropagator", "config"), ("SSB mode", "options")
+                     })
+            {
+                Assert.Contains($"{label}, {path}: ArgumentException ({paramName}) naming the third body, its GM and its BODY301_GM ({paramName})",
+                    ChildOutput.Value);
+                if (path != "SSB mode")
+                {
+                    Assert.Contains($"{label}, {path}: the spacecraft not re-armed", ChildOutput.Value);
+                }
+            }
+
+            Assert.Contains($"{label}, Scenario.Simulate of its bodies: not simulated, no star propagated", ChildOutput.Value);
+            Assert.Contains($"{label}, Scenario.Simulate of ThirdBodies: not simulated, no star propagated", ChildOutput.Value);
+            Assert.Contains($"{label}, SSB mode: the spacecraft not propagated", ChildOutput.Value);
+            foreach (string mode in new[] { "about the Earth", "SSB mode" })
+            {
+                Assert.Contains($"OK #940 memory, a third body of GM 0, {integrator}, {mode}: the Moon of GM 0 is a third body of the run",
+                    ChildOutput.Value);
+                Assert.Contains($"OK #940 memory, a third body of GM 0, {integrator}, {mode}: accepted, bit for bit the run without it",
+                    ChildOutput.Value);
+            }
+        }
     }
 
     /// <summary>
@@ -177,6 +227,21 @@ public class MemoryDataProviderBodyTests
         Assert.Contains("OK SolarSystemBarycenter.GM without its information, read 2: ArgumentException", output);
         Assert.Contains("OK L1's state is the stored state of 391 minus that of the Earth barycentre", output);
         Assert.Contains("OK SunBody's orbit is its state about the solar system barycentre", output);
+
+        // #940: a provider GM that is not finite and above 0, +Infinity included, refused at each read with the
+        // InvalidOperationException naming the missing variable, by the static objects and the deferred Earth of a TLE
+        foreach (string gm in new[] { "Infinity", "NaN", "-Infinity", "-1", "0" })
+        {
+            foreach (var (name, variable) in new[]
+                     {
+                         ("EarthBody.GM", "BODY399_GM"), ("EARTH_BARYCENTER.GM", "BODY3_GM"), ("SolarSystemBarycenter.GM", "BODY1_GM to BODY10_GM"),
+                         ("SunBody.GM", "BODY10_GM"), ("Tle.MeanSemiMajorAxis", "BODY399_GM")
+                     })
+            {
+                Assert.Contains($"OK #940 {name} of a provider GM of {gm}, read 2: InvalidOperationException", output);
+                Assert.Contains($"OK #940 {name} of a provider GM of {gm}, read 2: the message names {variable}", output);
+            }
+        }
     }
 
     /// <summary>

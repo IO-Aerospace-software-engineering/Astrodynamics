@@ -258,12 +258,13 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <c>BODY10_GM</c>); a <see cref="CelestialBody"/> adds its radii.
     /// </summary>
     /// <exception cref="InvalidOperationException">The provider gives no such datum (a GM or radii of 0, which SPICE answers
-    /// for a variable no loaded kernel defines): the message names the variable. Nothing is kept, so that the next read
-    /// tries again (third round of #668: before, a read before <c>LoadKernels</c> kept the zeros SPICE answered for the
-    /// life of the process).</exception>
+    /// for a variable no loaded kernel defines; a GM that is not finite and above 0, the one predicate of the users of a GM,
+    /// <see cref="OrbitalParameters.OrbitalParameters.IsGravitationalParameter"/>, so +Infinity too since #940, which
+    /// passed before): the message names the variable. Nothing is kept, so that the next read tries again (third round of
+    /// #668: before, a read before <c>LoadKernels</c> kept the zeros SPICE answered for the life of the process).</exception>
     private protected virtual void RequireKernelData(CelestialBodyInfo information)
     {
-        if (!(information.GM > 0.0))
+        if (!OrbitalParameters.OrbitalParameters.IsGravitationalParameter(information.GM))
         {
             throw MissingKernelData("GM", NaifId == 0 ? "any of BODY1_GM to BODY10_GM" : $"BODY{NaifId}_GM",
                 "a GM kernel such as gm_de440.tpc");
@@ -413,8 +414,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     protected CelestialItem(int naifId, Frame frame, in Time epoch, GeopotentialModelParameters geopotentialModelParameters = null)
     {
         ThrowIfStarId(naifId);
@@ -642,8 +644,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     public static CelestialItem Create(int naifId)
     {
         ThrowIfStarId(naifId);

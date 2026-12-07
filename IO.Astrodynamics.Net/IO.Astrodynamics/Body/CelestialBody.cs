@@ -184,8 +184,9 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     public CelestialBody(NaifObject naifObject, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifObject.NaifId,
         geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -215,8 +216,9 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     public CelestialBody(int naifId, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifId, Frame.ECLIPJ2000,
         TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -248,8 +250,9 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     public CelestialBody(NaifObject naifObject, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0)
         : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -281,8 +284,9 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
-    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
-    /// checked (#940).</remarks>
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
+    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
     public CelestialBody(int naifId, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) :
         base(naifId, frame, epoch, geopotentialModelParameters)
