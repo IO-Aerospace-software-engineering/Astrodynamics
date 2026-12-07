@@ -53,6 +53,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 11.3.1 (unreleased)
+
+A patch of 11.3.0 that carries the defects found after it, [#912](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/912) to [#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924); its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
+
+**Changed**
+
+**Fixed**
+
+**Known limitations**
+
+Those of [11.3.0](#1130).
+
 ### 11.3.0
 
 A minor version of 11.2.0 that carries the defects found after it and the fixes of [#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861) and [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904); its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
