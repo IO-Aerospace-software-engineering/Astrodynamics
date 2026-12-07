@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using IO.Astrodynamics.Ccsds;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -95,6 +96,53 @@ public class OmmMetadata
     /// </summary>
     internal static bool IsLaunchYearInTleRange(int year) =>
         year is >= OrbitalParameters.Tle.FirstEpochYear and <= OrbitalParameters.Tle.LastEpochYear;
+
+    /// <summary>
+    /// Reads <paramref name="objectId"/>, trimmed as <see cref="IsUnknownObjectId"/> trims it, as an international designator
+    /// YYYY-NNNP: four ASCII digits of the launch year, a hyphen, three ASCII digits of the launch number and one to three
+    /// capital letters A-Z of the piece, nothing else (no sign, blank or other digit inside, no lower-case or other letter);
+    /// the one syntax of <see cref="Omm.ToTle"/> and of the validator (#938, #939). The launch year is not checked here:
+    /// <see cref="IsStandardInternationalDesignator"/> adds the range of <see cref="IsLaunchYearInTleRange"/>.
+    /// </summary>
+    /// <param name="objectId">The <c>OBJECT_ID</c>.</param>
+    /// <param name="launchYear">The launch year, 0 when the syntax does not hold.</param>
+    /// <param name="launchNumberAndPiece">The three digits of the launch number and the piece (NNNP), null when the syntax
+    /// does not hold.</param>
+    /// <returns>Whether <paramref name="objectId"/> is YYYY-NNNP.</returns>
+    internal static bool TryReadInternationalDesignator(string objectId, out int launchYear, out string launchNumberAndPiece)
+    {
+        launchYear = 0;
+        launchNumberAndPiece = null;
+        var id = objectId?.Trim();
+        // YYYY-NNN then one to three letters: 9 to 11 characters
+        if (id is not { Length: >= 9 and <= 11 } || id[4] != '-')
+            return false;
+
+        for (var i = 0; i < 8; i++)
+        {
+            if (i != 4 && !char.IsAsciiDigit(id[i]))
+                return false;
+        }
+
+        for (var i = 8; i < id.Length; i++)
+        {
+            if (!char.IsAsciiLetterUpper(id[i]))
+                return false;
+        }
+
+        launchYear = int.Parse(id.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture);
+        launchNumberAndPiece = id.Substring(5);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="objectId"/> is a standard international designator, YYYY-NNNP of
+    /// <see cref="TryReadInternationalDesignator"/> whose launch year lies within 1957 to 2056
+    /// (<see cref="IsLaunchYearInTleRange"/>): the designators the validator takes without its information message, each one
+    /// <see cref="Omm.ToTle"/> writes as its TLE form YYNNNP (#917, #939).
+    /// </summary>
+    internal static bool IsStandardInternationalDesignator(string objectId) =>
+        TryReadInternationalDesignator(objectId, out var launchYear, out _) && IsLaunchYearInTleRange(launchYear);
 
     /// <summary>
     /// Gets the mean element theory as an enum value (if recognized), parsed from <see cref="MeanElementTheory"/> trimmed

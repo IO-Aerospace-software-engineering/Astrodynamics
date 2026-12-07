@@ -83,18 +83,19 @@ public class OmmObjectIdLaunchYearTests
         Assert.True(omm.IsTleCompatible);
         var ex = Assert.Throws<ArgumentException>(() => omm.ToTle());
         Assert.Equal("cosparId", ex.ParamName);
-        Assert.Contains(objectId.Replace("-", ""), ex.Message);
+        // The OBJECT_ID as written, not a text made from it (#938: before, the hyphen removed, 2057001A)
+        Assert.Contains($"'{objectId}'", ex.Message);
     }
 
-    // The internal conversion: a four-digit year in range loses its century, one outside keeps it, which no TLE designator
-    // holds
+    // The internal conversion: a four-digit year in range loses its century, one outside keeps the text as written, which
+    // no TLE designator holds (#938: the hyphen kept, so that no text it gives is a designator in TLE form)
     [Theory]
-    [InlineData("1956-001A", "1956001A")]
+    [InlineData("1956-001A", "1956-001A")]
     [InlineData("1957-001A", "57001A")]
     [InlineData("2056-001A", "56001A")]
-    [InlineData("2057-001A", "2057001A")]
-    [InlineData("2099-001A", "2099001A")]
-    [InlineData("2100-001A", "2100001A")]
+    [InlineData("2057-001A", "2057-001A")]
+    [InlineData("2099-001A", "2099-001A")]
+    [InlineData("2100-001A", "2100-001A")]
     public void ConvertObjectIdToCosparId_StripsTheCenturyOfTheRangeOnly(string objectId, string expected)
     {
         Assert.Equal(expected, Omm.ConvertObjectIdToCosparId(objectId));

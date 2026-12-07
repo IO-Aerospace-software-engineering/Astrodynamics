@@ -254,9 +254,11 @@ public class Omm
     /// by S. Guillet, 2026-12-05; before, the TLE was written a century off, 2060 read back as 1960).
     /// </exception>
     /// <exception cref="ArgumentException">The designator <c>OBJECT_ID</c> gives is not one a TLE holds (the exception of
-    /// <see cref="OrbitalParameters.Tle.Create"/>, naming <c>cosparId</c>): among others, a launch year outside 1957 to 2056,
-    /// which the two-digit year of columns 10-11 would read back as another century or cannot hold (#917, decided by
-    /// S. Guillet, 2026-12-07; before, 2057 to 2099 were written as 1957 to 1999).</exception>
+    /// <see cref="OrbitalParameters.Tle.Create"/>, naming <c>cosparId</c>): a YYYY-NNNP whose launch year lies outside 1957
+    /// to 2056, which the two-digit year of columns 10-11 would read back as another century or cannot hold (#917, decided by
+    /// S. Guillet, 2026-12-07; before, 2057 to 2099 were written as 1957 to 1999), or a text that is neither YYYY-NNNP (four
+    /// digits, a hyphen, three digits, one to three capital letters A-Z) nor a designator in TLE form (#938: before, a launch
+    /// number of fewer than three digits was written as another launch, 2020-1A as 2020-201A).</exception>
     /// <remarks>
     /// <para>
     /// This conversion requires TLE parameters to be present in the OMM,
@@ -266,8 +268,12 @@ public class Omm
     /// The object ID (international designator) is used as the COSPAR ID in the TLE. <c>OBJECT_ID = UNKNOWN</c> (trimmed,
     /// in any letter case), which <see cref="OrbitalParameters.Tle.ToOmm"/> writes for a TLE without a designator, gives
     /// blank columns 10-17 (#604, decided by S. Guillet, 2026-11-18; before 11.0.0 the TLE could not be built). A
-    /// designator YYYY-NNNP loses its century when its launch year lies within 1957 to 2056, the years the two-digit year
-    /// holds and <see cref="OrbitalParameters.Tle.ToOmm"/> reads back; another year is refused (#917).
+    /// designator YYYY-NNNP (three digits of the launch number, one to three capital letters A-Z of the piece, trimmed) loses
+    /// its century when its launch year lies within 1957 to 2056, the years the two-digit year holds and
+    /// <see cref="OrbitalParameters.Tle.ToOmm"/> reads back; another year is refused (#917). A designator already in TLE
+    /// form, YYNNN and one to three capital letters (<c>20001AB</c>, 2020-001AB), is written as it is, and any other text is
+    /// refused, never written as another designator (#938). What the validator takes as a standard designator is written,
+    /// and what is refused gets its information message (#939).
     /// </para>
     /// <para>
     /// The OMM must be an SGP4 OMM in TEME about the Earth (<see cref="IsTleCompatible"/>): the TLE is in TEME, the frame
@@ -447,14 +453,20 @@ public class Omm
     /// </summary>
     /// <param name="objectId">The OMM Object ID (e.g., "1998-067A").</param>
     /// <returns>The TLE COSPAR ID (e.g., "98067A"); null, the blank designator, for <c>UNKNOWN</c> (trimmed, in any letter
-    /// case) or no value (#604).</returns>
+    /// case) or no value (#604); otherwise the text trimmed, which <see cref="OrbitalParameters.Tle.Create"/> refuses naming
+    /// <c>cosparId</c> unless it is already a designator in TLE form (#938).</returns>
     /// <remarks>
-    /// OMM format: YYYY-NNNP (e.g., "1998-067A")
+    /// OMM format: YYYY-NNNP (e.g., "1998-067A"), the syntax of <see cref="OmmMetadata.TryReadInternationalDesignator"/>
     /// TLE format: YYNNNP (e.g., "98067A")
-    /// - YY: Last two digits of launch year, for a launch year of 1957 to 2056, which the pivot of the TLE (57) reads back;
-    ///   another four-digit year is kept whole, which no TLE designator holds (#917)
-    /// - NNN: Sequential launch number
-    /// - P: Piece identifier (A, B, C, etc.)
+    /// - YY: Last two digits of launch year, for a launch year of 1957 to 2056, which the pivot of the TLE (57) reads back
+    ///   (#917)
+    /// - NNN: Sequential launch number, three digits
+    /// - P: Piece identifier, one to three capital letters A-Z
+    /// Any other text is kept as written, trimmed: a designator already in TLE form, YYNNN and one to three capital letters
+    /// (20001AB, 2020-001AB), is written as it is, and <see cref="OrbitalParameters.Tle.Create"/> refuses every other one, so
+    /// that no <c>OBJECT_ID</c> is written as another designator (#938: before, the hyphen was removed and a text of 7
+    /// characters or more beginning with a year of the range lost its first two digits, so 2020-1A was written 20201A, a TLE
+    /// of 2020-201A, and 20001AB became 001AB, refused).
     /// </remarks>
     internal static string ConvertObjectIdToCosparId(string objectId)
     {
@@ -463,32 +475,19 @@ public class Omm
         if (string.IsNullOrWhiteSpace(objectId) || OmmMetadata.IsUnknownObjectId(objectId))
             return null;
 
-        // Remove hyphen if present
-        var cleanId = objectId.Replace("-", "");
-
-        // If in full year format (e.g., "1998067A" = 8 chars with 4-digit year), remove century prefix
-        // This must be checked before the 6-8 char check to handle "YYYY-NNNP" format
-        if (cleanId.Length >= 7 && char.IsDigit(cleanId[0]) && char.IsDigit(cleanId[1]) &&
-            char.IsDigit(cleanId[2]) && char.IsDigit(cleanId[3]))
+        // YYYY-NNNP of a launch year the two-digit year of the designator reads back, 1957 to 2056 (#917), loses its century
+        var id = objectId.Trim();
+        if (OmmMetadata.TryReadInternationalDesignator(id, out var launchYear, out var launchNumberAndPiece) &&
+            OmmMetadata.IsLaunchYearInTleRange(launchYear))
         {
-            // A launch year the two-digit year of the designator reads back, 1957 to 2056 (#917: before, up to 2099, so 2057
-            // to 2099 were written as 1957 to 1999); otherwise the text is kept as written: a YYYY-NNNP of another year keeps
-            // its century, which Tle.Create refuses naming cosparId, and a designator already in TLE form whose first four
-            // digits are not such a year (20571AB, 2020-571AB) is written as it is
-            if (int.TryParse(cleanId.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year4) &&
-                OmmMetadata.IsLaunchYearInTleRange(year4))
-            {
-                // Remove first two digits (century)
-                return cleanId.Substring(2);
-            }
+            return id.Substring(2, 2) + launchNumberAndPiece;
         }
 
-        // If already in TLE format (6-7 chars starting with 2-digit year), return as-is
-        if (cleanId.Length >= 6 && cleanId.Length <= 7)
-            return cleanId;
-
-        // Return original if we can't parse it
-        return cleanId;
+        // Otherwise the text as written (#938): among trimmed texts Tle.Create takes YYNNN and one to three capital letters
+        // only, so a designator already in TLE form is written as it is and every other text is refused naming cosparId (a
+        // YYYY-NNNP of another year, a launch number that is not three digits, a piece that is not capital letters A-Z, a
+        // designator of no hyphen or of several), never rewritten as another designator
+        return id;
     }
 
     #endregion
