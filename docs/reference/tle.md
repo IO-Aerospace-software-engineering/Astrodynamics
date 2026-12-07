@@ -116,10 +116,21 @@ The fit returns the TLE of the first iteration that converges, or its best TLE w
 state; otherwise it throws `InvalidOperationException`. An iteration that throws ends the fit, a cancellation or an
 `OutOfMemoryException` passing through. When no iteration produced a TLE whose position error was measured, the message says so and why, the exception of
 the iteration that ended the fit as inner exception and its message in the text, as a first trial whose mean motion is
-100 rev/day or more (a sub-surface orbit), or a `MaxIterations` of 0; otherwise the message gives the best position
-error, the exception that ended the fit, if any, as inner exception
+100 rev/day or more (a sub-surface orbit), or a `MaxIterations` of 0; otherwise the message gives the number of
+iterations that ran and why they stopped, then the best position error, with two decimals in the invariant culture, the
+exception that ended the fit, if any, as inner exception and its message last
 ([#912](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/912); before, the message of a fit
-that produced no TLE gave a best position error of `double.MaxValue`, 1.797e308 m, and dropped the cause).
+that produced no TLE gave a best position error of `double.MaxValue`, 1.797e308 m, and dropped the cause):
+
+| The fit stopped | Message |
+|-----------------|---------|
+| At the limit, every iteration run | "... failed after 15 iterations, the maximum. Best position error: 11750.66m" |
+| On no improvement: 50 iterations, after the 50th, without a better position error | "... failed after 57 of 200 iterations: the position error did not improve in the last 50. Best position error: 16350.34m" |
+| On an iteration that threw | "... failed after 4 of 15 iterations: iteration 4 threw. Best position error: 10521374.95m. <its message>" |
+
+([#934](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/934); before, the message gave
+`MaxIterations` as its count whatever number ran, and wrote the error in the culture of the thread, `11750,66m` under
+fr-FR.)
 
 ## SGP4/SDP4
 

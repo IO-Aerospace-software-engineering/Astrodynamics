@@ -1,5 +1,6 @@
 using IO.Astrodynamics.Math;
 using System;
+using System.Globalization;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Body;
 
@@ -74,10 +75,12 @@ namespace IO.Astrodynamics.OrbitalParameters
             double bestPositionError = double.MaxValue;
             OrbitalParameters bestTle = null;
 
-            // The exception that ended the iterations, and the iteration it ended (#912: dropped before, so a fit that no
-            // iteration got through reported a best error of double.MaxValue and no cause)
+            // The exception that ended the iterations (#912: dropped before, so a fit that no iteration got through reported a
+            // best error of double.MaxValue and no cause), the number of iterations that ran and why they stopped (#934:
+            // before, a fit that stopped early reported MaxIterations as its count)
             Exception lastFailure = null;
-            int lastFailedIteration = -1;
+            int iterationsRun = 0;
+            var stop = FitStop.IterationLimit;
 
             // Cache frequently accessed values outside the loop
             var mu = osculatingElements.Observer.GM;
@@ -105,6 +108,7 @@ namespace IO.Astrodynamics.OrbitalParameters
 
             for (int iter = 0; iter < maxIterations; iter++)
             {
+                iterationsRun = iter + 1;
                 try
                 {
                     // Convert current equinoctial back to Keplerian for TLE creation
@@ -136,6 +140,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                         // Early exit only after minimum iterations and if really not improving
                         if (iter >= MIN_ITERATIONS_BEFORE_EARLY_EXIT && nonImprovingIterations >= MAX_NON_IMPROVING_ITERATIONS)
                         {
+                            stop = FitStop.NoImprovement;
                             break;
                         }
                     }
@@ -183,7 +188,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                 catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                 {
                     lastFailure = ex;
-                    lastFailedIteration = iter;
+                    stop = FitStop.IterationFailed;
                     break;
                 }
             }
@@ -194,32 +199,67 @@ namespace IO.Astrodynamics.OrbitalParameters
                 return bestTle;
             }
 
-            throw FitFailure(bestTle != null, bestPositionError, maxIterations, lastFailure, lastFailedIteration);
+            throw FitFailure(bestTle != null, bestPositionError, maxIterations, iterationsRun, stop, lastFailure);
         }
 
         /// <summary>
-        /// The exception of a fit that returns no TLE (#912): when no iteration produced a TLE whose position error was
+        /// Why the iterations of a fit that returns no TLE stopped (#934).
+        /// </summary>
+        internal enum FitStop
+        {
+            /// <summary>Every iteration of the maximum number ran.</summary>
+            IterationLimit,
+
+            /// <summary>The early exit: no iteration improved the best position error in the last
+            /// <see cref="MAX_NON_IMPROVING_ITERATIONS"/>, after at least <see cref="MIN_ITERATIONS_BEFORE_EARLY_EXIT"/>.</summary>
+            NoImprovement,
+
+            /// <summary>An iteration threw, its exception the cause of the failure.</summary>
+            IterationFailed
+        }
+
+        /// <summary>
+        /// The exception of a fit that returns no TLE (#912, #934): when no iteration produced a TLE whose position error was
         /// measured, the message says so and why, the exception of the iteration that ended the fit as inner exception and
         /// its message in the text, never the best error of no TLE (<see cref="double.MaxValue"/> before); otherwise the
-        /// best position error, as before, the exception that ended the fit, if any, as inner exception.
+        /// number of iterations that ran, why they stopped (the maximum number reached, no improvement, or an iteration's
+        /// exception, whose message the text gives) and the best position error in the invariant culture, the exception that
+        /// ended the fit, if any, as inner exception (before #934, <paramref name="maxIterations"/> whatever number ran, and
+        /// the error in the culture of the thread).
         /// </summary>
+        /// <param name="anyTleMeasured">Whether an iteration produced a TLE whose position error was measured.</param>
+        /// <param name="bestPositionError">The best position error, in m.</param>
+        /// <param name="maxIterations">The maximum number of iterations of the fit.</param>
+        /// <param name="iterationsRun">The number of iterations that ran, the one that threw included.</param>
+        /// <param name="stop">Why the iterations stopped.</param>
+        /// <param name="lastFailure">The exception of the iteration that ended the fit, null when none threw.</param>
         internal static InvalidOperationException FitFailure(bool anyTleMeasured, double bestPositionError, int maxIterations,
-            Exception lastFailure, int lastFailedIteration)
+            int iterationsRun, FitStop stop, Exception lastFailure)
         {
             if (anyTleMeasured)
             {
-                return new InvalidOperationException(
-                    $"TLE conversion using Equinoctial elements failed after {maxIterations} iterations. " +
-                    $"Best position error: {bestPositionError:F2}m", lastFailure);
+                // The iterations that ran and why they stopped, then the best error, an iteration's message last, as it may end
+                // with its own period
+                string ran = stop switch
+                {
+                    FitStop.IterationFailed => $"{iterationsRun} of {maxIterations} iterations: iteration {iterationsRun} threw",
+                    FitStop.NoImprovement =>
+                        $"{iterationsRun} of {maxIterations} iterations: the position error did not improve in the last {MAX_NON_IMPROVING_ITERATIONS}",
+                    _ => $"{iterationsRun} iterations, the maximum"
+                };
+                string cause = lastFailure != null ? $". {lastFailure.Message}" : string.Empty;
+                return new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"TLE conversion using Equinoctial elements failed after {ran}. Best position error: {bestPositionError:F2}m{cause}"),
+                    lastFailure);
             }
 
             string reason = lastFailure != null
-                ? $": iteration {lastFailedIteration + 1} of {maxIterations} failed: {lastFailure.Message}"
+                ? $": iteration {iterationsRun} of {maxIterations} failed: {lastFailure.Message}"
                 : maxIterations == 0
                     ? ": the maximum number of iterations is 0."
                     : ": none of their position errors was finite.";
-            return new InvalidOperationException(
-                $"TLE conversion using Equinoctial elements failed: no iteration produced a TLE whose position error was measured{reason}",
+            return new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"TLE conversion using Equinoctial elements failed: no iteration produced a TLE whose position error was measured{reason}"),
                 lastFailure);
         }
 

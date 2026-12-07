@@ -42,6 +42,13 @@ namespace IO.Astrodynamics.Tests.Culture;
 /// <c>ACCEPTED</c> for each.
 /// </para>
 /// <para>
+/// The mode <c>tle-fit</c> takes no argument: it fits a TLE to the osculating state of the ISS TLE of
+/// <see cref="TleFitIssLines"/> in one iteration, which produces a TLE kilometres off and stops at the limit, and writes
+/// <c>DECIMAL</c>, 1234.5 written with two decimals in the culture, so that the test checks that the culture writes another
+/// separator, then <c>TLE-FIT</c> and the message of the fit's <see cref="InvalidOperationException"/> (#934: its best
+/// position error was written in the culture of the thread), or <c>TLE-FIT NONE</c> when the fit returned a TLE.
+/// </para>
+/// <para>
 /// Exit codes: 0 done; 1 an exception (on the standard error); 2 wrong arguments.
 /// </para>
 /// </remarks>
@@ -85,6 +92,9 @@ internal static class Program
                         Console.WriteLine($"NAME {name} {result}");
                     }
 
+                    return 0;
+                case "tle-fit" when args.Length == 4:
+                    TleFit();
                     return 0;
                 default:
                     Console.Error.WriteLine($"Unknown mode or wrong arguments: {string.Join(' ', args.Skip(1))}");
@@ -142,6 +152,29 @@ internal static class Program
             {
                 SpiceApi.Instance.UnloadKernels(file);
             }
+        }
+    }
+
+    /// <summary>The ISS TLE of <c>TleFitFailureTests</c>, whose osculating state one iteration of the fit cannot fit.</summary>
+    internal static readonly string[] TleFitIssLines =
+    [
+        "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
+        "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703"
+    ];
+
+    // The fit of one iteration in the culture of the thread, and its message
+    private static void TleFit()
+    {
+        Console.WriteLine($"DECIMAL {1234.5.ToString("F2", CultureInfo.CurrentCulture)}");
+        var state = new IO.Astrodynamics.OrbitalParameters.Tle("ISS", TleFitIssLines[0], TleFitIssLines[1]).ToOsculating();
+        try
+        {
+            state.ToTle("ISS", 25544, "98067A", new IO.Astrodynamics.OrbitalParameters.TleFitOptions { MaxIterations = 1 });
+            Console.WriteLine("TLE-FIT NONE");
+        }
+        catch (InvalidOperationException exception)
+        {
+            Console.WriteLine($"TLE-FIT {exception.Message}");
         }
     }
 
