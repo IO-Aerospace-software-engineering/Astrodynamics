@@ -182,15 +182,73 @@ public class ScenarioStorableStepTests
     }
 
     /// <summary>
+    /// Where the parameters of the forces decide: a fixed step of 15 709 ticks divides the day into about 5.5e7 steps, which
+    /// an array holds at the 36 doubles of the variational equations without parameters (Array.MaxLength / 36 =
+    /// 59 652 321) and not at the 42 of one parameter (51 130 561) or the 48 of two (44 739 241), the limits of the rule
+    /// Array.MaxLength / (6 (6 + p)). The scenario refuses it before anything runs, and so do the constructor of the run's
+    /// propagator and the run itself, before anything changes; without a parameter the check and the constructor accept it
+    /// (it is not run).
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TheParametersOfTheForces_DecideTheRefusal(bool drag, bool solarRadiationPressure)
+    {
+        // Arrange
+        var scenario = NewScenario($"sss923p{drag}{solarRadiationPressure}", OneDay);
+        var star = NewStar($"SSS923P{drag}{solarRadiationPressure}");
+        scenario.AddStar(star);
+        var spacecraft = NewSpacecraft(covariance: true);
+        scenario.AddSpacecraft(spacecraft);
+        var options = new PropagationOptions
+        {
+            Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromTicks(15709) },
+            AtmosphericDrag = drag,
+            SolarRadiationPressure = solarRadiationPressure
+        };
+        int parameters = (drag ? 1 : 0) + (solarRadiationPressure ? 1 : 0);
+        long limit = Array.MaxLength / (6 * (6 + parameters));
+        double steps = System.Math.Ceiling(86400.0 / 1.5709e-3);
+        Assert.InRange(steps, Array.MaxLength / 48 + 1.0, Array.MaxLength / 36);
+
+        if (parameters == 0)
+        {
+            Assert.Null(Record.Exception(() => CentralBodyPropagator.RequireStorableSteps(OneDay, spacecraft, options)));
+            Assert.Null(Record.Exception(() => new CentralBodyPropagator(OneDay, spacecraft, options)));
+            return;
+        }
+
+        // Act
+        var exception = Record.Exception(() => scenario.Simulate(options));
+        var constructor = Record.Exception(() => new CentralBodyPropagator(OneDay, spacecraft, options));
+        var run = RunException(spacecraft, OneDay, options);
+
+        // Assert
+        var expected = $"at most {limit} steps of a segment can be stored with the variational equations " +
+                       $"({6 * (6 + parameters)} doubles per step)";
+        foreach (var refusal in new[] { exception, constructor, run })
+        {
+            var refused = Assert.IsType<ArgumentException>(refusal);
+            Assert.Equal("options", refused.ParamName);
+            Assert.Contains(expected, refused.Message);
+        }
+
+        AssertNothingRan(scenario, star, spacecraft);
+    }
+
+    /// <summary>
     /// A step an array holds without the variational equations is accepted by the check where the run enables none: no
-    /// covariance, a covariance turned off, a covariance at another epoch than the start under Auto, and the adaptive
-    /// RK7(8), whose steps the check does not count; the propagator of the run accepts it too (it is not run: 8.64e7 steps).
+    /// covariance, a covariance turned off, a covariance at another epoch than the start under Auto, the adaptive RK7(8),
+    /// whose steps the check does not count, and an initial state outside an inertial frame, which the run refuses for its
+    /// frame; the propagator of the run accepts the others too (they are not run: 8.64e7 steps).
     /// </summary>
     [Theory]
     [InlineData("NoCovariance")]
     [InlineData("None")]
     [InlineData("AnotherEpoch")]
     [InlineData("Adaptive")]
+    [InlineData("NonInertial")]
     public void AStepStorableWithoutTheVariationalEquations_IsAccepted_WhereTheRunEnablesNone(string kind)
     {
         // Arrange
@@ -202,6 +260,11 @@ public class ScenarioStorableStepTests
                     PlanetsAndMoons.EarthBody, Start.AddSeconds(-60.0), Frames.Frame.ICRF,
                     Matrix.Diagonal(100.0, 100.0, 100.0, 1e-4, 1e-4, 1e-4)), 3000.0,
                 new Clock("sss923epoch", 65536)),
+            "NonInertial" => new Spacecraft(Interlocked.Decrement(ref _nextId), "SSS923ITRF", 500.0,
+                new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 1000.0),
+                    PlanetsAndMoons.EarthBody, Start, Frames.Frame.ITRF93,
+                    Matrix.Diagonal(100.0, 100.0, 100.0, 1e-4, 1e-4, 1e-4)), 3000.0,
+                new Clock("sss923itrf", 65536)),
             _ => NewSpacecraft(covariance: kind == "Adaptive")
         };
         var options = new PropagationOptions
@@ -214,9 +277,18 @@ public class ScenarioStorableStepTests
         var check = Record.Exception(() => CentralBodyPropagator.RequireStorableSteps(OneDay, spacecraft, options));
         var constructor = Record.Exception(() => new CentralBodyPropagator(OneDay, spacecraft, options));
 
-        // Assert
+        // Assert: the check counts no variational equations; a spacecraft outside an inertial frame, which has no state
+        // to read a covariance from, is left to its run's own refusal (ArgumentException naming spacecraft)
         Assert.Null(check);
-        Assert.Null(constructor);
+        if (kind == "NonInertial")
+        {
+            Assert.Equal("spacecraft", Assert.IsType<ArgumentException>(constructor).ParamName);
+        }
+        else
+        {
+            Assert.Null(constructor);
+        }
+
         Assert.False(spacecraft.IsPropagated);
     }
 

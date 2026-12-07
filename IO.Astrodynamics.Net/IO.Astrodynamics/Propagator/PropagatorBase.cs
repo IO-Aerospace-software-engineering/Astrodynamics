@@ -1758,18 +1758,16 @@ public abstract class PropagatorBase : IPropagator
 
     internal static void ValidateInertialFrame(Spacecraft spacecraft)
     {
-        var frame = PropagationFrame(spacecraft.InitialOrbitalParameters);
-        if (frame != Frame.ICRF
-            && frame != Frame.GCRF
-            && frame != Frame.B1950
-            && frame != Frame.FK4
-            && frame != Frame.ECLIPJ2000
-            && frame != Frame.ECLIPB1950
-            && frame != Frame.GALACTIC)
+        if (!IsInertialPropagationFrame(PropagationFrame(spacecraft.InitialOrbitalParameters)))
         {
             throw new ArgumentException("Spacecraft initial orbital parameters must be defined in inertial frame", nameof(spacecraft));
         }
     }
+
+    // The inertial frames a propagation runs in (ValidateInertialFrame)
+    internal static bool IsInertialPropagationFrame(Frame frame) =>
+        frame == Frame.ICRF || frame == Frame.GCRF || frame == Frame.B1950 || frame == Frame.FK4
+        || frame == Frame.ECLIPJ2000 || frame == Frame.ECLIPB1950 || frame == Frame.GALACTIC;
 
     /// <summary>
     /// The initial orbit the propagation starts from (#675): a TLE becomes the SGP4 state at the start of the window,

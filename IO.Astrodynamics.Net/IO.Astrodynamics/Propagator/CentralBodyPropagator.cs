@@ -304,10 +304,13 @@ public class CentralBodyPropagator : PropagatorBase
     /// of <paramref name="spacecraft"/> over <paramref name="window"/> with <paramref name="options"/> could not store, with
     /// the exception of that run (the options constructor's, #768, #864): the integrator its options build, the seconds of
     /// its time argument between the TDB ends of the window, and the doubles per step of the variational equations the run
-    /// will enable (<see cref="PropagatedVariationalDoublesPerStep"/>), read only where they decide.
+    /// will enable (<see cref="PropagatedVariationalDoublesPerStep"/>), read only where they can decide. The step comes
+    /// first: the other refusals of the run, which its constructor makes before its own check of the step, are left to it.
     /// </summary>
-    /// <exception cref="ArgumentException">The settings of the integrator contradict each other, or its steps over the
-    /// window cannot be stored, naming <c>options</c>.</exception>
+    /// <exception cref="ArgumentException">The settings of the integrator contradict each other (the first check of the
+    /// run), or its steps over the window cannot be stored, naming <c>options</c>.</exception>
+    /// <exception cref="InvalidOperationException">Where the doubles are read, under Auto, SGP4 cannot give the state of a
+    /// TLE at the start of the window, as the run's own read of it.</exception>
     internal static void RequireStorableSteps(in Window window, Spacecraft spacecraft, PropagationOptions options)
     {
         var integrator = options.Integrator.CreateIntegrator();
@@ -321,8 +324,9 @@ public class CentralBodyPropagator : PropagatorBase
     /// <summary>
     /// The doubles per step of the variational equations a run of <paramref name="options"/> enables, 0 without them: those
     /// of the covariance it propagates (<see cref="ResolveCovariance"/>, before the checks of the covariance, which the run
-    /// makes) and of the parameters of its forces (<see cref="PropagationOptions.VariationalParameterCount"/>), after the
-    /// checks of the initial orbit that precede its covariance in the run, so that a refusal is the run's (#923).
+    /// makes) and of the parameters of its forces (<see cref="PropagationOptions.VariationalParameterCount"/>) (#923). Under
+    /// Auto an initial orbit the run refuses before its covariance (not in an inertial frame, or of mean elements other than
+    /// a TLE), which has no state to read a covariance from, counts none: its run refuses it.
     /// </summary>
     private static int PropagatedVariationalDoublesPerStep(Spacecraft spacecraft, in Time tdbStart, Integrator integrator,
         PropagationOptions options)
@@ -330,9 +334,10 @@ public class CentralBodyPropagator : PropagatorBase
         var covariance = options.CovariancePropagation;
         if (covariance == null)
         {
-            ValidateInertialFrame(spacecraft);
-            ValidateOsculatingInitialOrbit(spacecraft);
-            if (AutoCovariance(spacecraft, tdbStart, integrator).Absence != null)
+            var initial = spacecraft.InitialOrbitalParameters;
+            if (!IsInertialPropagationFrame(PropagationFrame(initial))
+                || (initial is not OrbitalParameters.Tle && initial.ElementsType == OrbitalElementsType.Mean)
+                || AutoCovariance(spacecraft, tdbStart, integrator).Absence != null)
             {
                 return 0;
             }

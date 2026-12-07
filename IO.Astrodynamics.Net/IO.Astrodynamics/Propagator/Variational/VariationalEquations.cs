@@ -128,6 +128,12 @@ internal sealed class VariationalEquations
         System.Math.Max(StateDimension * (StateDimension + parameterCount), hasProcessNoise ? CovarianceLength : 0);
 
     /// <summary>
+    /// The most doubles the equations store per accepted step: those of the two parameters they support, Cd and Cr, 48
+    /// (#923).
+    /// </summary>
+    internal static readonly int MaximumStoredDoublesPerStep = StoredDoublesPerStep(2, true);
+
+    /// <summary>
     /// Number of elements of the cumulative Q carried from segment to segment: 21 with process noise, or when the
     /// covariance is propagated, so that Q holds the execution errors of the maneuvers (C5) even without noise; 0
     /// otherwise.

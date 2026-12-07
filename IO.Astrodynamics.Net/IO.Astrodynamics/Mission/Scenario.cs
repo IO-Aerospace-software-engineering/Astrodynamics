@@ -185,7 +185,9 @@ namespace IO.Astrodynamics.Mission
         /// orbital parameters carry one at the start of the window), naming <c>options</c> as that run's propagator does:
         /// checked spacecraft by spacecraft before its mass check, after the third-body check and before the token, so no
         /// star or spacecraft runs (#923: before, the stars were propagated again first), ahead of the other refusals of
-        /// its run; or a propagation throws it.</exception>
+        /// its run; or the settings of <see cref="PropagationOptions.Integrator"/> contradict each other, the first check of
+        /// each run, which the integrator of that check makes before anything runs (#923); or a propagation throws
+        /// it.</exception>
         public ScenarioSummary Simulate(PropagationOptions options = null, CancellationToken cancellationToken = default)
         {
             options ??= PropagationOptions.Default;
