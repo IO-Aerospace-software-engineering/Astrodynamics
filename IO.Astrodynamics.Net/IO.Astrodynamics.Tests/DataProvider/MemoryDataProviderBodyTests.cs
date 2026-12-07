@@ -100,8 +100,9 @@ public class MemoryDataProviderBodyTests
     /// its GM and its <c>BODY301_GM</c>: on every path (the options constructor, <c>Spacecraft.Propagate</c>, a batch task,
     /// the integrator constructor, the run of a propagator whose integrator was given the force after it, a scenario of
     /// bodies or of <c>ThirdBodies</c>, a Monte Carlo campaign, SSB mode), under RK7(8) and Velocity-Verlet, the spacecraft
-    /// not re-armed, the scenario not simulated and its star not propagated. A third body of GM 0 is accepted, its run bit for
-    /// bit the run without it, about the Earth and in SSB mode.
+    /// not re-armed, the scenario not simulated and its star not propagated; the message gives the GM. A third body of GM 0
+    /// or −0 is accepted, a point-mass run with it bit for bit the run without it, about the Earth and in SSB mode, through
+    /// the options, an integrator with its forces and a scenario.
     /// </summary>
     [Theory]
     [InlineData("NaN")]
@@ -132,11 +133,19 @@ public class MemoryDataProviderBodyTests
             Assert.Contains($"{label}, Scenario.Simulate of its bodies: not simulated, no star propagated", ChildOutput.Value);
             Assert.Contains($"{label}, Scenario.Simulate of ThirdBodies: not simulated, no star propagated", ChildOutput.Value);
             Assert.Contains($"{label}, SSB mode: the spacecraft not propagated", ChildOutput.Value);
-            foreach (string mode in new[] { "about the Earth", "SSB mode" })
+            foreach (string zero in new[] { "0", "-0" })
             {
-                Assert.Contains($"OK #940 memory, a third body of GM 0, {integrator}, {mode}: the Moon of GM 0 is a third body of the run",
+                foreach (string mode in new[] { "about the Earth", "SSB mode" })
+                {
+                    Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, {mode}: the Moon of GM {zero} is a third body of the run",
+                        ChildOutput.Value);
+                    Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, {mode}: accepted, bit for bit the run without it",
+                        ChildOutput.Value);
+                }
+
+                Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, an integrator with its forces: accepted, bit for bit the run without it",
                     ChildOutput.Value);
-                Assert.Contains($"OK #940 memory, a third body of GM 0, {integrator}, {mode}: accepted, bit for bit the run without it",
+                Assert.Contains($"OK #940 memory, a third body of GM {zero}, {integrator}, a scenario: simulated, bit for bit the run without it",
                     ChildOutput.Value);
             }
         }

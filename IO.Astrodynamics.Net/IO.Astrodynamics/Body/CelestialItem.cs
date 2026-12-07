@@ -415,8 +415,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
     /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
-    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
-    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
+    /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     protected CelestialItem(int naifId, Frame frame, in Time epoch, GeopotentialModelParameters geopotentialModelParameters = null)
     {
         ThrowIfStarId(naifId);
@@ -645,8 +645,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
     /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
     /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
-    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run (<see cref="ArgumentException"/>,
-    /// <c>options</c>), a GM of 0 accepted (#940).</remarks>
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
+    /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public static CelestialItem Create(int naifId)
     {
         ThrowIfStarId(naifId);

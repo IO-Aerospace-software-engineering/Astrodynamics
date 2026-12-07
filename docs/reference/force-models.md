@@ -21,7 +21,7 @@ new ThirdBodyPerturbation(perturbingBody, centralBody)
 ```
 
 A propagation refuses a third body whose GM is NaN, ±Infinity or negative with `ArgumentException`, before anything
-changes, and accepts one of GM 0, which contributes nothing
+changes, and accepts one of GM 0, whose third-body acceleration is zero
 ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940); the paths and the place of the
 check in [Propagators](propagators.md#propagation-loop)). The force itself takes the GM of its body as it is.
 

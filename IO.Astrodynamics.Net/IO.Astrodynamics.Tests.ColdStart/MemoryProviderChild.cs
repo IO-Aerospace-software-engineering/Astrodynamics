@@ -551,48 +551,98 @@ internal static class MemoryProviderChild
             }
         }
 
-        // A third body of GM 0, a body of the kernels without BODYnnn_GM: accepted, its run bit for bit the run without it,
-        // about the Earth and in SSB mode, under both integrators
-        SetThirdBodyProvider(0.0);
-        var earthOfZero = new CelestialBody(399, Frame.ICRF, T0);
-        var moonOfZero = new CelestialBody(301, Frame.ICRF, T0);
-        foreach (var (integratorName, integratorOptions) in ThirdBodyIntegrators)
+        // A third body of GM 0, a body of the kernels without BODYnnn_GM, or of -0: accepted, a point-mass run with it bit for
+        // bit the run without it, about the Earth and in SSB mode, under both integrators, through the options, an integrator
+        // with its forces and a scenario
+        foreach (double zero in new[] { 0.0, -0.0 })
         {
-            var options = new PropagationOptions
+            SetThirdBodyProvider(zero);
+            string value = zero.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            var earthOfZero = new CelestialBody(399, Frame.ICRF, T0);
+            var moonOfZero = new CelestialBody(301, Frame.ICRF, T0);
+            foreach (var (integratorName, integratorOptions) in ThirdBodyIntegrators)
             {
-                Integrator = integratorOptions,
-                OutputStep = TimeSpan.FromSeconds(60.0),
-                CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
-            };
-            foreach (var (mode, initial) in new (string, Func<StateVector>)[]
-                     {
-                         ("about the Earth", () => new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0,
-                             Frame.ICRF)),
-                         ("SSB mode", () => new StateVector(new Vector3(1.5e11, 1.0e9, 0.0), new Vector3(0.0, 2.9e4, 0.0), new Barycenter(0, T0), T0,
-                             Frame.ICRF))
-                     })
-            {
-                string label = $"#940 memory, a third body of GM 0, {integratorName}, {mode}";
-                var without = new Spacecraft(-940003, "TB940C", 100.0, initial()).Propagate(window, options);
-                var with = new Spacecraft(-940004, "TB940D", 100.0, initial()).Propagate(window, options with { ThirdBodies = [moonOfZero] });
-                Check($"{label}: the Moon of GM 0 is a third body of the run", with.Options.ThirdBodies.Count == 1 && with.Options.ThirdBodies[0].NaifId == 301);
-                bool same = without.StateVectors.Count == with.StateVectors.Count;
-                for (int i = 0; same && i < without.StateVectors.Count; i++)
+                var options = new PropagationOptions
                 {
-                    same = without.StateVectors[i].Position == with.StateVectors[i].Position &&
-                           without.StateVectors[i].Velocity == with.StateVectors[i].Velocity;
+                    Integrator = integratorOptions,
+                    OutputStep = TimeSpan.FromSeconds(60.0),
+                    CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
+                };
+                foreach (var (mode, initial) in new (string, Func<StateVector>)[]
+                         {
+                             ("about the Earth", () => new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0,
+                                 Frame.ICRF)),
+                             ("SSB mode", () => new StateVector(new Vector3(1.5e11, 1.0e9, 0.0), new Vector3(0.0, 2.9e4, 0.0), new Barycenter(0, T0), T0,
+                                 Frame.ICRF))
+                         })
+                {
+                    string label = $"#940 memory, a third body of GM {value}, {integratorName}, {mode}";
+                    var without = new Spacecraft(-940003, "TB940C", 100.0, initial()).Propagate(window, options);
+                    var with = new Spacecraft(-940004, "TB940D", 100.0, initial()).Propagate(window, options with { ThirdBodies = [moonOfZero] });
+                    Check($"{label}: the Moon of GM {value} is a third body of the run",
+                        with.Options.ThirdBodies.Count == 1 && with.Options.ThirdBodies[0].NaifId == 301);
+                    Check($"{label}: accepted, bit for bit the run without it ({without.StateVectors.Count} outputs)", SameRun(without, with));
                 }
 
-                foreach (double dt in new[] { 0.0, 437.25, 1111.0, 1800.0 })
+                // An integrator with its forces, the Moon's force given or not
+                PropagationSolution IntegratorRun(int naifId, bool withMoon)
+                {
+                    var integrator = integratorOptions.CreateIntegrator();
+                    integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.GravitationalAcceleration(earthOfZero));
+                    if (withMoon)
+                    {
+                        integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.ThirdBodyPerturbation(moonOfZero, earthOfZero));
+                    }
+
+                    var spacecraft = new Spacecraft(naifId, $"TB{-naifId}", 100.0,
+                        new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF));
+                    return new CentralBodyPropagator(window, spacecraft, integrator, TimeSpan.FromSeconds(60.0)).Propagate();
+                }
+
+                Check($"#940 memory, a third body of GM {value}, {integratorName}, an integrator with its forces: accepted, bit for bit the run without it",
+                    SameRun(IntegratorRun(-940005, false), IntegratorRun(-940006, true)));
+
+                // A scenario of the Moon: simulated, its spacecraft bit for bit the run without the Moon
+                var scenario = new IO.Astrodynamics.Mission.Scenario("TB940Z", new IO.Astrodynamics.Mission.Mission("TB940Z"), window);
+                var scenarioSpacecraft = new Spacecraft(-940007, "TB940E", 100.0,
+                    new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF));
+                scenario.AddSpacecraft(scenarioSpacecraft);
+                scenario.AddCelestialItem(moonOfZero);
+                scenario.Simulate(options);
+                var alone = new Spacecraft(-940008, "TB940F", 100.0,
+                    new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF)).Propagate(window, options);
+                bool sameStates = true;
+                foreach (double dt in new[] { 0.0, 600.0, 1200.0, 1800.0 })
                 {
                     var epoch = T0.AddSeconds(dt);
-                    same &= without.GetStateVector(epoch).Position == with.GetStateVector(epoch).Position &&
-                            without.GetStateVector(epoch).Velocity == with.GetStateVector(epoch).Velocity;
+                    var read = scenarioSpacecraft.GetGeometricStateRelativeTo(epoch, earthOfZero).ToStateVector();
+                    sameStates &= read.Position == alone.GetStateVector(epoch).Position && read.Velocity == alone.GetStateVector(epoch).Velocity;
                 }
 
-                Check($"{label}: accepted, bit for bit the run without it ({without.StateVectors.Count} outputs)", same);
+                Check($"#940 memory, a third body of GM {value}, {integratorName}, a scenario: simulated, bit for bit the run without it",
+                    scenario.IsSimulated && sameStates);
             }
         }
+    }
+
+    // Whether two solutions have the same outputs and the same states at epochs between them, bit for bit
+    private static bool SameRun(PropagationSolution without, PropagationSolution with)
+    {
+        bool same = without.StateVectors.Count == with.StateVectors.Count;
+        for (int i = 0; same && i < without.StateVectors.Count; i++)
+        {
+            same = without.StateVectors[i].Position == with.StateVectors[i].Position &&
+                   without.StateVectors[i].Velocity == with.StateVectors[i].Velocity;
+        }
+
+        foreach (double dt in new[] { 0.0, 437.25, 1111.0, 1800.0 })
+        {
+            var epoch = T0.AddSeconds(dt);
+            same &= without.GetStateVector(epoch).Position == with.GetStateVector(epoch).Position &&
+                    without.GetStateVector(epoch).Velocity == with.GetStateVector(epoch).Velocity;
+        }
+
+        return same;
     }
 
     private static void ExpectThirdBodyError(string label, CelestialItem body, string paramName, Func<object> call)
@@ -604,7 +654,9 @@ internal static class MemoryProviderChild
         catch (ArgumentException e) when (e.GetType() == typeof(ArgumentException))
         {
             Check($"{label}: ArgumentException ({paramName}) naming the third body, its GM and its BODY{body.NaifId}_GM ({e.ParamName})",
-                e.ParamName == paramName && e.Message.Contains($"The third body {body.Name} ({body.NaifId}) has a GM of") &&
+                e.ParamName == paramName &&
+                e.Message.Contains($"The third body {body.Name} ({body.NaifId}) has a GM of " +
+                                   $"{body.GM.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} m^3/s^2") &&
                 e.Message.Contains($"BODY{body.NaifId}_GM"));
             return;
         }

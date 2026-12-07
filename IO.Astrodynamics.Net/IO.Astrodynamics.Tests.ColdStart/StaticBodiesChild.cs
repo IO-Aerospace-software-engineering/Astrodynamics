@@ -69,7 +69,8 @@ internal static class StaticBodiesChild
         try
         {
             // Before any static class of the library is read: a provider whose GMs are not finite and above 0 (#940: the
-            // predicate of the users of a GM, so +Infinity too, which passed before)
+            // predicate of the users of a GM, so +Infinity too, which passed before); its failed reads keep nothing, so the
+            // static objects below read the provider set after it as on their first read
             CheckGravitationalParametersNotAboveZero();
 
             var provider = new MemoryDataProvider();

@@ -53,7 +53,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// negative, naming <paramref name="options"/>, checked after the models of the bodies and before the forces and the
     /// integrator are built (#940, decided by S. Guillet, 2026-12-07: before, NaN and ±Infinity failed inside the run after
     /// the re-arm, and a negative GM repelled the spacecraft); a third body of GM 0, a body of the kernels without
-    /// <c>BODYnnn_GM</c>, is accepted and contributes nothing.</exception>
+    /// <c>BODYnnn_GM</c>, is accepted, its third-body acceleration zero.</exception>
     /// <exception cref="InvalidOperationException">Drag is asked about a central body without an atmosphere; or the
     /// covariance is propagated (Auto or asked for) from a covariance that is not positive semi-definite, or asked for
     /// without a valid covariance at the start of the window.</exception>
@@ -312,8 +312,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// the exception of that run (the options constructor's, #768, #864): the integrator its options build, the seconds of
     /// its time argument between the TDB ends of the window, and the doubles per step of the variational equations the run
     /// will enable (<see cref="PropagatedVariationalDoublesPerStep"/>), read only where they can decide. The step comes
-    /// first: the other refusals of the run, which its constructor makes before its own check of the step, are left to it,
-    /// but the GM of its third bodies, which the scenario checks before the step (#940).
+    /// first: the other refusals of the run, which its constructor makes before its own check of the step, are left to it.
     /// </summary>
     /// <exception cref="ArgumentException">The settings of the integrator contradict each other (the first check of the
     /// run), or its steps over the window cannot be stored, naming <c>options</c>.</exception>

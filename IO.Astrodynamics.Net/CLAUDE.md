@@ -541,7 +541,7 @@ rejects a step of zero or less.
 
 **Third-Body Perturbation (`ThirdBodyPerturbation`)**
 - Battin's form far from the perturbing body; the direct difference −μ ((r − d)/|r − d|³ + d/|d|³) where |r − d| < |d|/2 (SSB mode near a planet, a spacecraft near the Moon about the Earth), where Battin's 1 + q lost eight digits (#576, #544); Battin's bit for bit elsewhere
-- A third body whose GM is NaN, ±Infinity or negative is refused with `ArgumentException` before the re-arm, on every path (`options`, `config` for a Monte Carlo campaign, `integrator` for the forces of an integrator); a GM of 0 is accepted and contributes nothing (#940)
+- A third body whose GM is NaN, ±Infinity or negative is refused with `ArgumentException` before the re-arm, on every path (`options`, `config` for a Monte Carlo campaign, `integrator` for the forces of an integrator); a GM of 0 is accepted, its third-body acceleration zero (#940)
 
 **Solar Radiation Pressure (`SolarRadiationPressure`)**
 - Cannonball model: `F = (L_sun / 4*pi*c) * Cr * (A/m) * r_hat / r^2`

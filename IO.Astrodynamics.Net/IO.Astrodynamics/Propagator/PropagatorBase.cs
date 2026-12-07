@@ -950,8 +950,9 @@ public abstract class PropagatorBase : IPropagator
     /// <summary>
     /// Whether <paramref name="gm"/> is a GM a third body of a propagation can take: finite and not negative (#940,
     /// decided by S. Guillet, 2026-12-07). A GM of 0, that of a body of the kernels whose <c>BODYnnn_GM</c> the kernel pool
-    /// lacks, is accepted: such a body contributes nothing to the acceleration, and refusing it would break the
-    /// propagations that list it.
+    /// lacks, is accepted: its third-body acceleration is zero (it still takes part as any listed body: an occulter of the
+    /// solar radiation pressure, an Earth's atmosphere for drag), and refusing it would break the propagations that list
+    /// it.
     /// </summary>
     internal static bool IsThirdBodyGravitationalParameter(double gm) => double.IsFinite(gm) && gm >= 0.0;
 

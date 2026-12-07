@@ -81,11 +81,15 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    the central body; and, whatever the subclass of `PropagatorBase`, by `Propagate` before the re-arm, naming
    `integrator`, after the engines of the plan and before the mass check below. `Scenario.Simulate` checks the third
    bodies of every spacecraft (the bodies of the scenario, or `ThirdBodies`, its central body left out; a kernel-backed
-   spacecraft, which takes no run, left out) before anything runs, naming `options`, after the third-body check and
-   before the steps and the mass below, so no star is propagated and `IsSimulated` is unchanged; and
+   spacecraft, which takes no run, left out) before anything runs, naming `options`, spacecraft by spacecraft after its
+   steps and before its mass (both below), so no star is propagated and `IsSimulated` is unchanged, the checks its run
+   makes before its third bodies (its frame, its orbit, its central body) left to the run; and
    `MonteCarloPropagator.Propagate` checks those of `MonteCarloConfiguration.Propagation` before anything is sampled,
-   naming `config`, after the window and before the mass. A third body of GM 0, a body of the kernels whose
-   `BODYnnn_GM` the kernel pool lacks, is accepted: it contributes nothing, its run bit for bit the run without it
+   naming `config`, after the window and before the mass. A third body of GM 0 (`new CelestialBody(id)` of a body of the
+   kernels whose `BODYnnn_GM` the kernel pool lacks) is accepted: its third-body acceleration is zero, a point-mass run
+   with it bit for bit the run without it, and it takes part otherwise as any listed body (an occulter of the solar
+   radiation pressure, an Earth's atmosphere for drag, its ephemeris read over the window); a static object of
+   `PlanetsAndMoons` whose provider gives no GM throws its `InvalidOperationException` naming `BODYnnn_GM` at the check
    ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940), decided by S. Guillet,
    2026-12-07; before, a GM of NaN or ±Infinity failed inside the run after the re-arm with an exception naming neither
    the body nor its GM, and a negative GM repelled the spacecraft with no exception). A custom `IIntegrator`, whose
@@ -112,8 +116,8 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    anything runs, with the `ArgumentException` naming `options` of that spacecraft's run, its steps counted with the
    variational equations the run would enable (the covariance propagated under Auto or asked for, 6 (6 + p) doubles per
    step, p the parameters Cd and Cr of its forces): spacecraft by spacecraft before the mass check, after the third-body
-   check and the GM of the third bodies and before the token, so no star is propagated and `IsSimulated` is unchanged,
-   ahead of the other refusals of that spacecraft's run ([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923); before,
+   check and before the token, so no star is propagated and `IsSimulated` is unchanged, ahead of the other refusals of
+   that spacecraft's run ([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923); before,
    the scenario set `IsSimulated` false and propagated its stars again before the refusal).
 
 ### Supported Perturbations
