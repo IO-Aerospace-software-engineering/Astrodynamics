@@ -26,9 +26,16 @@ public class InitialOrbitDetermination
     /// above 0: a Lagrange point has none, and a body read from the kernels has a GM of 0 when the kernel pool
     /// holds no <c>BODYnnn_GM</c>. Checked before any observation is read, the refusal of the conversions (#863; #913,
     /// before, an orbit without meaning for a GM of 0, and the divergence of Newton-Raphson for one not finite).</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="observer"/> or <paramref name="expectedCenterOfMotion"/> is
+    /// null, checked first, before the GM of the centre and any observation (#930; before, a
+    /// <see cref="NullReferenceException"/>).</exception>
     public static OrbitDetermination CreateFromGaussMethod(Equatorial observation1, Equatorial observation2, Equatorial observation3, ILocalizable observer,
         CelestialItem expectedCenterOfMotion, double expectedRangeFromObserver)
     {
+        // The reference-type arguments, before any read (#930): the observations are values (Equatorial is a struct)
+        ArgumentNullException.ThrowIfNull(observer);
+        ArgumentNullException.ThrowIfNull(expectedCenterOfMotion);
+
         // The GM of the centre, finite and above 0: the one check of the conversions (#863, #913), before any observation
         // is read
         double gm = OrbitalParameters.ObserverGravitationalParameter(expectedCenterOfMotion, "the orbit determination", "Gauss's method");

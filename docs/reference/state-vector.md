@@ -124,7 +124,10 @@ elements. The Lambert solver (`LambertSolver.Solve`) and Gauss's orbit determina
 (`InitialOrbitDetermination.CreateFromGaussMethod`) refuse such a centre with the same exception, before any state or
 observation is read ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913); before, the
 solver threw `ArgumentException` for a GM of 0 or below and ran on one not finite, and Gauss's method returned an orbit
-without meaning for a GM of 0 and threw Newton-Raphson's divergence error for one not finite).
+without meaning for a GM of 0 and threw Newton-Raphson's divergence error for one not finite). Before that check and any
+read, `CreateFromGaussMethod` refuses a null `observer` or `expectedCenterOfMotion` with `ArgumentNullException` naming
+it, its observations being `Equatorial` values ([#930](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/930);
+before, a `NullReferenceException` from the check of the GM or from the first ephemeris read).
 
 ## Conversion Methods
 
