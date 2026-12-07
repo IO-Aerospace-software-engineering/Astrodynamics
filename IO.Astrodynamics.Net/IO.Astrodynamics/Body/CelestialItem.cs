@@ -399,8 +399,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="epoch">Epoch</param>
     /// <param name="geopotentialModelParameters"></param>
     /// <exception cref="ArgumentException"><paramref name="naifId"/> is 1000000000 or above, the identifier of a star
-    /// (<see cref="IsStar"/>), which no data provider describes as a natural body: build a <see cref="Star"/> from its
-    /// catalog. Checked before the data provider is read (#931, decided by S. Guillet, 2026-12-07: before, an identifier of
+    /// (<see cref="IsStar"/>), which the natural-body constructors refuse whatever the data provider holds: build a
+    /// <see cref="Star"/> from its catalog. Checked before the data provider is read (#931, decided by S. Guillet, 2026-12-07: before, an identifier of
     /// that range a kernel names was read, its record about the Sun and the solar system barycentre, and the constructor
     /// threw <see cref="ArgumentException"/> "Invalid Naif Id" naming no parameter; one no kernel names threw the
     /// provider's <see cref="ArgumentException"/>, naming <c>naifId</c>).</exception>

@@ -60,15 +60,15 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 below), take the identifier of a celestial body: a barycenter (0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier
 from 1001 to 999999999 (an asteroid, a comet). Any other identifier, a spacecraft or an instrument (negative)
 among them, throws `ArgumentException`: the native layer reads the centre of motion of any named identifier and ended the
-process for a named spacecraft such as CASSINI (-82) before 11.0.0. An identifier of 1000000000 and above, a star of the
+process for a named spacecraft such as CASSINI (-82) before 11.0.0. So does an identifier of those classes that SPICE
+does not name, by its built-in names or the loaded kernels (12345678, 2000003): its record held the name of a previous
+call or undefined bytes (#672). An identifier of 1000000000 and above, a star of the
 library (`CelestialItem.IsStar`, a `Star` being 1000000000 plus its catalog number), throws `ArgumentException` naming
 `naifId` before any read of SPICE, from `GetCelestialBodyInfo`, `SpiceDataProvider.GetCelestialBodyInfo`, the
 natural-body constructors and `CelestialItem.Create` alike: build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
 2026-12-07: before 11.3.1 the native layer classed it as an asteroid, so the record of such an identifier a kernel names
 gave the Sun and 0, and the constructors then threw an `ArgumentException` "Invalid Naif Id" naming no parameter; the
-native `CelestialBody::IsAsteroid` now stops below 1000000000, as `CelestialItem.IsAsteroid`). So does an identifier of those classes that SPICE
-does not name, by its built-in names or the loaded kernels (12345678, 2000003): its record held the name of a previous
-call or undefined bytes (#672). The same checks guard the ellipsoid of an occultation search whose frame is read from the
+native `CelestialBody::IsAsteroid` now stops below 1000000000, as `CelestialItem.IsAsteroid`). The same checks guard the ellipsoid of an occultation search whose frame is read from the
 body (`FindWindowsOnOccultationConstraint` without frames, `ArgumentException` naming `frontBodyId` or `targetId`) and the
 observer of `ReadEphemeris` by identifiers built as a celestial body. A Lagrange point (391 to 395) is the exception:
 `CelestialItem.Create`, and so the observer of `ReadEphemeris`, builds it as a `LagrangePoint` without reading its body

@@ -129,7 +129,10 @@ public class StarIdentifierRangeTests
             () => _ = new CelestialBody(naifId),
             () => _ = new CelestialBody(naifId, Frames.Frame.ICRF, epoch),
             () => _ = new CelestialBody(new NaifObject(naifId, "IOA_931"), Frames.Frame.ICRF, epoch),
-            () => CelestialItem.Create(naifId)
+            () => CelestialItem.Create(naifId),
+            () => _ = new Barycenter(naifId),
+            // The observer of a read by identifiers, built by CelestialItem.Create
+            () => SpiceApi.Instance.ReadEphemeris(epoch, naifId, 399, Frames.Frame.ICRF, Aberration.None)
         ];
 
         foreach (var read in reads)
