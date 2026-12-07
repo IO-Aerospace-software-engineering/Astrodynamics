@@ -55,7 +55,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 11.3.1 (unreleased)
 
-A patch of 11.3.0 that carries the defects found after it, [#912](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/912) to [#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924); its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
+A patch of 11.3.0 that carries the defects found after it; its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
 
 **Changed**
 
@@ -68,7 +68,7 @@ A patch of 11.3.0 that carries the defects found after it, [#912](https://github
 
 **Known limitations**
 
-Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)) and of its body record ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)), and Gauss's orbit determination about a centre without a GM ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)).
+Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)) and Gauss's orbit determination about a centre without a GM ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)).
 
 ### 11.3.0
 
