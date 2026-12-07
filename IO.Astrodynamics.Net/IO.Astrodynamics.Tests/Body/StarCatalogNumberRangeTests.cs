@@ -14,7 +14,8 @@ namespace IO.Astrodynamics.Tests.Body;
 /// 1147483647 (<c>int.MaxValue</c> − 1000000000), the range whose identifier, 1000000000 plus the catalog number, is a
 /// star's (<see cref="CelestialItem.IsStar"/> since #931), with <see cref="ArgumentOutOfRangeException"/> naming
 /// <c>catalogNumber</c>, first, before anything is built or read. Before, a negative catalog number gave an identifier
-/// below 1000000000 (from -999998999 to -1 an asteroid's, SPICE-backed, below a site's, a planet's or a spacecraft's) and
+/// below 1000000000 (from -999998999 to -1 an asteroid's, SPICE-backed, or a site's; below, the Sun's, a planet's, a
+/// moon's, a barycentre's, a Lagrange point's or a spacecraft's) and
 /// one above 1147483647 overflowed to a negative identifier, a spacecraft's, the star keeping its catalog number.
 /// </summary>
 /// <remarks>
@@ -100,6 +101,11 @@ public class StarCatalogNumberRangeTests
             parallax: 0.0, spectralType: null, radialVelocity: double.NaN)).ParamName);
         Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(withRadialVelocity, catalogNumber, name: "")).ParamName);
         Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(withRadialVelocity, catalogNumber, mass: -1.0)).ParamName);
+        Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(withRadialVelocity, catalogNumber, parallax: 0.0)).ParamName);
+        Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(withRadialVelocity, catalogNumber, spectralType: null)).ParamName);
+        // The radial velocity is read by the second constructor only (the first gives it 0)
+        Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(true, catalogNumber, radialVelocity: double.NaN)).ParamName);
+        Assert.Equal("catalogNumber", Assert.Throws<ArgumentOutOfRangeException>(() => Build(true, catalogNumber, radialVelocity: 2.0e8)).ParamName);
     }
 
     [Theory]
@@ -117,9 +123,12 @@ public class StarCatalogNumberRangeTests
     [MemberData(nameof(RefusedCatalogNumbers))]
     public void Constructor_CatalogNumberOutsideTheRange_LeavesNothingRegistered(bool withRadialVelocity, int catalogNumber)
     {
-        // A star has no initial orbit, so no observer lists it whatever its catalog number; a refused one is not even built.
-        // The observers a star could be read about, and that of an identifier the overflow or a negative catalog number gave
-        // (the Earth for a spacecraft, the Sun for an asteroid), list no item of its name
+        // A refused star is not built: the check is the argument of the base constructor, which registers the item last
+        // (RegisterWithObserver). The search of the observers below holds by construction whatever the check, since a star
+        // has no initial orbit and so registers with no observer (the next test): it states that the refusal keeps that
+        // rule, and only the Assert.Throws above detects a missing check. The observers are those a star could be read
+        // about, and those of the identifiers the overflow or a negative catalog number gave (the Earth for a spacecraft,
+        // the Sun for an asteroid)
         Assert.Throws<ArgumentOutOfRangeException>(() => Build(withRadialVelocity, catalogNumber));
 
         var name = NameOf(catalogNumber);
