@@ -28,6 +28,7 @@ public class TleFitFailureCultureTests
     public TleFitFailureCultureTests(ITestOutputHelper output)
     {
         _output = output;
+        TestKernels.EnsureSolarSystem();
     }
 
     [Fact]
@@ -52,10 +53,17 @@ public class TleFitFailureCultureTests
 
             string message = lines.Single(x => x.StartsWith("TLE-FIT ", StringComparison.Ordinal))["TLE-FIT ".Length..];
             var match = Regex.Match(message,
-                @"^TLE conversion using Equinoctial elements failed after 1 iterations, the maximum\. Best position error: (?<error>\d+\.\d{2})m$");
+                @"^TLE conversion using Equinoctial elements failed after 1 iteration, the maximum\. Best position error: (?<error>\d+\.\d{2})m$");
             Assert.True(match.Success, message);
-            // The ISS state of TleFitFailureTests, 11750.66 m on Linux x64 in this process
             Assert.True(double.Parse(match.Groups["error"].Value, CultureInfo.InvariantCulture) >= 1e4, message);
+
+            // The same fit in this process, in the invariant culture, of the same TLE (the child's copy of these lines): the
+            // same message, character for character (11750.66 m on Linux x64)
+            var state = new IO.Astrodynamics.OrbitalParameters.Tle("ISS", TleFitFailureTests.IssLines[0],
+                TleFitFailureTests.IssLines[1]).ToOsculating();
+            var here = Assert.Throws<InvalidOperationException>(() =>
+                state.ToTle("ISS", 25544, "98067A", new IO.Astrodynamics.OrbitalParameters.TleFitOptions { MaxIterations = 1 }));
+            Assert.Equal(here.Message, message);
         }
         finally
         {

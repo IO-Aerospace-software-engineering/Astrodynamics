@@ -245,7 +245,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                     FitStop.IterationFailed => $"{iterationsRun} of {maxIterations} iterations: iteration {iterationsRun} threw",
                     FitStop.NoImprovement =>
                         $"{iterationsRun} of {maxIterations} iterations: the position error did not improve in the last {MAX_NON_IMPROVING_ITERATIONS}",
-                    _ => $"{iterationsRun} iterations, the maximum"
+                    _ => $"{iterationsRun} {(iterationsRun == 1 ? "iteration" : "iterations")}, the maximum"
                 };
                 string cause = lastFailure != null ? $". {lastFailure.Message}" : string.Empty;
                 return new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,

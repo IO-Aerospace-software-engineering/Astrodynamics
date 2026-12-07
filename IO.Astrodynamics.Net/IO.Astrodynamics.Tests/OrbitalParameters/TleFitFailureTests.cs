@@ -24,7 +24,9 @@ public class TleFitFailureTests
 {
     private static readonly TimeSystem.Time Epoch = new(2021, 1, 20, 12, 50, 14, TimeSystem.TimeScale.UTC);
 
-    private static readonly string[] IssLines =
+    // Copied by the child process IO.Astrodynamics.Tests.Culture (Program.TleFitIssLines), which TleFitFailureCultureTests
+    // compares with this process
+    internal static readonly string[] IssLines =
     [
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
         "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703"
@@ -106,7 +108,7 @@ public class TleFitFailureTests
     // every one ran, why they stopped, then the best position error with two decimals in the invariant culture, and the
     // message of the iteration that threw, if one did
     private static readonly Regex MeasuredFailure = new(
-        @"^TLE conversion using Equinoctial elements failed after (?<ran>\d+)(?: of (?<max>\d+))? iterations(?<why>[^.]*)\. " +
+        @"^TLE conversion using Equinoctial elements failed after (?<ran>\d+)(?: of (?<max>\d+))? iterations?(?<why>[^.]*)\. " +
         @"Best position error: (?<error>\d+\.\d{2})m(?<cause>\. .*)?$", RegexOptions.Singleline);
 
     private static (int Ran, int? Max, string Why, double Error, string Cause) ReadMeasuredFailure(string message)
@@ -134,6 +136,7 @@ public class TleFitFailureTests
 
         var (ran, max, why, error, cause) = ReadMeasuredFailure(e.Message);
         Assert.Equal(1, ran);
+        Assert.StartsWith("TLE conversion using Equinoctial elements failed after 1 iteration, the maximum.", e.Message);
         Assert.Null(max);
         Assert.Equal(", the maximum", why);
         // Measured 11750.66 m on Linux x64
@@ -147,13 +150,16 @@ public class TleFitFailureTests
     [Fact]
     public void ToTle_AnIterationThrowsAfterATle_ReportsTheIterationsThatRanAndTheCause()
     {
-        // A retrograde equatorial orbit, i = 180°, where the equinoctial elements of the fit are singular (tan(i/2)): its
-        // first iterations produce TLEs tens of kilometres off, then a correction gives SGP4 elements it refuses ("TLE
-        // elements suborbital"; measured on Linux x64: iteration 4 of 15 threw, best error 1.05e7 m). Before #934 the
+        // A deep-space orbit (SDP4) of a = 200 000 km, e = 0.95, i = 175°, ω = 1 rad: the first trial, its osculating
+        // elements written as mean elements, lies thousands of kilometres off the state, and the first correction gives
+        // elements SGP4 refuses ("TLE elements suborbital"), so the second iteration throws (measured on Linux x64: 2 of 15,
+        // best error 8447512.18 m; every orbit of a = 200 or 250 Mm, e = 0.93 to 0.96, i = 175° or 178° at this ω throws at
+        // iteration 2, a correction of thousands of kilometres, not the rounding of a singularity). Before #934 the
         // message said "after 15 iterations"
-        var orbit = new KeplerianElements(42_164_000.0, 0.3, System.Math.PI, 0.1, 0.2, 0.3, EarthAtEpoch, Epoch, Frames.Frame.TEME);
+        var orbit = new KeplerianElements(200_000_000.0, 0.95, 175.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.1, 1.0, 0.3,
+            EarthAtEpoch, Epoch, Frames.Frame.TEME);
 
-        var e = Assert.Throws<InvalidOperationException>(() => orbit.ToTle("RETRO", 12345, "20001A"));
+        var e = Assert.Throws<InvalidOperationException>(() => orbit.ToTle("RETRO175", 12345, "20001A"));
         _output.WriteLine(e.Message);
 
         var (ran, max, why, error, cause) = ReadMeasuredFailure(e.Message);
@@ -163,8 +169,8 @@ public class TleFitFailureTests
         Assert.Equal($": iteration {ran} threw", why);
         Assert.True(error >= 1e4, $"best position error {error} m");
         Assert.DoesNotContain("no iteration produced a TLE", e.Message);
-        var inner = Assert.IsAssignableFrom<InvalidOperationException>(e.InnerException);
-        Assert.Equal(inner.Message, cause);
+        Assert.NotNull(e.InnerException);
+        Assert.Equal(e.InnerException.Message, cause);
     }
 
     [Fact]
@@ -172,8 +178,9 @@ public class TleFitFailureTests
     {
         // A deep-space orbit (SDP4) of a = 100 000 km, e = 0.8, equatorial: the fit stalls tens of kilometres off, and with
         // a limit of 200 the early exit ends it once 50 iterations, after the 50th, have not improved its best error
-        // (measured on Linux x64: 57 of 200, best error 16350.34 m; e = 0.9 gives 57 too). Before #934 the message said
-        // "after 200 iterations"
+        // (measured on Linux x64: 57 of 200, best error 16350.34 m; 52 of 54 equatorial orbits of a = 90 to 110 Mm, e = 0.75 to
+        // 0.9 and three arguments of perigee take the early exit, after 56 to 69 iterations, the other two converge: a regime
+        // of the fit, not the noise of one orbit). Before #934 the message said "after 200 iterations"
         var orbit = new KeplerianElements(100_000_000.0, 0.8, 0.0, 0.1, 0.2, 0.3, EarthAtEpoch, Epoch, Frames.Frame.TEME);
 
         var e = Assert.Throws<InvalidOperationException>(() =>

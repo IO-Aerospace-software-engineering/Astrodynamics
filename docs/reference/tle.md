@@ -124,9 +124,9 @@ that produced no TLE gave a best position error of `double.MaxValue`, 1.797e308 
 
 | The fit stopped | Message |
 |-----------------|---------|
-| At the limit, every iteration run | "... failed after 15 iterations, the maximum. Best position error: 11750.66m" |
-| On no improvement: 50 iterations, after the 50th, without a better position error | "... failed after 57 of 200 iterations: the position error did not improve in the last 50. Best position error: 16350.34m" |
-| On an iteration that threw | "... failed after 4 of 15 iterations: iteration 4 threw. Best position error: 10521374.95m. <its message>" |
+| At the limit, every iteration run | "... failed after 1 iteration, the maximum. Best position error: 11750.66m" |
+| On no improvement: 50 iterations, after the 50th, without a better position error (a `MaxIterations` of 52 or more; never at the default 15) | "... failed after 57 of 200 iterations: the position error did not improve in the last 50. Best position error: 16350.34m" |
+| On an iteration that threw | "... failed after 2 of 15 iterations: iteration 2 threw. Best position error: 8447512.18m. <its message>" |
 
 ([#934](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/934); before, the message gave
 `MaxIterations` as its count whatever number ran, and wrote the error in the culture of the thread, `11750,66m` under

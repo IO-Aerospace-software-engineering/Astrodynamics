@@ -155,7 +155,8 @@ internal static class Program
         }
     }
 
-    /// <summary>The ISS TLE of <c>TleFitFailureTests</c>, whose osculating state one iteration of the fit cannot fit.</summary>
+    /// <summary>The ISS TLE of <c>TleFitFailureTests.IssLines</c>, whose osculating state one iteration of the fit cannot fit;
+    /// <c>TleFitFailureCultureTests</c> compares the message of this process with that of its own copy.</summary>
     internal static readonly string[] TleFitIssLines =
     [
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
