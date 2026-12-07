@@ -121,7 +121,7 @@ internal static class MemoryProviderChild
             CheckUnknownIds(spiceUnknownIds);
             CheckLagrangeIds(spiceLagrangeIds, spiceLagrangePoints);
             CheckOrientationCache();
-            CheckSolversAboutANonFiniteGm();
+            CheckUsersOfAGmThatIsNotAboveZero();
             return 0;
         }
         catch (Exception e)
@@ -343,26 +343,78 @@ internal static class MemoryProviderChild
         }
     }
 
-    // #913 for a centre whose GM is not finite: a body whose information gives a GM of NaN or +Infinity, which a data
-    // provider can give (a body built from custom parameters can no longer have one since #929, which refuses its mass).
-    // The Lambert solver and Gauss's method refuse it with the InvalidOperationException of the conversions (#863), naming
-    // the centre, its id and its BODYnnn_GM, before any state or observation is read: the states and the observer are
-    // about the centre itself, whose state the provider does not hold
-    private static void CheckSolversAboutANonFiniteGm()
+    // #935, decided by S. Guillet, 2026-12-07: a natural body keeps the GM its data provider gives, as it keeps a GM of 0,
+    // and that GM is refused where it is used, each user "not finite and above 0". A body whose information gives a GM of
+    // NaN, +Infinity, -Infinity or a negative value (a body built from custom parameters can no longer have one since #929,
+    // which refuses its mass) builds with that GM and its mass GM / G; the conversions and the two-body motion about it
+    // (#863), the Lambert solver and Gauss's method (#913) refuse it with the InvalidOperationException of the conversions,
+    // naming the centre, its id and its BODYnnn_GM, before any state or observation is read (the states and the observer are
+    // about the centre itself, whose state the provider does not hold); a propagation about it with the ArgumentException
+    // (spacecraft) of its central body, and an impulse given it as maneuverCenter with the InvalidOperationException of the
+    // maneuver checks, when the propagator is built (#863)
+    private static void CheckUsersOfAGmThatIsNotAboveZero()
     {
-        foreach (double gm in new[] { double.NaN, double.PositiveInfinity })
+        foreach (double gm in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -3.986004418e14 })
         {
             var centre = Build(399, T0, EarthInfo with { GM = gm }, EarthBarycenterInfo);
-            string label = $"#913 memory, a centre of GM {(double.IsNaN(gm) ? "NaN" : "+Infinity")}";
-            Check($"{label}, its GM", centre.GM.Equals(gm));
+            string label = $"#935 memory, a centre of GM {gm.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}";
+            Check($"{label}, its GM kept", centre.GM.Equals(gm));
+            Check($"{label}, its mass GM / G", centre.Mass.Equals(gm / Constants.GravitationalConstant));
             var start = new StateVector(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7.5e3, 0.0), centre, T0, Frame.ICRF);
             var end = new StateVector(new Vector3(0.0, 7.0e6, 0.0), new Vector3(-7.5e3, 0.0, 0.0), centre, T0.AddSeconds(3000.0), Frame.ICRF);
+            var elements = new KeplerianElements(7.0e6, 0.01, 0.5, 0.0, 0.0, 0.0, centre, T0, Frame.ICRF);
+            CheckGravitationalParameterError($"{label}, a state's Keplerian elements", centre, "the elements of a state", () => start.ToKeplerianElements());
+            CheckGravitationalParameterError($"{label}, a state's equinoctial elements", centre, "the equinoctial elements", () => start.ToEquinoctial());
+            CheckGravitationalParameterError($"{label}, the state of elements", centre, "the state of the elements", () => elements.ToStateVector());
+            CheckGravitationalParameterError($"{label}, the two-body motion of a state", centre, "the two-body motion", () => start.AtEpoch(T0.AddSeconds(600.0)));
+            // An ellipse moves at its mean motion, which reads the GM
+            CheckGravitationalParameterError($"{label}, the two-body motion of elements", centre, "the mean motion", () => elements.AtEpoch(T0.AddSeconds(600.0)));
+            CheckGravitationalParameterError($"{label}, the period", centre, "the period", () => elements.Period());
+            CheckGravitationalParameterError($"{label}, the mean motion", centre, "the mean motion", () => elements.MeanMotion());
             CheckGravitationalParameterError($"{label}, the Lambert solver", centre, "the Lambert solver",
                 () => new LambertSolver().Solve(false, start, end, centre, 0));
             CheckGravitationalParameterError($"{label}, Gauss's method", centre, "Gauss's method",
                 () => InitialOrbitDetermination.CreateFromGaussMethod(Equatorial.FromRightAscensionDeclination(0.1, 0.2, T0),
                     Equatorial.FromRightAscensionDeclination(0.15, 0.22, T0.AddSeconds(120.0)),
                     Equatorial.FromRightAscensionDeclination(0.2, 0.24, T0.AddSeconds(240.0)), centre, centre, 4.2e7));
+
+            var window = new Window(T0, T0.AddSeconds(1800.0));
+            var options = new PropagationOptions
+            {
+                OutputStep = TimeSpan.FromSeconds(60.0),
+                CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
+            };
+            try
+            {
+                _ = new CentralBodyPropagator(window, new Spacecraft(-935001, "GM935A", 100.0, start), options);
+                Check($"{label}, a propagation about it throws", false);
+            }
+            catch (ArgumentException e) when (e.GetType() == typeof(ArgumentException))
+            {
+                Check($"{label}, a propagation about it: ArgumentException (spacecraft) naming the centre and its GM",
+                    e.ParamName == "spacecraft" && e.Message.Contains($"{centre.Name} ({centre.NaifId}) has a GM of") &&
+                    e.Message.Contains($"BODY{centre.NaifId}_GM"));
+            }
+
+            // An impulse about a centre of the right GM, given this centre as maneuverCenter: the Moon of that GM
+            var earth = Build(399, T0, EarthInfo, EarthBarycenterInfo, MoonInfo with { GM = gm });
+            var moon = new CelestialBody(301, Frame.ICRF, T0);
+            Check($"{label}, the Moon of that GM", moon.GM.Equals(gm));
+            var spacecraft = new Spacecraft(-935002, "GM935B", 1000.0,
+                new StateVector(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7.5e3, 0.0), earth, T0, Frame.ICRF));
+            var tank = spacecraft.AddFuelTank(new FuelTank("tank", 1000.0, 1000.0));
+            spacecraft.AddEngine(new Engine("engine", 300.0, 10.0, tank));
+            spacecraft.SetManeuvers(new IO.Astrodynamics.Maneuver.ApogeeHeightManeuver(8.0e6, null, T0, TimeSpan.Zero, moon));
+            try
+            {
+                _ = new CentralBodyPropagator(window, spacecraft, options);
+                Check($"{label}, an impulse given it as maneuverCenter throws", false);
+            }
+            catch (InvalidOperationException e) when (e.GetType() == typeof(InvalidOperationException))
+            {
+                Check($"{label}, an impulse given it as maneuverCenter: InvalidOperationException naming the centre and its BODY301_GM",
+                    e.Message.Contains("ApogeeHeightManeuver") && e.Message.Contains($"{moon.Name} (301)") && e.Message.Contains("BODY301_GM"));
+            }
         }
     }
 

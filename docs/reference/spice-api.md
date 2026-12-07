@@ -65,7 +65,9 @@ does not name, by its built-in names or the loaded kernels (12345678, 2000003): 
 call or undefined bytes (#672). An identifier of 1000000000 and above, a star of the
 library (`CelestialItem.IsStar`, a `Star` being 1000000000 plus its catalog number), throws `ArgumentException` naming
 `naifId` before any read of SPICE, from `GetCelestialBodyInfo`, `SpiceDataProvider.GetCelestialBodyInfo`, the
-natural-body constructors and `CelestialItem.Create` alike: build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
+natural-body constructors and `CelestialItem.Create` alike, and `MemoryDataProvider.GetCelestialBodyInfo` with the same
+message before its lookup, its `AddCelestialBodyInfo` refusing a record of such an identifier (`ArgumentException`
+naming `celestialBodyInfos`, nothing of the call stored): build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
 2026-12-07: before 11.3.1 the native layer classed it as an asteroid, so the record of such an identifier a kernel names
 gave the Sun and 0, and the constructors then threw an `ArgumentException` "Invalid Naif Id" naming no parameter; the
 native `CelestialBody::IsAsteroid` now stops below 1000000000, as `CelestialItem.IsAsteroid`). The same checks guard the ellipsoid of an occultation search whose frame is read from the
@@ -409,7 +411,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 
 | Method | Description |
 |--------|-------------|
-| `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
+| `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record, `ArgumentException` (`celestialBodyInfos`) for a record of an identifier of 1000000000 and above, a star's, nothing of the call stored, #931); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
 | `AddStateVector(int naifId, Time epoch, StateVector stateVector)` | Add state vector |
 | `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744), and ITRS, the name of `ItrsFrame` (11.2.0, #340) |
 
@@ -429,7 +431,8 @@ on each side of the epoch spaced as their distance to it, as the stored states o
 nearest lie on one side of the epoch. Of states added under different epochs whose own epochs
 are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
 The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
-read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
+read no longer sorts them; so are a frame's orientations in the order of their epochs, and the first and last epochs of
+the entries, which bound the reads, are kept by each add, so a read no longer enumerates the entries (11.3.1, #922). Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
 state read for a target without entries or outside them and an orientation read outside a frame's entries, the type
 SPICE throws for the same reads. A bad argument throws `ArgumentException` (#680, decided by S. Guillet, 2026-11-14): a
 frame neither added nor known (below), from `GetEphemeris` too since #559, and the information of an identifier never

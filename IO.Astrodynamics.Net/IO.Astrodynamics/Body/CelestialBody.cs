@@ -175,6 +175,17 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     public CelestialBody(NaifObject naifObject, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifObject.NaifId,
         geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -195,6 +206,17 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     public CelestialBody(int naifId, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifId, Frame.ECLIPJ2000,
         TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -217,6 +239,17 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     public CelestialBody(NaifObject naifObject, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0)
         : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -239,6 +272,17 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     public CelestialBody(int naifId, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) :
         base(naifId, frame, epoch, geopotentialModelParameters)

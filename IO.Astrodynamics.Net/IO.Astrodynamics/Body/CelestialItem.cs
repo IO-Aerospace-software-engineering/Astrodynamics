@@ -404,6 +404,17 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// that range a kernel names was read, its record about the Sun and the solar system barycentre, and the constructor
     /// threw <see cref="ArgumentException"/> "Invalid Naif Id" naming no parameter; one no kernel names threw the
     /// provider's <see cref="ArgumentException"/>, naming <c>naifId</c>).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     protected CelestialItem(int naifId, Frame frame, in Time epoch, GeopotentialModelParameters geopotentialModelParameters = null)
     {
         ThrowIfStarId(naifId);
@@ -432,8 +443,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
     /// <summary>
     /// Refuses the identifier of a star (<see cref="FirstStarNaifId"/> and above) where a natural body is read from the
-    /// data provider or SPICE, naming <c>naifId</c> (#931): the natural-body constructors and
-    /// <see cref="SpiceApi.GetCelestialBodyInfo"/>.
+    /// data provider or SPICE, naming <c>naifId</c> (#931): the natural-body constructors,
+    /// <see cref="SpiceApi.GetCelestialBodyInfo"/> and <see cref="DataProvider.MemoryDataProvider.GetCelestialBodyInfo"/>.
     /// </summary>
     internal static void ThrowIfStarId(int naifId)
     {
@@ -622,6 +633,17 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// (<c>naifId</c>, #680), or <paramref name="naifId"/> is 1000000000 or above, the identifier of a star
     /// (<see cref="IsStar"/>), refused before any read (<c>naifId</c>, #931).</exception>
     /// <exception cref="InvalidOperationException">The data provider lacks the frame of a body.</exception>
+    /// <remarks>The GM of a natural body is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass, and a third body of a propagation is not
+    /// checked (#940).</remarks>
     public static CelestialItem Create(int naifId)
     {
         ThrowIfStarId(naifId);
