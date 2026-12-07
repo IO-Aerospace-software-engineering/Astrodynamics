@@ -81,6 +81,7 @@ public class OmmObjectIdDesignatorTests
         "20001ab",
         "2000123A",
         "9806A",
+        " 2020-1A ",
     };
 
     [Theory]
@@ -92,8 +93,8 @@ public class OmmObjectIdDesignatorTests
         Assert.True(omm.IsTleCompatible);
         var ex = Assert.Throws<ArgumentException>(() => omm.ToTle());
         Assert.Equal("cosparId", ex.ParamName);
-        // The OBJECT_ID as written, not a designator made from it
-        Assert.Contains($"'{objectId}'", ex.Message);
+        // The OBJECT_ID as written, trimmed, not a designator made from it
+        Assert.Contains($"'{objectId.Trim()}'", ex.Message);
     }
 
     [Theory]
@@ -102,6 +103,7 @@ public class OmmObjectIdDesignatorTests
     {
         var ex = Assert.Throws<ArgumentException>(() => TrackedObject.FromOmm(TleOmm(objectId)));
         Assert.Equal("cosparId", ex.ParamName);
+        Assert.Contains($"'{objectId.Trim()}'", ex.Message);
     }
 
     // What ToTle refuses gets the validator's information message, an information only (#939)
