@@ -22,6 +22,10 @@ public class LambertSolver
     /// <param name="centerOfMotion">The celestial body around which the transfer is being performed.</param>
     /// <param name="maxRevolution">The maximum number of revolutions allowed in the transfer.</param>
     /// <returns>A <see cref="LambertResult"/> containing the computed velocity vectors and other parameters for the transfer.</returns>
+    /// <exception cref="InvalidOperationException">The GM of <paramref name="centerOfMotion"/> is not finite and above 0: a
+    /// Lagrange point has none, and a body read from the kernels has a GM of 0 when the kernel pool holds no
+    /// <c>BODYnnn_GM</c>. Checked before any state is read, the refusal of the conversions (#863; #913, before, an
+    /// <see cref="ArgumentException"/> for a GM of 0 or below, none for one not finite).</exception>
     public LambertResult Solve(bool isRetrograde, OrbitalParameters.OrbitalParameters initialOrbitalParameters, OrbitalParameters.OrbitalParameters targetObjectOrbitalParameters,
         CelestialItem centerOfMotion, ushort maxRevolution)
     {
@@ -29,6 +33,10 @@ public class LambertSolver
         ArgumentNullException.ThrowIfNull(initialOrbitalParameters);
         ArgumentNullException.ThrowIfNull(targetObjectOrbitalParameters);
         ArgumentNullException.ThrowIfNull(centerOfMotion);
+
+        // The gravitational parameter (GM) of the central body, finite and above 0: the one check of the conversions (#863,
+        // #913), before any state is read
+        double mu = OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(centerOfMotion, "the transfer", "the Lambert solver");
 
         // Convert the start and final positions to ICRF frame relative to the center of motion
         var startICRF = initialOrbitalParameters.ToFrame(Frames.Frame.ICRF).RelativeTo(centerOfMotion, Aberration.None).ToStateVector();
@@ -41,11 +49,6 @@ public class LambertSolver
         double tof = PropagationTimeArgument.ElapsedSeconds(centerOfMotion, startICRF.Epoch, finalICRF.Epoch);
         if (tof <= 0)
             throw new ArgumentException("Time of flight must be positive (final epoch after start epoch).");
-
-        // 4. Retrieve the gravitational parameter (GM) of the central body
-        double mu = centerOfMotion.GM;
-        if (mu <= 0)
-            throw new ArgumentException("Central body GM (mu) must be positive.");
 
         // 5. Calculate the geometric parameters for the Lambert problem
         double c = (r2 - r1).Magnitude();

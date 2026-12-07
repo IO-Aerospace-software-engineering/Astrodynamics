@@ -102,7 +102,10 @@ public class LambertSolverTests
         var op1 = CreateStateVector(new Vector3(1, 0, 0), new Vector3(0, 1, 0), now);
         var op2 = CreateStateVector(new Vector3(0, 1, 0), new Vector3(-1, 0, 0), now.AddSeconds(1000));
 
-        Assert.Throws<ArgumentException>(() => solver.Solve(false, op1, op2, dummyBody, 0));
+        // The refusal of the conversions (#863, #913): before, ArgumentException
+        var exception = Assert.Throws<InvalidOperationException>(() => solver.Solve(false, op1, op2, dummyBody, 0));
+        Assert.Contains("dummy (399)", exception.Message);
+        Assert.Contains("BODY399_GM", exception.Message);
     }
 
     [Fact]

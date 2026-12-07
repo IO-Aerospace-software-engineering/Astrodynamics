@@ -120,7 +120,11 @@ gave, and the other members threw argument errors or returned NaN. The scalar me
 (`Eccentricity()` +Infinity, or NaN where a component of v × h is exactly 0, as for a planar state of z = vz = 0;
 `SemiMajorAxis()` −0, `SemiLatusRectum()` +Infinity, NaN anomalies), which the library reads
 where the GM of the centre does not matter. Give the state relative to a body with a GM (`RelativeTo`) to read its
-elements.
+elements. The Lambert solver (`LambertSolver.Solve`) and Gauss's orbit determination
+(`InitialOrbitDetermination.CreateFromGaussMethod`) refuse such a centre with the same exception, before any state or
+observation is read ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913); before, the
+solver threw `ArgumentException` for a GM of 0 or below and ran on one not finite, and Gauss's method returned an orbit
+without meaning for a GM of 0 and threw Newton-Raphson's divergence error for one not finite).
 
 ## Conversion Methods
 

@@ -25,6 +25,12 @@ public LambertResult Solve(
 | `centerOfMotion` | `CelestialItem` | Central body for the transfer |
 | `maxRevolution` | `ushort` | Maximum number of full revolutions |
 
+A centre whose GM is not finite and above 0 (a Lagrange point, a body read from kernels that hold no `BODYnnn_GM`, as
+Elara) is refused before any state is read with `InvalidOperationException` naming the centre, its NAIF id and its
+`BODYnnn_GM`, the error of the conversions ([State vectors](state-vector.md#an-observer-without-a-gm),
+[#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913); before, `ArgumentException` for a
+GM of 0 or below, and no exception for one not finite).
+
 ## LambertResult
 
 | Member | Description |

@@ -22,12 +22,19 @@ public class InitialOrbitDetermination
     /// <param name="expectedCenterOfMotion"></param>
     /// <param name="expectedRangeFromObserver"></param>
     /// <returns></returns>
+    /// <exception cref="InvalidOperationException">The GM of <paramref name="expectedCenterOfMotion"/> is not finite and
+    /// above 0: a Lagrange point has none, and a body read from the kernels has a GM of 0 when the kernel pool
+    /// holds no <c>BODYnnn_GM</c>. Checked before any observation is read, the refusal of the conversions (#863; #913,
+    /// before, an orbit without meaning for a GM of 0, and the divergence of Newton-Raphson for one not finite).</exception>
     public static OrbitDetermination CreateFromGaussMethod(Equatorial observation1, Equatorial observation2, Equatorial observation3, ILocalizable observer,
         CelestialItem expectedCenterOfMotion, double expectedRangeFromObserver)
     {
+        // The GM of the centre, finite and above 0: the one check of the conversions (#863, #913), before any observation
+        // is read
+        double gm = OrbitalParameters.ObserverGravitationalParameter(expectedCenterOfMotion, "the orbit determination", "Gauss's method");
         var distanceScale = expectedCenterOfMotion.IsSun ? Constants.AU : 1E03;
 
-        double mu = expectedCenterOfMotion.GM / System.Math.Pow(distanceScale, 3);
+        double mu = gm / System.Math.Pow(distanceScale, 3);
         // Step 1: the observer's geometric position at each observation epoch (Curtis, algorithm 5.5: R is the position of
         // the observer at the time of the observation); the light time belongs to the target, whose direction the
         // observations carry. A light-time corrected read would take the observer at t - lt seen from the centre: a site

@@ -63,9 +63,11 @@ A patch of 11.3.0 that carries the defects found after it, [#912](https://github
 
 **Fixed**
 
+- **The Lambert solver and Gauss's orbit determination refuse a centre without a GM** ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)): about a centre whose GM is not finite and above 0 (a Lagrange point, a body of the kernels without `BODYnnn_GM` such as Elara), `LambertSolver.Solve` and `InitialOrbitDetermination.CreateFromGaussMethod` throw the `InvalidOperationException` of the conversions of [#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863), naming the centre, its id and its `BODYnnn_GM`, before any state or observation is read; before, the solver threw `ArgumentException` for a GM of 0 or below and ran on one not finite, and Gauss's method returned an orbit without meaning for a GM of 0 and threw Newton-Raphson's divergence error for one not finite. The results about a centre with a GM are unchanged ([State vectors](../reference/state-vector.md#an-observer-without-a-gm)). Migration: solve about a body with a GM, and catch `InvalidOperationException` where you caught `ArgumentException` from `LambertSolver.Solve`.
+
 **Known limitations**
 
-Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)).
+Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange point ([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914)) and Gauss's orbit determination about a centre without a GM ([#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913)).
 
 - **The body record of a Lagrange point** ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928)): once a loaded kernel names a point, `SpiceApi.GetCelestialBodyInfo` and `SpiceDataProvider.GetCelestialBodyInfo` give it the `CenterOfMotionId` 399 and `BarycenterOfMotionId` 3 of a moon of the Earth, which the native layer computes, where `LagrangePoint` gives those of the identifier rules. Read the ids of the `LagrangePoint` of `CelestialItem.Create`.
 
