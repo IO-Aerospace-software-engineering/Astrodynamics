@@ -173,7 +173,8 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
-    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
+    /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
     public CelestialBody(NaifObject naifObject, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifObject.NaifId,
         geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -192,7 +193,8 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
-    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
+    /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
     public CelestialBody(int naifId, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifId, Frame.ECLIPJ2000,
         TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -213,7 +215,8 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
-    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
+    /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
     public CelestialBody(NaifObject naifObject, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0)
         : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
@@ -234,7 +237,8 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
-    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>.</exception>
+    /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
+    /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
     public CelestialBody(int naifId, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
         double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) :
         base(naifId, frame, epoch, geopotentialModelParameters)

@@ -2339,7 +2339,7 @@ public class SpiceApi
     /// Whether <paramref name="naifId"/> is a site identifier (<see cref="IsSiteId"/>) whose body SPICE names, by its built-in
     /// names or the loaded kernels: the identifiers that are about their body (#651). SPICE's built-in NOTO (398989) and
     /// NEW NORCIA (398990) have the form of a site of 398, a body SPICE does not name: they are not, and keep the
-    /// classification of an identifier above 1000 (the Sun as centre, the solar system barycentre).
+    /// classification of an asteroid, 1001 to 999999999 (the Sun as centre, the solar system barycentre).
     /// </summary>
     /// <remarks>
     /// Reads SPICE under the shared lock, for an identifier of the form of a site only: the static objects of
@@ -2678,8 +2678,8 @@ public class SpiceApi
     /// (UTF-8 bytes) of a kernel name SPICE takes; nothing is written (#673: CSPICE wrote under the name truncated to 255,
     /// then failed).</exception>
     /// <exception cref="ArgumentException">Fewer than three states, states not all in the frame of the first one (compared
-    /// by name, ordinal), or a centre of motion that is not a celestial body (<see cref="IsCelestialBodyId"/>; a spacecraft or
-    /// a site): the native writer rejects them or cannot read the centre; nothing is written, an existing file kept (#706:
+    /// by name, ordinal), or a centre of motion that is not a celestial body (<see cref="IsCelestialBodyId"/>; a spacecraft,
+    /// a site, or a star of the library, 1000000000 and above, since #931): the native writer rejects them or cannot read the centre; nothing is written, an existing file kept (#706:
     /// before, a C++ exception crossed P/Invoke and ended the process). Or a centre of motion SPICE does not name, neither by
     /// its built-in names nor by the loaded kernels ("has no name in SPICE"; a body built from custom parameters of an
     /// identifier no kernel names): load a kernel that names it (NAIF_BODY_NAME and NAIF_BODY_CODE); nothing is written, an
@@ -2808,8 +2808,8 @@ public class SpiceApi
     /// <summary>
     /// Rejects the states the native writer of SPKs rejects or cannot read (#706): it writes three states or more
     /// (<c>EphemerisKernel::WriteData</c>), all in one frame, compared by name ordinally as the native layer compares them,
-    /// and reads the centre of motion of each as a celestial body (<see cref="IsCelestialBodyId"/>, a barycenter, a body or
-    /// a star the library builds, not a spacecraft nor a site) that SPICE names (#714). Each threw a C++ exception across
+    /// and reads the centre of motion of each as a celestial body (<see cref="IsCelestialBodyId"/>, a barycenter or a body,
+    /// not a spacecraft, a site nor a star of the library since #931) that SPICE names (#714). Each threw a C++ exception across
     /// P/Invoke, which ended the process, or, for a spacecraft centre, read the uninitialised GM of a failed read; a centre
     /// SPICE does not name threw <see cref="InvalidOperationException"/> from the native writer. Called before the lock
     /// (#661), the names read under it by <see cref="ThrowIfCentreNotNamed"/>.
@@ -2837,7 +2837,8 @@ public class SpiceApi
             throw new ArgumentException(
                 $"The centre of motion of every state must be a celestial body: the one at {centre.Epoch} is relative to " +
                 $"{centre.Observer.Name} ({centre.Observer.NaifId}), which is not a celestial body: a barycenter (0 to 9), the Sun (10), " +
-                "a planet, a moon or a Lagrange point (101 to 999), or an identifier above 1000, not a spacecraft nor a site.",
+                "a planet, a moon or a Lagrange point (101 to 999), or an identifier from 1001 to 999999999, not a spacecraft, a " +
+                "site nor a star of the library (1000000000 and above).",
                 nameof(stateVectors));
         }
     }
@@ -2881,11 +2882,15 @@ public class SpiceApi
 
     /// <summary>
     /// Whether <paramref name="naifId"/> is an identifier the native layer can read as a celestial body: a barycenter (0 to
-    /// 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or above 1000 (an asteroid, a comet, a star of
-    /// the library). For any other identifier with a name (a spacecraft such as CASSINI, -82, an instrument), the native
-    /// layer's search of the centre of motion throws a C++ exception across P/Invoke, which ends the process (#560).
+    /// 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or 1001 to 999999999 (an asteroid, a comet, a
+    /// site). For any other identifier with a name (a spacecraft such as CASSINI, -82, an instrument), the native
+    /// layer's search of the centre of motion throws a C++ exception across P/Invoke, which ended the process (#560), and
+    /// returns no record since #711; so does 1000000000 and above, the stars of the library (<see cref="Body.CelestialItem.IsStar"/>),
+    /// since #931 (decided by S. Guillet, 2026-12-07: before, above 1000, the record of a star a kernel names about the Sun
+    /// and the solar system barycentre, which the .NET searches did not give).
     /// </summary>
-    internal static bool IsCelestialBodyId(int naifId) => naifId is >= 0 and <= 10 or > 100 and < 1000 or > 1000;
+    internal static bool IsCelestialBodyId(int naifId) =>
+        naifId is >= 0 and <= 10 or > 100 and < 1000 or > 1000 and < Body.CelestialItem.FirstStarNaifId;
 
     private static void ThrowIfNotCelestialBody(int naifId, string paramName)
     {
@@ -2893,7 +2898,8 @@ public class SpiceApi
         {
             throw new ArgumentException(
                 $"The NAIF identifier {naifId} is not a celestial body: a barycenter (0 to 9), the Sun (10), a planet, a moon or a " +
-                "Lagrange point (101 to 999), or an identifier above 1000. A spacecraft or an instrument (a negative identifier) is not one.",
+                "Lagrange point (101 to 999), or an identifier from 1001 to 999999999. A spacecraft or an instrument (a negative " +
+                "identifier) is not one, nor a star of the library (1000000000 and above).",
                 paramName);
         }
     }
@@ -2917,6 +2923,9 @@ public class SpiceApi
     /// <exception cref="ArgumentException"><paramref name="naifId"/> is not the identifier of a celestial body
     /// (<see cref="IsCelestialBodyId"/>): a spacecraft, an instrument or a site of a negative identifier, 11 to 100, or 1000.
     /// The native layer reads the centre of motion of any named identifier and ended the process for one of them (#560).
+    /// Or 1000000000 and above, the identifier of a star of the library (<see cref="Body.CelestialItem.IsStar"/>), refused
+    /// before any read of SPICE, as the natural-body constructors refuse it (#931, decided by S. Guillet, 2026-12-07:
+    /// before, the record of such an identifier a kernel names, about the Sun and the solar system barycentre).
     /// Or SPICE does not name it, neither by its built-in names nor by the loaded kernels (#672: the record held the name of
     /// a previous call or undefined bytes).</exception>
     public CelestialBodyInfo GetCelestialBodyInfo(int naifId) => CelestialBodyInfo.FromNative(ReadNativeCelestialBodyInfo(naifId));
@@ -2928,6 +2937,7 @@ public class SpiceApi
     /// <exception cref="ArgumentException">As <see cref="GetCelestialBodyInfo"/>.</exception>
     internal CelestialBody ReadNativeCelestialBodyInfo(int naifId)
     {
+        Body.CelestialItem.ThrowIfStarId(naifId);
         ThrowIfNotCelestialBody(naifId, nameof(naifId));
         lock (lockObject)
         {
@@ -2937,7 +2947,8 @@ public class SpiceApi
 
     // The body information of an identifier SPICE names, under the lock: the record's Id, -1 until bodc2n_c finds the
     // identifier, is the found flag (#672). A site identifier of a body SPICE names is about its body and its body's
-    // barycentre, where the native layer, which classes every identifier above 1000 as an asteroid, gives the Sun and 0 (#651)
+    // barycentre, where the native layer, which classes every identifier from 1001 to 999999999 as an asteroid (#931), gives
+    // the Sun and 0 (#651)
     private static CelestialBody ReadCelestialBodyInfo(int naifId, string paramName)
     {
         var info = GetCelestialBodyInfoProxy(naifId);
@@ -3214,8 +3225,8 @@ public class SpiceApi
         {
             throw new ArgumentException(
                 $"The centre of motion of the elements, {observer.Name} ({observer.NaifId}), is not a celestial body: a barycenter " +
-                "(0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier above 1000, not a " +
-                "spacecraft nor a site.", paramName);
+                "(0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier from 1001 to " +
+                "999999999, not a spacecraft, a site nor a star of the library (1000000000 and above).", paramName);
         }
     }
 

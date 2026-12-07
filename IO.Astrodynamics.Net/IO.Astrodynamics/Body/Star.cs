@@ -132,7 +132,7 @@ public class Star : CelestialBody
     /// (#723, decided by S. Guillet, 2026-12-03).</exception>
     public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
         double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
-        double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity) : base((int)1E+09 + catalogNumber, name, mass)
+        double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity) : base(FirstStarNaifId + catalogNumber, name, mass)
     {
         // A parallax that gives no distance in front of the star (#732, decided by S. Guillet, 2026-11-17): 0, a negative
         // value, NaN or an infinity, and a positive value so small that 1/parallax parsecs overflows a double

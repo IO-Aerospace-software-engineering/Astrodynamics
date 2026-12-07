@@ -343,12 +343,22 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// SPICE's NOTO (398989) and NEW NORCIA (398990), 398 being no body (<see cref="SpiceApi.IsSiteOfNamedBody"/>).
     /// </summary>
     /// <remarks>For an identifier of the form of a site, reads the name of its body in SPICE under the shared lock.</remarks>
-    public bool IsAsteroid => this.NaifId is > 1000 and < 1000000000 && !SpiceApi.IsSiteOfNamedBody(NaifId);
+    public bool IsAsteroid => this.NaifId is > 1000 and < FirstStarNaifId && !SpiceApi.IsSiteOfNamedBody(NaifId);
 
     /// <summary>
-    /// Gets a value indicating whether the celestial item is a star.
+    /// Gets a value indicating whether the celestial item is a star: an identifier of 1000000000 and above, that of a
+    /// <see cref="Star"/> (1000000000 plus its catalog number), so that the star of catalog number 0 is one (#931, decided
+    /// by S. Guillet, 2026-12-07: before, above 1000000000, and 1000000000 was neither a star nor an asteroid).
     /// </summary>
-    public bool IsStar => this.NaifId > 1000000000;
+    public bool IsStar => this.NaifId >= FirstStarNaifId;
+
+    /// <summary>
+    /// The first identifier of the stars of the library, 1000000000 (<see cref="IsStar"/>), the end of the asteroids
+    /// (<see cref="IsAsteroid"/>) and of the identifiers of the natural bodies, which the natural-body constructors, the
+    /// native record of <see cref="SpiceApi.GetCelestialBodyInfo"/> and <c>CelestialBody::IsAsteroid</c> of the native
+    /// layer stop below (#931).
+    /// </summary>
+    internal const int FirstStarNaifId = 1000000000;
 
     /// <summary>
     /// Gets a value indicating whether the celestial item is a Lagrange point.
@@ -388,8 +398,15 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="frame">Initial orbital parameters frame</param>
     /// <param name="epoch">Epoch</param>
     /// <param name="geopotentialModelParameters"></param>
+    /// <exception cref="ArgumentException"><paramref name="naifId"/> is 1000000000 or above, the identifier of a star
+    /// (<see cref="IsStar"/>), which the natural-body constructors refuse whatever the data provider holds: build a
+    /// <see cref="Star"/> from its catalog. Checked before the data provider is read (#931, decided by S. Guillet, 2026-12-07: before, an identifier of
+    /// that range a kernel names was read, its record about the Sun and the solar system barycentre, and the constructor
+    /// threw <see cref="ArgumentException"/> "Invalid Naif Id" naming no parameter; one no kernel names threw the
+    /// provider's <see cref="ArgumentException"/>, naming <c>naifId</c>).</exception>
     protected CelestialItem(int naifId, Frame frame, in Time epoch, GeopotentialModelParameters geopotentialModelParameters = null)
     {
+        ThrowIfStarId(naifId);
         _dataProvider = Configuration.Instance.DataProvider;
         _listedByAnyObserver = true;
         ExtendedInformation = _dataProvider.GetCelestialBodyInfo(naifId);
@@ -411,6 +428,21 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         if (NaifId == 0) return;
         if (IsPlanet || IsMoon || IsBarycenter || IsSun)
             InitialOrbitalParameters = ReadStateAboutBarycenter(epoch, frame);
+    }
+
+    /// <summary>
+    /// Refuses the identifier of a star (<see cref="FirstStarNaifId"/> and above) where a natural body is read from the
+    /// data provider or SPICE, naming <c>naifId</c> (#931): the natural-body constructors and
+    /// <see cref="SpiceApi.GetCelestialBodyInfo"/>.
+    /// </summary>
+    internal static void ThrowIfStarId(int naifId)
+    {
+        if (naifId >= FirstStarNaifId)
+        {
+            throw new ArgumentException(
+                $"The NAIF identifier {naifId} is that of a star of the library (1000000000 plus its catalog number), not of a natural body the data provider describes: build it with new Star(...) from its catalog.",
+                nameof(naifId));
+        }
     }
 
     /// <summary>
@@ -587,10 +619,12 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// </summary>
     /// <param name="naifId">The NAIF identifier.</param>
     /// <exception cref="ArgumentException">The data provider holds no information on <paramref name="naifId"/>
-    /// (<c>naifId</c>, #680).</exception>
+    /// (<c>naifId</c>, #680), or <paramref name="naifId"/> is 1000000000 or above, the identifier of a star
+    /// (<see cref="IsStar"/>), refused before any read (<c>naifId</c>, #931).</exception>
     /// <exception cref="InvalidOperationException">The data provider lacks the frame of a body.</exception>
     public static CelestialItem Create(int naifId)
     {
+        ThrowIfStarId(naifId);
         if (naifId < 10)
         {
             return new Barycenter(naifId);

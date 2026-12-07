@@ -2533,6 +2533,47 @@ TEST(API, GetCelestialBodyInfoProxyOfANamedSpacecraftReturnsNoRecord)
     EXPECT_EQ(0.0, res.GM);
 }
 
+// #931 (decided by S. Guillet, 2026-12-07): the record of an identifier a kernel names follows the .NET identifier rules on
+// both sides of 1000000000, the first star of the library. A text kernel of this test names 999999999, 1000000000 and
+// 1000000001 (no kernel of the tests names them, nor SPICE's built-in names, checked by bodc2n_c before the load): the first
+// is an asteroid about the Sun and the solar system barycentre; the other two have no record, the Id -1 and the message of
+// the search of the centre of motion, as a named spacecraft (before, the Sun and 0, which the .NET searches did not give)
+TEST(API, GetCelestialBodyInfoProxyStopsTheAsteroidsBelowTheStars)
+{
+#if !defined(_WIN32)
+    for (int id: {999999999, 1000000000, 1000000001})
+    {
+        SpiceChar name[32]{};
+        SpiceBoolean found{SPICETRUE};
+        bodc2n_c(id, 32, name, &found);
+        ASSERT_FALSE(found) << id;
+    }
+#endif
+    const auto file = LoadTextKernel("ioa_931_cpp_names.tpc",
+                                     "NAIF_BODY_NAME += ( 'IOA 931 ASTEROID', 'IOA 931 STAR 0', 'IOA 931 STAR 1' )\n"
+                                     "NAIF_BODY_CODE += ( 999999999, 1000000000, 1000000001 )");
+
+    const auto asteroid = GetCelestialBodyInfoProxy(999999999);
+    EXPECT_STREQ("", GetLastErrorProxy());
+    EXPECT_EQ(999999999, asteroid.Id);
+    EXPECT_STREQ("IOA 931 ASTEROID", asteroid.Name);
+    EXPECT_EQ(10, asteroid.CenterOfMotionId);
+    EXPECT_EQ(0, asteroid.BarycenterOfMotionId);
+
+    for (int id: {1000000000, 1000000001})
+    {
+        IO::Astrodynamics::API::DTO::CelestialBodyDTO res;
+        EXPECT_NO_THROW(res = GetCelestialBodyInfoProxy(id));
+        ExpectFailureReported("Invalid Naif Id : " + std::to_string(id));
+        EXPECT_EQ(-1, res.Id) << id;
+        EXPECT_STREQ("", res.Name) << id;
+        EXPECT_EQ(-1, res.CenterOfMotionId) << id;
+        EXPECT_EQ(-1, res.BarycenterOfMotionId) << id;
+    }
+
+    UnloadTextKernel(file);
+}
+
 // #712: a failed ReadOrientationProxy left SPICE failed (ckgp_c's error after the fallback), so that the next native call
 // failed with that stale message, and reported "No orientation found" instead of SPICE's message. A CK of a native
 // spacecraft (its clock written and loaded by its constructor) read in a frame SPICE does not know: false, SPICE's message

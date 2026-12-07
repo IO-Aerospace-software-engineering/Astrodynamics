@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include <CelestialBody.h>
+#include <InvalidArgumentException.h>
 #include <OrbitalParameters.h>
 #include <TDB.h>
 #include <limits>
@@ -243,6 +244,27 @@ TEST(CelestialBody, IdentifierCategories)
     ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsMoon(396));
     ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsMoon(399));
     ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsPlanet(399));
+}
+
+// The bound of the asteroids and the stars, as the .NET CelestialItem classes them (#931, decided by S. Guillet, 2026-12-07):
+// 999999999 an asteroid about the Sun and the solar system barycentre, 1000000000 and 1000000001 the stars of the library,
+// no category of the native layer, so that the searches of the centre and the barycentre throw (before, the Sun and 0)
+TEST(CelestialBody, AsteroidsStopBelowTheStars)
+{
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1001));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(999999999));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000000000));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000000001));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(std::numeric_limits<int>::max()));
+
+    ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(999999999));
+    ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(999999999));
+    for (int id: {1000000000, 1000000001, std::numeric_limits<int>::max()})
+    {
+        ASSERT_THROW(IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(id), IO::Astrodynamics::Exception::InvalidArgumentException) << id;
+        ASSERT_THROW(IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(id), IO::Astrodynamics::Exception::InvalidArgumentException) << id;
+    }
 }
 
 TEST(CelestialBody, GetJValue)

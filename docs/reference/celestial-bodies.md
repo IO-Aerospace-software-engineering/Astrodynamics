@@ -40,7 +40,10 @@ A body built from its identifier (`new CelestialBody(id)`, `CelestialItem.Create
 loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for the default `SpiceDataProvider`):
 
 - its name, which SPICE gives (`bodc2n_c`, built-in names or a kernel's `NAIF_BODY_NAME`); an identifier SPICE does not
-  name throws `ArgumentException` (#672), as one that is not a celestial body does (#560);
+  name throws `ArgumentException` (#672), as one that is not a celestial body does (#560), and one of 1000000000 and
+  above, a star's (`IsStar`), before any read, naming `naifId`, whatever the kernels name: build a [Star](stars.md)
+  ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931); before 11.3.1 the native record gave such an identifier a kernel names the Sun and 0, and the constructor then
+  threw "Invalid Naif Id" naming no parameter);
 - its GM from `BODYnnn_GM`, 0 when the kernel pool has none (Elara, Nereid: 39 bodies of `pck00011.tpc` have radii and
   no GM in `gm_de440.tpc`); such a body, as a Lagrange point or a site, which have a GM of 0, has no orbits about it:
   the conversions of orbital parameters about it and their two-body motion throw `InvalidOperationException` naming
@@ -58,7 +61,7 @@ built and Elara was built with a garbage frame name. A site identifier (399013, 
 of GM 0 and frame `DSS-13_TOPO`, about its body (`CenterOfMotionId` 399, `BarycenterOfMotionId` 3, `IsAsteroid` false;
 before 11.0.0 an asteroid about the Sun, [#651](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/651)):
 build a `Site` instead. The rule needs SPICE to name the body (identifier / 1000): SPICE's NOTO (398989) and NEW NORCIA
-(398990), ESA stations of no body 398, are classed as any identifier above 1000; as observers of the reads by
+(398990), ESA stations of no body 398, are classed as an asteroid, 1001 to 999999999; as observers of the reads by
 identifiers they are objects of the kernels read by their identifier
 ([#750](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/750), see the
 [SPICE API](spice-api.md)), and so is `CelestialItem.Create` of them when no kernel gives them a frame, while `new CelestialBody` of them throws
