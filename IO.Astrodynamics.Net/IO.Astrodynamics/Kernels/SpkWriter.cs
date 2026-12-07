@@ -11,7 +11,7 @@ namespace IO.Astrodynamics.Kernels;
 
 /// <summary>
 /// A managed writer of SPK files of type 9 (Lagrange interpolation, unequal time steps), one segment per arc of states
-/// (#540): the native writer writes one segment per file, of degree 15. The file is a DAF in the little-endian
+/// (#540) or per run of an arc (#915, <see cref="SpkSegmentation"/>): the native writer writes one segment per file, of degree 15. The file is a DAF in the little-endian
 /// IEEE format (<c>LTL-IEEE</c>), as the DAF and SPK Required Reading of NAIF define it: a file record, one summary record
 /// and one name record for each 25 segments, and one more after a full one, then the data of each segment, with no comment
 /// area.
@@ -47,7 +47,7 @@ internal static class SpkWriter
     internal const int MaximumDegree = 7;
 
     /// <summary>
-    /// Writes the bytes of a file built by <see cref="BuildType9"/> to <paramref name="file"/>, replacing it; its directory
+    /// Writes the bytes of a file built by <see cref="BuildType9(int, int, IReadOnlyList{SpkSegment})"/> to <paramref name="file"/>, replacing it; its directory
     /// is created when it does not exist, as the native writer does.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="file"/> or <paramref name="bytes"/> is null.</exception>
@@ -68,49 +68,77 @@ internal static class SpkWriter
     internal static double Seconds(StateVector state) => state.Epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds;
 
     /// <summary>
-    /// The bytes of the SPK of <paramref name="arcs"/>, each one segment of type 9, checked before anything is written: the
-    /// arcs in time order, each of at least two states in strictly increasing epoch order, in SI units, relative to the
-    /// centre of their first state; <paramref name="frameCode"/> the SPICE code of their frame (1 for J2000). An
-    /// arc whose states are all one TDB second of the file (its epochs within the resolution of the double, 1.2e-7 s in
-    /// 2024: an impulse that close to the start or the end of the propagation) cannot be a segment and is left out: SPICE
-    /// reads there the neighbouring segment, which starts or ends at that second. The mirror of <c>spkw09</c>: every other
-    /// state given is written, two states a few ticks apart included, which SPICE's read amplifies; the stored states of a
-    /// spacecraft are thinned before (<c>Spacecraft.SpkNodes</c>, #858).
+    /// The bytes of the SPK of <paramref name="arcs"/>, each one segment of type 9 that covers it whole
+    /// (<see cref="BuildType9(int, int, IReadOnlyList{SpkSegment})"/> of each arc from its first to its last state).
     /// </summary>
     /// <exception cref="ArgumentException">No arc, an arc of fewer than two states, or epochs not strictly increasing in
     /// an arc.</exception>
     internal static byte[] BuildType9(int body, int frameCode, IReadOnlyList<StateVector[]> arcs)
     {
         if (arcs == null || arcs.Count == 0) throw new ArgumentException("No states to write.", nameof(arcs));
-        var written = new List<StateVector[]>(arcs.Count);
+        var segments = new SpkSegment[arcs.Count];
         for (int k = 0; k < arcs.Count; k++)
         {
             var arc = arcs[k];
             if (arc.Length < 2) throw new ArgumentException($"Arc {k} holds fewer than two states.", nameof(arcs));
-            if (Seconds(arc[0]) == Seconds(arc[^1])) continue;
-            written.Add(arc);
+            segments[k] = new SpkSegment(arc, 0, arc.Length - 1);
         }
 
-        if (written.Count == 0) throw new ArgumentException("No states to write.", nameof(arcs));
-        arcs = written;
+        return BuildType9(body, frameCode, segments, nameof(arcs));
+    }
+
+    /// <summary>
+    /// The bytes of the SPK of <paramref name="segments"/>, each one segment of type 9, checked before anything is
+    /// written: the segments in time order, each of at least two states in strictly increasing epoch order, in SI units,
+    /// relative to the centre of their first state; <paramref name="frameCode"/> the SPICE code of their frame (1 for
+    /// J2000). A segment covers the epochs of its states <see cref="SpkSegment.First"/> to <see cref="SpkSegment.Last"/>
+    /// (its summary's start and end, <c>spkw09</c>'s <c>first</c> and <c>last</c>) and may hold states outside them, which
+    /// SPICE's read interpolates but never reads alone (#915). A segment whose coverage is one TDB second of the file (its
+    /// epochs within the resolution of the double, 1.2e-7 s in 2024: an impulse that close to the start or the end of the
+    /// propagation) cannot be a segment and is left out: SPICE reads there the neighbouring segment, which starts or ends
+    /// at that second. The mirror of <c>spkw09</c>: every state given is written, two states a few ticks apart included,
+    /// which SPICE's read amplifies; the stored states of a spacecraft are thinned and split before
+    /// (<c>Spacecraft.SpkNodes</c>, #858, and <see cref="SpkSegmentation"/>, #915).
+    /// </summary>
+    /// <exception cref="ArgumentException">No segment, a segment of fewer than two states or whose coverage is not
+    /// <c>0 &lt;= First &lt; Last &lt; States.Length</c>, or epochs not strictly increasing in a segment.</exception>
+    internal static byte[] BuildType9(int body, int frameCode, IReadOnlyList<SpkSegment> segments) =>
+        BuildType9(body, frameCode, segments, nameof(segments));
+
+    private static byte[] BuildType9(int body, int frameCode, IReadOnlyList<SpkSegment> segments, string parameter)
+    {
+        if (segments == null || segments.Count == 0) throw new ArgumentException("No states to write.", parameter);
+        var written = new List<SpkSegment>(segments.Count);
+        for (int k = 0; k < segments.Count; k++)
+        {
+            var segment = segments[k];
+            if (segment.States == null || segment.States.Length < 2)
+                throw new ArgumentException($"Arc {k} holds fewer than two states.", parameter);
+            if (segment.First < 0 || segment.First >= segment.Last || segment.Last >= segment.States.Length)
+                throw new ArgumentException($"Arc {k} covers states {segment.First} to {segment.Last} of {segment.States.Length}.", parameter);
+            if (Seconds(segment.States[segment.First]) == Seconds(segment.States[segment.Last])) continue;
+            written.Add(segment);
+        }
+
+        if (written.Count == 0) throw new ArgumentException("No states to write.", parameter);
 
         // A full summary record is followed by an empty one, as the DAF Required Reading has it and CSPICE writes it: its
         // append (dafena) needs it (review of PR 1 of #554, spk-F1)
-        int summaryRecords = arcs.Count / SummariesPerRecord + 1;
+        int summaryRecords = written.Count / SummariesPerRecord + 1;
         int firstDataRecord = 2 + 2 * summaryRecords;
         var data = new List<double>();
         var summaries = new List<(double Start, double End, int Center, int Begin, int Last, string Name)>();
         int nextAddress = (firstDataRecord - 1) * RecordWords + 1;
-        for (int k = 0; k < arcs.Count; k++)
+        for (int k = 0; k < written.Count; k++)
         {
-            var arc = arcs[k];
+            var arc = written[k].States;
             int n = arc.Length;
             var epochs = new double[n];
             for (int i = 0; i < n; i++)
             {
                 epochs[i] = Seconds(arc[i]);
                 if (i > 0 && epochs[i] <= epochs[i - 1])
-                    throw new ArgumentException($"The epochs of arc {k} are not strictly increasing.", nameof(arcs));
+                    throw new ArgumentException($"The epochs of arc {k} are not strictly increasing.", parameter);
             }
 
             int begin = nextAddress;
@@ -134,7 +162,7 @@ internal static class SpkWriter
             data.Add(n);
             int words = 7 * n + (n - 1) / DirectoryStep + 2;
             nextAddress += words;
-            summaries.Add((epochs[0], epochs[^1], arc[0].Observer.NaifId, begin, nextAddress - 1, $"Seg{k + 1}"));
+            summaries.Add((epochs[written[k].First], epochs[written[k].Last], arc[0].Observer.NaifId, begin, nextAddress - 1, $"Seg{k + 1}"));
         }
 
         int dataRecords = (data.Count + RecordWords - 1) / RecordWords;
@@ -202,3 +230,11 @@ internal static class SpkWriter
     private static void WriteInt(byte[] bytes, int offset, int value) =>
         BinaryPrimitives.WriteInt32LittleEndian(new Span<byte>(bytes, offset, 4), value);
 }
+
+/// <summary>
+/// A segment of type 9 to write (#915): its states, in strictly increasing epoch order, and the indices of the first and
+/// the last state of its coverage, the interval of the summary SPICE selects it by; the states before
+/// <see cref="First"/> and after <see cref="Last"/> are read by the interpolation only.
+/// </summary>
+internal readonly record struct SpkSegment(StateVector[] States, int First, int Last);
+

@@ -583,6 +583,26 @@ internal static partial class CspiceDirect
         }
     }
 
+    /// <summary>Writes the given segments of type 9 with CSPICE's own writer, each covering [first, last] within its epochs
+    /// (<c>spkw09</c>'s descriptor bounds, #915), in J2000, no comment area.</summary>
+    internal static void WriteType9(string path, int body,
+        IReadOnlyList<(int Center, int Degree, double First, double Last, double[] Epochs, double[] States, string Name)> segments)
+    {
+        lock (SpiceApi.SyncRoot)
+        {
+            spkopn_c(path, "IO.Astrodynamics", 0, out int handle);
+            Check("spkopn");
+            foreach (var s in segments)
+            {
+                spkw09_c(handle, body, s.Center, "J2000", s.First, s.Last, s.Name, s.Degree, s.Epochs.Length, s.States, s.Epochs);
+                Check("spkw09");
+            }
+
+            spkcls_c(handle);
+            Check("spkcls");
+        }
+    }
+
     /// <summary>Appends a segment of type 9 to an existing SPK with CSPICE's own writer, in J2000: <c>dafopw</c> (what
     /// <c>spkopa</c> calls, which the library does not export), <c>spkw09</c>, <c>spkcls</c>; CSPICE's append (<c>dafbna</c>,
     /// <c>dafena</c>) needs the DAF's summary records to be as the DAF Required Reading lays them out.</summary>

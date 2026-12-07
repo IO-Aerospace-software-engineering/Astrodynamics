@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Kernels;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
@@ -1649,7 +1650,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     $"Spacecraft {Name} has no stored state to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
             try
             {
-                return Kernels.SpkWriter.BuildType9(NaifId, 1, SpkArcs(arcs));
+                return Kernels.SpkWriter.BuildType9(NaifId, 1, SpkSegments(arcs));
             }
             catch (ArgumentException e) when (asState)
             {
@@ -1845,6 +1846,13 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// +1800 s, 7.1 m before). An arc of mixed steps may lose states at the edges of its dense part, where the 8
         /// states mix both steps. No output of a propagation is that near another: its SPK is unchanged, byte for byte.
         /// The stored states stay as given.
+        /// An arc one of whose SPICE windows (the 8 states the type-9 read takes by index around an epoch) would amplify
+        /// the errors of its states by more than <see cref="PropagatedEphemeris.StencilLebesgueBound"/>, the bound of the
+        /// managed read (#861), is written as one segment per run of comparable steps, each covering its run and holding
+        /// beyond it the states of its neighbours its windows read, thinned to its step (#915, decided by S. Guillet,
+        /// 2026-12-07, <see cref="SpkSegmentation"/>): beside a dense window SPICE read the states of one side, 2.85e3 m
+        /// off SGP4 for the ISS's states every 60 s with a window every 0.1 s, and 9.1e-3 m since. The outputs of every
+        /// propagation stay within the bound (8.52 at most): their SPK is one segment per arc, unchanged, byte for byte.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or it stores no state: nothing is
         /// written (decision 81 of #668, decided by S. Guillet, 2026-11-23; #799(e): before 11.0.0,
@@ -1863,29 +1871,26 @@ namespace IO.Astrodynamics.Body.Spacecraft
             SpiceApi.Instance.WriteEphemerisBytes(outputFile, EphemerisKernelBytes(asState: false));
         }
 
-        // The arcs an SPK holds: an impulse at the end of a propagation opens an arc of one state at the epoch where the arc
-        // before it ends (#575), which no segment can hold (type 9 needs two epochs at least): it is not written, whether it
-        // is the last arc or a window added after a gap follows it (decision 90 of #668), and SPICE reads the state before
+        // The segments an SPK holds: an impulse at the end of a propagation opens an arc of one state at the epoch where the
+        // arc before it ends (#575), which no segment can hold (type 9 needs two epochs at least): it is not written, whether
+        // it is the last arc or a window added after a gap follows it (decision 90 of #668), and SPICE reads the state before
         // the impulse there; an arc of one state apart from the others is passed on, and refused (decision 87). Each arc
-        // written holds its SpkNodes (#858)
-        private static IReadOnlyList<StateVector[]> SpkArcs(IReadOnlyList<StateVector[]> arcs)
+        // written holds its SpkNodes (#858), as one segment, or as the segments of its runs where SPICE's 8-state window
+        // would amplify the errors of its states by more than the bound of the stored states' read (#915, SpkSegmentation)
+        private static IReadOnlyList<SpkSegment> SpkSegments(IReadOnlyList<StateVector[]> arcs)
         {
-            var written = new List<StateVector[]>(arcs.Count);
-            bool changed = false;
+            var written = new List<SpkSegment>(arcs.Count);
+            int arc = 0;
             for (int i = 0; i < arcs.Count; i++)
             {
-                if (i > 0 && arcs[i].Length == 1 && arcs[i][0].Epoch == arcs[i - 1][^1].Epoch)
-                {
-                    changed = true;
-                    continue;
-                }
-
-                var nodes = SpkNodes(arcs[i]);
-                changed |= !ReferenceEquals(nodes, arcs[i]);
-                written.Add(nodes);
+                if (i > 0 && arcs[i].Length == 1 && arcs[i][0].Epoch == arcs[i - 1][^1].Epoch) continue;
+                // The writer's refusal, before anything is written, as before #915
+                if (arcs[i].Length < 2) throw new ArgumentException($"Arc {arc} holds fewer than two states.", nameof(arcs));
+                written.AddRange(SpkSegmentation.Split(SpkNodes(arcs[i]), PropagatedEphemeris.StencilLebesgueBound));
+                arc++;
             }
 
-            return changed ? written : arcs;
+            return written;
         }
 
         /// <summary>

@@ -150,7 +150,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
 | `AddPropagatedStates(params StateVector[])` | Add the states of one window to the stored states, in ICRF: one window per call, a new arc when it meets no stored arc, a read in the gap between two windows throwing ([The stored states across an impulse](#the-stored-states-across-an-impulse)); a propagation replaces them |
 | `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
@@ -528,8 +528,8 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   }
   // Disposed: the files the call loaded are unloaded, and stay on disk
   ```
-- **`WriteEphemeris`** writes the stored states, in J2000: one segment of type 9 (Lagrange, unequal steps) per arc, in
-  time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
+- **`WriteEphemeris`** writes the stored states, in J2000: one segment of type 9 (Lagrange, unequal steps) per arc (per
+  run of an arc of mixed steps, below), in time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
   later segment, the state after it, is the one SPICE reads, and 1 µs before it the earlier one, the state before. The
   file is written by the library's managed DAF writer (`LTL-IEEE`), in SSB mode and about any central body alike;
   CSPICE's `spkw09_c`, fed the same segments, writes the same file, byte for byte, up to 24 segments (one summary
@@ -560,6 +560,33 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
   s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
   is that near another, and its SPK is unchanged, byte for byte. The stored states stay as given.
+  An arc of mixed steps is written as several segments
+  ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), decided by S. Guillet,
+  2026-12-07). SPICE's type-9 read interpolates the 8 states of a segment chosen by index, the epoch between the middle
+  two (indices j − 4 to j + 3, shifted to stay inside the segment), not the 8 nearest: beside a window of a much shorter
+  step it read the states of one side and extrapolated them, as the managed read did before #861 (the ISS every 60 s
+  with a window over (3600, 3660) s every 0.5 and 0.1 s: 6.2e-3 m and 2.85e3 m off SGP4; 4.29e3 m with a second window
+  of 0.1 s one step after the first). The writer measures each window as the managed read measures its stencil, by its
+  Lebesgue function, against the same bound of 32 (internal `PropagatedEphemeris.StencilLebesgueBound`), at the 7
+  eighths of each step between two states. An arc whose every window is within the bound is one segment, as before:
+  the outputs of every propagation are (8.52 at most), and so is any grid of one step whose first and last steps are 0.1
+  to 1.1 step (12.6), so the SPK of a propagation is unchanged, byte for byte. Another is cut into runs of consecutive
+  states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the later
+  segment: a run takes the next state as long as every window of its segment stays within the bound, a run of one step
+  whatever its bound. Beyond its coverage, the interval of its summary, a segment holds the states of the arc outside
+  the run that its windows read, nearest first, each at least 0.9 of the run's step at that end from the one before it
+  (internal `Kernels/SpkSegmentation`): the windows at the ends of a run read its neighbours thinned to its own step, the
+  grid that continues across a dense window, so that a single step between two dense windows reads as the grid (3.9e3 m
+  off SGP4 with a segment of its two states alone). SPICE never reads such a state alone, and `spkw09_c`, given each
+  segment with its coverage as `first` and `last`, writes the same file, byte for byte. The same cases then read
+  8.7e-4 m and 9.1e-3 m off SGP4, and 9.1e-3 m with the second window, of the order of the managed read (8.7e-4 m and
+  8.2e-3 m), the worst in the step that #858's thinning leaves at the edge of the window. As for the managed read, the
+  rule bounds the amplification of the errors of the states, not the truncation of a grid too sparse for the motion:
+  on a GTO sampled every 60 to 600 s near its perigee, whose states are exact, the segments read as the grid alone or
+  better, where one segment, which extrapolated the window from both sides, could read closer (up to 7.5 times:
+  1.1e3 m against 1.4e2 m beside a window every 10 s at the perigee of a GTO every 300 s, whose grid alone reads 2.0e3 m
+  off). Steps graded by a factor of 3 inside an arc stay one segment, but not within the 8 states of an end of the arc,
+  where the window cannot be centred: that end is a segment of its own.
   `SpiceApi.WriteEphemeris`, the raw writer, writes every state it is given, as `spkw09_c`. The file is built and
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree

@@ -2603,7 +2603,7 @@ public class SpiceApi
     }
 
     /// <summary>
-    /// Writes the bytes of an SPK the managed writer built (<see cref="Kernels.SpkWriter.BuildType9"/>), as
+    /// Writes the bytes of an SPK the managed writer built (<see cref="Kernels.SpkWriter.BuildType9(int, int, IReadOnlyList{Kernels.SpkSegment})"/>), as
     /// <see cref="WriteEphemerisArcs"/> writes them: the file it replaces unloaded first, the new one left unloaded.
     /// </summary>
     /// <exception cref="SpiceException">SPICE failed to unload the file it replaces, as <see cref="WriteEphemerisArcs"/>.</exception>

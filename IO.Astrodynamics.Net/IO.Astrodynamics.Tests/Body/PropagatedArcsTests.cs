@@ -332,6 +332,10 @@ public class PropagatedArcsTests
         Assert.True(run.ImpulseEpochs.Length >= 1, "no impulse executed");
         // Every arc of a propagation is written whole, its SPK byte for byte as before #858 (Spacecraft.SpkNodes)
         Assert.All(arcs, arc => Assert.Same(arc, Spacecraft.SpkNodes(arc)));
+        // ... and as one segment of its own states (#915): SPICE's 8-state windows on a propagation's outputs amplify the
+        // errors of its states by 8.52 at most over these cases, below the bound of the split
+        Assert.All(arcs.Where(arc => arc.Length >= 2), arc => Assert.Same(arc,
+            Assert.Single(IO.Astrodynamics.Kernels.SpkSegmentation.Split(arc, PropagatedEphemeris.StencilLebesgueBound)).States));
         Assert.True(m.FarReads > 0, "no far read");
         // Far from the impulses, the reads are those of the former sort of every stored state, to the bit
         Assert.Equal(0, m.FarDiffering);

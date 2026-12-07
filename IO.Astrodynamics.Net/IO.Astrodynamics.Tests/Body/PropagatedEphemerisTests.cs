@@ -475,7 +475,7 @@ public class PropagatedEphemerisTests
         var two = new[] { State(0.0), State(10.0) };
         Assert.Throws<ArgumentNullException>(() => IO.Astrodynamics.Kernels.SpkWriter.Write(null, IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, new[] { two })));
         Assert.Throws<ArgumentNullException>(() => IO.Astrodynamics.Kernels.SpkWriter.Write(file, null));
-        Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, null));
+        Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, (IReadOnlyList<StateVector[]>)null));
         Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, Array.Empty<StateVector[]>()));
         Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, new[] { new[] { State(0.0) } }));
         Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Kernels.SpkWriter.BuildType9(-540, 1, new[] { new[] { State(10.0), State(0.0) } }));
