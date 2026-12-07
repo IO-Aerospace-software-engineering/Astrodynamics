@@ -1,6 +1,8 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using IO.Astrodynamics.OrbitalParameters;
 using Xunit;
 using Xunit.Abstractions;
@@ -13,13 +15,18 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters;
 /// <see cref="InvalidOperationException"/> says so and why, with the exception of the iteration that ended the fit as
 /// inner exception, and prints no best position error (before, "Best position error: 1797693134862315…m", the
 /// <see cref="double.MaxValue"/> of no TLE, and no cause); a fit that produced TLEs but did not converge reports its best
-/// position error as before; a fit that converges returns a TLE of the elements it fits.
+/// position error, the number of iterations that ran and why they stopped (#934: the limit, no improvement, or an
+/// iteration's exception; before, <see cref="TleFitOptions.MaxIterations"/> whatever number ran), the error in the
+/// invariant culture (<see cref="TleFitFailureCultureTests"/> under fr-FR); a fit that converges returns a TLE of the
+/// elements it fits.
 /// </summary>
 public class TleFitFailureTests
 {
     private static readonly TimeSystem.Time Epoch = new(2021, 1, 20, 12, 50, 14, TimeSystem.TimeScale.UTC);
 
-    private static readonly string[] IssLines =
+    // Copied by the child process IO.Astrodynamics.Tests.Culture (Program.TleFitIssLines), which TleFitFailureCultureTests
+    // compares with this process
+    internal static readonly string[] IssLines =
     [
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
         "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703"
@@ -97,8 +104,26 @@ public class TleFitFailureTests
         Assert.Null(e.InnerException);
     }
 
+    // The message of a fit that produced TLEs without converging (#934): the iterations that ran, out of the maximum unless
+    // every one ran, why they stopped, then the best position error with two decimals in the invariant culture, and the
+    // message of the iteration that threw, if one did
+    private static readonly Regex MeasuredFailure = new(
+        @"^TLE conversion using Equinoctial elements failed after (?<ran>\d+)(?: of (?<max>\d+))? iterations?(?<why>[^.]*)\. " +
+        @"Best position error: (?<error>\d+\.\d{2})m(?<cause>\. .*)?$", RegexOptions.Singleline);
+
+    private static (int Ran, int? Max, string Why, double Error, string Cause) ReadMeasuredFailure(string message)
+    {
+        var match = MeasuredFailure.Match(message);
+        Assert.True(match.Success, message);
+        return (int.Parse(match.Groups["ran"].Value, CultureInfo.InvariantCulture),
+            match.Groups["max"].Success ? int.Parse(match.Groups["max"].Value, CultureInfo.InvariantCulture) : null,
+            match.Groups["why"].Value,
+            double.Parse(match.Groups["error"].Value, CultureInfo.InvariantCulture),
+            match.Groups["cause"].Success ? match.Groups["cause"].Value[2..] : null);
+    }
+
     [Fact]
-    public void ToTle_ProducesTlesWithoutConverging_ReportsTheBestPositionError()
+    public void ToTle_ProducesTlesWithoutConverging_ReportsTheLimitAndTheBestPositionError()
     {
         // One iteration writes the osculating elements of the ISS as mean elements, whose SGP4 state lies kilometres off
         // the state (the short-period terms), above the 10 km the fit accepts (asserted below), and stops: no TLE within
@@ -109,13 +134,66 @@ public class TleFitFailureTests
             state.ToTle("ISS", 25544, "98067A", new TleFitOptions { MaxIterations = 1 }));
         _output.WriteLine(e.Message);
 
-        Assert.Contains("failed after 1 iterations. Best position error: ", e.Message);
+        var (ran, max, why, error, cause) = ReadMeasuredFailure(e.Message);
+        Assert.Equal(1, ran);
+        Assert.StartsWith("TLE conversion using Equinoctial elements failed after 1 iteration, the maximum.", e.Message);
+        Assert.Null(max);
+        Assert.Equal(", the maximum", why);
         // Measured 11750.66 m on Linux x64
-        var error = double.Parse(e.Message[(e.Message.LastIndexOf(": ", StringComparison.Ordinal) + 2)..^1],
-            System.Globalization.CultureInfo.CurrentCulture);
         Assert.True(error >= 1e4, $"best position error {error} m");
+        Assert.Null(cause);
         Assert.DoesNotContain("no iteration produced a TLE", e.Message);
         Assert.DoesNotContain("1797693134862315", e.Message);
+        Assert.Null(e.InnerException);
+    }
+
+    [Fact]
+    public void ToTle_AnIterationThrowsAfterATle_ReportsTheIterationsThatRanAndTheCause()
+    {
+        // A deep-space orbit (SDP4) of a = 200 000 km, e = 0.95, i = 175°, ω = 1 rad: the first trial, its osculating
+        // elements written as mean elements, lies thousands of kilometres off the state, and the first correction gives
+        // elements SGP4 refuses ("TLE elements suborbital"), so the second iteration throws (measured on Linux x64: 2 of 15,
+        // best error 8447512.18 m; every orbit of a = 200 or 250 Mm, e = 0.93 to 0.96, i = 175° or 178° at this ω throws at
+        // iteration 2, a correction of thousands of kilometres, not the rounding of a singularity). Before #934 the
+        // message said "after 15 iterations"
+        var orbit = new KeplerianElements(200_000_000.0, 0.95, 175.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.1, 1.0, 0.3,
+            EarthAtEpoch, Epoch, Frames.Frame.TEME);
+
+        var e = Assert.Throws<InvalidOperationException>(() => orbit.ToTle("RETRO175", 12345, "20001A"));
+        _output.WriteLine(e.Message);
+
+        var (ran, max, why, error, cause) = ReadMeasuredFailure(e.Message);
+        Assert.Equal(15, max);
+        // A TLE was measured before the iteration that threw, which ended the fit before the limit
+        Assert.InRange(ran, 2, 14);
+        Assert.Equal($": iteration {ran} threw", why);
+        Assert.True(error >= 1e4, $"best position error {error} m");
+        Assert.DoesNotContain("no iteration produced a TLE", e.Message);
+        Assert.NotNull(e.InnerException);
+        Assert.Equal(e.InnerException.Message, cause);
+    }
+
+    [Fact]
+    public void ToTle_NoImprovement_ReportsTheIterationsThatRan()
+    {
+        // A deep-space orbit (SDP4) of a = 100 000 km, e = 0.8, equatorial: the fit stalls tens of kilometres off, and with
+        // a limit of 200 the early exit ends it once 50 iterations, after the 50th, have not improved its best error
+        // (measured on Linux x64: 57 of 200, best error 16350.34 m; 52 of 54 equatorial orbits of a = 90 to 110 Mm, e = 0.75 to
+        // 0.9 and three arguments of perigee take the early exit, after 56 to 69 iterations, the other two converge: a regime
+        // of the fit, not the noise of one orbit). Before #934 the message said "after 200 iterations"
+        var orbit = new KeplerianElements(100_000_000.0, 0.8, 0.0, 0.1, 0.2, 0.3, EarthAtEpoch, Epoch, Frames.Frame.TEME);
+
+        var e = Assert.Throws<InvalidOperationException>(() =>
+            orbit.ToTle("DEEP", 12345, "20001A", new TleFitOptions { MaxIterations = 200 }));
+        _output.WriteLine(e.Message);
+
+        var (ran, max, why, error, cause) = ReadMeasuredFailure(e.Message);
+        Assert.Equal(200, max);
+        // The early exit needs iteration 51 (index 50) and 50 iterations without improvement, and ends before the limit
+        Assert.InRange(ran, 51, 199);
+        Assert.Equal(": the position error did not improve in the last 50", why);
+        Assert.True(error >= 1e4, $"best position error {error} m");
+        Assert.Null(cause);
         Assert.Null(e.InnerException);
     }
 
@@ -123,21 +201,34 @@ public class TleFitFailureTests
     public void FitFailure_TlesWhoseErrorsAreNotFinite_SaysSo()
     {
         // The case no orbit reached in the tests: iterations ran, none threw, none measured a finite position error
-        var e = MeanElementsConverter.FitFailure(false, double.MaxValue, 15, null, -1);
+        var e = MeanElementsConverter.FitFailure(false, double.MaxValue, 15, 15, MeanElementsConverter.FitStop.IterationLimit, null);
         Assert.Contains("no iteration produced a TLE", e.Message);
         Assert.Contains("none of their position errors was finite", e.Message);
         Assert.Null(e.InnerException);
     }
 
     [Fact]
-    public void FitFailure_AnIterationThrowsAfterATle_KeepsTheBestErrorAndTheCause()
+    public void FitFailure_EachStop_GivesTheIterationsThatRanAndWhy()
     {
+        var limit = MeanElementsConverter.FitFailure(true, 12345.678, 15, 15, MeanElementsConverter.FitStop.IterationLimit, null);
+        Assert.Equal("TLE conversion using Equinoctial elements failed after 15 iterations, the maximum. Best position error: 12345.68m",
+            limit.Message);
+        Assert.Null(limit.InnerException);
+
+        var noImprovement = MeanElementsConverter.FitFailure(true, 12345.678, 200, 73, MeanElementsConverter.FitStop.NoImprovement, null);
+        Assert.Equal("TLE conversion using Equinoctial elements failed after 73 of 200 iterations: the position error did not " +
+                     "improve in the last 50. Best position error: 12345.68m", noImprovement.Message);
+        Assert.Null(noImprovement.InnerException);
+
         var cause = new ArgumentException("cause");
-        var e = MeanElementsConverter.FitFailure(true, 12345.678, 15, cause, 7);
-        Assert.Equal(
-            $"TLE conversion using Equinoctial elements failed after 15 iterations. Best position error: {12345.678:F2}m",
-            e.Message);
-        Assert.Same(cause, e.InnerException);
+        var thrown = MeanElementsConverter.FitFailure(true, 12345.678, 15, 7, MeanElementsConverter.FitStop.IterationFailed, cause);
+        Assert.Equal("TLE conversion using Equinoctial elements failed after 7 of 15 iterations: iteration 7 threw. " +
+                     "Best position error: 12345.68m. cause", thrown.Message);
+        Assert.Same(cause, thrown.InnerException);
+
+        // A best error of more than three digits, without group separators
+        var large = MeanElementsConverter.FitFailure(true, 1.5e9, 15, 15, MeanElementsConverter.FitStop.IterationLimit, null);
+        Assert.EndsWith("Best position error: 1500000000.00m", large.Message);
     }
 
     [Fact]
