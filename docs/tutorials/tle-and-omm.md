@@ -182,7 +182,7 @@ var newOmm = tle.ToOmm(originator: "My Organization");
 
 ### COSPAR ID Format
 
-TLE uses a compact international designator (e.g., `98067A`) while OMM uses the full COSPAR format with a hyphen (e.g., `1998-067A`). Conversions between the two formats are handled automatically, for a launch year of 1957 to 2056, the years the two-digit year of the TLE holds: `ToTle()` refuses a YYYY-NNNP of another year with `ArgumentException` (#917), writes a designator already in TLE form (`20001AB`) as it is, and refuses any other text, such as `2020-1A` or `1998-067a` (#938, #939).
+TLE uses a compact international designator (e.g., `98067A`) while OMM uses the full COSPAR format with a hyphen (e.g., `1998-067A`). Conversions between the two formats are handled automatically, for a launch year of 1957 to 2056, the years the two-digit year of the TLE holds: `ToTle()` refuses a YYYY-NNNP of another year with `ArgumentException` (#917), writes a designator already in TLE form (`20001AB`) as it is, and `1998067A`, `98-067A` or `1998-067-A` as `98067A`, and refuses any other text, such as `2020-1A` or `1998-067a` (#938, #939).
 
 ## OPM: Orbit Parameter Message
 

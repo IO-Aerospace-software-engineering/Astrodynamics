@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using IO.Astrodynamics.Ccsds;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -143,6 +144,49 @@ public class OmmMetadata
     /// </summary>
     internal static bool IsStandardInternationalDesignator(string objectId) =>
         TryReadInternationalDesignator(objectId, out var launchYear, out _) && IsLaunchYearInTleRange(launchYear);
+
+    // The three other spellings of a designator that Omm.ToTle writes (#938, decided by S. Guillet, 2026-12-08): YYYYNNNP,
+    // YY-NNNP and YYYY-NNN-P, ASCII digits and capital letters A-Z only, \z so that no final newline matches
+    private static readonly Regex OtherDesignatorSpellings = new(
+        @"^(?:(?<year>[0-9]{4})(?<rest>[0-9]{3}[A-Z]{1,3})|(?<yy>[0-9]{2})-(?<rest>[0-9]{3}[A-Z]{1,3})|" +
+        @"(?<year>[0-9]{4})-(?<number>[0-9]{3})-(?<piece>[A-Z]{1,3}))\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Reads <paramref name="objectId"/>, trimmed, as one of the three other spellings of an international designator that
+    /// <see cref="Omm.ToTle"/> writes, as it wrote them before #938: YYYYNNNP without the hyphen (<c>1998067A</c>), YY-NNNP
+    /// (<c>98-067A</c>) and YYYY-NNN-P (<c>1998-067-A</c>), ASCII digits and one to three capital letters A-Z, a four-digit
+    /// launch year within 1957 to 2056 (<see cref="IsLaunchYearInTleRange"/>); each one designator only (#938, decided by
+    /// S. Guillet, 2026-12-08). They are not the CCSDS form: the validator reports them with its information message.
+    /// </summary>
+    /// <param name="objectId">The <c>OBJECT_ID</c>.</param>
+    /// <param name="designator">The designator in TLE form, YYNNNP (<c>98067A</c>), null when the spelling does not hold.</param>
+    /// <returns>Whether <paramref name="objectId"/> is one of the three spellings.</returns>
+    internal static bool TryReadOtherDesignatorSpelling(string objectId, out string designator)
+    {
+        designator = null;
+        var id = objectId?.Trim();
+        if (string.IsNullOrEmpty(id))
+            return false;
+
+        var match = OtherDesignatorSpellings.Match(id);
+        if (!match.Success)
+            return false;
+
+        if (match.Groups["yy"].Success)
+        {
+            designator = match.Groups["yy"].Value + match.Groups["rest"].Value;
+            return true;
+        }
+
+        var year = match.Groups["year"].Value;
+        if (!IsLaunchYearInTleRange(int.Parse(year, NumberStyles.None, CultureInfo.InvariantCulture)))
+            return false;
+
+        designator = year.Substring(2) + (match.Groups["rest"].Success
+            ? match.Groups["rest"].Value
+            : match.Groups["number"].Value + match.Groups["piece"].Value);
+        return true;
+    }
 
     /// <summary>
     /// Gets the mean element theory as an enum value (if recognized), parsed from <see cref="MeanElementTheory"/> trimmed
