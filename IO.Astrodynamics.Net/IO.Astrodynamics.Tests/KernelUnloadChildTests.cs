@@ -116,6 +116,19 @@ public class KernelUnloadChildTests
     public void LoadKernels_AfterTheWorkingDirectoryChanged_KeepsAnSpkAMetaKernelNamesRelatively_InAChildProcess() =>
         RunKernelUnloadChild("LoadKernels_AfterTheWorkingDirectoryChanged_KeepsAnSpkAMetaKernelNamesRelatively");
 
+    /// <summary>
+    /// The load of a file that begins with the ID word of a binary kernel but is shorter than its file record (the first 700
+    /// bytes of an SPK, the file of the #916 test of <see cref="Body.WriteKernelsTests"/>) is refused before CSPICE reads it,
+    /// and every loaded kernel still reads (#941, decided by S. Guillet, 2026-12-08): CSPICE's load of such a file opened and
+    /// closed a Fortran unit it never set, which closed the unit of another loaded kernel when the stack held it (L4's in the
+    /// CI run of 2026-12-08), after which every read of that kernel failed with SPICE(DAFFRNOTFOUND) for the life of the
+    /// process. Run in the child process, so that a native library without the refusal cannot break the kernels of the test
+    /// process.
+    /// </summary>
+    [Fact]
+    public void LoadKernels_OfABinaryKernelShorterThanItsFileRecord_IsRefused_AndEveryKernelStillReads_InAChildProcess() =>
+        RunKernelUnloadChild("LoadKernels_OfABinaryKernelShorterThanItsFileRecord_IsRefused_AndEveryKernelStillReads");
+
     // Runs a scenario in the child, whose MEASURE lines are written to the test output
     private void RunKernelUnloadChild(string scenario)
     {

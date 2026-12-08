@@ -3486,3 +3486,79 @@ TEST(API, ReadOrientationProxyFollowsTheSegmentPriorityAfterASearchWithAngularVe
     std::filesystem::remove_all(folder);
 }
 #endif
+
+// A file that begins with the ID word of a binary kernel but is shorter than its file record (1024 bytes) is refused
+// before CSPICE reads it (#941, decided by S. Guillet, 2026-12-08): GETFAT, after its failed read of the identity of such a
+// DAF, opens and closes a Fortran unit it never set, which could close the unit of another loaded kernel for good. The
+// refusal is the native layer's, not SPICE's (no short message); nothing is loaded; the loaded kernels still read; a text
+// kernel shorter than a record, and a binary kernel of a whole record, are handed to SPICE as before
+TEST(API, LoadKernelsProxyRefusesABinaryKernelShorterThanItsFileRecord)
+{
+    auto folder = FreshFolder("ioa_941_cpp_truncated");
+    const auto source = std::filesystem::path(SolarSystemKernelPath) / "de440s.bsp";
+    std::ifstream input(source, std::ios::binary);
+    std::vector<char> head(1024);
+    input.read(head.data(), static_cast<std::streamsize>(head.size()));
+    ASSERT_EQ(1024, input.gcount());
+
+    const auto read = [](double epoch, int target)
+    {
+        return ReadEphemerisAtGivenEpochProxy(epoch, 399, target, "J2000", "NONE");
+    };
+    const auto before = read(1.0e8, 394);
+    ASSERT_FALSE(std::isnan(before.position.x)) << GetLastErrorProxy();
+
+    const auto write = [&](const std::string &name, const std::string &word, std::size_t size)
+    {
+        auto file = folder / name;
+        std::ofstream output(file, std::ios::binary);
+        std::vector<char> bytes(head.begin(), head.begin() + static_cast<std::ptrdiff_t>(size));
+        std::copy(word.begin(), word.end(), bytes.begin());
+        output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return file;
+    };
+    const std::vector<std::pair<std::filesystem::path, std::string>> refused{
+        {write("short100.bsp", "DAF/SPK ", 100), "DAF/SPK"}, {write("truncated.bsp", "DAF/SPK ", 700), "DAF/SPK"},
+        {write("short1023.bsp", "DAF/SPK ", 1023), "DAF/SPK"}, {write("pck700.bpc", "DAF/PCK ", 700), "DAF/PCK"},
+        {write("naif700.bsp", "NAIF/DAF", 700), "NAIF/DAF"}, {write("ek700.bes", "DAS/EK  ", 700), "DAS/EK"},
+        {write("dsk700.bds", "DAS/DSK ", 700), "DAS/DSK"}
+    };
+    for (const auto &[file, word]: refused)
+    {
+        EXPECT_FALSE(LoadKernelsProxy(file.string().c_str())) << file;
+        const std::string message = GetLastErrorProxy();
+        EXPECT_NE(std::string::npos, message.find("fewer than its file record of 1024 bytes")) << message;
+        EXPECT_NE(std::string::npos, message.find("The file " + file.string() + " begins with the ID word '" + word + "'"))
+            << message;
+        EXPECT_STREQ("", GetLastErrorShortProxy());
+        bool held{};
+        ASSERT_TRUE(KernelHeldProxy(file.string().c_str(), &held));
+        EXPECT_FALSE(held) << file;
+    }
+
+    // A directory that holds one is refused too, by the same message
+    EXPECT_FALSE(LoadKernelsProxy(folder.string().c_str()));
+    EXPECT_NE(std::string::npos, std::string(GetLastErrorProxy()).find("fewer than its file record")) << GetLastErrorProxy();
+    std::filesystem::remove_all(folder);
+    folder = FreshFolder("ioa_941_cpp_truncated");
+
+    // A whole record of an SPK, and a text kernel shorter than a record, reach SPICE as before
+    const auto record = write("record.bsp", "DAF/SPK ", 1024);
+    EXPECT_TRUE(LoadKernelsProxy(record.string().c_str())) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(record.string().c_str())) << GetLastErrorProxy();
+    const auto text = folder / "short.tk";
+    std::ofstream(text.string()) << "KPL/PCK\n\\begindata\nIOA_941_SHORT = 1\n\\begintext\n";
+    ASSERT_LT(std::filesystem::file_size(text), 1024u);
+    EXPECT_TRUE(LoadKernelsProxy(text.string().c_str())) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(text.string().c_str())) << GetLastErrorProxy();
+
+    // The loaded kernels still read, at epochs not read before (no DAF record buffered)
+    for (const int target: {301, 391, 392, 394, 395})
+    {
+        const auto after = read(2.3e8, target);
+        EXPECT_FALSE(std::isnan(after.position.x)) << target << ": " << GetLastErrorProxy();
+    }
+    const auto again = read(1.0e8, 394);
+    EXPECT_EQ(before.position.x, again.position.x);
+    std::filesystem::remove_all(folder);
+}

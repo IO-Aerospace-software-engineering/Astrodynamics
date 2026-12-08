@@ -39,7 +39,7 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 
 | Method | Description |
 |--------|-------------|
-| `LoadKernels(FileSystemInfo path)` | Load a kernel file or a directory of kernels, the path taken as what it is on disk, `ArgumentException` for one that does not exist; paths compared by components (#673); the files of a directory in ordinal order, component by component, the later file winning; only the files SPICE does not hold from a load of `SpiceApi` (11.0.0: before, a repeated load reloaded) |
+| `LoadKernels(FileSystemInfo path)` | Load a kernel file or a directory of kernels, the path taken as what it is on disk, `ArgumentException` for one that does not exist; paths compared by components (#673); the files of a directory in ordinal order, component by component, the later file winning; only the files SPICE does not hold from a load of `SpiceApi` (11.0.0: before, a repeated load reloaded); `InvalidOperationException` for a binary kernel shorter than its file record, before SPICE reads it (11.3.1, [below](#a-binary-kernel-shorter-than-its-file-record)) |
 | `LoadKernels(string path)` | The same, the path given as text |
 | `ReloadKernels(FileSystemInfo path)` | Unload the loaded files of the path and load all its files again, on top (11.0.0: what a repeated `LoadKernels` did) |
 | `ReloadKernels(string path)` | The same, the path given as text |
@@ -220,6 +220,23 @@ quaternion with no message before).
 SPICE has no GCRF frame. `ReadEphemeris`, `ReadOrientation`, `TransformFrame` and `FindWindowsOnCoordinateConstraint`
 hand a frame named GCRF (`Frame.GCRF` or `new Frame("GCRF")`, in any case) to SPICE as `J2000`, the axes of GCRF, and
 label what SPICE returns with the frame given (#543).
+
+### A binary kernel shorter than its file record
+
+A file that begins with the ID word of a binary kernel (`DAF/`, `DAS/`, `NAIF/DAF`, `NAIF/DAS`) but holds fewer than the
+1024 bytes of its file record, a truncated or corrupt kernel, is refused by `LoadKernels` with `InvalidOperationException`
+before CSPICE reads it, whether it is given by its path or found in a directory, and nothing of it is loaded
+([#941](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/941), decided by S. Guillet,
+2026-12-08). CSPICE N0067's load of such a DAF (`furnsh_c`, then `GETFAT`) fails to read its identity, then opens and
+closes a Fortran logical unit it never set. Where that unit was another loaded kernel's, every later read of that kernel
+failed with `SPICE(DAFFRNOTFOUND)` ("File record not found for file handle n") for the life of the process, f2c reading
+an empty file `fort.<unit>` it made in the working directory. Before 11.3.1 such a load threw SPICE's error and, on some
+runs, broke an unrelated kernel. A DAF of 1000 to 1023 bytes, which CSPICE loaded although it holds less than its file
+record, is refused too.
+
+**Known limitation.** A truncated binary kernel that a meta-kernel's `KERNELS_TO_LOAD` names is loaded by CSPICE itself,
+which the library does not see: its load can still close the unit of another kernel. Load such files by their paths, or
+check their sizes before loading the meta-kernel.
 
 ### Units of the window searches
 
