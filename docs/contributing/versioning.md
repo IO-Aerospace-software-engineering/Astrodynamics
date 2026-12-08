@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.3.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.3.0` |
+| NuGet (`IO.Astrodynamics`) | `11.3.1` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.3.1` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -53,7 +53,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### 11.3.1 (unreleased)
+### 11.3.1
 
 A patch of 11.3.0 that carries the defects found after it; its new refusals are patches under D1 of [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), since the results they remove were wrong. The results it moves are stated under **Changed** and **Fixed**.
 
@@ -87,6 +87,11 @@ Those of [11.3.0](#1130), but the centre and barycentre of motion of a Lagrange 
 
 - **The SPK of an arc that ends a step or two after a dense window** ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)): since [#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), the end of such an arc has no 8 states of comparable steps: one 60 s step after 30 s of ISS states every 0.1 s reads 55 m off SGP4 in SPICE (3.6e10 m before 11.3.1; the managed read 69 m), two such steps 117 m (4.6e9 m before; the managed read, which chooses its stencil per epoch, 4.2 m); see `docs/reference/spacecraft.md`.
 - **A truncated or unreadable kernel named by a meta-kernel** ([#941](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/941)): a file of `KERNELS_TO_LOAD` is loaded by CSPICE itself, so a binary kernel shorter than its file record, or a file the process cannot read, named there is not refused, and its load can still close the unit of another loaded kernel. Workaround: load such files by their paths, or check them before loading the meta-kernel ([SPICE API](../reference/spice-api.md#a-binary-kernel-shorter-than-its-file-record)).
+- **The CLI's occultation and illumination searches on an object that is not a celestial body** ([#942](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/942)): `find-windows-from-occultation-constraint` with an ellipsoid shape for a front body or target that is not a celestial body (a spacecraft, a star of the library), and `find-windows-from-illumination-constraint` with a target SPICE does not name, print the library's message with exit code 1, where an input error naming the argument, exit code 2, is expected ([CLI](../reference/cli.md)).
+- **A `--center` the library refuses is reported under `--orbit`** ([#943](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/943)): in `orbital-parameters-converter` and `propagate`, a centre the library refuses (an identifier SPICE does not name) is reported under `--orbit`, with exit code 2 as expected ([CLI](../reference/cli.md)).
+- **`Omm.ToTle` names `cosparId` for an `OBJECT_ID` it cannot write** ([#945](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/945)): the refusal is the `ArgumentException` of `Tle.Create` naming `cosparId`, where the other keywords it refuses throw `InvalidOperationException` naming the keyword ([OMM](../reference/omm.md#cospar-id-format)).
+- **`Scenario.Simulate` propagates its stars before it refuses a central body without a GM** ([#946](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/946)): a spacecraft whose central body has a GM that is not finite and above 0 is refused by its own propagator, after the stars of the scenario were propagated, where the other refusals of a scenario come before anything runs.
+- **`Tle.Create` and a designator with a trailing newline or blanks** ([#947](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/947)): a `cosparId` ending in a newline is written into line 1, and one followed by blanks past 8 characters is refused naming `line1`; `Omm.ToTle`, which trims the `OBJECT_ID`, reaches neither ([TLE](../reference/tle.md)).
 
 ### 11.3.0
 
