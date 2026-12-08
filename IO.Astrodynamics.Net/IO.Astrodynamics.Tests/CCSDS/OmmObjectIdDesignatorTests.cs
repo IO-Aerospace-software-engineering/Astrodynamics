@@ -80,6 +80,9 @@ public class OmmObjectIdDesignatorTests
         "2057001A", // the three other spellings outside the range or misspelt
         "1956001A",
         "2057-001-A",
+        "1956-001-A",
+        "٩٨-067A",
+        "1998-٠٦٧-A",
         "1998-067-a",
         "98-67A",
         "98-067-A",

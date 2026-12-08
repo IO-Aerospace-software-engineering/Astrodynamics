@@ -146,7 +146,7 @@ public class OmmMetadata
         TryReadInternationalDesignator(objectId, out var launchYear, out _) && IsLaunchYearInTleRange(launchYear);
 
     // The three other spellings of a designator that Omm.ToTle writes (#938, decided by S. Guillet, 2026-12-08): YYYYNNNP,
-    // YY-NNNP and YYYY-NNN-P, ASCII digits and capital letters A-Z only, \z so that no final newline matches
+    // YY-NNNP and YYYY-NNN-P, ASCII digits and capital letters A-Z only, matched on the text trimmed
     private static readonly Regex OtherDesignatorSpellings = new(
         @"^(?:(?<year>[0-9]{4})(?<rest>[0-9]{3}[A-Z]{1,3})|(?<yy>[0-9]{2})-(?<rest>[0-9]{3}[A-Z]{1,3})|" +
         @"(?<year>[0-9]{4})-(?<number>[0-9]{3})-(?<piece>[A-Z]{1,3}))\z", RegexOptions.CultureInvariant);

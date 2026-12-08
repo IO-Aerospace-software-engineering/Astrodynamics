@@ -456,8 +456,9 @@ public class Omm
     /// </summary>
     /// <param name="objectId">The OMM Object ID (e.g., "1998-067A").</param>
     /// <returns>The TLE COSPAR ID (e.g., "98067A"); null, the blank designator, for <c>UNKNOWN</c> (trimmed, in any letter
-    /// case) or no value (#604); otherwise the text trimmed, which <see cref="OrbitalParameters.Tle.Create"/> refuses naming
-    /// <c>cosparId</c> unless it is already a designator in TLE form (#938).</returns>
+    /// case) or no value (#604); YYNNNP for YYYY-NNNP and the spellings YYYYNNNP, YY-NNNP and YYYY-NNN-P of the range;
+    /// otherwise the text trimmed, which <see cref="OrbitalParameters.Tle.Create"/> refuses naming <c>cosparId</c> unless it
+    /// is already a designator in TLE form (#938).</returns>
     /// <remarks>
     /// OMM format: YYYY-NNNP (e.g., "1998-067A"), the syntax of <see cref="OmmMetadata.TryReadInternationalDesignator"/>
     /// TLE format: YYNNNP (e.g., "98067A")
