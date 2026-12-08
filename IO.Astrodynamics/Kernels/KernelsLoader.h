@@ -60,6 +60,25 @@ namespace IO::Astrodynamics::Kernels
          * meta-kernel, not the files it names)
          */
         static bool Holds(const std::string& path);
+
+        /**
+         * @brief Why a regular file is not handed to furnsh_c, empty when it is (#941, decided by S. Guillet, 2026-12-08):
+         * a file the process cannot open for reading, or one that begins with the ID word of a binary kernel (DAF/, DAS/,
+         * NAIF/DAF, NAIF/DAS, NAIF/NIP) and holds fewer than the 1024 bytes of its file record. furnsh_c hands such a file to
+         * GETFAT, which first asks the handle manager whether it is already loaded (ZZDDHFNH, ZZDDHF2H): ZZDDHF2H fails to open
+         * it or to read its identity (ZZDDHMNM, ZZDDHPPF) and signals an error, which GETFAT does not check: its GETLUN
+         * returns at once in RETURN mode without setting the logical unit, and its Fortran OPEN and CLOSE run on that unset
+         * unit (CSPICE N0067, measured with a debugger on the library's cspice.a: 100 to 900 bytes of an SPK, a PCK, a
+         * NAIF/DAF and a NAIF/NIP word, and a file of mode 000 of any size; a file of 1024 bytes or more, and a DAS of 700
+         * bytes, did not leave the error pending). Where the stack holds the unit of another loaded DAF, f2c's OPEN
+         * disconnects it to open the file there and the CLOSE closes it, while the handle manager still maps its handle to the
+         * unit: every later read of that kernel makes f2c open its default file fort.<unit>, empty, in the working directory,
+         * SPICE(DAFFRNOTFOUND) "File record not found for file handle <n>" for the life of the process. No DAF or DAS is
+         * shorter than its file record, so the DAS words, which share its layout, are refused too. LoadPath refuses such a
+         * file, and the SPK and CK writers do not load such a target before they replace it. A file a meta-kernel's
+         * KERNELS_TO_LOAD names is loaded by CSPICE itself and not seen here (a known limitation)
+         */
+        static std::string Refusal(const std::string& path);
 	};
 }
 

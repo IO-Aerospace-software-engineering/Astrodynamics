@@ -112,56 +112,13 @@ namespace
     // The length of a DAF or DAS record, the file record a binary kernel begins with (DAF and DAS Required Reading)
     constexpr std::uintmax_t RecordBytes{1024};
 
-    /**
-     * The ID word a file begins with when it is a binary kernel shorter than its file record, empty otherwise (#941,
-     * decided by S. Guillet, 2026-12-08). furnsh_c hands such a file to GETFAT, which first asks the handle manager whether
-     * it is already loaded (ZZDDHFNH, ZZDDHF2H): ZZDDHF2H reads the identity of the file (ZZDDHMNM, ZZDDHPPF), fails on a
-     * DAF shorter than a record and signals an error, which GETFAT does not check: its GETLUN returns at once in RETURN mode
-     * without setting the logical unit, and its Fortran OPEN and CLOSE run on that unset unit (CSPICE N0067, measured with a
-     * debugger on the library's cspice.a: 100 to 900 bytes of an SPK, a PCK and a NAIF/DAF word; a file of 1024 bytes or
-     * more, and a DAS of 700 bytes, did not leave the error pending). Where the stack holds the unit of another loaded DAF,
-     * f2c's OPEN disconnects it to open the file there and the CLOSE closes it, while the handle manager still maps its
-     * handle to the unit: every later read of that kernel makes f2c open its default file fort.<unit>, empty, in the working
-     * directory, SPICE(DAFFRNOTFOUND) "File record not found for file handle <n>" for the life of the process. No DAF or
-     * DAS is shorter than its file record, so the file is refused before CSPICE reads it, the DAS words included, which
-     * share the layout of the record. A file a meta-kernel's KERNELS_TO_LOAD names is loaded by CSPICE itself and not seen
-     * here (a known limitation)
-     */
-    std::string TruncatedBinaryKernelIdWord(const std::string &path)
-    {
-        std::error_code error;
-        const auto size = std::filesystem::file_size(path, error);
-        if (error || size >= RecordBytes)
-        {
-            return {};
-        }
-
-        std::ifstream file(path, std::ios::binary);
-        char word[8]{};
-        file.read(word, sizeof(word));
-        std::string id(word, static_cast<std::size_t>(file.gcount()));
-        for (const char *prefix: {"DAF/", "DAS/", "NAIF/DAF", "NAIF/DAS"})
-        {
-            if (id.rfind(prefix, 0) == 0)
-            {
-                id.erase(id.find_last_not_of(std::string(" \0", 2)) + 1);
-                return id;
-            }
-        }
-        return {};
-    }
-
     void LoadPath(const std::string &path)
     {
         if (std::filesystem::is_regular_file(path))
         {
-            if (const auto id = TruncatedBinaryKernelIdWord(path); !id.empty())
+            if (const auto refusal = IO::Astrodynamics::Kernels::KernelsLoader::Refusal(path); !refusal.empty())
             {
-                throw IO::Astrodynamics::Exception::SDKException(
-                    "The file " + path + " begins with the ID word '" + id + "' of a binary kernel but holds " +
-                    std::to_string(std::filesystem::file_size(path)) + " bytes, fewer than its file record of " +
-                    std::to_string(RecordBytes) + " bytes: it is not loaded (a truncated or corrupt kernel; CSPICE's load " +
-                    "of such a file can close the logical unit of another loaded kernel, #941)");
+                throw IO::Astrodynamics::Exception::SDKException(refusal);
             }
             unload_c(path.c_str());
             furnsh_c(path.c_str());
@@ -243,6 +200,43 @@ void IO::Astrodynamics::Kernels::KernelsLoader::UnloadEveryLoad(const std::strin
         }
         unload_c(found.c_str());
     }
+}
+
+std::string IO::Astrodynamics::Kernels::KernelsLoader::Refusal(const std::string &path)
+{
+    std::error_code regular;
+    if (!std::filesystem::is_regular_file(path, regular) || regular)
+    {
+        return {};
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    if (!file)
+    {
+        return "The file " + path + " cannot be opened for reading: it is not loaded (CSPICE's load of a file it cannot " +
+               "open can close the logical unit of another loaded kernel, #941)";
+    }
+
+    char word[8]{};
+    file.read(word, sizeof(word));
+    std::string id(word, static_cast<std::size_t>(file.gcount()));
+    bool binary{};
+    for (const char *prefix: {"DAF/", "DAS/", "NAIF/DAF", "NAIF/DAS", "NAIF/NIP"})
+    {
+        binary = binary || id.rfind(prefix, 0) == 0;
+    }
+
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (!binary || error || size >= RecordBytes)
+    {
+        return {};
+    }
+
+    id.erase(id.find_last_not_of(std::string(" \0", 2)) + 1);
+    return "The file " + path + " begins with the ID word '" + id + "' of a binary kernel but holds " + std::to_string(size) +
+           " bytes, fewer than its file record of " + std::to_string(RecordBytes) + " bytes: it is not loaded (a truncated " +
+           "or corrupt kernel; CSPICE's load of such a file can close the logical unit of another loaded kernel, #941)";
 }
 
 bool IO::Astrodynamics::Kernels::KernelsLoader::Holds(const std::string &path)

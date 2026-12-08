@@ -789,7 +789,11 @@ public class SpiceApi
     /// code, the message names the file then gives SPICE's (#706: before, the message referred to the standard output; R03 of
     /// #668: before 11.0.0, an <see cref="InvalidOperationException"/>, which it derives from).</exception>
     /// <exception cref="InvalidOperationException">The native file system calls rejected its path (a loop of symbolic
-    /// links); the message is the file system's (#706: before, the process ended).</exception>
+    /// links); the message is the file system's (#706: before, the process ended). Or a file, given or in the directory, is one
+    /// CSPICE cannot load safely, refused before SPICE reads it, nothing of it loaded (#941): a file the process cannot open
+    /// for reading, or one that begins with the ID word of a binary kernel (<c>DAF/</c>, <c>DAS/</c>, <c>NAIF/DAF</c>,
+    /// <c>NAIF/DAS</c>, <c>NAIF/NIP</c>) and holds fewer than the 1024 bytes of its file record; the message names the
+    /// file.</exception>
     public void LoadKernels(FileSystemInfo path)
     {
         if (path == null) throw new ArgumentNullException(nameof(path));
@@ -814,6 +818,8 @@ public class SpiceApi
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or is neither a file nor a directory on disk.</exception>
     /// <exception cref="SpiceException">SPICE failed to load a file, as <see cref="LoadKernels(FileSystemInfo)"/>.</exception>
+    /// <exception cref="InvalidOperationException">As <see cref="LoadKernels(FileSystemInfo)"/>: a path the native file system
+    /// calls reject, or a file CSPICE cannot load safely (#941).</exception>
     public void LoadKernels(string path) => LoadKernels(KernelPath(path));
 
     /// <summary>
@@ -837,6 +843,8 @@ public class SpiceApi
     /// loaded.</exception>
     /// <exception cref="SpiceException">SPICE failed to unload a file, as <see cref="UnloadKernels(FileSystemInfo)"/>
     /// reports it (nothing is loaded then), or to load one, as <see cref="LoadKernels(FileSystemInfo)"/> reports it.</exception>
+    /// <exception cref="InvalidOperationException">As <see cref="LoadKernels(FileSystemInfo)"/>: a path the native file system
+    /// calls reject, or a file CSPICE cannot load safely (#941).</exception>
     public void ReloadKernels(FileSystemInfo path)
     {
         if (path == null) throw new ArgumentNullException(nameof(path));
@@ -861,6 +869,7 @@ public class SpiceApi
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or is neither a file nor a directory on disk.</exception>
     /// <exception cref="SpiceException">SPICE failed to unload or load a file, as <see cref="ReloadKernels(FileSystemInfo)"/>.</exception>
+    /// <exception cref="InvalidOperationException">As <see cref="ReloadKernels(FileSystemInfo)"/>.</exception>
     public void ReloadKernels(string path) => ReloadKernels(KernelPath(path));
 
     // The FileSystemInfo of a path given as text: a DirectoryInfo for a directory on disk, a FileInfo otherwise (a missing

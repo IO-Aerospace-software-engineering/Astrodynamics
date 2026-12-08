@@ -3521,7 +3521,7 @@ TEST(API, LoadKernelsProxyRefusesABinaryKernelShorterThanItsFileRecord)
         {write("short100.bsp", "DAF/SPK ", 100), "DAF/SPK"}, {write("truncated.bsp", "DAF/SPK ", 700), "DAF/SPK"},
         {write("short1023.bsp", "DAF/SPK ", 1023), "DAF/SPK"}, {write("pck700.bpc", "DAF/PCK ", 700), "DAF/PCK"},
         {write("naif700.bsp", "NAIF/DAF", 700), "NAIF/DAF"}, {write("ek700.bes", "DAS/EK  ", 700), "DAS/EK"},
-        {write("dsk700.bds", "DAS/DSK ", 700), "DAS/DSK"}
+        {write("dsk700.bds", "DAS/DSK ", 700), "DAS/DSK"}, {write("nip700.bsp", "NAIF/NIP", 700), "NAIF/NIP"}
     };
     for (const auto &[file, word]: refused)
     {
@@ -3535,6 +3535,27 @@ TEST(API, LoadKernelsProxyRefusesABinaryKernelShorterThanItsFileRecord)
         ASSERT_TRUE(KernelHeldProxy(file.string().c_str(), &held));
         EXPECT_FALSE(held) << file;
     }
+
+    // A file the process cannot open for reading, of any size, takes the same path in CSPICE (measured with mode 000 and
+    // the capabilities that bypass it dropped): it is refused too. A process that reads it whatever its mode (root on
+    // Linux, Windows, where no permission set here denies the owner's read) cannot test it
+    const auto unreadable = folder / "unreadable.bsp";
+    std::filesystem::copy_file(source, unreadable);
+    std::filesystem::permissions(unreadable, std::filesystem::perms::none);
+    if (std::ifstream(unreadable, std::ios::binary))
+    {
+        std::cout << "MEASURE #941 the process reads a file of mode 000: the refusal of an unreadable file is not tested here"
+                  << std::endl;
+    }
+    else
+    {
+        EXPECT_FALSE(LoadKernelsProxy(unreadable.string().c_str()));
+        const std::string message = GetLastErrorProxy();
+        EXPECT_NE(std::string::npos, message.find("The file " + unreadable.string() + " cannot be opened for reading")) << message;
+        EXPECT_STREQ("", GetLastErrorShortProxy());
+    }
+    std::filesystem::permissions(unreadable, std::filesystem::perms::owner_all);
+    std::filesystem::remove(unreadable);
 
     // A directory that holds one is refused too, by the same message
     EXPECT_FALSE(LoadKernelsProxy(folder.string().c_str()));
@@ -3560,5 +3581,59 @@ TEST(API, LoadKernelsProxyRefusesABinaryKernelShorterThanItsFileRecord)
     }
     const auto again = read(1.0e8, 394);
     EXPECT_EQ(before.position.x, again.position.x);
+    std::filesystem::remove_all(folder);
+}
+
+// The SPK and CK writers loaded an existing target before replacing it (EphemerisKernel, OrientationKernel), so a target
+// truncated below its file record, left by an interrupted write, took the path of #941 in CSPICE and the write failed with
+// SPICE's error: such a target is now replaced without being loaded, and the new file reads
+TEST(API, WritersReplaceATargetShorterThanItsFileRecord)
+{
+    auto folder = FreshFolder("ioa_941_cpp_writers");
+    const auto truncate = [&](const std::filesystem::path &file, const std::string &word)
+    {
+        std::vector<char> bytes(700, '\0');
+        std::copy(word.begin(), word.end(), bytes.begin());
+        std::ofstream(file, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    };
+
+    const auto spk = folder / "truncated.bsp";
+    truncate(spk, "DAF/SPK ");
+    IO::Astrodynamics::API::DTO::StateVectorDTO sv[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        sv[i].position = {6800000.0 + i, 0.0, 0.0};
+        sv[i].velocity = {0.0, 8000.0, 0.0};
+        sv[i].epoch = i;
+        sv[i].centerOfMotionId = 399;
+        sv[i].SetFrame("J2000");
+    }
+    EXPECT_TRUE(WriteEphemerisProxy(spk.string().c_str(), -1999941, sv, 3)) << GetLastErrorProxy();
+    EXPECT_GE(std::filesystem::file_size(spk), 1024u);
+    ASSERT_TRUE(LoadKernelsProxy(spk.string().c_str())) << GetLastErrorProxy();
+    const auto state = ReadEphemerisAtGivenEpochProxy(1.0, 399, -1999941, "J2000", "NONE");
+    EXPECT_NEAR(6800001.0, state.position.x, 1e-6) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(spk.string().c_str()));
+
+    auto earth = std::make_shared<IO::Astrodynamics::Body::CelestialBody>(399);
+    std::unique_ptr<IO::Astrodynamics::OrbitalParameters::OrbitalParameters> orbitalParams = std::make_unique<
+        IO::Astrodynamics::OrbitalParameters::StateVector>(earth, IO::Astrodynamics::Math::Vector3D(6800000.0, 0.0, 0.0),
+                                                           IO::Astrodynamics::Math::Vector3D(0.0, 8000.0, 0.0),
+                                                           IO::Astrodynamics::Time::TDB(0.0s),
+                                                           IO::Astrodynamics::Frames::InertialFrames::ICRF());
+    IO::Astrodynamics::Body::Spacecraft::Spacecraft spc(-175, "SPC000", 1000.0, 3000.0, std::string(SpacecraftPath),
+                                                        std::move(orbitalParams));
+    IO::Astrodynamics::API::DTO::StateOrientationDTO so[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        so[i].orientation = {1.0, 0.0, 0.0, 0.0};
+        so[i].angularVelocity = {0.0, 0.0, 0.0};
+        so[i].epoch = i;
+        so[i].SetFrame("J2000");
+    }
+    const auto ck = folder / "truncated.bc";
+    truncate(ck, "DAF/CK  ");
+    EXPECT_TRUE(WriteOrientationProxy(ck.string().c_str(), -175, so, 3)) << GetLastErrorProxy();
+    EXPECT_GE(std::filesystem::file_size(ck), 1024u);
     std::filesystem::remove_all(folder);
 }

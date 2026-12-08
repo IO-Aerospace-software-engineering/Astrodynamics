@@ -15,8 +15,11 @@ IO::Astrodynamics::Kernels::EphemerisKernel::EphemerisKernel(std::string filePat
 {
     if (std::filesystem::exists(m_filePath)) {
         m_fileExists = true;
-        furnsh_c(m_filePath.c_str());
-        m_isLoaded = true;
+        // A target CSPICE cannot load safely, truncated or unreadable, is replaced without being loaded (#941)
+        if (KernelsLoader::Refusal(m_filePath).empty()) {
+            furnsh_c(m_filePath.c_str());
+            m_isLoaded = true;
+        }
     }
 }
 
