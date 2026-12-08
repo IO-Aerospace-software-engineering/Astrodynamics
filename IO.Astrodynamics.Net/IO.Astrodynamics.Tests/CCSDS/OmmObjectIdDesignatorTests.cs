@@ -14,7 +14,9 @@ namespace IO.Astrodynamics.Tests.CCSDS;
 /// The syntax of an <c>OBJECT_ID</c> (#938, #939): one rule for <see cref="Omm.ToTle"/> and the validator (internal
 /// <c>OmmMetadata.TryReadInternationalDesignator</c>). <see cref="Omm.ToTle"/> writes a YYYY-NNNP (four ASCII digits, a
 /// hyphen, three ASCII digits, one to three capital letters A-Z, trimmed) of a launch year from 1957 to 2056 as YYNNNP, a
-/// designator already in TLE form (YYNNN and one to three capital letters) as it is, and refuses any other text with the
+/// designator already in TLE form (YYNNN and one to three capital letters) as it is, the spellings YYYYNNNP, YY-NNNP and
+/// YYYY-NNN-P of a launch year of the range as YYNNNP, as before (decided by S. Guillet, 2026-12-08; internal
+/// <c>OmmMetadata.TryReadOtherDesignatorSpelling</c>), and refuses any other text with the
 /// <see cref="ArgumentException"/> of <see cref="Tle.Create"/> naming <c>cosparId</c>, never writing it as another
 /// designator; the validator takes the YYYY-NNNP <see cref="Omm.ToTle"/> writes and reports, with its information message,
 /// every text <see cref="Omm.ToTle"/> refuses. Before, the conversion removed every hyphen and stripped the first two
@@ -54,8 +56,8 @@ public class OmmObjectIdDesignatorTests
 
     // Texts ToTle refuses: a launch number that is not three ASCII digits (#938's shapes first, of which the first, third
     // and fourth were written as another launch), a piece that is not one to three capital letters A-Z, a sign or a blank
-    // in the launch number (#939), a launch year outside the range (#917), a designator of no hyphen or of several, other
-    // digits than ASCII's
+    // in the launch number (#939), a launch year outside the range (#917), other digits than ASCII's, and the other
+    // spellings YYYYNNNP, YY-NNNP and YYYY-NNN-P outside the range or with another placement of hyphens
     public static TheoryData<string> Refused => new()
     {
         "2020-1A", // written 20201A, 2020-201A, before
@@ -75,11 +77,18 @@ public class OmmObjectIdDesignatorTests
         "1998-٠٦٧A",
         "١٩٩٨-067A",
         "2057-001A",
-        "1998067A", // written 98067A before: neither YYYY-NNNP nor TLE form
-        "98-067A", // written 98067A before
-        "1998-067-A", // written 98067A before
+        "2057001A", // the three other spellings outside the range or misspelt
+        "1956001A",
+        "2057-001-A",
+        "1956-001-A",
+        "٩٨-067A",
+        "1998-٠٦٧-A",
+        "1998-067-a",
+        "98-67A",
+        "98-067-A",
+        "1998--067A",
+        "1998067-A",
         "20001ab",
-        "2000123A",
         "9806A",
         " 2020-1A ",
     };
@@ -166,6 +175,35 @@ public class OmmObjectIdDesignatorTests
         Assert.Contains(result.Infos, i => i.Path == "Metadata.ObjectId");
     }
 
+    // The three other spellings ToTle wrote before #938 are written as before, YYNNNP (#938, decided by S. Guillet,
+    // 2026-12-08): YYYYNNNP, YY-NNNP (any two-digit year, which the pivot reads back) and YYYY-NNN-P of a launch year of the
+    // range, trimmed; the validator reports them with its information message, as it did, since they are not the CCSDS form
+    [Theory]
+    [InlineData("1998067A", "98067A", "1998-067A")]
+    [InlineData("1957001ZZZ", "57001ZZZ", "1957-001ZZZ")]
+    [InlineData("2056999A", "56999A", "2056-999A")]
+    [InlineData("2000123A", "00123A", "2000-123A")]
+    [InlineData("98-067A", "98067A", "1998-067A")]
+    [InlineData("56-999ABC", "56999ABC", "2056-999ABC")]
+    [InlineData("1998-067-A", "98067A", "1998-067A")]
+    [InlineData("2020-001-AB", "20001AB", "2020-001AB")]
+    [InlineData(" 1998067A\t", "98067A", "1998-067A")]
+    public void OtherSpellings_WrittenAsBeforeAndReported(string objectId, string designator, string readBack)
+    {
+        var omm = TleOmm(objectId);
+
+        var tle = omm.ToTle();
+        Assert.Equal(designator, tle.CosparId);
+        Assert.Equal(designator.PadRight(8), tle.Line1.Substring(9, 8));
+        Assert.Equal(readBack, tle.ToOmm().ObjectId);
+        Assert.Equal(readBack, TrackedObject.FromOmm(omm).CosparId);
+
+        var result = omm.Validate();
+        Assert.True(result.IsValid);
+        Assert.Single(result.Infos, i => i.Path == "Metadata.ObjectId");
+        Assert.False(OmmMetadata.IsStandardInternationalDesignator(objectId));
+    }
+
     // The validator's message is information under WarnOnMissingOptionalFields only, as before
     [Theory]
     [InlineData("2020-1A")]
@@ -237,6 +275,9 @@ public class OmmObjectIdDesignatorTests
     [InlineData("1998-067A")]
     [InlineData(" 2020-001AB ")]
     [InlineData("20001AB")]
+    [InlineData("1998067A")]
+    [InlineData("98-067A")]
+    [InlineData("1998-067-A")]
     [InlineData("UNKNOWN")]
     public void ValidatorAndToTle_OneRule(string objectId)
     {

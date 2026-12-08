@@ -99,8 +99,9 @@ public sealed class TrackedObject : CelestialItem
     /// (<c>NORAD_CAT_ID</c>, <c>REV_AT_EPOCH</c>, <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more, an <c>EPOCH</c>
     /// outside the years 1957 to 2056, #880), as <see cref="Omm.ToTle"/>.</exception>
     /// <exception cref="ArgumentException">The <c>OBJECT_ID</c> of the OMM gives a designator its TLE cannot hold: a YYYY-NNNP
-    /// of a launch year outside 1957 to 2056 (#917), or a text that is neither YYYY-NNNP nor a designator in TLE form (#938),
-    /// naming <c>cosparId</c>, as <see cref="Omm.ToTle"/>.</exception>
+    /// of a launch year outside 1957 to 2056 (#917), or a text that is neither YYYY-NNNP, a designator in TLE form nor one of
+    /// the spellings YYYYNNNP, YY-NNNP and YYYY-NNN-P of the range (#938), naming <c>cosparId</c>, as
+    /// <see cref="Omm.ToTle"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="hardBodyRadiusMeters"/> is not finite or is negative, or
     /// <paramref name="naifId"/> is not negative.</exception>
     public static TrackedObject FromOmm(Omm omm, double hardBodyRadiusMeters = 0.0, int? naifId = null,
