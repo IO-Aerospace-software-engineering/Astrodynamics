@@ -966,34 +966,42 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_BesideACorruptOrTruncatedSpk_CoversWhatItsSummariesHold()
     {
+        Diag941Probe.Step("#916 start"); // TEMPORARY #941
         var spacecraft = PropagatedWith(-9456, "WK9456");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "corrupt"));
         spacecraft.WriteKernels(target).Dispose();
+        Diag941Probe.Step("#916 first WriteKernels and Dispose"); // TEMPORARY #941
         var spk = File.ReadAllBytes(Path.Combine(target.FullName, "WK9456.bsp"));
 
         var corrupt = Path.Combine(target.FullName, "corrupt.bsp");
         File.WriteAllBytes(corrupt, spk[..700]);
         Assert.ThrowsAny<InvalidOperationException>(() => SpiceApi.Instance.LoadKernels(new FileInfo(corrupt)));
+        Diag941Probe.Step("#916 failed load of corrupt.bsp"); // TEMPORARY #941
         Assert.DoesNotContain(corrupt, Loaded());
         spacecraft.WriteKernels(target).Dispose();
+        Diag941Probe.Step("#916 second WriteKernels and Dispose"); // TEMPORARY #941
 
         var truncated = new FileInfo(Path.Combine(_root.FullName, "truncated.bsp"));
         File.WriteAllBytes(truncated.FullName, spk[..(3 * 1024)]);
         SpiceApi.Instance.LoadKernels(truncated);
+        Diag941Probe.Step("#916 load of truncated.bsp"); // TEMPORARY #941
         try
         {
             var error = Assert.IsType<IO.Astrodynamics.Exceptions.SpiceException>(Assert.ThrowsAny<InvalidOperationException>(() =>
                 SpiceApi.Instance.ReadEphemeris(Start.AddSeconds(1205.0), 399, -9456, Frames.Frame.ICRF, Aberration.None)));
+            Diag941Probe.Step("#916 read of truncated.bsp: " + error.ShortMessage); // TEMPORARY #941
             _output.WriteLine($"MEASURE #916 read of a truncated SPK: {error.ShortMessage}");
             Assert.NotEqual("SPICE(SPKINSUFFDATA)", error.ShortMessage);
         }
         finally
         {
             SpiceApi.Instance.UnloadKernels(truncated);
+            Diag941Probe.Step("#916 unload of truncated.bsp"); // TEMPORARY #941
         }
 
         File.Move(truncated.FullName, Path.Combine(target.FullName, "truncated.bsp"));
         AssertRefusedUnchanged(spacecraft, target, $"the kernel {Path.Combine(target.FullName, "truncated.bsp")} is an SPK of segments of the body -9456");
+        Diag941Probe.Step("#916 end"); // TEMPORARY #941
     }
 
     /// <summary>
