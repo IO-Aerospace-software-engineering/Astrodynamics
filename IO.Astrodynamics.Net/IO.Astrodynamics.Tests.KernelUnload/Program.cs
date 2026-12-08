@@ -737,7 +737,15 @@ internal static class Program
         var pointsBefore = points.Select(id => SpiceApi.Instance.ReadEphemeris(Epoch, 399, id, Frame.ICRF, Aberration.None)).ToArray();
         var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "Truncated"));
         var truncated = new FileInfo(Path.Combine(folder.FullName, "truncated.bsp"));
-        File.WriteAllBytes(truncated.FullName, File.ReadAllBytes(Path.Combine(kernels.FullName, "L4_de431.bsp"))[..700]);
+        // The loaded L4 is open in SPICE for reading and writing: on Windows it is read with a share that allows it
+        var head = new byte[700];
+        using (var source = new FileStream(Path.Combine(kernels.FullName, "L4_de431.bsp"), FileMode.Open, FileAccess.Read,
+                   FileShare.ReadWrite | FileShare.Delete))
+        {
+            source.ReadExactly(head);
+        }
+
+        File.WriteAllBytes(truncated.FullName, head);
         string[] fortBefore = Directory.GetFiles(Directory.GetCurrentDirectory(), "fort.*");
 
         foreach (var path in new FileSystemInfo[] { truncated, folder })
