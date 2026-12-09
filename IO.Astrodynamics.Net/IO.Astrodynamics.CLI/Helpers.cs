@@ -199,6 +199,43 @@ public class Helpers
     }
 
     // What was given: the identifier, or the name and its identifier (#842)
+    /// <summary>
+    /// <paramref name="objectId"/> when it is a celestial body SPICE names, the body whose information (radii, frame) a
+    /// CSPICE search reads by its identifier: the target of an illumination search, a front body or target of an
+    /// occultation search modeled as an ellipsoid; otherwise an input error under <paramref name="argument"/>, naming what
+    /// was given and why (#942: before, the library's <see cref="ArgumentException"/> naming <c>frontBodyId</c> or
+    /// <c>targetId</c>, or the native message "CelestialItem id&lt;id&gt; can't be read:", exit code 1).
+    /// </summary>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
+    /// <param name="role">What the search reads of it, for the message.</param>
+    /// <exception cref="CliInputException">Not a celestial body (a spacecraft, an instrument, a star of the library), or
+    /// one SPICE does not name.</exception>
+    internal static int RequireNamedCelestialBody(int objectId, string text, string argument, string role)
+    {
+        RefuseStarIdentifier(objectId, text, argument, NamedBodyRemedy);
+        if (!SpiceApi.IsCelestialBodyId(objectId))
+        {
+            throw new CliInputException(
+                $"{argument}: {Given(objectId, text)} is not a celestial body (a spacecraft or an instrument), whose {role} the search reads; {NamedBodyRemedy}");
+        }
+
+        try
+        {
+            SpiceApi.Instance.GetCelestialBodyInfo(objectId);
+        }
+        catch (ArgumentException e)
+        {
+            throw new CliInputException($"{argument}: {Given(objectId, text)}, whose {role} the search reads: {CliContext.OneLine(e.Message)}", e);
+        }
+
+        return objectId;
+    }
+
+    // What an argument whose ellipsoid a CSPICE search reads takes (#942)
+    private const string NamedBodyRemedy = "give a body the loaded kernels name, with its radii (a planet, a moon, the Sun).";
+
     private static string Given(int objectId, string text)
     {
         var given = text.Trim();

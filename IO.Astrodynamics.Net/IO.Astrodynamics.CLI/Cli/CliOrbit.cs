@@ -64,7 +64,7 @@ internal static class CliOrbit
 
             var epoch = CliValues.Epoch(options.Epoch, "--epoch");
             var frame = CliValues.Frame(options.Frame, "--frame");
-            var centerOfMotion = center(CliValues.Object(options.Center, "--center"));
+            var centerOfMotion = Center(options, center);
             switch (kind)
             {
                 case "state":
@@ -82,6 +82,22 @@ internal static class CliOrbit
         {
             // Values no orbit has (#476), a malformed TLE (#675): the input's
             throw new CliInputException($"--orbit: {CliContext.OneLine(e.Message)}", e);
+        }
+    }
+
+    // The centre of --center, a centre the library refuses (an identifier SPICE does not name, any other ArgumentException
+    // of new CelestialBody(id)) reported under --center, as the refusals of the tool (#842, #863, #937) are (#943: before,
+    // the catch of the orbit reported it under --orbit)
+    private static CelestialBody Center(OrbitOptions options, Func<int, CelestialBody> center)
+    {
+        var id = CliValues.Object(options.Center, "--center");
+        try
+        {
+            return center(id);
+        }
+        catch (ArgumentException e)
+        {
+            throw new CliInputException($"--center: {CliContext.OneLine(e.Message)}", e);
         }
     }
 }

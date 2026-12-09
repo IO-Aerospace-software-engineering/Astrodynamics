@@ -1,4 +1,5 @@
 using System.Globalization;
+using IO.Astrodynamics.CLI.Cli;
 using IO.Astrodynamics.CLI.Commands;
 using IO.Astrodynamics.Exceptions;
 
@@ -133,6 +134,55 @@ public class GeometryFinderTests
             // The spelling of the command before 11.0.0, which Cocona reads in any case
             Assert.Equal(expected, CliRun.Ok("find-windows-from-FOV-constraint", "-172", "-172600", "EARTH", "-K", "Data", "--target-frame", "ITRF93",
                 "--target-shape", "ellipsoid", "--begin", "676555200.0", "--end", "676561647.0", "--step", "01:00:00", "--aberration", "lt"));
+        }
+    }
+
+    private static string[] Occultation(string target, string targetShape, string front, string frontShape) =>
+    [
+        "find-windows-from-occultation-constraint", "399", target, front, "-K", "Data", "--target-shape", targetShape,
+        "--front-shape", frontShape, "--occultation", "ANY", "--begin", "61473664.183390938", "--end", "61646464.183445148",
+        "--step", "1h", "--aberration", "LT"
+    ];
+
+    private const string NamedBodyRemedy = "give a body the loaded kernels name, with its radii (a planet, a moon, the Sun).";
+
+    /// <summary>
+    /// #942: an object whose ellipsoid a CSPICE search reads by its identifier (a front body or target of the occultation
+    /// search modeled as an ellipsoid, the target of the illumination search) that is not a celestial body (a spacecraft, a
+    /// star of the library) or that SPICE does not name is an input error under its argument, naming what was given and
+    /// why, exit code 2 (before, the library's <see cref="ArgumentException"/> naming <c>frontBodyId</c> or
+    /// <c>targetId</c>, or the native "CelestialItem id&lt;id&gt; can't be read:", exit code 1); nothing is written.
+    /// </summary>
+    [Fact]
+    public void AnEllipsoidThatIsNotANamedBody_IsAnInputErrorUnderItsArgument()
+    {
+        using (Configuration.Lock())
+        {
+            const string spacecraft = "is not a celestial body (a spacecraft or an instrument), whose ellipsoid the search reads; ";
+            Assert.Equal($"Error: front: -1000 {spacecraft}{NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, Occultation("10", "Ellipsoid", "-1000", "Ellipsoid")));
+            Assert.Equal($"Error: target: -77 {spacecraft}{NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, Occultation("-77", "Ellipsoid", "301", "Point")));
+            Assert.Equal(
+                $"Error: front: 1000000000 is the identifier of a star (1000000000 and above: 1000000000 plus its catalog number), which the command does not take; {NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, Occultation("10", "Ellipsoid", "1000000000", "Ellipsoid")));
+
+            // An identifier SPICE does not name: the library's reason after the argument and what was given
+            var unnamed = Assert.Throws<ArgumentException>(() => SpiceApi.Instance.GetCelestialBodyInfo(999999999));
+            Assert.Equal($"Error: front: 999999999, whose ellipsoid the search reads: {CliContext.OneLine(unnamed.Message)}{Environment.NewLine}",
+                CliRun.Fails(2, Occultation("10", "Ellipsoid", "999999999", "Ellipsoid")));
+
+            var illumination = Illumination("0.0349 0.8378 0.0", "1.5");
+            illumination[2] = "999999999";
+            Assert.Equal($"Error: target: 999999999, whose ellipsoid the search reads: {CliContext.OneLine(unnamed.Message)}{Environment.NewLine}",
+                CliRun.Fails(2, illumination));
+            illumination[2] = "1000000000";
+            Assert.StartsWith("Error: target: 1000000000 is the identifier of a star", CliRun.Fails(2, illumination));
+            illumination[2] = "-1000";
+            Assert.Equal($"Error: target: -1000 {spacecraft}{NamedBodyRemedy}{Environment.NewLine}", CliRun.Fails(2, illumination));
+
+            // A point reads no ellipsoid: a spacecraft as a point is passed to SPICE as before, which has no ephemeris of it
+            Assert.Contains("-1000", CliRun.Fails(1, Occultation("-1000", "Point", "301", "Ellipsoid")));
         }
     }
 
