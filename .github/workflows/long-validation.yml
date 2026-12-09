@@ -7,8 +7,9 @@ name: Long validation
 # IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this workflow sets. Run by hand, on Linux, with the native library built from the sources as in the CI: before each
 # release, and on a pull request that changes the dynamics these tests measure. The test classes run one at a time
 # (xUnit.ParallelizeTestCollections=false, #948): run side by side, the Monte Carlo campaigns took every core and the
-# other classes ran up to 30 times slower, their printed timings with them. About 85 min on the runner before #948
-# (84 min 53 s, tests 82.67 min, run 47655047352, 2026-12-06, on the tree of 11.3.0, classes in parallel).
+# other classes ran up to 30 times slower, their printed timings with them. About 60 min on the runner (59 min 58 s,
+# tests 57.38 min, run 48335073600, 2026-12-09, on the tree of #948); about 85 min before #948 (84 min 53 s, tests
+# 82.67 min, run 47655047352, 2026-12-06, on the tree of 11.3.0, classes in parallel).
 on:
   workflow_dispatch:
 

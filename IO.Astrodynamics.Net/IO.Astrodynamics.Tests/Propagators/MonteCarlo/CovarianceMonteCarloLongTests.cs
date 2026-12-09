@@ -14,7 +14,8 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 5 to 6.5 min each on 4 cores: in the <c>LongValidation</c> category, run by the manual workflow
+/// 56 s (R3) to 2 min 16 s (R2) each on the 4 cores of the runner, runs over 6 h, classes one at a time (run
+/// 48335073600, 2026-12-09; 5 to 6.5 min each over 24 h before #948): in the <c>LongValidation</c> category, run by the manual workflow
 /// <c>long-validation.yml</c> (decision of S. Guillet, 2026-10-06). Cd sampled with σ = 0.22 (10 %), Cr with σ = 0.15,
 /// independent of the state; P then holds the coefficient as a consider parameter, Ψc Pp Ψcᵀ, so the element-wise
 /// test also checks Ψ.
