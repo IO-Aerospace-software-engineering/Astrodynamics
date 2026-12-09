@@ -143,7 +143,9 @@ to its own closest approach; agreement when Foster lies in the 99 % Clopper–Pe
 
 The three rows above the threshold (7 days × 30, 72 h × 100 and 7 days × 100), which assert nothing beyond a hit, are
 no longer run since [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) (decided by
-S. Guillet, 2026-12-09): they stand as the measurement of 2026-10-17.
+S. Guillet, 2026-12-09): they stand as the measurement of 2026-10-17. The row of 7 days × 30 is the point behind the
+default threshold below, which the category no longer measures again by itself: a change of the dynamics that may move
+it adds that row back for its run (`[InlineData(168.0, 30.0, 100_000_000)]` of `Foster_AgainstMonteCarlo`, about 8 min).
 
 Foster agrees with the Monte Carlo in every case, up to ν = 1.42, although the in-track spread reaches 28 000 km and
 the distribution of the positions at TCA is far from Gaussian: on these encounters, the probability depends on the

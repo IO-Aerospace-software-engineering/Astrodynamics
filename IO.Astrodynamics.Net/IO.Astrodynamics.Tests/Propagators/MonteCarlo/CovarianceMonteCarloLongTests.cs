@@ -15,8 +15,8 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// <remarks>
 /// <para>
 /// 56 s (R3) to 2 min 16 s (R2) each on the 4 cores of the runner, runs over 6 h, classes one at a time (run
-/// 48335073600, 2026-12-09; 5 to 6.5 min each over 24 h before #948): in the <c>LongValidation</c> category, run by the manual workflow
-/// <c>long-validation.yml</c> (decision of S. Guillet, 2026-10-06). Cd sampled with σ = 0.22 (10 %), Cr with σ = 0.15,
+/// 48335073600, 2026-12-09; 5 to 6.5 min each over 24 h before #948): in the <c>LongValidation</c> category, run by
+/// the manual workflow <c>long-validation.yml</c> (decision of S. Guillet, 2026-10-06). Cd sampled with σ = 0.22 (10 %), Cr with σ = 0.15,
 /// independent of the state; P then holds the coefficient as a consider parameter, Ψc Pp Ψcᵀ, so the element-wise
 /// test also checks Ψ.
 /// </para>
@@ -47,9 +47,9 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// the significance of R3 with Cr sampled at 1.67 h, 0.01004 (0.01003 before).
 /// </para>
 /// <para>
-/// Since #948 (decided by S. Guillet, 2026-12-09) the runs go to 6 h, the last epoch of the 10 min grid, not 24 h: every
-/// assertion lies before 3 h (one revolution, the sampling band up to 1 h, the first failure at 1.83 h or 2.5 h within
-/// half an hour), and the element-wise test at 24 h, where the along-track variance in inertial axes sets the scale of
+/// Since #948 (decided by S. Guillet, 2026-12-09) the runs go to 6 h, the last epoch of the 10 min grid, not 24 h: the
+/// element-wise test is asserted at every epoch up to 6 h, every other assertion lies before 3 h (one revolution, the
+/// sampling band up to 1 h, the first failure at 1.83 h or 2.5 h within half an hour), and the element-wise test at 24 h, where the along-track variance in inertial axes sets the scale of
 /// every element (<see cref="CovarianceMonteCarloTests"/>), cost three quarters of the runs. The figures at 24 h above
 /// are those of their dates, no longer measured; R1 keeps its 24 h in <see cref="CovarianceMonteCarloTests"/>.
 /// </para>

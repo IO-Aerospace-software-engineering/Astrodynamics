@@ -4,8 +4,9 @@ name: Long validation
 # R3 over 6 h, Foster against a Monte Carlo of the probability, the step study of F1, the reduced degree of the
 # geopotential partials; phase 2, feature 1; the timings of the conjunction analysis moved to the benchmarks by #948),
 # excluded from the CI and the CD (decisions of S. Guillet, 2026-10-06 and 2026-10-22). They are skipped unless
-# IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this workflow sets. Run by hand, on Linux, with the native library built from the sources as in the CI: before each
-# release, and on a pull request that changes the dynamics these tests measure. The test classes run one at a time
+# IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this workflow sets. Run by hand, on Linux, with the native library
+# built from the sources as in the CI: before each release, and on a pull request that changes the dynamics these
+# tests measure. The test classes run one at a time
 # (xUnit.ParallelizeTestCollections=false, #948): run side by side, the Monte Carlo campaigns took every core and the
 # other classes ran up to 30 times slower, their printed timings with them. About 60 min on the runner (59 min 58 s,
 # tests 57.38 min, run 48335073600, 2026-12-09, on the tree of #948); about 85 min before #948 (84 min 53 s, tests

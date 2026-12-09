@@ -1161,9 +1161,9 @@ up to 6 h since [#948](https://github.com/IO-Aerospace-software-engineering/Astr
 | Case | Element-wise, worst \|z\| | KS at one revolution | Domain of validity (both tests pass) | Test |
 |------|---------------------------|----------------------|--------------------------------------|------|
 | R1 | 1.38 at 10 min, 0.29 at 24 h: passes up to 24 h | p = 0.058 (1.646 h) | up to 1.83 h; fails from 2.0 h (p = 1.9e-4) | `CovarianceMonteCarloTests` |
-| R2 | 1.89: passes up to 24 h | p = 0.032 (1.543 h) | up to 1.67 h; fails from 1.83 h (p = 5.3e-4) | `CovarianceMonteCarloLongTests` |
-| R2, Cd sampled (σ = 0.22) | 2.26: passes up to 24 h | p = 0.37 | up to 2.33 h; fails from 2.5 h | `CovarianceMonteCarloLongTests` |
-| R3, Cr sampled (σ = 0.15) | 2.14: passes up to 24 h | p = 0.011 (1.646 h) | up to 1.67 h; fails from 1.83 h (p = 3.3e-3) | `CovarianceMonteCarloLongTests` |
+| R2 | 1.89: passed up to 24 h on 2026-10-16, asserted up to 6 h | p = 0.032 (1.543 h) | up to 1.67 h; fails from 1.83 h (p = 5.3e-4) | `CovarianceMonteCarloLongTests` |
+| R2, Cd sampled (σ = 0.22) | 2.26: passed up to 24 h on 2026-10-16, asserted up to 6 h | p = 0.37 | up to 2.33 h; fails from 2.5 h | `CovarianceMonteCarloLongTests` |
+| R3, Cr sampled (σ = 0.15) | 2.14: passed up to 24 h on 2026-10-16, asserted up to 6 h | p = 0.011 (1.646 h) | up to 1.67 h; fails from 1.83 h (p = 3.3e-3) | `CovarianceMonteCarloLongTests` |
 
 With Cd or Cr sampled, P holds the coefficient as a consider parameter, `Ψc Pp Ψcᵀ`, so the element-wise test also
 validates Ψ.
@@ -1232,9 +1232,10 @@ the [reference page](../reference/covariance-propagation.md#modeling-assumptions
 The Monte Carlo of R1 runs in the Linux CI (about 2.5 min). Those of R2 and R3 run in the manual workflow
 `long-validation.yml` (category `LongValidation`), their runs over 6 h since
 [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) (decided by S. Guillet,
-2026-12-09): every assertion lies before 3 h, and the element-wise test at 24 h, which cannot see the thin directions
-of P, cost three quarters of the runs. Their figures at 24 h above are those of their dates, no longer measured; R1
-keeps its 24 h. The tests of that category are skipped unless
+2026-12-09): the element-wise test is asserted at every epoch up to 6 h, every other assertion lies before 3 h, and
+the element-wise test at 24 h, which cannot see the thin directions of P, cost three quarters of the runs. Their
+figures at 24 h above are those of 2026-10-16, no longer measured; R1 keeps its 24 h. The tests of that category are
+skipped unless
 `IO_ASTRODYNAMICS_LONG_VALIDATION` is 1, which the workflow sets; it runs before each release, and on a pull request
 that changes the dynamics they measure.
 
