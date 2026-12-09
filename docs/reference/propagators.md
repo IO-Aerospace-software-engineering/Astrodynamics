@@ -115,7 +115,7 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    [Integrators](integrators.md#the-buffers-of-a-segment)). `Scenario.Simulate` checks it for every spacecraft before
    anything runs, with the `ArgumentException` naming `options` of that spacecraft's run, its steps counted with the
    variational equations the run would enable (the covariance propagated under Auto or asked for, 6 (6 + p) doubles per
-   step, p the parameters Cd and Cr of its forces): spacecraft by spacecraft before the mass check, after the third-body
+   step, p the parameters Cd and Cr of its forces): spacecraft by spacecraft after its central body (#946) and before the mass check, after the third-body
    check and before the token, so no star is propagated and `IsSimulated` is unchanged, ahead of the other refusals of
    that spacecraft's run ([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923); before,
    the scenario set `IsSimulated` false and propagated its stars again before the refusal).
@@ -219,8 +219,11 @@ nominal space weather for an Earth without a model, and of each other listed bod
 having one ([Force Models](force-models.md#atmosphericdrag)). A central body whose GM is not above 0, a body of the kernels whose
 `BODYnnn_GM` the kernel pool lacks (no GM kernel such as NAIF's `gm_de440.tpc`), throws `ArgumentException`
 (`spacecraft`) naming it, on every constructor and so on every propagation path, before the integrator of an options
-constructor is built and claimed, after the claim of an integrator given to the constructor (decision 27, below) (11.0.0,
-R03 of #668: before, the propagation ran without central gravity, on a straight line; `new CelestialBody(id)` still accepts
+constructor is built and claimed, after the claim of an integrator given to the constructor (decision 27, below), and
+`Scenario.Simulate` refuses it before anything runs, first of the checks of each spacecraft, before its steps, its third
+bodies and its mass, so no star is propagated and `IsSimulated` is unchanged
+([#946](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/946), decided by S. Guillet, 2026-12-09;
+before, unless `ThirdBodies` was given, the stars and the spacecraft before it ran first) (11.0.0, R03 of #668: before, the propagation ran without central gravity, on a straight line; `new CelestialBody(id)` still accepts
 the GM of 0); the constructors without celestial bodies use the integrator and its forces as
 given and initialize it with the initial state of the propagation: about the central body (the Sun in SSB mode), in the
 inertial frame of the propagation, at the TDB start of the window; at construction, at the start of every run and after

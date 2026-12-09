@@ -558,6 +558,26 @@ public class CentralBodyPropagator : PropagatorBase
     }
 
     /// <summary>
+    /// The GM check of <see cref="ResolveCentralBody"/> alone, for a scenario that refuses before anything runs what the
+    /// run of <paramref name="spacecraft"/> would refuse (#946, decided by S. Guillet, 2026-12-09): the central body of a
+    /// celestial observer, the Sun for a star or barycentre, whose GM is not finite and above 0 throws the
+    /// <see cref="ArgumentException"/> (<c>spacecraft</c>) of the run's propagator; an observer that is not a
+    /// <see cref="CelestialItem"/> is left to the run, which refuses it after its other checks.
+    /// </summary>
+    internal static void RequireCentralBodyGravitationalParameter(Spacecraft spacecraft)
+    {
+        var observer = spacecraft.InitialOrbitalParameters.Observer;
+        if (observer is Star or Barycenter)
+        {
+            RequireGravitationalParameter(Stars.SunBody, nameof(spacecraft));
+        }
+        else if (observer is CelestialItem centralBody)
+        {
+            RequireGravitationalParameter(centralBody, nameof(spacecraft));
+        }
+    }
+
+    /// <summary>
     /// The NAIF identifier of the central body of a propagation of <paramref name="spacecraft"/>, the Sun for a star or
     /// barycentre observer, without the checks of <see cref="ResolveCentralBody"/>: the body a scenario leaves out of the
     /// third bodies of that spacecraft (#940).
