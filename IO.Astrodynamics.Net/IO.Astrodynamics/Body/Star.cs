@@ -62,9 +62,10 @@ public class Star : CelestialBody
     /// <summary>
     /// Initializes a new instance of the <see cref="Star"/> class.
     /// </summary>
-    /// <param name="catalogNumber">The catalog number of the star.</param>
+    /// <param name="catalogNumber">The catalog number of the star, from 0 to 1147483647 (<c>int.MaxValue</c> − 1000000000),
+    /// the range whose NAIF identifier, 1000000000 plus the catalog number, is a star's (<see cref="CelestialItem.IsStar"/>).</param>
     /// <param name="name">The name of the star.</param>
-    /// <param name="mass">The mass of the star.</param>
+    /// <param name="mass">The mass of the star in kg, finite and not negative (#929; 0 accepted, a GM of 0).</param>
     /// <param name="spectralType">The spectral type of the star.</param>
     /// <param name="visualMagnitude">The visual magnitude of the star.</param>
     /// <param name="parallax">The parallax of the star in arcseconds, finite and positive; its distance is 1/parallax
@@ -83,10 +84,15 @@ public class Star : CelestialBody
     /// <param name="rightAscensionSigmaProperMotion">The standard deviation of the proper motion in right ascension as a
     /// true angle, σμα*, in radians per Julian year of TDB (Gaia's <c>pmra_error</c>).</param>
     /// <param name="epoch">The catalog epoch, read in its own time scale and converted to TDB (#709).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="catalogNumber"/> is outside 0 to 1147483647, first,
+    /// before anything is built or read, the name and the mass included (#936, decided by S. Guillet, 2026-12-07; before, a
+    /// negative catalog number gave an identifier below 1000000000, an asteroid's or another body's, and one above
+    /// 1147483647 overflowed to a negative identifier, a spacecraft's). <paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
     /// that 1/parallax parsecs overflows a double (below about 1.7e-292″): no distance in front of the star (#732, decided
     /// by S. Guillet, 2026-11-17). Before 11.0.0 it was accepted: 0 gave an infinite distance, a negative parallax put the
-    /// star in the opposite direction, NaN a NaN distance, an infinite one a distance of 0.</exception>
+    /// star in the opposite direction, NaN a NaN distance, an infinite one a distance of 0. <paramref name="mass"/> is NaN,
+    /// an infinity or negative, before anything is built or read (#929, decided by S. Guillet, 2026-12-07; before, NaN and
+    /// +Infinity were accepted, the GM with them, and a negative mass threw <see cref="ArgumentException"/>).</exception>
     public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
         double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
         double rightAscensionSigmaProperMotion, Time epoch) : this(catalogNumber, name, mass, spectralType, visualMagnitude, parallax,
@@ -98,9 +104,10 @@ public class Star : CelestialBody
     /// <summary>
     /// Initializes a new instance of the <see cref="Star"/> class with a radial velocity (#723).
     /// </summary>
-    /// <param name="catalogNumber">The catalog number of the star.</param>
+    /// <param name="catalogNumber">The catalog number of the star, from 0 to 1147483647 (<c>int.MaxValue</c> − 1000000000),
+    /// the range whose NAIF identifier, 1000000000 plus the catalog number, is a star's (<see cref="CelestialItem.IsStar"/>).</param>
     /// <param name="name">The name of the star.</param>
-    /// <param name="mass">The mass of the star.</param>
+    /// <param name="mass">The mass of the star in kg, finite and not negative (#929; 0 accepted, a GM of 0).</param>
     /// <param name="spectralType">The spectral type of the star.</param>
     /// <param name="visualMagnitude">The visual magnitude of the star.</param>
     /// <param name="parallax">The parallax of the star in arcseconds, finite and positive; its distance is 1/parallax
@@ -122,14 +129,16 @@ public class Star : CelestialBody
     /// <c>radial_velocity</c> times 1000. 0 is the star of the constructor without it, bit for bit; another value moves
     /// the star as SOFA's <c>iauStarpm</c> does, its light-time and relativistic terms included
     /// (<see cref="GetEquatorialCoordinates"/>).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
-    /// that 1/parallax parsecs overflows a double (#732). <paramref name="radialVelocity"/> is NaN or infinite, or not 0
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="catalogNumber"/> is outside 0 to 1147483647, first,
+    /// before anything is built or read, the name and the mass included (#936). <paramref name="parallax"/> is 0, negative, NaN or infinite, or so small
+    /// that 1/parallax parsecs overflows a double (#732). <paramref name="mass"/> is NaN, an infinity or negative, before
+    /// anything is built or read (#929). <paramref name="radialVelocity"/> is NaN or infinite, or not 0
     /// and the space velocity at the catalog epoch, √((r0 μ)² + rv²) with r0 the catalog distance and μ the total proper
     /// motion, is above 0.5 c, where <c>iauStarpv</c> sets the velocity to zero (its status 2) and the star would not move
     /// (#723, decided by S. Guillet, 2026-12-03).</exception>
     public Star(int catalogNumber, string name, double mass, string spectralType, double visualMagnitude, double parallax, Equatorial equatorialCoordinatesAtEpoch,
         double declinationProperMotion, double rightAscensionProperMotion, double declinationSigma, double rightAscensionSigma, double declinationSigmaProperMotion,
-        double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity) : base((int)1E+09 + catalogNumber, name, mass)
+        double rightAscensionSigmaProperMotion, Time epoch, double radialVelocity) : base(StarNaifId(catalogNumber), name, mass)
     {
         // A parallax that gives no distance in front of the star (#732, decided by S. Guillet, 2026-11-17): 0, a negative
         // value, NaN or an infinity, and a positive value so small that 1/parallax parsecs overflows a double
@@ -173,6 +182,30 @@ public class Star : CelestialBody
             _inertialBeta = InertialBeta(_catalogDirection, _spaceVelocity / Constants.SpeedOfLight, radialVelocity / Constants.SpeedOfLight, radialVelocity);
             _catalogLightTimesPerJulianYear = JulianYearSeconds * Constants.SpeedOfLight / distance;
         }
+    }
+
+    /// <summary>
+    /// The largest catalog number of a star, 1147483647 (<c>int.MaxValue</c> − <see cref="CelestialItem.FirstStarNaifId"/>):
+    /// the catalog numbers from 0 to it are those whose identifier is a star's (#936).
+    /// </summary>
+    internal const int MaximumCatalogNumber = int.MaxValue - FirstStarNaifId;
+
+    /// <summary>
+    /// The NAIF identifier of the star of <paramref name="catalogNumber"/>, 1000000000 plus it, after the check of its range,
+    /// 0 to <see cref="MaximumCatalogNumber"/>: the argument of the base constructor, so the check runs before anything is
+    /// built or read, the checks of the name and the mass included (#936, decided by S. Guillet, 2026-12-07; before, a
+    /// negative catalog number gave an identifier below 1000000000, an asteroid's or another body's, and one above the
+    /// range overflowed to a negative identifier, a spacecraft's).
+    /// </summary>
+    private static int StarNaifId(int catalogNumber)
+    {
+        if (catalogNumber is < 0 or > MaximumCatalogNumber)
+        {
+            throw new ArgumentOutOfRangeException(nameof(catalogNumber), catalogNumber,
+                $"The catalog number of a star must be from 0 to {MaximumCatalogNumber}: its NAIF identifier, 1000000000 plus the catalog number, is then a star's.");
+        }
+
+        return FirstStarNaifId + catalogNumber;
     }
 
     /// <summary>The unit vector of the catalog right ascension and declination.</summary>

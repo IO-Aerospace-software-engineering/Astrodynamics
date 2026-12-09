@@ -70,6 +70,30 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    `InvalidOperationException` "Solution contains no segments", `TlePropagator` returned one sample at the start, and a
    scenario of stars alone propagated them and reported itself simulated), and in `Star.Propagate` before its step,
    the states the star held kept (before, the one state of the start replaced them).
+   A third body whose GM is NaN, ±Infinity or negative (a natural body keeps the GM its data provider gives, #935) is
+   refused with `ArgumentException` naming the parameter that carries the bodies, the message naming the body, its NAIF
+   identifier, its GM and its `BODYnnn_GM`, before anything changes, on every path that builds a numerical propagation:
+   by the options constructors of `CentralBodyPropagator` (and so `Spacecraft.Propagate` and a `PropagationTask`, whose
+   batch reports it as the error of the task), naming `options`, for `PropagationOptions.ThirdBodies` as for the bodies
+   of a scenario, after the check of one model per body and before the forces and the integrator are built, the bodies
+   listed about the Sun in SSB mode included; by the constructor that takes an integrator with its forces, naming
+   `integrator`, for the perturbing body of each `ThirdBodyPerturbation`, after the claim of the integrator and the GM of
+   the central body; and, whatever the subclass of `PropagatorBase`, by `Propagate` before the re-arm, naming
+   `integrator`, after the engines of the plan and before the mass check below. `Scenario.Simulate` checks the third
+   bodies of every spacecraft (the bodies of the scenario, or `ThirdBodies`, its central body left out; a kernel-backed
+   spacecraft, which takes no run, left out) before anything runs, naming `options`, spacecraft by spacecraft after its
+   steps and before its mass (both below), so no star is propagated and `IsSimulated` is unchanged, the checks its run
+   makes before its third bodies (its frame, its orbit, its central body) left to the run; and
+   `MonteCarloPropagator.Propagate` checks those of `MonteCarloConfiguration.Propagation` before anything is sampled,
+   naming `config`, after the window and before the mass. A third body of GM 0 (`new CelestialBody(id)` of a body of the
+   kernels whose `BODYnnn_GM` the kernel pool lacks) is accepted: its third-body acceleration is zero, a point-mass run
+   with it bit for bit the run without it, and it takes part otherwise as any listed body (an occulter of the solar
+   radiation pressure, an Earth's atmosphere for drag, its ephemeris read over the window); a static object of
+   `PlanetsAndMoons` whose provider gives no GM throws its `InvalidOperationException` naming `BODYnnn_GM` at the check
+   ([#940](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/940), decided by S. Guillet,
+   2026-12-07; before, a GM of NaN or ±Infinity failed inside the run after the re-arm with an exception naming neither
+   the body nor its GM, and a negative GM repelled the spacecraft with no exception). A custom `IIntegrator`, whose
+   forces the run cannot read, is not checked.
    A spacecraft of total mass 0 at the start of its run (its dry mass, the initial quantity of its tanks, its payloads
    and its child) propagated with a force that divides by that mass, drag, solar, albedo or thermal radiation pressure,
    throws `InvalidOperationException` naming the spacecraft and the forces, before anything changes, on every path that
@@ -82,6 +106,19 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    Velocity-Verlet run stored NaN states with no exception). A mass of 0 without those forces is propagated. A custom
    `IIntegrator`, whose forces the run cannot read, is not checked
    ([Force models](force-models.md#the-mass-the-forces-divide-by)).
+   A fixed-step RK7(8) or a Velocity-Verlet whose steps over the window no array can hold (more than about 2.1e9) is
+   refused by the constructors of `CentralBodyPropagator` (`options`, or `integrator`) and, whatever the subclass of
+   `PropagatorBase`, by `Propagate` before the re-arm, the last of the run's checks, after the mass and before the token,
+   with `ArgumentException` naming `integrator`
+   ([#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924); before, a subclass of your
+   own met the refusal of its first segment after the re-arm, the spacecraft left re-armed and partial;
+   [Integrators](integrators.md#the-buffers-of-a-segment)). `Scenario.Simulate` checks it for every spacecraft before
+   anything runs, with the `ArgumentException` naming `options` of that spacecraft's run, its steps counted with the
+   variational equations the run would enable (the covariance propagated under Auto or asked for, 6 (6 + p) doubles per
+   step, p the parameters Cd and Cr of its forces): spacecraft by spacecraft before the mass check, after the third-body
+   check and before the token, so no star is propagated and `IsSimulated` is unchanged, ahead of the other refusals of
+   that spacecraft's run ([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923); before,
+   the scenario set `IsSimulated` false and propagated its stars again before the refusal).
 
 ### Supported Perturbations
 

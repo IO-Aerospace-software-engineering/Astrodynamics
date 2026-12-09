@@ -217,14 +217,21 @@ bool IO::Astrodynamics::Body::CelestialBody::IsPlanet(int celestialBodyId)
     return celestialBodyId > 100 && celestialBodyId < 1000 && (celestialBodyId % 100) == 99;
 }
 
+// 1001 to 999999999, as the .NET CelestialItem.IsAsteroid: 1000000000 and above are the stars of the library, which the
+// .NET identifier rules class as stars and the record of GetCelestialBodyInfoProxy refuses, the search of the centre of
+// motion throwing for them (#931, decided by S. Guillet, 2026-12-07: before, every identifier above 1000, so that the record
+// of an identifier of that range a kernel names held the Sun and 0, which the .NET searches did not give)
 bool IO::Astrodynamics::Body::CelestialBody::IsAsteroid(int celestialBodyId)
 {
-    return celestialBodyId > 1000;
+    return celestialBodyId > 1000 && celestialBodyId < 1000000000;
 }
 
+// The Lagrange points 391 to 395 are not moons of the Earth, as in the .NET CelestialItem.IsMoon, so that the centre and the
+// barycentre of the record of GetCelestialBodyInfoProxy follow the .NET identifier rules (#928: before, 399 and 3 for every
+// point a kernel names; L1 and L2 3 and 3, L3 to L5 10 and 0 since)
 bool IO::Astrodynamics::Body::CelestialBody::IsMoon(int celestialBodyId)
 {
-    return celestialBodyId > 100 && celestialBodyId < 1000 && (celestialBodyId % 100) != 99;
+    return celestialBodyId > 100 && celestialBodyId < 1000 && (celestialBodyId % 100) != 99 && !IsLagrangePoint(celestialBodyId);
 }
 
 int IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(int celestialBodyNaifId)
@@ -283,9 +290,10 @@ int IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(int celestialBo
     throw IO::Astrodynamics::Exception::InvalidArgumentException(std::string("Invalid Naif Id : ") + std::to_string(celestialBodyNaifId));
 }
 
+// L1 to L5, 391 to 395, as the .NET CelestialItem.IsLagrangePoint (#928: L5, 395, was missing)
 bool IO::Astrodynamics::Body::CelestialBody::IsLagrangePoint(int celestialBodyId)
 {
-    return celestialBodyId == 391 || celestialBodyId == 392 || celestialBodyId == 393 || celestialBodyId == 394;
+    return celestialBodyId >= 391 && celestialBodyId <= 395;
 }
 
 double IO::Astrodynamics::Body::CelestialBody::ReadJ2(int bodyId)

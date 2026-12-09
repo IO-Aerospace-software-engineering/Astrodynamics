@@ -4,6 +4,7 @@
 #include <KernelsLoader.h>
 #include<cstring>
 #include<filesystem>
+#include<fstream>
 #include<vector>
 #include<SpiceUsr.h>
 #include <SDKException.h>
@@ -108,10 +109,17 @@ namespace
         }
     }
 
+    // The length of a DAF or DAS record, the file record a binary kernel begins with (DAF and DAS Required Reading)
+    constexpr std::uintmax_t RecordBytes{1024};
+
     void LoadPath(const std::string &path)
     {
         if (std::filesystem::is_regular_file(path))
         {
+            if (const auto refusal = IO::Astrodynamics::Kernels::KernelsLoader::Refusal(path); !refusal.empty())
+            {
+                throw IO::Astrodynamics::Exception::SDKException(refusal);
+            }
             unload_c(path.c_str());
             furnsh_c(path.c_str());
         } else if (std::filesystem::is_directory(path))
@@ -192,6 +200,43 @@ void IO::Astrodynamics::Kernels::KernelsLoader::UnloadEveryLoad(const std::strin
         }
         unload_c(found.c_str());
     }
+}
+
+std::string IO::Astrodynamics::Kernels::KernelsLoader::Refusal(const std::string &path)
+{
+    std::error_code regular;
+    if (!std::filesystem::is_regular_file(path, regular) || regular)
+    {
+        return {};
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    if (!file)
+    {
+        return "The file " + path + " cannot be opened for reading: it is not loaded (CSPICE's load of a file it cannot " +
+               "open can close the logical unit of another loaded kernel, #941)";
+    }
+
+    char word[8]{};
+    file.read(word, sizeof(word));
+    std::string id(word, static_cast<std::size_t>(file.gcount()));
+    bool binary{};
+    for (const char *prefix: {"DAF/", "DAS/", "NAIF/DAF", "NAIF/DAS", "NAIF/NIP"})
+    {
+        binary = binary || id.rfind(prefix, 0) == 0;
+    }
+
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (!binary || error || size >= RecordBytes)
+    {
+        return {};
+    }
+
+    id.erase(id.find_last_not_of(std::string(" \0", 2)) + 1);
+    return "The file " + path + " begins with the ID word '" + id + "' of a binary kernel but holds " + std::to_string(size) +
+           " bytes, fewer than its file record of " + std::to_string(RecordBytes) + " bytes: it is not loaded (a truncated " +
+           "or corrupt kernel; CSPICE's load of such a file can close the logical unit of another loaded kernel, #941)";
 }
 
 bool IO::Astrodynamics::Kernels::KernelsLoader::Holds(const std::string &path)

@@ -150,7 +150,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
 | `AddPropagatedStates(params StateVector[])` | Add the states of one window to the stored states, in ICRF: one window per call, a new arc when it meets no stored arc, a read in the gap between two windows throwing ([The stored states across an impulse](#the-stored-states-across-an-impulse)); a propagation replaces them |
 | `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
@@ -496,17 +496,35 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   `<name>_CAM.tf` and `.ti`: a later load of the directory gave one of the two frames the other's angles, whichever
   file SPICE loaded last), or the kernels of an earlier name of the spacecraft under its NAIF id. Nothing is deleted:
   remove the file the message names, or write into another directory. The rule compares names and codes only: the
-  same name under the same code is allowed whatever else the file holds, so a copy of the set in a subdirectory (an
-  archived copy, a scratch subdirectory a killed process left) is accepted even when its instrument angles, fields of
-  view or states differ from those written, and a later load of the directory reads whichever copy SPICE loads last.
+  same name under the same code is allowed whatever else the file holds, so the frame and instrument kernels of a copy
+  of the set in a subdirectory (an archived copy, a scratch subdirectory a killed process left) are accepted even when
+  its instrument angles or fields of view differ from those written, and a later load of the directory reads whichever
+  copy SPICE loads last.
   An instrument removed is refused only when the set reuses its id; the kernels of one whose id the set does not reuse
-  stay in the directory, defining a frame of the spacecraft no instrument has. A file that cannot be read defines
-  nothing, and a file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or neither `KPL/` nor `\begindata`)
-  is not read; a meta-kernel of the tree is
-  read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed; the SPKs, CKs and clock kernels of the
-  directory define no name or code here, so the SPK, CK or clock kernel of an earlier name alone, its frame kernel
-  removed, is not detected
-  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916)). One spacecraft per directory
+  stay in the directory, defining a frame of the spacecraft no instrument has. Nor may another file of the directory,
+  whatever its name, be a clock kernel of the spacecraft's NAIF id, an SPK of segments of its NAIF id or a CK of
+  segments of its CK frame id (NaifId × 1000)
+  ([#916](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/916), D6 of #850 extended to the
+  binary kernels and the clock kernel, decided by S. Guillet, 2026-12-07): a text kernel that assigns the SCLK
+  variables of its clock (`SCLK_DATA_TYPE_<n>`, `SCLK01_…_<n>`, `SCLK_PARTITION_…_<n>`, n = −NaifId; SCLK Required
+  Reading), or a DAF whose summaries hold its id as the body of an SPK segment or the instrument of a CK segment, read
+  in managed code from the file record and the chain of summary records (DAF Required Reading), little- or big-endian
+  (`LTL-IEEE`, `BIG-IEEE`, which CSPICE reads at run time; a blank format word in the order of the machine), a DAF of
+  the oldest ID word (`NAIF/DAF`), which SPICE loads as an SPK or a CK, read as both. The call throws
+  `InvalidOperationException` before anything is written, created or loaded, naming the file and the id, once the
+  rule of #873 has found nothing (a directory it refuses names the same file as before): the SPK, CK or clock kernel of
+  an earlier name of the spacecraft, its frame kernel removed, or of a copy of the set, which a later load of the
+  directory reads in place of the set's where SPICE loads it last (an `archive/` subdirectory is loaded after the files
+  of the directory, `W` before `a` in ordinal order). No kernel is loaded or opened by SPICE for the check, and only
+  the file record and the summary records of a DAF are read: 200 SPKs and 200 text kernels are read in 6.7 to 7.6 ms,
+  6.0 to 7.1 ms for the text kernels alone, the difference within the noise of two runs (best of five each, a test run on
+  Linux x64, measured 2026-12-07). A file that cannot be read defines
+  nothing, and so does a DAF whose file record cannot be read (shorter than a record, an ND or NI that no summary
+  record holds, a VAX format), as a load of the directory would fail on it; a chain of summary records cut short (a
+  truncated file, a record number or a count no DAF holds, a record read twice) keeps the summaries read before the
+  cut, which SPICE reads as it searches the file. A file that `SpiceApi.LoadKernels` does not hand to SPICE (empty, or
+  neither `KPL/` nor `\begindata`) is not read; a binary PCK, a DSK or an EK covers no id here; a meta-kernel of the
+  tree is read as a text kernel, the files its `KERNELS_TO_LOAD` names not followed. One spacecraft per directory
   remains the simplest layout; the layout stays flat (R14).
   The call is not made during a run on the spacecraft (one run at a time per spacecraft, decision 43),
   which the run guard does not check.
@@ -528,8 +546,8 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   }
   // Disposed: the files the call loaded are unloaded, and stay on disk
   ```
-- **`WriteEphemeris`** writes the stored states, in J2000: one segment of type 9 (Lagrange, unequal steps) per arc, in
-  time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
+- **`WriteEphemeris`** writes the stored states, in J2000: one segment of type 9 (Lagrange, unequal steps) per arc (per
+  run of an arc of mixed steps, below), in time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
   later segment, the state after it, is the one SPICE reads, and 1 µs before it the earlier one, the state before. The
   file is written by the library's managed DAF writer (`LTL-IEEE`), in SSB mode and about any central body alike;
   CSPICE's `spkw09_c`, fed the same segments, writes the same file, byte for byte, up to 24 segments (one summary
@@ -560,6 +578,38 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
   s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
   is that near another, and its SPK is unchanged, byte for byte. The stored states stay as given.
+  An arc of mixed steps is written as several segments
+  ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), decided by S. Guillet,
+  2026-12-07). SPICE's type-9 read interpolates the 8 states of a segment chosen by index, the epoch between the middle
+  two (indices j − 4 to j + 3, shifted to stay inside the segment), not the 8 nearest: beside a window of a much shorter
+  step it read the states of one side and extrapolated them, as the managed read did before #861 (the ISS every 60 s
+  with a window over (3600, 3660) s every 0.5 and 0.1 s: 6.2e-3 m and 2.85e3 m off SGP4; 4.29e3 m with a second window
+  of 0.1 s one step after the first). The writer measures each window as the managed read measures its stencil, by its
+  Lebesgue function, against the same bound of 32 (internal `PropagatedEphemeris.StencilLebesgueBound`), at the 7
+  eighths of each step between two states. An arc whose every window is within the bound is one segment, as before:
+  the outputs of every propagation are (8.49 at most), and so is any grid of one step whose first and last steps are 0.1
+  to 1.1 step (12.6), so the SPK of a propagation is unchanged, byte for byte. Another is cut into runs of consecutive
+  states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the later
+  segment: a run takes the next state as long as every window of its segment stays within the bound, a run of one step
+  whatever its bound. Beyond its coverage, the interval of its summary, a segment holds the states of the arc outside
+  the run that its windows read, nearest first, each at least 0.9 of the run's step at that end from the one before it
+  (internal `Kernels/SpkSegmentation`): the windows at the ends of a run read its neighbours thinned to its own step, the
+  grid that continues across a dense window, so that a single step between two dense windows reads as the grid (3.9e3 m
+  off SGP4 with a segment of its two states alone). Where those states leave a segment fewer than the 8 of SPICE's
+  window, at an end of the arc whose few sparse steps border a denser part, the fraction is halved until they do. SPICE never
+  reads such a state alone, and `spkw09_c`, given each segment with its coverage as `first` and `last`, writes the same
+  file, byte for byte. The same cases then read 7.8e-4 m (the floor of the 60 s grid, as the managed read) and 9.1e-3 m
+  off SGP4, and 9.1e-3 m with the second window, where the managed read reads 1.1e-2 m, the worst in the step that
+  #858's thinning leaves at the edge of the window. An end of an arc of one or two sparse steps after a dense part has
+  no 8 states of comparable steps: one 60 s step after 30 s of states every 0.1 s reads 55 m off SGP4 (3.6e10 m in one
+  segment; the managed read 69 m), two such steps 117 m, where the managed read, which chooses its stencil per epoch,
+  reads 4.2 m ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)). As for the managed read, the
+  rule bounds the amplification of the errors of the states, not the truncation of a grid too sparse for the motion:
+  on a GTO sampled every 60 to 600 s near its perigee, whose states are exact, the segments read as the grid alone or
+  better, where one segment, which extrapolated the window from both sides, could read closer (up to 7.5 times:
+  1.1e3 m against 1.4e2 m beside a window every 10 s at the perigee of a GTO every 300 s, whose grid alone reads 2.0e3 m
+  off). Steps graded by a factor of 3 inside an arc stay one segment, but not within the 8 states of an end of the arc,
+  where the window cannot be centred: that end is a segment of its own.
   `SpiceApi.WriteEphemeris`, the raw writer, writes every state it is given, as `spkw09_c`. The file is built and
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree

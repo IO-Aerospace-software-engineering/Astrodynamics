@@ -566,7 +566,8 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// Internal method for creating TLE from orbital parameters during the fitting process.
     /// This method does not validate ElementsType, allowing iterative convergence from osculating to mean elements.
     /// An epoch or a mean motion its field cannot hold throws <see cref="ArgumentException"/> naming
-    /// <paramref name="elementsParameterName"/>, the public parameter of the elements (#880).
+    /// <paramref name="elementsParameterName"/>, the public parameter of the elements (#880), none for null: the fit of
+    /// <see cref="OrbitalParameters.ToTle"/>, which embeds its message (#912).
     /// </summary>
     internal static Tle CreateInternal(OrbitalParameters orbitalParams, string name, int noradId, string cosparId, int revolutionNumberAtEpoch,
         TleClassification classification = TleClassification.Unclassified, double bStar = 0.0001, double meanMotionDot = 0.0, double meanMotionDDot = 0.0, int elementSetNumber = DefaultElementSetNumber,

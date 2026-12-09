@@ -645,8 +645,9 @@ public class CelestialBodyTests
     [Fact]
     public void FindBarycenterOfMotionId_ReturnsZero_ForLagrangePoint394()
     {
+        // #914: the identifier rule, the solar system barycentre (3 before)
         var celestialItem = new LagrangePoint(LagrangePoints.L4);
-        Assert.Equal(3, celestialItem.BarycenterOfMotionId);
+        Assert.Equal(0, celestialItem.BarycenterOfMotionId);
     }
 
 
@@ -688,8 +689,9 @@ public class CelestialBodyTests
     [Fact]
     public void FindCenterOfMotionId_ReturnsCorrectValue_ForLagrangePoint391()
     {
+        // #914: the identifier rule, the Earth barycentre (10 before)
         var celestialItem = new LagrangePoint(LagrangePoints.L1);
-        Assert.Equal(10, celestialItem.CenterOfMotionId);
+        Assert.Equal(3, celestialItem.CenterOfMotionId);
     }
 
     [Fact]

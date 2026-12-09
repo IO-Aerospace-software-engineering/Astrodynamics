@@ -281,7 +281,7 @@ public sealed class RK78Integrator : Integrator
 
     // The doubles the variational equations store per accepted step in their widest array: Y, or Q with process noise
     private int VariationalDoublesPerStep =>
-        System.Math.Max(_variational.YLength, _variational.HasProcessNoise ? VariationalEquations.CovarianceLength : 0);
+        VariationalEquations.StoredDoublesPerStep(_variational.ParameterCount, _variational.HasProcessNoise);
 
     /// <summary>
     /// The initial capacity, in steps, of the buffers of a segment of <paramref name="durationSeconds"/> from a current
@@ -327,8 +327,9 @@ public sealed class RK78Integrator : Integrator
     /// <summary>
     /// In fixed mode, refuses a propagation whose first segment, the whole of its <paramref name="durationSeconds"/>, the
     /// integrator cannot store (#768), as <see cref="InitialStepCapacity"/> would when its first segment starts: checked
-    /// by the propagator when it is built, before a run re-arms the spacecraft, with the variational equations it
-    /// enabled. A segment after an event is shorter. Nothing in adaptive mode.
+    /// by the propagator when it is built and by every run before it re-arms the spacecraft, whatever the subclass of
+    /// <see cref="PropagatorBase"/> (#924), with the variational equations it enabled. A segment after an event is
+    /// shorter. Nothing in adaptive mode.
     /// </summary>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
     /// <paramref name="paramName"/>.</exception>
@@ -345,19 +346,49 @@ public sealed class RK78Integrator : Integrator
     }
 
     /// <summary>
+    /// The rule of <see cref="RequireStorableFixedSteps(double, string)"/> with the doubles per step of the variational
+    /// equations a run will enable, given by <paramref name="doublesPerStep"/> (0 without them), for a caller that holds
+    /// the integrator a run builds but not its equations (<see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/>, #923). The doubles are
+    /// read only where they can decide: in fixed mode, for a segment of more steps than an array holds at the most doubles
+    /// of the equations (<see cref="VariationalEquations.MaximumStoredDoublesPerStep"/>, 48: Cd and Cr); below, every count
+    /// of doubles stores them; above, the refusal and its message are those of the run.
+    /// </summary>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
+    /// <paramref name="paramName"/>.</exception>
+    internal void RequireStorableFixedSteps(double durationSeconds, Func<int> doublesPerStep, string paramName)
+    {
+        if (AdaptiveMode)
+        {
+            return;
+        }
+
+        double quotient = durationSeconds / _initialH;
+        quotient = quotient > 0.0 ? quotient : 0.0;
+        int doubles = System.Math.Ceiling(quotient) > Array.MaxLength / VariationalEquations.MaximumStoredDoublesPerStep
+            ? doublesPerStep()
+            : 0;
+        RequireStorableFixedSegment(quotient, durationSeconds, _initialH, doubles, paramName);
+    }
+
+    /// <summary>
     /// Integrate a full segment from the given start state.
     /// The integrator runs free with adaptive (or fixed) step control.
     /// Each accepted step is stored as an AcceptedStep for dense output.
     /// Event detectors are checked after each accepted step.
     /// </summary>
+    /// <exception cref="ArgumentException">In fixed mode, the steps of the segment cannot be stored (#768), named
+    /// <paramref name="durationSeconds"/>, before anything is allocated; <see cref="Integrator.AcceptedSeconds"/> is 0
+    /// then, the segment having accepted no step (#924).</exception>
     public override IntegrationResult IntegrateSegment(
         Vector3 startPosition, Vector3 startVelocity,
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
+        // Before the capacity check, as Velocity-Verlet since #864: a segment refused has accepted no step, so a run that
+        // throws there has reached the base of the segment, not the end of the previous segment's last step (#924)
+        AcceptedSeconds = 0.0;
         int estimatedSteps = InitialStepCapacity(AdaptiveMode, durationSeconds, _currentH,
             _variationalSegmentPending ? VariationalDoublesPerStep : 0);
-        AcceptedSeconds = 0.0;
         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
         var variational = StartVariationalSegment(segment, estimatedSteps, startPosition, startVelocity);
 

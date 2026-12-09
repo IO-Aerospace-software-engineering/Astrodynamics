@@ -80,6 +80,7 @@ internal static class Program
     internal const string ConicAboutABodyNoLongerNamed = "ConvertConicElementsToStateVector_AboutABodyNoLongerNamed_ThrowsArgumentException";
     internal const string OrientationWithNoCk = "ReadOrientation_WithNoCkLoaded_ThrowsSpicesMessage_AndLeavesNothingPending";
     internal const string OrientationWithoutAClock = "ReadOrientation_WithoutAClock_ThrowsSpicesMessage";
+    internal const string TruncatedBinaryKernel = "LoadKernels_OfABinaryKernelShorterThanItsFileRecord_IsRefused_AndEveryKernelStillReads";
 
     private static readonly string[] Scenarios =
     [
@@ -88,7 +89,7 @@ internal static class Program
         WriterOfACk, RelativeName, FolderOfADeletedSpk, ManagedWriterOfAnSpk, WriterOfAnSpkRelative, WriterOfACkRelative,
         ReplacerOfAnSpkRelative, ReplacerOfACkRelative, NoNativeCall, DanglingLink, WriterOfOneState, WriterOfTwoStates, WriterOfTwoFrames,
         WriterAboutASpacecraft, SiteWriterOfTwoStates, LinkLoop, ReplacerOfALoadedFolderFile, ReplacerOfALoadedCk, ManagedReplacerOfALoadedFile,
-        ManagedReplacerOfALoadedFileRelative, ManagedReplacerOfAMetaKernelFileRelative
+        ManagedReplacerOfALoadedFileRelative, ManagedReplacerOfAMetaKernelFileRelative, TruncatedBinaryKernel
     ];
 
     // More DAFs than the 23 logical units of CSPICE's handle manager, with those of Data/SolarSystem
@@ -210,6 +211,9 @@ internal static class Program
                     break;
                 case OrientationWithoutAClock:
                     ReadOrientationWithoutAClock(root);
+                    break;
+                case TruncatedBinaryKernel:
+                    LoadATruncatedBinaryKernel(root, kernels);
                     break;
                 default:
                     LoadAfterTheWorkingDirectoryChanged(root);
@@ -715,6 +719,64 @@ internal static class Program
         Check(Listed(root).Length == 0, "nothing is listed");
         CheckRegistryFollowsKeeper(root, a);
         CheckSameMoon(before, "the read after the writers");
+    }
+
+    // The first 700 bytes of the L4 SPK of Data/SolarSystem, the file of the #916 test whose load broke L4 in the shared test
+    // process (#941): CSPICE's GETFAT, after its failed read of the identity of a DAF shorter than its file record, opened
+    // and closed a Fortran unit it never set, and where that unit was another kernel's (L4's unit 16 in the CI run of
+    // 2026-12-08), every later read of that kernel went to f2c's default file fort.16, empty: SPICE(DAFFRNOTFOUND) for the
+    // life of the process. Which unit the stack held depended on the calls before, so no run reproduces it at will; the load
+    // is now refused before CSPICE reads the file (decided by S. Guillet, 2026-12-08), by its path and through its folder,
+    // with the native layer's message, not SPICE's; nothing is loaded, no fort.* file is made, and every kernel reads as
+    // before: the Lagrange points and the Moon at the epoch, and at an epoch not read before, after 25 more DAFs, and every
+    // SPK KEEPER holds from its summaries (Linux, where the native library exports CSPICE)
+    private static void LoadATruncatedBinaryKernel(DirectoryInfo root, DirectoryInfo kernels)
+    {
+        int[] points = [391, 392, 394, 395];
+        var before = SearchesBefore();
+        var pointsBefore = points.Select(id => SpiceApi.Instance.ReadEphemeris(Epoch, 399, id, Frame.ICRF, Aberration.None)).ToArray();
+        var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "Truncated"));
+        var truncated = new FileInfo(Path.Combine(folder.FullName, "truncated.bsp"));
+        // The loaded L4 is open in SPICE for reading and writing: on Windows it is read with a share that allows it
+        var head = new byte[700];
+        using (var source = new FileStream(Path.Combine(kernels.FullName, "L4_de431.bsp"), FileMode.Open, FileAccess.Read,
+                   FileShare.ReadWrite | FileShare.Delete))
+        {
+            source.ReadExactly(head);
+        }
+
+        File.WriteAllBytes(truncated.FullName, head);
+        string[] fortBefore = Directory.GetFiles(Directory.GetCurrentDirectory(), "fort.*");
+
+        foreach (var path in new FileSystemInfo[] { truncated, folder })
+        {
+            var error = Throws(() => SpiceApi.Instance.LoadKernels(path));
+            Check(error is not global::IO.Astrodynamics.Exceptions.SpiceException, $"the refusal of {path.Name} is the native layer's, not SPICE's ({error.GetType().Name})");
+            Check(error.Message.Contains($"The file {truncated.FullName} begins with the ID word 'DAF/SPK' of a binary kernel but holds 700 bytes, " +
+                                         "fewer than its file record of 1024 bytes: it is not loaded", StringComparison.Ordinal),
+                $"the refusal of {path.Name} names the file, its ID word and its size ({error.Message})");
+        }
+
+        Check(Listed(root).Length == 0, "nothing is listed");
+        Check(!SpiceApi.Instance.HoldsKernelFile(truncated), "SPICE does not hold the truncated file");
+        Check(Directory.GetFiles(Directory.GetCurrentDirectory(), "fort.*").SequenceEqual(fortBefore), "no fort.* file was made");
+        for (int i = 0; i < points.Length; i++)
+        {
+            var again = SpiceApi.Instance.ReadEphemeris(Epoch, 399, points[i], Frame.ICRF, Aberration.None);
+            Check(again.Position == pointsBefore[i].Position && again.Velocity == pointsBefore[i].Velocity,
+                $"the point {points[i]} is the state read before");
+            var later = SpiceApi.Instance.ReadEphemeris(Epoch.AddDays(397.3), 399, points[i], Frame.ICRF, Aberration.None);
+            Check(double.IsFinite(later.Position.X), $"the point {points[i]} reads at an epoch not read before");
+        }
+
+        CheckSearchesAfterManyDafs(root, kernels, before);
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var file in CspiceDirect.LoadedKernelFiles().Where(f => CspiceDirect.LoadedKernelType(f) == "SPK"))
+            {
+                Check(CspiceDirect.ReadSegments(file).Count > 0, $"{Path.GetFileName(file)} reads its segments");
+            }
+        }
     }
 
     // Three states of a circular orbit 5 km farther than EarthStates, and one more, 60 s later: a coverage the file it

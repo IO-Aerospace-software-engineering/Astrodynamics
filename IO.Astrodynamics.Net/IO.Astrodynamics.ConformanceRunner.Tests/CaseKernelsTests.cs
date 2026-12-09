@@ -7,7 +7,6 @@ using IO.Astrodynamics.ConformanceRunner.Utilities;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
-using IO.Astrodynamics.Exceptions;
 using Xunit;
 
 namespace IO.Astrodynamics.ConformanceRunner.Tests;
@@ -211,16 +210,19 @@ public sealed class CaseKernelsTests : IDisposable
     [Fact]
     public void AKernelSpiceCannotLoad_IsAnError_AndTheKernelsLoadedBeforeItAreUnloaded()
     {
-        // Arrange: a binary PCK cut after its ID word, which SPICE fails to read and does not hold (measured with CSPICE N0067)
+        // Arrange: a binary PCK cut after its ID word, shorter than its file record: the native layer refuses it before SPICE
+        // reads it, nothing of it held (#941: SPICE's error before 11.3.1, after a load that could close the logical unit of
+        // another loaded kernel)
         File.WriteAllBytes(Path.Combine(_directory, "data", "cut.bpc"), "DAF/PCK "u8.ToArray().Concat(new byte[100]).ToArray());
         var before = Itrf93();
         var loadedBefore = SpiceApi.Instance.GetLoadedKernels().Select(k => k.FullName).ToArray();
 
         // Act
-        var exception = Assert.IsType<SpiceException>(Construct(new[] { Kernel, "cut.bpc" }));
+        var exception = Assert.IsType<InvalidOperationException>(Construct(new[] { Kernel, "cut.bpc" }));
 
         // Assert: the suite's bpc, loaded first, is unloaded, and the runner's orientation restored bit for bit
         Assert.Contains("cut.bpc", exception.Message);
+        Assert.Contains("fewer than its file record of 1024 bytes", exception.Message);
         Assert.Equal(loadedBefore, SpiceApi.Instance.GetLoadedKernels().Select(k => k.FullName));
         Assert.Equal(before.Rotation, Itrf93().Rotation);
     }

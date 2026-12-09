@@ -39,7 +39,7 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 
 | Method | Description |
 |--------|-------------|
-| `LoadKernels(FileSystemInfo path)` | Load a kernel file or a directory of kernels, the path taken as what it is on disk, `ArgumentException` for one that does not exist; paths compared by components (#673); the files of a directory in ordinal order, component by component, the later file winning; only the files SPICE does not hold from a load of `SpiceApi` (11.0.0: before, a repeated load reloaded) |
+| `LoadKernels(FileSystemInfo path)` | Load a kernel file or a directory of kernels, the path taken as what it is on disk, `ArgumentException` for one that does not exist; paths compared by components (#673); the files of a directory in ordinal order, component by component, the later file winning; only the files SPICE does not hold from a load of `SpiceApi` (11.0.0: before, a repeated load reloaded); `InvalidOperationException` for a binary kernel shorter than its file record or a file it cannot read, before SPICE reads it (11.3.1, [below](#a-binary-kernel-shorter-than-its-file-record)) |
 | `LoadKernels(string path)` | The same, the path given as text |
 | `ReloadKernels(FileSystemInfo path)` | Unload the loaded files of the path and load all its files again, on top (11.0.0: what a repeated `LoadKernels` did) |
 | `ReloadKernels(string path)` | The same, the path given as text |
@@ -58,11 +58,19 @@ catch (SpiceException e) when (e.ShortMessage == "SPICE(SPKINSUFFDATA)")
 
 `GetCelestialBodyInfo`, and so `new CelestialBody(id)` and the command `celestial-body-info` but for a barycenter (see
 below), take the identifier of a celestial body: a barycenter (0 to 9), the Sun (10), a planet, a moon or a Lagrange point (101 to 999), or an identifier
-above 1000 (an asteroid, a comet, a star of the library). Any other identifier, a spacecraft or an instrument (negative)
+from 1001 to 999999999 (an asteroid, a comet). Any other identifier, a spacecraft or an instrument (negative)
 among them, throws `ArgumentException`: the native layer reads the centre of motion of any named identifier and ended the
 process for a named spacecraft such as CASSINI (-82) before 11.0.0. So does an identifier of those classes that SPICE
 does not name, by its built-in names or the loaded kernels (12345678, 2000003): its record held the name of a previous
-call or undefined bytes (#672). The same checks guard the ellipsoid of an occultation search whose frame is read from the
+call or undefined bytes (#672). An identifier of 1000000000 and above, a star of the
+library (`CelestialItem.IsStar`, a `Star` being 1000000000 plus its catalog number), throws `ArgumentException` naming
+`naifId` before any read of SPICE, from `GetCelestialBodyInfo`, `SpiceDataProvider.GetCelestialBodyInfo`, the
+natural-body constructors and `CelestialItem.Create` alike, and `MemoryDataProvider.GetCelestialBodyInfo` with the same
+message before its lookup, its `AddCelestialBodyInfo` refusing a record of such an identifier (`ArgumentException`
+naming `celestialBodyInfos`, nothing of the call stored): build a `Star` from its catalog ([#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931), decided by S. Guillet,
+2026-12-07: before 11.3.1 the native layer classed it as an asteroid, so the record of such an identifier a kernel names
+gave the Sun and 0, and the constructors then threw an `ArgumentException` "Invalid Naif Id" naming no parameter; the
+native `CelestialBody::IsAsteroid` now stops below 1000000000, as `CelestialItem.IsAsteroid`). The same checks guard the ellipsoid of an occultation search whose frame is read from the
 body (`FindWindowsOnOccultationConstraint` without frames, `ArgumentException` naming `frontBodyId` or `targetId`) and the
 observer of `ReadEphemeris` by identifiers built as a celestial body. A Lagrange point (391 to 395) is the exception:
 `CelestialItem.Create`, and so the observer of `ReadEphemeris`, builds it as a `LagrangePoint` without reading its body
@@ -72,7 +80,14 @@ yet, as for a planet the kernels do not chain to its barycentre, so that it is r
 epoch it does not cover gives SPICE's error naming that epoch ([#862](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/862),
 decided by S. Guillet, 2026-12-05: before, `CelestialItem.Create` threw SPICE's error naming J2000; the public
 `LagrangePoint` constructors keep reading their epoch, J2000 TDB by default), while `GetCelestialBodyInfo` and `new CelestialBody` of
-an unnamed one throw. `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
+an unnamed one throw. Every `LagrangePoint`, whichever path builds it, has the `CenterOfMotionId` and `BarycenterOfMotionId`
+of the identifier rules of `CelestialItem`: 3 and 3 for L1 (391) and L2 (392), about the Earth barycentre; 10 and 0 for
+L3 (393), L4 (394) and L5 (395), about the Sun and the solar system barycentre, its orbit about the Earth barycentre
+whatever they are, and an item built from custom parameters about a point has the point's barycentre as its own
+([#914](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/914): before 11.3.1, 10 and 3 for all
+five). The record `GetCelestialBodyInfo` reads for a point a loaded kernel names (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`)
+gives the same ids, which the native layer computes by the same rules ([#928](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/928): before 11.3.1, the 399
+and 3 of a moon of the Earth for all five). `new CelestialBody` of a barycentre, or of NOTO or NEW NORCIA (below) when no kernel gives them a
 frame, throws `ArgumentException` naming `naifId` once it has read their information, which holds no frame: they are no
 body ([#818](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/818), [#760](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/760); before 11.0.0 `InvalidOperationException`
 "frame can't be defined").
@@ -136,7 +151,8 @@ No C++ exception of the native writers or loaders crosses P/Invoke any more (#70
 `ArgumentException` naming `stateVectors`, before anything is written, for what the native writer rejects or cannot read:
 fewer than three states (its own rule, whose message said "2 items or more"), states not all in the frame of the first
 one (compared by name, ordinal), or a centre of motion that is not a celestial body (`IsCelestialBodyId`: a barycenter, the
-Sun, a planet, a moon, a Lagrange point or an identifier above 1000; not a spacecraft nor a site), whose GM the native layer
+Sun, a planet, a moon, a Lagrange point or an identifier from 1001 to 999999999; not a spacecraft, a site nor, since
+11.3.1, a star of the library, [#931](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/931)), whose GM the native layer
 read from a failed read, or that SPICE does not name, by its built-in names or the loaded kernels (a body built from custom
 parameters of an identifier no kernel names; #714, where the native writer threw `InvalidOperationException`), an existing
 file then kept byte for byte. A centre SPICE names whose GM the kernel pool lacks (ELARA, 507) reaches the native writer,
@@ -204,6 +220,30 @@ quaternion with no message before).
 SPICE has no GCRF frame. `ReadEphemeris`, `ReadOrientation`, `TransformFrame` and `FindWindowsOnCoordinateConstraint`
 hand a frame named GCRF (`Frame.GCRF` or `new Frame("GCRF")`, in any case) to SPICE as `J2000`, the axes of GCRF, and
 label what SPICE returns with the frame given (#543).
+
+### A binary kernel shorter than its file record
+
+`LoadKernels` refuses with `InvalidOperationException`, before CSPICE reads it and nothing of it loaded, a file CSPICE
+cannot load safely, whether it is given by its path or found in a directory
+([#941](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/941), decided by S. Guillet,
+2026-12-08):
+
+- a file that begins with the ID word of a binary kernel (`DAF/`, `DAS/`, `NAIF/DAF`, `NAIF/DAS`, `NAIF/NIP`) but holds
+  fewer than the 1024 bytes of its file record, a truncated or corrupt kernel;
+- a file the process cannot open for reading.
+
+CSPICE N0067's load of such a file (`furnsh_c`, then `GETFAT`) fails to read its identity, then opens and closes a
+Fortran logical unit it never set. Where that unit was another loaded kernel's, every later read of that kernel failed
+with `SPICE(DAFFRNOTFOUND)` ("File record not found for file handle n") for the life of the process, f2c reading an empty
+file `fort.<unit>` it made in the working directory. Before 11.3.1 such a load threw SPICE's error and, on some runs,
+broke an unrelated kernel. A DAF of 1000 to 1023 bytes, which CSPICE loaded although it holds less than its file record,
+is refused too. The native writers (`WriteEphemeris`, `WriteOrientation`, so `Star`, `Site` and
+`Spacecraft.WriteOrientation`) no longer load such a target before they replace it: a target truncated by an interrupted
+write is replaced, where the write failed with SPICE's error.
+
+**Known limitation.** A file that a meta-kernel's `KERNELS_TO_LOAD` names is loaded by CSPICE itself, which the library
+does not see: a truncated or unreadable kernel named there can still close the unit of another kernel. Load such files by
+their paths, or check them before loading the meta-kernel.
 
 ### Units of the window searches
 
@@ -395,7 +435,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 
 | Method | Description |
 |--------|-------------|
-| `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
+| `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record, `ArgumentException` (`celestialBodyInfos`) for a record of an identifier of 1000000000 and above, a star's, nothing of the call stored, #931); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
 | `AddStateVector(int naifId, Time epoch, StateVector stateVector)` | Add state vector |
 | `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744), and ITRS, the name of `ItrsFrame` (11.2.0, #340) |
 
@@ -415,7 +455,8 @@ on each side of the epoch spaced as their distance to it, as the stored states o
 nearest lie on one side of the epoch. Of states added under different epochs whose own epochs
 are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.
 The states sorted by their epochs are built at the first read after an add, so adding n states costs one sort, and a
-read no longer sorts them. Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
+read no longer sorts them; so are a frame's orientations in the order of their epochs, and the first and last epochs of
+the entries, which bound the reads, are kept by each add, so a read no longer enumerates the entries (11.3.1, #922). Missing data throw `InvalidOperationException`, which the library's handlers of missing data catch (#680): a
 state read for a target without entries or outside them and an orientation read outside a frame's entries, the type
 SPICE throws for the same reads. A bad argument throws `ArgumentException` (#680, decided by S. Guillet, 2026-11-14): a
 frame neither added nor known (below), from `GetEphemeris` too since #559, and the information of an identifier never

@@ -2533,6 +2533,47 @@ TEST(API, GetCelestialBodyInfoProxyOfANamedSpacecraftReturnsNoRecord)
     EXPECT_EQ(0.0, res.GM);
 }
 
+// #931 (decided by S. Guillet, 2026-12-07): the record of an identifier a kernel names follows the .NET identifier rules on
+// both sides of 1000000000, the first star of the library. A text kernel of this test names 999999999, 1000000000 and
+// 1000000001 (no kernel of the tests names them, nor SPICE's built-in names, checked by bodc2n_c before the load): the first
+// is an asteroid about the Sun and the solar system barycentre; the other two have no record, the Id -1 and the message of
+// the search of the centre of motion, as a named spacecraft (before, the Sun and 0, which the .NET searches did not give)
+TEST(API, GetCelestialBodyInfoProxyStopsTheAsteroidsBelowTheStars)
+{
+#if !defined(_WIN32)
+    for (int id: {999999999, 1000000000, 1000000001})
+    {
+        SpiceChar name[32]{};
+        SpiceBoolean found{SPICETRUE};
+        bodc2n_c(id, 32, name, &found);
+        ASSERT_FALSE(found) << id;
+    }
+#endif
+    const auto file = LoadTextKernel("ioa_931_cpp_names.tpc",
+                                     "NAIF_BODY_NAME += ( 'IOA 931 ASTEROID', 'IOA 931 STAR 0', 'IOA 931 STAR 1' )\n"
+                                     "NAIF_BODY_CODE += ( 999999999, 1000000000, 1000000001 )");
+
+    const auto asteroid = GetCelestialBodyInfoProxy(999999999);
+    EXPECT_STREQ("", GetLastErrorProxy());
+    EXPECT_EQ(999999999, asteroid.Id);
+    EXPECT_STREQ("IOA 931 ASTEROID", asteroid.Name);
+    EXPECT_EQ(10, asteroid.CenterOfMotionId);
+    EXPECT_EQ(0, asteroid.BarycenterOfMotionId);
+
+    for (int id: {1000000000, 1000000001})
+    {
+        IO::Astrodynamics::API::DTO::CelestialBodyDTO res;
+        EXPECT_NO_THROW(res = GetCelestialBodyInfoProxy(id));
+        ExpectFailureReported("Invalid Naif Id : " + std::to_string(id));
+        EXPECT_EQ(-1, res.Id) << id;
+        EXPECT_STREQ("", res.Name) << id;
+        EXPECT_EQ(-1, res.CenterOfMotionId) << id;
+        EXPECT_EQ(-1, res.BarycenterOfMotionId) << id;
+    }
+
+    UnloadTextKernel(file);
+}
+
 // #712: a failed ReadOrientationProxy left SPICE failed (ckgp_c's error after the fallback), so that the next native call
 // failed with that stale message, and reported "No orientation found" instead of SPICE's message. A CK of a native
 // spacecraft (its clock written and loaded by its constructor) read in a frame SPICE does not know: false, SPICE's message
@@ -3445,3 +3486,154 @@ TEST(API, ReadOrientationProxyFollowsTheSegmentPriorityAfterASearchWithAngularVe
     std::filesystem::remove_all(folder);
 }
 #endif
+
+// A file that begins with the ID word of a binary kernel but is shorter than its file record (1024 bytes) is refused
+// before CSPICE reads it (#941, decided by S. Guillet, 2026-12-08): GETFAT, after its failed read of the identity of such a
+// DAF, opens and closes a Fortran unit it never set, which could close the unit of another loaded kernel for good. The
+// refusal is the native layer's, not SPICE's (no short message); nothing is loaded; the loaded kernels still read; a text
+// kernel shorter than a record, and a binary kernel of a whole record, are handed to SPICE as before
+TEST(API, LoadKernelsProxyRefusesABinaryKernelShorterThanItsFileRecord)
+{
+    auto folder = FreshFolder("ioa_941_cpp_truncated");
+    const auto source = std::filesystem::path(SolarSystemKernelPath) / "de440s.bsp";
+    std::ifstream input(source, std::ios::binary);
+    std::vector<char> head(1024);
+    input.read(head.data(), static_cast<std::streamsize>(head.size()));
+    ASSERT_EQ(1024, input.gcount());
+
+    const auto read = [](double epoch, int target)
+    {
+        return ReadEphemerisAtGivenEpochProxy(epoch, 399, target, "J2000", "NONE");
+    };
+    const auto before = read(1.0e8, 394);
+    ASSERT_FALSE(std::isnan(before.position.x)) << GetLastErrorProxy();
+
+    const auto write = [&](const std::string &name, const std::string &word, std::size_t size)
+    {
+        auto file = folder / name;
+        std::ofstream output(file, std::ios::binary);
+        std::vector<char> bytes(head.begin(), head.begin() + static_cast<std::ptrdiff_t>(size));
+        std::copy(word.begin(), word.end(), bytes.begin());
+        output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        return file;
+    };
+    const std::vector<std::pair<std::filesystem::path, std::string>> refused{
+        {write("short100.bsp", "DAF/SPK ", 100), "DAF/SPK"}, {write("truncated.bsp", "DAF/SPK ", 700), "DAF/SPK"},
+        {write("short1023.bsp", "DAF/SPK ", 1023), "DAF/SPK"}, {write("pck700.bpc", "DAF/PCK ", 700), "DAF/PCK"},
+        {write("naif700.bsp", "NAIF/DAF", 700), "NAIF/DAF"}, {write("ek700.bes", "DAS/EK  ", 700), "DAS/EK"},
+        {write("dsk700.bds", "DAS/DSK ", 700), "DAS/DSK"}, {write("nip700.bsp", "NAIF/NIP", 700), "NAIF/NIP"}
+    };
+    for (const auto &[file, word]: refused)
+    {
+        EXPECT_FALSE(LoadKernelsProxy(file.string().c_str())) << file;
+        const std::string message = GetLastErrorProxy();
+        EXPECT_NE(std::string::npos, message.find("fewer than its file record of 1024 bytes")) << message;
+        EXPECT_NE(std::string::npos, message.find("The file " + file.string() + " begins with the ID word '" + word + "'"))
+            << message;
+        EXPECT_STREQ("", GetLastErrorShortProxy());
+        bool held{};
+        ASSERT_TRUE(KernelHeldProxy(file.string().c_str(), &held));
+        EXPECT_FALSE(held) << file;
+    }
+
+    // A file the process cannot open for reading, of any size, takes the same path in CSPICE (measured with mode 000 and
+    // the capabilities that bypass it dropped): it is refused too. A process that reads it whatever its mode (root on
+    // Linux, Windows, where no permission set here denies the owner's read) cannot test it
+    const auto unreadable = folder / "unreadable.bsp";
+    std::filesystem::copy_file(source, unreadable);
+    std::filesystem::permissions(unreadable, std::filesystem::perms::none);
+    if (std::ifstream(unreadable, std::ios::binary))
+    {
+        std::cout << "MEASURE #941 the process reads a file of mode 000: the refusal of an unreadable file is not tested here"
+                  << std::endl;
+    }
+    else
+    {
+        EXPECT_FALSE(LoadKernelsProxy(unreadable.string().c_str()));
+        const std::string message = GetLastErrorProxy();
+        EXPECT_NE(std::string::npos, message.find("The file " + unreadable.string() + " cannot be opened for reading")) << message;
+        EXPECT_STREQ("", GetLastErrorShortProxy());
+    }
+    std::filesystem::permissions(unreadable, std::filesystem::perms::owner_all);
+    std::filesystem::remove(unreadable);
+
+    // A directory that holds one is refused too, by the same message
+    EXPECT_FALSE(LoadKernelsProxy(folder.string().c_str()));
+    EXPECT_NE(std::string::npos, std::string(GetLastErrorProxy()).find("fewer than its file record")) << GetLastErrorProxy();
+    std::filesystem::remove_all(folder);
+    folder = FreshFolder("ioa_941_cpp_truncated");
+
+    // A whole record of an SPK, and a text kernel shorter than a record, reach SPICE as before
+    const auto record = write("record.bsp", "DAF/SPK ", 1024);
+    EXPECT_TRUE(LoadKernelsProxy(record.string().c_str())) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(record.string().c_str())) << GetLastErrorProxy();
+    const auto text = folder / "short.tk";
+    std::ofstream(text.string()) << "KPL/PCK\n\\begindata\nIOA_941_SHORT = 1\n\\begintext\n";
+    ASSERT_LT(std::filesystem::file_size(text), 1024u);
+    EXPECT_TRUE(LoadKernelsProxy(text.string().c_str())) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(text.string().c_str())) << GetLastErrorProxy();
+
+    // The loaded kernels still read, at epochs not read before (no DAF record buffered)
+    for (const int target: {301, 391, 392, 394, 395})
+    {
+        const auto after = read(2.3e8, target);
+        EXPECT_FALSE(std::isnan(after.position.x)) << target << ": " << GetLastErrorProxy();
+    }
+    const auto again = read(1.0e8, 394);
+    EXPECT_EQ(before.position.x, again.position.x);
+    std::filesystem::remove_all(folder);
+}
+
+// The SPK and CK writers loaded an existing target before replacing it (EphemerisKernel, OrientationKernel), so a target
+// truncated below its file record, left by an interrupted write, took the path of #941 in CSPICE and the write failed with
+// SPICE's error: such a target is now replaced without being loaded, and the new file reads
+TEST(API, WritersReplaceATargetShorterThanItsFileRecord)
+{
+    auto folder = FreshFolder("ioa_941_cpp_writers");
+    const auto truncate = [&](const std::filesystem::path &file, const std::string &word)
+    {
+        std::vector<char> bytes(700, '\0');
+        std::copy(word.begin(), word.end(), bytes.begin());
+        std::ofstream(file, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    };
+
+    const auto spk = folder / "truncated.bsp";
+    truncate(spk, "DAF/SPK ");
+    IO::Astrodynamics::API::DTO::StateVectorDTO sv[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        sv[i].position = {6800000.0 + i, 0.0, 0.0};
+        sv[i].velocity = {0.0, 8000.0, 0.0};
+        sv[i].epoch = i;
+        sv[i].centerOfMotionId = 399;
+        sv[i].SetFrame("J2000");
+    }
+    EXPECT_TRUE(WriteEphemerisProxy(spk.string().c_str(), -1999941, sv, 3)) << GetLastErrorProxy();
+    EXPECT_GE(std::filesystem::file_size(spk), 1024u);
+    ASSERT_TRUE(LoadKernelsProxy(spk.string().c_str())) << GetLastErrorProxy();
+    const auto state = ReadEphemerisAtGivenEpochProxy(1.0, 399, -1999941, "J2000", "NONE");
+    EXPECT_NEAR(6800001.0, state.position.x, 1e-6) << GetLastErrorProxy();
+    EXPECT_TRUE(UnloadKernelsProxy(spk.string().c_str()));
+
+    auto earth = std::make_shared<IO::Astrodynamics::Body::CelestialBody>(399);
+    std::unique_ptr<IO::Astrodynamics::OrbitalParameters::OrbitalParameters> orbitalParams = std::make_unique<
+        IO::Astrodynamics::OrbitalParameters::StateVector>(earth, IO::Astrodynamics::Math::Vector3D(6800000.0, 0.0, 0.0),
+                                                           IO::Astrodynamics::Math::Vector3D(0.0, 8000.0, 0.0),
+                                                           IO::Astrodynamics::Time::TDB(0.0s),
+                                                           IO::Astrodynamics::Frames::InertialFrames::ICRF());
+    IO::Astrodynamics::Body::Spacecraft::Spacecraft spc(-175, "SPC000", 1000.0, 3000.0, std::string(SpacecraftPath),
+                                                        std::move(orbitalParams));
+    IO::Astrodynamics::API::DTO::StateOrientationDTO so[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        so[i].orientation = {1.0, 0.0, 0.0, 0.0};
+        so[i].angularVelocity = {0.0, 0.0, 0.0};
+        so[i].epoch = i;
+        so[i].SetFrame("J2000");
+    }
+    const auto ck = folder / "truncated.bc";
+    truncate(ck, "DAF/CK  ");
+    EXPECT_TRUE(WriteOrientationProxy(ck.string().c_str(), -175, so, 3)) << GetLastErrorProxy();
+    EXPECT_GE(std::filesystem::file_size(ck), 1024u);
+    std::filesystem::remove_all(folder);
+}

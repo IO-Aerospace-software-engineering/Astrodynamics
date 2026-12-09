@@ -273,7 +273,7 @@ public class EphemerisTests
             SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
             var begin = new Time(new DateTime(2023, 01, 01, 1, 0, 0), TimeScale.TDB);
 
-            var site = Assert.IsType<Surface.Site>(Helpers.CreateLocalizable(399013, begin));
+            var site = Assert.IsType<Surface.Site>(Helpers.CreateLocalizable(399013, "399013", "target", begin));
             var fromLibrary = SpiceApi.Instance.ReadEphemeris(begin, 399013, 301, Frames.Frame.ICRF, Aberration.None);
 
             Assert.Equal("DSS-13", site.Name);

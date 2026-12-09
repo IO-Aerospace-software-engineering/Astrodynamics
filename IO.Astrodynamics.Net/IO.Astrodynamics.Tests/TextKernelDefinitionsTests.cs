@@ -152,6 +152,16 @@ public class TextKernelDefinitionsTests
             Assert.Empty(codes.Frames);
             Assert.Empty(codes.Bodies);
             Assert.Equal(new (int, string)[] { (-9430001, "KD9430_CAM") }, codes.Instruments);
+            Assert.Empty(codes.Clocks);
+
+            // The clock kernel assigns the SCLK variables of 9430, the negative of the NAIF id (#916); the others none
+            var clock = new FileInfo(Path.Combine(directory.FullName, "sc.tsc"));
+            spacecraft.Clock.Write(clock);
+            codes = TextKernelDefinitions.ReadCodes(File.ReadAllText(clock.FullName));
+            Assert.Equal(new[] { -9430 }, codes.Clocks);
+            Assert.Empty(codes.Frames);
+            Assert.Empty(codes.Bodies);
+            Assert.Empty(TextKernelDefinitions.ReadCodes(File.ReadAllText(frame.FullName)).Clocks);
         }
         finally
         {
@@ -180,6 +190,22 @@ public class TextKernelDefinitionsTests
         Assert.Equal(new[] { ("MY_FRAME", -5000) }, codes.Frames);
         Assert.Equal(new[] { ("EXPONENT", -8), ("HALF", -2), ("MY SAT", -5), ("O'BRIEN", -6), ("REAL", -7) }, codes.Bodies.Order());
         Assert.Equal(new (int, string)[] { (-5002, "MY_FRAME"), (-5001, null) }, codes.Instruments.Order());
+        Assert.Empty(codes.Clocks);
+    }
+
+    /// <summary>
+    /// The clocks of a text kernel (#916): each spacecraft whose SCLK variables it assigns, keyed by the negative of its
+    /// NAIF id (SCLK Required Reading, "The SCLK Kernel File": <c>SCLK_DATA_TYPE_77</c>, <c>SCLK01_COEFFICIENTS_77</c> for
+    /// the spacecraft -77), after <c>=</c> or <c>+=</c>; <c>SCLK_KERNEL_ID</c>, of no spacecraft, a variable outside the
+    /// data, a suffix outside an <see cref="int"/> and one of a leading zero, which SPICE never writes, define none.
+    /// </summary>
+    [Fact]
+    public void ReadCodes_TheClocksOfATextKernel()
+    {
+        const string text = "SCLK_DATA_TYPE_5 = ( 1 )\n\\begindata\nSCLK_KERNEL_ID = ( @2000-01-01 )\nSCLK_DATA_TYPE_82 = ( 1 )\n" +
+                            "SCLK01_COEFFICIENTS_77 += ( 0 0 1 )\nSCLK_PARTITION_START_77 = ( 0 )\nSCLK01_MODULI_3000000000 = ( 1 )\nSCLK_DATA_TYPE_09455 = ( 1 )\n\\begintext\n";
+
+        Assert.Equal(new[] { -82, -77 }, TextKernelDefinitions.ReadCodes(text).Clocks);
     }
 
     /// <summary>

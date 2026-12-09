@@ -97,7 +97,8 @@ public sealed class VVIntegrator : Integrator
     /// <summary>
     /// Refuses a propagation whose first segment, the whole of its <paramref name="durationSeconds"/>, holds more steps
     /// than an array can store (#864), as <see cref="InitialStepCapacity"/> would when the segment starts: checked by the
-    /// propagator when it is built, before a run re-arms the spacecraft. A segment after an event is shorter.
+    /// propagator when it is built and by every run before it re-arms the spacecraft, whatever the subclass of
+    /// <see cref="PropagatorBase"/> (#924). A segment after an event is shorter.
     /// </summary>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored, named
     /// <paramref name="paramName"/>.</exception>

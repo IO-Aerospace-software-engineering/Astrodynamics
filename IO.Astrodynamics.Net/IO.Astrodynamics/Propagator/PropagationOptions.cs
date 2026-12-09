@@ -131,6 +131,12 @@ public sealed record PropagationOptions
     /// </summary>
     public bool ThermalRadiationPressure { get; init; }
 
+    // The parameters of the forces a run of these settings builds, the columns of Ψ when its variational equations are
+    // enabled (#923): Cd with atmospheric drag, Cr with a radiation force (BuildCentralBodyForces, AddRadiationForces of
+    // CentralBodyPropagator, which add these forces when asked or throw)
+    internal int VariationalParameterCount() =>
+        (AtmosphericDrag ? 1 : 0) + (SolarRadiationPressure || AlbedoRadiationPressure || ThermalRadiationPressure ? 1 : 0);
+
     // The forces of these settings that divide by the total mass of the spacecraft, by their names (#813)
     internal IReadOnlyList<string> MassDependentForces()
     {

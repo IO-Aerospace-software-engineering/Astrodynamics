@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 #include <CelestialBody.h>
+#include <InvalidArgumentException.h>
 #include <OrbitalParameters.h>
 #include <TDB.h>
 #include <limits>
@@ -201,8 +202,13 @@ TEST(CelestialBody, FindCenterOfMotion)
     ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(3));
     ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(399));
     ASSERT_EQ(399, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(301));
-    ASSERT_EQ(399, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(391));
-    ASSERT_EQ(399, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(394));
+    // The Lagrange points follow the identifier rules of the .NET CelestialItem (#928: before, 399 for every point): L1 and
+    // L2 about the Earth barycentre, L3 to L5 about the Sun
+    ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(391));
+    ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(392));
+    ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(393));
+    ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(394));
+    ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(395));
 }
 
 TEST(CelestialBody, FindBarycenterOfMotion)
@@ -212,8 +218,53 @@ TEST(CelestialBody, FindBarycenterOfMotion)
     ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(3));
     ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(399));
     ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(301));
+    // The Lagrange points (#928: before, 3 for every point): L1 and L2 the Earth barycentre, L3 to L5 the solar system's
     ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(391));
-    ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(394));
+    ASSERT_EQ(3, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(392));
+    ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(393));
+    ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(394));
+    ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(395));
+}
+
+// The categories of the identifiers, as the .NET CelestialItem classes them (#928): a Lagrange point is no moon, and 395 (L5)
+// is a Lagrange point
+TEST(CelestialBody, IdentifierCategories)
+{
+    for (int id = 391; id <= 395; ++id)
+    {
+        ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsLagrangePoint(id)) << id;
+        ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsMoon(id)) << id;
+        ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsPlanet(id)) << id;
+    }
+
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsLagrangePoint(390));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsLagrangePoint(396));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsMoon(301));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsMoon(390));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsMoon(396));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsMoon(399));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsPlanet(399));
+}
+
+// The bound of the asteroids and the stars, as the .NET CelestialItem classes them (#931, decided by S. Guillet, 2026-12-07):
+// 999999999 an asteroid about the Sun and the solar system barycentre, 1000000000 and 1000000001 the stars of the library,
+// no category of the native layer, so that the searches of the centre and the barycentre throw (before, the Sun and 0)
+TEST(CelestialBody, AsteroidsStopBelowTheStars)
+{
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1001));
+    ASSERT_TRUE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(999999999));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000000000));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(1000000001));
+    ASSERT_FALSE(IO::Astrodynamics::Body::CelestialBody::IsAsteroid(std::numeric_limits<int>::max()));
+
+    ASSERT_EQ(10, IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(999999999));
+    ASSERT_EQ(0, IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(999999999));
+    for (int id: {1000000000, 1000000001, std::numeric_limits<int>::max()})
+    {
+        ASSERT_THROW(IO::Astrodynamics::Body::CelestialBody::FindCenterOfMotionId(id), IO::Astrodynamics::Exception::InvalidArgumentException) << id;
+        ASSERT_THROW(IO::Astrodynamics::Body::CelestialBody::FindBarycenterOfMotionId(id), IO::Astrodynamics::Exception::InvalidArgumentException) << id;
+    }
 }
 
 TEST(CelestialBody, GetJValue)

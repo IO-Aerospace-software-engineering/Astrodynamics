@@ -788,17 +788,21 @@ public sealed class WriteKernelsTests : IDisposable
 
         AssertRefusedUnchanged(spacecraft, target, "body code -9443 (as OTHER9443 and WK9443)");
 
-        // Removed, the SPK copied beside the kernels is ignored
+        // Removed, an SPK of another body copied beside the kernels is not read as text, and covers no id of the set (#916)
         notes.Delete();
-        File.Copy(Path.Combine(target.FullName, "WK9443.bsp"), Path.Combine(target.FullName, "notes", "copy.bsp"));
+        var other = new DirectoryInfo(Path.Combine(_root.FullName, "no-header-other"));
+        PropagatedWith(-9454, "WK9454").WriteKernels(other).Dispose();
+        File.Copy(Path.Combine(other.FullName, "WK9454.bsp"), Path.Combine(target.FullName, "notes", "copy.bsp"));
         spacecraft.WriteKernels(target).Dispose();
     }
 
     /// <summary>
     /// No false positive (#873, the rule of #825 and #870: the same name under the same code is one definition): two
     /// spacecraft of disjoint codes in one directory, the first handle disposed, the second written twice; an instrument
-    /// removed whose id the set does not reuse, its kernels kept in the directory; an identical copy of the set in a
-    /// subdirectory (an archive, or a scratch subdirectory a killed process left).
+    /// removed whose id the set does not reuse, its kernels kept in the directory; a copy of the frame and instrument
+    /// kernels of the set in a subdirectory (an archive), the SPK, CK and clock kernel of the other spacecraft of the
+    /// directory, of other ids (#916). A copy of the set's SPK, CK or clock kernel is refused
+    /// (<see cref="WriteKernels_BesideACopyOfItsSet_IsRefusedOnItsBinaryAndClockKernels"/>).
     /// </summary>
     [Fact]
     public void WriteKernels_BesideKernelsThatDefineNoNameOrCodeOtherwise_IsWritten()
@@ -819,13 +823,177 @@ public sealed class WriteKernelsTests : IDisposable
         var spacecraft = Propagated(-9447, "VV");
         spacecraft.WriteKernels(copied).Dispose();
         var archive = copied.CreateSubdirectory("archive");
-        foreach (var file in copied.GetFiles())
+        foreach (var file in copied.GetFiles().Where(x => x.Extension is ".tf" or ".ti"))
         {
             file.CopyTo(Path.Combine(archive.FullName, file.Name));
         }
 
         using var kernels = spacecraft.WriteKernels(copied);
         Assert.Contains(kernels.Frame.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// A spacecraft renamed with the same NAIF id, written into the directory of its earlier name, which holds the SPK, the
+    /// CK or the clock kernel of that name alone, its frame kernel removed (#916, D6 of #850 extended to the binary kernels
+    /// and the clock kernel, decided by S. Guillet, 2026-12-07): SPICE reads from the stale file the states of the NAIF id
+    /// (<c>spkezr_c</c>), the attitude of its CK frame id with a clock kernel (<c>ckgp_c</c>), or the clock of the NAIF id
+    /// with a CK (<c>sce2c_c</c> of the CK read), so a later load of the directory would read it in place of the set's
+    /// where SPICE loads it last: refused before anything is written, created or loaded, naming the file and the id; once
+    /// the file is removed, written.
+    /// </summary>
+    [Theory]
+    [InlineData(".bsp")]
+    [InlineData(".bc")]
+    [InlineData(".tsc")]
+    public void WriteKernels_RenamedWithTheSameNaifId_BesideTheSpkCkOrClockOfItsEarlierName_IsRefused(string extension)
+    {
+        int naifId = extension switch { ".bsp" => -9451, ".bc" => -9452, _ => -9453 };
+        string name = $"WK{-naifId}";
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "earlier-name" + extension.TrimStart('.')));
+        var reference = new DirectoryInfo(Path.Combine(_root.FullName, "earlier-name-reference" + extension.TrimStart('.')));
+        PropagatedWith(naifId, name).WriteKernels(target).Dispose();
+        reference.Create();
+        foreach (var file in target.GetFiles())
+        {
+            file.CopyTo(Path.Combine(reference.FullName, file.Name));
+            if (file.Extension != extension)
+            {
+                file.Delete();
+            }
+        }
+
+        var stale = new FileInfo(Path.Combine(target.FullName, name + extension));
+        Assert.Equal(new[] { stale.FullName }, target.GetFileSystemInfos().Select(x => x.FullName));
+
+        // SPICE reads the id from the stale file: the SPK alone, or the CK with the clock of the reference copy, or the
+        // reference CK with the stale clock
+        var read = extension switch
+        {
+            ".bsp" => new[] { stale },
+            ".bc" => new[] { stale, new FileInfo(Path.Combine(reference.FullName, name + ".tsc")) },
+            _ => new[] { stale, new FileInfo(Path.Combine(reference.FullName, name + ".bc")) }
+        };
+        foreach (var file in read)
+        {
+            SpiceApi.Instance.LoadKernels(file);
+        }
+
+        try
+        {
+            var epoch = Start.AddSeconds(1205.0);
+            if (extension == ".bsp")
+            {
+                var state = SpiceApi.Instance.ReadEphemeris(epoch, 399, naifId, Frames.Frame.ICRF, Aberration.None);
+                Assert.True(state.Position.Magnitude() > 6.3e6);
+            }
+            else
+            {
+                var record = Assert.Single(SpiceApi.Instance.ReadOrientation(new Window(epoch, epoch), naifId, TimeSpan.FromSeconds(10.0),
+                    Frames.Frame.ICRF, TimeSpan.FromSeconds(1.0)));
+                Assert.Equal(1.0, record.Rotation.Magnitude(), 12);
+            }
+        }
+        finally
+        {
+            foreach (var file in read)
+            {
+                SpiceApi.Instance.UnloadKernels(file);
+            }
+        }
+
+        var spacecraft = PropagatedWith(naifId, name + "B");
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + stale.FullName);
+        var message = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose()).Message;
+        Assert.Contains("a load of the directory would read " + stale.FullName, message);
+        Assert.Contains(extension switch
+        {
+            ".bsp" => $"is an SPK of segments of the body {naifId}, the NAIF id of the spacecraft '{name}B' whose SPK is {name}B.bsp",
+            ".bc" => $"is a CK of segments of the instrument {naifId * 1000}, the CK frame id of the spacecraft '{name}B' whose CK is {name}B.bc",
+            _ => $"and the clock kernel {name}B.tsc of the spacecraft '{name}B' both define the clock of the NAIF id {naifId} (the SCLK variables of {-naifId})"
+        }, message);
+        Assert.Contains("an earlier name of the spacecraft", message);
+
+        stale.Delete();
+        using var kernels = spacecraft.WriteKernels(target);
+        Assert.Contains(kernels.Ephemeris.FullName, Loaded());
+    }
+
+    /// <summary>
+    /// A copy of the whole set in a subdirectory (an archive, or the scratch subdirectory of a killed process): its frame
+    /// and instrument kernels define the names of the set under its codes and are accepted (#873), but its SPK, CK and
+    /// clock kernel are of the ids of the set, and a later load of the directory, which loads <c>archive/</c> after the
+    /// files of the directory (ordinal order, 'W' before 'a'), would read the archived states and attitudes in place of
+    /// those written (#916): refused, the first of them in that order named; then a big-endian copy of the SPK alone
+    /// (<c>BIG-IEEE</c>, which SPICE reads, <see cref="DafSummariesTests.Read_ABigEndianSpk_CoversTheBodySpiceReadsFromIt"/>)
+    /// under another name; and once it is removed, written, the copy of the frame and instrument kernels kept.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideACopyOfItsSet_IsRefusedOnItsBinaryAndClockKernels()
+    {
+        var spacecraft = PropagatedWith(-9455, "WK9455", ("CAM", Vector3.Zero));
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "copy-of-set"));
+        spacecraft.WriteKernels(target).Dispose();
+        var archive = target.CreateSubdirectory("archive");
+        foreach (var file in target.GetFiles())
+        {
+            file.CopyTo(Path.Combine(archive.FullName, file.Name));
+        }
+
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(archive.FullName, "WK9455.bc"));
+        File.Delete(Path.Combine(archive.FullName, "WK9455.bc"));
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(archive.FullName, "WK9455.bsp"));
+        File.Delete(Path.Combine(archive.FullName, "WK9455.bsp"));
+        AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(archive.FullName, "WK9455.tsc"));
+        File.Delete(Path.Combine(archive.FullName, "WK9455.tsc"));
+
+        var big = Path.Combine(archive.FullName, "big-endian.dat");
+        File.WriteAllBytes(big, DafSummariesTests.ToBigEndian(File.ReadAllBytes(Path.Combine(target.FullName, "WK9455.bsp"))));
+        AssertRefusedUnchanged(spacecraft, target, $"{big}, whose segments cover an id of the set: the kernel {big} is an SPK of segments of the body -9455");
+        File.Delete(big);
+
+        using var kernels = spacecraft.WriteKernels(target);
+        Assert.Contains(kernels.Frame.FullName, Loaded());
+        Assert.True(File.Exists(Path.Combine(archive.FullName, "WK9455_CAM.ti")));
+    }
+
+    /// <summary>
+    /// A binary kernel SPICE could not load (#916): a file of the ID word of an SPK whose file record is cut short covers
+    /// nothing, as SPICE refuses to load it (the reference: its load throws), and the call writes; an SPK of the NAIF id
+    /// truncated after its summary record, its data lost, still covers it by its summaries: SPICE loads it, and its read
+    /// of the body finds the segment and fails on its data, not on the missing segment of SPKINSUFFDATA (the reference),
+    /// so refused.
+    /// </summary>
+    [Fact]
+    public void WriteKernels_BesideACorruptOrTruncatedSpk_CoversWhatItsSummariesHold()
+    {
+        var spacecraft = PropagatedWith(-9456, "WK9456");
+        var target = new DirectoryInfo(Path.Combine(_root.FullName, "corrupt"));
+        spacecraft.WriteKernels(target).Dispose();
+        var spk = File.ReadAllBytes(Path.Combine(target.FullName, "WK9456.bsp"));
+
+        var corrupt = Path.Combine(target.FullName, "corrupt.bsp");
+        File.WriteAllBytes(corrupt, spk[..700]);
+        Assert.ThrowsAny<InvalidOperationException>(() => SpiceApi.Instance.LoadKernels(new FileInfo(corrupt)));
+        Assert.DoesNotContain(corrupt, Loaded());
+        spacecraft.WriteKernels(target).Dispose();
+
+        var truncated = new FileInfo(Path.Combine(_root.FullName, "truncated.bsp"));
+        File.WriteAllBytes(truncated.FullName, spk[..(3 * 1024)]);
+        SpiceApi.Instance.LoadKernels(truncated);
+        try
+        {
+            var error = Assert.IsType<IO.Astrodynamics.Exceptions.SpiceException>(Assert.ThrowsAny<InvalidOperationException>(() =>
+                SpiceApi.Instance.ReadEphemeris(Start.AddSeconds(1205.0), 399, -9456, Frames.Frame.ICRF, Aberration.None)));
+            _output.WriteLine($"MEASURE #916 read of a truncated SPK: {error.ShortMessage}");
+            Assert.NotEqual("SPICE(SPKINSUFFDATA)", error.ShortMessage);
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(truncated);
+        }
+
+        File.Move(truncated.FullName, Path.Combine(target.FullName, "truncated.bsp"));
+        AssertRefusedUnchanged(spacecraft, target, $"the kernel {Path.Combine(target.FullName, "truncated.bsp")} is an SPK of segments of the body -9456");
     }
 
     /// <summary>

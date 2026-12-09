@@ -258,12 +258,13 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <c>BODY10_GM</c>); a <see cref="CelestialBody"/> adds its radii.
     /// </summary>
     /// <exception cref="InvalidOperationException">The provider gives no such datum (a GM or radii of 0, which SPICE answers
-    /// for a variable no loaded kernel defines): the message names the variable. Nothing is kept, so that the next read
-    /// tries again (third round of #668: before, a read before <c>LoadKernels</c> kept the zeros SPICE answered for the
-    /// life of the process).</exception>
+    /// for a variable no loaded kernel defines; a GM that is not finite and above 0, the one predicate of the users of a GM,
+    /// <see cref="OrbitalParameters.OrbitalParameters.IsGravitationalParameter"/>, so +Infinity too since #940, which
+    /// passed before): the message names the variable. Nothing is kept, so that the next read tries again (third round of
+    /// #668: before, a read before <c>LoadKernels</c> kept the zeros SPICE answered for the life of the process).</exception>
     private protected virtual void RequireKernelData(CelestialBodyInfo information)
     {
-        if (!(information.GM > 0.0))
+        if (!OrbitalParameters.OrbitalParameters.IsGravitationalParameter(information.GM))
         {
             throw MissingKernelData("GM", NaifId == 0 ? "any of BODY1_GM to BODY10_GM" : $"BODY{NaifId}_GM",
                 "a GM kernel such as gm_de440.tpc");
@@ -343,12 +344,22 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// SPICE's NOTO (398989) and NEW NORCIA (398990), 398 being no body (<see cref="SpiceApi.IsSiteOfNamedBody"/>).
     /// </summary>
     /// <remarks>For an identifier of the form of a site, reads the name of its body in SPICE under the shared lock.</remarks>
-    public bool IsAsteroid => this.NaifId is > 1000 and < 1000000000 && !SpiceApi.IsSiteOfNamedBody(NaifId);
+    public bool IsAsteroid => this.NaifId is > 1000 and < FirstStarNaifId && !SpiceApi.IsSiteOfNamedBody(NaifId);
 
     /// <summary>
-    /// Gets a value indicating whether the celestial item is a star.
+    /// Gets a value indicating whether the celestial item is a star: an identifier of 1000000000 and above, that of a
+    /// <see cref="Star"/> (1000000000 plus its catalog number), so that the star of catalog number 0 is one (#931, decided
+    /// by S. Guillet, 2026-12-07: before, above 1000000000, and 1000000000 was neither a star nor an asteroid).
     /// </summary>
-    public bool IsStar => this.NaifId > 1000000000;
+    public bool IsStar => this.NaifId >= FirstStarNaifId;
+
+    /// <summary>
+    /// The first identifier of the stars of the library, 1000000000 (<see cref="IsStar"/>), the end of the asteroids
+    /// (<see cref="IsAsteroid"/>) and of the identifiers of the natural bodies, which the natural-body constructors, the
+    /// native record of <see cref="SpiceApi.GetCelestialBodyInfo"/> and <c>CelestialBody::IsAsteroid</c> of the native
+    /// layer stop below (#931).
+    /// </summary>
+    internal const int FirstStarNaifId = 1000000000;
 
     /// <summary>
     /// Gets a value indicating whether the celestial item is a Lagrange point.
@@ -364,8 +375,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
     /// <summary>
     /// Gets the barycenter of motion identifier: for a natural body the barycentre of its system (0 for the Sun, a
-    /// barycentre or an asteroid); for an item built from custom parameters (a <see cref="Spacecraft.Spacecraft"/>, a
-    /// custom <see cref="CelestialBody"/>) the barycentre of the observer of its initial orbital parameters, the observer
+    /// barycentre or an asteroid); for a <see cref="LagrangePoint"/> 3 for L1 and L2, 0 for L3, L4 and L5 (#914); for
+    /// an item built from custom parameters (a <see cref="Spacecraft.Spacecraft"/>, a custom <see cref="CelestialBody"/>)
+    /// the barycentre of the observer of its initial orbital parameters, the observer
     /// itself when it is a barycentre, 0 without an initial orbit, set again by
     /// <see cref="Spacecraft.Spacecraft.SetInitialOrbitalParameters"/> (#747: before, 0 whatever the orbit).
     /// </summary>
@@ -373,7 +385,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
     /// <summary>
     /// Gets the center of motion identifier: for a natural body the body it orbits (10 for a planet, its planet for a
-    /// moon); for an item built from custom parameters the observer of its initial orbital parameters, 0 without an
+    /// moon); for a <see cref="LagrangePoint"/> the Earth barycentre, 3, for L1 and L2, the Sun, 10, for L3, L4 and L5
+    /// (#914); for an item built from custom parameters the observer of its initial orbital parameters, 0 without an
     /// initial orbit, set again by <see cref="Spacecraft.Spacecraft.SetInitialOrbitalParameters"/> (#747: before, 0
     /// whatever the orbit).
     /// </summary>
@@ -386,8 +399,27 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="frame">Initial orbital parameters frame</param>
     /// <param name="epoch">Epoch</param>
     /// <param name="geopotentialModelParameters"></param>
+    /// <exception cref="ArgumentException"><paramref name="naifId"/> is 1000000000 or above, the identifier of a star
+    /// (<see cref="IsStar"/>), which the natural-body constructors refuse whatever the data provider holds: build a
+    /// <see cref="Star"/> from its catalog. Checked before the data provider is read (#931, decided by S. Guillet, 2026-12-07: before, an identifier of
+    /// that range a kernel names was read, its record about the Sun and the solar system barycentre, and the constructor
+    /// threw <see cref="ArgumentException"/> "Invalid Naif Id" naming no parameter; one no kernel names threw the
+    /// provider's <see cref="ArgumentException"/>, naming <c>naifId</c>).</exception>
+    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
+    /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     protected CelestialItem(int naifId, Frame frame, in Time epoch, GeopotentialModelParameters geopotentialModelParameters = null)
     {
+        ThrowIfStarId(naifId);
         _dataProvider = Configuration.Instance.DataProvider;
         _listedByAnyObserver = true;
         ExtendedInformation = _dataProvider.GetCelestialBodyInfo(naifId);
@@ -409,6 +441,21 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         if (NaifId == 0) return;
         if (IsPlanet || IsMoon || IsBarycenter || IsSun)
             InitialOrbitalParameters = ReadStateAboutBarycenter(epoch, frame);
+    }
+
+    /// <summary>
+    /// Refuses the identifier of a star (<see cref="FirstStarNaifId"/> and above) where a natural body is read from the
+    /// data provider or SPICE, naming <c>naifId</c> (#931): the natural-body constructors,
+    /// <see cref="SpiceApi.GetCelestialBodyInfo"/> and <see cref="DataProvider.MemoryDataProvider.GetCelestialBodyInfo"/>.
+    /// </summary>
+    internal static void ThrowIfStarId(int naifId)
+    {
+        if (naifId >= FirstStarNaifId)
+        {
+            throw new ArgumentException(
+                $"The NAIF identifier {naifId} is that of a star of the library (1000000000 plus its catalog number), not of a natural body the data provider describes: build it with new Star(...) from its catalog.",
+                nameof(naifId));
+        }
     }
 
     /// <summary>
@@ -463,13 +510,19 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     }
 
     /// <summary>
-    /// Constructor
+    /// Constructor of an item built from custom parameters
     /// </summary>
     /// <param name="naifId"></param>
     /// <param name="name"></param>
-    /// <param name="mass"></param>
+    /// <param name="mass">The mass in kg, finite and not negative; its GM is the mass times
+    /// <see cref="Constants.GravitationalConstant"/>. A mass of 0 is accepted: its GM of 0 is refused where a GM is
+    /// needed (the conversions of orbital parameters about the item, #863, and the solvers, #913).</param>
     /// <param name="initialOrbitalParameters"></param>
     /// <param name="geopotentialModelParameters"></param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mass"/> is NaN, an infinity or negative, before
+    /// anything is built or read (#929, decided by S. Guillet, 2026-12-07; before, NaN and +Infinity were accepted, a NaN or
+    /// infinite GM with them, and a negative mass threw <see cref="ArgumentException"/> naming no parameter).</exception>
     protected CelestialItem(int naifId, string name, double mass, OrbitalParameters.OrbitalParameters initialOrbitalParameters,
         GeopotentialModelParameters geopotentialModelParameters = null)
     {
@@ -478,9 +531,10 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
             throw new ArgumentException("CelestialItem must have a name");
         }
 
-        if (mass < 0)
+        // #929: a mass that is not finite gave a GM that is not finite, accepted until a conversion or a solver refused it
+        if (!double.IsFinite(mass) || mass < 0.0)
         {
-            throw new ArgumentException("CelestialItem can't have a negative mass");
+            throw new ArgumentOutOfRangeException(nameof(mass), mass, "The mass of a celestial item must be finite and not negative (kg).");
         }
 
         _dataProvider = Configuration.Instance.DataProvider;
@@ -578,10 +632,24 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// </summary>
     /// <param name="naifId">The NAIF identifier.</param>
     /// <exception cref="ArgumentException">The data provider holds no information on <paramref name="naifId"/>
-    /// (<c>naifId</c>, #680).</exception>
+    /// (<c>naifId</c>, #680), or <paramref name="naifId"/> is 1000000000 or above, the identifier of a star
+    /// (<see cref="IsStar"/>), refused before any read (<c>naifId</c>, #931).</exception>
     /// <exception cref="InvalidOperationException">The data provider lacks the frame of a body.</exception>
+    /// <remarks>The GM of a natural body is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
+    /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
+    /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
+    /// orbital parameters about it and an impulse given it as <c>maneuverCenter</c> with
+    /// <see cref="InvalidOperationException"/> (#863), a propagation about it with <see cref="ArgumentException"/>
+    /// (<c>spacecraft</c>), <see cref="IO.Astrodynamics.Maneuver.Lambert.LambertSolver.Solve"/> and
+    /// <see cref="IO.Astrodynamics.OrbitalParameters.InitialOrbitDetermination.CreateFromGaussMethod"/> about it (#913). The
+    /// other uses take it as it is: the scalar members of orbital parameters about the body keep their IEEE values (#863),
+    /// <see cref="CelestialItem.EvaluateGravitationalAcceleration(IO.Astrodynamics.OrbitalParameters.OrbitalParameters)"/> its point mass. A third body of a propagation
+    /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
+    /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public static CelestialItem Create(int naifId)
     {
+        ThrowIfStarId(naifId);
         if (naifId < 10)
         {
             return new Barycenter(naifId);

@@ -1665,7 +1665,10 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// <exception cref="InvalidOperationException">
     /// Thrown before the fit when these parameters are not about the Earth (NAIF id 399): a TLE describes an Earth orbit
     /// (#607; before 11.0.0, the fit took them for an Earth orbit and failed, or wrote a TLE of another orbit). Thrown by
-    /// the fit for mean elements, which have no state to fit, and when it does not converge. Thrown before the fit when the
+    /// the fit for mean elements, which have no state to fit, and when it does not converge: its best position error, or,
+    /// when no iteration produced a TLE whose position error was measured, why, with the exception of the iteration that
+    /// ended the fit as inner exception (#912; before, a best position error of <see cref="double.MaxValue"/> and no
+    /// cause). Thrown before the fit when the
     /// epoch lies inside a UTC leap second, which the epoch of a TLE cannot state (#616; before, the TLE was written 1 s
     /// early). Thrown before the fit when the epoch, as its UTC rounded to the 1e-8 day of the epoch field, falls outside the
     /// years 1957 to 2056, which the two-digit year of that field holds (#880, decided by S. Guillet, 2026-12-05; before,

@@ -41,8 +41,11 @@ public class Helpers
     /// name, NOTO (398989) and NEW NORCIA (398990) (#750: before, the site of a body 398, which threw); a celestial item; or
     /// a spacecraft (a negative identifier) read from its kernels (<see cref="CreateCelestialItem"/>).
     /// </summary>
-    /// <param name="objectId">The NAIF identifier.</param>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
     /// <param name="epoch">An epoch the kernels of a spacecraft cover: the kernel-backed spacecraft reads its SPK there.</param>
+    /// <exception cref="CliInputException">The identifier of a star (<see cref="RefuseStarIdentifier"/>).</exception>
     /// <remarks>
     /// Before 11.0.0 the CLI kept its own rule, 100001 to 999998, and built the site <c>site&lt;id&gt;</c> of any of them:
     /// an x000, a body of at most 100 or a Lagrange point failed with another error than the library's
@@ -51,9 +54,9 @@ public class Helpers
     /// SPICE"), where it was read as <c>site&lt;id&gt;</c>: the SPK <c>Site.WriteEphemeris</c> writes names nothing, and the
     /// frame kernel of <c>Site.WriteFrame</c> names the site.
     /// </remarks>
-    internal static ILocalizable CreateLocalizable(int objectId, in Time epoch)
+    internal static ILocalizable CreateLocalizable(int objectId, string text, string argument, in Time epoch)
     {
-        return SpiceApi.IsSiteOfNamedBody(objectId) ? SpiceApi.Instance.CreateKernelSite(objectId) : CreateCelestialItem(objectId, epoch);
+        return SpiceApi.IsSiteOfNamedBody(objectId) ? SpiceApi.Instance.CreateKernelSite(objectId) : CreateCelestialItem(objectId, text, argument, epoch);
     }
 
     /// <summary>
@@ -63,12 +66,19 @@ public class Helpers
     /// identifier of 0 or more, the item <see cref="CelestialItem.Create"/> builds, a barycentre (0 to 9), a Lagrange point
     /// (391 to 395) or a body (#842: before, <c>new CelestialBody</c>, which refuses a barycentre since #818 and does not
     /// build a Lagrange point SPICE does not name); for a negative identifier the kernel-backed spacecraft, which reads its
-    /// SPK (#542: a managed spacecraft has no state, its ephemeris was a NullReferenceException).
+    /// SPK (#542: a managed spacecraft has no state, its ephemeris was a NullReferenceException); the identifier of a star,
+    /// 1000000000 and above, an input error (<see cref="RefuseStarIdentifier"/>, #937).
     /// </summary>
-    /// <param name="objectId">The NAIF identifier.</param>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
     /// <param name="epoch">An epoch the SPK of a spacecraft covers, which its constructor reads.</param>
-    internal static CelestialItem CreateCelestialItem(int objectId, in Time epoch)
+    /// <param name="remedy">What the argument takes, for the message: by default an object of <c>ephemeris</c> and
+    /// <c>angular-separation</c>, which may be a site; the object of <c>sub-point</c> takes none.</param>
+    /// <exception cref="CliInputException">The identifier of a star.</exception>
+    internal static CelestialItem CreateCelestialItem(int objectId, string text, string argument, in Time epoch, string remedy = ObjectRemedy)
     {
+        RefuseStarIdentifier(objectId, text, argument, remedy);
         if (SpiceApi.IsSiteId(objectId))
         {
             return SpiceApi.CreateKernelObject(objectId);
@@ -118,14 +128,16 @@ public class Helpers
     /// object of the kernels (NOTO and NEW NORCIA without a frame, <see cref="SpiceApi.IsKernelObjectId"/>), an input error
     /// that names the argument and what was given (#842: the library's error named library calls, and a Lagrange point
     /// SPICE does not name was "no name in SPICE"); the commands that read such an item (<c>ephemeris</c>,
-    /// <c>angular-separation</c>, the object of <c>sub-point</c>) build it with <see cref="CreateCelestialItem"/>.
+    /// <c>angular-separation</c>, the object of <c>sub-point</c>) build it with <see cref="CreateCelestialItem"/>. The
+    /// identifier of a star, 1000000000 and above, is an input error too (<see cref="RefuseStarIdentifier"/>, #937).
     /// </summary>
     /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
     /// <param name="text">The argument as given: an identifier or a name.</param>
     /// <param name="argument">The name of the argument, for the message.</param>
-    /// <exception cref="CliInputException">A barycentre, a Lagrange point or an object of the kernels.</exception>
+    /// <exception cref="CliInputException">A barycentre, a Lagrange point, an object of the kernels or a star.</exception>
     internal static CelestialBody CreateCelestialBody(int objectId, string text, string argument)
     {
+        RefuseStarIdentifier(objectId, text, argument, BodyRemedy);
         string kind;
         switch (objectId)
         {
@@ -152,10 +164,46 @@ public class Helpers
                 break;
         }
 
+        throw new CliInputException(
+            $"{argument}: {Given(objectId, text)} is {kind}, not a celestial body; {BodyRemedy} ephemeris, angular-separation and the object of sub-point read it from its SPK.");
+    }
+
+    // What an argument that needs a celestial body takes (#842)
+    private const string BodyRemedy = "give a body with a frame (a planet, a moon, the Sun).";
+
+    // What an object of ephemeris and angular-separation takes (CreateLocalizable, CreateCelestialItem)
+    private const string ObjectRemedy = "give a body, a barycentre, a Lagrange point, a site or a spacecraft of the loaded kernels.";
+
+    // What the object of sub-point takes: an object of ephemeris but a site, which has no sub-observer point (#681)
+    internal const string ProjectedObjectRemedy = "give a body, a barycentre, a Lagrange point or a spacecraft of the loaded kernels.";
+
+    /// <summary>
+    /// Refuses the identifier of a star of the library, 1000000000 and above (1000000000 plus its catalog number, internal
+    /// <see cref="CelestialItem.FirstStarNaifId"/>), with an input error that names the argument and what was given
+    /// (#937): the library builds a star from its catalog, not from an identifier, and refuses such an identifier as a
+    /// natural body or a celestial item (#931) with a message that names a library call (<c>new Star(...)</c>), which the
+    /// tool printed.
+    /// </summary>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
+    /// <param name="remedy">What the argument takes, for the message.</param>
+    /// <exception cref="CliInputException">The identifier of a star.</exception>
+    private static void RefuseStarIdentifier(int objectId, string text, string argument, string remedy)
+    {
+        if (objectId >= CelestialItem.FirstStarNaifId)
+        {
+            throw new CliInputException(
+                $"{argument}: {Given(objectId, text)} is the identifier of a star (1000000000 and above: 1000000000 plus its catalog number), which the command does not take; {remedy}");
+        }
+    }
+
+    // What was given: the identifier, or the name and its identifier (#842)
+    private static string Given(int objectId, string text)
+    {
         var given = text.Trim();
         var id = objectId.ToString(CultureInfo.InvariantCulture);
-        throw new CliInputException(
-            $"{argument}: {(given == id ? id : $"'{given}' ({id})")} is {kind}, not a celestial body; give a body with a frame (a planet, a moon, the Sun). ephemeris, angular-separation and the object of sub-point read it from its SPK.");
+        return given == id ? id : $"'{given}' ({id})";
     }
 
     /// <summary>

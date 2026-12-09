@@ -787,6 +787,18 @@ public abstract class PropagatorBase : IPropagator
     /// #850: before, the run failed in its integration with an unrelated exception after the re-arm; checked after the
     /// engines and before the token; a custom <see cref="IIntegrator"/>, whose forces the run cannot read, is not
     /// checked). Nothing runs.</exception>
+    /// <exception cref="ArgumentException">The integrator, a fixed-step <see cref="RK78Integrator"/> (#768) or a
+    /// <see cref="VVIntegrator"/> (#864), divides the propagation into more steps than an array can store, naming
+    /// <c>integrator</c>, the parameter of the constructor of <see cref="PropagatorBase"/> that took it (#924): the last
+    /// of the run's checks, after the mass of #813 and before the token, so nothing runs (before, a subclass other than
+    /// <see cref="CentralBodyPropagator"/>, whose constructors refuse it, met the refusal of the first segment after the
+    /// re-arm, the spacecraft left re-armed and partial).</exception>
+    /// <exception cref="ArgumentException">A third-body force of the integrator (<see cref="ThirdBodyPerturbation"/>) has a
+    /// perturbing body whose GM is NaN, ±Infinity or negative, naming <c>integrator</c> (#940, decided by S. Guillet,
+    /// 2026-12-07): checked after the engines and before the mass of #813, so nothing runs (before, NaN and ±Infinity
+    /// failed inside the run after the re-arm, and a negative GM repelled the spacecraft); a GM of 0 is accepted. The
+    /// constructors of <see cref="CentralBodyPropagator"/> refuse such a body first; a custom <see cref="IIntegrator"/>,
+    /// whose forces the run cannot read, is not checked.</exception>
     public PropagationSolution Propagate(CancellationToken cancellationToken = default)
     {
         // The orientation cache is active on this thread only, so concurrent propagations sharing a central body do not
@@ -936,6 +948,112 @@ public abstract class PropagatorBase : IPropagator
     }
 
     /// <summary>
+    /// Whether <paramref name="gm"/> is a GM a third body of a propagation can take: finite and not negative (#940,
+    /// decided by S. Guillet, 2026-12-07). A GM of 0, that of a body of the kernels whose <c>BODYnnn_GM</c> the kernel pool
+    /// lacks, is accepted: its third-body acceleration is zero (it still takes part as any listed body: an occulter of the
+    /// solar radiation pressure, an Earth's atmosphere for drag), and refusing it would break the propagations that list
+    /// it.
+    /// </summary>
+    internal static bool IsThirdBodyGravitationalParameter(double gm) => double.IsFinite(gm) && gm >= 0.0;
+
+    /// <summary>
+    /// Throws <see cref="ArgumentException"/> naming <paramref name="paramName"/> when a body of
+    /// <paramref name="thirdBodies"/>, the third bodies of a propagation about the central body of NAIF identifier
+    /// <paramref name="centralBodyId"/> (a body of that identifier is the central body, not a third body, and is left out),
+    /// has a GM that is NaN, ±Infinity or negative (#940, decided by S. Guillet, 2026-12-07): before, NaN and ±Infinity
+    /// failed inside the run, after the re-arm, with an exception naming neither the body nor its GM, and a negative GM
+    /// repelled the spacecraft, silently. A GM of 0 is accepted (<see cref="IsThirdBodyGravitationalParameter"/>). A natural
+    /// body keeps the GM its data provider gives, which its users refuse where they use it (#935); a body built from
+    /// custom parameters cannot have such a GM (#929). Null entries are left to the checks that read them.
+    /// </summary>
+    /// <param name="thirdBodies">The bodies of the propagation; null for none.</param>
+    /// <param name="centralBodyId">The NAIF identifier of the central body, the Sun in SSB mode.</param>
+    /// <param name="paramName">The parameter that carries the bodies: <c>options</c> for
+    /// <see cref="PropagationOptions.ThirdBodies"/> and for the bodies of a scenario, <c>config</c> for a Monte Carlo
+    /// campaign, <c>integrator</c> for the third-body forces of an integrator.</param>
+    /// <exception cref="ArgumentException">A third body has a GM that is NaN, ±Infinity or negative: the message names it,
+    /// its identifier, its GM and its <c>BODYnnn_GM</c>.</exception>
+    internal static void RequireThirdBodyGravitationalParameters(IEnumerable<CelestialItem> thirdBodies,
+        int centralBodyId, string paramName)
+    {
+        if (thirdBodies == null)
+        {
+            return;
+        }
+
+        foreach (var body in thirdBodies)
+        {
+            if (body == null || body.NaifId == centralBodyId || IsThirdBodyGravitationalParameter(body.GM))
+            {
+                continue;
+            }
+
+            throw new ArgumentException(
+                $"The third body {body.Name} ({body.NaifId}) has a GM of " +
+                $"{body.GM.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} m^3/s^2, where a propagation " +
+                "needs the GM of a third body finite and not negative: a natural body keeps the GM its data provider gives, " +
+                $"on SPICE BODY{body.NaifId}_GM. Give the provider a GM finite and not negative for it, or propagate without " +
+                "this body.", paramName);
+        }
+    }
+
+    /// <summary>
+    /// The check of <see cref="RequireThirdBodyGravitationalParameters(IEnumerable{CelestialItem}, int, string)"/> on the third-body forces of
+    /// <paramref name="integrator"/> (<see cref="ThirdBodyPerturbation"/>, their perturbing bodies), naming
+    /// <c>integrator</c>: the constructor of <see cref="CentralBodyPropagator"/> that takes an integrator with its forces,
+    /// and every run before its re-arm, whatever the subclass (#940). An integrator outside the library, whose forces the
+    /// run cannot read, is not checked.
+    /// </summary>
+    internal static void RequireThirdBodyGravitationalParameters(IIntegrator integrator)
+    {
+        if (integrator is not Integrators.Integrator withForces)
+        {
+            return;
+        }
+
+        foreach (var force in withForces.ForceList.OfType<ThirdBodyPerturbation>())
+        {
+            RequireThirdBodyGravitationalParameters([force.PerturbingBody], force.CentralBody.NaifId, "integrator");
+        }
+    }
+
+    /// <summary>
+    /// Throws <see cref="ArgumentException"/> naming <paramref name="paramName"/> when <paramref name="integrator"/>, a
+    /// fixed-step <see cref="RK78Integrator"/> (#768) or a <see cref="VVIntegrator"/> (#864), divides a segment of
+    /// <paramref name="durationSeconds"/>, in seconds of the time argument, into more steps than an array can store, with
+    /// the variational equations it holds: the rule its <see cref="IIntegrator.IntegrateSegment"/> applies when the
+    /// segment starts (internal <c>Integrator.RequireStorableFixedSegment</c>). The first segment of a propagation is the
+    /// longest, the whole of its span (<see cref="PropagationSpan.Duration"/>), each later one starting after it and
+    /// ending at the same end, so a propagation this check accepts for its span stores every segment (the constructors
+    /// of <see cref="CentralBodyPropagator"/> check the TT seconds between the TDB labels of the window, within a tick of
+    /// the span in TT, the same seconds in TDB). Nothing for an
+    /// adaptive RK7(8) or an integrator outside the library. Called by the constructors of
+    /// <see cref="CentralBodyPropagator"/> and by <see cref="Propagate"/> before the re-arm, for every subclass (#924). A
+    /// caller without a propagator gives it an integrator built as the run builds it: the variational equations counted
+    /// are those <paramref name="integrator"/> holds, none for one fresh from its options, unless
+    /// <paramref name="doublesPerStep"/> gives the doubles per step of those the run will enable
+    /// (<see cref="RK78Integrator.RequireStorableFixedSteps(double, Func{int}, string)"/>; <see cref="CentralBodyPropagator"/>
+    /// for <see cref="IO.Astrodynamics.Mission.Scenario.Simulate"/>, #923).
+    /// </summary>
+    /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
+    internal static void RequireStorableSteps(IIntegrator integrator, double durationSeconds, string paramName,
+        Func<int> doublesPerStep = null)
+    {
+        switch (integrator)
+        {
+            case RK78Integrator rk78 when doublesPerStep != null:
+                rk78.RequireStorableFixedSteps(durationSeconds, doublesPerStep, paramName);
+                break;
+            case RK78Integrator rk78:
+                rk78.RequireStorableFixedSteps(durationSeconds, paramName);
+                break;
+            case VVIntegrator verlet:
+                verlet.RequireStorableSteps(durationSeconds, paramName);
+                break;
+        }
+    }
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when <paramref name="spacecraft"/> no longer holds
     /// <paramref name="initialOrbit"/>, the initial orbital parameters a propagator was built from, compared by reference
     /// (#783, decision 37 of #668, decided by S. Guillet, 2026-11-23): a propagator keeps the orbit of its construction,
@@ -984,8 +1102,17 @@ public abstract class PropagatorBase : IPropagator
         // (decisions 61, 63 and 64 of #668)
         var resolved = Spacecraft.CheckManeuverEngines();
 
+        // A third body whose GM is NaN, ±Infinity or negative, the bodies of the third-body forces of the integrator, as
+        // the constructors of CentralBodyPropagator refuse them (#940), whatever the subclass; a GM of 0 is accepted
+        RequireThirdBodyGravitationalParameters(Integrator);
+
         // A force that divides by the total mass of a spacecraft of mass 0 at the start of the run (#813)
         RequireMassForTheForces();
+
+        // A fixed step whose segment no array can hold (#768, #864), refused before the re-arm whatever the subclass
+        // (#924): the last of the run's checks, as in the constructors of CentralBodyPropagator, on the duration the first
+        // segment is given, so that no segment of the run is refused after the re-arm
+        RequireStorableSteps(Integrator, propagationDuration, "integrator");
 
         // Before the re-arm, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
         cancellationToken.ThrowIfCancellationRequested();
@@ -1711,18 +1838,16 @@ public abstract class PropagatorBase : IPropagator
 
     internal static void ValidateInertialFrame(Spacecraft spacecraft)
     {
-        var frame = PropagationFrame(spacecraft.InitialOrbitalParameters);
-        if (frame != Frame.ICRF
-            && frame != Frame.GCRF
-            && frame != Frame.B1950
-            && frame != Frame.FK4
-            && frame != Frame.ECLIPJ2000
-            && frame != Frame.ECLIPB1950
-            && frame != Frame.GALACTIC)
+        if (!IsInertialPropagationFrame(PropagationFrame(spacecraft.InitialOrbitalParameters)))
         {
             throw new ArgumentException("Spacecraft initial orbital parameters must be defined in inertial frame", nameof(spacecraft));
         }
     }
+
+    // The inertial frames a propagation runs in (ValidateInertialFrame)
+    internal static bool IsInertialPropagationFrame(Frame frame) =>
+        frame == Frame.ICRF || frame == Frame.GCRF || frame == Frame.B1950 || frame == Frame.FK4
+        || frame == Frame.ECLIPJ2000 || frame == Frame.ECLIPB1950 || frame == Frame.GALACTIC;
 
     /// <summary>
     /// The initial orbit the propagation starts from (#675): a TLE becomes the SGP4 state at the start of the window,

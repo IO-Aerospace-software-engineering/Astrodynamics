@@ -112,6 +112,26 @@ of 10.x (decision 113 of #668, decided by S. Guillet, 2026-11-26):
 | `TleFitOptions.ElementSetNumber` | `Tle.DefaultElementSetNumber` (999) | The element set number, 0 to 9999; another value throws `ArgumentOutOfRangeException` naming the property at init (#765) |
 | `TleFitOptions.MaxIterations` | 15 | The maximum number of iterations of the fit; a negative value throws `ArgumentOutOfRangeException` at init |
 
+The fit returns the TLE of the first iteration that converges, or its best TLE when that lies within 10 km of the
+state; otherwise it throws `InvalidOperationException`. An iteration that throws ends the fit, a cancellation or an
+`OutOfMemoryException` passing through. When no iteration produced a TLE whose position error was measured, the message says so and why, the exception of
+the iteration that ended the fit as inner exception and its message in the text, as a first trial whose mean motion is
+100 rev/day or more (a sub-surface orbit), or a `MaxIterations` of 0; otherwise the message gives the number of
+iterations that ran and why they stopped, then the best position error, with two decimals in the invariant culture, the
+exception that ended the fit, if any, as inner exception and its message last
+([#912](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/912); before, the message of a fit
+that produced no TLE gave a best position error of `double.MaxValue`, 1.797e308 m, and dropped the cause):
+
+| The fit stopped | Message |
+|-----------------|---------|
+| At the limit, every iteration run | "... failed after 1 iteration, the maximum. Best position error: 11750.66m" |
+| On no improvement: 50 iterations, after the 50th, without a better position error (a `MaxIterations` of 52 or more; never at the default 15) | "... failed after 57 of 200 iterations: the position error did not improve in the last 50. Best position error: 16350.34m" |
+| On an iteration that threw | "... failed after 2 of 15 iterations: iteration 2 threw. Best position error: 8447512.18m. <its message>" |
+
+([#934](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/934); before, the message gave
+`MaxIterations` as its count whatever number ran, and wrote the error in the culture of the thread, `11750,66m` under
+fr-FR.)
+
 ## SGP4/SDP4
 
 The model is CSPICE's `evsgp4_c`, Vallado's 2006 code (Vallado, Crawford, Hujsak and Kelso, AIAA 2006-6753), in the

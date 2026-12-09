@@ -332,6 +332,15 @@ public class PropagatedArcsTests
         Assert.True(run.ImpulseEpochs.Length >= 1, "no impulse executed");
         // Every arc of a propagation is written whole, its SPK byte for byte as before #858 (Spacecraft.SpkNodes)
         Assert.All(arcs, arc => Assert.Same(arc, Spacecraft.SpkNodes(arc)));
+        // ... and as one segment of its own states (#915): SPICE's 8-state windows on a propagation's outputs amplify the
+        // errors of its states by 8.490 at most over these cases (Linux x64), below the bound of the split; the record twice
+        // that, rounded up
+        Assert.All(arcs.Where(arc => arc.Length >= 2), arc => Assert.Same(arc,
+            Assert.Single(IO.Astrodynamics.Kernels.SpkSegmentation.Split(arc, PropagatedEphemeris.StencilLebesgueBound)).States));
+        double lebesgue = arcs.Where(arc => arc.Length >= 2)
+            .Max(arc => StoredStateSpkSegmentsTests.Reference.MaxLebesgue(arc.Select(IO.Astrodynamics.Kernels.SpkWriter.Seconds).ToArray()));
+        _output.WriteLine($"MEASURE #915 the largest Lebesgue function of SPICE's windows {key.Replace('|', ' ')}: {lebesgue:F3}");
+        Assert.True(lebesgue <= 17.0, $"{lebesgue:F3}");
         Assert.True(m.FarReads > 0, "no far read");
         // Far from the impulses, the reads are those of the former sort of every stored state, to the bit
         Assert.Equal(0, m.FarDiffering);

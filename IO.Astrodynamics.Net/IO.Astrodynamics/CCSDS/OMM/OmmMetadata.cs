@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using IO.Astrodynamics.Ccsds;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -84,6 +86,107 @@ public class OmmMetadata
     /// </summary>
     internal static bool IsUnknownObjectId(string objectId) =>
         objectId != null && string.Equals(objectId.Trim(), UnknownObjectId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="year"/>, the launch year of an <c>OBJECT_ID</c> (YYYY-NNNP), lies within 1957 to 2056, the
+    /// years the two-digit year of a TLE designator (columns 10-11) holds and <see cref="OrbitalParameters.Tle.ToOmm"/> reads
+    /// back (57 to 99 are 1957 to 1999, 00 to 56 are 2000 to 2056: the pivot of SGP4's <c>getelm_c</c>, <c>FRSTYR</c> 1957,
+    /// the range of the TLE epoch, #880): the one range of <see cref="Omm.ToTle"/> and of the validator (#917, decided by
+    /// S. Guillet, 2026-12-07; before, the conversion took 1957 to 2099 and wrote 2057 to 2099 a century off, and the
+    /// validator took 1957 to 2100).
+    /// </summary>
+    internal static bool IsLaunchYearInTleRange(int year) =>
+        year is >= OrbitalParameters.Tle.FirstEpochYear and <= OrbitalParameters.Tle.LastEpochYear;
+
+    /// <summary>
+    /// Reads <paramref name="objectId"/>, trimmed as <see cref="IsUnknownObjectId"/> trims it, as an international designator
+    /// YYYY-NNNP: four ASCII digits of the launch year, a hyphen, three ASCII digits of the launch number and one to three
+    /// capital letters A-Z of the piece, nothing else (no sign, blank or other digit inside, no lower-case or other letter);
+    /// the one syntax of <see cref="Omm.ToTle"/> and of the validator (#938, #939). The launch year is not checked here:
+    /// <see cref="IsStandardInternationalDesignator"/> adds the range of <see cref="IsLaunchYearInTleRange"/>.
+    /// </summary>
+    /// <param name="objectId">The <c>OBJECT_ID</c>.</param>
+    /// <param name="launchYear">The launch year, 0 when the syntax does not hold.</param>
+    /// <param name="launchNumberAndPiece">The three digits of the launch number and the piece (NNNP), null when the syntax
+    /// does not hold.</param>
+    /// <returns>Whether <paramref name="objectId"/> is YYYY-NNNP.</returns>
+    internal static bool TryReadInternationalDesignator(string objectId, out int launchYear, out string launchNumberAndPiece)
+    {
+        launchYear = 0;
+        launchNumberAndPiece = null;
+        var id = objectId?.Trim();
+        // YYYY-NNN then one to three letters: 9 to 11 characters
+        if (id is not { Length: >= 9 and <= 11 } || id[4] != '-')
+            return false;
+
+        for (var i = 0; i < 8; i++)
+        {
+            if (i != 4 && !char.IsAsciiDigit(id[i]))
+                return false;
+        }
+
+        for (var i = 8; i < id.Length; i++)
+        {
+            if (!char.IsAsciiLetterUpper(id[i]))
+                return false;
+        }
+
+        launchYear = int.Parse(id.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture);
+        launchNumberAndPiece = id.Substring(5);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="objectId"/> is a standard international designator, YYYY-NNNP of
+    /// <see cref="TryReadInternationalDesignator"/> whose launch year lies within 1957 to 2056
+    /// (<see cref="IsLaunchYearInTleRange"/>): the designators the validator takes without its information message, each one
+    /// <see cref="Omm.ToTle"/> writes as its TLE form YYNNNP (#917, #939).
+    /// </summary>
+    internal static bool IsStandardInternationalDesignator(string objectId) =>
+        TryReadInternationalDesignator(objectId, out var launchYear, out _) && IsLaunchYearInTleRange(launchYear);
+
+    // The three other spellings of a designator that Omm.ToTle writes (#938, decided by S. Guillet, 2026-12-08): YYYYNNNP,
+    // YY-NNNP and YYYY-NNN-P, ASCII digits and capital letters A-Z only, matched on the text trimmed
+    private static readonly Regex OtherDesignatorSpellings = new(
+        @"^(?:(?<year>[0-9]{4})(?<rest>[0-9]{3}[A-Z]{1,3})|(?<yy>[0-9]{2})-(?<rest>[0-9]{3}[A-Z]{1,3})|" +
+        @"(?<year>[0-9]{4})-(?<number>[0-9]{3})-(?<piece>[A-Z]{1,3}))\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Reads <paramref name="objectId"/>, trimmed, as one of the three other spellings of an international designator that
+    /// <see cref="Omm.ToTle"/> writes, as it wrote them before #938: YYYYNNNP without the hyphen (<c>1998067A</c>), YY-NNNP
+    /// (<c>98-067A</c>) and YYYY-NNN-P (<c>1998-067-A</c>), ASCII digits and one to three capital letters A-Z, a four-digit
+    /// launch year within 1957 to 2056 (<see cref="IsLaunchYearInTleRange"/>); each one designator only (#938, decided by
+    /// S. Guillet, 2026-12-08). They are not the CCSDS form: the validator reports them with its information message.
+    /// </summary>
+    /// <param name="objectId">The <c>OBJECT_ID</c>.</param>
+    /// <param name="designator">The designator in TLE form, YYNNNP (<c>98067A</c>), null when the spelling does not hold.</param>
+    /// <returns>Whether <paramref name="objectId"/> is one of the three spellings.</returns>
+    internal static bool TryReadOtherDesignatorSpelling(string objectId, out string designator)
+    {
+        designator = null;
+        var id = objectId?.Trim();
+        if (string.IsNullOrEmpty(id))
+            return false;
+
+        var match = OtherDesignatorSpellings.Match(id);
+        if (!match.Success)
+            return false;
+
+        if (match.Groups["yy"].Success)
+        {
+            designator = match.Groups["yy"].Value + match.Groups["rest"].Value;
+            return true;
+        }
+
+        var year = match.Groups["year"].Value;
+        if (!IsLaunchYearInTleRange(int.Parse(year, NumberStyles.None, CultureInfo.InvariantCulture)))
+            return false;
+
+        designator = year.Substring(2) + (match.Groups["rest"].Success
+            ? match.Groups["rest"].Value
+            : match.Groups["number"].Value + match.Groups["piece"].Value);
+        return true;
+    }
 
     /// <summary>
     /// Gets the mean element theory as an enum value (if recognized), parsed from <see cref="MeanElementTheory"/> trimmed

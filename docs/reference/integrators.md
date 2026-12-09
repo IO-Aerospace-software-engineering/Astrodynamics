@@ -85,7 +85,7 @@ integrator runs RK7(8) at its defaults (`RK78IntegratorOptions.Default`, R07 of 
 - Event detection occurs at step boundaries only (no sub-step refinement); the step that holds an event is integrated
   again to the tick of the label of its end, the state the next segment starts from (#572).
 - Its steps are reserved exactly, and a step whose steps no array can hold is refused when the propagator is built
-  (#864); see [The buffers of a segment](#the-buffers-of-a-segment).
+  (#864) and by every run before its re-arm (#924); see [The buffers of a segment](#the-buffers-of-a-segment).
 
 ```csharp
 var integrator = new VVIntegrator(TimeSpan.FromSeconds(1.0));
@@ -150,6 +150,32 @@ naming `options` (`integrator` for the constructor of an integrator instance), t
 count, and by `IntegrateSegment` (`durationSeconds`) before anything is allocated. Until #864 was fixed the count was
 taken in `int`: a step of one tick over a day threw `ArgumentOutOfRangeException` (`capacity`) after the re-arm, before
 any step.
+
+Every run checks the same rule again before it re-arms the spacecraft, whatever the subclass of `PropagatorBase`, on the
+duration its first segment is given, the longest of the run, so that no segment of a run is refused after the re-arm
+([#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924)): it is the last of the run's
+checks, after the mass of [#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813) and
+before the token ([Propagators](propagators.md#propagation-loop)), and `Propagate` throws the `ArgumentException`
+naming `integrator`, the parameter of the constructor of `PropagatorBase` that took it. A `CentralBodyPropagator` is
+refused by its constructor first (`options`, or `integrator`), so its runs meet it only in theory: its constructors
+measure the window as the seconds of its time argument between its TDB labels, within a tick of the first segment's in
+TT, the same in TDB. Until #924 was fixed only those constructors checked: a subclass of your own met the refusal of its
+first segment, by `IntegrateSegment`, after the re-arm, the spacecraft left re-armed and partial. A segment that
+`IntegrateSegment` refuses has accepted no step, in RK7(8) as in Velocity-Verlet since #864: before #924 RK7(8) checked
+its capacity before it reset the end of its last accepted step, which a run never reached (the first segment of a run
+starts from a fresh count, and no later segment is longer than the first), only a call of `IntegrateSegment` of your own
+before the integrator is given to a propagator.
+
+`Scenario.Simulate` checks the rule for every spacecraft before anything runs
+([#923](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/923)): on the integrator its options
+build and the window, with the doubles per step of the variational equations the spacecraft's run would enable (36 to 48:
+6 (6 + p) for the parameters Cd and Cr of its forces, when the covariance is asked for, or under Auto when the initial
+orbital parameters carry one at the start of the window), read only where they can decide, beyond about 4.5e7 steps
+(`Array.MaxLength` / 48); its `ArgumentException` names `options`, as the propagator of that run, spacecraft by
+spacecraft before the mass check and before the token, ahead of the other refusals of that run, which its propagator
+makes before its own check of the step ([Propagators](propagators.md#propagation-loop)). Until #923 was fixed the
+scenario met the refusal of the first spacecraft's propagator after it had set `IsSimulated` false and propagated its
+stars again.
 
 ### Properties
 
