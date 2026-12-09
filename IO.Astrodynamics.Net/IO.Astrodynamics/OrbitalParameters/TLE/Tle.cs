@@ -495,6 +495,13 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// <see cref="OrbitalParameters.ToTle"/> (#765: the fit caught their exceptions and threw its own
     /// <see cref="InvalidOperationException"/>). Returns the designator as written: empty for a null or blank one (#604).
     /// </summary>
+    /// <summary>Whether columns 10-17 of line 1 hold the designator as written: null or blank (#604), or YYNNN and one to
+    /// three capital letters, blanks after it within its 8 columns allowed (#947: at most the 8 columns, a longer designator
+    /// lengthening line 1, and nothing after the letters but blanks, a newline included). The rule of <see cref="Create"/>
+    /// and of <c>Omm.ToTle</c> (#945).</summary>
+    internal static bool IsWritableDesignator(string cosparId) =>
+        string.IsNullOrWhiteSpace(cosparId) || (cosparId.Length <= 8 && DesignatorField.IsMatch(cosparId.PadRight(8)));
+
     internal static string CheckFields(string name, int noradId, string cosparId, int revolutionNumberAtEpoch, int elementSetNumber)
     {
         if (name == null) throw new ArgumentNullException(nameof(name));
@@ -503,8 +510,7 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         {
             cosparId = string.Empty;
         }
-        // At most the 8 columns of the field: a longer designator, blanks after it included, would lengthen line 1 (#947)
-        else if (cosparId.Length > 8 || !DesignatorField.IsMatch(cosparId.PadRight(8)))
+        else if (!IsWritableDesignator(cosparId))
         {
             throw new ArgumentException(
                 $"COSPAR Identifier '{cosparId}' must be YYNNN and one to three capital letters (98067A), the syntax of columns 10-17 " +
