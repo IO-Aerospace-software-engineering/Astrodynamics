@@ -143,7 +143,7 @@ public class ScenarioCentralBodyTests
         // Arrange
         var elara = new CelestialBody(507);
         int id = Interlocked.Decrement(ref _nextId);
-        OrbitalParameters.OrbitalParameters orbit = fault switch
+        global::IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit = fault switch
         {
             "mean" => new KeplerianElements(7000000.0, 0.01, 0.5, 0.1, 0.2, 0.3, elara, Start, Frames.Frame.ICRF,
                 OrbitalElementsType.Mean),
