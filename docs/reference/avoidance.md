@@ -105,7 +105,9 @@ Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
     Pc of 5e-33 to 3.4e-4: an option ranked safe (23.2 km, Pc 4.1e-6) passed at 89 m, Pc 3.0e-4. Cost: one propagation
     per option from its burn; the 36 options the default grid gives on R2 over 8 h (the burn of its 6 h lead time falls outside the window: 2 lead
     times × 3 magnitudes × 6 directions) in 2.2 s in RK7(8) at 1e-11 and 5.5 s
-    by Velocity-Verlet at 1 s (`ConjunctionCovarianceCostTests`, Release, informative), against about 0.4 s for the
+    by Velocity-Verlet at 1 s (the former `ConjunctionCovarianceCostTests`, Release, informative; measured since
+    [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) by
+    `AvoidanceWithoutPropagatedCovarianceBenchmarks`), against about 0.4 s for the
     two-body trials.
 
 ## AvoidanceSearchOptions

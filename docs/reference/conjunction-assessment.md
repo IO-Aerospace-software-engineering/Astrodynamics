@@ -100,7 +100,9 @@ What the operator can do with it, and its limits:
   [Slow encounters](#slow-encounters)); the sagitta of the along-track spread and drag with the geopotential at a 3-day
   horizon move the Pc by less than 5 % where the Monte Carlo resolves it.
 
-**Cost** (`ConjunctionCovarianceCostTests`, Release, Intel Xeon 2.1 GHz, 4 cores, 2026-10-17, informative). Two
+**Cost** (the former `ConjunctionCovarianceCostTests`, removed by
+[#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948), its measurements in
+`ConjunctionCovarianceBenchmarks` since; Release, Intel Xeon 2.1 GHz, 4 cores, 2026-10-17, informative). Two
 participants on a 700 km sun-synchronous orbit in the force model of R2 (EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag),
 crossing 23 h after the start, each propagated over one day in RK7(8) at 1e-11 in
 0.67 s; `Analyze` over a 2 h window 23 h after the start: 0.55 s with the covariance held in RTN, 1.5 s with the replay
@@ -138,6 +140,10 @@ to its own closest approach; agreement when Foster lies in the 99 % Clopper–Pe
 | 7 days | × 30 | 1.03 | 4.779e-6 | 4.680e-6 (468, 1e8) | [4.142e-6, 5.267e-6] | agrees |
 | 72 h | × 100 | 1.37 | 1.513e-6 | 1.310e-6 (131, 1e8) | [1.034e-6, 1.635e-6] | agrees |
 | 7 days | × 100 | 1.42 | 4.319e-7 | 4.000e-7 (40, 1e8) | [2.559e-7, 5.936e-7] | agrees |
+
+The three rows above the threshold (7 days × 30, 72 h × 100 and 7 days × 100), which assert nothing beyond a hit, are
+no longer run since [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) (decided by
+S. Guillet, 2026-12-09): they stand as the measurement of 2026-10-17.
 
 Foster agrees with the Monte Carlo in every case, up to ν = 1.42, although the in-track spread reaches 28 000 km and
 the distribution of the positions at TCA is far from Gaussian: on these encounters, the probability depends on the

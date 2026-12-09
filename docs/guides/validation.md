@@ -1150,7 +1150,8 @@ and saves nothing. At GEO the high degrees vanish, and from degree 8 Φ is that 
 
 P0 is σ = 100 m and 0.1 m/s on each RTN axis, uncorrelated, turned to the inertial frame. A campaign of
 `MonteCarloPropagator` draws 5000 runs (seed 20261016, RK7(8) at 1e-11). P comes from `GetCovariance` in covariance
-mode, with the same integrator. Two tests are applied every 10 min up to 6 h, at one revolution and at 24 h:
+mode, with the same integrator. Two tests are applied every 10 min up to 6 h, at one revolution and at 24 h (R2 and R3
+up to 6 h since [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948), below):
 
 - **element-wise**: each of the 21 elements of the sample covariance S within 4 standard deviations of P, with the
   variance of the Wishart estimator `(P_ij² + P_ii P_jj) / (N − 1)`;
@@ -1229,7 +1230,11 @@ Cr at 1.67 h, p = 0.0100), so the tests assert them within half an hour. Up to 1
 the [reference page](../reference/covariance-propagation.md#modeling-assumptions).
 
 The Monte Carlo of R1 runs in the Linux CI (about 2.5 min). Those of R2 and R3 run in the manual workflow
-`long-validation.yml` (category `LongValidation`, 5 to 6.5 min each). The tests of that category are skipped unless
+`long-validation.yml` (category `LongValidation`), their runs over 6 h since
+[#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) (decided by S. Guillet,
+2026-12-09): every assertion lies before 3 h, and the element-wise test at 24 h, which cannot see the thin directions
+of P, cost three quarters of the runs. Their figures at 24 h above are those of their dates, no longer measured; R1
+keeps its 24 h. The tests of that category are skipped unless
 `IO_ASTRODYNAMICS_LONG_VALIDATION` is 1, which the workflow sets; it runs before each release, and on a pull request
 that changes the dynamics they measure.
 

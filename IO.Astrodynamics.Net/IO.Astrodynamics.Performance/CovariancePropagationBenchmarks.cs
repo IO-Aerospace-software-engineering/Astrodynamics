@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
 using IO.Astrodynamics;
@@ -159,8 +160,10 @@ public class CovariancePropagationBenchmarks
 /// NRLMSISE-00 drag) crossing 23 h after the start, each
 /// propagated once over one day in RK7(8) at 1e-11 without the variational equations, with an RTN covariance at the start;
 /// the analysis over 2 h around the crossing, with the covariance propagated to TCA (the default: the replay of the
-/// variational equations along the steps of both participants) and held in RTN. The geometry of
-/// <c>ConjunctionCovarianceCostTests</c>. Informative: no threshold.
+/// variational equations along the steps of both participants) and held in RTN, and with the non-linearity index; and
+/// <see cref="ConjunctionAssessment.EvaluateAvoidance"/> on the TCA found in a 12 h screening window, its options
+/// propagated with the covariance from their burns. The geometry of the former <c>ConjunctionCovarianceCostTests</c>,
+/// which timed them in the tests until #948. Informative: no threshold.
 /// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser]
@@ -172,6 +175,8 @@ public class ConjunctionCovarianceBenchmarks
     private PropagationSolution _protectedTrajectory = null!;
     private PropagationSolution _secondaryTrajectory = null!;
     private Window _window;
+    private EncounterCase _screened = null!;
+    private TimeSpan[] _leadTimes = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -210,6 +215,16 @@ public class ConjunctionCovarianceBenchmarks
         _protectedTrajectory = solutions[0];
         _secondaryTrajectory = solutions[1];
         _window = new Window(epoch.AddHours(22.0), epoch.AddHours(24.0));
+
+        // The avoidance burns must lie in the screening window: three lead times from the TCA found in it, up to 6 h,
+        // those below 10 min left out (the 36 options of the figures published). The pair meets more than once in the
+        // window: the TCA found is the best one, 12.3 h after the start, so the lead times reach 0.32 h only
+        var screening = new Window(epoch.AddHours(12.0), epoch.AddHours(24.0));
+        _screened = ConjunctionAssessment.Analyze(_protected, _secondary, screening,
+            new ConjunctionAnalysisOptions { ComputeNonlinearityIndex = false });
+        double lead = System.Math.Min(6.0 * 3600.0, (_screened.EncounterState.Epoch - screening.StartDate).TotalSeconds - 60.0);
+        _leadTimes = new[] { lead / 3.0, 2.0 * lead / 3.0, lead }.Select(TimeSpan.FromSeconds)
+            .Where(leadTime => leadTime >= TimeSpan.FromMinutes(10.0)).ToArray();
     }
 
     [Benchmark(Baseline = true, Description = "Analyze, covariance held in RTN")]
@@ -218,6 +233,14 @@ public class ConjunctionCovarianceBenchmarks
 
     [Benchmark(Description = "Analyze, covariance propagated to TCA")]
     public EncounterCase Propagated() => ConjunctionAssessment.Analyze(_protected, _secondary, _window);
+
+    [Benchmark(Description = "Analyze, covariance propagated to TCA, non-linearity index")]
+    public EncounterCase WithNonlinearityIndex() => ConjunctionAssessment.Analyze(_protected, _secondary, _window,
+        new ConjunctionAnalysisOptions { ComputeNonlinearityIndex = true });
+
+    [Benchmark(Description = "EvaluateAvoidance, options propagated with the covariance")]
+    public AvoidanceStudy Avoidance() => ConjunctionAssessment.EvaluateAvoidance(_screened,
+        new AvoidanceSearchOptions { LeadTimes = _leadTimes, MaxReturnedOptions = 54 });
 
     [Benchmark(Description = "AnalyzeAll, covariance propagated to TCA")]
     public IReadOnlyList<EncounterCase> AnalyzeAll() => ConjunctionAssessment.AnalyzeAll(_protected, _secondary, _window);
@@ -249,7 +272,7 @@ public class ConjunctionCovarianceBenchmarks
         return (protectedOrbit, new StateVector(position, velocity, earth, tca, Frame.ICRF).ToStateVector(start));
     }
 
-    private static StateVector WithRtnCovariance(StateVector state, double[] sigma)
+    internal static StateVector WithRtnCovariance(StateVector state, double[] sigma)
     {
         var rtnTerms = new double[6, 6];
         for (int i = 0; i < 6; i++)
@@ -262,5 +285,79 @@ public class ConjunctionCovarianceBenchmarks
         var rtn = new Matrix(rtnTerms);
         return new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame,
             state.RotateCovarianceFromRtn(rtn));
+    }
+}
+
+/// <summary>
+/// The cost of <see cref="ConjunctionAssessment.EvaluateAvoidance"/> without a propagated covariance (#402): the protected
+/// participant of R2 (LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag) with an initial covariance held in RTN,
+/// propagated over 8 h in RK7(8) at 1e-11 or by Velocity-Verlet at 1 s, the secondary a two-body orbit 200 m from it at
+/// the TCA, 6 h after the start; the default grid (lead times 1 h, 3 h and 6 h, the burn of the last outside the window;
+/// 0.05, 0.10 and 0.25 m/s; six directions), each option propagated with the force model of the participant from its
+/// burn. The geometry of the former <c>ConjunctionCovarianceCostTests</c>, which timed it in the tests until #948.
+/// Informative: no threshold.
+/// </summary>
+[MarkdownExporterAttribute.GitHub]
+[MemoryDiagnoser]
+[SteadyStateJob(RunStrategy.Monitoring, launchCount: 1, iterationCount: 10)]
+public class AvoidanceWithoutPropagatedCovarianceBenchmarks
+{
+    private EncounterCase _encounter = null!;
+
+    [Params("RK7(8)", "Velocity-Verlet")] public string Integrator { get; set; } = "RK7(8)";
+
+    [GlobalSetup]
+    public void GlobalSetup()
+    {
+        SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+        var epoch = CovariancePropagationBenchmarks.Epoch;
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
+            new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10),
+            new Nrlmsise00Model(SpaceWeather.Nominal));
+        var bodies = new CelestialItem[]
+            { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, epoch) };
+        var start = CovariancePropagationBenchmarks.State(CovariancePropagationBenchmarks.EarthEquatorialRadius + 400.0e3,
+            0.0005, 51.6, 20.0, 15.0, 0.0, earth);
+        var tca = epoch.AddHours(6.0);
+        bool rk78 = Integrator == "RK7(8)";
+        var protectedCraft = CovariancePropagationBenchmarks.NewSpacecraft(rk78 ? -1211 : -1212,
+            ConjunctionCovarianceBenchmarks.WithRtnCovariance(start, new[] { 50.0, 200.0, 30.0, 0.2, 0.05, 0.03 }));
+        protectedCraft.Propagate(new Window(epoch, epoch.AddHours(8.0)), new PropagationOptions
+        {
+            Integrator = rk78
+                ? new RK78IntegratorOptions
+                {
+                    AbsoluteTolerance = CovariancePropagationBenchmarks.Tolerance,
+                    RelativeTolerance = CovariancePropagationBenchmarks.Tolerance
+                }
+                : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
+            OutputStep = TimeSpan.FromSeconds(rk78 ? 60.0 : 1.0),
+            ThirdBodies = bodies,
+            AtmosphericDrag = true,
+            CovariancePropagation = CovariancePropagationOptions.None
+        });
+        var secondaryCraft = CovariancePropagationBenchmarks.NewSpacecraft(rk78 ? -1213 : -1214,
+            SecondaryNear(protectedCraft.GetEphemeris(tca, earth, Frame.ICRF, Aberration.None)));
+        _encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft, new Window(epoch, epoch.AddHours(7.0)),
+            new ConjunctionAnalysisOptions { CovariancePropagation = CovariancePropagationOptions.None });
+    }
+
+    [Benchmark(Description = "EvaluateAvoidance without a propagated covariance, default grid")]
+    public AvoidanceStudy Avoidance() =>
+        ConjunctionAssessment.EvaluateAvoidance(_encounter, new AvoidanceSearchOptions { MaxReturnedOptions = 54 });
+
+    // The secondary 200 m from the protected object at the TCA (120 m radial, 160 m normal), its velocity turned by 70°
+    // about the radial direction, with its own covariance in RTN: AvoidanceFallbackCase.SecondaryNear of the tests
+    private static StateVector SecondaryNear(StateVector protectedAtTca)
+    {
+        var radial = protectedAtTca.Position.Normalize();
+        var normal = protectedAtTca.Position.Cross(protectedAtTca.Velocity).Normalize();
+        double angle = 70.0 * Constants.Deg2Rad;
+        var v = protectedAtTca.Velocity;
+        var velocity = v * System.Math.Cos(angle) + radial.Cross(v) * System.Math.Sin(angle) +
+                       radial * radial.Dot(v) * (1.0 - System.Math.Cos(angle));
+        return ConjunctionCovarianceBenchmarks.WithRtnCovariance(
+            new StateVector(protectedAtTca.Position + radial * 120.0 + normal * 160.0, velocity, protectedAtTca.Observer,
+                protectedAtTca.Epoch, protectedAtTca.Frame), new[] { 80.0, 300.0, 60.0, 0.3, 0.08, 0.05 });
     }
 }
