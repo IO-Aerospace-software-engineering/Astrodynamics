@@ -14,8 +14,9 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 5 to 6.5 min each on 4 cores: in the <c>LongValidation</c> category, run by the manual workflow
-/// <c>long-validation.yml</c> (decision of S. Guillet, 2026-10-06). Cd sampled with σ = 0.22 (10 %), Cr with σ = 0.15,
+/// 56 s (R3) to 2 min 16 s (R2) each on the 4 cores of the runner, runs over 6 h, classes one at a time (run
+/// 48335073600, 2026-12-09; 5 to 6.5 min each over 24 h before #948): in the <c>LongValidation</c> category, run by
+/// the manual workflow <c>long-validation.yml</c> (decision of S. Guillet, 2026-10-06). Cd sampled with σ = 0.22 (10 %), Cr with σ = 0.15,
 /// independent of the state; P then holds the coefficient as a consider parameter, Ψc Pp Ψcᵀ, so the element-wise
 /// test also checks Ψ.
 /// </para>
@@ -45,12 +46,20 @@ namespace IO.Astrodynamics.Tests.Propagators.MonteCarlo;
 /// 4.325, radial 1.105, for R3 at 24 h, printed to four digits, at the edge of the rounding of 87, 4.32 and 1.11), except
 /// the significance of R3 with Cr sampled at 1.67 h, 0.01004 (0.01003 before).
 /// </para>
+/// <para>
+/// Since #948 (decided by S. Guillet, 2026-12-09) the runs go to 6 h, the last epoch of the 10 min grid, not 24 h: the
+/// element-wise test is asserted at every epoch up to 6 h, every other assertion lies before 3 h (one revolution, the
+/// sampling band up to 1 h, the first failure at 1.83 h or 2.5 h within half an hour), and the element-wise test at 24 h, where the along-track variance in inertial axes sets the scale of
+/// every element (<see cref="CovarianceMonteCarloTests"/>), cost three quarters of the runs. The figures at 24 h above
+/// are those of their dates, no longer measured; R1 keeps its 24 h in <see cref="CovarianceMonteCarloTests"/>.
+/// </para>
 /// </remarks>
 [Trait("Category", "LongValidation")]
 public class CovarianceMonteCarloLongTests : IClassFixture<ReferenceCases>
 {
     private const int NaifId = -1985;
     private const int Seed = 20261016;
+    private const double Horizon = 6.0;
 
     private readonly ReferenceCases _cases;
     private readonly ITestOutputHelper _output;
@@ -77,11 +86,13 @@ public class CovarianceMonteCarloLongTests : IClassFixture<ReferenceCases>
         // Arrange
         var referenceCase = _cases[name];
         var start = referenceCase.InitialState.Epoch;
-        var epochs = new[] { start.Add(referenceCase.InitialState.Period()), start.AddHours(6.0), start.AddHours(24.0) }
+        // The runs over 6 h, not the 24 h of the case (#948): every assertion lies before 3 h
+        var window = new TimeSystem.Window(start, start.AddHours(Horizon));
+        var epochs = new[] { start.Add(referenceCase.InitialState.Period()) }
             .Concat(Enumerable.Range(1, 36).Select(k => start.AddMinutes(10.0 * k))).Distinct().OrderBy(t => t).ToArray();
 
         // Act
-        var results = CovarianceMonteCarlo.Run(referenceCase, NaifId, referenceCase.Window, epochs, 5000, Seed,
+        var results = CovarianceMonteCarlo.Run(referenceCase, NaifId, window, epochs, 5000, Seed,
             dragCoefficientSigma > 0.0 ? dragCoefficientSigma : null,
             reflectivityCoefficientSigma > 0.0 ? reflectivityCoefficientSigma : null);
 

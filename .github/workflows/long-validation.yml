@@ -1,12 +1,16 @@
 name: Long validation
 
 # The tests of the LongValidation category: validations and studies of minutes each (the Monte Carlo of F3 on R2 and
-# R3, Foster against a Monte Carlo of the probability, the step study of F1, the reduced degree of the geopotential
-# partials, the cost of the conjunction analysis; phase 2, feature 1), excluded from the CI and the CD (decisions of
-# S. Guillet, 2026-10-06 and 2026-10-22). They are skipped unless IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this
-# workflow sets. Run by hand, on Linux, with the native library built from the sources as in the CI: before each
-# release, and on a pull request that changes the dynamics these tests measure. About 85 min on the runner (84 min 53 s,
-# tests 82.67 min, run 47655047352, 2026-12-06, on the tree of 11.3.0).
+# R3 over 6 h, Foster against a Monte Carlo of the probability, the step study of F1, the reduced degree of the
+# geopotential partials; phase 2, feature 1; the timings of the conjunction analysis moved to the benchmarks by #948),
+# excluded from the CI and the CD (decisions of S. Guillet, 2026-10-06 and 2026-10-22). They are skipped unless
+# IO_ASTRODYNAMICS_LONG_VALIDATION is 1, which this workflow sets. Run by hand, on Linux, with the native library
+# built from the sources as in the CI: before each release, and on a pull request that changes the dynamics these
+# tests measure. The test classes run one at a time
+# (xUnit.ParallelizeTestCollections=false, #948): run side by side, the Monte Carlo campaigns took every core and the
+# other classes ran up to 30 times slower, their printed timings with them. About 60 min on the runner (59 min 58 s,
+# tests 57.38 min, run 48335073600, 2026-12-09, on the tree of #948); about 85 min before #948 (84 min 53 s, tests
+# 82.67 min, run 47655047352, 2026-12-06, on the tree of 11.3.0, classes in parallel).
 on:
   workflow_dispatch:
 
@@ -43,4 +47,4 @@ jobs:
       working-directory: ./IO.Astrodynamics.Net
       env:
         IO_ASTRODYNAMICS_LONG_VALIDATION: '1'
-      run: dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj -c Release --filter "Category=LongValidation" --logger "console;verbosity=detailed"
+      run: dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj -c Release --filter "Category=LongValidation" --logger "console;verbosity=detailed" -- xUnit.ParallelizeTestCollections=false

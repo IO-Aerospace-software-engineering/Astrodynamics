@@ -38,6 +38,12 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// use of confidence or fiducial limits illustrated in the case of the binomial</i>, Biometrika 26, 1934; the interval
 /// from the quantiles of the beta distribution; confirmed by S. Guillet, 2026-10-18).
 /// </para>
+/// <para>
+/// Asserted where ν is at or below the threshold of the index. The three rows above it, 72 h at P0 × 100² (ν 1.37) and
+/// 7 days at P0 × 30² (ν 1.03) and × 100² (ν 1.42), 100 M samples each, which asserted only a hit and agreed, are no
+/// longer run since #948 (decided by S. Guillet, 2026-12-09): their figures stay in
+/// <c>docs/reference/conjunction-assessment.md</c> as the measurement of 2026-10-17.
+/// </para>
 /// </remarks>
 [Trait("Category", "LongValidation")]
 public partial class FosterMonteCarloValidationTests : IClassFixture<ConjunctionCovarianceCase>
@@ -63,9 +69,6 @@ public partial class FosterMonteCarloValidationTests : IClassFixture<Conjunction
     [InlineData(72.0, 10.0, 10_000_000)]
     [InlineData(168.0, 10.0, 100_000_000)]
     [InlineData(72.0, 30.0, 100_000_000)]
-    [InlineData(168.0, 30.0, 100_000_000)]
-    [InlineData(72.0, 100.0, 100_000_000)]
-    [InlineData(168.0, 100.0, 100_000_000)]
     public void Foster_AgainstMonteCarlo(double hours, double scale, int samples)
     {
         // Arrange
