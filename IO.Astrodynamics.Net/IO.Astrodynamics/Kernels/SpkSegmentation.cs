@@ -42,7 +42,10 @@ namespace IO.Astrodynamics.Kernels;
 /// one less than their number. The fraction of the run's step, halved until 8 states were held, took the dense states
 /// next to the run, spaced as a fraction of the sparse step, and SPICE read the end as an extrapolation of them: 54.8 m and
 /// 116.7 m off SGP4 for one and two 60 s steps after 30 s of the ISS's states every 0.1 s, where the managed read, which
-/// chooses its stencil per epoch, reads 69.5 m and 4.23 m; 1.21 m and 0.109 m since.
+/// chooses its stencil per epoch, reads 69.5 m and 4.23 m; 1.21 m and 0.109 m since. Two of the cases measured read
+/// worse than before, where the extrapolation fell close: two steps before a 0.1 s window at the start of an arc 4.455 m
+/// (3.09e-3 m before) and two steps after 30 s every 1 s 0.110 m (4.54e-3 m), within 1.05 times the managed read (4.23 m
+/// and 4.27 m): the guards are those of a bounded amplification, not of the least error.
 /// Each guard is found by a binary search, so the cost of a run does not grow with the dense window beside it.
 /// </para>
 /// <para>

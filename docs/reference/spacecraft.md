@@ -611,7 +611,10 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   before such a window at the start of the arc 1.2 m (69 m), and two 4.5 m (4.2 m), at most 1.05 times the managed
   read. 11.3.1 halved the fraction of the run's step until the segment held 8 states, which took the dense states next
   to the run and read the sparse steps as an extrapolation of them: 55 m and 117 m for one and two steps after the
-  window, from 4e-4 to 28 times the managed read over those cases. As for the managed read, the
+  window, from 4e-4 to 28 times the managed read over those cases. Two cases read worse than in 11.3.1, where its
+  extrapolation happened to fall close: two steps before such a window at the start of the arc 4.5 m (3.1e-3 m in
+  11.3.1) and two steps after 30 s of states every 1 s 0.11 m (4.5e-3 m), the rule choosing the guards whose
+  amplification is bounded, not those of the least error, within 1.05 times the managed read. As for the managed read, the
   rule bounds the amplification of the errors of the states, not the truncation of a grid too sparse for the motion:
   on a GTO sampled every 60 to 600 s near its perigee, whose states are exact, the segments read as the grid alone or
   better, where one segment, which extrapolated the window from both sides, could read closer (up to 7.5 times:

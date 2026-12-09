@@ -144,12 +144,13 @@ public class GeometryFinderTests
         "--step", "1h", "--aberration", "LT"
     ];
 
-    private const string NamedBodyRemedy = "give a body the loaded kernels name, with its radii (a planet, a moon, the Sun).";
+    private const string NamedBodyRemedy = "give a body the loaded kernels name, with its radii and its GM (a planet, a moon, the Sun).";
 
     /// <summary>
     /// #942: an object whose ellipsoid a CSPICE search reads by its identifier (a front body or target of the occultation
     /// search modeled as an ellipsoid, the target of the illumination search) that is not a celestial body (a spacecraft, a
-    /// star of the library) or that SPICE does not name is an input error under its argument, naming what was given and
+    /// star of the library), that SPICE does not name, or that lacks the radii (or, for the illumination search, the GM) the
+    /// search reads is an input error under its argument, naming what was given and
     /// why, exit code 2 (before, the library's <see cref="ArgumentException"/> naming <c>frontBodyId</c> or
     /// <c>targetId</c>, or the native "CelestialItem id&lt;id&gt; can't be read:", exit code 1); nothing is written.
     /// </summary>
@@ -180,6 +181,17 @@ public class GeometryFinderTests
             Assert.StartsWith("Error: target: 1000000000 is the identifier of a star", CliRun.Fails(2, illumination));
             illumination[2] = "-1000";
             Assert.Equal($"Error: target: -1000 {spacecraft}{NamedBodyRemedy}{Environment.NewLine}", CliRun.Fails(2, illumination));
+
+            // A named body without the data the search reads: a barycentre has no radii, ELARA (507) no GM, which the
+            // native illumination search reads (the review of #942)
+            Assert.Equal($"Error: front: 5 has no radii in the loaded kernels (BODY5_RADII), whose ellipsoid the search reads; {NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, Occultation("10", "Ellipsoid", "5", "Ellipsoid")));
+            illumination[2] = "5";
+            Assert.Equal($"Error: target: 5 has no radii in the loaded kernels (BODY5_RADII), whose ellipsoid the search reads; {NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, illumination));
+            illumination[2] = "507";
+            Assert.Equal($"Error: target: 507 has no GM in the loaded kernels (BODY507_GM), which the search reads; {NamedBodyRemedy}{Environment.NewLine}",
+                CliRun.Fails(2, illumination));
 
             // A point reads no ellipsoid: a spacecraft as a point is passed to SPICE as before, which has no ephemeris of it
             Assert.Contains("-1000", CliRun.Fails(1, Occultation("-1000", "Point", "301", "Ellipsoid")));

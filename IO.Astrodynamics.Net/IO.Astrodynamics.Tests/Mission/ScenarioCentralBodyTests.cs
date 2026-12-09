@@ -18,8 +18,9 @@ namespace IO.Astrodynamics.Tests.Mission;
 
 /// <summary>
 /// <see cref="Scenario.Simulate"/> refuses a spacecraft whose central body has a GM that is not finite and above 0 before
-/// anything runs (#946, decided by S. Guillet, 2026-12-09), first of the checks of each spacecraft, before the steps of
-/// #923, the third bodies of #940 and the mass of #813, with the <see cref="ArgumentException"/> (<c>spacecraft</c>) of
+/// anything runs (#946, decided by S. Guillet, 2026-12-09), in the order of that spacecraft's propagator: after the
+/// settings of the integrator and the frame and the orbit of its initial orbital parameters, before the steps of #923,
+/// the third bodies of #940 and the mass of #813, with the <see cref="ArgumentException"/> (<c>spacecraft</c>) of
 /// that spacecraft's own run, which its propagator throws before its steps. Before, with
 /// <see cref="PropagationOptions.ThirdBodies"/> null, the stars and the spacecraft before it ran first. The central body
 /// is ELARA (507), which SPICE names and <c>gm_de440.tpc</c> gives no <c>BODY507_GM</c>, so its GM is 0.
@@ -124,6 +125,55 @@ public class ScenarioCentralBodyTests
         Assert.Contains("BODY507_GM", refused.Message);
         AssertNothingRan(scenario, star, spacecraft);
         var run = Assert.IsType<ArgumentException>(Record.Exception(() => spacecraft.Propagate(OneHour, options)));
+        Assert.Equal(run.Message, refused.Message);
+    }
+
+    /// <summary>
+    /// The checks the run's propagator makes before the central body come first in <see cref="Scenario.Simulate"/> too,
+    /// so a spacecraft about ELARA is refused as its own run refuses it (type, parameter and message): RK7(8) settings
+    /// that contradict each other (<c>options</c>), mean initial elements other than a TLE and a frame that is not
+    /// inertial (<c>spacecraft</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("integrator", "options")]
+    [InlineData("mean", "spacecraft")]
+    [InlineData("frame", "spacecraft")]
+    public void TheChecksBeforeTheCentralBody_ComeFirst_AsInTheRun(string fault, string paramName)
+    {
+        // Arrange
+        var elara = new CelestialBody(507);
+        int id = Interlocked.Decrement(ref _nextId);
+        OrbitalParameters.OrbitalParameters orbit = fault switch
+        {
+            "mean" => new KeplerianElements(7000000.0, 0.01, 0.5, 0.1, 0.2, 0.3, elara, Start, Frames.Frame.ICRF,
+                OrbitalElementsType.Mean),
+            "frame" => new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 1000.0), elara, Start,
+                Frames.Frame.ITRF93),
+            _ => new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 1000.0), elara, Start,
+                Frames.Frame.ICRF)
+        };
+        var spacecraft = new Spacecraft(id, $"SCB{-id}", 500.0, orbit, 3000.0, new Clock($"scb{-id}", 65536));
+        var scenario = new Scenario($"scb946{fault}", new IO.Astrodynamics.Mission.Mission("scb946first"), OneHour);
+        var star = NewStar($"SCB946{fault.ToUpperInvariant()}");
+        scenario.AddStar(star);
+        scenario.AddSpacecraft(spacecraft);
+        var options = fault == "integrator"
+            ? new PropagationOptions
+            {
+                Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0), AbsoluteTolerance = 1e-12 }
+            }
+            : PropagationOptions.Default;
+
+        // Act
+        var exception = Record.Exception(() => scenario.Simulate(options));
+
+        // Assert
+        var refused = Assert.IsType<ArgumentException>(exception);
+        Assert.Equal(paramName, refused.ParamName);
+        Assert.DoesNotContain("BODY507_GM", refused.Message);
+        AssertNothingRan(scenario, star, spacecraft);
+        var run = Assert.IsType<ArgumentException>(Record.Exception(() => spacecraft.Propagate(OneHour, options)));
+        Assert.Equal(run.ParamName, refused.ParamName);
         Assert.Equal(run.Message, refused.Message);
     }
 }

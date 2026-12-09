@@ -228,7 +228,8 @@ public class GeometryFinderCommand
             CliKernels.Load(kernels.Kernels);
             var observerId = CliValues.Object(observer, "observer");
             // The target body of the site, read by the native layer as a celestial body: the input's (#942)
-            var targetId = Helpers.RequireNamedCelestialBody(CliValues.Object(target, "target"), target, "target", "ellipsoid");
+            var targetId = Helpers.RequireNamedCelestialBody(CliValues.Object(target, "target"), target, "target", "ellipsoid",
+                requireGravitationalParameter: true);
             var sourceId = CliValues.Object(source, "source");
             var frame = CliValues.Frame(Required(fixedFrame, "--fixed-frame"), "--fixed-frame");
 

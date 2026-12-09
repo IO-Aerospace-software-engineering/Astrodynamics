@@ -220,8 +220,9 @@ having one ([Force Models](force-models.md#atmosphericdrag)). A central body who
 `BODYnnn_GM` the kernel pool lacks (no GM kernel such as NAIF's `gm_de440.tpc`), throws `ArgumentException`
 (`spacecraft`) naming it, on every constructor and so on every propagation path, before the integrator of an options
 constructor is built and claimed, after the claim of an integrator given to the constructor (decision 27, below), and
-`Scenario.Simulate` refuses it before anything runs, first of the checks of each spacecraft, before its steps, its third
-bodies and its mass, so no star is propagated and `IsSimulated` is unchanged
+`Scenario.Simulate` refuses it before anything runs, in the order of the spacecraft's propagator (after the settings of
+the integrator and the frame and the orbit of the initial orbital parameters), before its steps, its third bodies and
+its mass, so no star is propagated and `IsSimulated` is unchanged
 ([#946](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/946), decided by S. Guillet, 2026-12-09;
 before, unless `ThirdBodies` was given, the stars and the spacecraft before it ran first) (11.0.0, R03 of #668: before, the propagation ran without central gravity, on a straight line; `new CelestialBody(id)` still accepts
 the GM of 0); the constructors without celestial bodies use the integrator and its forces as

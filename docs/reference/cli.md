@@ -51,7 +51,8 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   whose ellipsoid a search reads by its identifier, the target of `find-windows-from-illumination-constraint` and the
   target or front body of `find-windows-from-occultation-constraint` given `--target-shape ellipsoid` or
   `--front-shape ellipsoid`, is checked first: one that is not a celestial body (a spacecraft, an instrument, a star of
-  the library) or that SPICE does not name is refused with exit code 2 and a message under `target` or `front` that
+  the library), that SPICE does not name or that has no radii in the loaded kernels (`BODYnnn_RADII`: a barycentre),
+  and an illumination target without a GM (`BODYnnn_GM`, which the native search reads), is refused with exit code 2 and a message under `target` or `front` that
   names what was given and why ([#942](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/942): before, the library's error naming `frontBodyId` or `targetId`, or the
   native "CelestialItem id999999999 can't be read:", exit code 1). A `--center` the library refuses (an identifier SPICE
   does not name) is reported under `--center` ([#943](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/943): under `--orbit` before).

@@ -513,7 +513,8 @@ public class Omm
         }
 
         // Otherwise the text as written (#938): among trimmed texts Tle.Create takes YYNNN and one to three capital letters
-        // only, so a designator already in TLE form is written as it is and every other text is refused naming cosparId (a
+        // only, so a designator already in TLE form is written as it is and every other text is refused by ToTle with the
+        // InvalidOperationException naming OBJECT_ID (#945) (a
         // YYYY-NNNP of another year, a launch number that is not three digits, a piece that is not capital letters A-Z, any
         // other placement of hyphens), never rewritten as another designator
         return id;
