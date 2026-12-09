@@ -25,12 +25,15 @@ namespace IO.Astrodynamics.Tests.Body;
 /// <summary>
 /// The kernels a propagated spacecraft gives CSPICE (choice 9 (b) of #515): its clock, its frame, the frames and kernels of
 /// its instruments, its SPK and its CK, and the SPKs of its spacecraft and site targets, written by the library before
-/// any search (a search adds orientations to the spacecraft's frame, #523), then loaded and kept loaded.
+/// any search (a search adds orientations to the spacecraft's frame, #523), then loaded, and unloaded by the caller in
+/// <c>finally</c> or <c>Dispose</c> (#944).
 /// </summary>
 internal static class FieldOfViewKernels
 {
     /// <summary>Writes and loads the kernels of <paramref name="spacecraft"/> and of its targets in <paramref name="directory"/>.</summary>
-    internal static void WriteAndLoad(string directory, Spacecraft spacecraft, IEnumerable<Spacecraft> spacecraftTargets, IEnumerable<Site> siteTargets,
+    /// <returns>The kernels loaded, in the order of their loads, for <see cref="Unload"/>; on an exception, those loaded so far
+    /// are unloaded before it propagates.</returns>
+    internal static IReadOnlyList<FileInfo> WriteAndLoad(string directory, Spacecraft spacecraft, IEnumerable<Spacecraft> spacecraftTargets, IEnumerable<Site> siteTargets,
         Window siteWindow, Action<FileInfo> writeEphemeris = null, IEnumerable<StateOrientation> orientations = null)
     {
         // Relative paths, as the kernels of the other tests: the native writers take a bounded file name
@@ -44,53 +47,79 @@ internal static class FieldOfViewKernels
             return new FileInfo(file.FullName);
         }
 
-        string stem = spacecraft.Name.ToLowerInvariant();
-        var clock = File(stem + ".tsc");
-        spacecraft.Clock.Write(clock);
-        var frame = File(stem + ".tf");
-        spacecraft.Frame.Write(frame);
-        var texts = new List<FileInfo> { clock, frame };
-        foreach (var instrument in spacecraft.Instruments)
-        {
-            var instrumentFrame = File($"{stem}_{instrument.Name.ToLowerInvariant()}.tf");
-            instrument.WriteFrame(instrumentFrame);
-            var kernel = File($"{stem}_{instrument.Name.ToLowerInvariant()}.ti");
-            instrument.WriteKernel(kernel);
-            texts.Add(instrumentFrame);
-            texts.Add(kernel);
-        }
-
-        foreach (var file in texts)
+        var loaded = new List<FileInfo>();
+        void Load(FileInfo file)
         {
             SpiceApi.Instance.LoadKernels(file);
+            loaded.Add(file);
         }
 
-        var spk = File(stem + ".bsp");
-        (writeEphemeris ?? spacecraft.WriteEphemeris)(spk);
-        SpiceApi.Instance.LoadKernels(spk);
-        var ck = File(stem + ".bc");
-        if (orientations != null)
+        try
         {
-            SpiceApi.Instance.WriteOrientation(ck, spacecraft.NaifId, orientations.ToArray());
+            string stem = spacecraft.Name.ToLowerInvariant();
+            var clock = File(stem + ".tsc");
+            spacecraft.Clock.Write(clock);
+            var frame = File(stem + ".tf");
+            spacecraft.Frame.Write(frame);
+            var texts = new List<FileInfo> { clock, frame };
+            foreach (var instrument in spacecraft.Instruments)
+            {
+                var instrumentFrame = File($"{stem}_{instrument.Name.ToLowerInvariant()}.tf");
+                instrument.WriteFrame(instrumentFrame);
+                var kernel = File($"{stem}_{instrument.Name.ToLowerInvariant()}.ti");
+                instrument.WriteKernel(kernel);
+                texts.Add(instrumentFrame);
+                texts.Add(kernel);
+            }
+
+            foreach (var file in texts)
+            {
+                Load(file);
+            }
+
+            var spk = File(stem + ".bsp");
+            (writeEphemeris ?? spacecraft.WriteEphemeris)(spk);
+            Load(spk);
+            var ck = File(stem + ".bc");
+            if (orientations != null)
+            {
+                SpiceApi.Instance.WriteOrientation(ck, spacecraft.NaifId, orientations.ToArray());
+            }
+            else
+            {
+                spacecraft.WriteOrientation(ck);
+            }
+
+            Load(ck);
+            foreach (var target in spacecraftTargets)
+            {
+                var targetSpk = File(target.Name.ToLowerInvariant() + ".bsp");
+                target.WriteEphemeris(targetSpk);
+                Load(targetSpk);
+            }
+
+            foreach (var site in siteTargets)
+            {
+                var siteSpk = File(site.Name.ToLowerInvariant() + ".bsp");
+                site.WriteEphemeris(siteWindow, siteSpk);
+                Load(siteSpk);
+            }
         }
-        else
+        catch
         {
-            spacecraft.WriteOrientation(ck);
+            Unload(loaded);
+            throw;
         }
 
-        SpiceApi.Instance.LoadKernels(ck);
-        foreach (var target in spacecraftTargets)
-        {
-            var targetSpk = File(target.Name.ToLowerInvariant() + ".bsp");
-            target.WriteEphemeris(targetSpk);
-            SpiceApi.Instance.LoadKernels(targetSpk);
-        }
+        return loaded;
+    }
 
-        foreach (var site in siteTargets)
+    /// <summary>Unloads <paramref name="kernels"/>, the last loaded first.</summary>
+    internal static void Unload(IReadOnlyList<FileInfo> kernels)
+    {
+        for (int i = kernels.Count - 1; i >= 0; i--)
         {
-            var siteSpk = File(site.Name.ToLowerInvariant() + ".bsp");
-            site.WriteEphemeris(siteWindow, siteSpk);
-            SpiceApi.Instance.LoadKernels(siteSpk);
+            SpiceApi.Instance.UnloadKernels(kernels[i]);
         }
     }
 
@@ -124,7 +153,7 @@ internal static class FieldOfViewKernels
 /// so that its windows with LT, CN and their "+S" and transmission forms are those of the direction the library reads,
 /// with stelab's stellar aberration (choice 13).
 /// </summary>
-public sealed class PropagatedFieldOfViewCase
+public sealed class PropagatedFieldOfViewCase : IDisposable
 {
     internal const int ObserverId = -5151;
     internal const int TargetId = -5152;
@@ -163,14 +192,37 @@ public sealed class PropagatedFieldOfViewCase
         scenario.AddSpacecraft(PropagatedTarget);
         scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
 
-        FieldOfViewKernels.WriteAndLoad(KernelDirectory, Propagated, [PropagatedTarget], [CoordinateSite], new Window(Start.AddSeconds(-600.0), End.AddSeconds(600.0)));
-        var starSpk = new FileInfo(Path.Combine(KernelDirectory, "fovstar515.bsp"));
-        File.Delete(starSpk.FullName);
-        Star.WriteEphemeris(new FileInfo(starSpk.FullName));
-        SpiceApi.Instance.LoadKernels(new FileInfo(starSpk.FullName));
+        // Loaded for the tests of the class, unloaded by Dispose (#944), and here if the star's SPK fails, which xUnit
+        // does not follow with Dispose
+        var loaded = new List<FileInfo>(FieldOfViewKernels.WriteAndLoad(KernelDirectory, Propagated, [PropagatedTarget], [CoordinateSite],
+            new Window(Start.AddSeconds(-600.0), End.AddSeconds(600.0))));
+        try
+        {
+            var starSpk = new FileInfo(Path.Combine(KernelDirectory, "fovstar515.bsp"));
+            File.Delete(starSpk.FullName);
+            Star.WriteEphemeris(new FileInfo(starSpk.FullName));
+            var star = new FileInfo(starSpk.FullName);
+            SpiceApi.Instance.LoadKernels(star);
+            loaded.Add(star);
+        }
+        catch
+        {
+            FieldOfViewKernels.Unload(loaded);
+            throw;
+        }
+
+        _loaded = loaded;
         Kernel = new Spacecraft(ObserverId, "FOV5151", Start, 1000.0, 3000.0, new Clock("FOV5151_CLK", 65536));
         AddInstruments(Kernel);
         KernelTarget = new Spacecraft(TargetId, "FOV5152", Start, 1000.0, 3000.0, new Clock("FOV5152_CLK", 65536));
+    }
+
+    private readonly IReadOnlyList<FileInfo> _loaded;
+
+    /// <summary>Unloads the kernels the case loaded, once the tests of the class have run.</summary>
+    public void Dispose()
+    {
+        FieldOfViewKernels.Unload(_loaded);
     }
 
     internal TimeSystem.Time Start { get; }

@@ -1346,6 +1346,7 @@ public class AttitudeRecordTests
         /// <summary>The worst difference between the states the scenario's Velocity-Verlet path stored and those of its twin,
         /// whose solution is the reference (0 on the other paths), m and m/s.</summary>
         public double TwinStates { get; private init; }
+        // The kernels loaded, in the order of their loads, unloaded by Dispose (#944)
         private readonly List<FileInfo> _kernels = new();
 
         /// <summary>Hooks of a case outside the grid: an attitude chain of its own (law "Custom"), reads before the
@@ -1548,47 +1549,60 @@ public class AttitudeRecordTests
             return run;
         }
 
-        private FileInfo NewFile(string directory, string name)
+        private static FileInfo NewFile(string directory, string name)
         {
             var path = Path.Combine(directory, name);
             File.Delete(path);
-            var file = new FileInfo(path);
-            _kernels.Add(file);
-            return file;
+            return new FileInfo(path);
+        }
+
+        private void Load(FileInfo kernel)
+        {
+            SpiceApi.Instance.LoadKernels(kernel);
+            _kernels.Add(kernel);
         }
 
         /// <summary>The clock, the frames, the instrument kernels, the SPK and the CK, written by the library, then the
-        /// kernel-backed spacecraft that reads them.</summary>
+        /// kernel-backed spacecraft that reads them; on an exception, the kernels loaded so far are unloaded before it
+        /// propagates, the case never reaching its caller's <c>Dispose</c> (#944).</summary>
         internal void WriteAndLoadKernels()
         {
-            var sc = Spacecraft;
-            // Relative paths, as the kernels of the other tests: the native writers take a bounded file name
-            string directory = $"Data/User/AttitudeRecord537/{sc.Name}";
-            Directory.CreateDirectory(directory);
-            string stem = sc.Name.ToLowerInvariant();
-            var clock = NewFile(directory, stem + ".tsc");
-            sc.Clock.Write(clock);
-            var frame = NewFile(directory, stem + ".tf");
-            sc.Frame.Write(frame);
-            SpiceApi.Instance.LoadKernels(clock);
-            SpiceApi.Instance.LoadKernels(frame);
-            foreach (var instrument in sc.Instruments)
+            try
             {
-                var instrumentFrame = NewFile(directory, $"{stem}_{instrument.Name.ToLowerInvariant()}.tf");
-                instrument.WriteFrame(instrumentFrame);
-                var kernel = NewFile(directory, $"{stem}_{instrument.Name.ToLowerInvariant()}.ti");
-                instrument.WriteKernel(kernel);
-                SpiceApi.Instance.LoadKernels(instrumentFrame);
-                SpiceApi.Instance.LoadKernels(kernel);
-            }
+                var sc = Spacecraft;
+                // Relative paths, as the kernels of the other tests: the native writers take a bounded file name
+                string directory = $"Data/User/AttitudeRecord537/{sc.Name}";
+                Directory.CreateDirectory(directory);
+                string stem = sc.Name.ToLowerInvariant();
+                var clock = NewFile(directory, stem + ".tsc");
+                sc.Clock.Write(clock);
+                var frame = NewFile(directory, stem + ".tf");
+                sc.Frame.Write(frame);
+                Load(clock);
+                Load(frame);
+                foreach (var instrument in sc.Instruments)
+                {
+                    var instrumentFrame = NewFile(directory, $"{stem}_{instrument.Name.ToLowerInvariant()}.tf");
+                    instrument.WriteFrame(instrumentFrame);
+                    var kernel = NewFile(directory, $"{stem}_{instrument.Name.ToLowerInvariant()}.ti");
+                    instrument.WriteKernel(kernel);
+                    Load(instrumentFrame);
+                    Load(kernel);
+                }
 
-            var spk = NewFile(directory, stem + ".bsp");
-            sc.WriteEphemeris(spk);
-            SpiceApi.Instance.LoadKernels(spk);
-            var ck = NewFile(directory, stem + ".bc");
-            sc.WriteOrientation(ck);
-            SpiceApi.Instance.LoadKernels(ck);
-            Kernel = new Spacecraft(sc.NaifId, sc.Name, Start, 1000.0, 3000.0, new Clock(sc.Name + "_CLK", 65536));
+                var spk = NewFile(directory, stem + ".bsp");
+                sc.WriteEphemeris(spk);
+                Load(spk);
+                var ck = NewFile(directory, stem + ".bc");
+                sc.WriteOrientation(ck);
+                Load(ck);
+                Kernel = new Spacecraft(sc.NaifId, sc.Name, Start, 1000.0, 3000.0, new Clock(sc.Name + "_CLK", 65536));
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         /// <summary>The epochs of the discrete changes: the second record of each pair of CK records 1 µs apart.</summary>
@@ -1851,10 +1865,13 @@ public class AttitudeRecordTests
 
         public void Dispose()
         {
-            foreach (var kernel in _kernels)
+            // The last loaded first, each once
+            for (int i = _kernels.Count - 1; i >= 0; i--)
             {
-                SpiceApi.Instance.UnloadKernels(kernel);
+                SpiceApi.Instance.UnloadKernels(_kernels[i]);
             }
+
+            _kernels.Clear();
         }
     }
 }

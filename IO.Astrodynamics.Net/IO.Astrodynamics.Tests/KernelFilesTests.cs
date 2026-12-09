@@ -110,33 +110,6 @@ public class KernelFilesTests : IDisposable
     }
 
     [Fact]
-    public void KernelFiles_SkipsWhatIsNotARegularFile_AndFollowsLinksToKernels()
-    {
-        // Arrange: an empty file everywhere; on Linux and macOS, as the native loader saw them, a dangling symbolic link,
-        // a cycle of links, a link to a kernel and a named pipe (H3 review of #384: the dangling link used to throw, the
-        // pipe to block the read)
-        var kernel = Write("kernel.tf", Encoding.ASCII.GetBytes("KPL/FK\n"));
-        Write("empty", Array.Empty<byte>());
-        var expected = new[] { kernel }.ToList();
-        if (!OperatingSystem.IsWindows())
-        {
-            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "dangling"), "missing");
-            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "cycle1"), "cycle2");
-            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "cycle2"), "cycle1");
-            expected.Add(File.CreateSymbolicLink(Path.Combine(_directory.FullName, "link.tf"), kernel).FullName);
-            using var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Combine(_directory.FullName, "pipe"));
-            mkfifo.WaitForExit();
-            Assert.Equal(0, mkfifo.ExitCode);
-        }
-
-        // Act
-        var kernels = SpiceApi.KernelFiles(_directory).ToArray();
-
-        // Assert
-        Assert.Equal(expected.OrderBy(x => x), kernels.OrderBy(x => x));
-    }
-
-    [Fact]
     public void LoadKernels_OfADirectoryWithoutKernels_LoadsNothingAndRecordsIt()
     {
         // Arrange
@@ -185,6 +158,61 @@ public class KernelFilesTests : IDisposable
         // Assert
         Assert.Null(exception);
         Assert.DoesNotContain(SpiceApi.Instance.GetLoadedKernels(), kernel => kernel.FullName == _directory.FullName);
+    }
+
+    private string Write(string name, byte[] content)
+    {
+        var path = Path.Combine(_directory.FullName, name);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+}
+
+/// <summary>
+/// The test of <see cref="SpiceApi.KernelFiles"/> that starts a child process (<c>mkfifo</c>), apart from
+/// <see cref="KernelFilesTests"/>, which runs in parallel with the other classes.
+/// </summary>
+/// <remarks>
+/// In the collection of <see cref="ColdStartTests"/>, run alone after the classes that run in parallel, as every test that
+/// starts a child process (#703, #944): on Linux the child inherits the descriptors CSPICE holds open, f2c opening its files
+/// without <c>O_CLOEXEC</c>.
+/// </remarks>
+[Collection(nameof(ColdStartCollection))]
+public class KernelFilesChildProcessTests : IDisposable
+{
+    private readonly DirectoryInfo _directory =
+        Directory.CreateTempSubdirectory("kernel-files-");
+
+    public void Dispose()
+    {
+        _directory.Delete(true);
+    }
+
+    [Fact]
+    public void KernelFiles_SkipsWhatIsNotARegularFile_AndFollowsLinksToKernels()
+    {
+        // Arrange: an empty file everywhere; on Linux and macOS, as the native loader saw them, a dangling symbolic link,
+        // a cycle of links, a link to a kernel and a named pipe (H3 review of #384: the dangling link used to throw, the
+        // pipe to block the read)
+        var kernel = Write("kernel.tf", Encoding.ASCII.GetBytes("KPL/FK\n"));
+        Write("empty", Array.Empty<byte>());
+        var expected = new[] { kernel }.ToList();
+        if (!OperatingSystem.IsWindows())
+        {
+            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "dangling"), "missing");
+            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "cycle1"), "cycle2");
+            File.CreateSymbolicLink(Path.Combine(_directory.FullName, "cycle2"), "cycle1");
+            expected.Add(File.CreateSymbolicLink(Path.Combine(_directory.FullName, "link.tf"), kernel).FullName);
+            using var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Combine(_directory.FullName, "pipe"));
+            mkfifo.WaitForExit();
+            Assert.Equal(0, mkfifo.ExitCode);
+        }
+
+        // Act
+        var kernels = SpiceApi.KernelFiles(_directory).ToArray();
+
+        // Assert
+        Assert.Equal(expected.OrderBy(x => x), kernels.OrderBy(x => x));
     }
 
     private string Write(string name, byte[] content)
