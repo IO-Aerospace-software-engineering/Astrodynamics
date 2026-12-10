@@ -19,7 +19,8 @@ any other bad line throws `ArgumentException` naming `line1` or `line2`, with a 
 `FormatException`) as inner exception, whose `Line` (1 or 2) and `Column` (1-based) locate the field (R21 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), 11.0.0). The checks run in this
 order: the length (69 characters, the column the first one missing or 70), the line number (column 1), the catalog
-number of each line and their agreement (column 3, line 2 for the agreement), the checksum (column 69), then each field:
+number of each line and their agreement (column 3, line 2 for the agreement), the checksum (column 69), then each field
+and each separator, in column order:
 
 | Line | Columns | Field | Syntax |
 |------|---------|-------|--------|
@@ -33,8 +34,12 @@ number of each line and their agreement (column 3, line 2 for the agreement), th
 | 2 | 9-16, 18-25, 35-42, 44-51, 53-63 | i, Ω, ω, M, n | a decimal number |
 | 2 | 27-33 | Eccentricity | seven digits, the decimal point assumed |
 | 2 | 64-68 | Revolution number at epoch | right-aligned digits or blank (0) |
+| 1 | 2, 9, 18, 33, 44, 53, 62, 64 | Separators | a blank |
+| 2 | 2, 8, 17, 26, 34, 43, 52 | Separators | a blank |
 
-No physical range is checked: SGP4 reports a set it cannot evaluate (#454). Before 11.0.0 a wrong checksum and two
+A separator column holding any other character, a letter, a digit or a newline, which the checksum does not count, is
+refused at its column, the message naming the fields it separates ([#950](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/950); before, any character was
+accepted there). No physical range is checked: SGP4 reports a set it cannot evaluate (#454). Before 11.0.0 a wrong checksum and two
 catalog numbers threw `InvalidOperationException`, a malformed field a `FormatException` without its column, and a day
 of year out of range (000, 400) rolled into the neighbouring year. A null or blank name is the catalog field of line 1
 as written (`25544`, `T5544`), as a two-line set from Space-Track has no name line; before 11.0.0 it threw

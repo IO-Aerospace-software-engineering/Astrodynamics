@@ -53,6 +53,13 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **The separator columns of a TLE are checked** ([#950](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/950)): a character other than a blank in the columns between the fields of the two lines (line 1 columns 2, 9, 18, 33, 44, 53, 62 and 64, line 2 columns 2, 8, 17, 26, 34, 43 and 52), which the checksum does not count, is refused with the `TleFormatException` of that line and column naming the fields it separates, the inner exception of the `ArgumentException` of the `Tle` constructor, thrown by `Tle.Parse`, `ParseAll`, `Load` and `LoadAll` and a false `TryParse` and `TryLoad`, where any character, a letter or a newline included, was accepted ([TLE](../reference/tle.md)).
+- **The xUnit adapter crash on macOS arm64** ([#932](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/932)): its trace is the disposal of the source information provider of the xUnit.net v2 test projects by `xunit.runner.visualstudio`, unguarded in 3.1.1, the version of every test project before 11.4.0, whose double disposal at the end of a run 3.1.3 and 3.1.4 fixed (their release notes; 3.1.4 makes the disposal idempotent and catches its exceptions), and every test project is on 3.1.5 since 11.4.0; the crash, seen once, has not been seen since; test infrastructure only.
+
 ### 11.4.0
 
 A minor version of 11.3.1 that carries the defects found after it; `Omm.ToTle` changes the exception of an `OBJECT_ID` it cannot write, hence the minor version.

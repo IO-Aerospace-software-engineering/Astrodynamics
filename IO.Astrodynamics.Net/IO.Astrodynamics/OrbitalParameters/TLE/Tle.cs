@@ -869,7 +869,8 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
 
     /// <summary>
     /// Checks the text of the two lines of a set against the format, in this order: the lengths and line numbers, the
-    /// catalog numbers and their agreement, the checksums, then every field of line 1 and of line 2 (R21 of #668).
+    /// catalog numbers and their agreement, the checksums, then every field and every blank separator column of line 1
+    /// and of line 2, in column order (R21 of #668; the separators since #950).
     /// </summary>
     /// <exception cref="TleFormatException">The line (1 or 2) and the first column of the field at fault.</exception>
     internal static void ValidateText(string line1, string line2)
@@ -899,26 +900,41 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         CheckChecksum(line2, 2);
 
         // Line 1
+        CheckSeparator(line1, 1, 2, "line number", "catalog number");
         CheckField(line1, 1, 8, 1, ClassificationField, "classification (U, C or S)");
+        CheckSeparator(line1, 1, 9, "classification", "international designator");
         CheckField(line1, 1, 10, 8, DesignatorField, "international designator (YYNNNPPP or blank)");
+        CheckSeparator(line1, 1, 18, "international designator", "epoch");
         CheckField(line1, 1, 19, 14, EpochField, "epoch (YYDDD.DDDDDDDD)");
         int year = int.Parse(line1.AsSpan(18, 2), NumberStyles.None, CultureInfo.InvariantCulture);
         year += year < 57 ? 2000 : 1900;
         int day = int.Parse(line1.AsSpan(20, 3), NumberStyles.None, CultureInfo.InvariantCulture);
         if (day < 1 || day > (DateTime.IsLeapYear(year) ? 366 : 365))
             throw new TleFormatException($"Invalid day of year {day} of {year} in the epoch of TLE line 1, columns 19-32: {line1}", 1, 19);
+        CheckSeparator(line1, 1, 33, "epoch", "first derivative of the mean motion");
         CheckField(line1, 1, 34, 10, DecimalFieldOrBlank, "first derivative of the mean motion");
+        CheckSeparator(line1, 1, 44, "first derivative of the mean motion", "second derivative of the mean motion");
         CheckField(line1, 1, 45, 8, ExponentField, "second derivative of the mean motion");
+        CheckSeparator(line1, 1, 53, "second derivative of the mean motion", "B*");
         CheckField(line1, 1, 54, 8, ExponentField, "B*");
+        CheckSeparator(line1, 1, 62, "B*", "ephemeris type");
         CheckField(line1, 1, 63, 1, DigitOrBlank, "ephemeris type");
+        CheckSeparator(line1, 1, 64, "ephemeris type", "element set number");
         CheckField(line1, 1, 65, 4, CountField, "element set number");
 
         // Line 2
+        CheckSeparator(line2, 2, 2, "line number", "catalog number");
+        CheckSeparator(line2, 2, 8, "catalog number", "inclination");
         CheckField(line2, 2, 9, 8, DecimalField, "inclination");
+        CheckSeparator(line2, 2, 17, "inclination", "right ascension of the ascending node");
         CheckField(line2, 2, 18, 8, DecimalField, "right ascension of the ascending node");
+        CheckSeparator(line2, 2, 26, "right ascension of the ascending node", "eccentricity");
         CheckField(line2, 2, 27, 7, EccentricityField, "eccentricity (seven digits, no decimal point)");
+        CheckSeparator(line2, 2, 34, "eccentricity", "argument of perigee");
         CheckField(line2, 2, 35, 8, DecimalField, "argument of perigee");
+        CheckSeparator(line2, 2, 43, "argument of perigee", "mean anomaly");
         CheckField(line2, 2, 44, 8, DecimalField, "mean anomaly");
+        CheckSeparator(line2, 2, 52, "mean anomaly", "mean motion");
         CheckField(line2, 2, 53, 11, DecimalField, "mean motion");
         CheckField(line2, 2, 64, 5, CountField, "revolution number at epoch");
     }
@@ -952,6 +968,18 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         {
             throw new TleFormatException(
                 $"Invalid {field} '{text}' in TLE line {number}, columns {column}-{column + width - 1}: {line}", number, column);
+        }
+    }
+
+    // The columns between the fields are blanks in the format, which the checksum does not count (#950)
+    private static void CheckSeparator(string line, int number, int column, string before, string after)
+    {
+        char separator = line[column - 1];
+        if (separator != ' ')
+        {
+            throw new TleFormatException(
+                $"Invalid separator '{separator}' in TLE line {number}, column {column}, between the {before} and the {after}: " +
+                $"the column must be blank: {line}", number, column);
         }
     }
 
