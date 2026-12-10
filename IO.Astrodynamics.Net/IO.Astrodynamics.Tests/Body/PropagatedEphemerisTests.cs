@@ -522,7 +522,7 @@ public class PropagatedEphemerisTests
         Directory.CreateDirectory(directory.FullName);
         File.WriteAllText(file.FullName, "not an SPK");
         Assert.True(file.Exists);
-        SpiceApi.Instance.WriteEphemerisArcs(file, -5402, arcs);
+        SpiceApi.Instance.WriteEphemerisArcs(file, SixtySegmentsBody, arcs);
         Assert.True(file.Exists);
         Assert.True(file.Length > 1024);
         SpiceApi.Instance.LoadKernels(file);
@@ -531,7 +531,7 @@ public class PropagatedEphemerisTests
             double worst = 0.0, worstVelocity = 0.0;
             foreach (var (epoch, position, velocity) in expected)
             {
-                var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, -5402, Frame.ICRF, Aberration.None);
+                var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, SixtySegmentsBody, Frame.ICRF, Aberration.None);
                 worst = System.Math.Max(worst, (read.Position - position).Magnitude());
                 worstVelocity = System.Math.Max(worstVelocity, (read.Velocity - velocity).Magnitude());
             }
@@ -557,7 +557,7 @@ public class PropagatedEphemerisTests
                 arc.SelectMany(x => new[] { x.Position.X * 1e-3, x.Position.Y * 1e-3, x.Position.Z * 1e-3, x.Velocity.X * 1e-3, x.Velocity.Y * 1e-3, x.Velocity.Z * 1e-3 }).ToArray(),
                 $"Seg{k + 1}")).ToList();
             var spkw09 = Path.Combine(directory.FullName, "sixty.spkw09.bsp");
-            CspiceDirect.WriteType9(spkw09, -5402, reference);
+            CspiceDirect.WriteType9(spkw09, SixtySegmentsBody, reference);
             var written = CspiceDirect.ReadSegments(spkw09);
             Assert.Equal(written.Count, segments.Count);
             for (int k = 0; k < segments.Count; k++)
@@ -578,4 +578,9 @@ public class PropagatedEphemerisTests
     internal const double SixtySegmentsPosition = 1.4e-3;
 
     internal const double SixtySegmentsVelocity = 2.8e-12;
+
+    /// <summary>The body of the sixty segments, which this class loads and reads by <c>spkezr</c>: an identifier of its own
+    /// (#944: -5402 before, the run of index 2 of <see cref="PropagatedArcsTests"/>, whose SPK of the same epochs it loads in
+    /// parallel).</summary>
+    private const int SixtySegmentsBody = -945402;
 }

@@ -47,9 +47,15 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   identifier, which the command does not take
   ([#937](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/937): in 11.3.0 the library's error,
   exit code 1 for one a loaded kernel names). The window searches build no body from their objects and pass it to the
-  searches of `SpiceApi` as any identifier: SPICE's error for an object it has no ephemeris of, exit code 1, and the
-  library's refusal of an ellipsoid of the occultation search that is not a celestial body, exit code 1
-  ([#942](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/942)).
+  searches of `SpiceApi` as any identifier: SPICE's error for an object it has no ephemeris of, exit code 1. An object
+  whose ellipsoid a search reads by its identifier, the target of `find-windows-from-illumination-constraint` and the
+  target or front body of `find-windows-from-occultation-constraint` given `--target-shape ellipsoid` or
+  `--front-shape ellipsoid`, is checked first: one that is not a celestial body (a spacecraft, an instrument, a star of
+  the library), that SPICE does not name or that has no radii in the loaded kernels (`BODYnnn_RADII`: a barycentre),
+  and an illumination target without a GM (`BODYnnn_GM`, which the native search reads), is refused with exit code 2 and a message under `target` or `front` that
+  names what was given and why ([#942](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/942): before, the library's error naming `frontBodyId` or `targetId`, or the
+  native "CelestialItem id999999999 can't be read:", exit code 1). A `--center` the library refuses (an identifier SPICE
+  does not name) is reported under `--center` ([#943](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/943): under `--orbit` before).
   An orbit needs the GM of its centre: `orbital-parameters-converter` refuses a `--center` whose GM is not finite and
   above 0 (a body read from kernels that hold no `BODYnnn_GM`, as Elara, 507, with `gm_de440.tpc`), and `ephemeris
   --as keplerian` or `--as equinoctial` an observer of none (a Lagrange point, a site, such a body), with exit code 2

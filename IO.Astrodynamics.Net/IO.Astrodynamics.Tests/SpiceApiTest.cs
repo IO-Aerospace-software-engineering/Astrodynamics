@@ -248,19 +248,28 @@ public partial class SpiceApiTest
         scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
         var ckFile = new FileInfo(root + "/OrientationTestFile.ck");
         var clckFile = new FileInfo(root + "/ClckTestFile.tsc");
-        spacecraft.Clock.Write(clckFile);
-        SpiceApi.Instance.LoadKernels(clckFile);
-
-        spacecraft.WriteOrientation(ckFile);
-        SpiceApi.Instance.LoadKernels(ckFile);
         // The SPK of the same propagation: the reference of the attitude is the nadir of its positions (spkezr)
         var spkFile = new FileInfo(root + "/EphemerisTestFile.bsp");
-        spacecraft.WriteEphemeris(spkFile);
-        SpiceApi.Instance.LoadKernels(spkFile);
-        //Read spacecraft orientation
+        // Each kernel unloaded in the finally once loaded (#944)
+        var loaded = new System.Collections.Generic.List<FileInfo>();
+        StateOrientation[] res;
+        double worstRotation = 0.0, worstRate = 0.0;
+        try
+        {
+            spacecraft.Clock.Write(clckFile);
+            SpiceApi.Instance.LoadKernels(clckFile);
+            loaded.Add(clckFile);
 
-        var res = SpiceApi.Instance.ReadOrientation(window, spacecraft.NaifId, TimeSpan.FromSeconds(10.0), Frames.Frame.ICRF,
-            TimeSpan.FromSeconds(10.0)).ToArray();
+            spacecraft.WriteOrientation(ckFile);
+            SpiceApi.Instance.LoadKernels(ckFile);
+            loaded.Add(ckFile);
+            spacecraft.WriteEphemeris(spkFile);
+            SpiceApi.Instance.LoadKernels(spkFile);
+            loaded.Add(spkFile);
+            //Read spacecraft orientation
+
+            res = SpiceApi.Instance.ReadOrientation(window, spacecraft.NaifId, TimeSpan.FromSeconds(10.0), Frames.Frame.ICRF,
+                TimeSpan.FromSeconds(10.0)).ToArray();
 
         // The CK holds the C-matrix, J2000 to the spacecraft frame (#529): the inverse of the nadir attitude, the minimal
         // rotation taking the front (+Y) to -r, r the position of spkezr on the SPK of the same propagation (choice 14 of
@@ -268,23 +277,26 @@ public partial class SpiceApiTest
         // J2000 in J2000: the rotation of the positions, from spkezr 1 s before and after (the output step), about their
         // normal. Not the closed form pi/2 + n t of the circular orbit: Velocity-Verlet turns its positions at
         // n (1 + (n h)^2 / 6), 2.4e-10 rad/s faster than v / r (the review of the design)
-        Vector3 Position(TimeSystem.Time t) => SpiceApi.Instance.ReadEphemeris(t, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None).Position;
-        double worstRotation = 0.0, worstRate = 0.0;
-        for (int i = 1; i < res.Length - 1; i++)
-        {
-            var t = res[i].Epoch;
-            var nadir = Body.AttitudeRecordTests.MinimalRotation(Spacecraft.Front, Position(t).Inverse());
-            worstRotation = System.Math.Max(worstRotation, Body.AttitudeRecordTests.RotationAngle(nadir, v => v.Rotate(res[i].Rotation.Conjugate())));
-            var before = Position(t.AddSeconds(-1.0));
-            var after = Position(t.AddSeconds(1.0));
-            var normal = before.Cross(after);
-            var rate = normal.Normalize() * (System.Math.Atan2(normal.Magnitude(), before.Dot(after)) / 2.0);
-            worstRate = System.Math.Max(worstRate, (res[i].AngularVelocity - rate).Magnitude());
+            Vector3 Position(TimeSystem.Time t) => SpiceApi.Instance.ReadEphemeris(t, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None).Position;
+            for (int i = 1; i < res.Length - 1; i++)
+            {
+                var t = res[i].Epoch;
+                var nadir = Body.AttitudeRecordTests.MinimalRotation(Spacecraft.Front, Position(t).Inverse());
+                worstRotation = System.Math.Max(worstRotation, Body.AttitudeRecordTests.RotationAngle(nadir, v => v.Rotate(res[i].Rotation.Conjugate())));
+                var before = Position(t.AddSeconds(-1.0));
+                var after = Position(t.AddSeconds(1.0));
+                var normal = before.Cross(after);
+                var rate = normal.Normalize() * (System.Math.Atan2(normal.Magnitude(), before.Dot(after)) / 2.0);
+                worstRate = System.Math.Max(worstRate, (res[i].AngularVelocity - rate).Magnitude());
+            }
         }
-
-        SpiceApi.Instance.UnloadKernels(spkFile);
-        SpiceApi.Instance.UnloadKernels(ckFile);
-        SpiceApi.Instance.UnloadKernels(clckFile);
+        finally
+        {
+            for (int i = loaded.Count - 1; i >= 0; i--)
+            {
+                SpiceApi.Instance.UnloadKernels(loaded[i]);
+            }
+        }
 
         _output?.WriteLine($"MEASURE #529 ReadOrientation: the C-matrix read - the inverse of the nadir of spkezr {worstRotation:E2} rad, the rate - the rotation of spkezr's positions {worstRate:E2} rad/s");
         Assert.True(worstRotation <= ReadOrientationRotation, $"{worstRotation:E3} rad");
@@ -1219,33 +1231,44 @@ public partial class SpiceApiTest
     [Fact]
     void UnloadKernels()
     {
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
-        SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
-        var spk = new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk");
-        var epoch = TimeSystem.Time.CreateTdb(668100000.0);
-        Assert.True(SpiceApi.Instance.ReadEphemeris(epoch, 399, -1785, Frames.Frame.ICRF, Aberration.None).Position.Magnitude() > 6.0e6);
-        SpiceApi.Instance.UnloadKernels(spk);
+        try
+        {
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
+            var spk = new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk");
+            var epoch = TimeSystem.Time.CreateTdb(668100000.0);
+            Assert.True(SpiceApi.Instance.ReadEphemeris(epoch, 399, -1785, Frames.Frame.ICRF, Aberration.None).Position.Magnitude() > 6.0e6);
+            SpiceApi.Instance.UnloadKernels(spk);
 
-        // The folder is no longer listed, but its other kernel files, which SPICE still holds (#673): before, the folder
-        // stayed listed while SPICE no longer held the SPK of DRAGONFLY32
-        var folder = new DirectoryInfo(@"Data/UserDataTest/scn100");
-        var listed = SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName)
-            .Where(x => x == folder.FullName || x.StartsWith(folder.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToArray();
-        Assert.DoesNotContain(folder.FullName, listed);
-        Assert.DoesNotContain(spk.FullName, listed);
-        // The kernel files the project copies to scn100 (IO.Astrodynamics.Tests.csproj), but the SPK of DRAGONFLY32
-        string[] expected =
-        [
-            new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk").FullName,
-            new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Clocks/DRAGONFLY32.tsc").FullName
-        ];
-        Assert.Equal(expected.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
-        // SPICE's reads: the SPK of DRAGONFLY32 (-1785) is gone, that of MySite (399132) is still there (both cover 668085625 to
-        // 668174469 s TDB)
-        Assert.Throws<SpiceException>(() => SpiceApi.Instance.ReadEphemeris(epoch, 399, -1785, Frames.Frame.ICRF, Aberration.None));
-        Assert.True(SpiceApi.Instance.ReadEphemeris(epoch, 399, 399132, Frames.Frame.ICRF, Aberration.None).Position.Magnitude() > 6.0e6);
+            // The folder is no longer listed, but its other kernel files, which SPICE still holds (#673): before, the folder
+            // stayed listed while SPICE no longer held the SPK of DRAGONFLY32
+            var folder = new DirectoryInfo(@"Data/UserDataTest/scn100");
+            var listed = SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName)
+                .Where(x => x == folder.FullName || x.StartsWith(folder.FullName + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToArray();
+            Assert.DoesNotContain(folder.FullName, listed);
+            Assert.DoesNotContain(spk.FullName, listed);
+            // The kernel files the project copies to scn100 (IO.Astrodynamics.Tests.csproj), but the SPK of DRAGONFLY32
+            string[] expected =
+            [
+                new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk").FullName,
+                new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Clocks/DRAGONFLY32.tsc").FullName
+            ];
+            Assert.Equal(expected.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
+            // SPICE's reads: the SPK of DRAGONFLY32 (-1785) is gone, that of MySite (399132) is still there (both cover 668085625 to
+            // 668174469 s TDB)
+            Assert.Throws<SpiceException>(() => SpiceApi.Instance.ReadEphemeris(epoch, 399, -1785, Frames.Frame.ICRF, Aberration.None));
+            Assert.True(SpiceApi.Instance.ReadEphemeris(epoch, 399, 399132, Frames.Frame.ICRF, Aberration.None).Position.Magnitude() > 6.0e6);
+        }
+        finally
+        {
+            UnloadScn100();
+        }
     }
+
+    /// <summary>Unloads every entry of <c>scn100</c> the tests of the class loaded, the folder and the files in it (#944: they
+    /// stayed loaded for the rest of the process).</summary>
+    private static void UnloadScn100() => SpiceApi.Instance.UnloadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
 
     [Fact]
     void UnloadKernels2()
@@ -1260,23 +1283,37 @@ public partial class SpiceApiTest
     [Fact]
     void LoadKernels()
     {
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
-        SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
+        try
+        {
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
 
-        var kernels = SpiceApi.Instance.GetLoadedKernels().ToArray();
-        Assert.Equal(1, @kernels.Count(x => x.FullName.Contains("scn100")));
+            var kernels = SpiceApi.Instance.GetLoadedKernels().ToArray();
+            Assert.Equal(1, @kernels.Count(x => x.FullName.Contains("scn100")));
+        }
+        finally
+        {
+            UnloadScn100();
+        }
     }
 
     [Fact]
     void LoadKernels2()
     {
-        SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
-        SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
+        try
+        {
+            SpiceApi.Instance.LoadKernels(new DirectoryInfo(@"Data/UserDataTest/scn100"));
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Spacecrafts/DRAGONFLY32/Ephemeris/DRAGONFLY32.spk"));
+            SpiceApi.Instance.LoadKernels(new FileInfo(@"Data/UserDataTest/scn100/Sites/MySite/Ephemeris/MySite.spk"));
 
-        var kernels = SpiceApi.Instance.GetLoadedKernels().ToArray();
-        Assert.Equal(1, @kernels.Count(x => x.FullName.Contains("scn100")));
+            var kernels = SpiceApi.Instance.GetLoadedKernels().ToArray();
+            Assert.Equal(1, @kernels.Count(x => x.FullName.Contains("scn100")));
+        }
+        finally
+        {
+            UnloadScn100();
+        }
     }
 
     [Fact]

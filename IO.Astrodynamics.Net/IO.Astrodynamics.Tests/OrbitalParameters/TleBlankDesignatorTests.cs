@@ -175,6 +175,11 @@ public class TleBlankDesignatorTests
     [InlineData("98067ABCD")]
     [InlineData("ABCDEF")]
     [InlineData("98067a")]
+    [InlineData("98067A\n")]
+    [InlineData("98067AB\n")]
+    [InlineData("98067ABC\n")]
+    [InlineData("98067A   ")]
+    [InlineData("98067ABC ")]
     public void Create_DesignatorOutsideItsSyntax_Throws(string cosparId)
     {
         var tle = new Tle("88888", "1 88888U          80275.98708465  .00073094  13844-3  66816-4 0    87",
@@ -182,6 +187,43 @@ public class TleBlankDesignatorTests
 
         var ex = Assert.Throws<ArgumentException>(() => Recreate(tle, cosparId));
         Assert.Equal("cosparId", ex.ParamName);
+    }
+
+    /// <summary>A designator of fewer than 8 characters followed by blanks up to the 8 columns of the field is written as
+    /// given (#947: the 8 columns, not more).</summary>
+    [Theory]
+    [InlineData("98067A  ", "98067A  ")]
+    [InlineData("98067AB ", "98067AB ")]
+    [InlineData("98067ABC", "98067ABC")]
+    public void Create_DesignatorWithinItsEightColumns_IsWritten(string cosparId, string columns)
+    {
+        var tle = new Tle("88888", "1 88888U          80275.98708465  .00073094  13844-3  66816-4 0    87",
+            "2 88888  72.8435 115.9689 0086731  52.6988 110.5714 16.05824518  1058");
+
+        var created = Recreate(tle, cosparId);
+
+        Assert.Equal(69, created.Line1.Length);
+        Assert.Equal(columns, created.Line1.Substring(9, 8));
+    }
+
+    /// <summary>A line 1 whose designator columns end in a newline is refused, naming <c>line1</c>, with the
+    /// <see cref="TleFormatException"/> of the field at its first column (#947: before, the regular expression's <c>$</c>
+    /// matched before the newline and the line was accepted).</summary>
+    [Fact]
+    public void Constructor_NewlineInTheDesignatorColumns_Throws()
+    {
+        const string line1 = "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054";
+        const string line2 = "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703";
+        var withNewline = line1[..16] + "\n" + line1[17..];
+        Assert.Equal(69, withNewline.Length);
+        _ = new Tle("ISS", line1, line2);
+
+        var ex = Assert.Throws<ArgumentException>(() => new Tle("ISS", withNewline, line2));
+
+        Assert.Equal("line1", ex.ParamName);
+        var format = Assert.IsType<TleFormatException>(ex.InnerException);
+        Assert.Equal(1, format.Line);
+        Assert.Equal(10, format.Column);
     }
 
     /// <summary>The OMM of a blank designator validates as the ODM requires: <c>OBJECT_ID</c> is present and non-empty.</summary>

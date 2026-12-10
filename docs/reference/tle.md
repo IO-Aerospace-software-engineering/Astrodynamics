@@ -177,7 +177,7 @@ does `MEAN_MOTION` and `ECCENTRICITY`.
 
 `ToTle` checks its `name`, `noradId` and `cosparId` as `Create` does, after its centre and before its fit:
 `ArgumentNullException` (`name`), `ArgumentOutOfRangeException` (`noradId`, outside 0 to 339999) and `ArgumentException`
-(`cosparId`, neither null, blank, nor YYNNN and one to three capital letters), so a field at fault is reported before
+(`cosparId`, neither null, blank, nor YYNNN and one to three capital letters, blanks after it within its 8 columns allowed, a longer text or one ending in a newline refused, [#947](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/947)), so a field at fault is reported before
 the fit refuses mean elements (#765; before 11.0.0 the fit caught them and threw `InvalidOperationException` "TLE
 conversion using Equinoctial elements failed").
 

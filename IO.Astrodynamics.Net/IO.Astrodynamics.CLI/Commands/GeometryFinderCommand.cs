@@ -139,6 +139,10 @@ public class GeometryFinderCommand
             var observerId = CliValues.Object(observer, "observer");
             var targetId = CliValues.Object(target, "target");
             var frontId = CliValues.Object(front, "front");
+            // An ellipsoid is read from the body's information, which a spacecraft, a star or an identifier SPICE does not
+            // name lacks: the input's (#942)
+            if (targetShapeType == ShapeType.Ellipsoid) Helpers.RequireNamedCelestialBody(targetId, target, "target", "ellipsoid");
+            if (frontShapeType == ShapeType.Ellipsoid) Helpers.RequireNamedCelestialBody(frontId, front, "front", "ellipsoid");
 
             search.Write(SpiceApi.Instance.FindWindowsOnOccultationConstraint(search.Window, observerId, targetId, targetShapeType, frontId,
                 frontShapeType, occultationType, search.Aberration, search.Step));
@@ -223,7 +227,9 @@ public class GeometryFinderCommand
 
             CliKernels.Load(kernels.Kernels);
             var observerId = CliValues.Object(observer, "observer");
-            var targetId = CliValues.Object(target, "target");
+            // The target body of the site, read by the native layer as a celestial body: the input's (#942)
+            var targetId = Helpers.RequireNamedCelestialBody(CliValues.Object(target, "target"), target, "target", "ellipsoid",
+                requireGravitationalParameter: true);
             var sourceId = CliValues.Object(source, "source");
             var frame = CliValues.Frame(Required(fixedFrame, "--fixed-frame"), "--fixed-frame");
 

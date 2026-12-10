@@ -253,13 +253,15 @@ public class Omm
     /// to 2056, which the two-digit year of that field holds, the message naming <c>EPOCH</c> and its value (#880, decided
     /// by S. Guillet, 2026-12-05; before, the TLE was written a century off, 2060 read back as 1960).
     /// </exception>
-    /// <exception cref="ArgumentException">The designator <c>OBJECT_ID</c> gives is not one a TLE holds (the exception of
-    /// <see cref="OrbitalParameters.Tle.Create"/>, naming <c>cosparId</c>): a YYYY-NNNP whose launch year lies outside 1957
-    /// to 2056, which the two-digit year of columns 10-11 would read back as another century or cannot hold (#917, decided by
-    /// S. Guillet, 2026-12-07; before, 2057 to 2099 were written as 1957 to 1999), or a text that is neither YYYY-NNNP (four
-    /// digits, a hyphen, three digits, one to three capital letters A-Z), a designator in TLE form nor one of the spellings
-    /// YYYYNNNP, YY-NNNP and YYYY-NNN-P of a launch year of the range (#938: before, a launch number of fewer than three
-    /// digits was written as another launch, 2020-1A as 2020-201A).</exception>
+    /// <exception cref="InvalidOperationException">The designator <c>OBJECT_ID</c> gives is not one a TLE holds, the message
+    /// naming <c>OBJECT_ID</c> and its value: a YYYY-NNNP whose launch year lies outside 1957 to 2056, which the two-digit
+    /// year of columns 10-11 would read back as another century or cannot hold (#917, decided by S. Guillet, 2026-12-07;
+    /// before, 2057 to 2099 were written as 1957 to 1999), or a text that is neither YYYY-NNNP (four digits, a hyphen, three
+    /// digits, one to three capital letters A-Z), a designator in TLE form nor one of the spellings YYYYNNNP, YY-NNNP and
+    /// YYYY-NNN-P of a launch year of the range (#938: before, a launch number of fewer than three digits was written as
+    /// another launch, 2020-1A as 2020-201A); checked after every other field (#945, decided by S. Guillet, 2026-12-09:
+    /// before 11.4.0, the <see cref="ArgumentException"/> of <see cref="OrbitalParameters.Tle.Create"/> naming
+    /// <c>cosparId</c>).</exception>
     /// <remarks>
     /// <para>
     /// This conversion requires TLE parameters to be present in the OMM,
@@ -419,6 +421,21 @@ public class Omm
                 $"{OrbitalParameters.Tle.FirstEpochYear} to {OrbitalParameters.Tle.LastEpochYear}. Keep this object in OMM form.");
         }
 
+        // A designator columns 10-17 cannot hold is reported under its keyword, as the other fields (#945: before, the
+        // ArgumentException of Tle.Create naming cosparId, a parameter ToTle does not have); checked last, where Tle.Create
+        // refused it, so an OMM with several faults reports as before
+        if (!OrbitalParameters.Tle.IsWritableDesignator(cosparId))
+        {
+            var reason = OmmMetadata.TryReadInternationalDesignator(ObjectId.Trim(), out var launchYear, out _)
+                ? $"its launch year {launchYear} lies outside {OrbitalParameters.Tle.FirstEpochYear} to " +
+                  $"{OrbitalParameters.Tle.LastEpochYear}, the years the two-digit year of columns 10-11 holds"
+                : "it is neither YYYY-NNNP (four digits, a hyphen, three digits, one to three capital letters A-Z), a " +
+                  "designator in TLE form (YYNNN and one to three capital letters) nor one of the spellings YYYYNNNP, YY-NNNP " +
+                  "and YYYY-NNN-P of a launch year of that range";
+            throw new InvalidOperationException(
+                $"OBJECT_ID '{ObjectId.Trim()}' cannot be represented in a TLE: {reason}. Keep this object in OMM form.");
+        }
+
         // One default with Tle.Create and the TLE Configuration (#606)
         var elementSetNumber = tleParams.ElementSetNumber ?? OrbitalParameters.Tle.DefaultElementSetNumber;
 
@@ -457,8 +474,8 @@ public class Omm
     /// <param name="objectId">The OMM Object ID (e.g., "1998-067A").</param>
     /// <returns>The TLE COSPAR ID (e.g., "98067A"); null, the blank designator, for <c>UNKNOWN</c> (trimmed, in any letter
     /// case) or no value (#604); YYNNNP for YYYY-NNNP and the spellings YYYYNNNP, YY-NNNP and YYYY-NNN-P of the range;
-    /// otherwise the text trimmed, which <see cref="OrbitalParameters.Tle.Create"/> refuses naming <c>cosparId</c> unless it
-    /// is already a designator in TLE form (#938).</returns>
+    /// otherwise the text trimmed, which <see cref="ToTle"/> refuses naming <c>OBJECT_ID</c> unless it is already a
+    /// designator in TLE form (#938, #945).</returns>
     /// <remarks>
     /// OMM format: YYYY-NNNP (e.g., "1998-067A"), the syntax of <see cref="OmmMetadata.TryReadInternationalDesignator"/>
     /// TLE format: YYNNNP (e.g., "98067A")
@@ -496,7 +513,8 @@ public class Omm
         }
 
         // Otherwise the text as written (#938): among trimmed texts Tle.Create takes YYNNN and one to three capital letters
-        // only, so a designator already in TLE form is written as it is and every other text is refused naming cosparId (a
+        // only, so a designator already in TLE form is written as it is and every other text is refused by ToTle with the
+        // InvalidOperationException naming OBJECT_ID (#945) (a
         // YYYY-NNNP of another year, a launch number that is not three digits, a piece that is not capital letters A-Z, any
         // other placement of hyphens), never rewritten as another designator
         return id;

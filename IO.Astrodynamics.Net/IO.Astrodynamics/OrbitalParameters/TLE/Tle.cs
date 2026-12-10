@@ -432,8 +432,9 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     /// or are not about the Earth (NAIF id 399): a TLE holds SGP4 mean elements of an Earth orbit in TEME (#607; before
     /// 11.0.0, elements in another frame or about another centre were written as if they were, their angles taken as
     /// TEME's and their mean motion from their centre's GM); or when cosparId is neither null nor blank nor YYNNN and one to
-    /// three capital letters, the exception naming <c>cosparId</c> (R21 of #668: 6 to 8 characters of any kind before
-    /// 11.0.0); or when the eccentricity of meanElements is 1 or more, naming <c>meanElements</c>: the field holds an
+    /// three capital letters, blanks after it within its 8 columns allowed, the exception naming <c>cosparId</c> (R21 of #668:
+    /// 6 to 8 characters of any kind before 11.0.0; #947: before 11.4.0, a designator ending in a newline was written into
+    /// line 1 and one of more than 8 characters refused naming <c>line1</c>); or when the eccentricity of meanElements is 1 or more, naming <c>meanElements</c>: the field holds an
     /// eccentricity below 1, and SGP4 propagates an ellipse (#844, as <see cref="Ccsds.Omm.ToTle"/> since #759; before, it
     /// was written 0.9999999, a TLE of another orbit); or when the epoch of meanElements lies inside a UTC leap second,
     /// naming <c>meanElements</c>: the epoch field holds no 23:59:60 (#616; before, the TLE was written 1 s early); or, after
@@ -489,6 +490,13 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
             nameof(meanElements));
     }
 
+    /// <summary>Whether columns 10-17 of line 1 hold the designator as written: null or blank (#604), or YYNNN and one to
+    /// three capital letters, blanks after it within its 8 columns allowed (#947: at most the 8 columns, a longer designator
+    /// lengthening line 1, and nothing after the letters but blanks, a newline included). The rule of <see cref="Create"/>
+    /// and of <c>Omm.ToTle</c> (#945).</summary>
+    internal static bool IsWritableDesignator(string cosparId) =>
+        string.IsNullOrWhiteSpace(cosparId) || (cosparId.Length <= 8 && DesignatorField.IsMatch(cosparId.PadRight(8)));
+
     /// <summary>
     /// The fields of a TLE besides its elements, checked by <see cref="Create"/> and, before its fit, by
     /// <see cref="OrbitalParameters.ToTle"/> (#765: the fit caught their exceptions and threw its own
@@ -502,7 +510,7 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         {
             cosparId = string.Empty;
         }
-        else if (!DesignatorField.IsMatch(cosparId.PadRight(8)))
+        else if (!IsWritableDesignator(cosparId))
         {
             throw new ArgumentException(
                 $"COSPAR Identifier '{cosparId}' must be YYNNN and one to three capital letters (98067A), the syntax of columns 10-17 " +
@@ -916,16 +924,17 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
     }
 
     // The syntax of the fields (ASCII digits only): a decimal number with an optional sign and blanks around it, or blank
-    // for the first derivative; the exponent fields [sign]ddddd[sign]d or blank; counts right-aligned digits or blank
-    private static readonly Regex ClassificationField = new("^[UCS]$", RegexOptions.CultureInvariant);
-    private static readonly Regex DesignatorField = new("^( {8}|[0-9]{5}[A-Z]{1,3} *)$", RegexOptions.CultureInvariant);
-    private static readonly Regex EpochField = new(@"^[0-9]{5}\.[0-9]{8}$", RegexOptions.CultureInvariant);
-    private static readonly Regex DecimalField = new(@"^ *[+-]?[0-9]*\.[0-9]+ *$", RegexOptions.CultureInvariant);
-    private static readonly Regex DecimalFieldOrBlank = new(@"^( *[+-]?[0-9]*\.[0-9]+ *| *)$", RegexOptions.CultureInvariant);
-    private static readonly Regex ExponentField = new("^([ +-][0-9]{5}[+-][0-9]| *)$", RegexOptions.CultureInvariant);
-    private static readonly Regex DigitOrBlank = new("^[0-9 ]$", RegexOptions.CultureInvariant);
-    private static readonly Regex CountField = new("^ *[0-9]*$", RegexOptions.CultureInvariant);
-    private static readonly Regex EccentricityField = new("^[0-9]{7}$", RegexOptions.CultureInvariant);
+    // for the first derivative; the exponent fields [sign]ddddd[sign]d or blank; counts right-aligned digits or blank.
+    // Each ends at \z, not $, which also matches before a final newline: a field ending in a newline is refused (#947)
+    private static readonly Regex ClassificationField = new("^[UCS]\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex DesignatorField = new("^( {8}|[0-9]{5}[A-Z]{1,3} *)\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex EpochField = new(@"^[0-9]{5}\.[0-9]{8}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex DecimalField = new(@"^ *[+-]?[0-9]*\.[0-9]+ *\z", RegexOptions.CultureInvariant);
+    private static readonly Regex DecimalFieldOrBlank = new(@"^( *[+-]?[0-9]*\.[0-9]+ *| *)\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ExponentField = new("^([ +-][0-9]{5}[+-][0-9]| *)\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex DigitOrBlank = new("^[0-9 ]\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex CountField = new("^ *[0-9]*\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex EccentricityField = new("^[0-9]{7}\\z", RegexOptions.CultureInvariant);
 
     private static void CheckLength(string line, int number)
     {

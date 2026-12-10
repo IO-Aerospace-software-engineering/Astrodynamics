@@ -286,7 +286,8 @@ public class FieldOfViewDynamicsTests
         string directory = $"Data/User/FieldOfViewDynamics515/{variant.Replace('@', '_')}";
         // The kernels the library writes: a read of the spacecraft no longer changes its attitude (#523), so they may be
         // written after or before the searches. The TLE spacecraft is not propagated: its SPK holds the SGP4 states every
-        // 10 s, its CK the identity of ICRF, the attitude Build gave it
+        // 10 s, its CK the identity of ICRF, the attitude Build gave it; the kernels unloaded once the rows are checked (#944)
+        IReadOnlyList<FileInfo> loaded;
         if (variant == "TLE")
         {
             var earthBody = new CelestialBody(PlanetsAndMoons.Earth);
@@ -299,13 +300,25 @@ public class FieldOfViewDynamicsTests
                 orientations.Add(new StateOrientation(Quaternion.Identity, Vector3.Zero, epoch, Frames.Frame.ICRF));
             }
 
-            FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window, file => SpiceApi.Instance.WriteEphemeris(file, spacecraft.NaifId, states.ToArray()), orientations);
+            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window, file => SpiceApi.Instance.WriteEphemeris(file, spacecraft.NaifId, states.ToArray()), orientations);
         }
         else
         {
-            FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window);
+            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window);
         }
 
+        try
+        {
+            CheckRows(variant, spacecraft, window, targets);
+        }
+        finally
+        {
+            FieldOfViewKernels.Unload(loaded);
+        }
+    }
+
+    private void CheckRows(string variant, Spacecraft spacecraft, Window window, IReadOnlyDictionary<string, ILocalizable> targets)
+    {
         var rows = Rows[variant.Split('@')[0] == "NadirScenario" ? "Nadir" : variant.Split('@')[0]];
         for (int i = 0; i < rows.Length; i++)
         {

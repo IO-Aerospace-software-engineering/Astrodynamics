@@ -595,15 +595,26 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   the run that its windows read, nearest first, each at least 0.9 of the run's step at that end from the one before it
   (internal `Kernels/SpkSegmentation`): the windows at the ends of a run read its neighbours thinned to its own step, the
   grid that continues across a dense window, so that a single step between two dense windows reads as the grid (3.9e3 m
-  off SGP4 with a segment of its two states alone). Where those states leave a segment fewer than the 8 of SPICE's
-  window, at an end of the arc whose few sparse steps border a denser part, the fraction is halved until they do. SPICE never
-  reads such a state alone, and `spkw09_c`, given each segment with its coverage as `first` and `last`, writes the same
-  file, byte for byte. The same cases then read 7.8e-4 m (the floor of the 60 s grid, as the managed read) and 9.1e-3 m
-  off SGP4, and 9.1e-3 m with the second window, where the managed read reads 1.1e-2 m, the worst in the step that
-  #858's thinning leaves at the edge of the window. An end of an arc of one or two sparse steps after a dense part has
-  no 8 states of comparable steps: one 60 s step after 30 s of states every 0.1 s reads 55 m off SGP4 (3.6e10 m in one
-  segment; the managed read 69 m), two such steps 117 m, where the managed read, which chooses its stencil per epoch,
-  reads 4.2 m ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)). As for the managed read, the
+  off SGP4 with a segment of its two states alone). SPICE never reads such a state alone, and `spkw09_c`, given each
+  segment with its coverage as `first` and `last`, writes the same file, byte for byte. The same cases then read 7.8e-4 m
+  (the floor of the 60 s grid, as the managed read) and 9.1e-3 m off SGP4, and 9.1e-3 m with the second window, where
+  the managed read reads 1.1e-2 m, the worst in the step that #858's thinning leaves at the edge of the window.
+  Where those states leave a segment fewer than the 8 of SPICE's window, at an end of the arc whose few sparse steps
+  border a denser part, which has no 8 states of comparable steps, the segment holds the guards of the managed read's
+  balanced stencil about the middle of its run
+  ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933), decided by S. Guillet,
+  2026-12-09): on each side, outwards, each the first state at least β d from the one before it, d its distance to the
+  middle of the run, β the smallest of 1/8, 1/4 and 1/2 whose windows over the run are within the bound, else the one of
+  the least amplification, the segment's degree one less than its states where they are fewer than 8. One 60 s step
+  after 30 s of the ISS's states every 0.1 s reads 1.2 m off SGP4 (3.6e10 m in one segment; the managed read 69 m), two
+  such steps 0.11 m (the managed read, which chooses its stencil per epoch, 4.2 m), three 9.6e-3 m (0.88 m), one step
+  before such a window at the start of the arc 1.2 m (69 m), and two 4.5 m (4.2 m), at most 1.05 times the managed
+  read. 11.3.1 halved the fraction of the run's step until the segment held 8 states, which took the dense states next
+  to the run and read the sparse steps as an extrapolation of them: 55 m and 117 m for one and two steps after the
+  window, from 4e-4 to 28 times the managed read over those cases. Two cases read worse than in 11.3.1, where its
+  extrapolation happened to fall close: two steps before such a window at the start of the arc 4.5 m (3.1e-3 m in
+  11.3.1) and two steps after 30 s of states every 1 s 0.11 m (4.5e-3 m), the rule choosing the guards whose
+  amplification is bounded, not those of the least error, within 1.05 times the managed read. As for the managed read, the
   rule bounds the amplification of the errors of the states, not the truncation of a grid too sparse for the motion:
   on a GTO sampled every 60 to 600 s near its perigee, whose states are exact, the segments read as the grid alone or
   better, where one segment, which extrapolated the window from both sides, could read closer (up to 7.5 times:

@@ -184,16 +184,24 @@ namespace IO.Astrodynamics.Mission
         /// the variational equations its run would enable (the covariance it propagates, under Auto when its initial
         /// orbital parameters carry one at the start of the window), naming <c>options</c> as that run's propagator does:
         /// checked spacecraft by spacecraft before its mass check, after the third-body check and before the token, so no
-        /// star or spacecraft runs (#923: before, the stars were propagated again first), ahead of the other refusals of
-        /// its run; or a third body of a spacecraft (a body of the scenario, or of <see cref="PropagationOptions.ThirdBodies"/>,
+        /// star or spacecraft runs (#923: before, the stars were propagated again first); or the initial orbital parameters
+        /// of a spacecraft are in a frame that is not inertial or are mean elements other than a TLE, naming
+        /// <c>spacecraft</c> as that run's propagator does, checked spacecraft by spacecraft before its central body, in
+        /// the order of that propagator (#946); or a third body of a spacecraft (a body of the scenario, or of <see cref="PropagationOptions.ThirdBodies"/>,
         /// its central body left out) has a GM that is NaN, ±Infinity or negative, naming <c>options</c> as that run's
         /// propagator does: checked spacecraft by spacecraft, a kernel-backed one left out, after its steps and before its
-        /// mass, so no star or spacecraft runs and <see cref="IsSimulated"/> is unchanged (the checks its run makes before
-        /// its third bodies, its frame, its orbit and its central body, are left to the run) (#940, decided by S. Guillet, 2026-12-07:
+        /// mass, so no star or spacecraft runs and <see cref="IsSimulated"/> is unchanged (#940, decided by S. Guillet, 2026-12-07:
         /// before, NaN and ±Infinity failed inside the run of the spacecraft after its re-arm, the stars propagated, and a
         /// negative GM repelled it); a body of GM 0 is accepted; or the settings of <see cref="PropagationOptions.Integrator"/> contradict each other, the first check of
         /// each run, which the integrator of that check makes before anything runs (#923); or a propagation throws
-        /// it.</exception>
+        /// it; or the central body of a spacecraft (the observer of its initial orbital parameters, the Sun for a star or a
+        /// barycentre) has a GM that is not finite and above 0 (a body of the kernels without <c>BODYnnn_GM</c>, a natural
+        /// body whose data provider gives NaN, an infinity or a negative GM), naming <c>spacecraft</c> as that run's
+        /// propagator does: checked spacecraft by spacecraft, a kernel-backed one left out, after the settings of the
+        /// integrator and the frame and the orbit of its initial orbital parameters, as its run's propagator checks them,
+        /// and before its steps, its third bodies and its mass, so no star or spacecraft runs and <see cref="IsSimulated"/> is unchanged (#946,
+        /// decided by S. Guillet, 2026-12-09: before, unless <see cref="PropagationOptions.ThirdBodies"/> was given, the
+        /// stars and the spacecraft before it ran first).</exception>
         public ScenarioSummary Simulate(PropagationOptions options = null, CancellationToken cancellationToken = default)
         {
             options ??= PropagationOptions.Default;
@@ -222,7 +230,7 @@ namespace IO.Astrodynamics.Mission
                     }
                 }
 
-                // A fixed step whose segment the run of a spacecraft could not store (#768, #864), refused before anything
+                // A central body whose GM is not finite and above 0 (#946); a fixed step whose segment the run of a spacecraft could not store (#768, #864), refused before anything
                 // runs with the exception of that run, which its propagator's constructor throws, before its run checks the
                 // mass (#923); then a spacecraft of mass 0 with a force that divides by its mass, refused before anything
                 // runs, as its own run refuses it before anything changes (#813, step 10 of #850); spacecraft by spacecraft,
@@ -232,8 +240,17 @@ namespace IO.Astrodynamics.Mission
                 // exception of the run's propagator, which checks it before the mass of its run (#940)
                 var massForces = options.MassDependentForces();
                 var thirdBodies = options.ThirdBodies ?? (IReadOnlyCollection<Body.CelestialItem>)_celestialBodies;
+                // The settings of the integrator first, as each run's propagator checks them first (#923)
+                options.Integrator.Validate();
                 foreach (var spacecraft in spacecrafts.Where(item => !item.IsSpiceBacked))
                 {
+                    // Then, in the order of the run's propagator, the frame and the orbit of the initial orbital
+                    // parameters, then a central body whose GM is not finite and above 0, which it refuses before its
+                    // steps (#946, decided by S. Guillet, 2026-12-09: before, the stars and the spacecraft before it ran
+                    // first when ThirdBodies was null)
+                    Propagator.PropagatorBase.ValidateInertialFrame(spacecraft);
+                    Propagator.PropagatorBase.ValidateOsculatingInitialOrbit(spacecraft);
+                    Propagator.CentralBodyPropagator.RequireCentralBodyGravitationalParameter(spacecraft);
                     Propagator.CentralBodyPropagator.RequireStorableSteps(Window, spacecraft, options);
                     Propagator.PropagatorBase.RequireThirdBodyGravitationalParameters(thirdBodies,
                         Propagator.CentralBodyPropagator.CentralBodyId(spacecraft), nameof(options));

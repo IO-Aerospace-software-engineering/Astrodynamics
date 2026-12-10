@@ -60,8 +60,10 @@ public class AttitudeTimelineEdgeTests
         TestKernels.EnsureSolarSystem();
     }
 
-    // Four digits: the frame of a spacecraft is its NAIF identifier times 1 000, which the CK writer needs in an int
-    private static int _nextId = -9300;
+    // The class's own range (#944: -9301 on, the ids, clocks and CK frames of WriteKernelsTests and TextKernelReplaceTests,
+    // which load kernels of the same epochs in parallel); the frame of a spacecraft is its NAIF identifier times 1 000,
+    // which the CK writer needs in an int, and the twin of a scenario run takes the identifier minus 100 000
+    private static int _nextId = -944000;
     private static int NextId() => System.Threading.Interlocked.Decrement(ref _nextId);
 
     private AttitudeTimelineTests.Measures Verified(string key, AttitudeTimelineTests.TimelineRun run)
@@ -531,11 +533,16 @@ public class AttitudeTimelineEdgeTests
         sc.Clock.Write(clock);
         sc.Frame.Write(frame);
         sc.WriteEphemeris(spk);
-        SpiceApi.Instance.LoadKernels(clock);
-        SpiceApi.Instance.LoadKernels(frame);
-        SpiceApi.Instance.LoadKernels(spk);
+        // Each kernel unloaded in the finally once loaded, so that a failed load leaves none of the others (#944)
+        var loaded = new List<FileInfo>();
         try
         {
+            foreach (var file in new[] { clock, frame, spk })
+            {
+                SpiceApi.Instance.LoadKernels(file);
+                loaded.Add(file);
+            }
+
             sc.WriteOrientation(ck);
             SpiceApi.Instance.LoadKernels(ck);
             try
@@ -568,9 +575,10 @@ public class AttitudeTimelineEdgeTests
         }
         finally
         {
-            SpiceApi.Instance.UnloadKernels(spk);
-            SpiceApi.Instance.UnloadKernels(frame);
-            SpiceApi.Instance.UnloadKernels(clock);
+            for (int i = loaded.Count - 1; i >= 0; i--)
+            {
+                SpiceApi.Instance.UnloadKernels(loaded[i]);
+            }
         }
     }
 }

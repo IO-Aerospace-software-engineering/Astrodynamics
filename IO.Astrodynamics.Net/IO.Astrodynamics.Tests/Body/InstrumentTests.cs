@@ -156,33 +156,41 @@ namespace IO.Astrodynamics.Tests.Body
                 File.Delete(file.FullName);
             }
 
-            // The clock and the frames first: the orientation is written in ticks of the clock
-            spacecraft.Clock.Write(files[0]);
-            spacecraft.Frame.Write(files[1]);
-            instrument.WriteFrame(files[2]);
-            instrument.WriteKernel(files[3]);
-            foreach (var file in files.Take(4))
+            // Each kernel unloaded in the finally once loaded, the last first (#944: the loads were outside the try)
+            var loaded = new System.Collections.Generic.List<FileInfo>();
+            void Load(FileInfo file)
             {
                 SpiceApi.Instance.LoadKernels(file);
+                loaded.Add(file);
             }
-
-            spacecraft.WriteEphemeris(files[4]);
-            SpiceApi.Instance.LoadKernels(files[4]);
-
-            spacecraft.WriteOrientation(files[5]);
-            SpiceApi.Instance.LoadKernels(files[5]);
 
             try
             {
+                // The clock and the frames first: the orientation is written in ticks of the clock
+                spacecraft.Clock.Write(files[0]);
+                spacecraft.Frame.Write(files[1]);
+                instrument.WriteFrame(files[2]);
+                instrument.WriteKernel(files[3]);
+                foreach (var file in files.Take(4))
+                {
+                    Load(file);
+                }
+
+                spacecraft.WriteEphemeris(files[4]);
+                Load(files[4]);
+
+                spacecraft.WriteOrientation(files[5]);
+                Load(files[5]);
+
                 return SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(searchWindow, spacecraft.NaifId,
                     instrument.NaifId, TestHelpers.EarthAtJ2000.NaifId, TestHelpers.EarthAtJ2000.Frame,
                     shape, Aberration.LT, step).ToArray();
             }
             finally
             {
-                foreach (var file in files.Reverse())
+                for (int i = loaded.Count - 1; i >= 0; i--)
                 {
-                    SpiceApi.Instance.UnloadKernels(file);
+                    SpiceApi.Instance.UnloadKernels(loaded[i]);
                 }
             }
         }

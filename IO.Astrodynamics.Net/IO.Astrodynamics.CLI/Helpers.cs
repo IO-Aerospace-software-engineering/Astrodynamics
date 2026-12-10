@@ -198,6 +198,63 @@ public class Helpers
         }
     }
 
+    /// <summary>
+    /// <paramref name="objectId"/> when it is a celestial body SPICE names with the data a CSPICE search reads of it by its
+    /// identifier: its radii (<c>BODYnnn_RADII</c>), for the target of an illumination search and a front body or target
+    /// of an occultation search modeled as an ellipsoid, and its GM (<c>BODYnnn_GM</c>) too for the target of the
+    /// illumination search, which the native layer builds as a celestial body; otherwise an input error under
+    /// <paramref name="argument"/>, naming what was given and why (#942: before, the library's
+    /// <see cref="ArgumentException"/> naming <c>frontBodyId</c> or <c>targetId</c>, the native message "CelestialItem
+    /// id&lt;id&gt; can't be read:", or SPICE's missing radii, exit code 1).
+    /// </summary>
+    /// <param name="objectId">The NAIF identifier, read from <paramref name="text"/>.</param>
+    /// <param name="text">The argument as given: an identifier or a name.</param>
+    /// <param name="argument">The name of the argument, for the message.</param>
+    /// <param name="role">What the search reads of it, for the message.</param>
+    /// <param name="requireGravitationalParameter">Whether the search reads its GM too.</param>
+    /// <exception cref="CliInputException">Not a celestial body (a spacecraft, an instrument, a star of the library), one
+    /// SPICE does not name, or one without the radii, or the GM, the search reads.</exception>
+    internal static int RequireNamedCelestialBody(int objectId, string text, string argument, string role,
+        bool requireGravitationalParameter = false)
+    {
+        RefuseStarIdentifier(objectId, text, argument, NamedBodyRemedy);
+        if (!SpiceApi.IsCelestialBodyId(objectId))
+        {
+            throw new CliInputException(
+                $"{argument}: {Given(objectId, text)} is not a celestial body (a spacecraft or an instrument), whose {role} the search reads; {NamedBodyRemedy}");
+        }
+
+        DataProvider.CelestialBodyInfo info;
+        try
+        {
+            info = SpiceApi.Instance.GetCelestialBodyInfo(objectId);
+        }
+        catch (ArgumentException e)
+        {
+            throw new CliInputException($"{argument}: {Given(objectId, text)}, whose {role} the search reads: {CliContext.OneLine(e.Message)}", e);
+        }
+
+        var id = objectId.ToString(CultureInfo.InvariantCulture);
+        if (!IsPositive(info.Radii.X) || !IsPositive(info.Radii.Y) || !IsPositive(info.Radii.Z))
+        {
+            throw new CliInputException(
+                $"{argument}: {Given(objectId, text)} has no radii in the loaded kernels (BODY{id}_RADII), whose {role} the search reads; {NamedBodyRemedy}");
+        }
+
+        if (requireGravitationalParameter && !IsPositive(info.GM))
+        {
+            throw new CliInputException(
+                $"{argument}: {Given(objectId, text)} has no GM in the loaded kernels (BODY{id}_GM), which the search reads; {NamedBodyRemedy}");
+        }
+
+        return objectId;
+    }
+
+    private static bool IsPositive(double value) => double.IsFinite(value) && value > 0.0;
+
+    // What an argument whose ellipsoid a CSPICE search reads takes (#942)
+    private const string NamedBodyRemedy = "give a body the loaded kernels name, with its radii and its GM (a planet, a moon, the Sun).";
+
     // What was given: the identifier, or the name and its identifier (#842)
     private static string Given(int objectId, string text)
     {

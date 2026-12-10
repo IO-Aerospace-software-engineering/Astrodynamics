@@ -15,7 +15,8 @@ namespace IO.Astrodynamics.Tests.CCSDS;
 /// columns 10-11 holds, which <see cref="Tle.ToOmm"/> reads back (pivot 57, SGP4's <c>getelm_c</c> <c>FRSTYR</c>, the range
 /// of #880 for the epoch). Before, the conversion stripped the century of 1957 to 2099, so 2057 to 2099 were written as
 /// 1957 to 1999, and the validator accepted 1957 to 2100. A year outside the range keeps the failure of its path: the
-/// <see cref="ArgumentException"/> naming <c>cosparId</c> of <see cref="Tle.Create"/> from <see cref="Omm.ToTle"/>, the
+/// <see cref="InvalidOperationException"/> naming <c>OBJECT_ID</c> from <see cref="Omm.ToTle"/> (#945; the
+/// <see cref="ArgumentException"/> naming <c>cosparId</c> of <see cref="Tle.Create"/> before 11.4.0), the
 /// information message of the validator; the reader reads it, and <see cref="Omm.IsTleCompatible"/> does not check it.
 /// </summary>
 public class OmmObjectIdLaunchYearTests
@@ -68,21 +69,22 @@ public class OmmObjectIdLaunchYearTests
     }
 
     // Outside 1957 to 2056 the two-digit year would read back as another century (2057 as 1957, 2099 as 1999), or holds
-    // no century at all (1956, 2100): Tle.Create refuses the designator, as it refused 1956 and 2100 before (#917: 2057 to
-    // 2099 were written a century off); IsTleCompatible does not check it, as it does not check EPOCH (#880)
+    // no century at all (1956, 2100): ToTle refuses the designator naming OBJECT_ID, as its other keywords (#917: 2057 to
+    // 2099 were written a century off; #945: before 11.4.0, the ArgumentException of Tle.Create naming cosparId);
+    // IsTleCompatible does not check it, as it does not check EPOCH (#880)
     [Theory]
     [InlineData("1956-001A")]
     [InlineData("2057-001A")]
     [InlineData("2099-001A")]
     [InlineData("2100-001A")]
     [InlineData("1900-365ZZZ")]
-    public void ToTle_LaunchYearOutsideRange_ThrowsNamingCosparId(string objectId)
+    public void ToTle_LaunchYearOutsideRange_ThrowsNamingObjectId(string objectId)
     {
         var omm = TleOmm(objectId);
 
         Assert.True(omm.IsTleCompatible);
-        var ex = Assert.Throws<ArgumentException>(() => omm.ToTle());
-        Assert.Equal("cosparId", ex.ParamName);
+        var ex = Assert.Throws<InvalidOperationException>(() => omm.ToTle());
+        Assert.StartsWith($"OBJECT_ID '{objectId}' cannot be represented in a TLE: its launch year", ex.Message);
         // The OBJECT_ID as written, not a text made from it (#938: before, the hyphen removed, 2057001A)
         Assert.Contains($"'{objectId}'", ex.Message);
     }
@@ -116,10 +118,10 @@ public class OmmObjectIdLaunchYearTests
     [Theory]
     [InlineData("2057-001A")]
     [InlineData("1956-001A")]
-    public void TrackedObjectFromOmm_LaunchYearOutsideRange_ThrowsNamingCosparId(string objectId)
+    public void TrackedObjectFromOmm_LaunchYearOutsideRange_ThrowsNamingObjectId(string objectId)
     {
-        var ex = Assert.Throws<ArgumentException>(() => IO.Astrodynamics.Body.TrackedObject.FromOmm(TleOmm(objectId)));
-        Assert.Equal("cosparId", ex.ParamName);
+        var ex = Assert.Throws<InvalidOperationException>(() => IO.Astrodynamics.Body.TrackedObject.FromOmm(TleOmm(objectId)));
+        Assert.StartsWith($"OBJECT_ID '{objectId}' cannot be represented in a TLE", ex.Message);
     }
 
     // TLE → OMM → TLE at the bounds of the pivot: 57 is 1957, 56 is 2056, and back

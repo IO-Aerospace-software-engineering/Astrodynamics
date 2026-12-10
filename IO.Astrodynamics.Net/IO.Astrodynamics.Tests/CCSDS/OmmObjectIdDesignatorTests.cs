@@ -16,8 +16,9 @@ namespace IO.Astrodynamics.Tests.CCSDS;
 /// hyphen, three ASCII digits, one to three capital letters A-Z, trimmed) of a launch year from 1957 to 2056 as YYNNNP, a
 /// designator already in TLE form (YYNNN and one to three capital letters) as it is, the spellings YYYYNNNP, YY-NNNP and
 /// YYYY-NNN-P of a launch year of the range as YYNNNP, as before (decided by S. Guillet, 2026-12-08; internal
-/// <c>OmmMetadata.TryReadOtherDesignatorSpelling</c>), and refuses any other text with the
-/// <see cref="ArgumentException"/> of <see cref="Tle.Create"/> naming <c>cosparId</c>, never writing it as another
+/// <c>OmmMetadata.TryReadOtherDesignatorSpelling</c>), and refuses any other text with an
+/// <see cref="InvalidOperationException"/> naming <c>OBJECT_ID</c> (#945; the <see cref="ArgumentException"/> of
+/// <see cref="Tle.Create"/> naming <c>cosparId</c> before 11.4.0), never writing it as another
 /// designator; the validator takes the YYYY-NNNP <see cref="Omm.ToTle"/> writes and reports, with its information message,
 /// every text <see cref="Omm.ToTle"/> refuses. Before, the conversion removed every hyphen and stripped the first two
 /// digits of a text of 7 characters or more beginning with a year of the range: 2020-1A was written 20201A (2020-201A),
@@ -95,24 +96,23 @@ public class OmmObjectIdDesignatorTests
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public void ToTle_NeitherYyyyNnnpOfTheRangeNorTleForm_ThrowsNamingCosparId(string objectId)
+    public void ToTle_NeitherYyyyNnnpOfTheRangeNorTleForm_ThrowsNamingObjectId(string objectId)
     {
         var omm = TleOmm(objectId);
 
         Assert.True(omm.IsTleCompatible);
-        var ex = Assert.Throws<ArgumentException>(() => omm.ToTle());
-        Assert.Equal("cosparId", ex.ParamName);
+        // InvalidOperationException naming the keyword, as the other keywords of ToTle (#945)
+        var ex = Assert.Throws<InvalidOperationException>(() => omm.ToTle());
         // The OBJECT_ID as written, trimmed, not a designator made from it
-        Assert.Contains($"'{objectId.Trim()}'", ex.Message);
+        Assert.StartsWith($"OBJECT_ID '{objectId.Trim()}' cannot be represented in a TLE", ex.Message);
     }
 
     [Theory]
     [MemberData(nameof(Refused))]
-    public void TrackedObjectFromOmm_NeitherYyyyNnnpOfTheRangeNorTleForm_ThrowsNamingCosparId(string objectId)
+    public void TrackedObjectFromOmm_NeitherYyyyNnnpOfTheRangeNorTleForm_ThrowsNamingObjectId(string objectId)
     {
-        var ex = Assert.Throws<ArgumentException>(() => TrackedObject.FromOmm(TleOmm(objectId)));
-        Assert.Equal("cosparId", ex.ParamName);
-        Assert.Contains($"'{objectId.Trim()}'", ex.Message);
+        var ex = Assert.Throws<InvalidOperationException>(() => TrackedObject.FromOmm(TleOmm(objectId)));
+        Assert.StartsWith($"OBJECT_ID '{objectId.Trim()}' cannot be represented in a TLE", ex.Message);
     }
 
     // What ToTle refuses gets the validator's information message, an information only (#939)
@@ -298,7 +298,7 @@ public class OmmObjectIdDesignatorTests
         if (refused != null)
         {
             Assert.True(reported);
-            Assert.Equal("cosparId", Assert.IsType<ArgumentException>(refused).ParamName);
+            Assert.StartsWith("OBJECT_ID ", Assert.IsType<InvalidOperationException>(refused).Message);
         }
     }
 
