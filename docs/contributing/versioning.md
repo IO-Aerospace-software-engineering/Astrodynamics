@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `11.3.1` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `11.3.1` |
+| NuGet (`IO.Astrodynamics`) | `11.4.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `11.4.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -75,6 +75,7 @@ A minor version of 11.3.1 that carries the defects found after it; `Omm.ToTle` c
 Those of [11.3.1](#1131), but the SPK of an arc that ends a step or two after a dense window ([#933](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/933)), the CLI's searches on an ellipsoid that is not a named body ([#942](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/942)), a `--center` reported under `--orbit` ([#943](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/943)), the exception of `Omm.ToTle` for an `OBJECT_ID` ([#945](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/945)), the central body of `Scenario.Simulate` ([#946](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/946)) and the designator of `Tle.Create` ([#947](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/947)).
 
 - **The xUnit adapter crash on macOS arm64** ([#932](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/932)): the CLI test project once ended with a `NullReferenceException` in the disposal of the test platform's symbol reader after its last test, every test passed; its packages are aligned on those of the other test projects and `xunit.runner.visualstudio` is 3.1.5 for all, which is not yet shown to fix it. Workaround: re-run the job when its log shows the crash and no failed test.
+- **The separator columns of a TLE are not checked** ([#950](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/950)): the `Tle` constructor, `Tle.Parse` and `Tle.Load` accept any character, a letter or a newline included, in the blank columns between the fields of the two lines, which the checksum does not count, where a character inside a field is refused at its line and column ([TLE](../reference/tle.md)).
 
 ### 11.3.1
 
