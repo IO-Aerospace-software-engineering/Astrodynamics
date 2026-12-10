@@ -184,7 +184,7 @@ identifiers are `int` everywhere (`ToTle`'s `noradId`, `Tle.Create`) — never `
   2026-12-05)
 - `Tle.Parse`, `ParseAll`, `Load`, `LoadAll`, `TryParse`, `TryLoad` (`IParsable<Tle>`) read TLE text: two- and three-line
   sets mixed, CR/LF, blanks and Space-Track's `0 ` tolerated, a bad set `TleFormatException` at its line and column
-- The `Tle` constructor checks every field of the text before any kernel read and throws `ArgumentException` naming
+- The `Tle` constructor checks every field of the text, and the blank columns between the fields (#950), before any kernel read and throws `ArgumentException` naming
   `line1` or `line2` with a `TleFormatException` (`Line`, `Column`) as inner exception, lines whose catalog numbers
   disagree included (line 2, column 3); a null or blank name is the catalog field as written; `CosparId` (null when
   blank), `Classification`, `ElementSetNumber` and `RevolutionNumberAtEpoch` (0 when blank) read the lines (R21 of #668)

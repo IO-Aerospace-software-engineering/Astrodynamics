@@ -74,6 +74,81 @@ public class TleFieldsTests
         Assert.IsAssignableFrom<FormatException>(format);
     }
 
+    // The blank columns between the fields (CelesTrak's format, Space-Track's lines): line 1 columns 2, 9, 18, 33, 44, 53,
+    // 62 and 64, line 2 columns 2, 8, 17, 26, 34, 43 and 52, each with the names of the fields it separates (#950)
+    public static TheoryData<int, int, string> Separators => new()
+    {
+        { 1, 2, "between the line number and the catalog number" },
+        { 1, 9, "between the classification and the international designator" },
+        { 1, 18, "between the international designator and the epoch" },
+        { 1, 33, "between the epoch and the first derivative of the mean motion" },
+        { 1, 44, "between the first derivative of the mean motion and the second derivative of the mean motion" },
+        { 1, 53, "between the second derivative of the mean motion and the B*" },
+        { 1, 62, "between the B* and the ephemeris type" },
+        { 1, 64, "between the ephemeris type and the element set number" },
+        { 2, 2, "between the line number and the catalog number" },
+        { 2, 8, "between the catalog number and the inclination" },
+        { 2, 17, "between the inclination and the right ascension of the ascending node" },
+        { 2, 26, "between the right ascension of the ascending node and the eccentricity" },
+        { 2, 34, "between the eccentricity and the argument of perigee" },
+        { 2, 43, "between the argument of perigee and the mean anomaly" },
+        { 2, 52, "between the mean anomaly and the mean motion" },
+    };
+
+    /// <summary>
+    /// A character in a blank separator column, a letter, a digit, a newline or a tab, throws <see cref="ArgumentException"/>
+    /// naming the line, with the <see cref="TleFormatException"/> of that column and the fields it separates (#950: before,
+    /// any character was accepted there, the checksum counting digits and minus signs only).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Separators))]
+    public void ACharacterInASeparatorColumn_ThrowsArgumentException_WithTheLineAndColumn(int line, int column, string between)
+    {
+        foreach (var character in new[] { "X", "0", "-", "\n", "\t" })
+        {
+            string line1 = line == 1 ? WithField(Line1, column, character) : Line1;
+            string line2 = line == 2 ? WithField(Line2, column, character) : Line2;
+
+            var exception = Assert.Throws<ArgumentException>(() => new Tle("ISS", line1, line2));
+            Assert.Equal(line == 1 ? "line1" : "line2", exception.ParamName);
+            var format = Assert.IsType<TleFormatException>(exception.InnerException);
+            Assert.Equal((line, column), (format.Line, format.Column));
+            Assert.StartsWith($"Invalid separator '{character}' in TLE line {line}, column {column}, {between}: the column must be blank",
+                format.Message);
+        }
+    }
+
+    /// <summary>The separators of the lines <see cref="Tle.Create"/> writes are blank, for an Alpha-5 catalog number, a
+    /// blank designator, blank derivatives and a negative B* (#950: the writer is the one the new checks must not refuse).</summary>
+    [Fact]
+    public void TheSeparatorsWrittenByCreate_AreBlank()
+    {
+        var iss = new Tle("ISS", Line1, Line2);
+        foreach (var (noradId, cosparId, bStar, elementSetNumber) in new[] { (275544, (string)null, -0.0001, 1), (25544, "98067A", 0.0, 999) })
+        {
+            var created = Tle.Create(iss.ToMeanKeplerianElements(), "SET", noradId, cosparId, 0, TleClassification.Unclassified, bStar, 0.0, 0.0,
+                elementSetNumber);
+
+            Assert.All(new[] { 2, 9, 18, 33, 44, 53, 62, 64 }, column => Assert.Equal(' ', created.Line1[column - 1]));
+            Assert.All(new[] { 2, 8, 17, 26, 34, 43, 52 }, column => Assert.Equal(' ', created.Line2[column - 1]));
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Tle.Parse(string)"/> and <see cref="Tle.ParseAll(string)"/> report a separator at its line of the text and
+    /// its column (#950).
+    /// </summary>
+    [Fact]
+    public void Parse_ACharacterInASeparatorColumn_ThrowsAtItsLineAndColumn()
+    {
+        var parse = Assert.Throws<TleFormatException>(() => Tle.Parse($"ISS\n{Line1}\n{WithField(Line2, 34, "X")}"));
+        Assert.Equal((3, 34), (parse.Line, parse.Column));
+
+        var parseAll = Assert.Throws<TleFormatException>(() =>
+            Tle.ParseAll($"{Line1}\n{Line2}\n{WithField(Line1, 62, "\t")}\n{Line2}"));
+        Assert.Equal((3, 62), (parseAll.Line, parseAll.Column));
+    }
+
     [Fact]
     public void TheDayOfALeapYear_IsAccepted()
     {
