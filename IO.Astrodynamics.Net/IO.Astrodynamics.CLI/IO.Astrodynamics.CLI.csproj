@@ -7,7 +7,7 @@
         <Nullable>disable</Nullable>
         <PackAsTool>true</PackAsTool>
         <ToolCommandName>astro</ToolCommandName>
-        <Version>11.3.1</Version>
+        <Version>11.4.0</Version>
         <Title>Astrodynamics command line interface</Title>
         <Authors>Sylvain Guillet</Authors>
         <Description>The command-line tool of IO.Astrodynamics: ephemerides, orientations, window searches, conversions and propagations from SPICE kernels</Description>
