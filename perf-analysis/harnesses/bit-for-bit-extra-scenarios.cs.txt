@@ -1,0 +1,89 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using IO.Astrodynamics;
+using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Atmosphere;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
+
+public static class Program
+{
+    static readonly Time Epoch = new(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
+    static void Dump(BinaryWriter bw, StateVector sv)
+    {
+        bw.Write(sv.Epoch.DateTime.Ticks); bw.Write(sv.Position.X); bw.Write(sv.Position.Y); bw.Write(sv.Position.Z);
+        bw.Write(sv.Velocity.X); bw.Write(sv.Velocity.Y); bw.Write(sv.Velocity.Z);
+    }
+    public static void Main(string[] a)
+    {
+        SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+        var dump = Environment.GetEnvironmentVariable("DUMP");
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 20), new EarthStandardAtmosphere());
+        // 1. covariance mode with drag + SRP, polar orbit
+        {
+            double r0 = 6800000.0, v0 = Math.Sqrt(earth.GM / r0);
+            var cov = Matrix.Diagonal(100, 100, 100, 0.01, 0.01, 0.01);
+            var orbit = new StateVector(new Vector3(r0, 0, 0), new Vector3(0, 0.01 * v0, v0), earth, Epoch, Frame.ICRF, cov);
+            var spc = new Spacecraft(-1101, "COV", 100.0, orbit, 10000.0, new Clock("C1", 256), sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+            var w = new Window(Epoch, Epoch.AddSeconds(6000));
+            var sol = new CentralBodyPropagator(w, spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default with { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(30),
+                ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true, SolarRadiationPressure = true,
+                CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance, IncludeInStepControl = true } }).Propagate();
+            using var bw = new BinaryWriter(File.Create(dump + ".COV"));
+            foreach (var sv in sol.StateVectors) Dump(bw, sv);
+            for (int i = 0; i <= 590; i++) { var t = Epoch.AddSeconds(i * 10.0 + 0.37); var c = sol.GetCovariance(t); for (int r = 0; r < 6; r++) for (int k = 0; k < 6; k++) bw.Write(c[r, k]); Dump(bw, sol.GetStateVector(t)); }
+            Console.WriteLine($"COV steps {sol.Segments.Sum(s => s.Steps.Count)}");
+        }
+        // 2. Velocity-Verlet, drag + SRP
+        {
+            double r0 = 6800000.0, v0 = Math.Sqrt(earth.GM / r0);
+            var orbit = new StateVector(new Vector3(r0, 0, 0), new Vector3(0, 0.5 * v0, 0.866 * v0), earth, Epoch, Frame.ICRF);
+            var spc = new Spacecraft(-1102, "VV", 100.0, orbit, 10000.0, new Clock("C2", 256), sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+            var sol = new CentralBodyPropagator(new Window(Epoch, Epoch.AddSeconds(6000)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2) }, OutputStep = TimeSpan.FromSeconds(30),
+                ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
+            using var bw = new BinaryWriter(File.Create(dump + ".VV"));
+            foreach (var sv in sol.StateVectors) Dump(bw, sv);
+            Console.WriteLine($"VV outputs {sol.StateVectors.Count}");
+        }
+        // 3. SSB mode near the Earth
+        {
+            var ssb = Barycenters.SolarSystemBarycenter;
+            var e = PlanetsAndMoons.EarthBody.GetEphemeris(Epoch, ssb, Frame.ICRF, Aberration.None);
+            double r0 = 7000000.0, v0 = Math.Sqrt(PlanetsAndMoons.EarthBody.GM / r0);
+            var orbit = new StateVector(e.Position + new Vector3(r0, 0, 0), e.Velocity + new Vector3(0, v0, 0), ssb, Epoch, Frame.ICRF);
+            var spc = new Spacecraft(-1103, "SSB", 100.0, orbit, 10000.0, new Clock("C3", 256), sectionalArea: 10.0, solarRadiationCoefficient: 1.5);
+            var sol = new CentralBodyPropagator(new Window(Epoch, Epoch.AddSeconds(6000)), spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default with { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(30),
+                ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody, Barycenters.JupiterBarycenter }, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
+            using var bw = new BinaryWriter(File.Create(dump + ".SSB"));
+            foreach (var sv in sol.StateVectors) Dump(bw, sv);
+            Console.WriteLine($"SSB steps {sol.Segments.Sum(s => s.Steps.Count)}");
+        }
+        // 4. Legendre table at and near the pole, and generic latitudes, through the field (reflection-free: geopotential at points)
+        {
+            using var bw = new BinaryWriter(File.Create(dump + ".POLE"));
+            var earth70 = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch, new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 70));
+            var fixedFrame = earth70.Frame;
+            double R = 7000000.0;
+            double[] lats = { Math.PI / 2, -Math.PI / 2, Math.PI / 2 - 1e-16, Math.PI / 2 - 1e-15, Math.PI / 2 - 5e-16, 1.2, -0.3, 0.0, 1e-9 };
+            foreach (var lat in lats) foreach (var lon in new[] { 0.0, 1.0, -2.5 })
+            {
+                var p = new Vector3(R * Math.Cos(lat) * Math.Cos(lon), R * Math.Cos(lat) * Math.Sin(lon), R * Math.Sin(lat));
+                var sv = new StateVector(p, Vector3.Zero, earth70, Epoch, fixedFrame);
+                var acc = earth70.EvaluateGravitationalAcceleration(sv);
+                bw.Write(0L); bw.Write(acc.X); bw.Write(acc.Y); bw.Write(acc.Z); bw.Write(0.0); bw.Write(0.0); bw.Write(0.0);
+            }
+            var exact = new StateVector(new Vector3(0, 0, R), Vector3.Zero, earth70, Epoch, fixedFrame);
+            var ea = earth70.EvaluateGravitationalAcceleration(exact); bw.Write(1L); bw.Write(ea.X); bw.Write(ea.Y); bw.Write(ea.Z); bw.Write(0.0); bw.Write(0.0); bw.Write(0.0); Console.WriteLine($"POLE {ea}");
+        }
+    }
+}

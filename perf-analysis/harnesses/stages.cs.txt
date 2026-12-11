@@ -1,0 +1,343 @@
+// Copyright 2025. Sylvain Guillet (sylvain.guillet@tutamail.com)
+
+using System;
+using System.IO;
+using IO.Astrodynamics;
+using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Atmosphere;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
+using Tle = IO.Astrodynamics.OrbitalParameters.Tle;
+
+namespace H;
+public class RK78Benchmarks
+{
+    // Epochs from conformance test cases
+    private static readonly Time LeoEpoch = new(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
+    private static readonly Time SsoEpoch = new(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
+
+    // Shared celestial bodies — created once in GlobalSetup, safe for sequential reuse.
+    // GeopotentialGravitationalField is NOT thread-safe but sequential benchmark
+    // iterations never overlap, so sharing is correct here.
+    private CelestialBody _earthLeo = null!;      // EGM2008 deg-10, no atmosphere
+    private CelestialBody _earthSso = null!;      // EGM2008 deg-10, no atmosphere
+    private CelestialBody _earthGeo = null!;      // EGM2008 deg-70, no atmosphere
+    private CelestialBody _earthLeoAtm = null!;   // EGM2008 deg-10, with atmosphere
+    private Time _geoTleEpoch;
+
+    // Propagators — recreated before each measured iteration (IterationSetup is
+    // excluded from timing), so each Propagate() call starts from a clean state.
+    private CentralBodyPropagator _leoPropagator = null!;
+    private CentralBodyPropagator _ssoPropagator = null!;
+    private CentralBodyPropagator _geoPropagator = null!;
+    private CentralBodyPropagator _leoDragSrpPropagator = null!;
+
+    
+    public void GlobalSetup()
+    {
+        SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
+
+        _earthLeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+
+        _earthSso = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, SsoEpoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+
+        var geoTle = new Tle("INTELSAT 901",
+            "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
+            "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
+        _geoTleEpoch = geoTle.Epoch;
+
+        _earthGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, _geoTleEpoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+
+        _earthLeoAtm = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            new EarthStandardAtmosphere());
+    }
+
+    
+    public void IterationSetup()
+    {
+        _leoPropagator = BuildLeoPropagator();
+        _ssoPropagator = BuildSsoPropagator();
+        _geoPropagator = BuildGeoPropagator();
+        _leoDragSrpPropagator = BuildLeoDragSrpPropagator();
+    }
+
+    /// <summary>
+    /// LEO 1 orbit (~93 min) — EGM2008 degree-10, Moon + Sun (conformance case 001).
+    /// </summary>
+    
+    public void LeoOneOrbit_EGM10_SunMoon()
+    {
+        _leoPropagator.Propagate();
+    }
+
+    /// <summary>
+    /// SSO 1 orbit (~100 min) — EGM2008 degree-10, Moon + Sun (conformance case 003).
+    /// </summary>
+    
+    public void SsoOneOrbit_EGM10_SunMoon()
+    {
+        _ssoPropagator.Propagate();
+    }
+
+    /// <summary>
+    /// GEO 1 orbit (~24 h) — EGM2008 degree-10, all planets. Orbit of conformance case 002, whose geopotential
+    /// is degree 70.
+    /// </summary>
+    
+    public void GeoOneOrbit_EGM10_AllPlanets()
+    {
+        _geoPropagator.Propagate();
+    }
+
+    /// <summary>
+    /// LEO 1 orbit (~93 min) — EGM2008 degree-10, Moon + Sun, atmospheric drag + SRP.
+    /// Full force model; quantifies the extra cost of drag and SRP evaluations.
+    /// </summary>
+    
+    public void LeoOneOrbit_EGM10_SunMoon_DragSrp()
+    {
+        _leoDragSrpPropagator.Propagate();
+    }
+
+    // -------------------------------------------------------------------------
+    // Builder helpers
+    // -------------------------------------------------------------------------
+
+    public CentralBodyPropagator BuildLeoPropagator()
+    {
+        var clk = new Clock("BenchClock", 256);
+        var orbit = new StateVector(
+            new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
+            new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886),
+            _earthLeo, LeoEpoch, Frame.ICRF);
+        var spc = new Spacecraft(-1001, "LEO_Bench", 100.0, orbit, 10000.0, clk);
+        var window = new Window(LeoEpoch, orbit.Period());
+        return new CentralBodyPropagator(window, spc, Options(
+            new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody },
+            false, false));
+    }
+
+    // RK7(8) at 1e-11, steps from 1 ms to 300 s, outputs every 10 s, without covariance
+    private static PropagationOptions Options(CelestialItem[] thirdBodies, bool atmosphericDrag,
+        bool solarRadiationPressure) => new()
+    {
+        Integrator = new RK78IntegratorOptions
+        {
+            AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0),
+            MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
+        },
+        OutputStep = TimeSpan.FromSeconds(double.Parse(Environment.GetEnvironmentVariable("OUT") ?? "10")),
+        ThirdBodies = thirdBodies,
+        AtmosphericDrag = atmosphericDrag,
+        SolarRadiationPressure = solarRadiationPressure,
+        CovariancePropagation = CovariancePropagationOptions.None
+    };
+
+    public CentralBodyPropagator BuildSsoPropagator()
+    {
+        var clk = new Clock("BenchClock", 256);
+        var keplerianOrbit = new KeplerianElements(
+            7078137.0, 0.001,
+            98.186 * System.Math.PI / 180.0,
+            75.0 * System.Math.PI / 180.0,
+            90.0 * System.Math.PI / 180.0,
+            0.0,
+            _earthSso, SsoEpoch, Frame.ICRF);
+        var orbit = keplerianOrbit.ToStateVector();
+        var spc = new Spacecraft(-1002, "SSO_Bench", 100.0, orbit, 1000.0, clk);
+        var window = new Window(SsoEpoch, keplerianOrbit.Period());
+        return new CentralBodyPropagator(window, spc, Options(
+            new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody },
+            false, false));
+    }
+
+    public CentralBodyPropagator BuildGeoPropagator()
+    {
+        var clk = new Clock("BenchClock", 256);
+        var tle = new Tle("INTELSAT 901",
+            "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
+            "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
+        var osculatingIcrf = tle.ToStateVector().ToFrame(Frame.ICRF).ToStateVector();
+        var orbit = new StateVector(osculatingIcrf.Position, osculatingIcrf.Velocity,
+            _earthGeo, osculatingIcrf.Epoch, Frame.ICRF);
+        var spc = new Spacecraft(-1003, "GEO_Bench", 3000.0, orbit, 5000.0, clk,
+            sectionalArea: 50.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        var window = new Window(_geoTleEpoch, orbit.Period());
+        return new CentralBodyPropagator(window, spc, Options(
+            new CelestialItem[]
+            {
+                PlanetsAndMoons.MoonBody,
+                Stars.SunBody,
+                Barycenters.MercuryBarycenter,
+                Barycenters.VenusBarycenter,
+                Barycenters.MarsBarycenter,
+                Barycenters.JupiterBarycenter,
+                Barycenters.SaturnBarycenter,
+                Barycenters.UranusBarycenter,
+                Barycenters.NeptuneBarycenter,
+                Barycenters.PlutoBarycenter
+            },
+            false, false));
+    }
+
+    public PropagationTask BuildGeoTask(int naif)
+    {
+        var clk = new Clock("BenchClock" + naif, 256);
+        var tle = new Tle("INTELSAT 901",
+            "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
+            "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
+        var osculatingIcrf = tle.ToStateVector().ToFrame(Frame.ICRF).ToStateVector();
+        var orbit = new StateVector(osculatingIcrf.Position, osculatingIcrf.Velocity, _earthGeo, osculatingIcrf.Epoch, Frame.ICRF);
+        var spc = new Spacecraft(naif, "GEO_Bench" + naif, 3000.0, orbit, 5000.0, clk, sectionalArea: 50.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        var window = new Window(_geoTleEpoch, orbit.Period());
+        return new PropagationTask(spc, window, Options(new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter }, false, false));
+    }
+
+    public CentralBodyPropagator BuildLeoDragSrpPropagator()
+    {
+        var clk = new Clock("BenchClock", 256);
+        var r0 = 6800000.0;
+        var v0 = System.Math.Sqrt(_earthLeoAtm.GM / r0);
+        var orbit = new StateVector(
+            new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0, 0.0),
+            _earthLeoAtm, LeoEpoch, Frame.ICRF);
+        var spc = new Spacecraft(-1004, "LEO_Full_Bench", 100.0, orbit, 10000.0, clk,
+            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        var window = new Window(LeoEpoch, orbit.Period());
+        return new CentralBodyPropagator(window, spc, Options(
+            new CelestialItem[] { _earthLeoAtm, PlanetsAndMoons.MoonBody, Stars.SunBody },
+            atmosphericDrag: true, solarRadiationPressure: true));
+    }
+}
+
+public static class Program
+{
+    static double Med(List<double> l){ l.Sort(); return l[l.Count/2]; }
+    public static void Main(string[] a)
+    {
+        var b = new RK78Benchmarks(); b.GlobalSetup();
+        var cases = new (string, Func<RK78Benchmarks,CentralBodyPropagator>)[] {
+            ("LEO", x => x.BuildLeoPropagator()), ("SSO", x => x.BuildSsoPropagator()),
+            ("GEO", x => x.BuildGeoPropagator()), ("LEOdragSRP", x => x.BuildLeoDragSrpPropagator()) };
+        string mode = a[0]; string which = a[1];
+        if (mode == "log") { PerfProbe.Log = true; foreach (var (nm, act) in cases) if (nm == which) act(b).Propagate(); return; }
+        if (mode == "cachebits") {
+            var st = new Time(2026, 2, 9, 10, 23, 11, TimeScale.TDB);
+            var bodies = new CelestialItem[]{ PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter };
+            for (int r = 0; r < 4; r++) PerfCacheBits.Run(new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, st), bodies, new Window(st, TimeSpan.FromSeconds(86164.1)));
+            return; }
+        if (mode == "griderr") {
+            var st = new Time(2026, 2, 9, 10, 23, 11, TimeScale.TDB);
+            var bodies = new CelestialItem[]{ PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.PlutoBarycenter };
+            PerfGridError.Run(new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, st), bodies, new Window(st, TimeSpan.FromSeconds(86164.1)));
+            return; }
+        if (mode == "batch") {
+            int ntask = int.Parse(a[2]); int par = int.Parse(a[3]); int fB = int.Parse(a[4]);
+            foreach (int fl in new[]{0, fB, 0, fB}) {
+                PerfProbe.Flags = fl;
+                var tasks = Enumerable.Range(0, ntask).Select(k => b.BuildGeoTask(-2000 - k)).ToList();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var r = BatchPropagator.Propagate(tasks, options: new BatchOptions { MaxDegreeOfParallelism = par });
+                Console.WriteLine($"flags {fl}: {ntask} GEO tasks, parallelism {par}: {sw.Elapsed.TotalMilliseconds:F0} ms");
+            }
+            return; }
+        if (mode == "micro") { PerfMicro.Run(PlanetsAndMoons.EarthBody); return; }
+        if (mode == "eph")
+        {
+            var start = new Time(2026, 2, 9, 10, 0, 0, TimeScale.TDB);
+            var win = new Window(start, TimeSpan.FromDays(1));
+            var earth = PlanetsAndMoons.EarthBody; var moon = PlanetsAndMoons.MoonBody;
+            var bodies = new CelestialItem[]{ moon, Stars.SunBody, Barycenters.JupiterBarycenter };
+            foreach (var body in bodies)
+            for (int rep = 0; rep < 4; rep++)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                int cnt = 0; double sum = 0;
+                for (long tk = start.DateTime.Ticks; tk <= win.EndDate.DateTime.Ticks; tk += TimeSpan.TicksPerMinute) { var e = new Time(new DateTime(tk), TimeScale.TDB); sum += body.GetEphemeris(e, earth, Frame.ICRF, Aberration.None).Position.X; cnt++; }
+                double t1 = sw.Elapsed.TotalMilliseconds; sw.Restart();
+                var list = SpiceApi.Instance.ReadEphemeris(win, 399, body.NaifId, Frame.ICRF, Aberration.None, TimeSpan.FromMinutes(1)).ToList();
+                double t2 = sw.Elapsed.TotalMilliseconds;
+                double sum2 = list.Sum(x => x.Position.X);
+                Console.WriteLine($"{body.Name}: {cnt} single reads {t1:F2} ms ({t1/cnt*1000:F2} us/read); window read {t2:F2} ms ({t2/list.Count*1000:F2} us/read) same sum {sum == sum2}");
+            }
+            return;
+        }
+        int warm = int.Parse(a[2]), n = int.Parse(a[3]);
+        int flagsB = a.Length > 4 ? int.Parse(a[4]) : 0;
+        double f = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+        foreach (var (name, act) in cases)
+        {
+            if (which != "all" && which != name) continue;
+            if (mode == "build")
+            {
+                var ts = new List<double>();
+                for (int i = 0; i < warm + n; i++) { var sw = System.Diagnostics.Stopwatch.StartNew(); var p = act(b); sw.Stop(); if (i >= warm) ts.Add(sw.Elapsed.TotalMilliseconds); }
+                PerfProbe.EphTicks = PerfProbe.OriTicks = 0; var tt = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < n; i++) act(b); tt.Stop();
+                Console.WriteLine($"{name,-12} build median {Med(ts):F2} ms  (mean {tt.Elapsed.TotalMilliseconds/n:F2}: ephemeris cache {PerfProbe.EphTicks/f/n:F2}, orientation cache {PerfProbe.OriTicks/f/n:F2})");
+            }
+            else if (mode == "probe")
+            {
+                for (int i = 0; i < warm; i++) act(b).Propagate();
+                PerfProbe.Reset(); PerfProbe.On = true;
+                var ts = new List<double>();
+                PropagationSolution sol = null;
+                long alloc = 0;
+                for (int i = 0; i < n; i++) { var p = act(b); long a0 = GC.GetAllocatedBytesForCurrentThread(); var sw = System.Diagnostics.Stopwatch.StartNew(); sol = p.Propagate(); sw.Stop(); alloc += GC.GetAllocatedBytesForCurrentThread() - a0; ts.Add(sw.Elapsed.TotalMilliseconds); }
+                PerfProbe.On = false;
+                double N = n;
+                Console.WriteLine($"{name,-11} med {Med(ts):F2} ms | steps {sol.Segments.Sum(s => s.Steps.Count)} att {PerfProbe.Attempts/N:F1} rej {PerfProbe.Rejects/N:F1} cuts {PerfProbe.Cuts/N:F1} | evals {PerfProbe.ForceEvals/N:F0} (out {PerfProbe.OutputEvals/N:F0}) force {PerfProbe.ForceTicks/f/N:F3} ms ({PerfProbe.ForceTicks/(double)PerfProbe.ForceEvals/f*1e3:F2} us/eval) alloc {alloc/n/1024.0:F0} KB");
+                Console.WriteLine($"            integ {PerfProbe.IntegTicks/f/N:F3} output {PerfProbe.OutputTicks/f/N:F3} att {PerfProbe.AttTicks/f/N:F3} store {PerfProbe.StoreTicks/f/N:F3} cut {PerfProbe.CutTicks/f/N:F3} ({PerfProbe.SwitchEvals/N:F0} switch evals) dom {PerfProbe.DomTicks/f/N:F3} ({PerfProbe.DomCalls/N:F0} calls)");
+            }
+            else if (mode == "ab")
+            {
+                // interleaved A (flags 0) / B (flagsB) in the same process
+                var ta = new List<double>(); var tb = new List<double>();
+                for (int i = 0; i < warm + n; i++)
+                {
+                    foreach (int fl in (i % 2 == 0) ? new[]{0, flagsB} : new[]{flagsB, 0})
+                    {
+                        PerfProbe.Flags = fl; var p = act(b);
+                        var sw = System.Diagnostics.Stopwatch.StartNew(); p.Propagate(); sw.Stop();
+                        if (i >= warm) (fl == 0 ? ta : tb).Add(sw.Elapsed.TotalMilliseconds);
+                    }
+                }
+                Console.WriteLine($"{name,-12} A {Med(ta):F3} ms  B {Med(tb):F3} ms  B/A {Med(tb)/Med(ta):F4}");
+            }
+            else if (mode == "abbuild")
+            {
+                var ta = new List<double>(); var tb = new List<double>();
+                for (int i = 0; i < warm + n; i++)
+                    foreach (int fl in (i % 2 == 0) ? new[]{0, flagsB} : new[]{flagsB, 0})
+                    { PerfProbe.Flags = fl; var sw = System.Diagnostics.Stopwatch.StartNew(); var p = act(b); sw.Stop(); if (i >= warm) (fl == 0 ? ta : tb).Add(sw.Elapsed.TotalMilliseconds); }
+                Console.WriteLine($"{name,-12} build A {Med(ta):F3} ms  B {Med(tb):F3} ms  B/A {Med(tb)/Med(ta):F4}");
+            }
+            else if (mode == "bits")
+            {
+                // bit-exact comparison of every output state and step between flags 0 and flagsB
+                PerfProbe.Flags = 0; var sa = act(b).Propagate();
+                PerfProbe.Flags = flagsB; var sb = act(b).Propagate();
+                PerfProbe.Flags = 0;
+                int diff = 0; double maxd = 0;
+                for (int i = 0; i < sa.StateVectors.Count; i++)
+                {
+                    var x = sa.StateVectors[i]; var y = sb.StateVectors[i];
+                    if (!(x.Position.X.Equals(y.Position.X) && x.Position.Y.Equals(y.Position.Y) && x.Position.Z.Equals(y.Position.Z) && x.Velocity.X.Equals(y.Velocity.X) && x.Velocity.Y.Equals(y.Velocity.Y) && x.Velocity.Z.Equals(y.Velocity.Z) && x.Epoch.EqualsExact(y.Epoch))) diff++;
+                    maxd = Math.Max(maxd, (x.Position - y.Position).Magnitude());
+                }
+                int sta = sa.Segments.Sum(s => s.Steps.Count), stb = sb.Segments.Sum(s => s.Steps.Count);
+                Console.WriteLine($"{name,-12} outputs {sa.StateVectors.Count}/{sb.StateVectors.Count} differing {diff} max |dr| {maxd:E3} m steps {sta}/{stb}");
+            }
+        }
+    }
+}

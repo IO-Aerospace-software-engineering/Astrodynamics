@@ -1,0 +1,598 @@
+using System.Diagnostics;
+using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Math;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.OrbitalParameters;
+using Vector3 = IO.Astrodynamics.Math.Vector3;
+
+namespace H;
+
+// Confluent Hermite interpolation in Newton form, multiplicity m (1..3) per node, on a scaled variable
+public static class Herm
+{
+    public static void Build(double[] x, double[][] f, int m, double[] z, double[] c)
+    {
+        int n = x.Length * m;
+        var q = new double[n, n];
+        for (int i = 0; i < n; i++) { z[i] = x[i / m]; q[i, 0] = f[0][i / m]; }
+        for (int j = 1; j < n; j++)
+            for (int i = j; i < n; i++)
+            {
+                if (z[i] == z[i - j]) q[i, j] = f[j][i / m] / (j == 2 ? 2.0 : 1.0);
+                else q[i, j] = (q[i, j - 1] - q[i - 1, j - 1]) / (z[i] - z[i - j]);
+            }
+        for (int i = 0; i < n; i++) c[i] = q[i, i];
+    }
+
+    // nodes x[i] with multiplicity m[i]; d[i][j] = j-th derivative at x[i] (scaled)
+    public static (double[] z, double[] c) BuildVar(double[] x, int[] m, double[][] d)
+    {
+        int n = m.Sum();
+        var z = new double[n]; var node = new int[n]; int p = 0;
+        for (int i = 0; i < x.Length; i++) for (int j = 0; j < m[i]; j++) { z[p] = x[i]; node[p] = i; p++; }
+        var q = new double[n, n];
+        for (int i = 0; i < n; i++) q[i, 0] = d[node[i]][0];
+        for (int j = 1; j < n; j++)
+            for (int i = j; i < n; i++)
+            {
+                if (z[i] == z[i - j]) q[i, j] = d[node[i]][j] / (j == 2 ? 2.0 : j == 3 ? 6.0 : 1.0);
+                else q[i, j] = (q[i, j - 1] - q[i - 1, j - 1]) / (z[i] - z[i - j]);
+            }
+        var c = new double[n]; for (int i = 0; i < n; i++) c[i] = q[i, i];
+        return (z, c);
+    }
+
+    public static (double p, double dp) Eval(double[] z, double[] c, double s)
+    {
+        int n = c.Length;
+        double p = c[n - 1], dp = 0;
+        for (int j = n - 2; j >= 0; j--) { dp = dp * (s - z[j]) + p; p = p * (s - z[j]) + c[j]; }
+        return (p, dp);
+    }
+}
+
+// Interpolant of a segment from the states at the step boundaries, r, v, a at nNodes consecutive boundaries
+public sealed class NeighbourHermite
+{
+    private readonly PropagationSegment _seg;
+    private readonly double[] _tb; // boundary times
+    private readonly Vector3[] _r, _v, _a;
+    public NeighbourHermite(PropagationSegment seg, Vector3 endAcceleration)
+    {
+        _seg = seg;
+        int n = seg.Steps.Count;
+        _tb = new double[n + 1]; _r = new Vector3[n + 1]; _v = new Vector3[n + 1]; _a = new Vector3[n + 1];
+        for (int i = 0; i < n; i++)
+        {
+            var s = seg.Steps[i];
+            _tb[i] = s.CumulativeTime; _r[i] = s.StartPosition; _v[i] = s.StartVelocity; _a[i] = s.StartAcceleration;
+        }
+        var l = seg.Steps[n - 1];
+        _tb[n] = l.CumulativeTime + l.StepSizeSeconds; _r[n] = l.EndPosition; _v[n] = l.EndVelocity; _a[n] = endAcceleration;
+    }
+
+    public int Boundaries => _tb.Length;
+
+    // nodes: offsets relative to k (step index) e.g. {0,1,-1,2}; m multiplicity for position (3 = r,v,a)
+    // velMode 0: derivative of position poly; 1: separate Hermite of v with (v,a) multiplicity 2
+    public (Vector3 r, Vector3 v) At(double t, int[] offsets, int velMode = 0)
+    {
+        int k = _seg.FindStepIndex(System.Math.Min(t, _tb[^1]));
+        var st = _seg.Steps[k];
+        if (t <= 0) return (_r[0], _v[0]);
+        if (t >= st.CumulativeTime + st.StepSizeSeconds) return (_r[k + 1], _v[k + 1]);
+        int lo = offsets.Min(), hi = offsets.Max();
+        int shift = 0;
+        if (k + lo < 0) shift = -(k + lo);
+        if (k + hi + shift > _tb.Length - 1) shift = _tb.Length - 1 - (k + hi);
+        int nn = offsets.Length;
+        double H = st.StepSizeSeconds, t0 = st.CumulativeTime;
+        var x = new double[nn];
+        var idx = new int[nn];
+        for (int i = 0; i < nn; i++) { idx[i] = k + offsets[i] + shift; x[i] = (_tb[idx[i]] - t0) / H; }
+        double s = (t - t0) / H;
+        double[] rr = new double[3], vv = new double[3];
+        for (int c = 0; c < 3; c++)
+        {
+            var f = new[] { new double[nn], new double[nn], new double[nn] };
+            for (int i = 0; i < nn; i++)
+            {
+                f[0][i] = Comp(_r[idx[i]], c); f[1][i] = Comp(_v[idx[i]], c) * H; f[2][i] = Comp(_a[idx[i]], c) * H * H;
+            }
+            var z = new double[3 * nn]; var co = new double[3 * nn];
+            Herm.Build(x, f, 3, z, co);
+            var (p, dp) = Herm.Eval(z, co, s);
+            rr[c] = p; vv[c] = dp / H;
+            if (velMode == 1)
+            {
+                var g = new[] { new double[nn], new double[nn] };
+                for (int i = 0; i < nn; i++) { g[0][i] = Comp(_v[idx[i]], c); g[1][i] = Comp(_a[idx[i]], c) * H; }
+                var z2 = new double[2 * nn]; var c2 = new double[2 * nn];
+                Herm.Build(x, g, 2, z2, c2);
+                vv[c] = Herm.Eval(z2, c2, s).p;
+            }
+        }
+        return (new Vector3(rr[0], rr[1], rr[2]), new Vector3(vv[0], vv[1], vv[2]));
+    }
+
+    private static double Comp(in Vector3 v, int c) => c == 0 ? v.X : c == 1 ? v.Y : v.Z;
+}
+
+
+// Per-step Hermite: nodes at theta in [0,1] of each step, r,v,a at each node; interior nodes by shortened steps
+public sealed class StepHermite
+{
+    private readonly PropagationSolution _sol; private readonly PropagationSegment _seg; private readonly double[] _theta;
+    private readonly RK78Stepper _stepper; private readonly Vector3 _endAcc;
+    private readonly Dictionary<int, (double[] z, double[][] c)> _cache = new();
+    public int ForceEvaluations;
+    public StepHermite(PropagationSolution sol, PropagationSegment seg, double[] theta, Vector3 endAcc)
+    {
+        _sol = sol; _seg = seg; _theta = theta; _endAcc = endAcc;
+        var dyn = sol.Dynamics;
+        _stepper = new RK78Stepper(dyn.Forces) { Context = seg.Context, TimeArgument = dyn.TimeArgument };
+        _stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+    }
+    public void Clear() { _cache.Clear(); }
+    (double[] z, double[][] c) Build(int k)
+    {
+        if (_cache.TryGetValue(k, out var e)) return e;
+        var st = _seg.Steps[k]; double H = st.StepSizeSeconds;
+        int nn = _theta.Length;
+        var r = new Vector3[nn]; var v = new Vector3[nn]; var a = new Vector3[nn];
+        var dyn = _sol.Dynamics;
+        lock (dyn.SyncRoot)
+        using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+        {
+            for (int i = 0; i < nn; i++)
+            {
+                double th = _theta[i];
+                if (th == 0) { r[i] = st.StartPosition; v[i] = st.StartVelocity; a[i] = st.StartAcceleration; }
+                else if (th == 1)
+                {
+                    r[i] = st.EndPosition; v[i] = st.EndVelocity;
+                    a[i] = k + 1 < _seg.Steps.Count ? _seg.Steps[k + 1].StartAcceleration : _endAcc;
+                }
+                else
+                {
+                    _stepper.Step(st.StartPosition, st.StartVelocity, _seg.BaseEpoch, st.CumulativeTime, th * H, out r[i], out v[i], out _, out _);
+                    _stepper.Step(r[i], v[i], _seg.BaseEpoch, st.CumulativeTime + th * H, H, out _, out _, out _, out _);
+                    a[i] = _stepper.StartAcceleration;
+                    ForceEvaluations += 13; // 12 new stages (k1 reused) + 1 at the node
+                }
+            }
+        }
+        var z = new double[3 * nn]; var c = new double[3][];
+        for (int comp = 0; comp < 3; comp++)
+        {
+            var f = new[] { new double[nn], new double[nn], new double[nn] };
+            for (int i = 0; i < nn; i++)
+            {
+                f[0][i] = C(r[i], comp); f[1][i] = C(v[i], comp) * H; f[2][i] = C(a[i], comp) * H * H;
+            }
+            c[comp] = new double[3 * nn];
+            Herm.Build(_theta, f, 3, z, c[comp]);
+        }
+        _cache[k] = (z, c);
+        return (z, c);
+    }
+    public (Vector3 r, Vector3 v) At(double t)
+    {
+        if (t <= 0) return (_seg.Steps[0].StartPosition, _seg.Steps[0].StartVelocity);
+        int k = _seg.FindStepIndex(System.Math.Min(t, _seg.DurationSeconds));
+        var st = _seg.Steps[k];
+        if (t >= st.CumulativeTime + st.StepSizeSeconds) return (st.EndPosition, st.EndVelocity);
+        var (z, c) = Build(k);
+        double H = st.StepSizeSeconds, s = (t - st.CumulativeTime) / H;
+        var p0 = Herm.Eval(z, c[0], s); var p1 = Herm.Eval(z, c[1], s); var p2 = Herm.Eval(z, c[2], s);
+        return (new Vector3(p0.p, p1.p, p2.p), new Vector3(p0.dp / H, p1.dp / H, p2.dp / H));
+    }
+    static double C(in Vector3 v, int c) => c == 0 ? v.X : c == 1 ? v.Y : v.Z;
+}
+
+// The exact flow from the start of accepted step k: chained RK8 steps of at most maxSub seconds
+public sealed class LocalReference
+{
+    private readonly PropagationSolution _sol; private readonly PropagationSegment _seg; private readonly RK78Stepper _stepper;
+    public double MaxSub = 1.0;
+    public LocalReference(PropagationSolution sol)
+    {
+        _sol = sol; _seg = sol.Segments[0]; var dyn = sol.Dynamics;
+        _stepper = new RK78Stepper(dyn.Forces) { Context = _seg.Context, TimeArgument = dyn.TimeArgument };
+        _stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+    }
+    public (Vector3 r, Vector3 v) At(double t)
+    {
+        int k = _seg.FindStepIndex(System.Math.Min(t, _seg.DurationSeconds));
+        return FromStep(k, t - _seg.Steps[k].CumulativeTime);
+    }
+    public (Vector3 r, Vector3 v) FromStep(int k, double tau)
+    {
+        var st = _seg.Steps[k];
+        int n = System.Math.Max(1, (int)System.Math.Ceiling(16 * tau / st.StepSizeSeconds));
+        double h = tau / n;
+        var r = st.StartPosition; var v = st.StartVelocity; double tt = st.CumulativeTime;
+        var dyn = _sol.Dynamics;
+        lock (dyn.SyncRoot)
+        using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+        {
+            for (int i = 0; i < n; i++)
+            {
+                double hi = i == n - 1 ? (st.CumulativeTime + tau) - tt : h;
+                _stepper.Step(r, v, _seg.BaseEpoch, tt, hi, out r, out v, out _, out _);
+                tt += hi;
+            }
+        }
+        return (r, v);
+    }
+}
+
+
+// Per-step interpolant with separate position and velocity polynomials and per-node multiplicities
+public sealed class StepHermite2
+{
+    public static bool Chain = Environment.GetEnvironmentVariable("CHAIN") == "1";
+    private readonly PropagationSolution _sol; private readonly PropagationSegment _seg; private readonly double[] _theta;
+    private readonly int[] _mr, _mv; // multiplicities: position (r,v,a), velocity (v,a); _mv null: v = d/dt of position poly
+    private readonly RK78Stepper _stepper; private readonly Vector3 _endAcc;
+    private readonly Dictionary<int, (double[] zr, double[][] cr, double[] zv, double[][] cv)> _cache = new();
+    public StepHermite2(PropagationSolution sol, PropagationSegment seg, double[] theta, int[] mr, int[] mv, Vector3 endAcc)
+    {
+        _sol = sol; _seg = seg; _theta = theta; _mr = mr; _mv = mv; _endAcc = endAcc;
+        var dyn = sol.Dynamics;
+        _stepper = new RK78Stepper(dyn.Forces) { Context = seg.Context, TimeArgument = dyn.TimeArgument };
+        _stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+    }
+    (double[] zr, double[][] cr, double[] zv, double[][] cv) Build(int k)
+    {
+        if (_cache.TryGetValue(k, out var e)) return e;
+        var st = _seg.Steps[k]; double H = st.StepSizeSeconds;
+        int nn = _theta.Length;
+        var r = new Vector3[nn]; var v = new Vector3[nn]; var a = new Vector3[nn];
+        var dyn = _sol.Dynamics;
+        lock (dyn.SyncRoot)
+        using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+        {
+            for (int i = 0; i < nn; i++)
+            {
+                double th = _theta[i];
+                if (th == 0) { r[i] = st.StartPosition; v[i] = st.StartVelocity; a[i] = st.StartAcceleration; }
+                else if (th == 1)
+                {
+                    r[i] = st.EndPosition; v[i] = st.EndVelocity;
+                    a[i] = k + 1 < _seg.Steps.Count ? _seg.Steps[k + 1].StartAcceleration : _endAcc;
+                }
+                else if (Chain)
+                {
+                    // chained substeps from the previous node
+                    double thp = _theta[i - 1];
+                    _stepper.Step(r[i - 1], v[i - 1], _seg.BaseEpoch, st.CumulativeTime + thp * H, (th - thp) * H, out r[i], out v[i], out _, out _);
+                    a[i] = Accel(r[i], v[i], st.CumulativeTime + th * H);
+                }
+                else
+                {
+                    _stepper.Step(st.StartPosition, st.StartVelocity, _seg.BaseEpoch, st.CumulativeTime, th * H, out r[i], out v[i], out _, out _);
+                    a[i] = Accel(r[i], v[i], st.CumulativeTime + th * H);
+                }
+            }
+        }
+        var cr = new double[3][]; var cv = new double[3][]; double[] zr = null, zv = null;
+        for (int comp = 0; comp < 3; comp++)
+        {
+            var dr = new double[nn][]; var dv = new double[nn][];
+            for (int i = 0; i < nn; i++)
+            {
+                dr[i] = new[] { C(r[i], comp), C(v[i], comp) * H, C(a[i], comp) * H * H };
+                dv[i] = new[] { C(v[i], comp), C(a[i], comp) * H };
+            }
+            (zr, cr[comp]) = Herm.BuildVar(_theta, _mr, dr);
+            if (_mv != null) (zv, cv[comp]) = Herm.BuildVar(_theta, _mv, dv);
+        }
+        var res = (zr, cr, zv, cv);
+        _cache[k] = res;
+        return res;
+    }
+    public (Vector3 r, Vector3 v) At(double t)
+    {
+        if (t <= 0) return (_seg.Steps[0].StartPosition, _seg.Steps[0].StartVelocity);
+        int k = _seg.FindStepIndex(System.Math.Min(t, _seg.DurationSeconds));
+        var st = _seg.Steps[k];
+        if (t >= st.CumulativeTime + st.StepSizeSeconds) return (st.EndPosition, st.EndVelocity);
+        var (zr, cr, zv, cv) = Build(k);
+        double H = st.StepSizeSeconds, s = (t - st.CumulativeTime) / H;
+        var p = new double[3]; var q = new double[3];
+        for (int c = 0; c < 3; c++)
+        {
+            var (pp, dp) = Herm.Eval(zr, cr[c], s); p[c] = pp;
+            q[c] = cv != null && cv[0] != null ? Herm.Eval(zv, cv[c], s).p : dp / H;
+        }
+        return (new Vector3(p[0], p[1], p[2]), new Vector3(q[0], q[1], q[2]));
+    }
+    static double C(in Vector3 v, int c) => c == 0 ? v.X : c == 1 ? v.Y : v.Z;
+    private StateVector _sv;
+    public Vector3 AccelPublic(in Vector3 r, in Vector3 v, double tOffset) => Accel(r, v, tOffset);
+    // One force evaluation, as stage 0 of RK78Stepper computes it
+    Vector3 Accel(in Vector3 r, in Vector3 v, double tOffset)
+    {
+        var dyn = _sol.Dynamics;
+        _sv ??= new StateVector(Vector3.Zero, Vector3.Zero, dyn.Observer, dyn.Epoch, dyn.Frame);
+        var label = dyn.TimeArgument.StageEpochAt(_seg.BaseEpoch, tOffset, out var exact);
+        Integrator.UpdateStageState(_sv, r, v, label, exact);
+        using var stageTime = StageTime.Enter(_sv);
+        var ctx = _seg.Context.Value; Vector3 res = Vector3.Zero;
+        foreach (var f in dyn.Forces) res += f.Apply(_sv, ctx);
+        return res;
+    }
+}
+
+public static class Exp
+{
+    public static Vector3 EndAcceleration(PropagationSolution sol, PropagationSegment seg)
+    {
+        var dyn = sol.Dynamics;
+        var stepper = new RK78Stepper(dyn.Forces) { Context = seg.Context, TimeArgument = dyn.TimeArgument };
+        stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+        var l = seg.Steps[^1];
+        lock (dyn.SyncRoot)
+        using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+        {
+            stepper.Step(l.EndPosition, l.EndVelocity, seg.BaseEpoch, l.CumulativeTime + l.StepSizeSeconds, 1.0, out _, out _, out _, out _);
+        }
+        return stepper.StartAcceleration;
+    }
+
+    // k1 check: recomputed stage-0 acceleration and full step vs stored
+    public static void CheckK1(PropagationSolution sol)
+    {
+        var dyn = sol.Dynamics; var seg = sol.Segments[0];
+        var stepper = new RK78Stepper(dyn.Forces) { Context = seg.Context, TimeArgument = dyn.TimeArgument };
+        stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+        int accDiff = 0, endDiff = 0; double maxAcc = 0;
+        lock (dyn.SyncRoot)
+        using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+        {
+            foreach (var st in seg.Steps)
+            {
+                stepper.Step(st.StartPosition, st.StartVelocity, seg.BaseEpoch, st.CumulativeTime, st.StepSizeSeconds,
+                    out var p, out var v, out _, out _);
+                if (!stepper.StartAcceleration.Equals(st.StartAcceleration)) { accDiff++; maxAcc = System.Math.Max(maxAcc, (stepper.StartAcceleration - st.StartAcceleration).Magnitude()); }
+                if (!p.Equals(st.EndPosition) || !v.Equals(st.EndVelocity)) endDiff++;
+                // also a shortened step's stage 0
+                stepper.Step(st.StartPosition, st.StartVelocity, seg.BaseEpoch, st.CumulativeTime, st.StepSizeSeconds * 0.37,
+                    out _, out _, out _, out _);
+                if (!stepper.StartAcceleration.Equals(st.StartAcceleration)) accDiff++;
+            }
+        }
+        Console.WriteLine($"  k1 check: steps {seg.Steps.Count} stage0 accel differs {accDiff} (max {maxAcc:E2}), full-step end differs {endDiff}");
+    }
+
+    sealed class Stat
+    {
+        public double MaxR, SumR2, MaxV, SumV2; public int N;
+        public void Add(Vector3 dr, Vector3 dv)
+        {
+            double r = dr.Magnitude(), v = dv.Magnitude();
+            MaxR = System.Math.Max(MaxR, r); MaxV = System.Math.Max(MaxV, v); SumR2 += r * r; SumV2 += v * v; N++;
+        }
+        public override string ToString() =>
+            $"pos max {MaxR,9:E2} rms {System.Math.Sqrt(SumR2 / N),9:E2} m | vel max {MaxV,9:E2} rms {System.Math.Sqrt(SumV2 / N),9:E2} m/s";
+    }
+
+    public static void Main(string[] a)
+    {
+        var b = new RK78Benchmarks(); b.GlobalSetup();
+        var cases = new (string, Func<RK78Benchmarks, CentralBodyPropagator>)[] {
+            ("LEO", x => x.BuildLeoPropagator()), ("SSO", x => x.BuildSsoPropagator()),
+            ("GEO", x => x.BuildGeoPropagator()), ("LEOdragSRP", x => x.BuildLeoDragSrpPropagator()), ("GTO", x => x.BuildGtoPropagator()) };
+        string mode = a.Length > 0 ? a[0] : "acc";
+        if (mode == "ovh") { foreach (var (name, build) in cases) if (a.Length < 2 || a[1] == "all" || a[1] == name) Overhead(name, build, b); return; }
+        if (mode == "dbg2") { foreach (var (name, build) in cases) if (name == a[1]) Debug2(build, b, double.Parse(a[2]), a.Length > 3 ? a[3] : "E"); return; }
+        if (mode == "dbg") { foreach (var (name, build) in cases) if (name == a[1]) Debug(build, b); return; }
+        foreach (var (name, build) in cases)
+        {
+            if (a.Length > 1 && a[1] != "all" && a[1] != name) continue;
+            if (mode == "acc") Accuracy(name, build, b, a.Length > 2 ? double.Parse(a[2]) : 1e-11);
+            else Timing(name, build, b, a.Length > 2 ? int.Parse(a[2]) : 15);
+        }
+    }
+
+    static void Debug2(Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b, double tol, string variant)
+    {
+        var sA = Run(build, b, tol, 1.0); var seg = sA.Segments[0];
+        var th = variant == "E" ? new[] { 0, 1.0 / 3, 2.0 / 3, 1.0 } : variant == "G" ? new[] { 0, 0.2, 0.4, 0.6, 0.8, 1.0 } : new[] { 0, 0.25, 0.5, 0.75, 1.0 };
+        var mr = th.Select(_ => 3).ToArray();
+        var mv = th.Select(_ => 2).ToArray();
+        var sh = new StepHermite2(sA, seg, th, mr, mv, EndAcceleration(sA, seg));
+        var loc = new LocalReference(sA);
+        double gr = 0, gv = 0, gcr = 0, gcv = 0;
+        for (int k = 0; k < seg.Steps.Count; k++)
+        {
+            var st = seg.Steps[k]; double er = 0, ev = 0, cr = 0, cv = 0;
+            for (int j = 1; j < 40; j++)
+            {
+                double tau = st.StepSizeSeconds * j / 40.0; double t = st.CumulativeTime + tau;
+                var (rl, vl) = loc.FromStep(k, tau); var (rc, vc) = sA.InterpolateAtElapsed(t); var (ri, vi) = sh.At(t);
+                er = System.Math.Max(er, (ri - rl).Magnitude()); ev = System.Math.Max(ev, (vi - vl).Magnitude());
+                cr = System.Math.Max(cr, (rc - rl).Magnitude()); cv = System.Math.Max(cv, (vc - vl).Magnitude());
+            }
+            var (re, ve) = loc.FromStep(k, st.StepSizeSeconds);
+            double le = (st.EndVelocity - ve).Magnitude();
+            gr = System.Math.Max(gr, er); gv = System.Math.Max(gv, ev); gcr = System.Math.Max(gcr, cr); gcv = System.Math.Max(gcv, cv);
+            if (ev > 2 * System.Math.Max(cv, le)) Console.WriteLine($"k {k,3} h {st.StepSizeSeconds,8:F1} |r| {st.StartPosition.Magnitude():E3} vel: interp {ev:E2} current {cv:E2} step-end local {le:E2} | pos interp {er:E2} current {cr:E2}");
+        }
+        Console.WriteLine($"{variant} tol {tol:E0}: max pos interp {gr:E2} current {gcr:E2} | max vel interp {gv:E2} current {gcv:E2}");
+    }
+
+    static void Debug(Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b)
+    {
+        var sA = Run(build, b, 1e-11, 1.0); var seg = sA.Segments[0];
+        var sh = new StepHermite(sA, seg, new[] { 0, 1.0, 0.5 }, EndAcceleration(sA, seg));
+        for (int k = 0; k < seg.Steps.Count; k++)
+        {
+            var st = seg.Steps[k]; double mr = 0, mv = 0, th = 0;
+            for (int j = 1; j < 50; j++)
+            {
+                double t = st.CumulativeTime + st.StepSizeSeconds * j / 50.0;
+                var (rc, vc) = sA.InterpolateAtElapsed(t); var (ri, vi) = sh.At(t);
+                double dr = (ri - rc).Magnitude(); if (dr > mr) { mr = dr; th = j / 50.0; } mv = System.Math.Max(mv, (vi - vc).Magnitude());
+            }
+            Console.WriteLine($"k {k,3} h {st.StepSizeSeconds,8:F2} maxdr {mr:E2} at th {th:F2} maxdv {mv:E2}");
+        }
+    }
+
+    static void Overhead(string name, Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b)
+    {
+        var sol = build(b).Propagate(); var seg = sol.Segments[0]; var dyn = sol.Dynamics;
+        var sh = new StepHermite2(sol, seg, new[] { 0, 0.5, 1.0 }, new[] { 3, 3, 3 }, null, Vector3.Zero);
+        int k = seg.Steps.Count / 2; var st = seg.Steps[k];
+        double t = st.CumulativeTime + 0.37 * st.StepSizeSeconds;
+        int n = 4000;
+        var stepper = new RK78Stepper(dyn.Forces) { Context = seg.Context, TimeArgument = dyn.TimeArgument };
+        stepper.Reset(dyn.Observer, dyn.Frame, dyn.Epoch);
+        var tA = new List<double>(); var tB = new List<double>(); var tC = new List<double>(); var tD = new List<double>();
+        for (int r = 0; r < 15; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < n; i++) dyn.StateAt(seg, t);
+            sw.Stop(); tA.Add(sw.Elapsed.TotalMilliseconds * 1000 / n);
+            sw.Restart();
+            lock (dyn.SyncRoot)
+            using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+                for (int i = 0; i < n; i++) for (int j = 0; j < 13; j++) sh.AccelPublic(st.StartPosition, st.StartVelocity, st.CumulativeTime + 0.37 * j / 13 * st.StepSizeSeconds);
+            sw.Stop(); tB.Add(sw.Elapsed.TotalMilliseconds * 1000 / n);
+            // forces only, one stage state, no label computation
+            var sv = new StateVector(st.StartPosition, st.StartVelocity, dyn.Observer, seg.BaseEpoch.AddSeconds(t), dyn.Frame);
+            var ctx = seg.Context.Value;
+            sw.Restart();
+            lock (dyn.SyncRoot)
+            using (Frame.UseOrientationCache(dyn.OrientationCacheFrame, dyn.OrientationCache))
+            using (StageTime.Enter(sv))
+                for (int i = 0; i < n; i++) for (int j = 0; j < 13; j++) { Vector3 acc = Vector3.Zero; foreach (var f in dyn.Forces) acc += f.Apply(sv, ctx); }
+            sw.Stop(); tC.Add(sw.Elapsed.TotalMilliseconds * 1000 / n);
+            sw.Restart();
+            for (int i = 0; i < n * 13; i++) dyn.TimeArgument.StageEpochAt(seg.BaseEpoch, t + i * 1e-3, out _);
+            sw.Stop(); tD.Add(sw.Elapsed.TotalMilliseconds * 1000 / n);
+        }
+        tA.Sort(); tB.Sort(); tC.Sort(); tD.Sort();
+        Console.WriteLine($"{name,-11} per shortened step: StateAt {tA[7]:F2} us | 13 x (label + stage state + StageTime + forces) {tB[7]:F2} us | 13 x forces at one state {tC[7]:F2} us | 13 x StageEpochAt {tD[7]:F2} us; forces: {string.Join(", ", dyn.Forces.Select(f => f.GetType().Name))}");
+    }
+
+    static PropagationSolution Run(Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b, double tol, double minMs)
+    {
+        RK78Benchmarks.Tol = tol; RK78Benchmarks.MinStepMs = minMs;
+        var s = build(b).Propagate();
+        RK78Benchmarks.Tol = 1e-11; RK78Benchmarks.MinStepMs = 1.0;
+        return s;
+    }
+
+    static void Accuracy(string name, Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b, double tol)
+    {
+        var sA = Run(build, b, tol, 1.0);
+        var sR = Run(build, b, 1e-14, 1e-3);
+        var sR2 = Run(build, b, 1e-13, 1e-3);
+        var seg = sA.Segments[0];
+        Console.WriteLine($"== {name} tol {tol:E0}: segments {sA.Segments.Count}, steps {seg.Steps.Count}, mean step {seg.DurationSeconds / seg.Steps.Count:F1} s, min {seg.Steps.Min(s => s.StepSizeSeconds):F3} s, max {seg.Steps.Max(s => s.StepSizeSeconds):F1} s; ref steps {sR.Segments[0].Steps.Count}");
+        CheckK1(sA);
+        var nh = new NeighbourHermite(seg, EndAcceleration(sA, seg));
+        var variants = new (string, int[], int)[]
+        {
+            ("Q5  quintic r,v,a at the 2 step ends", new[] { 0, 1 }, 0),
+            ("N3  3 boundaries k-1..k+1 (deg 8)", new[] { 0, 1, -1 }, 0),
+            ("N4  4 boundaries k-1..k+2 (deg 11)", new[] { 0, 1, -1, 2 }, 0),
+            ("N4v 4 boundaries, v by (v,a) Hermite", new[] { 0, 1, -1, 2 }, 1),
+            ("P4  4 past boundaries k-2..k+1", new[] { 0, 1, -1, -2 }, 0),
+            ("N6  6 boundaries k-2..k+3 (deg 17)", new[] { 0, 1, -1, 2, -2, 3 }, 0),
+        };
+        var stCur = new Stat(); var stRef2 = new Stat(); var stHerm = new Stat();
+        var stV = variants.Select(_ => new Stat()).ToArray(); var stVd = variants.Select(_ => new Stat()).ToArray();
+        var stNode = new Stat();
+        double grid = name == "GEO" || name == "GTO" ? 7.0 : 1.0;
+        double dur = seg.DurationSeconds;
+        for (double t = 0.5 * grid; t < dur; t += grid)
+        {
+            var (rc, vc) = sA.InterpolateAtElapsed(t);
+            var (rr, vr) = sR.InterpolateAtElapsed(t);
+            var (r2, v2) = sR2.InterpolateAtElapsed(t);
+            stCur.Add(rc - rr, vc - vr); stRef2.Add(r2 - rr, v2 - vr);
+            var (rh, vh) = seg.InterpolateAt(t); stHerm.Add(rh - rr, vh - vr);
+            for (int i = 0; i < variants.Length; i++)
+            {
+                var (ri, vi) = nh.At(t, variants[i].Item2, variants[i].Item3);
+                stV[i].Add(ri - rr, vi - vr); stVd[i].Add(ri - rc, vi - vc);
+            }
+        }
+        foreach (var st in seg.Steps)
+        {
+            var (rr, vr) = sR.InterpolateAtElapsed(st.CumulativeTime);
+            stNode.Add(st.StartPosition - rr, st.StartVelocity - vr);
+        }
+        Console.WriteLine($"  vs reference (1e-14):");
+        Console.WriteLine($"   ref 1e-13 vs 1e-14                  {stRef2}");
+        Console.WriteLine($"   A at step boundaries (nodes)        {stNode}");
+        Console.WriteLine($"   A current shortened steps           {stCur}");
+        Console.WriteLine($"   C1  cubic Hermite (events)          {stHerm}");
+        for (int i = 0; i < variants.Length; i++) Console.WriteLine($"   {variants[i].Item1,-36}{stV[i]}");
+        Console.WriteLine($"  candidate - current shortened step:");
+        for (int i = 0; i < variants.Length; i++) Console.WriteLine($"   {variants[i].Item1,-36}{stVd[i]}");
+        // per-step variants and the local reference
+        var endAcc = EndAcceleration(sA, seg);
+        var steps = new (string, double[], int[], int[])[] {
+            ("A 0,1/2,1 r(333) v=r'", new[] { 0, 0.5, 1.0 }, new[] { 3, 3, 3 }, null),
+            ("E 0,1/3,2/3,1 r(3333) v(2222)", new[] { 0, 1.0 / 3, 2.0 / 3, 1.0 }, new[] { 3, 3, 3, 3 }, new[] { 2, 2, 2, 2 }),
+        };
+        var sh = steps.Select(x => new StepHermite2(sA, seg, x.Item2, x.Item3, x.Item4, endAcc)).ToArray();
+        var loc = new LocalReference(sA);
+        var lCur = new Stat(); var lN4 = new Stat(); var lS = steps.Select(_ => new Stat()).ToArray(); var gS = steps.Select(_ => new Stat()).ToArray(); var dS = steps.Select(_ => new Stat()).ToArray();
+        var lEnd = new Stat();
+        for (int k = 0; k < seg.Steps.Count; k++)
+        {
+            var st = seg.Steps[k];
+            var (re, ve) = loc.FromStep(k, st.StepSizeSeconds);
+            lEnd.Add(st.EndPosition - re, st.EndVelocity - ve);
+        }
+        for (double t = 0.5 * grid; t < dur; t += grid)
+        {
+            var (rl, vl) = loc.At(t);
+            var (rc, vc) = sA.InterpolateAtElapsed(t);
+            var (rr, vr) = sR.InterpolateAtElapsed(t);
+            lCur.Add(rc - rl, vc - vl);
+            var (rn, vn) = nh.At(t, new[] { 0, 1, -1, 2 }); lN4.Add(rn - rl, vn - vl);
+            for (int i = 0; i < steps.Length; i++) { var (ri, vi) = sh[i].At(t); lS[i].Add(ri - rl, vi - vl); gS[i].Add(ri - rr, vi - vr); dS[i].Add(ri - rc, vi - vc); }
+        }
+        Console.WriteLine($"  vs reference (1e-14), per-step:");
+        for (int i = 0; i < steps.Length; i++) Console.WriteLine($"   {steps[i].Item1,-36}{gS[i]}");
+        Console.WriteLine($"  E - current shortened step:");
+        for (int i = 0; i < steps.Length; i++) Console.WriteLine($"   {steps[i].Item1,-36}{dS[i]}");
+        Console.WriteLine($"  vs local reference (exact flow from the start of the step, 1 s RK8 substeps):");
+        Console.WriteLine($"   step end (local error of the step)  {lEnd}");
+        Console.WriteLine($"   current shortened steps             {lCur}");
+        Console.WriteLine($"   N4                                  {lN4}");
+        for (int i = 0; i < steps.Length; i++) Console.WriteLine($"   {steps[i].Item1,-36}{lS[i]}");
+        return;
+        for (int i = 0; i < variants.Length; i++) Console.WriteLine($"   {variants[i].Item1,-36}{stVd[i]}");
+    }
+
+    static void Timing(string name, Func<RK78Benchmarks, CentralBodyPropagator> build, RK78Benchmarks b, int reps)
+    {
+        var sol = build(b).Propagate();
+        var seg = sol.Segments[0];
+        int nOut = sol.StateVectors.Count;
+        var ts = sol.StateVectors.Select(s => (s.Epoch - sol.Segments[0].BaseEpoch).TotalSeconds).ToArray();
+        var off = new[] { 0, 1, -1, 2 };
+        var cur = new List<double>(); var cand = new List<double>();
+        for (int r = 0; r < reps + 5; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < nOut; i++) sol.InterpolateAt(sol.StateVectors[i].Epoch);
+            sw.Stop(); if (r >= 5) cur.Add(sw.Elapsed.TotalMilliseconds);
+            sw.Restart();
+            var nh = new StepHermite2(sol, seg, new[] { 0, 1.0 / 3, 2.0 / 3, 1.0 }, new[] { 3, 3, 3, 3 }, new[] { 2, 2, 2, 2 }, EndAcceleration(sol, seg));
+            for (int i = 0; i < nOut; i++) nh.At(ts[i]);
+            sw.Stop(); if (r >= 5) cand.Add(sw.Elapsed.TotalMilliseconds);
+        }
+        cur.Sort(); cand.Sort();
+        Console.WriteLine($"{name,-11} outputs {nOut} steps {seg.Steps.Count}: shortened steps {cur[cur.Count / 2]:F2} ms, E per-step Hermite (2 shortened steps + 2 accel per step, + end accel) {cand[cand.Count / 2]:F3} ms");
+    }
+}

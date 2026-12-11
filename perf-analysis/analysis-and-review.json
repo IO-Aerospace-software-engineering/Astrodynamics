@@ -1,0 +1,1147 @@
+[
+ {
+  "area": "dense-output",
+  "analysis": {
+   "area_summary": "Measured on this 4-core machine, in a prototype outside the repository. The harness is /tmp/claude-0/s/977846568912/scratchpad/dense and /tmp/claude-0/s/977846568912/scratchpad/dense-wt. It is built with AssemblyName IO.Astrodynamics.ConformanceRunner so that it reaches the internals through the existing InternalsVisibleTo. The library edits were made in the worktree wt-dense, which has been removed. Every A/B comparison ran in the same process, interleaved, 31 repetitions. The figures are medians; the quartile spread was about ±1-2 %.\n\n**What a state inside an accepted step costs.** Every RK7(8) state inside an accepted step is one shortened RK7(8) step from the start of that step: PropagationDynamics.StateAt -> StateInsideStep -> Step, PropagationDynamics.cs:299-318, 374-396 (#363). That is 13 force evaluations per state. The force sums are 93-95 % of a shortened step:\n- LEO: 24.3 µs per StateAt, of which 22.6 µs for the 13 force sums.\n- GEO (Moon, Sun): 41.7 µs, of which 38.8 µs.\n- LEO with drag and SRP: 35.2 µs, of which 33.3 µs.\n- The stepper's own overhead (StageEpochAt ×13) is 0.77 µs, so there is nothing to gain inside the stepper itself.\n\n**Who pays it.**\n- Outputs (PropagatorBase.GenerateOutput, PropagatorBase.cs:1679-1702) dominate.\n- The attitude samples (PropagatorBase.cs:1739, 1784) reuse outputs except at activations and leads.\n- The event bisection (RK78Integrator.FindRootInsideStep, about line 852; BisectionEventFinder, 1e-10 s and about 40 iterations) costs about 40×13 evaluations per event.\n- The conjunction TCA bisection (ConjunctionAssessment.cs:3437 InterpolateAt, about 40 reads per TCA per participant).\n- Covariance outputs (StateAndCovarianceAt, PropagationDynamics.cs:254) add the variational equations on the same shortened step.\n\n**Share of the run (with the current code).** With the default output step of 60 s against steps of 100-300 s in LEO, the outputs cost about as much as the integration: LEO RK7(8) at 1e-9, one day, 3.16 ms in total. At 10 s outputs they are about 80 % of the run: LEO 14.9 ms, SSO 15.5 ms, GEO 368 ms, LEO drag+SRP 22.5 ms. For GEO even at 60 s they are most of the run, 61.5 ms, because a GEO step lasts about 3000 s.\n\n**Accuracy baseline (current shortened steps).** At 1e-11, against a 1e-14 reference, the error is the integrator's own:\n- LEO 2.55e-5 m / 2.8e-8 m/s\n- SSO 3.2e-5 m\n- GEO 1.2e-6 m (the reference does not resolve GEO below 1.3e-6 m)\n- LEO drag+SRP 7.2e-7 m\n\nAgainst the exact flow from the step's start node, a state inside a step is off by about the step's local error.\n\n**Cheaper interpolants.** Every cheaper interpolant of the accepted-step data is far worse:\n- Cubic Hermite: 11-12 m in LEO and SSO, 1.9 m with drag+SRP.\n- Quintic Hermite per step: 2.4 mm.\n- High-order Hermite on neighbouring steps: fine on smooth orbits, but 2.6 mm to 6.5 m with drag+SRP, where shadow contact cuts (#445) make the steps non-uniform.\n\n**The two levers that hold.**\n1. Exact and bit for bit: reuse the stored step-start acceleration as stage 0 of every shortened step. That removes 1 evaluation in 13, -6 to -7 %.\n2. A per-step confluent Hermite built from shortened steps at fixed interior nodes, computed once per step on demand and cached. It reaches the integrator's own error, gives 4 to 13 times faster outputs when there are several outputs per step, but moves every output below the integrator's error and is slower with sparse outputs.",
+   "candidates": [
+    {
+     "id": "K1",
+     "title": "Reuse AcceptedStep.StartAcceleration as stage 0 of every shortened RK7(8) step (outputs, GetStateVector, attitude samples, covariance outputs, event bisection, conjunction readers)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:97-162 (Step; stage 0 at line 109)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:388-396 (Step -> _stepper.Step at line 393)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:359-372 (ShortenedStepCore, covariance path)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:889-893 (StateInsideStep, event bisection and restart state)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Propagators/Rk78OutputAccuracyTests.cs:133-160 (the test that counts 13 evaluations becomes 12)"
+     ],
+     "description": "Add an overload StepWithStart(pos0, vel0, baseEpoch, tOffset, h, Vector3? startAcceleration, out ...) to RK78Stepper. It sets `_kVel[0] = startAcceleration ?? ComputeAcceleration(_stageStates[0])` and still updates stage state 0, because the variational equations read it. Step(...) forwards with null. Call it with step.StartAcceleration from PropagationDynamics.Step (line 393) and from RK78Integrator.StateInsideStep (line 891). The covariance shortened step (ShortenedStepCore) takes the same stage-0 acceleration. Its stage-0 Jacobian could also be cached per step; that part is unmeasured.\n\nAcceptedStep.StartAcceleration is the stage-0 acceleration of the accepted step: same state, same TDB base, same exact stage time (#389 StageTime), same force context. The prototype checked that the recomputed value equals the stored one bit for bit. The integrator's full step itself keeps computing stage 0 (FSAL is not possible: stage 12 of RK8(7)13M is not evaluated at the 8th-order end state).",
+     "measured_gain": "Measured, worktree, K1 on against off interleaved, 31 reps, medians, outputs every 10 s, tol 1e-11, one day:\n- LEO 15.38 -> 14.39 ms (-6.5 %)\n- SSO 15.84 -> 14.89 ms (-6.0 %)\n- GEO (Moon, Sun) 376.1 -> 350.5 ms (-6.8 %)\n- LEO drag+SRP 24.94 -> 23.36 ms (-6.3 %)\n\nThe noise (quartile spread) was about ±1-2 %. The gain scales with the share of the run spent in states inside steps: about -1/13 of that share, so -3 % at the default 60 s output in LEO, and about -7 % of the event bisection and of the conjunction TCA reads.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Unit check in five cases (LEO, SSO, GEO, LEO drag+SRP, GTO) at tol 1e-9, 1e-11 and 1e-13. The stage-0 acceleration recomputed with the segment context equals the stored StartAcceleration bit for bit in every step (0 differences). Full-size shortened steps reproduce the stored step ends bit for bit.\n\nEnd to end, with K1 on and off, all outputs were identical bit for bit (0 differences in the 4 timed cases).\n\nTest suite run in the worktree with K1=1, filter (Propagat|Ssa|Conjunction|Maneuver|Gmat|Conformance) and not LongValidation, so the Validation goldens are included. Result: 4729 passed, 1 failed. The failure is Rk78OutputAccuracyTests.AStateCostsThirteenEvaluationsInsideAStep_AndNoneAtABoundary, which expects 13 evaluations and now counts 12. That test documents the cost, not a result, and only needs updating.",
+     "decisions_touched": "- #363 (a state inside a step is one shortened RK7(8) step): unchanged in result; its documented cost of 13 force evaluations becomes 12 (docs/reference/integrators.md lines 59-64, 211, 220; root CLAUDE.md 'PropagationSolution' wording '13 force evaluations inside a step').\n- #389 StageTime: stage 0 is evaluated at the same exact time, so the reused value is identical.\n- #501 TT argument: same time argument.\n- #782 (a run's solutions evaluate the forces of the run under DynamicsSyncRoot): unchanged.\n- #445 contact cuts and #569/#578 event bisection: same values, fewer evaluations.",
+     "risks": "1. A user force that is not a pure function of (state, time, context) would no longer be called for stage 0 of a read: for example, a force with internal state, or one that counts its calls as the test does. The library's forces are pure.\n2. StartAcceleration must stay the true stage-0 acceleration of the accepted step on every path that builds an AcceptedStep: RK78Integrator's three AddStep sites (lines about 500, 569, 609); a contact cut; a restart after an impulse; a hand-built PropagationSegment from new PropagationSegment(baseEpoch, steps), which is public. The last one is the real risk: a user-built segment whose StartAcceleration is not the dynamics' acceleration would give different reads.\n   - Mitigation: use the stored value only for segments the library integrated (an internal flag on the segment, or the Dynamics path only, which already requires a library run).",
+     "effort": "S"
+    },
+    {
+     "id": "E3",
+     "title": "Per-step confluent Hermite of shortened steps at 1/3 and 2/3 of the step (dense output built from exact interior states), cached per step, for outputs and GetStateVector",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:299-318 (StateAt)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:374-396 (StateInsideStep, Step)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:97-186 (StepWithStart and a single-evaluation AccelerationAt(pos, vel, baseEpoch, tOffset) through UpdateStageState and StageTime.Enter)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1702 (GenerateOutput), 1739, 1784",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs:128-132, 303-307",
+      "IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Propagators/OutputGridTests.cs:25-37"
+     ],
+     "description": "On the first read inside step k, compute and cache, under the dynamics lock, keyed by (segment, k), the 60 Newton coefficients of two polynomials.\n\nNode data:\n- At θ = 1/3 and 2/3: the shortened steps from the step start (K1 reuse, 12 evaluations each), then one force evaluation at each interior state to get its acceleration.\n- At θ = 0: the stored start node (r, v, a).\n- At θ = 1: the stored end position and velocity; the end acceleration is the next step's StartAcceleration (same double time), or one evaluation for the last step of a segment.\n\nPolynomials:\n- Position: degree 11, confluent on (r, v·h, a·h²) at the 4 nodes.\n- Velocity: a separate polynomial of degree 7 on (v, a·h) at the 4 nodes, not the derivative of the position polynomial.\n\nThat is 26 evaluations per step read once, then about 0.1 µs per read.\n\nThe velocity must be its own polynomial. The node data of shortened steps are not derivative-consistent: d r_RK/dτ − v_RK is of the order of the local error divided by τ. Variants that differentiate the position polynomial (nodes 0, 1/2, 1, or 4 nodes) put the velocity 15-20× above the local velocity error.\n\nTo keep outputs equal to GetStateVector, and outputs independent of the output grid (OutputGridTests), the rule must be uniform: every read inside an RK7(8) step, whatever the number of reads in it.\n\nEvents (#569/#578), contact cuts (#445), impulse restarts (#575), the covariance outputs (StateAndCovarianceAt) and the conjunction reads would keep the exact shortened step at first. See EV and TCA for those.\n\nGuard for long steps on eccentric orbits: see E5, which supersedes E3 if adopted.",
+     "measured_gain": "Measured, worktree, current (shortened steps without K1) against K1+E3, interleaved, medians, one day.\n\nTol 1e-11, MaxStep 300 s:\n- Outputs every 10 s: LEO 15.50 -> 4.15 ms (3.7×), SSO 15.75 -> 3.68 (4.3×), GEO 380.9 -> 42.3 (9×), LEO drag+SRP 24.52 -> 11.64 (2.1×).\n- Outputs every 60 s: LEO 3.58 -> 3.53, SSO 3.61 -> 3.38, GEO 72.6 -> 37.7 (1.9×), drag+SRP 8.29 -> 11.15 (+35 %, slower).\n- Outputs every 300 s: LEO 1.69 -> 2.19, SSO 1.67 -> 2.20, GEO 24.1 -> 36.4, drag+SRP 5.58 -> 6.31 (all slower: 26 evaluations per step read against 13).\n\nLibrary defaults (tol 1e-9, MaxStep 1 day):\n- Outputs every 60 s: LEO 3.16 -> 2.25 (-29 %), SSO 3.21 -> 2.11 (-34 %), GEO 61.5 -> 4.65 (13×), drag+SRP 6.12 -> 6.56 (+7 %).\n- Outputs every 10 s: LEO 14.94 -> 2.70, SSO 15.46 -> 2.32, GEO 368.1 -> 8.53, drag+SRP 22.52 -> 6.97.\n\nThe break-even is about 2.2 reads per step (26/12). The quartile spread was about ±2 %.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Two references:\n- Per step: the exact flow from the step's start node, chained RK8 substeps of h/16, which isolates the interpolation error from the global error.\n- Global: the same propagation at 1e-14.\n\nMaxima over 39 points per step, E3 [current shortened step], local error at the step end in parentheses:\n- Tol 1e-11, LEO: 3.53e-7 m [3.38e-7] (3.36e-7); 4.71e-10 m/s [4.54e-10] (4.59e-10).\n- SSO: 4.35e-7 [4.23e-7]; 6.62e-10 [6.22e-10].\n- GEO: 3.21e-7 [3.18e-7]; 2.27e-11 [2.27e-11].\n- LEO drag+SRP: 5.36e-8 [5.35e-8]; 6.09e-11 [6.11e-11].\n- E3 minus current at 1e-11: at most 1.42e-7 m and 6.6e-10 m/s, against a global error of 2.5e-5 m (LEO).\n- Tol 1e-9: LEO 7.72e-5 m [7.52e-5] (local 7.73e-5), 1.29e-7 m/s [1.26e-7]. SSO 9.29e-5 [9.00e-5]. drag+SRP 1.08e-6 [1.07e-6]. GEO at MaxStep 1 day (steps of about 3100 s) 4.60e-4 m [4.57e-4] (local 4.61e-4). E3 minus current at most 2.6e-5 m in LEO and 1.5e-4 m in GEO.\n- Tol 1e-13: within 1 % of the current values; E3 minus current at most 5e-9 m.\n\nFailure: GTO (a = 24400 km, e = 0.73, EGM 10×10, Moon, Sun, MaxStep 1 day). The positions are fine, but the velocity degrades:\n- 1e-9: 7.22e-7 m/s against 2.02e-7 (current) and a local 2.33e-7.\n- 1e-11: 9.49e-9 against 1.06e-9 (current), and up to 9× the current value per step on the perigee and apogee arcs.\n- 1e-13: fine.\n\nThe degree-7 velocity polynomial does not hold over long steps of an eccentric orbit. So E3 alone degrades on a GTO: use E5.",
+     "decisions_touched": "- #363: replaces 'one shortened step per state' with an interpolant of shortened steps. This is an S. Guillet design decision, because every RK7(8) output, stored state, attitude sample and GetStateVector moves below the integrator's error, so the goldens get recaptured.\n- OutputGridTests (outputs bit for bit independent of the grid): kept only with a uniform rule.\n- PropagatedEphemeris and the SPK (#861, #915, #933) read the outputs, so they move at the same level.\n- The conformance runner's report and the GMAT comparisons move below their tolerances (to be re-measured).\n- #389 StageTime and #501 TT: the node evaluations use the stepper's own StageEpochAt, UpdateStageState and StageTime.Enter, so they are unaffected.\n- #445: the nodes lie within one accepted step, never across a contact; validated with steps down to 0.002 s with drag+SRP.\n- #782: the cache sits under DynamicsSyncRoot.",
+     "risks": "- Sparse outputs (an output step at or above the integration step) are slower, up to +50 % at 300 s outputs, because 26 evaluations replace 13 per step read.\n- The GTO velocity degrades (see E5).\n- Memory: 60 doubles per step read, cached, about 0.5 MB for 1000 steps; it could be dropped at the end of GenerateOutput, but GetStateVector after the run then rebuilds it.\n- Every golden that reads RK7(8) outputs is recaptured.\n- The velocity and position polynomials are not derivative-consistent with each other: below the integrator's error, but visible to a test that differentiates positions.",
+     "effort": "M"
+    },
+    {
+     "id": "E5",
+     "title": "Same as E3 with nodes at 1/4, 1/2 and 3/4 (5 nodes): position degree 14 on (r, v·h, a·h²), velocity its own degree-9 polynomial on (v, a·h)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:299-318, 374-396",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:97-186",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1702"
+     ],
+     "description": "E3 with three interior nodes in place of two. It costs 3×12 + 3 = 39 evaluations per step read (end acceleration from the next step's StartAcceleration). This fixes the GTO velocity, where the degree-7 velocity polynomial of E3 fails on long steps of an eccentric orbit. The cache, uniform rule and scope are as in E3. Break-even: about 3.3 reads per step (39/12).",
+     "measured_gain": "Accuracy measured; timing estimated, not run end to end. The cost per step read is 39 evaluations against 26 for E3. The estimate scales E3's measured times by the evaluation count:\n- Outputs every 10 s, tol 1e-11: LEO about 15.5 -> 5.5 ms (2.8×), GEO about 381 -> 60 ms (6×).\n- Defaults (tol 1e-9, outputs every 60 s): LEO about 3.16 -> 2.8 ms (-10 %), GEO about 61.5 -> 6.5 ms (9×); drag+SRP slower, about +20 %.\n- Sparse outputs: slower, up to about 2×.\n\nTo be measured in the implementation session.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Against the per-step local reference (exact flow from the step's start node, RK8 at h/16), max over the run, E5 [current shortened step]:\n- GTO 1e-11: position 8.83e-7 m [7.25e-7], velocity 1.21e-9 m/s [1.06e-9]. E3 gave 9.47e-9 m/s.\n- GTO 1e-9: 1.34e-4 m [1.08e-4], 2.13e-7 m/s [1.86e-7].\n- GTO 1e-13: 5.16e-7 [5.17e-7], 4.64e-10 [4.65e-10].\n- LEO 1e-9 (MaxStep 1 day): 7.48e-5 m [6.03e-5], 1.18e-7 m/s [1.01e-7]. E3: 7.58e-5 and 1.25e-7.\n- LEO drag+SRP 1e-9: 1.01e-6 [8.15e-7], 1.41e-9 [1.20e-9]. E3: 1.03e-6 and 1.57e-9.\n\nE5 is within about 1.25× of the current error per step everywhere measured, which is at or below the local error at the step end. For a release, the GTO case would also need the global comparison against 1e-14 and a Molniya case.",
+     "decisions_touched": "Same as E3: #363, OutputGridTests (uniform rule), the goldens, PropagatedEphemeris and SPK reads, the conformance report. This is an S. Guillet design decision.",
+     "risks": "- More evaluations per step than E3, so the sparse-output penalty is larger (an output step at or above the integration step: up to about 2× slower than today).\n- Wins only where there are at least about 4 reads per step:\n  - dense outputs;\n  - GEO and other long steps at the 60 s default;\n  - conjunction and attitude reads.\n- Still unvalidated on Molniya, on hyperbolic and lunar orbits, and in SSB mode (where #904 changes the step-control norm).",
+     "effort": "M"
+    },
+    {
+     "id": "HYB",
+     "title": "Hybrid rule: E3 or E5 only for steps that hold at least N reads, the exact shortened step otherwise",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1702",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:299-318",
+      "IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Propagators/OutputGridTests.cs:25-37"
+     ],
+     "description": "Count the output epochs per accepted step in GenerateOutput. Use the interpolant where the count is at least 3 (E3) or 4 (E5), and the shortened step elsewhere. This avoids the sparse-output penalty, keeping the gain of E3/E5 at dense outputs and today's cost at sparse ones.",
+     "measured_gain": "Estimated from the E3 measurements: the best of the two columns per case.\n- At 10 s outputs, E3's gains: LEO 3.7×, GEO 9×.\n- At 300 s outputs, today's cost, against E3's +30 to +50 %.\n- At the 60 s default, today's cost in LEO (2 to 3 outputs per step), GEO 1.9× to 13×.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "As for E3 and E5 in the steps that use them, and bit for bit with today in the others.",
+     "decisions_touched": "It breaks the invariant of OutputGridTests (outputs bit for bit independent of the output grid, only the last one moving) and the equality of an output with GetStateVector at the same epoch. That is a design decision for S. Guillet, which I do not recommend.",
+     "risks": "- The result depends on the output step: two runs of different output steps disagree below the integrator's error.\n- GetStateVector after the run must remember the rule each step took.",
+     "effort": "M"
+    },
+    {
+     "id": "TCA",
+     "title": "Conjunction TCA bisection and dense search reads through the per-step interpolant (E3 or E5)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SSA/ConjunctionAssessment.cs:3437 (StateSamplingSource -> trajectory.InterpolateAt)",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs:303-307"
+     ],
+     "description": "Once E3 or E5 exists, the reads of the range rate in the TCA bisection follow it: about 40 reads per TCA per participant, inside one or two steps. Once a step's coefficients are cached, each read costs about 0.1 µs instead of a 12-13-evaluation step.",
+     "measured_gain": "Estimated, not measured: about 40 shortened steps per TCA per participant become 1 to 2 builds of the interpolant (26 to 39 evaluations), so about 10 to 20× on the TCA refinement of propagated participants. This applies only to the share of an analysis spent there, which is to be measured.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "From the E3/E5 differences, about 1e-7 m and 1e-9 m/s at 1e-11, the TCA moves by about Δṙ/r̈. That is well below a tick for LEO conjunctions (expected under 1e-11 s), but must be measured on the conjunction goldens: the TCA is the tick nearer the root (#624), so a TCA can move by one tick where the root lies near the middle of two ticks.",
+     "decisions_touched": "#624, #628, #639, #641, #642, #683 (the dense TCA rules); the goldens of the conjunction analysis. An S. Guillet decision with E3/E5.",
+     "risks": "A TCA moves by one tick where the root is near a half tick. The covariance at TCA still uses the shortened step (StateAndCovarianceAt), so the state and the covariance would come from two different reads, below the integrator's error.",
+     "effort": "S"
+    },
+    {
+     "id": "EV",
+     "title": "Event and contact bisection on the interpolant: sign-certified, so the exact bisection sequence is kept",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:852-857 (FindRootInsideStep), 882-893",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/BisectionEventFinder.cs"
+     ],
+     "description": "Inside the event bisection, decide the sign of g at each midpoint from the per-step interpolant when |g_interp| exceeds a bound on its error. The bound comes from the interpolant against the shortened step at a node, or from the step's error estimate times dg/dstate. Otherwise compute the exact shortened step. The restart state at the event stays one exact shortened step.\n\nIf the bound holds, the bisection takes the same branches, so the event time and the restart state are bit for bit. The simpler alternative, bisecting on the interpolant and taking the time it gives, moves the event time: for g = r·v near a circular apsis, about 1e-7 s.",
+     "measured_gain": "Not measured. Each event costs about 40 shortened steps today (about 40×13 = 520 evaluations), and could cost 26 to 39 evaluations plus a few exact steps near the root. Events are few per run (one per maneuver, plus the #445 contacts handled by CutAtContact on the cubic Hermite), so the gain on a whole run is probably small, except for runs with many maneuvers.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bit for bit only if the certified bound is a true bound: it needs a proof or a margin factor, plus a test that the event time and restart state are identical to today on the maneuver goldens. The uncertified variant is 'moves-below-integrator-error' (about 1e-7 s on an apsis event).",
+     "decisions_touched": "#569 (gates), #578 (earliest crossing, ties), #580 and #581 (zeros at gates and bases), #572 and #575, #445 (CutAtContact keeps its cubic Hermite and is unaffected).",
+     "risks": "A bound too tight would take a wrong branch, a silent change of an event time. Benefit small against the risk unless profiling shows events matter.",
+     "effort": "M"
+    },
+    {
+     "id": "COVJ",
+     "title": "Cache the stage-0 Jacobian of the variational equations per accepted step for covariance outputs",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:254-271 (StateAndCovarianceAt), 359-372 (ShortenedStepCore)"
+     ],
+     "description": "StateAndCovarianceAt computes the variational equations on the stage states of one shortened step. Stage 0 is the step start, whose partials are the same for every read of the step. Cache them per (segment, k), the same way as K1 reuses the acceleration.",
+     "measured_gain": "Not measured. Expected about -1/13 of the cost of the variational part of a covariance output, after K1's share of the state part.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "It must be checked as K1 was: same inputs, same arithmetic, so outputs identical bit for bit, and the covariance goldens unchanged.",
+     "decisions_touched": "#782 (under DynamicsSyncRoot); the force partials are not reentrant (ForceBase.AccumulateStatePartials), but they are already called under the lock.",
+     "risks": "Memory of a 6×6 (plus parameters) per step read; a force whose partials depend on hidden state.",
+     "effort": "S"
+    },
+    {
+     "id": "REJ-HERM",
+     "title": "Rejected: cubic or quintic Hermite per step from the stored accepted-step data",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs:140-158",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78DenseOutput.cs"
+     ],
+     "description": "Interpolate outputs from the stored (r, v, a) of each accepted step: cubic in r and v (C1), or quintic with the accelerations. Cost: none.",
+     "measured_gain": "No force evaluations, so about all the output cost removed (3 to 15 ms per LEO day).",
+     "result_class": "degrades",
+     "precision_evidence": "Tol 1e-11, against the 1e-14 reference:\n- Cubic Hermite: LEO 11 m, SSO 12 m, GEO 2.4 cm, drag+SRP 1.94 m.\n- Quintic: LEO 2.4 mm, SSO 2.7 mm, drag+SRP 0.17 mm.\n\nCurrent: LEO 2.55e-5 m.",
+     "decisions_touched": "#363 (which removed this for the RK7(8) outputs).",
+     "risks": "Thousands of times the integrator's error.",
+     "effort": "S"
+    },
+    {
+     "id": "REJ-NEIGH",
+     "title": "Rejected: high-order Hermite over neighbouring step boundaries (N3, N4 = k-1..k+2 degree 11, N6, past-only P4)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs:140-158"
+     ],
+     "description": "Confluent Hermite on (r, v, a) at the boundaries of the neighbouring accepted steps. No force evaluation.",
+     "measured_gain": "No force evaluations.",
+     "result_class": "degrades",
+     "precision_evidence": "Tol 1e-11:\n- N4 on LEO, SSO and GEO: within about 4e-7 m of the current reads.\n- N4 on LEO drag+SRP: 2.63 mm and 1.42e-4 m/s.\n- N6 on drag+SRP: 0.91 m.\n- P4 (past only) on drag+SRP: 6.5 m.\n\nThe cause is the shadow contact cuts (#445), which make the steps non-uniform, and the SRP discontinuity in the derivatives across a contact.",
+     "decisions_touched": "#445, #363.",
+     "risks": "Fails wherever a force is not smooth across steps: contacts, impulse segment ends, drag model switches.",
+     "effort": "M"
+    },
+    {
+     "id": "REJ-DERIV",
+     "title": "Rejected: per-step interpolants whose velocity is the derivative of the position polynomial (variants A, F), or with too few velocity data (B, C, D, H)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:374-396"
+     ],
+     "description": "Variants:\n- A: nodes 0, 1/2, 1, velocity the derivative of the position polynomial.\n- F: 4 nodes, velocity the derivative of the position polynomial.\n- C: a separate velocity polynomial on (v, a) at 3 nodes.\n- B and H: fewer node data.\n- D: 3 nodes with full data.",
+     "measured_gain": "About 13 to 26 evaluations per step read, similar to E3.",
+     "result_class": "degrades",
+     "precision_evidence": "Against the local reference at 1e-11:\n- A: velocity about 1e-8 m/s in LEO, 15-20× the local velocity error; drag+SRP 4.4e-9 m/s against a global 8.5e-10.\n- F: velocity 1.6e-8 m/s.\n- C: velocity 4.6e-7 m/s.\n- B and H: position 1.9e-5 m.\n- D: good except the GEO position, 4.5e-7 m.\n\nShortened-step node data are not derivative-consistent: d r_RK/dτ − v_RK is of the order of the local error divided by τ.",
+     "decisions_touched": "#363.",
+     "risks": "Velocity degraded by an order of magnitude.",
+     "effort": "M"
+    },
+    {
+     "id": "REJ-CE7",
+     "title": "Rejected unless measured otherwise: a published continuous extension of order 7 for RK8(7)13M",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ButcherTableau.cs"
+     ],
+     "description": "Add the extra stages of a continuous extension of the Prince-Dormand 8(7)13M pair, so that a state inside a step comes from a polynomial in θ on the stored stages.\n\nAll references below were cited from memory and could not be read in this environment; they are marked 'to be verified by S. Guillet':\n- Dormand & Prince, 'Runge-Kutta triples', Comput. Math. Appl. 12A (1986) 1007-1017: continuous extensions of their pairs; whether one exists for 8(7)13M, and its number of extra stages.\n- Hairer, Nørsett & Wanner, Solving ODEs I, 2nd ed. (1993), §II.6: DOP853, a different 8(5,3) pair whose dense output is of order 7 with 3 extra evaluations; its tableau is not RK8(7)13M's.\n- Verner, 'Differentiable interpolants for high-order Runge-Kutta methods', SIAM J. Numer. Anal. 30 (1993) 1446-1466; and Verner, 'Numerically optimal Runge-Kutta pairs with interpolants', Numer. Algorithms 53 (2010) 383-396: order-8 interpolants need about 8 extra stages, about 21 in total.\n- Enright, Jackson, Nørsett & Thomsen, 'Interpolants for Runge-Kutta formulas', ACM TOMS 12 (1986) 193-218.\n- Shampine, 'Interpolation for Runge-Kutta methods', SIAM J. Numer. Anal. 22 (1985) 1014-1027: Hermite interpolation of values computed at interior points, the approach of E3 and E5.",
+     "measured_gain": "Estimated: 3 extra evaluations per step read, against 26 to 39 for E3 and E5. It would beat E5 if its accuracy held, but it changes the stored stages: the stages 1-12 must be kept per step (about 13×3 doubles).",
+     "result_class": "degrades",
+     "precision_evidence": "Not measured: no tableau is readable in this environment. An order-7 extension has a local error of O(h^8), the order of the embedded 7th-order solution, larger than the 8th-order local error of today's shortened steps. That is about the 1e-5 to 1e-4 m order of the error estimate in LEO at 1e-9, so a degradation is expected. An order-8 interpolant (Verner) needs about 8 extra stages, more than E3 for few reads per step.",
+     "decisions_touched": "#363; references to be verified by S. Guillet.",
+     "risks": "Unverifiable tableau; error at the embedded order.",
+     "effort": "L"
+    },
+    {
+     "id": "REJ-PAR",
+     "title": "Rejected: evaluating outputs in parallel",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1702"
+     ],
+     "description": "Compute the shortened steps of GenerateOutput on several threads.",
+     "measured_gain": "Not measured.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "The results would be identical, but the design forbids it:\n- the forces of a run are not reentrant (ForceBase.AccumulateStatePartials keeps a work StateVector; GeopotentialGravitationalField has pre-allocated buffers; the orientation cache is per thread);\n- the evaluations serialize on DynamicsSyncRoot (#782).",
+     "decisions_touched": "#782, the decisions 24, 25 and 28 of lot L4 (thread-safety rules).",
+     "risks": "Data races in forces; it would need a cloned force set per thread, which is against R06's 'one field per run'.",
+     "effort": "L"
+    }
+   ],
+   "open_questions": [
+    "Does S. Guillet accept that every RK7(8) output, stored state, attitude sample and GetStateVector moves below the integrator's own error with E5? At 1e-11 the moves were up to about 1.4e-7 m and 6.6e-10 m/s (measured with E3; E5 not run against the current outputs). At the 1e-9 default, about 3e-5 m in LEO and 1.5e-4 m in GEO with 3000 s steps (E3). The goldens that read outputs would be recaptured, and #363's rule would read 'an interpolant of exact shortened steps'.",
+    "Uniform rule (a fixed cost of 26 or 39 evaluations per step read, slower when outputs are sparser than the steps: up to +50 % with E3, about 2× with E5) or a hybrid by read density (no penalty, but OutputGridTests' invariant that outputs do not depend on the output grid is lost)? I recommend the uniform rule, with E5, only if the timing measured in the implementation confirms the estimated gain at the 60 s default.",
+    "E3 against E5. E3 is about 30 % cheaper, but its velocity degrades on a GTO with long steps: up to 9× the current error per step at 1e-11. E5 is measured within about 1.25× of the current error per step everywhere tried. Before release, E5 would still need Molniya, hyperbolic, lunar and SSB-mode cases.",
+    "Should the events (#569/#578), the contact cuts (#445), the covariance outputs and the conjunction TCA reads follow the interpolant? The proposal keeps the exact shortened step for events, contacts and covariance at first, and opens the TCA reads, which move by at most one tick, to a decision.",
+    "K1 is bit for bit and can go in alone at once: 6 to 7 % at dense outputs, every result unchanged, only the counting test updated (13 to 12). Should it be restricted to segments the library integrated, so that a hand-built PropagationSegment whose StartAcceleration is not the dynamics' acceleration keeps today's read?",
+    "The continuous-extension literature for RK8(7)13M is to be verified by S. Guillet: Dormand & Prince 1986 'Runge-Kutta triples'; Hairer, Nørsett & Wanner §II.6 (DOP853); Verner 1993 and 2010; Enright et al. 1986; Shampine 1985. Is a published order-8 interpolant of this pair worth a reading, or is E5 enough?"
+   ]
+  },
+  "review": {
+   "verdicts": [
+    {
+     "id": "K1",
+     "keep": true,
+     "gain_confirmed": "Re-implemented in my own worktree (since removed) with a static toggle, so A and B ran in the same process, interleaved, as medians. Load average was about 1.7 because another agent was benchmarking, and the quartile spread was about ±2-4 %. Setup: outputs every 10 s, tolerance 1e-11, 31 repetitions (GEO 15).\n- LEO 16.95 -> 15.95 ms (-5.9 %)\n- SSO 18.31 -> 17.14 (-6.4 %)\n- LEO drag+SRP 26.79 -> 25.45 (-5.0 %)\n- GEO 437.1 -> 404.0 (-7.6 %)\n- 4 h LEO with drag+SRP, a ProgradeAttitude, an ApogeeHeight impulse and a PerigeeHeight impulse (3 segments, events): 64.9 -> 60.9 (-6.1 %)\n- The same run in covariance mode: 144.2 -> 138.8 (-3.7 %; the variational part is not touched)\n- SSB mode, 5 days at 600 s outputs: -0.9 %, within the noise. That run's time is not in the outputs.\nThe gain is about 1/13 of the time spent in states inside a step, as claimed.\n\nBit for bit, measured (K1 on against off):\n- Every output component and epoch tick, every covariance term of the outputs, 300 GetStateVector reads (plus GetCovariance in covariance mode) and the maneuver epochs, delta-V and fuel.\n- 0 differences out of 4520 / 4758 / 61815 / 4513 / 10696 / 63172 / 5647 values, for LEO, SSO, GEO, LEO drag+SRP, the maneuver run (event bisection through RK78Integrator.StateInsideStep), the same run in covariance mode, and SSB (TDB time argument; the Earth cases use the TT argument, #501).",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "1. The analyst's main risk (a hand-built PropagationSegment with a false StartAcceleration) is moot. PropagationSolution's constructor and AddSegment are internal, and Dynamics is set only by PropagatorBase (rk78 path) and VariationalReplay, which copies library steps. A segment without Context throws before any step (VariationalPropagationTests.ShortenedStep_OfASegmentWithoutContext_Throws). So no restriction flag is needed.\n\n2. The real invariant: StartAcceleration is computed during the run with _stepper.Context null (forces read the live spacecraft), while the post-run reads use segment.Context. These agree for the library's forces because the mass is constant within a segment. The avoidance options and the non-linearity index set EvaluateForcesWith(context of the very spacecraft the propagator runs), so the two agree there too. A user ForceBase subclass whose Apply depends on the live spacecraft after the run is already inconsistent today; K1 makes stage 0 the run's value. That needs a misuse of the extension point, so under the review rule it is not an open point.\n\n3. No effect on: Velocity-Verlet (Dynamics null, Hermite path), thread safety (it reads an immutable AcceptedStep under the same lock), #389 StageTime (stage state 0 is still updated, and the variational step reads it), #445 cuts, #569/#578 gates and bisection.\n\n4. Implementation detail: an overload named Step trips CS0419 on the class's crefs (the doc is built with CS0419 and CS1572 as errors). Use a distinct name or fix the crefs.\n\n5. Documentation to change from 13 to 12 force evaluations:\n- docs/reference/integrators.md:221\n- docs/reference/propagators.md:304\n- docs/reference/impulse-maneuvers.md:98\n- docs/reference/conjunction-assessment.md:239\n- docs/reference/covariance-propagation.md:335-336 and 357 (12 force evaluations, 13 partials)\n- IO.Astrodynamics.Net/CLAUDE.md:585\n- The XML remarks at PropagationSolution.cs:282 and 442, PropagationDynamics.cs:295 and RK78Integrator.cs:880\nAlso add a versioning.md entry. If the website's 'Performance and memory' table moves, update it too.",
+     "required_tests": "1. Rk78OutputAccuracyTests.AStateCostsThirteenEvaluationsInsideAStep_AndNoneAtABoundary: expect Stages - 1 inside a step, and 0 at a boundary.\n\n2. A new test: for every accepted step, the stage-0 acceleration recomputed with segment.Context through the dynamics equals step.StartAcceleration bit for bit. Cases:\n- adaptive and fixed-step RK7(8);\n- drag+SRP with #445 contact cuts;\n- segments after impulses and attitudes;\n- the zero-length last segment (#575);\n- TT (Earth) and TDB (SSB mode);\n- covariance mode with IncludeInStepControl;\n- an avoidance or non-linearity integrator built with EvaluateForcesWith.\n\n3. The full Validation category, bit for bit (no golden recaptured), the conjunction goldens and the conformance report.",
+     "objections_note": ""
+    },
+    {
+     "id": "E3",
+     "keep": false,
+     "gain_confirmed": "Timing not re-measured. Accuracy re-measured with the analyst's harness against the main library, using the per-step local reference (the exact flow from the step's start node, RK8 at h/16).\n\nThe GTO failure is confirmed:\n- At 1e-11: velocity 9.14e-9 m/s against 1.06e-9 m/s today (8.6×).\n- At 1e-9: 4.31e-7 against 1.67e-7 m/s.\n\nThe position is 1.06-1.27× today's error everywhere:\n- LEO 1e-9: 7.58e-5 against 6.03e-5 m.\n- SSO 1e-9: 9.13e-5 against 7.27e-5 m.",
+     "result_class_confirmed": "degrades",
+     "objections": "1. The velocity of an eccentric orbit degrades by up to 8.6× the current error inside a step. That breaks the 'do not degrade precision' constraint.\n\n2. Sparse outputs are slower, by +30 to +50 % with 26 evaluations per step read.\n\n3. It shares every structural objection listed under E5.",
+     "required_tests": "None (rejected)."
+    },
+    {
+     "id": "E5",
+     "keep": false,
+     "gain_confirmed": "Timing not measured by anyone (the analyst only estimated it). Accuracy re-measured; the maximum over each step against the exact local flow, interpolant [today]:\n- GTO 1e-11: 6.00e-7 [5.76e-7] m and 1.21e-9 [1.06e-9] m/s.\n- GTO 1e-9: 5.16e-5 [4.24e-5] m and 1.90e-7 [1.67e-7] m/s.\n- LEO 1e-9: 7.48e-5 [6.03e-5] m.\n- SSO 1e-9: 9.01e-5 [7.27e-5] m.\n- LEO drag+SRP 1e-9: 1.01e-6 [8.15e-7] m.\n\nSo it is a systematic +4 to +25 % (+15 to +25 % at 1e-9) of the error of every interior state against the local flow. It exceeds the step's own local error at its end, so it is not 'at or below the local error' as the analyst wrote.\n\nThe excess is structural:\n- With 6 nodes (0, 0.2, ..., 1; 52 evaluations) the position stays 1.12-1.27× (GTO 1e-9 5.33e-5, LEO 1e-9 7.64e-5).\n- With interior nodes from chained substeps (almost exact nodes), the result is unchanged.\nSo the excess comes from the derivative-inconsistent confluent (r, v, a) node data, not from the polynomial degree or the node accuracy.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "1. Precision. It is below the global integrator error, but each interior state is measurably (+15-25 %) further from the exact flow than today. The request said precision must not degrade, so this needs S. Guillet's explicit decision, not an implementation hand-off.\n\n2. Covariance mode.\n- StateAndCovarianceAt is documented as 'the same as StateAt bit for bit' (PropagationDynamics.cs:243). E5 breaks that unless the covariance outputs also take the interpolant state next to a Φ from the shortened step: two different reads at one epoch.\n- The covariance outputs need the variational shortened step anyway, so they gain nothing.\n- GetStateVector of a covariance solution goes through StateAndCovarianceAt.\n\n3. Cache memory.\n- A per-step cache kept for the solution's life (as proposed, about 60-80 doubles per step) costs about 150-200 MB for a year of LEO at about 100 s steps.\n- It must be a small LRU (sequential output and TCA reads).\n- But then a scattered GetStateVector read costs 39 evaluations against 12: about 3× slower for sparse users (the conjunction sampled search, attitude activations, user reads).\n\n4. Gain at the 60 s default in LEO.\n- Estimated at -10 % against today. Against today+K1 it is smaller still, and slower for drag+SRP and for every output step of about 100 s or more.\n- The large wins (GEO 9×, dense outputs) are real, but niche relative to the cost of the decision.\n\n5. #445: a contact is not cut within 1 ms of a step end. The end-node acceleration (the next step's StartAcceleration) can then lie on the other side of a shadow boundary. This is not tested.\n\n6. Not validated: Molniya, hyperbolic, lunar and SSB (#904 norm) cases, the attitude 1 µs leads (#523), the SPK and PropagatedEphemeris reads (#861, #915, #933), and the GMAT comparisons.\n\n7. Every golden that reads RK7(8) outputs gets recaptured.\n\nFor a design PR, not for implementation now.",
+     "required_tests": "If S. Guillet opens it as a design:\n- Global comparison against 1e-14 on LEO, SSO, GEO, GTO, Molniya, a hyperbola, a lunar orbit, SSB mode, drag+SRP with contacts and impulses.\n- Per-step interior error against the local flow.\n- OutputGridTests unchanged with a uniform rule.\n- An output equals GetStateVector bit for bit.\n- A decision on the covariance-output equality.\n- A bounded cache, with a sparse-read timing.\n- Measured end-to-end timing at OUT = 10, 60, 300, 1e5 s, at 1e-9 and 1e-11."
+    },
+    {
+     "id": "HYB",
+     "keep": false,
+     "gain_confirmed": "Not measured; derived from the unmeasured E5 timing.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "It makes the outputs depend on the output grid. That breaks the OutputGridTests invariant (decision 8 of lot L4: only the last output moves) and the equality between an output and GetStateVector, unless GetStateVector remembers per-step choices that depend on how the solution was read.\n\nA rule keyed on a property of the step alone (for example h above a fixed threshold) would keep both invariants. The analyst did not consider it, but it inherits every objection to E5.",
+     "required_tests": "None (rejected)."
+    },
+    {
+     "id": "TCA",
+     "keep": false,
+     "gain_confirmed": "Not measured, and depends on E3/E5. The share of an analysis spent in TCA refinement was not profiled.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "It depends on E5 being accepted.\n\nThe TCA is the tick nearer the root of the range rate (#624, #683). Moving the reads by about 1e-7 m and 1e-9 m/s can move a TCA by one tick, which changes the conjunction goldens.\n\nThe covariance at TCA still comes from StateAndCovarianceAt, so the state and the covariance would come from two different reads.\n\nWith K1 alone, the TCA reads already get -1/13 bit for bit.",
+     "required_tests": "None (rejected for now)."
+    },
+    {
+     "id": "EV",
+     "keep": false,
+     "gain_confirmed": "Not measured. Events are few per run: the maneuver run with 3 maneuvers showed no measurable event share. #445 contacts use the cubic Hermite in CutAtContact and never these bisections.",
+     "result_class_confirmed": "unknown",
+     "objections": "It is bit for bit only if the error bound is a true bound, and no proof is offered. A wrong branch silently moves an event time and the restart state (#569, #572, #575, #578, #580, #581).\n\nThe benefit is small against the risk. K1 already removes 1/13 of each bisection step bit for bit.",
+     "required_tests": "None (rejected)."
+    },
+    {
+     "id": "COVJ",
+     "keep": false,
+     "gain_confirmed": "Not measured. Bound from my own runs: the maneuver run in covariance mode costs 138.8 ms against 60.9 ms without covariance (with K1), so about 54 µs of variational step per output. Caching stage 0 of EvaluateStageJacobians saves about 1/13 of that for every read after the first in a step (12 outputs per step there). That is an estimated -3 to -4 % in dense covariance mode, nothing with sparse outputs.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is plausibly bit for bit:\n- AccumulateStatePartials and AccumulateParameterPartials are pure given the state, the context and PartialsDegree.\n- _qc (the process noise) is also per stage and must be cached with them.\n\nConditions:\n- The cache must be keyed on (segment, k) and invalidated if PartialsDegree changes; VariationalReplay sets it on the shared forces.\n- It must be one entry, not per step, for memory.\n- It needs a VariationalEquations.Step variant that takes a precomputed stage-0 block, which touches the integrator's code path too.\n\nThe gain is small. It is worth a measured prototype, but not to be kept on an estimate.",
+     "required_tests": "An A/B measurement in covariance mode at dense outputs.\n\nCovariance outputs, Φ, Ψ, P and the extended covariance, and the conjunction replay at TCA, all bit for bit against today (the covariance and conjunction goldens unchanged)."
+    },
+    {
+     "id": "REJ-HERM",
+     "keep": false,
+     "gain_confirmed": "Not re-measured. #363's documented 101 m in LEO for the cubic Hermite is consistent with the analyst's 11 m at 1e-11.",
+     "result_class_confirmed": "degrades",
+     "objections": "Agreed: thousands of times the integrator's error.",
+     "required_tests": "None."
+    },
+    {
+     "id": "REJ-NEIGH",
+     "keep": false,
+     "gain_confirmed": "Not re-measured.",
+     "result_class_confirmed": "degrades",
+     "objections": "Agreed. It fails across the #445 contacts, impulses and non-smooth forces.",
+     "required_tests": "None."
+    },
+    {
+     "id": "REJ-DERIV",
+     "keep": false,
+     "gain_confirmed": "Consistent with my runs. The degree-7 separate-velocity variant E3 already fails on the GTO. Variants that differentiate the position polynomial are worse per the analyst. The same derivative-inconsistency of the node data explains the structural excess I measured on E5.",
+     "result_class_confirmed": "degrades",
+     "objections": "Agreed.",
+     "required_tests": "None."
+    },
+    {
+     "id": "REJ-CE7",
+     "keep": false,
+     "gain_confirmed": "Not measurable here: no tableau in the environment.",
+     "result_class_confirmed": "degrades",
+     "objections": "Agreed. An order-7 continuous extension has the error of the embedded solution. It would also need 13 stage derivatives stored per step, about 624 B per step against 160 B today (docs/reference/integrators.md:144). All references are to be verified by S. Guillet.",
+     "required_tests": "None."
+    },
+    {
+     "id": "REJ-PAR",
+     "keep": false,
+     "gain_confirmed": "Not measured.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Agreed. The forces are not reentrant (partials work state, geopotential buffers), the orientation cache is per thread, the evaluations serialize on DynamicsSyncRoot (#782), and R06 requires one field per run.",
+     "required_tests": "None."
+    }
+   ],
+   "missed": [
+    "The output share is a force-evaluation share. LEO costs about 1.7 µs per evaluation (EGM2008 10×10, Moon, Sun), so any bit-for-bit speedup of one evaluation multiplies across the 12-13 evaluations of every output and the 13 of every step. Examples: the geopotential sum, the third-body and orientation cache reads under StageTime, Integrator.UpdateStageState and Time label construction. That is the highest-leverage lever left for the dense-output cost, outside this area's scope.",
+    "A rule keyed on a property of the step alone (for example only steps with h above a fixed length use an interpolant) would keep the OutputGridTests invariant and the output == GetStateVector equality that HYB loses. It still inherits E5's precision objection.",
+    "The E5 excess over today's interior error (+15-25 % at 1e-9) is structural. Measured: it does not shrink with 6 nodes or with almost-exact chained-substep nodes. So any confluent (r, v, a) interpolant of these node data cannot meet the 'no degradation' constraint. A position-only interpolant (no a·h² or v·h data) or a different node-data design would have to be measured before any interpolant is proposed.",
+    "A counter in StateAt found no duplicate reads in the propagation paths. LEO, SSO, GEO, drag+SRP, maneuvers, covariance and SSB showed 0 duplicates, and the attitude timeline added only 4 reads to 1441 outputs. So an exact-epoch memo would gain nothing there; it remains unchecked for the conjunction refinement.",
+    "In covariance mode the dense-output cost is dominated by the 13 stage Jacobians (about 54 µs per output). COVJ and K1 touch only 1/13 of it each, so no bit-for-bit lever in this area makes covariance outputs substantially cheaper.",
+    "The SSB scenario (5 days, 11 steps, 721 outputs) took about 100 ms, and K1 moved it by only 0.9 %. Its time is not in the outputs, so it deserves a profile of its own (probably the ephemeris or orientation cache construction).",
+    "K1 also applies, bit for bit, to the integrator's gate evaluations (EventGates.AfterStep -> StateInsideAcceptedStep) and to VariationalReplay's evaluation at the event time (dynamics.Evaluate). The analyst's list of beneficiaries omitted them."
+   ]
+  }
+ },
+ {
+  "area": "force-hot-path",
+  "analysis": {
+   "area_summary": "Scope: the cost of one force evaluation (one RK stage). Profiles were taken with OUT=100000, so the integration dominates. Every timing below is the median ms per Propagate on this 4-core machine, with A (HEAD 7d42418) and B (my worktree) run one after the other in the same session. Another agent was benchmarking at the same time (load average about 2). Repeated medians agreed within about 3 %, GEO within 5 %, and the first case of a process (LEO) is sometimes inflated, so I checked LEO against its min.\n\nI added a 5th scenario, GEO70: the GEO orbit with EGM2008 at degree 70, the degree of conformance case 002.\n\nBaseline (integration only, OUT=100000): LEO 1.26, SSO 1.22, GEO 12.0, LEO drag+SRP 5.05, GEO70 161.\n\nIn LEO, about 35 % of Propagate's samples sit under RK78Stepper.ComputeAcceleration (the propagator constructor is outside the timing but inside the trace). Of the time spent in force evaluation:\n- GeopotentialGravitationalField.ComputeGravitationalAcceleration: 79 %.\n  - Of that, LegendreFunctions.ComputeGeodesyNormalizedLegendreTable: 43 % self. It computes 3 Math.Sqrt of n and m per (n, m) entry, on every call.\n  - The rest of the geopotential's self time: Math.Pow((Re/r), n) for each degree, Atan2, Cos and Sin, and two Vector3.Rotate.\n- Frame.RotationTo / GetRotationToICRF: 16 %. The 60 s orientation grid runs Quaternion.SlerpByAxisAngle (a normalize, Atan2, Sin, Cos, two normalizes) twice per geopotential call. Its fraction-independent half is recomputed every time, and drag reads the same rotation twice more.\n- Third bodies are cheap in LEO.\n\nIn GEO (10 third bodies), most of the 50 % self time of ComputeAcceleration is the inlined third-body code:\n- PropagationEphemerisCache.GetPosition rebuilds the 8-point Lagrange weights (56 divisions) for every body, although all bodies share one grid and one t.\n- Two Math.Pow(1+q, 1.5) per body: one in Apply and one in BattinF.\n- Two dictionary lookups per body (Contains, then the indexer).\n\nGEO70: Legendre is 70 % and the geopotential sum 25 %.\n\nWhat I did not find:\n- No per-stage allocations. The 41 to 255 KB per Propagate is about 0.9 KB per accepted step, from step storage, which is not in this area.\n- No lock per stage. The Monitor.Enter_Slowpath samples came from the constructor (InjectEphemerisCache, the SPICE lock) and, once per run, from GenerateOutput, RecordAttitudeTimeline and ResetPropagation.\n\nResult of the bit-for-bit set (B1 to B7 below), checked:\n- At OUT=100000: LEO 0.81, SSO 0.72, GEO 6.1, drag+SRP 3.1, GEO70 76. That is −36 %, −41 %, −49 %, −38 %, −53 %.\n- On the user's benchmark (OUT=10, where every output costs 13 force evaluations): LEO 15.4→9.3, SSO 16.0→9.55, GEO 376-389→196-206, drag+SRP 24.7→14.6. That is −40 %, −40 %, −47 %, −41 %.\n- At OUT=60: LEO 3.62→2.21, SSO 3.70→2.25, GEO 72→38, drag+SRP 7.4-8.5→5.07.\n- Every output state is bit-identical to HEAD (BitConverter-level compare of epoch, position and velocity):\n  - all 560 / 594 / 8745 / 559 / 8745 outputs at OUT=10, for LEO / SSO / GEO / drag+SRP / GEO70;\n  - all outputs at OUT=60, tolerance 1e-11 and 1e-14;\n  - all five scenarios at OUT=100000.\n\nWith the category-2 set on top (C1, C3, C4, C5, C7; not C2):\n- OUT=100000: LEO 0.64, SSO 0.53, GEO 4.4, drag+SRP 2.65, GEO70 51.\n- OUT=10: LEO 7.1, SSO 7.3, GEO 140-145, drag+SRP 11.9 (−54 %, −54 %, −63 %, −52 % from HEAD).\n\nPrototype diff (flags in ProtoFlags, env PF): /tmp/claude-0/s/977846568912/scratchpad/forces/prototype-forces.patch. Harnesses with a 5-case dump/compare mode: /tmp/claude-0/s/977846568912/scratchpad/forces/hA and hB, compare scripts cmp.py and cmp2.py beside them. Both worktrees are removed.",
+   "candidates": [
+    {
+     "id": "B1",
+     "title": "Legendre recursion with its sqrt coefficients precomputed per field, flat triangular tables",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:120",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:139",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:145",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:153",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:222",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:683",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:719"
+     ],
+     "description": "Add an internal immutable class, for example Math/GeodesyLegendreRecursion, built once per GeopotentialGravitationalField for its MaxDegree. It holds:\n- the sectoral factors sqrt(deltaRatio(2m+1)/(2m));\n- the sub-diagonal factors sqrt(2m+3);\n- a_nm, b_nm and c_nm in flat arrays indexed n(n+1)/2+m.\n\nEach is computed by EXACTLY the expression of ComputeGeodesyNormalizedLegendreTable: sqrt is correctly rounded, so the doubles are identical.\n\nCompute(sinPhi, cosPhi, p[], dP[]) runs the same recursion in the same association:\n- a_nm * sinPhi * p[n-1][m] - b_nm * p[n-2][m];\n- for dP, ((-n)*sinPhi)*p + c*p_prev, divided by cosPhi;\n- the near-pole branch unchanged.\n\nFlatten the coefficient table too, into double[] C and S, in place of the GeopotentialCoefficient class objects in the sum loop. Keep the jagged _coefficients for the Cunningham partials, and keep the public LegendreFunctions method for its tests.",
+     "measured_gain": "Measured alone on HEAD, at OUT=100000:\n- LEO 1.26→1.06 ms (−16 %);\n- SSO 1.23→0.98 (−20 %);\n- GEO 12.1→10.6 (−13 %);\n- drag+SRP 5.06→4.33 (−14 %).\n\nAt OUT=10: LEO 16.3→12.7, GEO 379→328, drag+SRP 24.6→22.8.\n\nGEO70: part of 161→88 together with B2 to B4.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Every output state bitwise equal to HEAD on the 5 scenarios, at OUT=10 and 100000 and at tolerance 1e-11 and 1e-14. Equal by construction: same sqrt arguments, same operation order.",
+     "decisions_touched": "#689: degree and file checks unchanged. #410 and decision 18 of #457: the constants and the central term are untouched.",
+     "risks": "The near-pole branch (|cosφ| < 1e-15) must stay the old formulas. LegendreTests use the public method, so add a test that the new class equals it bit for bit, including near the pole and at degree 70. Memory per field is 5 × N(N+1)/2 doubles (about 100 KB at degree 70).",
+     "effort": "S"
+    },
+    {
+     "id": "B2",
+     "title": "Orientation cache: interval axis/angle precomputed at grid build + per-thread memo of the last read",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationFrameOrientationCache.cs:235",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationFrameOrientationCache.cs:248",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationFrameOrientationCache.cs:266",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Quaternion.cs:375",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Frames/Frame.cs:349"
+     ],
+     "description": "Two changes, each exact.\n\n(a) Split SlerpByAxisAngle into:\n- a fraction-independent part: delta = (q1 q0*) normalized, the hemisphere flip, sinHalf, angle = 2 atan2, axis;\n- the remainder: (FromAxisAngle(axis, angle·fraction) · q0).NormalizeOrZero(), with q0 when sinHalf == 0.\nIn Build(), store the axis and angle of every grid interval as two arrays of the immutable Grid, in both return paths of Build.\n\n(b) In GetRotation and GetRotationAndAngularVelocity, compute t = StageTime.SecondsFrom once. If it equals the last interpolated t of this cache on this thread, return the stored rotation and angular velocity. The prototype uses four [ThreadStatic] fields keyed by (cache instance, t): thread-safe and allocation-free. Do not memoize the ReadAt fallback. GetOrientation can use the same path.\n\nPer stage, the Earth's rotation is read 2× by the geopotential and 2× by drag, and also by RotationTo inside the partials.",
+     "measured_gain": "Measured on top of B1, at OUT=100000 (mins):\n- LEO 0.95→0.82 (−14 %);\n- GEO 10.3→9.4 (−9 %);\n- drag+SRP 4.29→3.55 (−17 %).\n\nAt OUT=10: LEO 12.7→10.5, GEO 328→306, drag+SRP 22.8→17.5.\n\nAn object-swap memo gave the same speed but allocated 40 B per stage (81 KB per LEO run instead of 41), so the thread-static version is the one to keep.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bitwise-equal outputs on all scenarios, at OUT=10 and 100000. Equal by construction:\n- the interval values are the same doubles SlerpByAxisAngle computes;\n- the memo returns the value computed for the identical t, and the grid is immutable once built.",
+     "decisions_touched": "#561: the exact SLERP is kept. #389: the StageTime read is kept and t remains the key. #595: the lazy grid read is kept, the preparation is done inside Build. #626 and KR-1: the boundary and unavailable points are unchanged, since the memo is written only on successful interpolation.",
+     "risks": "Build costs one SLERP preparation per grid interval (1445 for a day), negligible next to the 1445 SPICE reads. Thread safety: the memo must stay per-thread, or be per-instance with a guarantee that one instance is never read concurrently. An instance-field memo is ~4 % faster on GEO (measured for the ephemeris weights) but relies on the propagation lock.",
+     "effort": "S"
+    },
+    {
+     "id": "B3",
+     "title": "Ephemeris cache: Lagrange weights computed once per stage time and shared by every body; body points resolved once per force",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:137",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:162",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:180",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:205",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ThirdBodyPerturbation.cs:113",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ForceBase.cs:64",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:562",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/GravitationalAcceleration.cs:102"
+     ],
+     "description": "The weights depend only on t and startIdx: every body of one cache has the same EpochSeconds (i·step) and the same grid size.\n- Factor the double loop Li *= (t-tj)/(ti-tj) into Weights(points, t, out startIdx), with an 8-double buffer.\n- Memoize by (cache instance, t) in [ThreadStatic] fields.\n- Use it in GetPosition and GetState; the sums are kept in the same order.\n\nAdd internal TryGetPoints(naifId, aberration, out EphemerisPoint[]) and a GetPosition(points, ...) overload. ThirdBodyPerturbation, and likewise ForceBase.GeometricPosition, drag and gravity, resolve their array once per EphemerisCache instance (compare by reference), replacing Contains + indexer (2 hash lookups of a ValueTuple key per body per stage).\n\nDominantBody (per step attempt) benefits through GetPosition.",
+     "measured_gain": "Measured together with B4 (third-body Pow reuse), on top of B1 and B2, at OUT=100000:\n- GEO 9.6→6.44 ms (−33 %);\n- drag+SRP 3.74→3.24;\n- SSO 0.86→0.77;\n- LEO 0.99→0.95.\n\nAt OUT=10: GEO 306→216 ms (−29 %), drag+SRP 17.2→15.75.\n\nB4 alone is about 2 of those points on GEO; estimated from F4, the cost of one Pow on GEO is about 10 %.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bitwise-equal outputs on all scenarios, at OUT=10 and 100000 and at 1e-11 and 1e-14. Equal by construction: the same weight expression and the same sum order.",
+     "decisions_touched": "#389: the exact stage time is kept as the key. #626: a read outside the grid still goes to the data provider (OutsideTheGrid is checked before the memo).",
+     "risks": "PropagationEphemerisCache.Dispose clears the dictionary but is never called (only CentralBodyPropagator.cs:770 creates it). A force holding a resolved array would keep interpolating after a Dispose, where HEAD falls back to SPICE. Remove Dispose or re-resolve when needed. Not covered by my check: SSB mode, where GravitationalAcceleration.GetState takes the shared weights. It is exact by construction, but run the Validation goldens.",
+     "effort": "S"
+    },
+    {
+     "id": "B4",
+     "title": "ThirdBodyPerturbation: compute Math.Pow(1+q, 1.5) once (Apply and BattinF both compute it)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ThirdBodyPerturbation.cs:69",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ThirdBodyPerturbation.cs:72",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ThirdBodyPerturbation.cs:127"
+     ],
+     "description": "Compute onePlusQ32 = Math.Pow(1.0 + q, 1.5) first. Pass it to a private BattinF(q, onePlusQ32) that returns q(3+3q+q²)/(1 + onePlusQ32). Keep the public BattinF(q).",
+     "measured_gain": "Part of B3's GEO −33 %. One Pow per body per stage: 10 Pow per stage in GEO, 2 in LEO.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Same double in both places: Pow is deterministic for the same arguments. Bitwise-equal outputs on all scenarios.",
+     "decisions_touched": "#576 and #544: the direct-difference branch is untouched.",
+     "risks": "None.",
+     "effort": "S"
+    },
+    {
+     "id": "B6",
+     "title": "Fused row-wise Legendre recursion + acceleration sums in one pass",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:683",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:713"
+     ],
+     "description": "Away from the pole (|cosφ| ≥ 1e-15), compute P̄ row by row (n outer, m inner), each entry by its usual formula from the precomputed coefficients:\n- m ≤ n−2: the column recursion;\n- m = n−1: the sub-diagonal;\n- m = n: the sectoral term.\n\nThen compute dP̄_nm in the same row, and accumulate dVdr, dVdPhi and dVdLambda for n ≥ 2 in the original (n, then m) order. dP̄ is not stored: only the running diagonal dP̄_(n-1)(n-1) is kept. The values and every accumulator's operation sequence are identical, and the access is sequential.\n\nNear the pole, fall back to the table plus sum loop.",
+     "measured_gain": "Measured on top of B1 to B4, at OUT=100000:\n- GEO70 87→76.5 ms (−12 %);\n- degree-10 cases −3 to −4 % (LEO min 0.78→0.70, GEO 6.40→6.17, drag+SRP 3.28→3.16).",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bitwise-equal outputs on all five scenarios, GEO70 included (8745 outputs at OUT=10).",
+     "decisions_touched": "None.",
+     "risks": "The derivative of the sectoral term uses the previous row's diagonal, which must be carried across rows. Bounds-check elimination with spans or refs was not measured.",
+     "effort": "M"
+    },
+    {
+     "id": "B7",
+     "title": "Geopotential: forward and backward body-fixed rotations from one read of each orientation",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:663",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:767",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Frames/Frame.cs:349"
+     ],
+     "description": "Add Frame.RotationsBetween(target, epoch, out toTarget, out fromTarget):\n- read s = GetRotationToICRF and t = target.GetRotationToICRF once;\n- toTarget = t* s and fromTarget = s* t, the same expressions as the two RotationTo calls;\n- identity when the frames are equal.\n\nUse it for the position and the acceleration rotations of ComputeGravitationalAcceleration. AtmosphericDrag (BodyFixedRotation + AngularVelocityTo) can do the same.",
+     "measured_gain": "2-3 % on top of B1-B6, at OUT=100000:\n- GEO 6.31→6.13 ms;\n- LEO 0.82→0.79;\n- drag+SRP 3.21→3.14.\n\nThis is at the noise level; the gain is mostly absorbed by B2's memo.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bitwise-equal outputs on all scenarios.",
+     "decisions_touched": "None.",
+     "risks": "Low.",
+     "effort": "S"
+    },
+    {
+     "id": "C1",
+     "title": "(Re/r)^n by a running product instead of Math.Pow per degree",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:715"
+     ],
+     "description": "Replace reOverRn = Math.Pow(reOverR, n) with reOverRn = (n == 2 ? reOverR*reOverR : reOverRn*reOverR). The fused loop (B6) handles it as well.",
+     "measured_gain": "On top of the bit-for-bit set, at OUT=100000, mins:\n- LEO 0.70→0.60 (−14 %);\n- SSO 0.68→0.59 (−13 %);\n- GEO 5.98→5.3 (−10 %);\n- drag+SRP 3.08→2.78 (−9 %);\n- GEO70 76→60 (−20 %).",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "At tolerance 1e-11, OUT=60:\n- bitwise identical to HEAD on LEO, SSO, GEO and GEO70;\n- drag+SRP departs by at most 8.7e-8 m (69 of 94 epochs differ), against an integrator error of 7.2e-7 m (HEAD at 1e-11 vs HEAD at 1e-14).\n\nThe harmonic terms are about 1e-3 of the acceleration, so their ulp-level change rarely survives 1 + k·dVdr. The power is up to n ulps away from the correctly rounded value.",
+     "decisions_touched": "Needs S. Guillet's decision: not bit for bit. Pow already differs between platforms' C runtimes.",
+     "risks": "The relative error of the product grows like n·ε. At degree 70 that is about 1.5e-14 relative on a term of at most 1e-3 of the acceleration. Measured as no change at all on GEO70.",
+     "effort": "S"
+    },
+    {
+     "id": "C7",
+     "title": "Factor (Re/r)^n out of the m sums (per-degree partial sums)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:717"
+     ],
+     "description": "Inside a degree:\n- sr = Σ P̄·(C cos + S sin);\n- sp = Σ dP̄·(C cos + S sin);\n- sl = Σ m P̄·(S cos − C sin).\n\nThen dVdr += (n+1)·reOverRn·sr, dVdPhi += reOverRn·sp and dVdLambda += reOverRn·sl. This saves 3 multiplications per entry, and is a reassociation.",
+     "measured_gain": "On top of the bit-for-bit set, at OUT=100000:\n- GEO70 76→63 ms (−16 %);\n- LEO −3 %;\n- GEO −3 %;\n- SSO −5 %;\n- drag+SRP −2 %.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "At tolerance 1e-11, OUT=60, departure from HEAD:\n- LEO 1.1e-7 m (integrator error 2.5e-5);\n- SSO 3.5e-9 m (13 of 100 epochs differ);\n- drag+SRP 7.4e-8 m (integrator error 7.2e-7);\n- GEO and GEO70 bitwise identical.",
+     "decisions_touched": "Needs S. Guillet's decision: a floating-point reassociation, not bit for bit.",
+     "risks": "None beyond the reassociation.",
+     "effort": "S"
+    },
+    {
+     "id": "C4",
+     "title": "Third body: (1+q)·sqrt(1+q) instead of Math.Pow(1+q, 1.5)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ThirdBodyPerturbation.cs:72"
+     ],
+     "description": "Replace the single remaining Pow (after B4) with (1.0 + q) * Math.Sqrt(1.0 + q).",
+     "measured_gain": "At OUT=100000:\n- GEO 6.0→5.4 ms (−10 %), with 10 bodies;\n- LEO, SSO and drag+SRP 0 to 3 %.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "At tolerance 1e-11, OUT=60:\n- GEO: 20 of 1459 epochs differ, by at most 5.8e-11 m;\n- every other scenario bitwise identical.",
+     "decisions_touched": "#576 and #544 (Battin far from the body): the formula is the same, but it is no longer Battin's arithmetic bit for bit. Needs S. Guillet's decision.",
+     "risks": "(1+q)^1.5 is within about 1.5 ulp instead of Pow's ~0.5 ulp. The 1+q ≈ 1 regime is far from the body, so the impact is negligible.",
+     "effort": "S"
+    },
+    {
+     "id": "C3",
+     "title": "Legendre derivatives: multiply by 1/cosφ instead of one division per (n, m)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Legendre.cs:223"
+     ],
+     "description": "Compute inv = 1/cosφ once per evaluation, then dP̄_nm = (−n sinφ P̄_nm + c_nm P̄_(n−1)m)·inv.",
+     "measured_gain": "At OUT=100000:\n- GEO70 −3 to −6 %;\n- degree-10 cases within noise.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "At tolerance 1e-11, OUT=60:\n- drag+SRP departs by 1.1e-7 m (77 of 94 epochs differ), against an integrator error of 7.2e-7 m;\n- every other scenario bitwise identical.",
+     "decisions_touched": "Needs S. Guillet's decision: not bit for bit.",
+     "risks": "An extra rounding of up to 1 ulp, scaled by 1/cosφ near the pole, as before.",
+     "effort": "S"
+    },
+    {
+     "id": "C5",
+     "title": "SRP: |r|³ as m·m·m instead of Math.Pow(m, 3.0)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/SolarRadiationPressure.cs:94",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/SolarRadiationPressure.cs:245"
+     ],
+     "description": "Replace Math.Pow(posRelToSun.Magnitude(), 3.0) with the product of the magnitude by itself three times.",
+     "measured_gain": "Not measurable: under 1 %, one Pow per stage.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Bitwise identical on all 5 scenarios at 1e-11; glibc's pow agreed here. Still not bit for bit by construction.",
+     "decisions_touched": "None.",
+     "risks": "Low value; it can be dropped.",
+     "effort": "S"
+    },
+    {
+     "id": "C2",
+     "title": "Longitude: cosλ = x/ρ, sinλ = y/ρ instead of Atan2 + Cos + Sin (NOT recommended)",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:674",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:686"
+     ],
+     "description": "Replace Atan2, Cos and Sin with direct ratios, keeping the Atan2 path when ρxy = 0.",
+     "measured_gain": "Only 2-4 % at OUT=100000:\n- GEO 4.46→4.30 ms in the bundle;\n- LEO −1 %;\n- GEO70 0 %.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "It is the only change that moves every scenario, because cosλ and sinλ enter the central term:\n- LEO 2.1e-7 m;\n- SSO 1.6e-7 m;\n- GEO 4.4e-7 m;\n- drag+SRP 1.9e-7 m;\n- GEO70 7.2e-7 m.\n\nFor GEO and GEO70 these departures are at the rounding floor: HEAD at 1e-13 vs HEAD at 1e-14 differs by 1.3e-6 and 2.2e-6 m. Drop it.",
+     "decisions_touched": "Needs S. Guillet's decision; my recommendation is to drop it.",
+     "risks": "Poor gain for the precision movement.",
+     "effort": "S"
+    },
+    {
+     "id": "N1",
+     "title": "Smaller bit-for-bit items found, not prototyped",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/SolarRadiationPressure.cs:374",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Math/Vector3.cs:470",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/StageTime.cs:63",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:168"
+     ],
+     "description": "(1) SRP Occult normalizes scToSun once per occulting body; hoist it out of the loop (exact).\n\n(2) Vector3.Rotate computes q·(0,v)·q*, with 4 products by the exact zero w and a discarded w component. A specialized form drops them. It is exact for finite inputs except possibly the sign of a zero.\n\n(3) StageTime.SecondsFrom is called once per body per stage, plus the thread-static memos. Merging the thread statics into one [ThreadStatic] holder object, or an instance memo under the propagation lock (measured ~4 % on GEO for the weights), would trim it.\n\n(4) A 3×3 rotation matrix instead of the quaternion sandwich in the geopotential and drag rotations would be category 2.",
+     "measured_gain": "Estimated, not measured: under 3 % each on these scenarios. (3) was measured at about 4 % on GEO with an instance-field memo.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "(1) and (3) are exact by construction. (2) changes at most the sign of an exact zero. (4) would need the 1e-11 / 1e-14 comparison used above.",
+     "decisions_touched": "None.",
+     "risks": "(3) as an instance memo relies on the documented serialization of the reads of one cache (DynamicsSyncRoot).",
+     "effort": "S"
+    }
+   ],
+   "open_questions": [
+    "Category 2 needs S. Guillet's decision. C1, C3, C4, C5 and C7 are not bit for bit by construction (a Pow replaced by products or sqrt, a division by a reciprocal, a reassociation). Measured at tolerance 1e-11, OUT=60:\n- together they leave GEO bitwise identical except 20 epochs moved by 5.8e-11 m, and GEO70 identical;\n- they move LEO by 1.1e-7 m, SSO by 3.5e-9 m and drag+SRP by 7.7e-8 m, against integrator errors of 2.5e-5, 3.2e-5 and 7.2e-7 m (HEAD at 1e-11 vs HEAD at 1e-14);\n- at 1e-14 the departures (0 to 2.4e-7 m) are the size of HEAD's own 1e-13 vs 1e-14 differences;\n- step counts are unchanged in every case.\nThey save a further 15-33 % at OUT=100000 and 18-29 % at OUT=10 over the bit-for-bit set. Does he accept them, all or some, with their goldens recaptured? C2 should be dropped.",
+    "The bit-for-bit checks cover the five harness scenarios only: both Earth time arguments, a geopotential of degree 10 and 70, third bodies, drag and SRP with shadow. They do not cover:\n- SSB mode, where GravitationalAcceleration.GetState takes the shared weights;\n- the variational and covariance paths;\n- Velocity-Verlet;\n- a central body other than the Earth;\n- the near-pole Legendre branch.\nAll are exact by construction, but the implementer must run the Validation category (bit-for-bit goldens) and the conformance runner.",
+    "Thread-static memos (B2, B3) versus instance-field memos: instance fields are ~4 % faster on GEO, but rely on one cache never being read by two threads at once (the DynamicsSyncRoot serialization stated in PropagationFrameOrientationCache's comments). Which one does S. Guillet want?",
+    "Outside this area: in the LEO OUT=100000 trace, the Monitor.Enter_Slowpath samples within Propagate (about 174 ms over ~3000 propagations, about 4 % of Propagate) come from PropagatorBase.GenerateOutput. Smaller ones come from RecordAttitudeTimeline and ResetPropagation. These are per-run, not per-stage. They are possibly the attribution artefact the brief warns about, and need a counter-experiment by the area that owns output generation.",
+    "Outside this area: about 0.9 KB is allocated per accepted step (41 KB for 45 steps in LEO, 255 KB for 293 in GEO). It comes from step storage; force evaluation allocates nothing."
+   ]
+  },
+  "review": {
+   "verdicts": [
+    {
+     "id": "B1",
+     "keep": true,
+     "gain_confirmed": "Confirmed by my own runs. I rebuilt HEAD 7d42418 and HEAD plus the analyst's patch in two worktrees of my own and ran the same process, interleaved, three times each. To isolate B1, I added a switch to my copy of the patch that goes back to LegendreFunctions plus a copy into the flat tables. That fallback costs a little, so the figures below slightly overstate B1. Medians at OUT=100000, with B2 to B4 on: LEO 1.10 to 0.85 ms, SSO 1.06 to 0.77, GEO 8.45 to 6.8, drag+SRP 4.03 to 3.29, so about 20 % each. This agrees with the analyst's 13 to 20 % measured on HEAD. GEO70 with B1 to B4 together: 159.4/159.9 to 91.3/89.0 ms.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Verified bit for bit by a byte compare of all outputs: the five scenarios at OUT=10 and 60, at 1e-11 and 1e-14. I also added four scenarios the analyst had not covered, all byte-identical:\n- covariance mode with IncludeInStepControl, drag+SRP, degree 20, a polar-ish orbit, GetCovariance and GetStateVector at 591 off-grid epochs;\n- Velocity-Verlet at a 2 s step with drag+SRP;\n- SSB mode near the Earth with SRP;\n- direct field evaluations at degree 70 at and near the pole (cosφ about 6e-17, the near-pole branch) and on the exact axis.\n\nObjections:\n- Build GeodesyLegendreRecursion once per degree and share it, for example a static lazily filled array of immutable instances. Every propagation builds its own field (R06), so a per-field copy repeats the square roots and about 100 KB per run at degree 70 for nothing. It is immutable, so sharing it is thread-safe.\n- Update the doc comment of BatchPropagator.cs:39, which names _P and _dP.\n- Keep the near-pole branch literally, as the prototype does.\n- The partials (Cunningham) do not read _P or _dP. I checked: the only readers are lines 683 and 729-730.",
+     "required_tests": "- A unit test that GeodesyLegendreRecursion.Compute equals LegendreFunctions.ComputeGeodesyNormalizedLegendreTable bit for bit (BitConverter) for every degree from 2 to 70. Use sinφ at ±1, at cosφ = 0, at 1e-16 and 5e-16 (the near-pole branch), at 1e-15 exactly, at the equator and at random latitudes.\n- The Validation category (bit-for-bit goldens) and the conformance runner, both unchanged.\n- The coverage of the new class above 95 %, the near-pole branch included."
+    },
+    {
+     "id": "B2",
+     "keep": true,
+     "gain_confirmed": "Confirmed as a pair, weak for each half alone. I added switches to turn off the memo and the precomputed axis and angle separately. Medians at OUT=100000, three interleaved repetitions:\n- both off to both on: LEO 0.92 to 0.85 ms (-8 %), SSO 0.88 to 0.77 (-12 %), GEO 7.25 to 6.8 (-6 %), drag+SRP 3.87 to 3.29 (-15 %);\n- the memo alone (noprep): LEO 0.86, SSO 0.83, GEO 6.9, drag+SRP 3.03 to 3.40;\n- the precomputed axis and angle alone (noori): LEO 0.86, SSO 0.80, GEO 6.85, drag+SRP 3.16 to 3.57.\nEach half alone gives most of the gain, because a memo hit skips the work the precomputation makes cheap. The extra gain of the memo on top of the precomputation shows only with drag (four reads per stage), about 7 %, at the noise level.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is bit for bit on all nine scenarios above. Equal by construction:\n- SlerpAxisAngle and SlerpPrepared are the two halves of SlerpByAxisAngle, the equal-rotation case returning q0;\n- the Grid is published once by CompareExchange and never replaced; TryReadBoundary runs before PrepareIntervals in both return paths.\n\nObjections:\n1. GC retention. The [ThreadStatic] field _lastCache holds a strong reference to the cache, so to its grid, which is now 1.5 times larger with Axes and Angles: about 96 B per 60 s point, about 50 MB for a one-year propagation. The thread that last read the cache keeps it alive after the solution, the spacecraft and the propagator are dropped. BatchPropagator and MonteCarloPropagator run on pool threads, which retain one each. HEAD frees it. Key the memo by a per-instance long id taken from Interlocked.Increment, not by the object.\n2. Compare t by its bits, or document the 0.0 versus -0.0 case. double.Equals treats them as equal, and a -0.0 ratio could change the sign of a zero component. It is unreachable in practice: the origin is 2 grid steps before the window start.\n3. Prefer thread-static to an instance memo. An instance memo of (t, quaternion, vector) can be torn by two concurrent readers. The cache tolerates two concurrent first reads (the CompareExchange), and no lock guards the memo itself.\n4. The memo also serves GetRotation, whose angular velocity is now computed and discarded. That costs almost nothing.\n5. Decide whether to ship only the precomputation, the simpler half: it needs no thread-static state and keeps nearly all the gain without drag.",
+     "required_tests": "- A unit test that GetRotation and GetRotationAndAngularVelocity equal SlerpByAxisAngle bit for bit:\n  - at random t, at grid points, at the boundary point read at the window end, and for an interval of equal rotations;\n  - for a repeated t and for two caches interleaved on one thread.\n- A test that a dropped propagator's cache is collectable after a run on a thread: a WeakReference plus GC.Collect, run with the id-keyed memo.\n- PropagatorReuseTests, the #626 and KR-1 tests (unavailable points, past the window end, outside the grid), the Validation goldens and the conformance runner, all unchanged."
+    },
+    {
+     "id": "B3",
+     "keep": true,
+     "gain_confirmed": "The weight memo is confirmed and large. GEO 9.43 to 6.8 ms (-28 %), drag+SRP 3.6 to 3.29 (-8 %), and about 0 to 3 % in LEO and SSO, at OUT=100000. The resolve part is small but real on GEO, 7.03 to 6.71 ms (-4.5 %) over five interleaved repetitions, and at the noise level elsewhere.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is bit for bit on all nine scenarios, SSB mode included, where GravitationalAcceleration.GetState and drag's GetState take the shared weights. Every body of one cache has EpochSeconds = i·step and the same _gridSize, so the weights depend only on (instance, t).\n\nObjections:\n1. The same retention as B2: [ThreadStatic] _wCache holds the whole ephemeris cache. That is about 56 B per point per body, about 300 MB for ten bodies over a year. Key the memo by an instance id.\n2. The resolved points are two non-atomic fields of the force (_resolvedCache, _resolvedPoints). One force instance can be added to two integrators (CLAUDE.md, the avoidance options and the non-linearity index), each injecting its own EphemerisCache. Under concurrent use a reader could pair one cache with another cache's array and interpolate the wrong body without any error. The docs serialize that use under DynamicsSyncRoot, but the failure would be silent. Publish one immutable (cache, points) holder in a single field, or simply use TryGetValue. TryGetValue removes the double lookup and would keep part of the 4.5 %.\n3. Dispose is never called. Either remove it or make the resolved holder honour it: after a Dispose, HEAD falls back to SPICE, and the prototype keeps interpolating.\n4. DominantBody reads through GetPosition and GetState and benefits for free. Its results are unchanged (bit for bit).",
+     "required_tests": "- A unit test that GetPosition and GetState equal the former double-loop Lagrange bit for bit for several bodies at the same t and at different t, for two caches interleaved on one thread, and outside the grid (#626 fallback).\n- The Validation category, SSB-mode tests, the #904 DominantBody tests, covariance tests and the conformance runner, all unchanged."
+    },
+    {
+     "id": "B4",
+     "keep": false,
+     "gain_confirmed": "Not substantiated. GEO medians over five interleaved repetitions: with B4 6.64, 6.69, 6.71, 6.72, 6.78 ms; without it 6.53, 6.65, 6.73, 6.79, 6.82 ms. Other scenarios are within noise. The likely reason is that the JIT already CSEs the pure Math.Pow intrinsic once BattinF is inlined into Apply. The analyst's 2 points on GEO were estimated, not measured.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is harmless and exact, since Pow is deterministic for the same arguments. With no measurable gain it is only a refactor. It adds a second private BattinF overload beside the public one, which the tests of #576 and #544 use. Only fold it in if C4 is accepted, where onePlusQ32 must be shared anyway.",
+     "required_tests": "None if dropped. If folded into C4: the BattinF tests stay green, and the direct-difference branch (#576, #544) is unchanged."
+    },
+    {
+     "id": "B6",
+     "keep": true,
+     "gain_confirmed": "Measured with B7 included, since the prototype's flags only ran B6 and B7 together. B7 alone is about 0 to 4 % (see B7).\n- Degree 70, GEO70 at OUT=100000: 91.3/89.0 to 66.8/72.1 ms (about -20 %).\n- Degree 70 at OUT=10: 2815/2771 to 2390/2303 ms (-15 to -17 %).\n- Degree 10 at OUT=10: LEO 9.7 to 9.2-9.3 ms, SSO 10.0 to 9.2-9.4, GEO 202 to 194-198, drag+SRP 15.3 to 14.4.\n- Degree 10 at OUT=100000: within noise.\nThe gain is worth its complexity for high degrees only.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is bit for bit on all nine scenarios: GEO70 at 8745 outputs, the covariance scenario at degree 20, and the pole points at degree 70, which fall back to the table path.\n\nObjections:\n- It is a second implementation of the recursion, the fused one beside the table one kept for the near-pole case. Both must stay identical forever, so a test must pin them together.\n- The fused path no longer writes _dPFlat. Only ComputeGravitationalAcceleration reads it, but a comment must say so.\n- The fallback threshold must use the same predicate and constant (1e-15) as the near-pole test of the table path. The prototype does.\n- The effort is M, and it is the least valuable bit-for-bit item at degree 10. Implement it after B1 to B3, as a separate commit.",
+     "required_tests": "- A unit test that FusedSums gives the same dVdr, dVdPhi and dVdLambda bit for bit as the table path plus the original sum loop, for degrees 2 to 70. Use random latitudes and longitudes, |cosφ| just above and below 1e-15, and the equator.\n- GEO70 conformance case 002 unchanged.\n- The Validation goldens."
+    },
+    {
+     "id": "B7",
+     "keep": true,
+     "gain_confirmed": "Small but consistent on three of the four cases: GEO 6.19 to 6.04 ms (-2.4 %), LEO 0.86 to 0.83, SSO 0.75 to 0.72, and drag+SRP 3.16 to 3.16 (no gain). Medians of three interleaved repetitions at OUT=100000, on top of B1 to B6. This agrees with the analyst's noise-level 2 to 3 %.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It is bit for bit on all nine scenarios. RotationsBetween forms the same two products, and GetRotationToICRF is deterministic: an orientation-cache read, the identity for ICRF, or the frame's LastOrientation. It is trivial and exact, but the gain is marginal and mostly absorbed by B2.\n- Keep the equal-frame identity case, as the prototype does.\n- For a frame without an active cache (a central body other than the Earth with no grid read), half the SPICE-backed reads now disappear. Results are the same, but say so in the doc comment.\n- The drag variant (rotation plus AngularVelocityTo) was not prototyped. Do not claim a gain for it without measuring.",
+     "required_tests": "- A unit test that RotationsBetween equals RotationTo(target) and target.RotationTo(this) bit for bit, with the orientation cache active and inactive, and for an identical frame.\n- The Validation goldens."
+    },
+    {
+     "id": "C1",
+     "keep": true,
+     "gain_confirmed": "Confirmed, on top of B1 to B7, medians of three interleaved repetitions at OUT=100000:\n- GEO 6.04 to 5.48 ms (-9 %);\n- LEO 0.83 to 0.72 (-13 %);\n- SSO 0.72 to 0.63 (-12 %);\n- drag+SRP 3.16 to 2.90 (-8 %);\n- GEO70 about 75 to about 54 (-28 %).",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "This is category 2 and needs S. Guillet's decision. Recapturing the goldens must be stated in the PR, per CLAUDE.md's Validation rules.\n\nI re-measured the whole category-2 set (C1, C3, C4, C5, C7) against HEAD at 1e-14, at OUT=60:\n- at 1e-11 the departure from HEAD is 1.06e-7 m in LEO (integrator error 2.5e-5 m), 3.5e-9 m in SSO (3.2e-5), 7.7e-8 m with drag+SRP (7.2e-7), and 5.8e-11 m on 20 GEO epochs; GEO70 is bitwise identical;\n- at 1e-14 the departures (6e-8 to 2.4e-7 m) equal HEAD's own 1e-13 versus 1e-14 differences (2.0e-7 m in LEO and drag+SRP), so they sit at the rounding floor;\n- step counts are unchanged.\n\nAn argument the analyst missed, in favour: Math.Pow delegates to the C runtime's pow (glibc, UCRT and Apple libm differ in the last ulp), while a product of IEEE multiplications is identical on every platform. C1 therefore reduces the cross-platform spread that the 'twice the worst of three platforms' threshold rule exists for.\n\nThe relative error of the running product is up to about n/2 ulp, about 35 ulp at degree 70, on terms at most 1e-3 of the acceleration: negligible.",
+     "required_tests": "- A recapture of the Validation goldens, stated in the PR.\n- The conformance runner against GMAT with its thresholds unchanged, and long-validation.yml, since it changes the dynamics (CLAUDE.md).\n- A unit test that the field's acceleration differs from a quad-precision or BigFloat reference by no more than HEAD's at degrees 10 and 70."
+    },
+    {
+     "id": "C7",
+     "keep": true,
+     "gain_confirmed": "- GEO70 at OUT=100000: about 75 to about 63 ms (-16 %) alone, but only about -4 % on top of C1 (54 to 52).\n- Degree 10: GEO -3 %, SSO -4 %, drag+SRP -4 %, LEO -1 %. Medians of three interleaved repetitions.\nIt is worth keeping only for high degrees and only if the decision on category 2 is taken anyway.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "This is a reassociation and category 2. In the set measured above, GEO and GEO70 stay bitwise identical. Summing the m terms first and scaling once does not lose accuracy; it has fewer roundings. Bundle it with C1 under one decision and one golden recapture.",
+     "required_tests": "The same as C1: a golden recapture, the conformance runner and long-validation."
+    },
+    {
+     "id": "C4",
+     "keep": true,
+     "gain_confirmed": "Confirmed: GEO 6.04 to 5.34 ms (-12 %) with 10 third bodies; LEO, SSO and drag+SRP between 0 and 5 %, within noise. Medians of three interleaved repetitions at OUT=100000.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "This is category 2, a decision for S. Guillet. #576 and #544 claim 'Battin's bit for bit elsewhere'. The formula is unchanged, but that claim and docs/reference must be reworded to the arithmetic of (1+q)·sqrt(1+q).\n- The error is at most about 1.5 ulp against Pow's 0.5 to 1 ulp. In the 1+q ≈ 1 regime the impact is negligible: 20 GEO epochs moved by 5.8e-11 m.\n- The public BattinF(q) must stay consistent with Apply, or be documented as Pow-based, because tests compare it with an extended-precision reference.\n- The same cross-platform argument as C1 applies (no CRT pow).",
+     "required_tests": "- BattinF and ThirdBodyPerturbation tests against their extended-precision references with unchanged thresholds.\n- The direct-difference branch untouched.\n- A golden recapture and long-validation in SSB mode."
+    },
+    {
+     "id": "C3",
+     "keep": false,
+     "gain_confirmed": "Not substantiated. At degree 10 it is within noise: GEO 6.04 against 6.01 ms, LEO 0.83 against 0.86, SSO 0.72 against 0.72. At degree 70: 75 against 73 ms, about 2 %, within the spread of the repetitions (70 to 76).",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "The gain cannot be measured, and it adds a rounding scaled by 1/cosφ near the pole. It moves drag+SRP by 1.1e-7 m. It is not worth a golden recapture on its own.",
+     "required_tests": "None (dropped)."
+    },
+    {
+     "id": "C5",
+     "keep": false,
+     "gain_confirmed": "Not measurable. The analyst says so too: under 1 %, one Pow per stage. I did not see it separately in the set measurements.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "It has no substantiated gain. It is bitwise identical here only because glibc's pow agreed, and it would still need the category-2 decision and golden policy. It could ride along with C1 and C4 under the same decision, for cross-platform determinism, but not as a performance item.",
+     "required_tests": "None (dropped), or C1's if bundled."
+    },
+    {
+     "id": "C2",
+     "keep": false,
+     "gain_confirmed": "Small: GEO 4.46 to 4.30 ms in the analyst's bundle. My measurement of its precision effect (alone, OUT=60, at 1e-11, against HEAD) moves every scenario:\n- LEO 2.07e-7 m;\n- SSO 1.55e-7 m;\n- GEO 4.4e-7 m;\n- drag+SRP 1.9e-7 m;\n- GEO70 7.2e-7 m, which moves its departure from the 1e-14 reference from 3.37e-6 to 2.70e-6 m.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "I agree with the analyst: drop it. It touches the central term and moves every result for 2 to 4 % at best.",
+     "required_tests": "None (dropped)."
+    },
+    {
+     "id": "N1",
+     "keep": false,
+     "gain_confirmed": "Not measured. The analyst estimates under 3 % each. (3) was measured only as an instance-field memo at about 4 % on GEO, which I would not adopt (see B2/B3 objection 3).",
+     "result_class_confirmed": "unknown",
+     "objections": "- (1) Hoisting the normalization of scToSun in SRP's Occult is exact and trivial. It can be folded in as a cleanup, but it is not a performance claim.\n- (2) The specialized Vector3.Rotate is not strictly bit for bit: the sign of a zero can change. It needs its own check against the goldens.\n- (3) The instance memo relies on DynamicsSyncRoot serialization and risks torn (t, value) pairs. Keep thread-static memos keyed by an instance id.\n- (4) A 3×3 matrix in place of the quaternion sandwich is category 2 and unmeasured.\nNone is substantiated as a gain.",
+     "required_tests": "If (1) is folded in: the SRP tests and goldens unchanged, bit for bit."
+    }
+   ],
+   "missed": [
+    "The thread-static memos of B2 and B3 hold their cache by reference. That keeps orientation grids and ephemeris caches alive after the solution is dropped, about 50 MB and about 300 MB for a one-year, ten-body run, one per thread, pool threads included. Key them by a per-instance long id taken from Interlocked.Increment: still allocation-free and thread-safe, with no retention.",
+    "The Legendre recursion coefficients (B1) depend only on the degree. Share one immutable instance per degree across all fields, so they are not rebuilt per propagation (R06 builds a field per run).",
+    "B2 can be shipped as the precomputed interval axis and angle alone, without the memo, at almost the same speed: LEO 0.86 against 0.85 ms, GEO 6.85 against 6.8. That removes all thread-static state from the orientation cache. The memo adds about 7 % only with drag, which reads the rotation four times per stage.",
+    "B4 is a no-op, probably because the JIT CSEs Math.Pow after inlining BattinF. That shows a Pow is only worth removing where a different expression replaces it (C4).",
+    "Bit-for-bit coverage I added and that the implementation should keep as regression harness scenarios: covariance mode with IncludeInStepControl, GetCovariance and GetStateVector at off-grid epochs; Velocity-Verlet with drag+SRP; SSB mode near the Earth with SRP; and the near-pole Legendre branch at degree 70. All four are byte-identical with B1 to B7. Copy and source: /tmp/claude-0/s/977846568912/scratchpad/fr-review/xA/Program.cs.",
+    "ForceEvaluationContext is null in the RK7(8) stepper during a run, so each mass-dependent force (drag, SRP) rebuilds it per stage through Spacecraft.GetTotalMass. FromSpacecraft is about 6 % of SRP.Apply. The mass is constant within a segment, so setting the context once per segment would be bit for bit, worth about 1 to 2 % with drag+SRP. Check that it does not conflict with the after-run evaluation semantics of the context.",
+    "With the weight memo, one 8-point Lagrange weight set per stage remains, about 76 ns of 56 divisions, about 4 % of GEO. A barycentric form with precomputed denominators for the uniform grid would remove most of it, but it is category 2 and of low value.",
+    "After B1 to B7, the remaining per-stage costs with drag+SRP are the geopotential (50 % of force time, of which 62 % is FusedSums and 19 % RotationsBetween, that is one SLERP per stage), the third bodies (15 %) and SRP (12 %). On top of that come the switching functions of #445: CutAtContact and EvaluateSwitchingFunctions are about 12 % of the run, one extra Sun, Moon and Earth occultation geometry per step attempt plus the bisections. They are worth a look by the area that owns #445."
+   ]
+  }
+ },
+ {
+  "area": "integrator-loop",
+  "analysis": {
+   "area_summary": "Measured on this 4-core Linux machine, HEAD 7d42418, Release. I ran a probed copy of the library in my own worktree (since removed), on four scenarios: LEO, SSO, GEO and LEO with drag and SRP (called \"drag+SRP\" below). Each run covers one day at RK7(8) 1e-9. I took medians of interleaved A/B runs in one process, and repeated them; noise is ±1–3 %, with occasional first-run JIT outliers.\n\n(1) The integration itself is dominated by forces. With outputs every 10 s, time inside Propagate and per-eval force cost:\n- LEO: 16.4 ms. 45 accepted steps, 0 rejected, 7852 force evaluations, 7267 of them for outputs. Forces take 14.2 ms (1.81 µs per evaluation).\n- SSO: 17.1 ms, 44 steps, 1 rejected, 8294 evaluations.\n- GEO: 381.5 ms, 293 steps, 117 468 evaluations (113 659 for outputs). Forces take 350 ms (2.98 µs per evaluation).\n- drag+SRP: 25.7 ms, 95 steps, 120 attempts, 17 rejected, 8 contact cuts, 8814 evaluations.\n\nSo about 92 % of Propagate time is the dense output: the shortened RK7(8) step at 13 evaluations per output (#363). That belongs to the dense-output area, not this one.\n\n(2) With outputs only every 100 000 s, the integration alone takes:\n- LEO 1.2 ms, SSO 1.31 ms, GEO 12.5 ms (forces 11.2 ms, DominantBody 0.33 ms), drag+SRP 5.0–5.2 ms.\n- In drag+SRP, the forces take 4.13 ms. CutAtContact takes 0.63–0.65 ms: 623 switching-function evaluations of about 1 µs each, roughly 19 bisections of about 26 iterations.\n\nTime per accepted step outside the forces is about 3.2–4.4 µs, which is 6–7 % of integration time. Per stage, the costs are:\n- `Tt.StageEpochAt`: 87 ns (TDB argument: 10 ns).\n- `Integrator.UpdateStageState`: 48 ns (three ResetCache calls).\n- `StageTime.Enter`/`Dispose`: 8 ns.\n- A reentrant lock: 51 ns.\n\n(3) Per output, the overhead outside the forces is about 3–3.6 µs: LEO 2.0 ms for 560 outputs, GEO about 26 ms for 8745. It breaks down as:\n- `PropagationSolution.SegmentAt` → TT `SecondsBetween` of two labels: 180 ns.\n- `OutputEpoch`: 78 ns.\n- `new StateVector`: 136 ns.\n- The lock: 51 ns.\n- 13 × (StageEpochAt + UpdateStageState) per shortened step.\n\nGEO allocates about 770 B per output (6.7 MB at OUT=10, 255 KB at OUT=100000). The attitude record (0.012 ms) and StorePropagatedStates (0.07–0.40 ms) are negligible.\n\n(4) Construction is outside the Propagate timing and is the largest lever in this area:\n- LEO: 2.27 ms (ephemeris cache 1.76 ms, orientation cache 0.44 ms).\n- SSO: 2.56–2.80 ms (2.17, 0.49).\n- GEO: 63.6–67.5 ms (ephemeris cache 58.3 ms, orientation 4.9 ms). That is about 1/6 of a GEO day at OUT=10 and 5× its integration.\n- drag+SRP: 1.33 ms (0.98, 0.32).\n\nThe ephemeris cache reads SPICE one epoch at a time (about 5.6 µs per read, the global SPICE lock taken per point). The window proxy reads the same points at about 2.9 µs each.\n\n(5) Batches are serialized by that per-point SPICE lock. Sixteen GEO tasks at OUT=100000:\n- Parallelism 4: 3.36–3.68 s. Parallelism 1: 1.26–1.54 s. So four threads run 2.6× slower than one.\n- With batched cache reads: 0.83–0.87 s at parallelism 4, 0.81–0.84 s at 1.\n\n(6) Steps lost around shadow contacts in drag+SRP: about 25 of 120 attempts, roughly 21 % of integration evaluations. Per contact (8 per orbit):\n- The step that crosses the contact is computed in full, then cut. Its error norm is 1e3–4e5, so about 104 evaluations per orbit are spent before the cut.\n- The \"rest of the attempted step\" rule of #445 then lands the next step across the next contact, which is cut again.\n- The 8.36 s penumbra step is rejected three times (error 36, then 2.69, then 1.44) before 3.0 s is accepted.\n\nAbout 9 more rejections are ordinary PI-growth rejections, plus the 60 s first step of each segment (error 1.36).\n\n(7) Four bit-for-bit micro-optimizations were prototyped. All give 0 differing outputs over the four scenarios and the same steps: a single ResetCache per stage, DominantBody pruning, a two-entry TT label cache, and their combination. Their gains are at most 1.5 %, at the noise level.",
+   "candidates": [
+    {
+     "id": "S1",
+     "title": "Batched SPICE read of the PropagationEphemerisCache grid",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:114-118",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SpiceApi.cs:2179-2200",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SpiceApi.cs:146",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/CelestialItem.cs:778",
+      "IO.Astrodynamics/API/Proxy.cpp:617",
+      "IO.Astrodynamics/API/Proxy.cpp:1221"
+     ],
+     "description": "Today the cache constructor calls body.GetEphemeris once per grid epoch (line 118). Each call goes through ItemProvider → SpiceDataProvider → SpiceApi.ReadEphemerisRaw → ReadEphemerisAtGivenEpochProxy, takes the global SPICE lock and builds a StateVector.\n\nWhen the read goes straight to SPICE, replace that loop with one call per body that reads all grid epochs under one lock. The read goes straight to SPICE when all of these hold:\n- the body's concrete type is CelestialBody or Barycenter (no override of GetEphemeris: TrackedObject, Star and Spacecraft override it);\n- the observer is a CelestialItem with IsSpiceBacked;\n- the body's ItemProvider is SpiceDataProvider;\n- SpiceApi.ManagedReadFrame(frame) is null (not TEME, CIRS, TIRS, ITRS or a site or spacecraft frame).\n\nThe new call is an internal SpiceApi.ReadEphemerisPoints(Time[] epochs, observerId, targetId, frame, aberration, positions, velocities). It holds one lock, splits into chunks of WindowReadChunk, and calls the existing ReadEphemerisProxy with an ET array of epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds, the expression the single read uses. It reports errors through ThrowLastProxyError/ThrowOnFailedRead, as ReadEphemeris(window) does. No native change is needed: both proxies call the same native ReadStateAt. The per-point path is kept for every other case.",
+     "measured_gain": "Measured with a prototype, A/B in one process (flag on/off), medians of 5+ interleaved runs, noise about ±3 %.\n- Build of a GEO day's propagator: 64.7 → 38.4 ms (−41 %); its ephemeris part 53–58 → 29–30 ms.\n- LEO: 2.05 → 1.11 ms. SSO: 2.82 → 1.45 ms. drag+SRP: 1.30 → 0.83 ms.\n- Batch of 16 GEO tasks at parallelism 4 (OUT=100000): 3.36–3.68 s → 0.83–0.87 s (−75 %); at parallelism 1: 1.26–1.54 s → 0.81–0.84 s.\n- A whole GEO day at OUT=10 (about 445 ms with the build): about −6 %. LEO at OUT=10 (about 18.7 ms with the build): about −5 %.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Cache points compared bit for bit, flag 0 against flag 1: 14 460 points (positions and velocities of every body) with 0 differing bits. Full propagations at OUT=10 on all four scenarios: 0 differing output bits and the same accepted and rejected steps. Same native routine (ReadStateAt/spkezr_c), same ET double. The implementation must keep that expression bit for bit, and its tests must compare the cache against the per-point read.",
+     "decisions_touched": "#626 (cache span) and #389 (StageTime grid origin): unchanged, the grid is the same. #563 window-read epochs: the read uses explicit epochs, not start + i·step on a UTC calendar, so it does not change the window-read rule. #714/#719: the error of the first failing epoch must surface with the per-point path's message. Under R25 of #668, an unknown frame is already refused earlier. A grid point SPICE cannot give (a body past its SPK) must keep today's behaviour of the per-point read: in a batch the whole chunk fails, so on failure fall back to the per-point loop for that body. The SPICE lock rule stays (one lock per chunk). No change to SpiceApi's P/Invoke declarations.",
+     "risks": "Fallback semantics when a chunk fails partway (per-point retry needed to keep the exact exception and epoch). The eligibility predicate must exclude every GetEphemeris override and managed frame, or results move. A custom IDataProvider must keep the per-point path. Kernel-pool generation: the reads happen at construction as today. Memory: one double[6·n] per body per chunk.",
+     "effort": "S"
+    },
+    {
+     "id": "S2",
+     "title": "Share identical ephemeris and orientation caches across BatchPropagator / Monte Carlo tasks",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/CentralBodyPropagator.cs:368-369",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/CentralBodyPropagator.cs:726",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/CentralBodyPropagator.cs:759-770",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs:1753",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs:1767",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/MonteCarlo/MonteCarloPropagator.cs:165-168"
+     ],
+     "description": "Every task of a Monte Carlo campaign, and usually of a batch, builds a new CentralBodyPropagator. Each rebuilds the same PropagationEphemerisCache: same TDB window, bodies and aberration, same observer and frame, same 60 s step. It also rebuilds the same PropagationFrameOrientationCache grid. All of that runs serialized under the SPICE lock.\n\nAdd an internal, immutable shared-cache holder:\n- keyed by (window, step, observer NAIF id, frame, ordered body ids and aberrations, provider instance, SpiceApi.KernelPoolGeneration);\n- passed by BatchPropagator/MonteCarloPropagator to the propagators they build, or a process-wide weak cache keyed the same way.\n\nThe cache points are read only after the build, so they can be shared. Lagrange evaluation is stateless. The orientation cache's lazy ReadGrid must become a once-only publication. The per-thread activation (Frame.UseOrientationCache) is unchanged.",
+     "measured_gain": "Estimated from measurements, not prototyped. A GEO task's build is 63–67 ms today (about 34 ms after S1): 29 ms ephemeris after S1, 4.9 ms orientation. In a 16-task GEO batch, sharing removes 15 of 16 builds: about 0.5 s of the 0.83 s measured after S1 at parallelism 4. Steady state: build time per extra task drops from 34 ms to under 1 ms. LEO task builds: about 1.1 → under 0.1 ms.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "The cache content is a deterministic function of the key, so sharing it gives identical bits. A test must assert that a batch run with sharing gives byte-identical outputs to the tasks run alone, like PropagatorReuseTests, on Linux, Windows and macOS.",
+     "decisions_touched": "R06 of #668 (each run builds its own forces and geopotential field): caches are not forces and the field stays per run, but the docs say 'each run building its own' for the integrator and forces, so record the cache sharing explicitly. Structuring choice 1 (provider read at build): the key must hold the provider instance and the kernel-pool generation. #782 decisions 22-28 (lock per instance): a shared cache must take no lock of its own across SPICE calls (build under the SPICE lock only, publish by compare-exchange, as the deferred static bodies of #623). #595 (orientation grid read lazily): keep the lazy behaviour with a single publication.",
+     "risks": "Invalidation when kernels change between tasks (key on KernelPoolGeneration). Memory retention if process-wide (use a ConditionalWeakTable or scope it to the batch). Interaction with a custom IDataProvider (scope sharing to SpiceDataProvider or a provider identity key). Thread safety of the lazy orientation grid.",
+     "effort": "M"
+    },
+    {
+     "id": "S3",
+     "title": "Shadow-contact handling: predict the contact before computing the step, better step after a cut and in penumbra, faster root finder",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:447",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:546",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:564",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:59",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:622",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs:671-700"
+     ],
+     "description": "In drag+SRP, about 25 of 120 attempts are wasted around the 8 contacts per orbit. The options are independent:\n\n(a) Before computing a step, evaluate the switching functions at the step end predicted by a Taylor or two-body extrapolation, or at the previous step's Hermite. If a zero is predicted inside, aim the step at it directly. Today the crossing step is computed in full (error 1e3–4e5) and then cut, which costs about 13 evaluations per contact.\n\n(b) After a cut, replace the #445 rule 'the step after it at least the rest of the step attempted', which lands the next step across the next (penumbra exit) contact. Use the PI proposal, or min(rest, the distance to the next predicted zero).\n\n(c) In penumbra, where the 8.36 s step is rejected three times (error 36, then 2.69, then 1.44), start from a step scaled to the penumbra duration estimated from the switching-function rates.\n\n(d) In CutAtContact, replace the 1e-6 s bisection on the cubic Hermite (about 26 iterations, 623 evaluations, 0.63–0.65 ms per day) with Illinois or Brent at the same tolerance.\n\n(e) Optionally, an initial-step estimate per segment (Hairer's), which removes the rejected 60 s first step (one rejection per segment).",
+     "measured_gain": "Estimated from the measured step log (prototype of the measurement only). drag+SRP integration is 5.0–5.2 ms per day at OUT=100000. Wasted attempts are about 21 % of its evaluations, about 1.0 ms. The bisection costs 0.63–0.65 ms, and Brent/Illinois would cut it by about 3–5× (about −0.5 ms). Total: up to about −1.3 to −1.5 ms (−25 to −30 %) of drag+SRP integration; about −5 % of a drag+SRP day at OUT=10, where outputs dominate. Zero gain without SRP.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "(d) moves the cut point within the 1e-6 s root tolerance (ContactRootTolerance), so trajectories move at the rounding and step-placement level. (a)-(c) change the step placement. Per #445, a LEO day with SRP at 1e-9 lands within 1.1 m of a 1e-14 reference whatever the step placement. Every variant must be measured against that 1e-14 reference on the #445 cases (LEO, GEO with eclipse season, SSB mode, a moon shadow), on Linux, Windows and macOS arm64, and must stay within the #445 figure (1.1 m). No threshold may be relaxed.",
+     "decisions_touched": "#445 (no step across a shadow contact; a zero within 1 ms of an end or making a step shorter than MinStep is not cut; the step after a cut at least the rest of the step attempted). Changing (b) amends that rule. #904 (dominant-body error norm) is unchanged. Goldens and integrator figures in docs/reference/integrators.md would move: S. Guillet must decide.",
+     "risks": "A predicted contact can miss a double crossing within one step (#445 handles a contact passed twice). The prediction must stay conservative and fall back to the current cut. Golden recapture. Interaction with event gates (#569) when a gate and a contact fall in one step.",
+     "effort": "M"
+    },
+    {
+     "id": "S4",
+     "title": "Native batched frame-orientation read for PropagationFrameOrientationCache",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationFrameOrientationCache.cs:153",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SpiceApi.cs:3017",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SpiceApi.cs:3112",
+      "IO.Astrodynamics/API/Proxy.cpp"
+     ],
+     "description": "Build() calls _frame.GetStateOrientationToIcrf per 60 s grid epoch. That goes to SpiceApi.TransformFrame → TransformFrameProxy (sxform_c), one P/Invoke and one SPICE lock per point. SpiceApi.TransformFrame(window) is only a managed loop.\n\nAdd a native TransformFrameBatchProxy(double[] ets, count, from, to, double[] out36) that calls the same code path per ET, together with a bool-returning SpiceApi method holding one lock. Use it when the frame is a SPICE frame: not managed, and not TEME, CIRS, TIRS or ITRS. This is a C++ change for a technical reason (performance), which CLAUDE.md allows: P/Invoke in step, built by build-native on three platforms, C++ and .NET tests.",
+     "measured_gain": "Estimated, not prototyped. The orientation build is 4.9 ms for GEO, 0.44 ms LEO, 0.49 ms SSO, 0.32 ms drag+SRP. By analogy with S1, where the window proxy is about 2× faster per point, the gain is about −2.5 ms GEO and −0.2 ms LEO per build. It is larger in parallel batches (lock contention), and smaller once S2 shares the grid.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "It must call sxform_c with the same ET and the same quaternion conversion as TransformFrameProxy. A test must compare every grid orientation bit for bit, batch against per point. The NaN/error rule of #714 is kept per call, falling back to the per-point read when the batch fails.",
+     "decisions_touched": "CLAUDE.md rule on the native layer (changed only for a technical reason; performance qualifies), #714 (each message belongs to its call; a NaN rotation on failure), #724/#712 (TransformFrameProxy keeps CSPICE's re-use: the batch must not alter CK search state differently), #595 (lazy grid), NativeLibraryCheckTests (new entry point).",
+     "risks": "Native change across three platforms. Error semantics per point. CK frames (spacecraft) must stay on the existing path. Small absolute gain outside GEO and batches.",
+     "effort": "M"
+    },
+    {
+     "id": "S5",
+     "title": "Coarser or per-body adaptive grid for the ephemeris cache",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/CentralBodyPropagator.cs:770",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:100",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:149",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:192"
+     ],
+     "description": "The ephemeris cache samples every body every 60 s (line 770), whatever its motion. Choose a grid step per body from its angular rate about the observer: for example, the largest step whose 8-point Lagrange truncation bound stays below 1e-3 of the integrator tolerance. Cap it at 600–3600 s for the Sun, the planets and their barycentres. Keep 60 s (or less) for fast moons; Io about Jupiter would reach about 0.1 m at 3600 s. A refinement is to align grid nodes on ET-exact epochs, which removes the node-label rounding.",
+     "measured_gain": "Measured for the build alone (prototype grid comparison, not a full A/B). After S1, the GEO ephemeris build is about 29 ms. A 600–3600 s grid for the Sun, Moon and planets cuts the number of points 10–60×, about −25 ms per GEO build (−0.9 ms LEO). The integration time is unchanged: Lagrange evaluation cost does not depend on the step.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Measured against direct SPICE reads at random epochs over a day: Moon 5.8e-5 m, Sun 1.8e-3 m, about 1e-14 relative. Every grid from 60 to 3600 s gives the same error, dominated by the ET-double rounding of the reference itself (ulp 1.2e-7 s at 8.2e8 s). Coarse grid against the 60 s grid, at 300–3600 s: Sun 1e-4 m, Pluto 4e-3 m, Moon 3e-7 m, about 6–10e-16 relative, so at the rounding level. Not universal: a fast moon at 3600 s gives about 0.1 m (estimated from ω = 4.1e-5 rad/s), so a per-body rule is required. The implementation must validate against a better reference: direct SPICE reads at the stage epochs, and long-validation.yml for SSB mode.",
+     "decisions_touched": "#626 (cache span unchanged), #389 (grid points at whole ticks from the origin, the StageTime seconds; a per-body step keeps that), #561 (orientation grid; not concerned), #904 (the DominantBody choice reads the cache), SSB-mode convergence figure ('a few millimetres per hour'). Every propagation that reads the caches moves at the rounding level, so goldens are recaptured. S. Guillet decides.",
+     "risks": "Truncation for fast or perturbed bodies if the rule is wrong. Goldens move. The rule must be documented. Little benefit once S2 shares caches in batches; the benefit is for single GEO/SSB runs.",
+     "effort": "M"
+    },
+    {
+     "id": "S6",
+     "title": "Per-output overhead: segment lookup and TT label arithmetic in GenerateOutput / InterpolateAt",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1700",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs:303-305",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs:474",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs:208",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs:226"
+     ],
+     "description": "For each output, GenerateOutput computes the OutputEpoch (78 ns under TT) and calls solution.InterpolateAt. That runs SegmentAt, which computes a TT SecondsBetween of two labels per segment (180 ns: two TdbMinusTt with 2 sin each), takes the reentrant dynamics lock (51 ns), runs FindStepIndex, and allocates a StateVector (136 ns).\n\nChanges:\n- In GenerateOutput, walk the outputs in order with a segment and step cursor, and compute the elapsed argument of output k directly (the seconds already known to the loop) instead of re-deriving it from labels.\n- Take the lock once for the whole output loop (the run already holds DynamicsSyncRoot).\n- Build the result StateVector without the cache-reset path.\n\nThe interpolated state must stay identical: same local t double, same shortened step.",
+     "measured_gain": "Microbenchmarks: about 0.3–0.5 µs of the 3–3.6 µs per-output overhead. LEO OUT=10 (560 outputs): about −0.2 ms of 16.4 ms (about −1 %). GEO OUT=10 (8745 outputs): about −3 to −4 ms of 381 ms (about −1 %). It becomes significant (about 10–20 %) only if the dense-output area makes the 13 evaluations per output cheap.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bit-for-bit only if the local t double fed to StateInsideStep is the same as SegmentAt's. A test must compare all outputs of the four scenarios bit for bit, plus a maneuver scenario with segments, a UTC window across a leap second, and SSB mode. If the local t is computed differently it moves at rounding level, which reclassifies the change as moves-below-integrator-error.",
+     "decisions_touched": "Decision 54 of #668 (InterpolateAt internal with its clamp), #501/#508 (TT seconds about the Earth), #741 and choice 6 (last output at the window end), #782 (lock per instance; the run already holds it).",
+     "risks": "A different local t would break bit-for-bit. Coordinate with the dense-output agent, which changes the same call.",
+     "effort": "S"
+    },
+    {
+     "id": "S7",
+     "title": "Single ResetCache per stage in Integrator.UpdateStageState",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/Integrator.cs:248-254",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:107",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs:130",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/OrbitalParameters/OrbitalParameters.cs:108",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/OrbitalParameters/OrbitalParameters.cs:123"
+     ],
+     "description": "UpdateStageState calls UpdatePosition, UpdateVelocity and UpdateEpoch, each of which runs ResetCache (about 25 fields nulled). Add an internal StateVector.UpdateStage(position, velocity, epoch, exactTime) that sets the three values and resets the cache once, and call it from UpdateStageState. The prototype did exactly this.",
+     "measured_gain": "Measured by prototype A/B (flag 2), interleaved medians. Per stage: 48 ns → about 20 ns.\n- OUT=100000: LEO 0.985, SSO 0.997, GEO 0.990, drag+SRP 0.995.\n- OUT=10: LEO 0.995, SSO 0.987, GEO 0.986.\n- In short: 0.3–1.5 %, at the noise level (±1–3 %).",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Prototype bits mode: 0 differing outputs on all four scenarios at OUT=10, same steps.",
+     "decisions_touched": "None (#389 StageTime is carried the same way).",
+     "risks": "A future cached field read between the three updates; none exists today.",
+     "effort": "S"
+    },
+    {
+     "id": "S8",
+     "title": "DominantBody pruning by a lower bound of each third body's distance",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/DominantBody.cs:68-85",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationEphemerisCache.cs:149"
+     ],
+     "description": "At each step attempt, DominantBody.Find interpolates every third body's position (Lagrange) to compare GM/ρ² with the central body's GM/r². Precompute, per body in the cache, a lower bound of its distance to the observer over the grid: the minimum node |p| minus the maximum |v|·gridStep. When GM_j/(dmin_j − |r|)² · (1 + 1e-9) is below the central term for every j, return -1 without interpolating. The prototype did this (flag 8).",
+     "measured_gain": "Measured by prototype A/B (flag 8). DominantBody costs 0.33 ms of GEO's 12.5 ms integration. B/A at OUT=100000: LEO 0.994, SSO 0.990, GEO 0.996, drag+SRP 0.999. At most 1 %, at the noise level.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Prototype bits mode: 0 differing outputs, same steps. The bound is conservative, so the same body is chosen whenever any third body could dominate.",
+     "decisions_touched": "#904 (the dominant body chosen at each attempt): the choice is unchanged, the bound only short-circuits.",
+     "risks": "The bound must be truly conservative (velocity bound and node interpolation overshoot). Negligible gain.",
+     "effort": "S"
+    },
+    {
+     "id": "S9",
+     "title": "Two-entry thread-static cache for TdbMinusTtAtTdbLabel",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs:226",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs:208"
+     ],
+     "description": "The single-entry label cache misses when SecondsBetween alternates two labels, as SegmentAt does with a segment base and an output label. A second entry avoids recomputing TdbMinusTt (19.5 ns each, two sines).",
+     "measured_gain": "Measured by prototype A/B (flag 4): about 1.00 at OUT=100000. At OUT=10: LEO 0.995, SSO 0.996, GEO 1.041 (noise). No measurable gain; it only matters together with S6.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Prototype bits mode: 0 differing outputs.",
+     "decisions_touched": "#501, #508 (TT argument): unchanged.",
+     "risks": "None; it is probably not worth doing alone.",
+     "effort": "S"
+    }
+   ],
+   "open_questions": [
+    "S3 (shadow contacts) and S5 (coarser ephemeris grid) move results, by step placement and grid rounding. Do you accept recapturing goldens for them if a better reference (1e-14 RK7(8) and direct SPICE reads) shows no loss: within #445's 1.1 m figure, and at the rounding level for the grid? Item (b) of S3 would amend the #445 rule 'the step after a cut is at least the rest of the step attempted'.",
+    "S4 needs a native batch proxy for sxform. Is a C++ change justified by performance alone (CLAUDE.md allows it for a technical reason), given its absolute gain is small outside GEO and batches?",
+    "S2 (sharing caches across tasks): should it be scoped to one BatchPropagator/MonteCarlo call (simpler, no retention), or be a process-wide weak cache keyed on the kernel-pool generation and the provider? Should R06 of #668's wording ('each run builds its own ...') be amended to say the read-only caches may be shared?",
+    "Most of the propagation time (about 92 % at a 10 s output step) is the shortened-step dense output (#363), which is in the dense-output area. S6's per-output savings only matter once that cost drops; the order of the two changes should be agreed with that area.",
+    "S1, S2 and S4 only help the SpiceDataProvider path. Should a custom IDataProvider get an optional batched read (an internal interface) later, or is the per-point fallback enough?"
+   ]
+  },
+  "review": {
+   "verdicts": [
+    {
+     "id": "S1",
+     "keep": true,
+     "gain_confirmed": "Confirmed with my own measurement in /tmp/claude-0/s/977846568912/scratchpad/loop/eph, using the GEO body set (Moon, Sun, 8 barycentres about the Earth), 1449 grid points at 60 s from a start that is not a whole second, ICRF, Aberration.None.\n- Bits: per-point CelestialItem.GetEphemeris against the window proxy (public SpiceApi.ReadEphemeris(window, ...), which ends in the same ReadStateAt): 86 940 doubles, 0 differing bits.\n- One thread, medians of 30: per-point 52.9 ms, window read 40.5 ms. That window read still builds a StateVector and CreateObserver per point inside the lock, so a raw-array implementation should get lower. The analyst's 29-30 ms is credible.\n- Native floor, from a C program on cspice.a: spkezr_c costs 1.42 µs per read (20.6 ms for 14 490 reads). The per-point managed path costs 3.65 µs, so about 60 % of today's build is managed overhead plus the lock.\n- Four threads, 8 builds: per-point 533 ms, window 366 ms (median of 5), even with the StateVector building left inside the lock.\nThe claimed parallel batch gain (−75 %) is plausible but I did not reproduce it exactly.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "- Eligibility. Test that the GetEphemeris(in Time, ILocalizable, Frame, Aberration) of the body's runtime type is CelestialItem's own (MethodInfo.DeclaringType, once per type), not a list of concrete types. A user subclass of CelestialBody can override that virtual method. Star, TrackedObject and Spacecraft override it, and LagrangePoint must stay on the per-point path unless proven equal.\n- Observer: a CelestialItem with IsSpiceBacked. ItemProvider: SpiceDataProvider, read after the deferred static bodies have resolved (#623 mode). ManagedReadFrame(frame) must be null. GCRF goes through SpiceFrameName → J2000, exactly as ReadEphemerisAtGivenEpoch.\n- ET: keep epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds (TdbSeconds already uses it). Do not take Window.Sample: the grid is origin + i·step in whole ticks (#389), and it must stay so.\n- Failure. On any NaN or a false return, fall back to the per-point loop for that body. ReadStateAt resets SPICE and keeps the first message (#714, #719), so a batch does give the same first message, but the fallback keeps the exception type (R25 ArgumentException versus SpiceException) without reasoning about it.\n- Locking. One SPICE lock per chunk of 10 000 epochs holds the global lock for about 15-30 ms, which delays every other thread's SPICE call (conjunction analysis, kernel-backed reads). Use chunks of about 1000-2000 epochs. Chunk size does not change the bits.\n- Build EphemerisPoint outside the lock (not StateVector).\n- Thread safety. The custom-IDataProvider rule (it runs under the lock) is untouched, because the per-point path is kept for it.\n- Unaffected: events, maneuvers, TT, covariance, Velocity-Verlet and SSB mode. The cache holds the same doubles, and an SSB observer (barycentre 0) is IsSpiceBacked and takes the same path.\n- No P/Invoke change.",
+     "required_tests": "- Every cache point, position and velocity, bit for bit, batched against the per-point read, on the four RK78Benchmarks scenarios, an SSB-mode propagation, and initial states in GCRF and ECLIPJ2000.\n- Full propagations at OUT=10: identical outputs and steps, on Linux, Windows and macOS arm64.\n- A window whose grid buffer passes the SPK coverage: the same exception type, message and inner exception as before.\n- MemoryDataProvider, a Star third body and a user CelestialBody subclass that overrides GetEphemeris stay on the per-point path.\n- Build time measured before and after, single-threaded and in BatchPropagator at parallelism 4. State the CPU and the date."
+    },
+    {
+     "id": "S2",
+     "keep": true,
+     "gain_confirmed": "Not measured by me. The estimate rests on measured parts.\n- Per-build ephemeris cost: about 3.6 µs per point per body today, measured above. The orientation grid costs about 3.2 µs per point, also measured: 4.6-5.3 ms for 1445 ITRF93 points.\n- Per-task fraction for a LEO-orbit Monte Carlo task at OUT=60: about 2 ms of build against 3.7 ms of integration, so sharing would remove up to about one third of each task. More in parallel, where the per-point SPICE lock convoys (533 ms against 8 × 53 ms single-threaded = 424 ms in my 4-thread test).\nMonteCarloPropagator builds every task with the same config.Window and config.Propagation, so the cache key matches for all samples. The claim is plausible, but its size has to be measured.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "- Scope it to one BatchPropagator or MonteCarloPropagator call. Key by reference on the body instances, the observer instance, the frame and the window ticks and step. Do not use a process-wide cache keyed by ids and a provider: under structuring choice 1 each body reads through its own ItemProvider, and the cache's out-of-grid ReadAt reads through the _bodies and _observer of the task that built it. Reference keys make the result the same by construction, and keying on KernelPoolGeneration becomes moot within one call, as it is today for one propagator reused across runs.\n- PropagationEphemerisCache.Dispose clears its dictionaries. It has no caller today, so remove it or forbid it on a shared instance.\n- The orientation cache is already safe for concurrent first reads: Build is published by CompareExchange, and both threads may build. Its Grid fields (Unavailable, Points[index] in TryReadBoundary) are written only before publication, so sharing is safe.\n- Frame.UseOrientationCache stays per thread.\n- R06 of #668 speaks of the integrator, forces and field. The caches already outlive a run (they are built per propagator instance and reused across runs, #782), so sharing them is consistent, but write that down in thread-safety.md and in R06.\n- Combined with S1 its gain shrinks, but the lock contention in parallel is removed entirely.\n- No effect on #904 DominantBody (same cache content), events, TT, covariance or VV.",
+     "required_tests": "- A Monte Carlo campaign and a batch of identical-window tasks: outputs byte-identical to the same tasks run one at a time, on three OSes.\n- A batch whose tasks differ in window, frame or bodies does not share.\n- Concurrent first reads of a shared orientation cache from 4 threads.\n- Measured wall time of a Monte Carlo campaign of LEO and GEO tasks at parallelism 1 and 4, before and after."
+    },
+    {
+     "id": "S3",
+     "keep": false,
+     "gain_confirmed": "Not measured. The whole package is estimated from a step log, and at most it saves about 1.3 ms of 25 ms per drag+SRP day at OUT=10, zero for any propagation without SRP.\n- Part (d) alone: about 0.5 ms (about 2 % at OUT=10).\nThe counts are consistent with the code: bisection to 1e-6 s on h up to 300 s is up to about 28 probes per crossing function. But each probe evaluates every switching function of every force (Sun read, plus Occult for the Earth and for the Moon), while only function i is tested.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "- (a), (b), (c) and (e) change step placement and amend the #445 rule that the step after a cut is at least the rest of the step attempted. That rule exists because the controller's proposal after a cut of a few milliseconds grows back slowly. A decision by S. Guillet is required.\n- The predicted contact of (a) can miss a double crossing, so the existing cut must stay as a guard.\n- (d) moves the cut by less than 1e-6 s. That still moves every later step, so the trajectory moves at the level of the integrator error, not of rounding, and goldens are recaptured. It must keep the end of the bracket on the far side of the zero: the code cuts at hi.\n- (b) also touches #569 gates and #578 when a gate and a contact share a step.\n- The gain is too small, and only for SRP runs, to justify a #445 amendment now. Reconsider only (d), as a separate change measured against a 1e-14 reference on the #445 cases, after the bit-for-bit alternative listed under missed opportunities.",
+     "required_tests": "If (d) is pursued:\n- The #445 cases (LEO, GEO in eclipse season, SSB mode, a lunar shadow) at 1e-9 against 1e-14, on Linux, Windows and macOS arm64, within the published 1.1 m.\n- Counts of probes and of wasted attempts before and after.\n- The docs/reference/integrators.md figures measured again."
+    },
+    {
+     "id": "S4",
+     "keep": false,
+     "gain_confirmed": "Refuted by measurement (/tmp/claude-0/s/977846568912/scratchpad/loop/ori). Over 1445 ITRF93 grid epochs:\n- Frame.GetStateOrientationToIcrf: 4.6-5.3 ms (medians about 4.9 ms).\n- The bare TransformFrameProxy (sxform_c), called through reflection: 4.6-5.2 ms.\nSo about 3.2 µs per point is native sxform_c itself, and the managed overhead plus P/Invoke per point is under 0.3 µs. A native batch proxy would save at most about 5 % of 4.9 ms on a GEO build (under 0.3 ms). The analogy with S1 does not hold: S1's gain comes from removing managed per-point work (provider dispatch, StateVector, observer), not the P/Invoke.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "- A native change across three platforms, a new entry point for NativeLibraryCheckTests, and the #714, #724 and #712 error and CK re-use semantics, all for a gain I cannot detect.\n- The only real benefit, less lock contention in parallel batches, is better obtained by S2: one shared grid per batch call. Or by a managed loop that takes the SPICE lock once around the existing per-point proxy, with no native change and the same bits.",
+     "required_tests": "None. If revisited, first show a measured gain over a managed one-lock loop."
+    },
+    {
+     "id": "S5",
+     "keep": false,
+     "gain_confirmed": "Partly checked (/tmp/claude-0/s/977846568912/scratchpad/loop/grid). I compared 8-point Lagrange over grids of 60, 600, 1800 and 3600 s with direct spkezr reads at 300 random tick epochs over a day.\n\n| Body | Position error | Velocity error |\n|---|---|---|\n| Moon/Earth | 5.7e-5 m | 1.5e-10 m/s |\n| Sun/Earth | 1.8e-3 m | 3.6e-10 m/s |\n| Jupiter barycentre/Earth | 1.4e-3 m | 3.5e-10 m/s |\n| Earth/SSB | 1.8e-3 m | 3.6e-10 m/s |\n\nThese errors are identical at every grid step: they are the ET-double rounding of the reference reads (ulp 1.2e-7 s × 30 km/s). Direct reads therefore do not resolve the grid's truncation error, so the 'rounding level' claim is consistent but not proven by a better reference.\n\nThe build gain (about −25 ms per GEO build after S1) is plausible arithmetic, but it overlaps S2 in batches and applies only to construction, which the benchmarks do not time.",
+     "result_class_confirmed": "moves-below-integrator-error",
+     "objections": "Not proven against a reference that resolves better. It needs a reference that does: the nodes' own Chebyshev evaluation in extended precision, or a comparison with the analytic SPK polynomial at the same ET double.\n\nIt also has a regression the analyst missed. The cache adds 4 buffer points on each side, and a buffer point the SPK does not cover makes the constructor throw (the per-point read throws there). At 3600 s the buffer reaches 4 h past the window, instead of 4 min, so a propagation ending within 4 h of a kernel's coverage end would newly throw. The buffer would need clipping to the coverage, with the #626 out-of-grid read.\n\nOther objections:\n- A per-body rule (fast moons) has to be designed and documented.\n- Every propagation that reads the cache moves, so goldens are recaptured.\n- #389 (whole ticks from the origin) must be kept.\n- #904: DominantBody reads the cache.\n- The SSB-mode convergence figure must be measured again, with long-validation.yml.\n- Value is low once S1 and S2 are in.\n\nDefer: S. Guillet's decision, after S1 and S2 have been measured.",
+     "required_tests": "If pursued:\n- A grid-truncation measurement against a reference that resolves better than the ET-rounded reads, per body including a fast moon (Io about Jupiter needs kernels that cover it).\n- A propagation ending within the coarse buffer of an SPK's end.\n- The four scenarios and SSB mode against 1e-14 propagations.\n- long-validation.yml."
+    },
+    {
+     "id": "S6",
+     "keep": false,
+     "gain_confirmed": "Not re-measured. The analyst's own figure is about 1 % (0.3-0.5 µs of about 3-3.6 µs of overhead per output), at the noise level while each output costs 13 force evaluations (#363).",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "- Bit for bit only if the local t is derived exactly as SegmentAt derives it: TT SecondsBetween(segment base label, output label). Computing it from the loop's running seconds would differ in the last bits about the Earth, which reclassifies the change as moves-below-integrator-error.\n- A segment and step cursor and a single lock acquisition are fine. The run already holds DynamicsSyncRoot (#782).\n- The InterpolateAt clamp (decision 54), the last output at the window end (#741, choice 6), the 1/10 ΔT output drop near impulses (#540) and multi-segment runs with impulses (#575) must stay identical.\n- Revisit only after the dense-output area lowers the per-output force cost, when the overhead becomes 10-20 %.",
+     "required_tests": "If revisited:\n- Outputs bit for bit on the four scenarios, a maneuver run with several segments, an impulse at the window end, a UTC window across a leap second, and SSB mode.\n- Timing at OUT=10 after the dense-output change."
+    },
+    {
+     "id": "S7",
+     "keep": false,
+     "gain_confirmed": "The analyst's own interleaved measurement gives 0.3-1.5 %, inside its ±1-3 % noise. I did not re-measure. The gain is not substantiated.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Harmless and bit for bit (the three assignments then a single ResetCache), but not worth a change on its own. It could ride along with S1 or S6 as a cleanup if the reviewer wishes. It must update the epoch and StageTime (#389) exactly as today.",
+     "required_tests": "Outputs bit for bit on the four scenarios, if done."
+    },
+    {
+     "id": "S8",
+     "keep": false,
+     "gain_confirmed": "The analyst measured at most 1 % (0.33 ms of DominantBody in GEO's 12.5 ms of integration), at the noise level. Not substantiated.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It adds a conservative-bound argument to #904's choice of the dominant body: Lagrange overshoot between nodes, a velocity bound and the out-of-grid reads must all be proven conservative. That adds risk for no measurable gain.",
+     "required_tests": "None."
+    },
+    {
+     "id": "S9",
+     "keep": false,
+     "gain_confirmed": "Measured at about 1.00 by the analyst, so no gain.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Only meaningful together with S6. Thread-static caches must hold the label exactly (an exact-label comparison, not Time equality, per #512 and LabelAssert).",
+     "required_tests": "None."
+    }
+   ],
+   "missed": [
+    "Bit-for-bit, in RK78Integrator.CutAtContact (#445). Each bisection probe calls EvaluateSwitchingFunctions on every force. For SRP that means the Sun read plus Occult for every occulting body, the Earth and the Moon, although only function i of one body is tested. Evaluating only the bracketed function's body gives the same doubles, since each value[2i], value[2i+1] depends only on the Sun, the spacecraft and body i. In drag+SRP, about 600 probes per day at about 1 µs each, so roughly 0.25-0.35 ms of the 5 ms integration (1-2 % at OUT=10). It does not touch #445's rule, so it is a safe precondition to any S3 work. The analyst missed it.",
+    "Bit-for-bit, native: ReadStateAt calls spkezr_c with std::to_string ids, so every read goes through bods2c name translation. spkez_c with the integer ids gives the same bits. I measured it with a C program on cspice.a over 14 490 Moon, Sun and barycentre reads about 399, J2000, NONE: 0 differing doubles, and spkezr 20.5 ms against spkez 17.6 ms and spkgeo 16.8 ms (−14 % of the native read). Worth folding into S1 only if a native change is made anyway, since CLAUDE.md allows one for performance.",
+    "With S1, the native spkezr floor (about 1.42 µs per read) becomes most of the ephemeris build. A GEO build is about 21 ms native for 10 bodies × 1449 points. Beyond that the only levers are S2 (share) or S5 (fewer points).",
+    "Lock granularity. The current per-point ephemeris reads and per-point sxform reads convoy on the global SPICE lock under BatchPropagator. My 4-thread test: 8 per-point builds took 533 ms against an ideal of 424 ms (8 × 53 ms single-threaded). A managed loop that takes the SPICE lock once around the existing TransformFrameProxy for the orientation grid (no native change, same bits) would remove that contention for the orientation cache too, which S4 wrongly attributed to the P/Invoke.",
+    "Process. Every bit-for-bit change in this area (S1, S2, the CutAtContact restriction) should carry a test that compares every output and every accepted and rejected step against the unchanged path on the four RK78Benchmarks scenarios, plus SSB mode, a maneuver run and covariance mode. The 92 % dense-output share means none of these items moves the RK7(8) benchmark (which times Propagate alone, construction excluded) by more than a few percent. Only S1 and S2 materially speed up user-facing Spacecraft.Propagate, BatchPropagator and Monte Carlo, through construction and lock contention."
+   ]
+  }
+ },
+ {
+  "area": "covariance",
+  "analysis": {
+   "area_summary": "Covariance / STM path under RK7(8). Measured on this machine (4 cores, possibly shared; harness at /tmp/claude-0/s/977846568912/scratchpad/cov/harness, which calls Propagate and reads the internal counters; median of 5 runs, propagator built outside the timing; the noise is about ±3 %, the A medians of identical runs ranged 520 to 548 ms). One-day runs of the scenarios of CovariancePropagationBenchmarks, in ms. R2 (LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag, 1e-11, 665 steps): None 67 ms at 3600 s outputs and 203 ms at 60 s. Stm 510 and 655. Cov 530 and 1616. So the variational equations make the integration 7.6 times dearer. Covariance outputs every 60 s add about 960 ms: 27352 stage Jacobians against 8944 at 3600 s. R4 (GEO, EGM2008 70×70, 9 third bodies, SRP, 52 steps): None 48 ms at 3600 s and 820 ms at 60 s (the outputs cost the 70×70 force evaluations). Stm 73 and 860. Cov 80 and 1494: covariance outputs every 60 s add about 670 ms, 13 stage Jacobians per output. Cost of one stage Jacobian: about 51 µs in R2 and 34 to 36 µs in R4. One stage force evaluation in R2 costs about 7.7 µs. Profile of R2 Stm (20 runs): EvaluateStageJacobians 81 %, of which the drag state partials take 72 %. DensityGradient takes 61.5 %, its AltitudeDerivative 31.4 %. The drag parameter partials (Cd) take 8.9 %. The stage force evaluations of the step take 12.7 %, and the arithmetic of Y = [Φ|Ψ] (AdvanceY, AdvanceQ, Compose, ScaledError) only 1.8 %. Microbenchmarks per call in R2: drag Apply 5.2 µs, drag state partials 41.8 µs (finite differences of NRLMSISE: the density at the origin, a 4-point altitude derivative, 2 north and 2 east points, about 9 densities), drag Cd partials 5.5 µs (Apply again at Cd = 1, recomputing the same density). EGM2008 10×10 costs 1.4 µs for Apply and 1.0 µs for its analytic partials. A third body costs 0.1 µs for both. R4: EGM2008 70×70 costs 42 µs for Apply and 32 µs for its analytic Cunningham V/W partials; SRP costs 0.3 µs. Inside NRLMSISE-00, one density is about 4.05 µs, of which about 2.5 µs go to the eleven Globe7 calls (plus five Glob7s below 300 km) of Gts7Internal. These calls do not depend on the altitude. Yet each one recomputes the Legendre polynomials, the local-time trigonometry and the cosines of the day of year. Conjunction analysis (SSO 700 km pair, TCA at 23 h, 1 to 3 runs): HeldInRtn 3.4 ms, Propagated 848 ms, WithNonlinearityIndex 10.9 s, Avoidance 13.2 s, AnalyzeAll 884 ms. All of these are dominated by the drag stage Jacobian: the replay recomputes 13 force evaluations and 13 Jacobians per stored step, the non-linearity index runs 12 perturbed STM propagations per participant, and the avoidance options run covariance propagations. Conclusion: with NRLMSISE-00 drag, the cost of the covariance path is almost entirely the drag finite-difference partials, that is repeated NRLMSISE calls whose altitude-independent part is recomputed 9 to 10 times at one horizontal position and epoch. With a high-degree geopotential and no drag, the cost is the 13 stage Jacobians per covariance output plus the 70×70 Cunningham partials. Three prototypes, each behind a static switch, were measured bit for bit on states, Φ and covariances, with the interleaved A/B of R2 at 3600 s: C1, C2 and C3 together give −39 % (Stm 520 → 315 ms, Cov 530 → 324 ms), −40 to −42 % with C4. The prototypes lived in a removed worktree; nothing was changed in /home/user/Astrodynamics.",
+   "candidates": [
+    {
+     "id": "C1",
+     "title": "NRLMSISE-00: memo of the altitude-independent Globe7/Glob7s results across the densities of one drag Jacobian",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:912",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:931-1191",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:1240-1318",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:225-345"
+     ],
+     "description": "In Gts7Internal, each of the 11 Globe7 calls (G(L) for temperature, He, O, N2, O2, Ar, H, N, anomalous O and so on) and each of the 5 Glob7s calls depends only on the input's Doy, Sec, GLat, GLong, Lst, F107A, F107, Ap, the ApA array and the flags (Sw/Swc), never on the altitude. Exceptions: the altitude branches select which calls run (Alt > za, Alt > 72.5 km, Alt < 300 km). The 4-point altitude derivative of AtmosphericDrag.AltitudeDerivative and the origin density call NRLMSISE at the same latitude, longitude and epoch with five altitudes. Prototype: a memo of 16 slots, one per call site, each wrapped as G7(slot, ...) or G7s(slot, ...) and storing the returned double. It is opened at the start of Gts7Internal (MemoBegin) with a key of Doy, Sec, GLat, GLong, Lst, F107A, F107, Ap, the ApA and flags references, a snapshot of the 48 Sw/Swc doubles and the branch bits, compared with Equals. On a hit the stored value is returned. A hit must also restore what the call would have left in the instance fields that later Glob7s calls read (_plg, the trigonometric fields, _dfa, _apt/_apdf): restore them, or key them, as C2 does. Calculate disables the memo below zn2[0] = 72.5 km, because the lower-atmosphere Glob7s calls at l.1301-1318 read the side effects of Gts7Internal. Globe7 also writes p[24], which must be checked to be idempotent for the same input (it was in the prototype). Implementation: a small memo struct private to Nrlmsise00, under the existing lock of Nrlmsise00Model, so thread safety is unchanged.",
+     "measured_gain": "Measured by interleaved A/B (R2, outputs every 3600 s, 2 warm-ups, 6 runs): Stm B/A 0.770, Cov 0.767 alone. With C2 and C3: Stm 0.605 (520 → 315 ms), Cov 0.611 (530 → 324 ms). Drag state partials 41.8 → 26.0 µs per call with C2 and C3. Estimated: the same proportion on the conjunction replay (848 ms), the non-linearity index (10.9 s) and avoidance (13.2 s), which spend the same share in the drag Jacobian, so about −35 to −40 %. Also R2 at 60 s outputs, whose extra cost is the drag Jacobians of the outputs.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bit comparison in the A/B harness: every output state, every covariance and Φ at about 12 outputs plus the last. 0 differing doubles of 654 (Stm) and 1554 (Cov) with C1 alone and with C1+C2+C3(+C4). Still to do before merging: a test that compares NRLMSISE-00 with the memo on and off, bit for bit, over a grid of altitudes crossing 72.5 km, za and 300 km, with the switches off and on. Also the existing NRLMSISE-00 reference tests (Nrlmsise00 test vectors) and the Validation goldens of drag propagation.",
+     "decisions_touched": "#674 (Nrlmsise00Model thread-safe under its lock; the default atmosphere is one instance per thread): unchanged, the memo lives in the instance under its lock. Thread-safety rule of CLAUDE.md for Nrlmsise00Model: unchanged.",
+     "risks": "Hidden coupling through instance fields that Glob7s reads after Globe7 (side effects). A wrong key or restore gives silently wrong densities, so the bit-for-bit test over the branch boundaries is mandatory. It overlaps the forces/NRLMSISE performance area, if another analysis covers it: coordinate. It gives nothing for the Earth standard atmosphere or Mars.",
+     "effort": "M"
+    },
+    {
+     "id": "C2",
+     "title": "NRLMSISE-00 Globe7: Legendre polynomials and local-time trigonometry computed once per latitude and local time",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:565-620",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:783"
+     ],
+     "description": "Globe7 recomputes the associated Legendre table _plg (from sin and cos of the latitude) and the six local-time sines and cosines (stloc, ctloc, s2tloc, ...) at every call, that is 11 times per density at the same latitude and local time. Prototype: keep _plgLat (the latitude of the last table) and _trigTloc with validity flags, and skip the recomputation when _plgLat.Equals(input.GLat) and, if the local-time terms are on, _trigTloc.Equals(tloc). The same expressions, so the same doubles, are reused. Glob7s already reads these fields as left by Globe7, so its behaviour is unchanged. Invalidate the flags wherever these fields are written elsewhere.",
+     "measured_gain": "Measured by interleaved A/B (R2, 3600 s): Stm B/A 0.824, Cov 0.851 alone. One density 4.65 → 4.05 µs (−13 %), which also speeds up every drag Apply, so None runs with NRLMSISE-00 gain too (not measured). Part of the combined −39 %.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Bit-identical states, Φ and covariances in the A/B harness (0 of 654 and 0 of 1554). It reuses the doubles of the same expressions at equal inputs (Equals), so it is exact by construction as long as nothing else writes these fields.",
+     "decisions_touched": "None (internal to NRLMSISE-00).",
+     "risks": "Low. NaN latitudes: Equals(NaN) is true for NaN, which is harmless since the table recomputed for NaN would be NaN too. Make sure no path writes _plg or the trigonometric fields without clearing the flag.",
+     "effort": "S"
+    },
+    {
+     "id": "C3",
+     "title": "Drag Cd partials reuse the density and the relative state of the state partials at the same stage",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:115-123",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:144-200",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/ForceBase.cs:215",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs:415-470"
+     ],
+     "description": "VariationalEquations.EvaluateStageJacobians calls AccumulateStatePartials, then AccumulateParameterPartials on each force at the same stage state. For drag, the default AccumulateParameterPartialsCore is Apply(state, Cd = 1), which recomputes the relative state, the rotation and the NRLMSISE density already computed at the origin of the state partials. Prototype: AtmosphericDrag keeps, from its state partials, the position, velocity, epoch, exact StageTime, observer, frame, relative state and origin density. Its override of AccumulateParameterPartialsCore reuses them when the inputs are identical (componentwise Equals, StageTime compared by Label.EqualsExact, BaseTicks and Seconds), with the exact expression of Apply: relative.AtmosphereRelativeVelocity * -0.5 * density * areaMassRatio * 1.0 * |v_rel|, with areaMassRatio = SectionalArea / context.TotalMass. Otherwise it falls back to the base path. A cleaner design: a ForceBase virtual AccumulatePartials(state, stateJac, paramJac), which EvaluateStageJacobians calls once per force, with a default of the two current calls and a drag override that shares the origin computations, so no memo or equality test is needed.",
+     "measured_gain": "Measured by interleaved A/B (R2, 3600 s): Stm B/A 0.906, Cov 0.891 alone. Cd partials 5.47 → 1.84 µs per call (with C1/C2 on). The same 9 to 11 % share in the replay, the non-linearity index and avoidance (estimated).",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "0 differing doubles of 654 and of 1554 in the A/B harness. The expression is the one Apply computes with a coefficient of 1.0 and the same density double, so it is exact by construction. Check also: a spacecraft whose mass changes between the two calls (impossible within one stage, since TotalMass comes from the context), and Cr with SRP (not touched).",
+     "decisions_touched": "Thread safety of the force partials (CLAUDE.md: the partials path of one force instance is not reentrant): unchanged; the memo lives in the force instance like its work StateVector. #782 (forces belong to one integrator): unchanged.",
+     "risks": "With the memo variant, an equality test that misses a field (the frame, the atmosphere model's space weather) reuses a stale density. The AccumulatePartials variant avoids this. Other forces with parameter partials (SRP for Cr) could take the same pattern, but they are cheap (0.3 µs).",
+     "effort": "S"
+    },
+    {
+     "id": "C4",
+     "title": "NRLMSISE-00: cache of the day-of-year cosines per coefficient array",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:565",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:783"
+     ],
+     "description": "Globe7 and Glob7s compute cos(dr·(doy − p[k])) for the phases p[13], p[17], p[31], p[38] and others of each coefficient array, at every call. Prototype: a cache keyed on the reference of the p array and the doy (64 entries), returning the same doubles. It is useful on top of C2 when C1 misses (the first density of a new stage).",
+     "measured_gain": "Measured by interleaved A/B (R2, 3600 s): alone, Stm 0.983 and Cov 0.950 (within the noise to 5 %). With C1+C2+C3: Stm 0.596 against 0.605, Cov 0.582 against 0.611, so 1 to 3 % more.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "0 differing doubles in the A/B harness. Same expression, same inputs.",
+     "decisions_touched": "None.",
+     "risks": "Small gain for its complexity. Keep it optional, or implement it simply as fields next to C2's flags.",
+     "effort": "S"
+    },
+    {
+     "id": "C5",
+     "title": "Drag Jacobian reuses the density that the stage Apply has already computed at the same state",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:115-200",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs:415-470"
+     ],
+     "description": "The RK7(8) stage evaluates drag Apply at each stage state. Then VariationalEquations.EvaluateStageJacobians evaluates the drag partials at the same 13 states, recomputing the origin density and the relative state. Keep the last (state, StageTime) → (relative state, density) of Apply in the force, and let the state partials and C3 reuse them on an exact match. With C1, the first density of the partials would also hit the memo of the Globe7 values filled by Apply.",
+     "measured_gain": "Not measured. Estimated: one density of about 9 per Jacobian (≈ 4 µs of about 26 µs after C1 to C3), so about −8 % on Stm/Cov in R2. Less if C1 already hits on Apply's values.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "To be checked with the same bit comparison (states, Φ, covariance). Exact by construction if the key compares the whole input exactly.",
+     "decisions_touched": "None. The forces belong to one integrator (#782).",
+     "risks": "Apply and the partials are reached from different code (the stepper and VariationalEquations). The order must be checked: without IncludeInStepControl the partials run on the accepted step only, after the stages of the next attempts may have overwritten the memo, so a multi-entry memo (13 entries, one per stage) is needed.",
+     "effort": "M"
+    },
+    {
+     "id": "C6",
+     "title": "Geopotential Cunningham partials: tabulated factors and a vectorised recursion",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Body/GeopotentialGravitationalField.cs:278-610"
+     ],
+     "description": "HarmonicPartials and CunninghamFunctions compute V/W to degree n + 2 and divide by (n − m) and other per-entry integer factors at every call. Tabulate these factors at construction (EnsurePartialsTables) as the exact same doubles, reused as multipliers only where the original divides by them. Keep the division, or the reciprocal only where it gives the same double, which is not generally true: a/b differs from a·(1/b). Only the loop invariants that the code already computes as products can be hoisted. A SIMD vectorisation across m changes nothing in the order of operations if each lane computes the same scalar expression without FMA. Measure first: R4 70×70 partials cost 31.8 µs per call against 42.1 µs for Apply.",
+     "measured_gain": "Not measured. Estimated: R4 Stm/Cov at 3600 s outputs, where the 70×70 partials are about 40 % of a Jacobian, −10 to −15 % if the recursion gains about 30 %. R4 Cov at 60 s outputs, −5 to −10 %. Nothing on R2 (10×10, 1 µs).",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Must be checked bit for bit against the current partials over a grid of positions (equator, poles, the polar axis), then on Φ and covariance of R4. A change of division into multiplication by a reciprocal would move results and is excluded.",
+     "decisions_touched": "#410 and decision 18 of #457 (constants and central term of the partials): unchanged. GeopotentialPartialsDegree is unchanged (changing its default would move the results and is not proposed).",
+     "risks": "A SIMD path must not use FMA (Vector<T> with the JIT can contract), or the results move. It overlaps the geopotential area if another analysis covers it.",
+     "effort": "M"
+    },
+    {
+     "id": "C7",
+     "title": "Φ, Ψ and the covariance at the outputs by a dense output of the variational equations instead of a shortened step",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs:254",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs:440-485",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs:1679-1701"
+     ],
+     "description": "In covariance mode every output calls PropagationSolution.StateAndCovarianceAt, which recomputes a shortened RK7(8) step with its 13 force evaluations and 13 stage Jacobians (#363). Alternative: an interpolant of Y = [Φ|Ψ] over the accepted step from its stored stage derivatives (a continuous extension of the Prince-Dormand pair, or a Hermite interpolation of Y and dY/dt at the step ends, where dY/dt = A·Y is already computed). This saves the stage Jacobians at every output. The states keep the shortened step (#363) and only Φ, Ψ and P move.",
+     "measured_gain": "Estimated from the measured costs: R2 Cov at 60 s outputs 1616 → about 700 ms (the 960 ms of the output Jacobians removed, less the interpolation). R4 Cov at 60 s 1494 → about 850 ms. Nothing at 3600 s outputs.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Not measured. Φ at the outputs would differ from the shortened step by the interpolation error. The relative error must be measured against the shortened step at 1e-11 and against a 1e-14 reference (central differences of whole propagations, as in the tests). It must be shown below the integration error of Φ, in LEO with drag and in GEO with 70×70. A cubic Hermite was off by up to about 100 m in LEO for the state (#363), so a higher-order continuous extension is required.",
+     "decisions_touched": "#363 (outputs by a shortened RK7(8) step, never the Hermite interpolation): to be amended for Φ/Ψ/P only, decided by S. Guillet. Decision 30 of lot L4 (the published cost of the covariance) would move in the documentation.",
+     "risks": "Moves published values (covariance outputs, CDM, conformance reports if they read Φ between steps). Needs a design PR and a decision. It overlaps the dense-output/outputs area.",
+     "effort": "L"
+    },
+    {
+     "id": "C8",
+     "title": "Analytic altitude derivative of the NRLMSISE-00 density in the drag partials",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Forces/AtmosphericDrag.cs:300-345",
+      "IO.Astrodynamics.Net/IO.Astrodynamics/Atmosphere/NRLMSISE-00/Nrlmsise00.cs:912-1230"
+     ],
+     "description": "Replace the 4-point finite difference of the density in altitude (AltitudeDerivative, 31 % of the R2 profile) with the derivative of the Bates/diffusive profiles of NRLMSISE-00, which are closed forms in altitude (densu, the derivatives of the temperature profile). The north and east derivatives stay finite differences.",
+     "measured_gain": "Not measured. Estimated: once C1 to C3 are applied, the remaining altitude points cost about 1.5 µs each without Globe7, so about −10 % more. Without C1, about −25 %.",
+     "result_class": "moves-below-integrator-error",
+     "precision_evidence": "Would change the partials by the truncation error of the finite difference. Must be measured against an extended-precision derivative of NRLMSISE, then on Φ against central differences of whole propagations at 1e-14.",
+     "decisions_touched": "The drag partials of the covariance work (#364 lessons, provenance page: every formula has its row in docs/reference/covariance-propagation-provenance.md, which would need a new row).",
+     "risks": "A large derivation over every branch of NRLMSISE (densm below 72.5 km, the turbopause mixing). Error-prone. Not recommended before C1 to C3.",
+     "effort": "L"
+    },
+    {
+     "id": "C9",
+     "title": "Parallel runs of the non-linearity index perturbations and of the avoidance options",
+     "files": [
+      "IO.Astrodynamics.Net/IO.Astrodynamics/SSA/NonlinearityIndex.cs:70-166"
+     ],
+     "description": "NonlinearityIndex.Create runs 12 perturbed STM propagations in sequence per participant, and EvaluateAvoidance one propagation per option. They are independent. Run them in parallel, each with its own forces, integrator and geopotential field, as the options paths build them. The result is bit for bit the sequential one if each run owns its forces.",
+     "measured_gain": "Not measured. Estimated: WithNonlinearityIndex 10.9 s → about 3.5 s on 4 cores, Avoidance 13.2 s → about 4 to 5 s. Limited by NRLMSISE if a configured model is shared: Nrlmsise00Model serialises on its lock; the default Earth atmosphere is one instance per thread.",
+     "result_class": "bit-for-bit",
+     "precision_evidence": "Each perturbed propagation is independent and deterministic. Compare the indices and the options bit for bit, sequential against parallel.",
+     "decisions_touched": "CLAUDE.md thread safety: the propagations of the non-linearity index and the avoidance options use the forces of the participant's propagation under its DynamicsSyncRoot lock. Parallel runs would need cloned forces per run, which changes this documented rule and needs a decision.",
+     "risks": "Shared force instances (the library adds the participant's forces to these integrators) and the documented lock. It is a design change, not a local optimisation.",
+     "effort": "L"
+    }
+   ],
+   "open_questions": [
+    "C1 to C4 live in NRLMSISE-00 and AtmosphericDrag, which another analysis (forces and atmosphere) may also cover. Which implementation session owns them, so the work is not done twice?",
+    "Is a memo of the Globe7/Glob7s results inside the Nrlmsise00 instance acceptable (instance state under the existing lock of Nrlmsise00Model), or should the 4-point derivative take an explicit API that returns the densities of several altitudes at one horizontal position (cleaner and without hidden state, same doubles)?",
+    "For C3, should ForceBase get a combined AccumulatePartials virtual, which changes the internal force contract, rather than a memo in AtmosphericDrag?",
+    "C7 moves Φ, Ψ and P at the outputs below the integration error and amends #363 for the variational part. Does S. Guillet want it measured (design PR) given the 60 % gain at 60 s outputs?",
+    "C9 changes the documented rule that the non-linearity index and avoidance propagations use the participant's forces under its lock. Should it be considered at all?",
+    "The benchmarks measured here ran on a shared 4-core machine. The published figures (website performance table) must be measured again with IO.Astrodynamics.Performance, per the Repository Process, once the changes land."
+   ]
+  },
+  "review": {
+   "verdicts": [
+    {
+     "id": "C1",
+     "keep": true,
+     "gain_confirmed": "I rebuilt the prototype in my own worktree: a 16-slot memo behind a switch, keyed on Doy, Sec, GLat, GLong, Lst, F107A, F107, Ap, the ApA and flags references, and the Sw/Swc arrays. It refreshes the Glob7s fields when the previous Globe7 call was a hit. Interleaved A/B in one process, R2 at 3600 s outputs, 2 warm-ups and 6 runs: C1 alone gives Stm 517->403 ms (B/A 0.779) and Cov 528->402 ms (0.762). C1+C2+C3 give None 69.6->60.7 (0.872), Stm 504->303 (0.601), Cov 529->315 (0.595). R2 Cov at 60 s outputs: 1646->985 ms (0.598). R2 Cov with IncludeInStepControl: 0.612. Conjunction with C1+C2+C3 (SSO pair): Propagated 818->514 ms (0.628), WithNonlinearityIndex 10.57->6.28 s (0.594), AnalyzeAll 894->518 ms (0.579). Noise is about +-3 to 5 % (the A medians move by that much between runs). The analyst's figures hold.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "(1) The bit test the analyst asks for cannot detect the main hazard. Glob7s reads _apdf (Sw[9]=1) and _apt[0] (Sw[9]=-1), which depend on the p array of the last Globe7 that actually ran. I ran the memo with the refresh removed (NOREFRESH): 0 densities of 232,200 differ, over Ap 4, 15 and 7, Sw[9] = +1 and -1, and altitudes straddling 72.5, za, 160 to 450 and 300 km. The reason is a property of the data. PD[3] and PD[8] (the last Globe7 before the Glob7s group, and the last one of Gts7Internal) share p[43] = 0.0847001 and p[44] = 0.170147. Also, nominal Ap = 4 makes _apdf exactly 0. So the restore must be correct by construction, not by test. The memo must never let Glob7s read fields left by another p array or another key. (2) A call with the memo off, such as Calculate below 72.5 km, or a key change leaves _plg and the trig fields of another latitude. The refresh-before-Glob7s rule, or an explicit invalidation, must cover that. (3) Compare the key doubles bit for bit (DoubleToInt64Bits), not with Equals. Equals treats +0 and -0 as equal, and NaN as equal to NaN. In my test, latitude -0.0 hit the +0.0 entry and happened to give the same doubles, but that is not guaranteed. (4) Globe7 writes p[24] and Glob7s writes p[99] in the static Data arrays. Both writes are idempotent, so skipping them on a hit is harmless. (5) Thread safety: the memo is instance state under the existing lock of Nrlmsise00Model, and the default atmosphere is one instance per thread. A configured model shared by concurrent propagations only lowers the hit rate, because each Calculate holds the lock. (6) Recommended design: an explicit internal API that computes the densities of several altitudes at one horizontal position and epoch. Globe7 and Glob7s run once and the altitude loop follows, giving the same doubles with no hidden memo. This settles open question 2. It overlaps the forces and atmosphere area, so one session must own it. It does nothing for EarthStandardAtmosphere, which RK78Benchmarks uses, or for Mars.",
+     "required_tests": "A bit-for-bit comparison of the densities, memo or API on against off. Cover a grid of altitudes crossing 72.5 km, za, 160/200/240/250/300/320/450 km. Use the drag stencil order (origin, +2d, +d, -d, -2d, then the north and east points), descending and shuffled orders, latitudes 0, -0, the poles and mid latitudes, several longitudes and epochs, Ap 4, 7 and 15, and Sw[9] = +1 and -1. Add a white-box test that the fields Glob7s reads equal those of an unmemoized run whenever a Glob7s slot misses. The data cannot show a missing restore, so this test is needed. Run the existing Nrlmsise00Tests, Nrlmsise00CutoffTests, Nrlmsise00AllocationTests (no allocation), DragPartials*, DragPartialsAtTheCutoffs, DragPropagation and the drag Validation goldens. With all switches on, my prototype passed 717 tests of Atmosphere, Drag, NonConservativeVariational and CovarianceReplay. Compare states, Phi and P bit for bit on R2 Stm/Cov at 3600 and 60 s, with IncludeInStepControl, and on the conjunction analysis, non-linearity index and avoidance fingerprints. All of these were 0 differing in my run."
+    },
+    {
+     "id": "C2",
+     "keep": true,
+     "gain_confirmed": "Interleaved A/B, R2 at 3600 s: C2 alone gives Stm 508->420 ms (0.827) and Cov 535->432 ms (0.806). It also speeds up every NRLMSISE-00 drag Apply. R2 None (no variational equations) gives 0.872 at 3600 s and 0.886 at 60 s with C1+C2+C3, where C1 and C3 have almost nothing to act on, so this is essentially C2. That benefits every user propagation with the default NRLMSISE Earth atmosphere. The RK7(8) headline benchmark uses EarthStandardAtmosphere and does not move.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Exact by construction: the same expressions are reused at equal inputs, and nothing else writes _plg or the six trig fields (grep: only Globe7 does). Glob7s reads the fields as left, with the same values. Use a bit comparison for the latitude and local-time keys rather than Equals, because of +-0. Set the key only when the table is actually recomputed. The local-time trig is guarded by the switch condition, and its uses are guarded by the same switches, so a stale cache is never read. No thread-safety change: the instance is under its model lock. It overlaps the forces and atmosphere area.",
+     "required_tests": "The same density bit grid as C1, with C2 alone and with C1. Nrlmsise00AllocationTests (no new allocation). Nrlmsise00Tests reference vectors. R2 None/Stm/Cov fingerprints bit for bit (0 of 150, 654, 1554 and 61026 values differed in my runs)."
+    },
+    {
+     "id": "C3",
+     "keep": true,
+     "gain_confirmed": "Interleaved A/B, R2 at 3600 s: C3 alone gives Stm 540->515 ms (0.954) and Cov 538->483 ms (0.898). This is within noise to -10 %, but it is consistently favourable, and the combination with C1 and C2 reaches 0.60. Micro measurement: the Cd partials go from 4.63 us to about 0 when they reuse the density.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "Apply computes ((((vRel*-0.5)*rho)*A/m)*Cd)*|vRel|. With Cd = 1.0 from the context and the same rho and vRel doubles, the result is identical: my prototype reproduced it exactly in R2 Stm/Cov, with IncludeInStepControl, and in the conjunction paths. The stage states are mutable objects that the stepper updates in place, so a memo must key the whole input: position, velocity, the exact Epoch label, ExactTime (BaseTicks, Seconds, Label), observer and frame references. Use bitwise compares (Vector3 record equality uses double.Equals, which treats +-0 as equal). If the state partials return early at |vRel| = 0, the memo must be invalidated. Recommended instead: the combined internal virtual AccumulatePartials(state, context, dadr, dadv, dadCd, dadCr). VariationalEquations.EvaluateStageJacobians calls it once per force, with a default of the two current calls. This removes the equality test. Note that the current loop runs every force's state partials before every force's parameter partials, and that order must be kept for the sums into the shared buffers. The parameter buffers are separate, so moving the drag Cd term into the state pass does not change the summation order of _dadCd. Thread safety is unchanged: the work state is per force instance, and the NLI and avoidance paths share forces under DynamicsSyncRoot.",
+     "required_tests": "Phi, Psi_Cd and P of R2 bit for bit, with IncludeInStepControl on and off, through the covariance replay (VariationalReplay) and the conjunction analysis. DragPartialsTests (the Cd column against Apply at Cd = 1). A case with zero relative velocity, if it is reachable. A case where the mass changes between segments (fuel burn), to check that the context's TotalMass is read fresh."
+    },
+    {
+     "id": "C4",
+     "keep": false,
+     "gain_confirmed": "Not re-measured. The analyst's own figures are 0.983 Stm and 0.950 Cov alone, and 1 to 3 % on top of C1 to C3. That is within the +-3 to 5 % noise I observed.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "It would be exact (same expression, same inputs), but the gain is not substantiated beyond noise. The four cosines of (doy - p[k]) depend only on the p array and the integer doy, so they could live as plain fields next to C2's flags. Leave it as optional polish, and re-measure it after C1 to C3 on the four horizontal densities, which remain full misses.",
+     "required_tests": "If done: the density bit grid of C1 and C2 across a change of day of year, and an A/B with at least 10 interleaved runs showing a gain beyond noise."
+    },
+    {
+     "id": "C5",
+     "keep": false,
+     "gain_confirmed": "Not measured by the analyst, and I did not prototype it. My estimate is smaller than the analyst's 8 %. After C1, the origin density of the gradient is the miss that fills the Globe7 memo, and the four altitude points hit at about 1.40 us each (micro: a memo-hit Density takes 1.40 us, against 4.28 us cold). If the origin density came from Apply, the first altitude point would become the miss. The net saving is one hit-density (about 1.4 us) plus RelativeState and Rotation (0.27 us), about 1.7 us of a 24 us drag state partial: about 7 % of the drag partials and about 5 % of Stm/Cov.",
+     "result_class_confirmed": "unknown",
+     "objections": "It needs a 13-entry cache keyed on the full stage input, shared between the stepper's ComputeAcceleration and EvaluateStageJacobians. The cache stays valid across the outputs, events, replay and NLI paths, which all call Apply. It adds state to a force whose partials path is already not reentrant, for a small gain. Not justified until C1 to C3 are in and a measurement shows more than noise.",
+     "required_tests": "If pursued: bit-for-bit Phi and P with IncludeInStepControl on and off, after a rejected step (the cache must not serve a stage of a rejected attempt with a different state), and an interleaved A/B beyond noise."
+    },
+    {
+     "id": "C6",
+     "keep": false,
+     "gain_confirmed": "I prototyped the one tabulation that is exact by construction: the reciprocal 1.0/(n - m) of CunninghamFunctions taken from a table (the same double). The integer factors (2n-1), (n+m-1), k1 to k4 are already exact small doubles computed with no division. The 70x70 partials go from 32.3/33.5/32.2 us to 31.1/30.9/31.0 us, about -4 %. End to end on R4 Stm/Cov at 3600 s, B/A was 1.077 and 0.988 (noise). The recursion is latency-bound along n, and the division is off the critical path, so the -30 % recursion estimate does not hold.",
+     "result_class_confirmed": "bit-for-bit",
+     "objections": "The only bit-exact change gains about 4 % of the partials, which is not measurable end to end. A SIMD rewrite across m must avoid FMA contraction and keep each lane's scalar expression. That is unproven and was not measured. It overlaps the geopotential area.",
+     "required_tests": "If pursued: bit-for-bit partials over equator, pole and polar-axis positions at degrees 10 and 70; Phi and P of R4; GeopotentialPartialsTests (guard-degree bounds); and an end-to-end A/B beyond noise."
+    },
+    {
+     "id": "C7",
+     "keep": false,
+     "gain_confirmed": "Not measured. After C1 to C3, the covariance outputs of R2 at 60 s cost about 985 - 315 = 670 ms, so that is the ceiling for R2, less than the analyst's 960 ms. Nothing changes at 3600 s outputs.",
+     "result_class_confirmed": "unknown",
+     "objections": "It moves Phi, Psi and P at every output, at GetStateTransitionMatrix/GetCovariance at arbitrary epochs, in the CDM and in the conjunction TCA covariance. It amends #363, needs a design PR and a decision by S. Guillet, and would move published costs (decision 30 of lot L4). The library's RK7(8) is the 13-stage Prince-Dormand 8(7) pair. It has no high-order continuous extension without extra stages, and DOP853's dense output is for a different 12-stage method. Extra stages need extra stage Jacobians, which eats into the gain. A cubic Hermite of Y and AY at the step ends is O(h^4). With steps of about 130 s in LEO, that is likely well above the 1e-11 integration error of Phi, as the state Hermite was 100 m off (#363). No precision evidence was given. It also overlaps the dense-output area.",
+     "required_tests": "Before any design decision: the error of the candidate interpolant of Phi, Psi and P against the shortened step at 1e-11, and against a 1e-14 reference, in LEO with NRLMSISE drag (R2) and in GEO 70x70 (R4). It must be below the integration error of Phi itself, measured on Linux, Windows and macOS arm64 per CLAUDE.md."
+    },
+    {
+     "id": "C8",
+     "keep": false,
+     "gain_confirmed": "Not measured. After C1, the four altitude points cost about 1.4 us each (memo hits), about 5.6 us of a 24 us drag state partial. Removing them caps the gain at about 20 % of the drag partials, less the cost of the analytic chain.",
+     "result_class_confirmed": "unknown",
+     "objections": "It changes the partials by the truncation of the 4-point stencil. It must be derived over every NRLMSISE branch: densm below 72.5 km, the turbopause mixing, and the cutoffs 160 to 450 km of #413 that the one-sided stencils handle today. It would supersede the plateau study of #420 (DensityGradientStepStudyTests, the Ridders reference) and needs a new row on covariance-propagation-provenance.md. The risk is high and the remaining gain small once C1 is in.",
+     "required_tests": "If ever pursued: an extended-precision derivative of NRLMSISE across all branches and cutoffs, then Phi against whole-propagation central differences at 1e-14, plus the existing DragPartialsAtTheCutoffs and DenseAirStepControl tests."
+    },
+    {
+     "id": "C9",
+     "keep": false,
+     "gain_confirmed": "Not measured. The estimate assumes four free cores and independent forces, which is not the case.",
+     "result_class_confirmed": "unknown",
+     "objections": "NonlinearityIndex.Propagate adds the participant's own force instances (dynamics.Forces) to each perturbed integrator, under lock(dynamics.SyncRoot). Those instances are not reentrant: the work StateVector of the partials, GeopotentialGravitationalField's buffers, and the memos of C1 and C3. A configured Nrlmsise00Model serializes on its lock. Running these propagations in parallel needs cloned forces, fields and atmosphere per run. That changes the documented thread-safety rule (CLAUDE.md: the NLI and avoidance propagations use the participant's forces under DynamicsSyncRoot) and needs a decision. It is a design change, not a local optimisation. C1 to C3 already give -41 % on WithNonlinearityIndex (10.57 -> 6.28 s, identical results), bit for bit and with no rule change.",
+     "required_tests": "If ever decided: bit-for-bit NLI and avoidance options, sequential against parallel. A test that no force instance is evaluated on two threads. The Nrlmsise00Model shared-instance case."
+    }
+   ],
+   "missed": [
+    "Stage 0 of every shortened step (output states in None/Stm mode, StateAndCovarianceAt in covariance mode, GetStateVector, event location, restarts) starts from the accepted step's start state, with the same baseEpoch, tOffset, label and ExactTime (RK78Stepper.Step via PropagationDynamics.ShortenedStepCore). Its force evaluation and, in covariance mode, its stage Jacobian (g, d, dadp for stage 0) are therefore the same doubles the integrator computed. Storing the stage-0 Jacobian per accepted step, and reusing k0 if the stored start acceleration is provably the stepper's own value (check after an event restart and #575's zero-length segment), saves 1 of 13 force and Jacobian evaluations per output. That is about 7.7 % of the output cost, which dominates at 60 s outputs (R2 Cov about 670 ms after C1 to C3). It is bit for bit, but must be proven on every restart path. It overlaps the dense-output area.",
+    "After C1 to C3, the remaining cost of the drag state partials (about 24 us) is mostly the four horizontal densities (north+-, east+-), which are full NRLMSISE misses at about 3.7 to 4 us each, about 15 us. Each Globe7 call recomputes Cos/Sin(dgtr*GLong), 22 trig per density for one longitude. Extending C2's cache to them is bit for bit. Evaluating east+- before north+- (the densities are independent, so the doubles are the same) also lets C2 reuse the origin latitude's Legendre table for the east points instead of recomputing it twice. Not measured.",
+    "Extend the C1 memo (or the explicit multi-altitude API) to the altitude-independent turbopause Densu calls of Gts7Internal: b28 = Densu(zh28, ...), and the b04, b16, b32, b40, b01, b14 counterparts at zh. Their inputs (tinf, tlb, s, zn1 and the meso nodes of the <300 km branch) do not depend on z within a branch. A memo-hit density still costs about 1.4 us. Unmeasured: the branch of _mesoTn1 (Alt < 300) must be part of the key.",
+    "Implementation detail the analyst's plan misses: a test cannot show that the C1 restore is needed with the shipped coefficients. PD[3] and PD[8] share p[43] and p[44], and nominal Ap = 4 gives _apdf = 0. Without the refresh, 232,200 densities were bit-identical in my run. Correctness must come from construction (the explicit multi-altitude API, or a white-box assertion on the fields Glob7s reads), not from the bit grid alone.",
+    "All the memo and cache keys (C1, C2, C3) should compare doubles by their bits (BitConverter.DoubleToInt64Bits), not with Equals or Vector3 record equality. Those treat +0 and -0 as equal, and NaN as equal to NaN, so they could serve a value computed for the other signed zero.",
+    "C2 alone speeds up every NRLMSISE-00 drag propagation without variational equations by about 11 to 13 % (R2 None 69.6 -> 60.7 ms at 3600 s, 202.8 -> 179.6 ms at 60 s, bit for bit). This concerns users of the default Earth atmosphere (NRLMSISE-00 nominal) and the CLI `propagate --drag`. The RK7(8) headline benchmark (RK78Benchmarks, EarthStandardAtmosphere) will not show it, so add a benchmark with NRLMSISE drag without covariance before the website figures are measured again."
+   ]
+  }
+ }
+]
