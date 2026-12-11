@@ -73,8 +73,14 @@ namespace IO.Astrodynamics.Atmosphere
         internal static NrlmsiseModelInput FromSi(int doy, double sec, double alt, double gLat, double gLong, double lst,
             double f107A, double f107, double ap, ApArray apA)
         {
-            return new NrlmsiseModelInput(doy, sec, alt / 1000.0, gLat * Constants.Rad2Deg, gLong * Constants.Rad2Deg,
-                lst, f107A, f107, ap, apA);
+            return new NrlmsiseModelInput(doy, sec, AltitudeFromSi(alt), gLat * Constants.Rad2Deg,
+                gLong * Constants.Rad2Deg, lst, f107A, f107, ap, apA);
+        }
+
+        /// <summary>An altitude in the internal unit of the model, km, from m.</summary>
+        internal static double AltitudeFromSi(double alt)
+        {
+            return alt / 1000.0;
         }
 
         /// <summary>The same inputs at another altitude, in km.</summary>
