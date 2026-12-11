@@ -764,11 +764,15 @@ public class GeopotentialGravitationalField : GravitationalField
 
         var fixedFrame = observer.Frame;
 
+        // The rotations to the body-fixed frame and back, those of Frame.RotationTo both ways, from one read of each
+        // orientation (#956)
+        stateVector.Frame.RotationsBetween(fixedFrame, stateVector.Epoch, out var toFixed, out var fromFixed);
+
         // The position in the body-fixed frame, as OrbitalParameters.ToFrame gives it (the same rotation, and the
         // position itself when the frames are the same), without allocating: see Frame.RotationTo
         var position = stateVector.Frame == fixedFrame
             ? stateVector.Position
-            : stateVector.Position.Rotate(stateVector.Frame.RotationTo(fixedFrame, stateVector.Epoch));
+            : stateVector.Position.Rotate(toFixed);
 
         double x = position.X;
         double y = position.Y;
@@ -820,6 +824,6 @@ public class GeopotentialGravitationalField : GravitationalField
         var bodyFixedAcceleration = new Vector3(ax, ay, az);
 
         // Rotate from body-fixed to original inertial frame
-        return bodyFixedAcceleration.Rotate(fixedFrame.RotationTo(stateVector.Frame, stateVector.Epoch));
+        return bodyFixedAcceleration.Rotate(fromFixed);
     }
 }
