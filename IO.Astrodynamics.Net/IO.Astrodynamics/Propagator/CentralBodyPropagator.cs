@@ -88,8 +88,9 @@ public class CentralBodyPropagator : PropagatorBase
 
     // The options constructors once the settings are resolved and the integrator claimed (PlanOptions)
     private CentralBodyPropagator(in Window window, Spacecraft spacecraft, OptionsPlan plan)
-        : this(window, spacecraft, plan.Integrator, plan.OutputStep, plan.Forces)
+        : this(window, spacecraft, plan.Integrator, plan.Forces)
     {
+        RecordStep = plan.OutputStep;
         EnableCovariancePropagation(plan.CovariancePropagation);
         RequireStorableSteps("options");
         ResolvedOptions = plan.Resolved;
@@ -125,7 +126,7 @@ public class CentralBodyPropagator : PropagatorBase
         var bodies = ForceModelBodies(centralBody, options.ThirdBodies ?? scenarioBodies);
         // The third bodies, PropagationOptions.ThirdBodies or the bodies of the scenario, both a setting of options (#940):
         // after the one model per body, before the forces and the integrator are built and claimed
-        RequireThirdBodyGravitationalParameters(bodies, centralBody.NaifId, nameof(options));
+        RequireThirdBodies(bodies, centralBody.NaifId, nameof(options));
         var forces = BuildCentralBodyForces(centralBody, bodies, spacecraft, options.AtmosphericDrag,
             options.SolarRadiationPressure, centralBody.CreatePropagationField(runGeopotential), runAtmosphere);
         AddRadiationForces(forces, centralBody, spacecraft, options);
@@ -368,15 +369,13 @@ public class CentralBodyPropagator : PropagatorBase
     }
 
     // The options constructors once their forces are planned and the integrator claimed (PlanOptions)
-    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator, TimeSpan deltaT,
-        ForceModelPlan plan)
-        : this(window, spacecraft, integrator, deltaT,
-            PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
+    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator, ForceModelPlan plan)
+        : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
     {
-        // The caches cover the span the propagation integrates, the window since choice 6 of #668 (#626)
-        var cacheWindow = Span.CacheWindow(Window);
-        InjectEphemerisCache(cacheWindow, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame, plan.Caches);
-        _orientationCache = CreateFrameOrientationCache(cacheWindow, _centralBody, plan.Forces, plan.Caches);
+        // The caches cover the span the propagation integrates, its window (choice 6 of #668, #626); the reads of the
+        // solution beyond its ends, within the light time of a corrected read (#955), read the data provider
+        InjectEphemerisCache(Window, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame, plan.Caches);
+        _orientationCache = CreateFrameOrientationCache(Window, _centralBody, plan.Forces, plan.Caches);
         foreach (var force in plan.Forces)
         {
             integrator.AddForce(force);
@@ -420,14 +419,14 @@ public class CentralBodyPropagator : PropagatorBase
     /// #402, in RK7(8) or by Velocity-Verlet).
     /// The solution evaluates those forces under <paramref name="syncRoot"/>, the lock of that propagation. The integrator
     /// is claimed as by the public constructors, and stays claimed when a later check rejects the constructor (decision 27
-    /// of lot L4 of #668).
+    /// of lot L4 of #668). Its attitude record is sampled at the ends of the window alone.
     /// </summary>
-    internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator, TimeSpan deltaT,
+    internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator,
         CovariancePropagationOptions covariancePropagation, PropagationFrameOrientationCache orientationCache,
         object syncRoot)
-        : this(window, spacecraft, integrator, deltaT,
-            PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
+        : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
     {
+        RecordStep = window.Length;
         _orientationCache = orientationCache;
         DynamicsSyncRoot = syncRoot ?? throw new ArgumentNullException(nameof(syncRoot));
         integrator.Initialize(InitialState);
@@ -448,7 +447,6 @@ public class CentralBodyPropagator : PropagatorBase
     /// <param name="spacecraft">The spacecraft.</param>
     /// <param name="integrator">The integrator and its forces, given to no other propagator; the state transition matrix
     /// needs an <see cref="RK78Integrator"/>.</param>
-    /// <param name="deltaT">The step of the output states.</param>
     /// <param name="options">The propagation of the state transition matrix and of the covariance; null for none.</param>
     /// <remarks>
     /// The time argument follows the central body (#501): about the Earth the propagation integrates over the TT seconds
@@ -472,7 +470,6 @@ public class CentralBodyPropagator : PropagatorBase
     /// the caller builds a new one (decision 27 of lot L4 of #668, decided by S. Guillet, 2026-11-22).
     /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="deltaT"/> is not positive.</exception>
     /// <exception cref="ArgumentException">The integrator was already given to a propagator, or to a propagator
     /// constructor that threw after claiming it, naming <c>integrator</c> (#782; before 11.0.0 the last propagator built
     /// set its observer, frame and time argument for all).</exception>
@@ -493,14 +490,13 @@ public class CentralBodyPropagator : PropagatorBase
     /// <exception cref="ArgumentException">A fixed-step <see cref="RK78Integrator"/> (#768) or a <see cref="VVIntegrator"/>
     /// (#864) divides the window into more steps than an array can store, naming <paramref name="integrator"/>, before any
     /// run.</exception>
-    public CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT,
+    public CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator,
         CovariancePropagationOptions options = null)
-        : this(window, spacecraft, integrator, RequirePositiveStep(deltaT, nameof(deltaT)),
-            PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
+        : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
     {
         // The third-body forces of the integrator (#940), after its claim and the central body, as the central body's GM
         // (decision 27 of lot L4 of #668), before anything else
-        RequireThirdBodyGravitationalParameters(integrator);
+        RequireThirdBodies(integrator);
         integrator.Initialize(InitialState);
         EnableCovariancePropagation(options);
         RequireStorableSteps(nameof(integrator));
@@ -511,11 +507,10 @@ public class CentralBodyPropagator : PropagatorBase
     private void RequireStorableSteps(string paramName) =>
         RequireStorableSteps(Integrator, TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
 
-    // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly,
-    // with the length of its window as its step
-    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT,
+    // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly
+    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator,
         PropagationTimeArgument timeArgument)
-        : base(window, spacecraft, integrator, deltaT, timeArgument)
+        : base(window, spacecraft, integrator, timeArgument)
     {
         _centralBody = ResolveCentralBody(spacecraft);
 
@@ -797,19 +792,4 @@ public class CentralBodyPropagator : PropagatorBase
 
     private protected override (Frame Frame, PropagationFrameOrientationCache Cache) OrientationCache =>
         _centralBody is CelestialBody celestialBody ? (celestialBody.Frame, _orientationCache) : (null, null);
-
-    protected override void StorePropagatedStates(StateVector[] outputStates)
-    {
-        // Store CB-relative states in ICRF (#535), the frame every reader of the spacecraft assumes; the solution keeps
-        // the frame of the propagation. Conversion to SSB happens on demand. The states replace those stored before, split
-        // into arcs at each impulse with the states on either side at its epoch, the short arcs filled from the solution
-        // with the covariance in covariance mode (#540)
-        // An impulse at the end of the propagation is carried by a last segment of zero length (#575), which opens a last
-        // arc of one state, the state after it; an impulse that no segment carries opens no arc
-        var solution = CurrentSolution;
-        var impulses = Impulses.Select(i => new ImpulseBoundary(i.Epoch, ToIcrf(i.Before),
-            solution.Segments.Any(s => s.BaseEpoch == i.Epoch) ? ToIcrf(i.After) : null)).ToArray();
-        Spacecraft.SetPropagatedStates(outputStates.Select(ToIcrf).ToArray(), impulses,
-            impulses.Length == 0 ? null : epoch => ToIcrf(solution.GetStateVector(epoch)));
-    }
 }

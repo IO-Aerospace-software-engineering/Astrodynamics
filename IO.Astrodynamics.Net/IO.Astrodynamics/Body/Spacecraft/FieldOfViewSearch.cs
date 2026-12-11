@@ -135,18 +135,17 @@ internal static class FieldOfViewSearch
     }
 
     /// <summary>
-    /// The search window within the propagated states of a spacecraft that <see cref="Spacecraft.GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/>
+    /// The search window within the propagated trajectory of a spacecraft that <see cref="Spacecraft.GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/>
     /// would otherwise extrapolate; nothing to check for a kernel-backed spacecraft, a TLE, or a spacecraft whose initial
-    /// orbital parameters are propagated in two-body motion (<see cref="Spacecraft.InterpolatedStatesWindow"/>). The light
+    /// orbital parameters are propagated in two-body motion (<see cref="Spacecraft.TrajectoryCoverage"/>). The light
     /// time of a spacecraft target reads it up to the light time before the start of the search window (reception) or
-    /// after its end (transmission, XLT and XCN), which its propagated states allow (#527, decided by S. Guillet,
-    /// 2026-11-17).
+    /// after its end (transmission, XLT and XCN), which its trajectory allows (#527, decided by S. Guillet, 2026-11-17).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The search window leaves the propagated states, or meets a gap between the
+    /// <exception cref="InvalidOperationException">The search window leaves the propagated trajectory, or meets a gap between the
     /// windows given to <see cref="Spacecraft.AddPropagatedStates"/> (#792): the state of the spacecraft (decisions 81 and 86
     /// of #668, decided by S. Guillet, 2026-11-23, lot L6; <see cref="ArgumentException"/> before 11.0.0).</exception>
     internal static void CheckCoverage(Spacecraft spacecraft, in Window searchWindow)
     {
-        spacecraft.CheckInterpolatedStatesCover(searchWindow, "search window");
+        spacecraft.CheckTrajectoryCovers(searchWindow, "search window");
     }
 }

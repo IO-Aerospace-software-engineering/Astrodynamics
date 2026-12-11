@@ -252,7 +252,7 @@ namespace IO.Astrodynamics.Mission
                     Propagator.PropagatorBase.ValidateOsculatingInitialOrbit(spacecraft);
                     Propagator.CentralBodyPropagator.RequireCentralBodyGravitationalParameter(spacecraft);
                     Propagator.CentralBodyPropagator.RequireStorableSteps(Window, spacecraft, options);
-                    Propagator.PropagatorBase.RequireThirdBodyGravitationalParameters(thirdBodies,
+                    Propagator.PropagatorBase.RequireThirdBodies(thirdBodies,
                         Propagator.CentralBodyPropagator.CentralBodyId(spacecraft), nameof(options));
                     Propagator.PropagatorBase.RequirePositiveMass(spacecraft, spacecraft.GetMassAtRunStart(), massForces);
                 }

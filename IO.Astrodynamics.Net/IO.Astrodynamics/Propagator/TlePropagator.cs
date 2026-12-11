@@ -9,8 +9,9 @@ using IO.Astrodynamics.TimeSystem;
 namespace IO.Astrodynamics.Propagator;
 
 /// <summary>
-/// Samples the SGP4/SDP4 state of a spacecraft whose initial orbital parameters are a <see cref="Tle"/> over a window,
-/// stores the samples as the spacecraft's stored states and returns them as a synthetic <see cref="PropagationSolution"/>.
+/// Samples the SGP4/SDP4 state of a spacecraft whose initial orbital parameters are a <see cref="Tle"/> over a window and
+/// returns the samples as a <see cref="PropagationSolution"/> of its own: the cubic Hermite of the samples, in
+/// <see cref="Frame.TEME"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -22,14 +23,13 @@ namespace IO.Astrodynamics.Propagator;
 /// does not divide lost its end.
 /// </para>
 /// <para>
-/// A run computes every sample and every acceleration first, then, in one block, re-arms the spacecraft as a numerical
-/// propagation does (its stored states, attitude record, last solution and executed maneuvers dropped, its tanks
-/// refuelled) and stores its samples, which replace the stored states; a stop or a failure of SGP4 changes nothing
-/// (decision 38 of #668, decided by S. Guillet, 2026-11-23: before 11.0.0 a run added its samples to the stored states,
-/// in one arc with those of earlier runs, and kept the attitude record and the solution of an earlier numerical run). The
-/// spacecraft is then not <see cref="Spacecraft.IsPropagated"/>, and its geometric state reads SGP4 at every epoch, within
-/// the samples too; only <c>GetEphemeris</c> from its Earth without aberration interpolates the samples, within them
-/// (#675).
+/// A run computes every sample and every acceleration first, then re-arms the spacecraft as a numerical propagation does
+/// (its solution, attitude record and executed maneuvers dropped, its tanks refuelled); a stop or a failure of SGP4
+/// changes nothing (decision 38 of #668, decided by S. Guillet, 2026-11-23). It stores nothing on the spacecraft (#955,
+/// C4, decided by S. Guillet, 2026-12-11: before 12.0.0 its samples replaced the stored states, which the short-circuit of
+/// <c>GetEphemeris</c> from the Earth interpolated while every other read took SGP4, two answers for one spacecraft): the
+/// spacecraft is then not <see cref="Spacecraft.IsPropagated"/> and reads SGP4 at every epoch, exact; the samples are
+/// those of the solution the run returns, the node spacing of its Hermite.
 /// Every run samples the TLE the propagator was built from, into arrays of its own, so the solutions of two runs share no
 /// state (#785, decision 39 of #668; before 11.0.0 they shared one array, its first sample built once at construction).
 /// </para>
@@ -80,11 +80,8 @@ public class TlePropagator : IPropagator
         DeltaT = deltaT;
 
         // Counted in ticks: i·ΔT from the start, then the window end (#598), ceil(L/ΔT) + 1 samples; a grid point closer
-        // to the end than a tenth of the step is dropped, the last step then up to 1.1 ΔT long, as the stored states drop
-        // an output that close to an impulse: a window given in UTC is a few ticks longer or shorter in TDB than in UTC,
-        // and its last step would otherwise be a few ticks long, two stored states a few ticks apart, whose read is
-        // ill-conditioned (4.3 km off SGP4 for the ISS over one UTC hour at 60 s; a defect of the stored-state read, not
-        // fixed here, listed under the known limitations of 11.0.0)
+        // to the end than a tenth of the step is dropped, the last step then up to 1.1 ΔT long: a window given in UTC is a
+        // few ticks longer or shorter in TDB than in UTC, and its last step would otherwise be a few ticks long
         long lengthTicks = Window.Length.Ticks;
         long stepTicks = DeltaT.Ticks;
         long intervals = lengthTicks / stepTicks + (lengthTicks % stepTicks == 0 ? 0 : 1);
@@ -113,11 +110,11 @@ public class TlePropagator : IPropagator
         : null;
 
     /// <summary>
-    /// Samples the SGP4 state of the TLE the propagator was built from at the epochs of the grid, stores the samples as
-    /// the spacecraft's stored states and returns them as a solution.
+    /// Samples the SGP4 state of the TLE the propagator was built from at the epochs of the grid and returns them as a
+    /// solution; the spacecraft is re-armed and reads SGP4 (#955).
     /// </summary>
     /// <param name="cancellationToken">Read before the first sample and at each sample (R28 of #668): a run stopped
-    /// changes nothing on the spacecraft, which re-arms and stores only once every sample is computed (decision 38 of
+    /// changes nothing on the spacecraft, which re-arms only once every sample is computed (decision 38 of
     /// #668, decided by S. Guillet, 2026-11-23; decision 19 of lot L4, then the exception to C2, became the rule).</param>
     /// <returns>The solution, in <see cref="Frame.TEME"/> about the TLE's Earth (<see cref="PropagationSolution.Observer"/>,
     /// <see cref="PropagationSolution.Frame"/>; decision 53 of #668).</returns>
@@ -193,11 +190,9 @@ public class TlePropagator : IPropagator
         }
 
         solution.AddSegment(segment);
-        solution.SetOutputStates(samples);
 
-        // 2. In one block: the re-arm of every run (decision 38 of #668), then the samples, which replace the stored states
+        // 2. The re-arm of every run (decision 38 of #668): the spacecraft reads SGP4, and stores nothing (#955)
         Spacecraft.ResetPropagation();
-        Spacecraft.AddPropagatedStates(samples);
 
         return solution;
     }

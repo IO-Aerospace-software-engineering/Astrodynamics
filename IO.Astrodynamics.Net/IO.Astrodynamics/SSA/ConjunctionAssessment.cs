@@ -636,16 +636,15 @@ public static class ConjunctionAssessment
 
     // The propagation of an avoidance option with the forces of the trajectory it leaves, under the lock of those forces;
     // the solution of the option evaluates them under that lock afterwards. Its analysis takes no lock inside it: the lock of
-    // the secondary participant is never taken under that of the protected one. Two outputs, at the ends: the analysis
-    // reads the steps.
+    // the secondary participant is never taken under that of the protected one. The analysis reads the steps.
     private static PropagationSolution PropagateOption(Spacecraft trial, Integrator integrator, in Window window,
         CovariancePropagationOptions covariancePropagation, PropagationFrameOrientationCache orientationCache,
         object syncRoot, Func<double[]> crossCovariance = null)
     {
         lock (syncRoot)
         {
-            var propagator = new CentralBodyPropagator(window, trial, integrator, window.Length,
-                covariancePropagation, orientationCache, syncRoot);
+            var propagator = new CentralBodyPropagator(window, trial, integrator, covariancePropagation, orientationCache,
+                syncRoot);
             var cross = crossCovariance?.Invoke();
             if (cross != null)
             {
@@ -3367,8 +3366,8 @@ public static class ConjunctionAssessment
     // and 86 of #668, lot L7: ArgumentException before)
     private static void CheckStatesCover(Spacecraft protectedSpacecraft, ILocalizable secondaryObject, in Window window)
     {
-        protectedSpacecraft.CheckInterpolatedStatesCover(window, "screening window");
-        (secondaryObject as Spacecraft)?.CheckInterpolatedStatesCover(window, "screening window");
+        protectedSpacecraft.CheckTrajectoryCovers(window, "screening window");
+        (secondaryObject as Spacecraft)?.CheckTrajectoryCovers(window, "screening window");
     }
 
     private static void ValidateTrajectoryCoverage(PropagationSolution trajectory, Window window, string paramName)
@@ -3390,7 +3389,7 @@ public static class ConjunctionAssessment
 
     private static StateSamplingSource CreateLocalizableStateSource(ILocalizable localizable, ILocalizable observer)
     {
-        // A spacecraft keeps its last propagation, whose output states its ephemeris interpolates
+        // A spacecraft keeps its last propagation, which its ephemeris reads (#955)
         return new StateSamplingSource(
             epoch => GetState(localizable, epoch, observer),
             Array.Empty<Time>(),
@@ -3405,7 +3404,7 @@ public static class ConjunctionAssessment
     private static TrajectorySource TrajectoryOf(ILocalizable localizable) => localizable switch
     {
         Spacecraft { IsSpiceBacked: true } => TrajectorySource.Kernel,
-        Spacecraft spacecraft when spacecraft.InterpolatedStatesWindow is not null => TrajectorySource.Propagated,
+        Spacecraft spacecraft when spacecraft.TrajectoryCoverage is not null => TrajectorySource.Propagated,
         Spacecraft { InitialOrbitalParameters: OrbitalParameters.Tle } => TrajectorySource.Sgp4,
         Spacecraft => TrajectorySource.TwoBody,
         TrackedObject { InitialOrbitalParameters: OrbitalParameters.Tle } => TrajectorySource.Sgp4,
@@ -3446,25 +3445,13 @@ public static class ConjunctionAssessment
             trajectory);
     }
 
-    private static ILocalizable ResolveTrajectoryObserver(ILocalizable localizable, PropagationSolution trajectory)
-    {
-        if (trajectory.StateVectors.Count > 0)
-        {
-            return trajectory.StateVectors[0].Observer;
-        }
+    // The observer and frame of the states of a trajectory: those of its solution (#955, C12; the first output state of
+    // the run before, the same instances), or of the initial orbit of the participant for a solution built by hand
+    private static ILocalizable ResolveTrajectoryObserver(ILocalizable localizable, PropagationSolution trajectory) =>
+        trajectory.Observer ?? localizable.InitialOrbitalParameters.Observer;
 
-        return localizable.InitialOrbitalParameters.Observer;
-    }
-
-    private static Frame ResolveTrajectoryFrame(ILocalizable localizable, PropagationSolution trajectory)
-    {
-        if (trajectory.StateVectors.Count > 0)
-        {
-            return trajectory.StateVectors[0].Frame;
-        }
-
-        return localizable.InitialOrbitalParameters.Frame;
-    }
+    private static Frame ResolveTrajectoryFrame(ILocalizable localizable, PropagationSolution trajectory) =>
+        trajectory.Frame ?? localizable.InitialOrbitalParameters.Frame;
 
     private static IReadOnlyList<Time> CollectTrajectoryKnots(PropagationSolution trajectory, Window screeningWindow)
     {

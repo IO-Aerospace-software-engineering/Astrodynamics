@@ -19,13 +19,14 @@ public interface IPropagator
 {
     Window Window { get; }
     Spacecraft Spacecraft { get; }
-    TimeSpan DeltaT { get; }
 
     /// <summary>
     /// Propagate spacecraft
     /// </summary>
     /// <param name="cancellationToken">Stops the propagation with an <see cref="OperationCanceledException"/> carrying
     /// it (R28 of #668); see each implementation for where it is read and what a cancelled run leaves.</param>
-    /// <returns>The propagation solution containing segments and sampled state vectors</returns>
+    /// <returns>The propagation solution: its segments and accepted steps, read at any epoch by
+    /// <see cref="PropagationSolution.GetStateVector"/> and on a grid by <see cref="PropagationSolution.Sample"/> (#955:
+    /// the output step, <c>DeltaT</c>, and the output states, <c>StateVectors</c>, of 11.x removed).</returns>
     PropagationSolution Propagate(CancellationToken cancellationToken = default);
 }

@@ -388,10 +388,14 @@ public class SpacecraftFrame : Frame
     /// <param name="stateOrientation">The rotation from the spacecraft frame to ICRF, labelled with the spacecraft frame,
     /// its source, as <see cref="Frame.GetStateOrientationToIcrf"/> returns it. Its angular velocity is not kept: the reads
     /// give the record's (<see cref="GetStateOrientationToIcrf"/>), zero at a discrete entry.</param>
+    /// <remarks>A record by hand is for a spacecraft without a propagation solution (#955, C5, decided by S. Guillet,
+    /// 2026-12-11): the attitude of a propagated spacecraft is that of the attitude timeline of its run.</remarks>
     /// <exception cref="ArgumentException">The orientation is labelled with another frame.</exception>
+    /// <exception cref="InvalidOperationException">The spacecraft holds the solution of a numerical propagation.</exception>
     public bool AddStateOrientationToIcrf(StateOrientation stateOrientation)
     {
         if (stateOrientation == null) throw new ArgumentNullException(nameof(stateOrientation));
+        RequireNoSolution();
         if (stateOrientation.ReferenceFrame != this)
             throw new ArgumentException(
                 $"The orientation of {Spacecraft.Name} to ICRF is labelled with its frame, {Name}, the source of the rotation, not {stateOrientation.ReferenceFrame?.Name}.",
@@ -446,13 +450,34 @@ public class SpacecraftFrame : Frame
         }
     }
 
-    /// <summary>Empties the attitude record of a managed spacecraft: its reads give the identity of ICRF again. A
-    /// propagation clears it before it records its attitude timeline.</summary>
+    /// <summary>Empties the attitude record of a managed spacecraft without a propagation solution: its reads give the
+    /// identity of ICRF again (#955, C5). A propagation clears it before it records its attitude timeline.</summary>
+    /// <exception cref="InvalidOperationException">The spacecraft holds the solution of a numerical propagation, whose
+    /// attitude the record holds.</exception>
     public void ClearStateOrientations()
+    {
+        RequireNoSolution();
+        ClearRecord();
+    }
+
+    /// <summary>Empties the attitude record: the re-arm of a run, whatever filled it.</summary>
+    internal void ClearRecord()
     {
         lock (_recordLock)
         {
             _record.Clear();
+        }
+    }
+
+    // The record by hand of a spacecraft without a solution (#955, C5): a propagated spacecraft's record is its run's
+    private void RequireNoSolution()
+    {
+        if (Spacecraft.LastPropagation != null)
+        {
+            throw new InvalidOperationException(
+                $"{Spacecraft.Name} holds the solution of its last propagation, whose attitude timeline fills its attitude " +
+                "record: the record cannot be changed by hand. Set the attitude by the maneuver plan of the propagation, or " +
+                "record it on a spacecraft that was not propagated.");
         }
     }
 

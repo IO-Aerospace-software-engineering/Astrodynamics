@@ -32,6 +32,16 @@ public sealed record MonteCarloConfiguration
     public required Window Window { get; init; }
 
     /// <summary>
+    /// The step of the grid the statistics are taken on (#955, C11, decided by S. Guillet, 2026-12-11): the epochs of
+    /// <c>Window.Sample(StatisticsStep, includeEnd: true)</c>, each run read by its solution there
+    /// (<see cref="PropagationSolution.GetStateVector"/>), bit for bit the statistics of 11.x at the epochs of its output
+    /// states (every <c>PropagationOptions.OutputStep</c>, uniform in TT about the Earth: a TT window gives that grid). Positive,
+    /// or <see cref="MonteCarloPropagator.Propagate(MonteCarloConfiguration, System.Threading.CancellationToken)"/> throws
+    /// <see cref="System.ArgumentOutOfRangeException"/>.
+    /// </summary>
+    public required System.TimeSpan StatisticsStep { get; init; }
+
+    /// <summary>
     /// The settings of every run (R06 of #668); null for <see cref="PropagationOptions.Default"/>, RK7(8) at 1e-9 every
     /// 60 s about the template's central body alone. Each run builds its own integrator, forces and geopotential field,
     /// so the runs share their bodies (<see cref="PropagationOptions.ThirdBodies"/> and the template's central body), a

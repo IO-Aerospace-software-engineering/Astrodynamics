@@ -417,12 +417,13 @@ public class SpiceApi
     /// </summary>
     /// <remarks>
     /// Called under the lock of the SPICE calls, which the lookup of a site's kernel frame (<c>frmnam_c</c>) needs.
-    /// The rotation (<see cref="ToManagedFrame"/>) runs under the lock of the SPICE calls: a <see cref="Surface.SiteFrame"/> reads
-    /// the frame of its body through SPICE, under the same lock, which is re-entrant, and no static class whose type
-    /// initializer takes it (#623); a <see cref="Body.Spacecraft.SpacecraftFrame"/> takes the lock of its attitude record inside it, which is
-    /// safe because no region of that lock calls SPICE. With a light-time correction it also reads, under the same lock, the
-    /// observer and the frame's centre from the solar system barycenter (#739): SPICE by identifier, or the frame's site or
-    /// managed spacecraft, whose reads take the same re-entrant lock.
+    /// The rotation (<see cref="ToManagedFrame"/>) runs after the lock of the SPICE calls (#955, C8, decided by S. Guillet,
+    /// 2026-12-11: under it before), each SPICE call of the rotation taking the lock itself: a <see cref="Surface.SiteFrame"/>
+    /// reads the frame of its body through SPICE; a <see cref="Body.Spacecraft.SpacecraftFrame"/> takes the lock of its
+    /// attitude record, a leaf: no region of that lock calls SPICE. With a light-time correction it also reads the observer
+    /// and the frame's centre from the solar system barycenter (#739): SPICE by identifier, or the frame's site or managed
+    /// spacecraft, a propagated spacecraft reading its solution under the lock of its propagator, which no thread takes
+    /// under the SPICE lock.
     /// </remarks>
     internal static Frame ManagedReadFrame(Frame frame) => frame switch
     {
@@ -2184,11 +2185,12 @@ public class SpiceApi
         var grid = WindowGrid(searchWindow, stepSize);
         // Built before the lock (#623): the observer of a Lagrange point reads Barycenters, whose type initializer takes it
         var observer = CreateObserver(observerId);
+        Frame managed;
+        var read = new List<(Time Epoch, StateVector State)>(grid.Length);
         lock (lockObject)
         {
-            List<OrbitalParameters.StateVector> orbitalParameters = [];
             // A managed frame is read in J2000, then rotated (#558)
-            var managed = ManagedReadFrame(frame);
+            managed = ManagedReadFrame(frame);
             string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.Name;
             foreach (var chunk in grid.Chunk(WindowReadChunk))
             {
@@ -2207,16 +2209,23 @@ public class SpiceApi
                 for (int i = 0; i < stateVectors.Length; i++)
                 {
                     // Labelled with the epoch read, start + i·step in the frame of the window start (#563, #625)
-                    var epoch = chunk[i];
-                    var x = stateVectors[i];
-                    orbitalParameters.Add(managed == null
-                        ? new OrbitalParameters.StateVector(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, frame)
-                        : ToManagedFrame(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, managed, frame, aberration));
+                    read.Add((chunk[i], stateVectors[i]));
                 }
             }
-
-            return orbitalParameters;
         }
+
+        // The rotation into a managed frame after the lock (#955, C8): it reads the frame of a spacecraft and, with light
+        // time, its centre, a propagated spacecraft whose solution takes the lock of its propagator, which no thread may take
+        // under the SPICE lock; each SPICE call of the rotation takes the lock itself
+        var orbitalParameters = new List<OrbitalParameters.StateVector>(read.Count);
+        foreach (var (epoch, x) in read)
+        {
+            orbitalParameters.Add(managed == null
+                ? new OrbitalParameters.StateVector(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, frame)
+                : ToManagedFrame(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, managed, frame, aberration));
+        }
+
+        return orbitalParameters;
     }
 
     // The epochs a native window read takes at most in one call: the size of the native buffers before #563
@@ -2337,10 +2346,7 @@ public class SpiceApi
         ArgumentNullException.ThrowIfNull(frame);
         // Built before the lock (#623): the observer of a Lagrange point reads Barycenters, whose type initializer takes it
         var observer = CreateObserver(observerId);
-        lock (lockObject)
-        {
-            return ReadEphemerisAtGivenEpoch(epoch, observer, targetId, frame, aberration);
-        }
+        return ReadEphemerisAtGivenEpoch(epoch, observer, targetId, frame, aberration);
     }
 
     /// <summary>
@@ -2444,26 +2450,33 @@ public class SpiceApi
         int targetId, Frame frame, Aberration aberration)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        lock (lockObject)
-        {
-            return ReadEphemerisAtGivenEpoch(epoch, observer, targetId, frame, aberration);
-        }
+        return ReadEphemerisAtGivenEpoch(epoch, observer, targetId, frame, aberration);
     }
 
     /// <summary>
     /// The state of <paramref name="targetId"/> from <paramref name="observer"/> at <paramref name="epoch"/> (TDB label):
     /// in a frame SPICE knows, as <c>spkezr_c</c> returns it; in a managed frame, read in J2000 and rotated (#558), a
     /// light-time corrected read at the epoch of the frame's centre seen from the observer (<see cref="ToManagedFrame"/>,
-    /// #739).
+    /// #739). The read and its checks run under the lock of the SPICE calls, the rotation into a managed frame after it
+    /// (#955, C8, decided by S. Guillet, 2026-12-11): it reads the frame of a spacecraft and, with light time, its centre, a
+    /// propagated spacecraft whose solution takes the lock of its propagator, which no thread may take under the SPICE lock
+    /// (the lock order: the lock of a propagator, then the SPICE lock, then the lock of an attitude record); each SPICE call
+    /// of the rotation takes the lock itself.
     /// </summary>
     private static OrbitalParameters.StateVector ReadEphemerisAtGivenEpoch(Time epoch, ILocalizable observer, int targetId,
         Frame frame, Aberration aberration)
     {
-        var managed = ManagedReadFrame(frame);
-        string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.Name;
-        var stateVector = ReadEphemerisAtGivenEpochProxy(epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds,
-            observer.NaifId, targetId, frameName, aberration.GetDescription());
-        ThrowOnFailedRead(stateVector, frameName, frame);
+        Frame managed;
+        StateVector stateVector;
+        lock (lockObject)
+        {
+            managed = ManagedReadFrame(frame);
+            string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.Name;
+            stateVector = ReadEphemerisAtGivenEpochProxy(epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds,
+                observer.NaifId, targetId, frameName, aberration.GetDescription());
+            ThrowOnFailedRead(stateVector, frameName, frame);
+        }
+
         // Labelled with the epoch asked, the instant SPICE read at, as SpiceDataProvider.GetEphemeris does: where an ulp
         // of the seconds is coarser than a tick (2017 to 2028, 1971 to 1983), the epoch SPICE returns, made a Time again,
         // is the neighbouring tick for about 16 % of ticks (#625)

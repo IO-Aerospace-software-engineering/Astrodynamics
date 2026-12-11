@@ -203,6 +203,27 @@ public sealed class VVIntegrator : Integrator
         return new IntegrationResult(segment, null);
     }
 
+    /// <summary>
+    /// The state <paramref name="seconds"/> of the time argument from (<paramref name="position"/>,
+    /// <paramref name="velocity"/>) at <paramref name="t"/> seconds from <paramref name="baseEpoch"/>, backwards for a
+    /// negative number: steps of the integrator, of at most its step, the first from <paramref name="acceleration"/> (#955,
+    /// C7: the light-time margin of the reads of a spacecraft beyond the ends of its solution). The integrator is
+    /// initialized, its forces evaluated with the context it was given.
+    /// </summary>
+    internal (Vector3 Position, Vector3 Velocity) StepsFrom(Vector3 position, Vector3 velocity, Vector3 acceleration,
+        in Time baseEpoch, double t, double seconds)
+    {
+        int count = (int)System.Math.Max(1.0, System.Math.Ceiling(System.Math.Abs(seconds) / DeltaTs));
+        double h = seconds / count;
+        for (int i = 0; i < count; i++)
+        {
+            (position, velocity, acceleration) = Step(position, velocity, acceleration, baseEpoch, t, h);
+            t += h;
+        }
+
+        return (position, velocity);
+    }
+
     // One Velocity-Verlet step of h from (pos, vel) at t, its start acceleration given: the end state and acceleration
     private (Vector3 Position, Vector3 Velocity, Vector3 Acceleration) Step(in Vector3 pos, in Vector3 vel,
         in Vector3 startAccel, in Time baseEpoch, double t, double h)

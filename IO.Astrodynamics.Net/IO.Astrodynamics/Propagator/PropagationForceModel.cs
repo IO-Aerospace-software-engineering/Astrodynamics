@@ -35,8 +35,9 @@ internal sealed class PropagationForceModel
 
     private PropagationForceModel(Integrator integrator, ILocalizable observer, Frame frame,
         PropagationFrameOrientationCache orientationCache, object syncRoot, Time[] segmentEpochs,
-        ForceEvaluationContext[] segmentContexts, in Time end)
+        ForceEvaluationContext[] segmentContexts, in Time end, string ownerName)
     {
+        OwnerName = ownerName;
         _integrator = integrator;
         Observer = observer;
         Frame = frame;
@@ -47,6 +48,9 @@ internal sealed class PropagationForceModel
         Start = segmentEpochs[0];
         End = end;
     }
+
+    /// <summary>What the propagation propagated, for the message of <see cref="SolutionEvaluationGuard"/>.</summary>
+    internal string OwnerName { get; }
 
     /// <summary>Observer of the integrated state, the central body of the propagation.</summary>
     internal ILocalizable Observer { get; }
@@ -75,8 +79,9 @@ internal sealed class PropagationForceModel
     /// <param name="initialState">The integrated initial state: its observer and frame.</param>
     /// <param name="orientationCache">The orientation cache of the propagation, or null.</param>
     /// <param name="syncRoot">The lock of the forces of the propagator instance, <c>PropagatorBase.DynamicsSyncRoot</c>.</param>
+    /// <param name="ownerName">What the propagation propagated, for the message of the re-entrance guard.</param>
     internal static PropagationForceModel TryCreate(IIntegrator integrator, PropagationSolution solution,
-        StateVector initialState, PropagationFrameOrientationCache orientationCache, object syncRoot)
+        StateVector initialState, PropagationFrameOrientationCache orientationCache, object syncRoot, string ownerName)
     {
         if (integrator is not (RK78Integrator or VVIntegrator) || solution.Segments.Count == 0)
             return null;
@@ -92,7 +97,7 @@ internal sealed class PropagationForceModel
         }
 
         return new PropagationForceModel((Integrator)integrator, initialState.Observer, initialState.Frame, orientationCache,
-            syncRoot, epochs, contexts, solution.End);
+            syncRoot, epochs, contexts, solution.End, ownerName);
     }
 
     /// <summary>Whether the propagation covers <paramref name="epoch"/>, its end excluded.</summary>
@@ -111,6 +116,34 @@ internal sealed class PropagationForceModel
         }
 
         return _segmentContexts[index];
+    }
+
+    /// <summary>
+    /// The state <paramref name="seconds"/> of the time argument past the end of <paramref name="segment"/>, the last
+    /// segment of a Velocity-Verlet solution (<paramref name="forward"/>), or before the start of the first: steps of the
+    /// integrator of the propagation beyond it, with its forces in <paramref name="context"/>, the context of the segment,
+    /// under <see cref="SyncRoot"/> (#955, C7). The forces read the data provider past the caches of the propagation.
+    /// </summary>
+    internal (Math.Vector3 Position, Math.Vector3 Velocity) Extrapolate(PropagationSegment segment, bool forward,
+        double seconds, in ForceEvaluationContext context, PropagationTimeArgument timeArgument)
+    {
+        var step = forward ? segment.Steps[^1] : segment.Steps[0];
+        var position = forward ? step.EndPosition : step.StartPosition;
+        var velocity = forward ? step.EndVelocity : step.StartVelocity;
+        var acceleration = forward ? step.EndAcceleration : step.StartAcceleration;
+        double t = forward ? step.CumulativeTime + step.StepSizeSeconds : step.CumulativeTime;
+        using (SolutionEvaluationGuard.Enter(OwnerName))
+        lock (SyncRoot)
+        {
+            if (NewIntegrator(context) is not VVIntegrator verlet)
+            {
+                throw new InvalidOperationException("The dynamics of an RK7(8) propagation are stepped by its solution.");
+            }
+
+            verlet.TimeArgument = timeArgument;
+            verlet.Initialize(new StateVector(position, velocity, Observer, segment.BaseEpoch, Frame));
+            return verlet.StepsFrom(position, velocity, acceleration, segment.BaseEpoch, t, forward ? seconds : -seconds);
+        }
     }
 
     /// <summary>
