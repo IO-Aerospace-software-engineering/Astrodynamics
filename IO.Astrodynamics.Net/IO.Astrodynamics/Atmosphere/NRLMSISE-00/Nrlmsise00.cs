@@ -30,6 +30,15 @@ namespace IO.Astrodynamics.Atmosphere
         private double _apdf;
         private readonly double[] _apt = new double[4];
 
+        // The latitude, in degrees, of the Legendre table _plg, and the local time, in hours, of the six local-time terms
+        // (_stloc to _c3tloc), compared by their bits (#956): Globe7, the only writer of these fields, computes them again
+        // only for another latitude or local time, with the same expressions, so the table and the terms are those of a
+        // computation at every call. A key is set only when its fields are computed; an invalid one matches nothing.
+        private long _plgLatitudeBits;
+        private bool _plgValid;
+        private long _localTimeBits;
+        private bool _localTimeValid;
+
         // Work arrays, kept by the instance instead of allocated at each call: the model allocates nothing per evaluation
         // beyond the output its public methods return. Each call writes every element it reads before reading it (the n
         // nodes of a spline in Spline, Densm and Densu; t[0] to t[13], zeroed first, in Globe7 and Glob7s), so a
@@ -574,48 +583,9 @@ namespace IO.Astrodynamics.Atmosphere
             for (int j = 0; j < 14; j++)
                 t[j] = 0;
 
-            // calculate legendre polynomials
-            double c = System.Math.Sin(input.GLat * dgtr);
-            double s = System.Math.Cos(input.GLat * dgtr);
-            double c2 = c * c;
-            double c4 = c2 * c2;
-            double s2 = s * s;
-
-            _plg[0, 1] = c;
-            _plg[0, 2] = 0.5 * (3.0 * c2 - 1.0);
-            _plg[0, 3] = 0.5 * (5.0 * c * c2 - 3.0 * c);
-            _plg[0, 4] = (35.0 * c4 - 30.0 * c2 + 3.0) / 8.0;
-            _plg[0, 5] = (63.0 * c2 * c2 * c - 70.0 * c2 * c + 15.0 * c) / 8.0;
-            _plg[0, 6] = (11.0 * c * _plg[0, 5] - 5.0 * _plg[0, 4]) / 6.0;
-
-            _plg[1, 1] = s;
-            _plg[1, 2] = 3.0 * c * s;
-            _plg[1, 3] = 1.5 * (5.0 * c2 - 1.0) * s;
-            _plg[1, 4] = 2.5 * (7.0 * c2 * c - 3.0 * c) * s;
-            _plg[1, 5] = 1.875 * (21.0 * c4 - 14.0 * c2 + 1.0) * s;
-            _plg[1, 6] = (11.0 * c * _plg[1, 5] - 6.0 * _plg[1, 4]) / 5.0;
-
-            _plg[2, 2] = 3.0 * s2;
-            _plg[2, 3] = 15.0 * s2 * c;
-            _plg[2, 4] = 7.5 * (7.0 * c2 - 1.0) * s2;
-            _plg[2, 5] = 3.0 * c * _plg[2, 4] - 2.0 * _plg[2, 3];
-            _plg[2, 6] = (11.0 * c * _plg[2, 5] - 7.0 * _plg[2, 4]) / 4.0;
-            _plg[2, 7] = (13.0 * c * _plg[2, 6] - 8.0 * _plg[2, 5]) / 5.0;
-
-            _plg[3, 3] = 15.0 * s2 * s;
-            _plg[3, 4] = 105.0 * s2 * s * c;
-            _plg[3, 5] = (9.0 * c * _plg[3, 4] - 7.0 * _plg[3, 3]) / 2.0;
-            _plg[3, 6] = (11.0 * c * _plg[3, 5] - 8.0 * _plg[3, 4]) / 3.0;
-
+            UpdateLegendre(input.GLat);
             if (!(((flags.Sw[7] == 0) && (flags.Sw[8] == 0)) && (flags.Sw[14] == 0)))
-            {
-                _stloc = System.Math.Sin(hr * tloc);
-                _ctloc = System.Math.Cos(hr * tloc);
-                _s2tloc = System.Math.Sin(2.0 * hr * tloc);
-                _c2tloc = System.Math.Cos(2.0 * hr * tloc);
-                _s3tloc = System.Math.Sin(3.0 * hr * tloc);
-                _c3tloc = System.Math.Cos(3.0 * hr * tloc);
-            }
+                UpdateLocalTime(tloc);
 
             double cd32 = System.Math.Cos(dr * (input.Doy - p[31]));
             double cd18 = System.Math.Cos(2.0 * dr * (input.Doy - p[17]));
@@ -775,6 +745,75 @@ namespace IO.Astrodynamics.Atmosphere
             for (int i = 0; i < 14; i++)
                 tinf = tinf + System.Math.Abs(flags.Sw[i + 1]) * t[i];
             return tinf;
+        }
+
+        /// <summary>
+        /// The associated Legendre table <c>_plg</c> of GLOBE7 at a latitude, in degrees: computed again only when the
+        /// latitude differs, by its bits, from that of the table (#956).
+        /// </summary>
+        private void UpdateLegendre(double latitude)
+        {
+            long latitudeBits = BitConverter.DoubleToInt64Bits(latitude);
+            if (_plgValid && latitudeBits == _plgLatitudeBits)
+                return;
+
+            double dgtr = 1.74533E-2;
+            double c = System.Math.Sin(latitude * dgtr);
+            double s = System.Math.Cos(latitude * dgtr);
+            double c2 = c * c;
+            double c4 = c2 * c2;
+            double s2 = s * s;
+
+            _plg[0, 1] = c;
+            _plg[0, 2] = 0.5 * (3.0 * c2 - 1.0);
+            _plg[0, 3] = 0.5 * (5.0 * c * c2 - 3.0 * c);
+            _plg[0, 4] = (35.0 * c4 - 30.0 * c2 + 3.0) / 8.0;
+            _plg[0, 5] = (63.0 * c2 * c2 * c - 70.0 * c2 * c + 15.0 * c) / 8.0;
+            _plg[0, 6] = (11.0 * c * _plg[0, 5] - 5.0 * _plg[0, 4]) / 6.0;
+
+            _plg[1, 1] = s;
+            _plg[1, 2] = 3.0 * c * s;
+            _plg[1, 3] = 1.5 * (5.0 * c2 - 1.0) * s;
+            _plg[1, 4] = 2.5 * (7.0 * c2 * c - 3.0 * c) * s;
+            _plg[1, 5] = 1.875 * (21.0 * c4 - 14.0 * c2 + 1.0) * s;
+            _plg[1, 6] = (11.0 * c * _plg[1, 5] - 6.0 * _plg[1, 4]) / 5.0;
+
+            _plg[2, 2] = 3.0 * s2;
+            _plg[2, 3] = 15.0 * s2 * c;
+            _plg[2, 4] = 7.5 * (7.0 * c2 - 1.0) * s2;
+            _plg[2, 5] = 3.0 * c * _plg[2, 4] - 2.0 * _plg[2, 3];
+            _plg[2, 6] = (11.0 * c * _plg[2, 5] - 7.0 * _plg[2, 4]) / 4.0;
+            _plg[2, 7] = (13.0 * c * _plg[2, 6] - 8.0 * _plg[2, 5]) / 5.0;
+
+            _plg[3, 3] = 15.0 * s2 * s;
+            _plg[3, 4] = 105.0 * s2 * s * c;
+            _plg[3, 5] = (9.0 * c * _plg[3, 4] - 7.0 * _plg[3, 3]) / 2.0;
+            _plg[3, 6] = (11.0 * c * _plg[3, 5] - 8.0 * _plg[3, 4]) / 3.0;
+
+            _plgLatitudeBits = latitudeBits;
+            _plgValid = true;
+        }
+
+        /// <summary>
+        /// The six local-time terms of GLOBE7 at a local time, in hours: computed again only when the local time differs,
+        /// by its bits, from that of the terms (#956).
+        /// </summary>
+        private void UpdateLocalTime(double tloc)
+        {
+            long localTimeBits = BitConverter.DoubleToInt64Bits(tloc);
+            if (_localTimeValid && localTimeBits == _localTimeBits)
+                return;
+
+            double hr = 0.2618;
+            _stloc = System.Math.Sin(hr * tloc);
+            _ctloc = System.Math.Cos(hr * tloc);
+            _s2tloc = System.Math.Sin(2.0 * hr * tloc);
+            _c2tloc = System.Math.Cos(2.0 * hr * tloc);
+            _s3tloc = System.Math.Sin(3.0 * hr * tloc);
+            _c3tloc = System.Math.Cos(3.0 * hr * tloc);
+
+            _localTimeBits = localTimeBits;
+            _localTimeValid = true;
         }
 
         /// <summary>
