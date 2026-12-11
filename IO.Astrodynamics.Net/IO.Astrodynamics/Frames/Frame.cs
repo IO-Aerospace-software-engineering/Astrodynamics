@@ -359,6 +359,37 @@ public class Frame : IEquatable<Frame>
     }
 
     /// <summary>
+    /// The rotations of <see cref="RotationTo"/> both ways, <c>RotationTo(targetFrame, epoch)</c> and
+    /// <c>targetFrame.RotationTo(this, epoch)</c>, the same doubles, from one read of each orientation to ICRF (#956).
+    /// </summary>
+    /// <remarks>
+    /// The two products of the two <see cref="RotationTo"/> calls, <c>targetToICRF.Conjugate() * sourceToICRF</c> and
+    /// <c>sourceToICRF.Conjugate() * targetToICRF</c>, of the rotations <see cref="GetRotationToICRF"/> gives, and the
+    /// identity both ways for the same frame. A frame without an orientation cache active on the current thread is read
+    /// once instead of twice, with the same results: its orientation at one epoch is the same doubles at each read. Used
+    /// by the geopotential, which rotates the position to the body-fixed frame and its acceleration back.
+    /// </remarks>
+    /// <param name="targetFrame">The other frame.</param>
+    /// <param name="epoch">Epoch of the transform.</param>
+    /// <param name="toTarget">The rotation q such that <c>vectorInTarget = vectorInThis.Rotate(q)</c>.</param>
+    /// <param name="fromTarget">The rotation q such that <c>vectorInThis = vectorInTarget.Rotate(q)</c>.</param>
+    internal void RotationsBetween(Frame targetFrame, in Time epoch, out Quaternion toTarget,
+        out Quaternion fromTarget)
+    {
+        if (targetFrame == this)
+        {
+            toTarget = Quaternion.Identity;
+            fromTarget = Quaternion.Identity;
+            return;
+        }
+
+        var sourceToICRF = GetRotationToICRF(epoch);
+        var targetToICRF = targetFrame.GetRotationToICRF(epoch);
+        toTarget = targetToICRF.Conjugate() * sourceToICRF;
+        fromTarget = sourceToICRF.Conjugate() * targetToICRF;
+    }
+
+    /// <summary>
     /// The angular velocity of <see cref="ToFrame"/>, the same doubles, without allocating in the propagation's case.
     /// </summary>
     /// <remarks>

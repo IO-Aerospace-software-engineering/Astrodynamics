@@ -31,6 +31,9 @@ public class GravitationalAcceleration : ForceBase
     // The field this force evaluates; null for the field of the body
     private readonly GravitationalField _field;
 
+    // The points of the body in the ephemeris cache, resolved once per cache (#956)
+    private PropagationEphemerisCache.BodyPoints _bodyPoints;
+
     /// <summary>The gravitational field this force evaluates: its own, or that of the body.</summary>
     internal GravitationalField Field => _field ?? CelestialItem.Field;
 
@@ -98,10 +101,10 @@ public class GravitationalAcceleration : ForceBase
     /// </summary>
     private StateVector RelativeToBodyFromCache(StateVector stateVector)
     {
-        if (EphemerisCache != null && stateVector.Observer as CelestialItem != CelestialItem
-            && EphemerisCache.Contains(CelestialItem.NaifId, Aberration.None))
+        if (stateVector.Observer as CelestialItem != CelestialItem
+            && CachedPoints(CelestialItem, ref _bodyPoints) is { } cached)
         {
-            var (bodyPos, bodyVel) = EphemerisCache.GetState(CelestialItem.NaifId, Aberration.None, stateVector.Epoch);
+            var (bodyPos, bodyVel) = cached.GetState(stateVector.Epoch);
             return new StateVector(
                 stateVector.Position - bodyPos,
                 stateVector.Velocity - bodyVel,

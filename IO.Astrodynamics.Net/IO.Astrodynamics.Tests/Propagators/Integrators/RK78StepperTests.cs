@@ -61,6 +61,65 @@ public class RK78StepperTests : IClassFixture<PartialsTestCases>
         }
     }
 
+    /// <summary>
+    /// A step given the acceleration of its first stage (#956) is the step that evaluates it, bit for bit: same stage
+    /// states, same solution, same error estimate.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(States))]
+    public void StepFromStartAcceleration_WithTheStartStageAcceleration_IsBitIdenticalToStep(string name)
+    {
+        // Arrange
+        var state = PartialsTestCases.State(name, _cases.Earth);
+        var spacecraft = PartialsTestCases.Spacecraft(state);
+        var forces = AllBuiltInForces(spacecraft);
+        var evaluated = NewStepper(forces, state);
+        var given = NewStepper(forces, state);
+        var startAcceleration = given.StartStageAcceleration(state.Position, state.Velocity, state.Epoch, StepOffset);
+
+        // Act
+        evaluated.Step(state.Position, state.Velocity, state.Epoch, StepOffset, StepSize, out var expectedPos,
+            out var expectedVel, out var expectedErrPos, out var expectedErrVel);
+        given.StepFromStartAcceleration(state.Position, state.Velocity, startAcceleration, state.Epoch, StepOffset,
+            StepSize, out var pos, out var vel, out var errPos, out var errVel);
+
+        // Assert
+        AssertSameBits(evaluated.StartAcceleration, startAcceleration);
+        AssertSameBits(expectedPos, pos);
+        AssertSameBits(expectedVel, vel);
+        AssertSameBits(expectedErrPos, errPos);
+        AssertSameBits(expectedErrVel, errVel);
+        AssertSameBits(evaluated.StartAcceleration, given.StartAcceleration);
+        AssertSameBits(evaluated.EndAcceleration, given.EndAcceleration);
+        for (int s = 0; s < RK78ButcherTableau.Stages; s++)
+        {
+            AssertSameBits(evaluated.StageStates[s].Position, given.StageStates[s].Position);
+            AssertSameBits(evaluated.StageStates[s].Velocity, given.StageStates[s].Velocity);
+            LabelAssert.Equal(evaluated.StageStates[s].Epoch, given.StageStates[s].Epoch);
+        }
+    }
+
+    [Fact]
+    public void StepFromStartAcceleration_TakesTheGivenAcceleration_AndWritesTheFirstStageState()
+    {
+        // Arrange
+        var state = PartialsTestCases.State(PartialsTestCases.Leo400, _cases.Earth);
+        var stepper = NewStepper(new List<ForceBase>(), state);
+        var given = new Vector3(1.0, -2.0, 3.0);
+
+        // Act
+        stepper.StepFromStartAcceleration(state.Position, state.Velocity, given, state.Epoch, StepOffset, StepSize,
+            out _, out var vel, out _, out _);
+
+        // Assert: without forces, the stages after the first accelerate by nothing, so the step is the given first stage
+        AssertSameBits(given, stepper.StartAcceleration);
+        AssertSameBits(state.Position, stepper.StageStates[0].Position);
+        AssertSameBits(state.Velocity, stepper.StageStates[0].Velocity);
+        LabelAssert.Equal(state.Epoch.AddSeconds(StepOffset), stepper.StageStates[0].Epoch);
+        Assert.NotEqual(state.Velocity, vel);
+        Assert.Equal(Vector3.Zero, stepper.EndAcceleration);
+    }
+
     [Fact]
     public void Step_WithTheMassDoubledInTheContext_HalvesTheDragAcceleration()
     {

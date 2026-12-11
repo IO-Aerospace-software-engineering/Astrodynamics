@@ -135,6 +135,24 @@ public class Nrlmsise00AllocationTests
     }
 
     [Fact]
+    public void Densities_OfTheDragStencil_AllocateNothing()
+    {
+        // Arrange: the origin and the four altitudes of the derivative in altitude of the drag partials (#956)
+        IMultiAltitudeDensityModel model = new Nrlmsise00Model(SpaceWeather.Nominal);
+        double[] altitudes = { 400e3, 400.04e3, 400.02e3, 399.98e3, 399.96e3 };
+        var densities = new double[altitudes.Length];
+        model.GetDensities(altitudes, 0.5, 1.0, Epoch, densities);
+
+        // Act
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        model.GetDensities(altitudes, 0.5, 1.0, Epoch, densities);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void CelestialBody_GeodeticAirDensity_IsTheDensityOfTheContext()
     {
         // Arrange: NRLMSISE-00 through the position, a model without it through a context, and no model

@@ -30,6 +30,26 @@ namespace IO.Astrodynamics.Atmosphere
         private double _apdf;
         private readonly double[] _apt = new double[4];
 
+        // The latitude, in degrees, of the Legendre table _plg, and the local time, in hours, of the six local-time terms
+        // (_stloc to _c3tloc), compared by their bits (#956): Globe7, the only writer of these fields, computes them again
+        // only for another latitude or local time, with the same expressions, so the table and the terms are those of a
+        // computation at every call. A key is set only when its fields are computed; an invalid one matches nothing.
+        private long _plgLatitudeBits;
+        private bool _plgValid;
+        private long _localTimeBits;
+        private bool _localTimeValid;
+
+        // The GLOBE7 and GLOB7S calls of Gts7Internal, numbered in their order: none depends on the altitude, whose
+        // branches only select which of them run (#956)
+        private const int Globe7Calls = 11;
+        private const int Glob7sCalls = 5;
+
+        // The values of those calls within one multi-altitude call (CalculateMassDensities), served again at its other
+        // altitudes while _shareCalls is set; cleared when it returns, so nothing survives the call
+        private readonly HeldGlobe7[] _heldGlobe7 = new HeldGlobe7[Globe7Calls];
+        private readonly HeldGlob7s[] _heldGlob7s = new HeldGlob7s[Glob7sCalls];
+        private bool _shareCalls;
+
         // Work arrays, kept by the instance instead of allocated at each call: the model allocates nothing per evaluation
         // beyond the output its public methods return. Each call writes every element it reads before reading it (the n
         // nodes of a spline in Spline, Densm and Densu; t[0] to t[13], zeroed first, in Globe7 and Glob7s), so a
@@ -562,7 +582,74 @@ namespace IO.Astrodynamics.Atmosphere
         /// <summary>
         /// GLOBE7 - Calculate G(L) function for upper thermosphere parameters.
         /// </summary>
+        /// <remarks>
+        /// Its writes to the instance (<see cref="ApplyGlobe7Writes"/>) come first, a function of its coefficients, inputs
+        /// and flags (<see cref="ComputeGlobe7Writes"/>); the sum that follows reads them and writes only its work array.
+        /// </remarks>
         private double Globe7(double[] p, in NrlmsiseModelInput input, NrlmsiseFlags flags)
+        {
+            ApplyGlobe7Writes(input, flags, ComputeGlobe7Writes(p, input, flags));
+            return Globe7Sum(p, input, flags);
+        }
+
+        /// <summary>
+        /// What GLOBE7 writes to the instance besides its Legendre table and local-time terms: <c>_dfa</c>, and the
+        /// magnetic activity, <c>_apt[0]</c> (switch 9 at −1 and p[51] not 0) or <c>_apdf</c> (switch 9 not −1), from the
+        /// coefficients, the inputs and the flags only. It also raises p[24] to 1e-4, once: the write of the reference
+        /// implementation, idempotent.
+        /// </summary>
+        private Globe7Writes ComputeGlobe7Writes(double[] p, in NrlmsiseModelInput input, NrlmsiseFlags flags)
+        {
+            double dfa = input.F107A - 150.0;
+
+            // magnetic activity based on daily ap
+            if (flags.Sw[9] == -1)
+            {
+                if (p[51] != 0)
+                {
+                    double exp1 = System.Math.Exp(-10800.0 * System.Math.Sqrt(p[51] * p[51]) / (1.0 + p[138] * (45.0 - System.Math.Sqrt(input.GLat * input.GLat))));
+                    if (exp1 > 0.99999)
+                        exp1 = 0.99999;
+                    if (p[24] < 1.0E-4)
+                        p[24] = 1.0E-4;
+                    return new Globe7Writes(dfa, Sg0(exp1, p, input.ApA.A), MagneticActivity.ThreeHour);
+                }
+
+                return new Globe7Writes(dfa, 0.0, MagneticActivity.None);
+            }
+
+            double apd = input.Ap - 4.0;
+            double p44 = p[43];
+            double p45 = p[44];
+            if (p44 < 0)
+                p44 = 1.0E-5;
+            return new Globe7Writes(dfa, apd + (p45 - 1.0) * (apd + (System.Math.Exp(-p44 * apd) - 1.0) / p44),
+                MagneticActivity.Daily);
+        }
+
+        /// <summary>
+        /// Every write of GLOBE7 to the instance: its Legendre table and local-time terms (those of its latitude and local
+        /// time, the terms when a local-time switch is on), <c>_dfa</c> and the magnetic activity of
+        /// <paramref name="writes"/>. A GLOBE7 value served again by a multi-altitude call goes through it too, so the
+        /// instance holds what the call would leave (#956).
+        /// </summary>
+        private void ApplyGlobe7Writes(in NrlmsiseModelInput input, NrlmsiseFlags flags, in Globe7Writes writes)
+        {
+            UpdateLegendre(input.GLat);
+            if (!(((flags.Sw[7] == 0) && (flags.Sw[8] == 0)) && (flags.Sw[14] == 0)))
+                UpdateLocalTime(input.Lst);
+
+            _dfa = writes.Dfa;
+            if (writes.Kind == MagneticActivity.ThreeHour)
+                _apt[0] = writes.Activity;
+            else if (writes.Kind == MagneticActivity.Daily)
+                _apdf = writes.Activity;
+        }
+
+        /// <summary>
+        /// The sum of GLOBE7, from the fields <see cref="ApplyGlobe7Writes"/> wrote; it writes only its work array.
+        /// </summary>
+        private double Globe7Sum(double[] p, in NrlmsiseModelInput input, NrlmsiseFlags flags)
         {
             double[] t = _globe7T;
             double sr = 7.2722E-5;
@@ -574,49 +661,6 @@ namespace IO.Astrodynamics.Atmosphere
             for (int j = 0; j < 14; j++)
                 t[j] = 0;
 
-            // calculate legendre polynomials
-            double c = System.Math.Sin(input.GLat * dgtr);
-            double s = System.Math.Cos(input.GLat * dgtr);
-            double c2 = c * c;
-            double c4 = c2 * c2;
-            double s2 = s * s;
-
-            _plg[0, 1] = c;
-            _plg[0, 2] = 0.5 * (3.0 * c2 - 1.0);
-            _plg[0, 3] = 0.5 * (5.0 * c * c2 - 3.0 * c);
-            _plg[0, 4] = (35.0 * c4 - 30.0 * c2 + 3.0) / 8.0;
-            _plg[0, 5] = (63.0 * c2 * c2 * c - 70.0 * c2 * c + 15.0 * c) / 8.0;
-            _plg[0, 6] = (11.0 * c * _plg[0, 5] - 5.0 * _plg[0, 4]) / 6.0;
-
-            _plg[1, 1] = s;
-            _plg[1, 2] = 3.0 * c * s;
-            _plg[1, 3] = 1.5 * (5.0 * c2 - 1.0) * s;
-            _plg[1, 4] = 2.5 * (7.0 * c2 * c - 3.0 * c) * s;
-            _plg[1, 5] = 1.875 * (21.0 * c4 - 14.0 * c2 + 1.0) * s;
-            _plg[1, 6] = (11.0 * c * _plg[1, 5] - 6.0 * _plg[1, 4]) / 5.0;
-
-            _plg[2, 2] = 3.0 * s2;
-            _plg[2, 3] = 15.0 * s2 * c;
-            _plg[2, 4] = 7.5 * (7.0 * c2 - 1.0) * s2;
-            _plg[2, 5] = 3.0 * c * _plg[2, 4] - 2.0 * _plg[2, 3];
-            _plg[2, 6] = (11.0 * c * _plg[2, 5] - 7.0 * _plg[2, 4]) / 4.0;
-            _plg[2, 7] = (13.0 * c * _plg[2, 6] - 8.0 * _plg[2, 5]) / 5.0;
-
-            _plg[3, 3] = 15.0 * s2 * s;
-            _plg[3, 4] = 105.0 * s2 * s * c;
-            _plg[3, 5] = (9.0 * c * _plg[3, 4] - 7.0 * _plg[3, 3]) / 2.0;
-            _plg[3, 6] = (11.0 * c * _plg[3, 5] - 8.0 * _plg[3, 4]) / 3.0;
-
-            if (!(((flags.Sw[7] == 0) && (flags.Sw[8] == 0)) && (flags.Sw[14] == 0)))
-            {
-                _stloc = System.Math.Sin(hr * tloc);
-                _ctloc = System.Math.Cos(hr * tloc);
-                _s2tloc = System.Math.Sin(2.0 * hr * tloc);
-                _c2tloc = System.Math.Cos(2.0 * hr * tloc);
-                _s3tloc = System.Math.Sin(3.0 * hr * tloc);
-                _c3tloc = System.Math.Cos(3.0 * hr * tloc);
-            }
-
             double cd32 = System.Math.Cos(dr * (input.Doy - p[31]));
             double cd18 = System.Math.Cos(2.0 * dr * (input.Doy - p[17]));
             double cd14 = System.Math.Cos(dr * (input.Doy - p[13]));
@@ -624,7 +668,6 @@ namespace IO.Astrodynamics.Atmosphere
 
             // F10.7 EFFECT
             double df = input.F107 - input.F107A;
-            _dfa = input.F107A - 150.0;
             t[0] = p[19] * df * (1.0 + p[59] * _dfa) + p[20] * df * df + p[21] * _dfa + p[29] * System.Math.Pow(_dfa, 2.0);
             double f1 = 1.0 + (p[47] * _dfa + p[19] * df + p[20] * df * df) * flags.Swc[1];
             double f2 = 1.0 + (p[49] * _dfa + p[19] * df + p[20] * df * df) * flags.Swc[1];
@@ -673,16 +716,8 @@ namespace IO.Astrodynamics.Atmosphere
             // magnetic activity based on daily ap
             if (flags.Sw[9] == -1)
             {
-                ApArray ap = input.ApA;
                 if (p[51] != 0)
                 {
-                    double exp1 = System.Math.Exp(-10800.0 * System.Math.Sqrt(p[51] * p[51]) / (1.0 + p[138] * (45.0 - System.Math.Sqrt(input.GLat * input.GLat))));
-                    if (exp1 > 0.99999)
-                        exp1 = 0.99999;
-                    if (p[24] < 1.0E-4)
-                        p[24] = 1.0E-4;
-                    _apt[0] = Sg0(exp1, p, ap.A);
-
                     if (flags.Sw[9] != 0)
                     {
                         t[8] = _apt[0] * (p[50] + p[96] * _plg[0, 2] + p[54] * _plg[0, 4] +
@@ -694,12 +729,6 @@ namespace IO.Astrodynamics.Atmosphere
             }
             else
             {
-                double apd = input.Ap - 4.0;
-                double p44 = p[43];
-                double p45 = p[44];
-                if (p44 < 0)
-                    p44 = 1.0E-5;
-                _apdf = apd + (p45 - 1.0) * (apd + (System.Math.Exp(-p44 * apd) - 1.0) / p44);
                 if (flags.Sw[9] != 0)
                 {
                     t[8] = _apdf * (p[32] + p[45] * _plg[0, 2] + p[34] * _plg[0, 4] +
@@ -776,6 +805,200 @@ namespace IO.Astrodynamics.Atmosphere
                 tinf = tinf + System.Math.Abs(flags.Sw[i + 1]) * t[i];
             return tinf;
         }
+
+        /// <summary>
+        /// The associated Legendre table <c>_plg</c> of GLOBE7 at a latitude, in degrees: computed again only when the
+        /// latitude differs, by its bits, from that of the table (#956).
+        /// </summary>
+        private void UpdateLegendre(double latitude)
+        {
+            long latitudeBits = BitConverter.DoubleToInt64Bits(latitude);
+            if (_plgValid && latitudeBits == _plgLatitudeBits)
+                return;
+
+            double dgtr = 1.74533E-2;
+            double c = System.Math.Sin(latitude * dgtr);
+            double s = System.Math.Cos(latitude * dgtr);
+            double c2 = c * c;
+            double c4 = c2 * c2;
+            double s2 = s * s;
+
+            _plg[0, 1] = c;
+            _plg[0, 2] = 0.5 * (3.0 * c2 - 1.0);
+            _plg[0, 3] = 0.5 * (5.0 * c * c2 - 3.0 * c);
+            _plg[0, 4] = (35.0 * c4 - 30.0 * c2 + 3.0) / 8.0;
+            _plg[0, 5] = (63.0 * c2 * c2 * c - 70.0 * c2 * c + 15.0 * c) / 8.0;
+            _plg[0, 6] = (11.0 * c * _plg[0, 5] - 5.0 * _plg[0, 4]) / 6.0;
+
+            _plg[1, 1] = s;
+            _plg[1, 2] = 3.0 * c * s;
+            _plg[1, 3] = 1.5 * (5.0 * c2 - 1.0) * s;
+            _plg[1, 4] = 2.5 * (7.0 * c2 * c - 3.0 * c) * s;
+            _plg[1, 5] = 1.875 * (21.0 * c4 - 14.0 * c2 + 1.0) * s;
+            _plg[1, 6] = (11.0 * c * _plg[1, 5] - 6.0 * _plg[1, 4]) / 5.0;
+
+            _plg[2, 2] = 3.0 * s2;
+            _plg[2, 3] = 15.0 * s2 * c;
+            _plg[2, 4] = 7.5 * (7.0 * c2 - 1.0) * s2;
+            _plg[2, 5] = 3.0 * c * _plg[2, 4] - 2.0 * _plg[2, 3];
+            _plg[2, 6] = (11.0 * c * _plg[2, 5] - 7.0 * _plg[2, 4]) / 4.0;
+            _plg[2, 7] = (13.0 * c * _plg[2, 6] - 8.0 * _plg[2, 5]) / 5.0;
+
+            _plg[3, 3] = 15.0 * s2 * s;
+            _plg[3, 4] = 105.0 * s2 * s * c;
+            _plg[3, 5] = (9.0 * c * _plg[3, 4] - 7.0 * _plg[3, 3]) / 2.0;
+            _plg[3, 6] = (11.0 * c * _plg[3, 5] - 8.0 * _plg[3, 4]) / 3.0;
+
+            _plgLatitudeBits = latitudeBits;
+            _plgValid = true;
+        }
+
+        /// <summary>
+        /// The six local-time terms of GLOBE7 at a local time, in hours: computed again only when the local time differs,
+        /// by its bits, from that of the terms (#956).
+        /// </summary>
+        private void UpdateLocalTime(double tloc)
+        {
+            long localTimeBits = BitConverter.DoubleToInt64Bits(tloc);
+            if (_localTimeValid && localTimeBits == _localTimeBits)
+                return;
+
+            double hr = 0.2618;
+            _stloc = System.Math.Sin(hr * tloc);
+            _ctloc = System.Math.Cos(hr * tloc);
+            _s2tloc = System.Math.Sin(2.0 * hr * tloc);
+            _c2tloc = System.Math.Cos(2.0 * hr * tloc);
+            _s3tloc = System.Math.Sin(3.0 * hr * tloc);
+            _c3tloc = System.Math.Cos(3.0 * hr * tloc);
+
+            _localTimeBits = localTimeBits;
+            _localTimeValid = true;
+        }
+
+        /// <summary>
+        /// Test hook (#956), null otherwise: called before each GLOBE7 and GLOB7S call of the thermosphere with whether the
+        /// multi-altitude call under way holds a value of it.
+        /// </summary>
+        internal Action<bool> SharedCallObserver { get; set; }
+
+        /// <summary>
+        /// GLOBE7 at the call <paramref name="call"/> of Gts7Internal: within a multi-altitude call, the value of its first
+        /// computation in the call, with the writes of that computation applied again (<see cref="ApplyGlobe7Writes"/>), so
+        /// the instance holds what the computation leaves (#956).
+        /// </summary>
+        private double Globe7At(int call, double[] p, in NrlmsiseModelInput input, NrlmsiseFlags flags)
+        {
+            if (!_shareCalls)
+            {
+                SharedCallObserver?.Invoke(false);
+                return Globe7(p, input, flags);
+            }
+
+            ref var held = ref _heldGlobe7[call];
+            SharedCallObserver?.Invoke(held.Held);
+            if (held.Held)
+            {
+                ApplyGlobe7Writes(input, flags, held.Writes);
+                return held.Value;
+            }
+
+            var writes = ComputeGlobe7Writes(p, input, flags);
+            ApplyGlobe7Writes(input, flags, writes);
+            double value = Globe7Sum(p, input, flags);
+            held = new HeldGlobe7(true, writes, value);
+            return value;
+        }
+
+        /// <summary>
+        /// GLOB7S at the call <paramref name="call"/> of Gts7Internal: within a multi-altitude call, the value of its
+        /// computation in the call when the fields it reads hold the bits they held then (<see cref="Glob7sFields"/>); it
+        /// writes nothing but its work array and the idempotent p[99], so serving its value changes nothing else (#956).
+        /// </summary>
+        private double Glob7sAt(int call, double[] p, in NrlmsiseModelInput input, NrlmsiseFlags flags)
+        {
+            if (!_shareCalls)
+            {
+                SharedCallObserver?.Invoke(false);
+                return Glob7s(p, input, flags);
+            }
+
+            ref var held = ref _heldGlob7s[call];
+            SharedCallObserver?.Invoke(held.Held);
+            var fields = new Glob7sFields(_plgValid, _plgLatitudeBits, _localTimeValid, _localTimeBits,
+                BitConverter.DoubleToInt64Bits(_dfa), BitConverter.DoubleToInt64Bits(_apdf),
+                BitConverter.DoubleToInt64Bits(_apt[0]));
+            if (held.Held && held.Fields == fields)
+            {
+                return held.Value;
+            }
+
+            double value = Glob7s(p, input, flags);
+            held = new HeldGlob7s(true, fields, value);
+            return value;
+        }
+
+        /// <summary>
+        /// The total mass densities, in kg/m³, at several altitudes of one horizontal position and epoch: each the double
+        /// of <see cref="CalculateMassDensity"/> at its altitude, computed in the order given, the instance left as those
+        /// calls leave it (#956).
+        /// </summary>
+        /// <remarks>
+        /// The GLOBE7 and GLOB7S calls of the thermosphere do not depend on the altitude, whose branches only select which
+        /// of them run: each is computed at its first use in the call and served again at the other altitudes
+        /// (<see cref="Globe7At"/>, <see cref="Glob7sAt"/>). An altitude below 72.5 km, whose lower atmosphere reads the
+        /// fields the thermosphere leaves, is computed as a single density. Nothing is kept once the call returns.
+        /// </remarks>
+        /// <param name="input">The inputs, in the internal units of the model; its altitude is not read.</param>
+        /// <param name="altitudes">The altitudes, in km.</param>
+        /// <param name="flags">Model flags.</param>
+        /// <param name="densities">The densities, as many as the altitudes.</param>
+        internal void CalculateMassDensities(in NrlmsiseModelInput input, ReadOnlySpan<double> altitudes,
+            NrlmsiseFlags flags, Span<double> densities)
+        {
+            try
+            {
+                for (int i = 0; i < altitudes.Length; i++)
+                {
+                    var atAltitude = input.WithAlt(altitudes[i]);
+                    _shareCalls = atAltitude.Alt >= Zn2[0];
+                    Calculate(atAltitude, flags, _densityOutput);
+                    densities[i] = _densityOutput.D[5];
+                }
+            }
+            finally
+            {
+                _shareCalls = false;
+                Array.Clear(_heldGlobe7);
+                Array.Clear(_heldGlob7s);
+            }
+        }
+
+        /// <summary>The magnetic activity GLOBE7 writes: none, <c>_apt[0]</c> or <c>_apdf</c>.</summary>
+        private enum MagneticActivity : byte
+        {
+            None,
+            ThreeHour,
+            Daily
+        }
+
+        /// <summary>The fields GLOBE7 writes besides its Legendre table and local-time terms.</summary>
+        /// <param name="Dfa">F10.7A − 150, <c>_dfa</c>.</param>
+        /// <param name="Activity">The magnetic activity, <c>_apt[0]</c> or <c>_apdf</c> as <paramref name="Kind"/> says.</param>
+        /// <param name="Kind">Which field the activity goes to, if any.</param>
+        private readonly record struct Globe7Writes(double Dfa, double Activity, MagneticActivity Kind);
+
+        /// <summary>A GLOBE7 value of a multi-altitude call and the writes of its computation.</summary>
+        private readonly record struct HeldGlobe7(bool Held, Globe7Writes Writes, double Value);
+
+        /// <summary>
+        /// The bits of the fields GLOB7S reads that GLOBE7 writes: the keys of the Legendre table and of the local-time
+        /// terms, which those fields are a function of, <c>_dfa</c>, <c>_apdf</c> and <c>_apt[0]</c>.
+        /// </summary>
+        private readonly record struct Glob7sFields(bool LegendreValid, long Latitude, bool LocalTimeValid,
+            long LocalTime, long Dfa, long Apdf, long Apt);
+
+        /// <summary>A GLOB7S value of a multi-altitude call and the fields it was computed from.</summary>
+        private readonly record struct HeldGlob7s(bool Held, Glob7sFields Fields, double Value);
 
         /// <summary>
         /// GLOB7S - Version of GLOBE for lower atmosphere 10/26/99.
@@ -928,7 +1151,7 @@ namespace IO.Astrodynamics.Atmosphere
             double tinf;
             if (input.Alt > zn1[0])
                 tinf = Data.PTM[0] * Data.PT[0] *
-                       (1.0 + flags.Sw[16] * Globe7(Data.PT, input, flags));
+                       (1.0 + flags.Sw[16] * Globe7At(0, Data.PT, input, flags));
             else
                 tinf = Data.PTM[0] * Data.PT[0];
             output.T[0] = tinf;
@@ -937,20 +1160,20 @@ namespace IO.Astrodynamics.Atmosphere
             double g0;
             if (input.Alt > zn1[4])
                 g0 = Data.PTM[3] * Data.PS[0] *
-                     (1.0 + flags.Sw[19] * Globe7(Data.PS, input, flags));
+                     (1.0 + flags.Sw[19] * Globe7At(1, Data.PS, input, flags));
             else
                 g0 = Data.PTM[3] * Data.PS[0];
-            double tlb = Data.PTM[1] * (1.0 + flags.Sw[17] * Globe7(Data.PD[3], input, flags)) * Data.PD[3][0];
+            double tlb = Data.PTM[1] * (1.0 + flags.Sw[17] * Globe7At(2, Data.PD[3], input, flags)) * Data.PD[3][0];
             double s = g0 / (tinf - tlb);
 
             // Lower thermosphere temp variations not significant for density above 300 km
             if (input.Alt < 300.0)
             {
-                _mesoTn1[1] = Data.PTM[6] * Data.PTL[0][0] / (1.0 - flags.Sw[18] * Glob7s(Data.PTL[0], input, flags));
-                _mesoTn1[2] = Data.PTM[2] * Data.PTL[1][0] / (1.0 - flags.Sw[18] * Glob7s(Data.PTL[1], input, flags));
-                _mesoTn1[3] = Data.PTM[7] * Data.PTL[2][0] / (1.0 - flags.Sw[18] * Glob7s(Data.PTL[2], input, flags));
-                _mesoTn1[4] = Data.PTM[4] * Data.PTL[3][0] / (1.0 - flags.Sw[18] * flags.Sw[20] * Glob7s(Data.PTL[3], input, flags));
-                _mesoTgn1[1] = Data.PTM[8] * Data.PMA[8][0] * (1.0 + flags.Sw[18] * flags.Sw[20] * Glob7s(Data.PMA[8], input, flags)) * _mesoTn1[4] * _mesoTn1[4] /
+                _mesoTn1[1] = Data.PTM[6] * Data.PTL[0][0] / (1.0 - flags.Sw[18] * Glob7sAt(0, Data.PTL[0], input, flags));
+                _mesoTn1[2] = Data.PTM[2] * Data.PTL[1][0] / (1.0 - flags.Sw[18] * Glob7sAt(1, Data.PTL[1], input, flags));
+                _mesoTn1[3] = Data.PTM[7] * Data.PTL[2][0] / (1.0 - flags.Sw[18] * Glob7sAt(2, Data.PTL[2], input, flags));
+                _mesoTn1[4] = Data.PTM[4] * Data.PTL[3][0] / (1.0 - flags.Sw[18] * flags.Sw[20] * Glob7sAt(3, Data.PTL[3], input, flags));
+                _mesoTgn1[1] = Data.PTM[8] * Data.PMA[8][0] * (1.0 + flags.Sw[18] * flags.Sw[20] * Glob7sAt(4, Data.PMA[8], input, flags)) * _mesoTn1[4] * _mesoTn1[4] /
                                (System.Math.Pow(Data.PTM[4] * Data.PTL[3][0], 2.0));
             }
             else
@@ -963,7 +1186,7 @@ namespace IO.Astrodynamics.Atmosphere
             }
 
             // N2 variation factor at Zlb
-            double g28 = flags.Sw[21] * Globe7(Data.PD[2], input, flags);
+            double g28 = flags.Sw[21] * Globe7At(3, Data.PD[2], input, flags);
 
             // VARIATION OF TURBOPAUSE HEIGHT
             double zhf = Data.PDL[1][24] * (1.0 + flags.Sw[5] * Data.PDL[0][24] * System.Math.Sin(dgtr * input.GLat) * System.Math.Cos(dr * (input.Doy - Data.PT[13])));
@@ -996,7 +1219,7 @@ namespace IO.Astrodynamics.Atmosphere
             // HE DENSITY
 
             // Density variation factor at Zlb
-            double g4 = flags.Sw[21] * Globe7(Data.PD[0], input, flags);
+            double g4 = flags.Sw[21] * Globe7At(4, Data.PD[0], input, flags);
             // Diffusive density at Zlb
             double db04 = Data.PDM[0][0] * System.Math.Exp(g4) * Data.PD[0][0];
             // Diffusive density at Alt
@@ -1024,7 +1247,7 @@ namespace IO.Astrodynamics.Atmosphere
             // O DENSITY
 
             // Density variation factor at Zlb
-            double g16 = flags.Sw[21] * Globe7(Data.PD[1], input, flags);
+            double g16 = flags.Sw[21] * Globe7At(5, Data.PD[1], input, flags);
             // Diffusive density at Zlb
             double db16 = Data.PDM[1][0] * System.Math.Exp(g16) * Data.PD[1][0];
             // Diffusive density at Alt
@@ -1057,7 +1280,7 @@ namespace IO.Astrodynamics.Atmosphere
             // O2 DENSITY
 
             // Density variation factor at Zlb
-            double g32 = flags.Sw[21] * Globe7(Data.PD[4], input, flags);
+            double g32 = flags.Sw[21] * Globe7At(6, Data.PD[4], input, flags);
             // Diffusive density at Zlb
             double db32 = Data.PDM[3][0] * System.Math.Exp(g32) * Data.PD[4][0];
             // Diffusive density at Alt
@@ -1095,7 +1318,7 @@ namespace IO.Astrodynamics.Atmosphere
             // AR DENSITY
 
             // Density variation factor at Zlb
-            double g40 = flags.Sw[21] * Globe7(Data.PD[5], input, flags);
+            double g40 = flags.Sw[21] * Globe7At(7, Data.PD[5], input, flags);
             // Diffusive density at Zlb
             double db40 = Data.PDM[4][0] * System.Math.Exp(g40) * Data.PD[5][0];
             // Diffusive density at Alt
@@ -1123,7 +1346,7 @@ namespace IO.Astrodynamics.Atmosphere
             // HYDROGEN DENSITY
 
             // Density variation factor at Zlb
-            double g1 = flags.Sw[21] * Globe7(Data.PD[6], input, flags);
+            double g1 = flags.Sw[21] * Globe7At(8, Data.PD[6], input, flags);
             // Diffusive density at Zlb
             double db01 = Data.PDM[5][0] * System.Math.Exp(g1) * Data.PD[6][0];
             // Diffusive density at Alt
@@ -1156,7 +1379,7 @@ namespace IO.Astrodynamics.Atmosphere
             // ATOMIC NITROGEN DENSITY
 
             // Density variation factor at Zlb
-            double g14 = flags.Sw[21] * Globe7(Data.PD[7], input, flags);
+            double g14 = flags.Sw[21] * Globe7At(9, Data.PD[7], input, flags);
             // Diffusive density at Zlb
             double db14 = Data.PDM[6][0] * System.Math.Exp(g14) * Data.PD[7][0];
             // Diffusive density at Alt
@@ -1188,7 +1411,7 @@ namespace IO.Astrodynamics.Atmosphere
 
             // Anomalous OXYGEN DENSITY
 
-            double g16h = flags.Sw[21] * Globe7(Data.PD[8], input, flags);
+            double g16h = flags.Sw[21] * Globe7At(10, Data.PD[8], input, flags);
             double db16h = Data.PDM[7][0] * System.Math.Exp(g16h) * Data.PD[8][0];
             double tho = Data.PDM[7][9] * Data.PDL[0][6];
             dd = Densu(z, db16h, tho, tho, 16.0, alpha[8], ref output.T[1], Data.PTM[5], s, mn1, zn1, _mesoTn1, _mesoTgn1);

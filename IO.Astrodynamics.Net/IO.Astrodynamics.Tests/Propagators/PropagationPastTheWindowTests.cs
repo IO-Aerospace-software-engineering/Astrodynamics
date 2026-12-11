@@ -143,7 +143,7 @@ public class PropagationPastTheWindowTests
         // Arrange: a window of 3 900 s, whose grid of 60 s from 240 s before its start ends 240 s after its end
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var tdbStart = Start.ToTdb();
-        using var cache = new PropagationEphemerisCache(new Window(tdbStart, tdbStart.AddSeconds(3900.0)),
+        var cache = new PropagationEphemerisCache(new Window(tdbStart, tdbStart.AddSeconds(3900.0)),
             new (CelestialItem, Aberration)[] { (PlanetsAndMoons.MoonBody, Aberration.None) }, earth,
             TimeSpan.FromSeconds(60.0));
         var epoch = fromTheGrid > 0.0 ? tdbStart.AddSeconds(4140.0 + fromTheGrid) : tdbStart.AddSeconds(-240.0 + fromTheGrid);

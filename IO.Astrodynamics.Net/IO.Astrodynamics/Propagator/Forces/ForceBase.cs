@@ -61,10 +61,39 @@ public abstract class ForceBase
         if (body.Equals(stateVector.Observer))
             return Vector3.Zero;
 
-        if (EphemerisCache != null && EphemerisCache.Contains(body.NaifId, Aberration.None))
-            return EphemerisCache.GetPosition(body.NaifId, Aberration.None, stateVector.Epoch);
+        // One lookup of the body in the cache (#956: two before, Contains then the indexer)
+        if (EphemerisCache is { } cache && cache.TryGetBody(body.NaifId, Aberration.None, out var cached))
+            return cached.GetPosition(stateVector.Epoch);
 
         return body.GetEphemeris(stateVector.Epoch, stateVector.Observer, stateVector.Frame, Aberration.None).Position;
+    }
+
+    /// <summary>
+    /// The points of <paramref name="body"/> (<see cref="Aberration.None"/>) in the ephemeris cache of the force, null when
+    /// it has no cache or the cache does not hold the body: resolved once per cache into <paramref name="resolved"/>, the
+    /// field of the force that keeps them, read and written once (#956: before, two lookups at each read).
+    /// </summary>
+    /// <remarks>
+    /// The points carry their cache, so the field holds one immutable pair: a force given another cache (a force added to
+    /// two integrators, those of the avoidance options and of the non-linearity index) resolves the points of that cache
+    /// and never reads one cache with the points of another.
+    /// </remarks>
+    private protected PropagationEphemerisCache.BodyPoints CachedPoints(CelestialItem body,
+        ref PropagationEphemerisCache.BodyPoints resolved)
+    {
+        var cache = EphemerisCache;
+        if (cache == null)
+            return null;
+
+        var held = resolved;
+        if (held != null && ReferenceEquals(held.Cache, cache))
+            return held;
+
+        if (!cache.TryGetBody(body.NaifId, Aberration.None, out held))
+            return null;
+
+        resolved = held;
+        return held;
     }
 
     public abstract Vector3 Apply(StateVector stateVector);
@@ -123,6 +152,23 @@ public abstract class ForceBase
     }
 
     /// <summary>
+    /// The switching function <paramref name="index"/> of the force at <paramref name="stateVector"/>: the value
+    /// <see cref="EvaluateSwitchingFunctions"/> writes at that index, bit for bit. A probe of the root search on one
+    /// function reads it alone (#956); a force whose functions can be computed one at a time overrides it, the default
+    /// computes them all.
+    /// </summary>
+    /// <param name="stateVector">The state, relative to the observer of the propagation; only its position and epoch are
+    /// read.</param>
+    /// <param name="index">The index of the function, in [0, <see cref="SwitchingFunctionCount"/>).</param>
+    /// <returns>Its value.</returns>
+    internal virtual double EvaluateSwitchingFunction(StateVector stateVector, int index)
+    {
+        Span<double> values = stackalloc double[SwitchingFunctionCount];
+        EvaluateSwitchingFunctions(stateVector, values);
+        return values[index];
+    }
+
+    /// <summary>
     /// Number of calls to <see cref="AccumulateStatePartials"/> and <see cref="AccumulateParameterPartials"/>: the proof
     /// that a propagation without the variational equations evaluates no partial (D6). Not synchronized, like the
     /// partials path itself.
@@ -176,6 +222,45 @@ public abstract class ForceBase
         ValidateLength(dadCd, 3, nameof(dadCd));
         ValidateLength(dadCr, 3, nameof(dadCr));
         PartialsEvaluations++;
+        AccumulateParameterPartialsCore(stateVector, context, dadCd, dadCr);
+    }
+
+    /// <summary>
+    /// <see cref="AccumulateStatePartials"/> then <see cref="AccumulateParameterPartials"/> at one state, in one call, so
+    /// that a force computes the terms both share once (#956): drag, whose ∂a/∂Cd takes the density and the relative
+    /// velocity of its state partials.
+    /// </summary>
+    /// <remarks>
+    /// The same checks, count and doubles as the two calls in turn: the force adds to the four buffers what each of them
+    /// adds.
+    /// </remarks>
+    /// <param name="stateVector">The state, relative to the observer of the propagation.</param>
+    /// <param name="context">Mass and coefficients.</param>
+    /// <param name="dadr">∂a/∂r, 9 values, in 1/s².</param>
+    /// <param name="dadv">∂a/∂v, 9 values, in 1/s.</param>
+    /// <param name="dadCd">∂a/∂Cd, 3 values, in m/s².</param>
+    /// <param name="dadCr">∂a/∂Cr, 3 values, in m/s².</param>
+    /// <exception cref="ArgumentException">A buffer does not hold exactly its number of values.</exception>
+    internal void AccumulatePartials(StateVector stateVector, in ForceEvaluationContext context, Span<double> dadr,
+        Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        ValidateLength(dadr, 9, nameof(dadr));
+        ValidateLength(dadv, 9, nameof(dadv));
+        ValidateLength(dadCd, 3, nameof(dadCd));
+        ValidateLength(dadCr, 3, nameof(dadCr));
+        PartialsEvaluations += 2;
+        AccumulatePartialsCore(stateVector, context, dadr, dadv, dadCd, dadCr);
+    }
+
+    /// <summary>
+    /// Adds the state partials, then the parameter partials: by default
+    /// <see cref="AccumulateStatePartialsCore"/> then <see cref="AccumulateParameterPartialsCore"/>; a force that
+    /// shares terms between them overrides it, and adds the same doubles.
+    /// </summary>
+    private protected virtual void AccumulatePartialsCore(StateVector stateVector, in ForceEvaluationContext context,
+        Span<double> dadr, Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        AccumulateStatePartialsCore(stateVector, context, dadr, dadv);
         AccumulateParameterPartialsCore(stateVector, context, dadCd, dadCr);
     }
 
@@ -256,7 +341,7 @@ public abstract class ForceBase
         return stateVector.Position.Magnitude();
     }
 
-    private static void AddVector(Span<double> vector, in Vector3 value)
+    private protected static void AddVector(Span<double> vector, in Vector3 value)
     {
         vector[0] += value.X;
         vector[1] += value.Y;

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.DataProvider;
@@ -787,6 +789,38 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         // Reference-body approach for non-SPICE observers
         return ApparentStateFromReferenceBody(this, epoch, observer, frame, aberration, GetReferenceBodyFor(observer));
     }
+
+    /// <summary>
+    /// Whether <see cref="GetEphemeris(in Time, ILocalizable, Frame, Aberration)"/> of this item from
+    /// <paramref name="observer"/> is SPICE's read of one epoch, <c>spkezr_c</c> of the two identifiers, so that a read of
+    /// many epochs through the native window proxy gives the same doubles (#956, the ephemeris cache of a propagation):
+    /// the method is <see cref="CelestialItem"/>'s own, not an override (<see cref="Star"/>, <see cref="TrackedObject"/>,
+    /// <see cref="Spacecraft.Spacecraft"/>, any subclass outside the library), the item is not a Lagrange point, the
+    /// observer is a <see cref="CelestialItem"/> backed by SPICE, and the item reads through the
+    /// <see cref="SpiceDataProvider"/> itself, a deferred static object only once it has read its data (the provider it
+    /// keeps; before, the global provider of each read). The frame is left to the read
+    /// (<see cref="SpiceApi.ManagedReadFrame"/>).
+    /// </summary>
+    internal bool ReadsEphemerisFromSpice(ILocalizable observer)
+    {
+        if (IsLagrangePoint || this is LagrangePoint || !GetEphemerisIsCelestialItems(GetType()))
+            return false;
+
+        if (observer is not CelestialItem { IsSpiceBacked: true })
+            return false;
+
+        var provider = _deferred == null ? _dataProvider : Volatile.Read(ref _resolved)?.Provider;
+        return provider != null && provider.GetType() == typeof(SpiceDataProvider);
+    }
+
+    // Whether the GetEphemeris of one epoch of an item of the type is CelestialItem's own, once per type (#956)
+    private static bool GetEphemerisIsCelestialItems(Type type) =>
+        EphemerisReadDeclaredByCelestialItem.GetOrAdd(type, static t =>
+            t.GetMethod(nameof(GetEphemeris), BindingFlags.Public | BindingFlags.Instance, null,
+                new[] { typeof(Time).MakeByRefType(), typeof(ILocalizable), typeof(Frame), typeof(Aberration) }, null)
+                ?.DeclaringType == typeof(CelestialItem));
+
+    private static readonly ConcurrentDictionary<Type, bool> EphemerisReadDeclaredByCelestialItem = new();
 
     /// <summary>
     /// The state of <paramref name="target"/> relative to <paramref name="observer"/> in <paramref name="frame"/> at

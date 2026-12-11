@@ -62,6 +62,9 @@ public class AtmosphericDrag : ForceBase
 
     private readonly CelestialBody _celestialBody;
 
+    // The points of the body in the ephemeris cache, resolved once per cache (#956)
+    private PropagationEphemerisCache.BodyPoints _celestialBodyPoints;
+
     // The altitudes at which the density of the atmosphere jumps, when its model gives them (NRLMSISE-00, #413)
     private readonly IDensityDiscontinuities _discontinuities;
 
@@ -118,8 +121,15 @@ public class AtmosphericDrag : ForceBase
     {
         var relative = GetRelativeState(stateVector);
         var density = Density(relative.Position, BodyFixedRotation(stateVector), stateVector.Epoch);
+        return Acceleration(relative, density, context, context.DragCoefficient);
+    }
+
+    // −½ ρ (A/m) Cd |v_rel| v_rel, the acceleration of Apply and the Cd column of the partials, Cd = 1
+    private Vector3 Acceleration(in RelativeState relative, double density, in ForceEvaluationContext context,
+        double dragCoefficient)
+    {
         var areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
-        return relative.AtmosphereRelativeVelocity * -0.5 * density * areaMassRatio * context.DragCoefficient *
+        return relative.AtmosphereRelativeVelocity * -0.5 * density * areaMassRatio * dragCoefficient *
                relative.AtmosphereRelativeVelocity.Magnitude();
     }
 
@@ -144,16 +154,45 @@ public class AtmosphericDrag : ForceBase
     private protected override void AccumulateStatePartialsCore(StateVector stateVector,
         in ForceEvaluationContext context, Span<double> dadr, Span<double> dadv)
     {
-        var relative = GetRelativeState(stateVector);
+        StatePartials(stateVector, context, dadr, dadv, out _, out _);
+    }
+
+    /// <summary>
+    /// The state partials, then ∂a/∂Cd from the relative state and the density they computed (#956): the acceleration
+    /// of <see cref="Apply(StateVector, in ForceEvaluationContext)"/> at Cd = 1, from the same doubles by the same
+    /// expression, the value of the default parameter partials. At |v_rel| = 0, where the state partials compute no
+    /// density, the default parameter partials.
+    /// </summary>
+    private protected override void AccumulatePartialsCore(StateVector stateVector, in ForceEvaluationContext context,
+        Span<double> dadr, Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        if (!StatePartials(stateVector, context, dadr, dadv, out var relative, out double density))
+        {
+            AccumulateParameterPartialsCore(stateVector, context, dadCd, dadCr);
+            return;
+        }
+
+        AddVector(dadCd, Acceleration(relative, density, context, 1.0));
+    }
+
+    // The state partials of AccumulateStatePartialsCore, with the relative state and the density they read; false, with
+    // nothing added and no density, at |v_rel| = 0
+    private bool StatePartials(StateVector stateVector, in ForceEvaluationContext context, Span<double> dadr,
+        Span<double> dadv, out RelativeState relative, out double density)
+    {
+        relative = GetRelativeState(stateVector);
         var vRel = relative.AtmosphereRelativeVelocity;
         double speed = vRel.Magnitude();
         if (speed == 0.0)
         {
-            return;
+            density = 0.0;
+            return false;
         }
 
         var rotation = BodyFixedRotation(stateVector);
-        double density = Density(relative.Position, rotation, stateVector.Epoch);
+        Span<double> gradient = stackalloc double[3];
+        density = DensityAndGradient(relative.Position, rotation, stateVector.Epoch, gradient,
+            AltitudeRelativeStep, HorizontalRelativeStep, true);
 
         // Acceleration per unit density, −½ B |v_rel| v_rel
         double k = -0.5 * _spacecraft.SectionalArea / context.TotalMass * context.DragCoefficient;
@@ -172,9 +211,6 @@ public class AtmosphericDrag : ForceBase
             }
         }
 
-        Span<double> gradient = stackalloc double[3];
-        DensityGradient(relative.Position, rotation, stateVector.Epoch, gradient);
-
         // −D [ω×], with [ω×] = [[0, −ωz, ωy], [ωz, 0, −ωx], [−ωy, ωx, 0]]
         var omega = relative.AngularVelocity;
         for (int i = 0; i < 3; i++)
@@ -190,6 +226,8 @@ public class AtmosphericDrag : ForceBase
             dadv[3 * i + 1] += di1;
             dadv[3 * i + 2] += di2;
         }
+
+        return true;
     }
 
     /// <summary>
@@ -229,6 +267,18 @@ public class AtmosphericDrag : ForceBase
     internal void DensityGradient(in Vector3 position, in Quaternion? rotation, in Time epoch, Span<double> gradient,
         double altitudeRelativeStep, double horizontalRelativeStep)
     {
+        DensityAndGradient(position, rotation, epoch, gradient, altitudeRelativeStep, horizontalRelativeStep, false);
+    }
+
+    /// <summary>
+    /// <see cref="DensityGradient(in Vector3, in Quaternion?, in Time, Span{double}, double, double)"/>, and the density at
+    /// the position when <paramref name="withDensity"/> (0 otherwise): the density of
+    /// <see cref="Density(in Vector3, in Quaternion?, in Time)"/>, computed before the points of the gradient, with the
+    /// four altitudes of the fourth-order derivative in one call of a model that takes several (#956).
+    /// </summary>
+    private double DensityAndGradient(in Vector3 position, in Quaternion? rotation, in Time epoch,
+        Span<double> gradient, double altitudeRelativeStep, double horizontalRelativeStep, bool withDensity)
+    {
         double scale = System.Math.Max(position.Magnitude(), 1.0);
         var origin = Geodetic(position, rotation, epoch);
         double sinLatitude = System.Math.Sin(origin.Latitude);
@@ -240,22 +290,34 @@ public class AtmosphericDrag : ForceBase
         double parallelRadius = (_celestialBody.EquatorialRadius / w + origin.Altitude) * cosLatitude;
         double horizontalLength = horizontalRelativeStep * scale;
 
+        double density = 0.0;
         double up;
         double north = 0.0;
         double east = 0.0;
         if (_altitudeDerivative != null)
         {
+            if (withDensity)
+            {
+                density = Density(origin, epoch);
+            }
+
             up = _altitudeDerivative.GetDensityAltitudeDerivative(origin.Altitude);
         }
         else
         {
             if (parallelRadius < horizontalLength)
             {
+                if (withDensity)
+                {
+                    density = Density(origin, epoch);
+                }
+
                 CartesianDensityGradient(position, rotation, epoch, gradient);
-                return;
+                return density;
             }
 
-            up = AltitudeDerivative(origin, epoch, altitudeRelativeStep * scale, DensityGradientRelativeStep * scale);
+            up = AltitudeDerivative(origin, epoch, altitudeRelativeStep * scale, DensityGradientRelativeStep * scale,
+                withDensity, out density);
 
             double meridianRadius = _celestialBody.EquatorialRadius * (1.0 - e2) / (w * w * w) + origin.Altitude;
             double latitudeStep = horizontalLength / meridianRadius;
@@ -283,6 +345,7 @@ public class AtmosphericDrag : ForceBase
         gradient[0] = inFrame.X;
         gradient[1] = inFrame.Y;
         gradient[2] = inFrame.Z;
+        return density;
     }
 
     /// <summary>
@@ -298,7 +361,8 @@ public class AtmosphericDrag : ForceBase
         }
 
         double scale = System.Math.Max(position.Magnitude(), 1.0);
-        return AltitudeDerivative(origin, epoch, AltitudeRelativeStep * scale, DensityGradientRelativeStep * scale);
+        return AltitudeDerivative(origin, epoch, AltitudeRelativeStep * scale, DensityGradientRelativeStep * scale,
+            false, out _);
     }
 
     /// <summary>
@@ -315,9 +379,12 @@ public class AtmosphericDrag : ForceBase
     /// "Generation of finite difference formulas on arbitrarily spaced grids", Mathematics of Computation 51 (1988),
     /// 699–706, confirmed by S. Guillet, 2026-10-24. The third order keeps the truncation over δ_h ≈ 20 m below the
     /// resolution of Ridders' reference across the cutoffs, and the larger step keeps the rounding of the model small,
-    /// which the step control of the variational equations follows (#420).
+    /// which the step control of the variational equations follows (#420). With <paramref name="withDensity"/>, the
+    /// density at <paramref name="origin"/> too, computed first: on the central stencil, in the call of its four points
+    /// (<see cref="Densities"/>, #956).
     /// </remarks>
-    private double AltitudeDerivative(in Planetodetic origin, in Time epoch, double step, double cutoffStep)
+    private double AltitudeDerivative(in Planetodetic origin, in Time epoch, double step, double cutoffStep,
+        bool withDensity, out double density)
     {
         double h = origin.Altitude;
         double plus2 = h + 2.0 * step;
@@ -325,6 +392,7 @@ public class AtmosphericDrag : ForceBase
         if (_discontinuities != null &&
             _discontinuities.DensityInterval(plus2) != _discontinuities.DensityInterval(minus2))
         {
+            density = withDensity ? Density(origin, epoch) : 0.0;
             int interval = _discontinuities.DensityInterval(h);
             foreach (double direction in stackalloc double[] { 1.0, -1.0 })
             {
@@ -353,9 +421,31 @@ public class AtmosphericDrag : ForceBase
 
         double plus = h + step;
         double minus = h - step;
-        return (-Density(origin with { Altitude = plus2 }, epoch) + 8.0 * Density(origin with { Altitude = plus }, epoch) -
-                8.0 * Density(origin with { Altitude = minus }, epoch) + Density(origin with { Altitude = minus2 }, epoch)) /
-               (6.0 * (plus - minus));
+        Span<double> altitudes = stackalloc double[] { h, plus2, plus, minus, minus2 };
+        Span<double> densities = stackalloc double[5];
+        int first = withDensity ? 0 : 1;
+        Densities(origin, epoch, altitudes[first..], densities[first..]);
+        density = withDensity ? densities[0] : 0.0;
+        return (-densities[1] + 8.0 * densities[2] - 8.0 * densities[3] + densities[4]) / (6.0 * (plus - minus));
+    }
+
+    /// <summary>
+    /// The densities at <paramref name="altitudes"/> on the vertical of <paramref name="origin"/>, at
+    /// <paramref name="epoch"/>, computed in their order: one call of a model that takes several altitudes
+    /// (<see cref="IMultiAltitudeDensityModel"/>, NRLMSISE-00), which gives the doubles of one call per altitude (#956).
+    /// </summary>
+    private void Densities(in Planetodetic origin, in Time epoch, ReadOnlySpan<double> altitudes, Span<double> densities)
+    {
+        if (Atmosphere is IMultiAltitudeDensityModel model)
+        {
+            model.GetDensities(altitudes, origin.Latitude, origin.Longitude, epoch, densities);
+            return;
+        }
+
+        for (int i = 0; i < altitudes.Length; i++)
+        {
+            densities[i] = Density(origin with { Altitude = altitudes[i] }, epoch);
+        }
     }
 
     // The third-order one-sided difference on h and the three points x1, x2, x3 on one side, with the weights of the
@@ -558,10 +648,10 @@ public class AtmosphericDrag : ForceBase
         // Get body-centered state vector (position and velocity relative to the celestial body)
         Vector3 position;
         Vector3 velocity;
-        if (EphemerisCache != null && stateVector.Observer as CelestialItem != _celestialBody
-                                   && EphemerisCache.Contains(_celestialBody.NaifId, Aberration.None))
+        if (stateVector.Observer as CelestialItem != _celestialBody
+            && CachedPoints(_celestialBody, ref _celestialBodyPoints) is { } cached)
         {
-            var (bodyPos, bodyVel) = EphemerisCache.GetState(_celestialBody.NaifId, Aberration.None, stateVector.Epoch);
+            var (bodyPos, bodyVel) = cached.GetState(stateVector.Epoch);
             position = stateVector.Position - bodyPos;
             velocity = stateVector.Velocity - bodyVel;
         }

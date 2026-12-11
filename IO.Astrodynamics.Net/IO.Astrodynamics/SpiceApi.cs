@@ -2248,6 +2248,62 @@ public class SpiceApi
         epochs.Select(epoch => epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds).ToArray();
 
     /// <summary>
+    /// The states of <paramref name="targetId"/> from <paramref name="observerId"/> in <paramref name="frame"/> at
+    /// <paramref name="epochs"/>, into <paramref name="positions"/> and <paramref name="velocities"/>, read through the
+    /// native window proxy in chunks of <see cref="EphemerisPointsChunk"/> epochs, one lock each (#956, the grid of the
+    /// ephemeris cache of a propagation, read one epoch per lock before): each epoch read as
+    /// <see cref="ReadEphemerisRaw"/> reads it, the same TDB seconds (<see cref="TdbSeconds"/>), the same frame name
+    /// (<see cref="SpiceFrameName"/>, J2000 for GCRF) and the same native <c>spkezr_c</c>, so the same doubles.
+    /// </summary>
+    /// <returns>False, nothing thrown, where the read of one epoch is not SPICE's alone, a frame whose reads are the
+    /// library's (<see cref="ManagedReadFrame"/>), or SPICE fails at an epoch (a false return or a state that is not
+    /// finite): the caller reads epoch by epoch, which throws the exception of the first epoch that fails, its type, its
+    /// message and its inner exception those of the read of one epoch.</returns>
+    internal bool TryReadEphemerisPoints(Time[] epochs, int observerId, int targetId, Frame frame,
+        Aberration aberration, Vector3[] positions, Vector3[] velocities)
+    {
+        double[] seconds = TdbSeconds(epochs);
+        string aberrationName = aberration.GetDescription();
+        int capacity = System.Math.Min(EphemerisPointsChunk, seconds.Length);
+        var chunk = new double[capacity];
+        var states = new StateVector[capacity];
+        for (int start = 0; start < seconds.Length; start += capacity)
+        {
+            int count = System.Math.Min(capacity, seconds.Length - start);
+            Array.Copy(seconds, start, chunk, 0, count);
+            lock (lockObject)
+            {
+                if (ManagedReadFrame(frame) != null ||
+                    !ReadEphemerisProxy(chunk, count, observerId, targetId, SpiceFrameName(frame), aberrationName, states))
+                {
+                    return false;
+                }
+            }
+
+            // The states converted outside the lock
+            for (int i = 0; i < count; i++)
+            {
+                var position = states[i].Position.Convert();
+                var velocity = states[i].Velocity.Convert();
+                if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z) ||
+                    !double.IsFinite(velocity.X) || !double.IsFinite(velocity.Y) || !double.IsFinite(velocity.Z))
+                {
+                    return false;
+                }
+
+                positions[start + i] = position;
+                velocities[start + i] = velocity;
+            }
+        }
+
+        return true;
+    }
+
+    // The epochs of a read of TryReadEphemerisPoints under one lock: about 1.5 ms of spkezr_c, so that the other threads'
+    // SPICE calls wait no longer than that (#956)
+    private const int EphemerisPointsChunk = 1000;
+
+    /// <summary>
     /// Return state vector at given epoch using NAIF IDs directly.
     /// </summary>
     /// <param name="epoch"></param>
