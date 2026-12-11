@@ -44,6 +44,16 @@ public class SolutionTrajectoryTests
         TestKernels.EnsureSolarSystem();
     }
 
+    /// <summary>A read stepped 1.3 s beyond an end against the longer propagation, RK7(8) at 1e-9, m: 1.009e-7 m on Linux
+    /// x64 (before the start; 5.6e-8 m past the end, 6.1e-8 m for the XLT read from the Moon; 2026-12-11). Provisional,
+    /// twice the Linux value until the CI logs of the three platforms set it.</summary>
+    internal const double MarginRk = 2.1e-7;
+
+    /// <summary>The same in Velocity-Verlet at 1 s, m: 1.097e-3 m on Linux x64 (past the end and the XLT read; 2026-12-11),
+    /// the difference of two Velocity-Verlet integrations whose steps fall differently. Provisional, as
+    /// <see cref="MarginRk"/>.</summary>
+    internal const double MarginVv = 2.2e-3;
+
     private static readonly Time Start = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly Window OneHour = new(Start, Start.AddHours(1.0));
     private static int _nextId = -955100;
@@ -267,9 +277,8 @@ public class SolutionTrajectoryTests
         double startDifference = (backward.Position - reference.GetStateVector(before).Position).Magnitude();
         _output.WriteLine($"MEASURE #955 C7 {integrator}: past the end {endDifference:E3} m, before the start {startDifference:E3} m");
 
-        // Measured on Linux x64 (#955): RK7(8) 1e-9 below 1e-5 m, Velocity-Verlet at 1 s below 1e-2 m; the bound of the
-        // former Lagrange extrapolation was 1.02e3 m 1.28 s past a dense window
-        double bound = integrator == "VV" ? 1e-1 : 1e-4;
+        // The difference of two integrations (the former Lagrange extrapolation was 1.02e3 m 1.28 s past a dense window)
+        double bound = integrator == "VV" ? MarginVv : MarginRk;
         Assert.InRange(endDifference, 0.0, bound);
         Assert.InRange(startDifference, 0.0, bound);
 

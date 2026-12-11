@@ -172,12 +172,14 @@ public partial class IntegratorEventTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetGeometricStateRelativeTo(end.AddSeconds(0.03), earth, 0.02));
     }
 
-    /// <summary>The read up to 20 ms past an impulse at the end against the two-body motion of the state after it, m and m/s
-    /// (#955, C7): provisional, ten times the worst measured on Linux x64, to be set from the CI logs of the three platforms.</summary>
-    internal const double PastAnImpulseAtTheEnd = 1.0e-6;
+    /// <summary>The read up to 20 ms past an impulse at the end against the two-body motion of the state after it, m (#955,
+    /// C7): 1.473e-8 m on Linux x64 (Velocity-Verlet at 1 s, 20 ms; 2026-12-11), the rounding of the stepped state.
+    /// Provisional, twice the Linux value until the CI logs of the three platforms set it.</summary>
+    internal const double PastAnImpulseAtTheEnd = 3.0e-8;
 
-    /// <summary>The velocity of the same, m/s.</summary>
-    internal const double PastAnImpulseAtTheEndVelocity = 1.0e-6;
+    /// <summary>The velocity of the same, m/s: 1.017e-11 m/s on Linux x64 (Velocity-Verlet at 10 s, 20 ms). Provisional, as
+    /// <see cref="PastAnImpulseAtTheEnd"/>.</summary>
+    internal const double PastAnImpulseAtTheEndVelocity = 2.1e-11;
 
     /// <summary>The OPM ΔV in m/s less the jump of the final velocity at the burn, m/s: the rounding of the km/s of the OPM and
     /// of the difference of two velocities. Worst 3.458e-13 m/s over the eight propagations of #575 on Linux x64, Windows x64

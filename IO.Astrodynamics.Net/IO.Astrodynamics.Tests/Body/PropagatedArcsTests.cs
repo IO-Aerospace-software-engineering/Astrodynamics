@@ -146,19 +146,11 @@ public class PropagatedArcsTests
     internal const double VelocityBefore = 1.7e-6;
 
     /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the anchored reference
-    /// (<see cref="AnchoredVelocityBefore"/>: the state before the impulse moved back by 1 µs with the closed-form
-    /// acceleration of the Sun and the Earth), which resolves it better than the solution: until 11.0.0 <c>InterpolateAt</c>
-    /// carried there the noise of <c>ThirdBodyPerturbation</c> near the Earth (#576), 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on
-    /// Linux / Windows / macOS arm64 (CI run 41651463194); the figure against the solution is
-    /// <see cref="VelocityBeforeSsbRkSolution"/>. Worst 4.90e-12 / 3.75e-12 / 4.17e-12 m/s
-    /// on Linux / Windows / macOS arm64 (Apogee; CI run 41689602272; 4.897779e-12 at six digits on Linux). The
-    /// reference's own floor is a few 1e-12 m/s, the size of this figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
-    /// Linux x64. With RK7(8) at 1e-10 (#752): 3.75e-12 m/s on the three platforms (CI run 46982366452, 2026-12-02),
-    /// 1.82e-12 to 7.72e-12 m/s over the step sequences of the tolerance moved by 1 to 13 ulps (Linux x64); twice the
-    /// 9.1e-12 m/s of the 26 step sequences at 1e-9, the worst of the reference's floor measured, rounded up.</summary>
-    internal const double VelocityBeforeSsbRk = 1.9e-11;
-
-    /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the solution there: with the noise of
+    /// (<see cref="ArcRun.AnchoredVelocityBefore"/>), the read being the solution since #955 (decided by S. Guillet,
+    /// 2026-12-11; before, the Lagrange read of the stored states with the integrator's state at the event, 4.90e-12 m/s from
+    /// the reference on the three platforms, CI run 41689602272): the error of the solution there, which this bound took
+    /// against the solution when the managed read lay within 1e-11 m/s of the reference. 1.40e-8 m/s on Linux x64
+    /// (Apogee, 10 s, 2026-12-11). Its history against the solution: with the noise of
     /// #576 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on Linux / Windows / macOS arm64 (CI run 41651463194, no assertion); with the
     /// direct difference near the Earth 5.412e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike (Apogee, 10 s, CI run
     /// 44225490669), the error of the shortened step of <c>InterpolateAt</c> at the SSB tolerance of 1e-9 (the managed read
@@ -403,8 +395,9 @@ public class PropagatedArcsTests
         Assert.True(m.SpkAgainstManaged <= spkLimit, $"SPK - managed {m.SpkAgainstManaged:E3} m");
         if (run.Ssb)
         {
-            // Against the anchored reference, and against the solution since the direct difference near the Earth (#576)
-            Assert.True(m.VelocityBeforeManagedAnchored <= (rk ? VelocityBeforeSsbRk : VelocityBeforeSsbVv), $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
+            // Against the anchored reference, and against the solution since the direct difference near the Earth (#576); the
+            // managed read is the solution since #955
+            Assert.True(m.VelocityBeforeManagedAnchored <= (rk ? VelocityBeforeSsbRkSolution : VelocityBeforeSsbVv), $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
             Assert.True(m.VelocityBeforeSpkAnchored <= VelocityBeforeSpkSsb, $"SPK v before - anchored {m.VelocityBeforeSpkAnchored:E3} m/s");
             Assert.True(m.VelocityBeforeManaged <= (rk ? VelocityBeforeSsbRkSolution : VelocityBefore), $"v before {m.VelocityBeforeManaged:E3} m/s");
             Assert.True(m.VelocityBeforeSpk <= VelocityBeforeSpk, $"SPK v before {m.VelocityBeforeSpk:E3} m/s");

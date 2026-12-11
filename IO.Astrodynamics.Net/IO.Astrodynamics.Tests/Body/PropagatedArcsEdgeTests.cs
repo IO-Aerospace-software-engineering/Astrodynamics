@@ -44,7 +44,7 @@ public class PropagatedArcsEdgeTests
 {
     /// <summary>The covariance after an impulse less the covariance before it, velocity block, against the covariance of the
     /// execution error written in the test from the four terms of Gates on the velocity jump of the stored states (of the
-    /// solution since #955, the covariance before it read 1 µs before), relative to the largest element of the latter: the rounding of the jump, a difference of two velocities of 7.8 km/s, in the
+    /// solution since #955, the covariance before it carried linearly from 1 and 2 µs before it), relative to the largest element of the latter: the rounding of the jump, a difference of two velocities of 7.8 km/s, in the
     /// σ_s² v vᵀ and σ_p² v vᵀ terms. Worst 6.13e-15, the same on the three platforms (Apogee from ECLIPJ2000, 2.31e-14 against
     /// 3.77 m²/s²; CI run 41651463194).</summary>
     internal const double ExecutionErrorJump = 1.3e-14;
@@ -53,6 +53,12 @@ public class PropagatedArcsEdgeTests
     /// kernels the library writes, s. Worst 4.0e-7 s, four ticks of 100 ns, the same on the three platforms (the field of view
     /// and the occultation in RK7(8); CI run 41651463194).</summary>
     internal const double EdgesAgainstSpice = 8.0e-7;
+
+    /// <summary>The same in Velocity-Verlet since #955: the managed search reads the solution, the cubic Hermite of its
+    /// steps, and <c>gfoclt</c> and <c>gftfov</c> the Lagrange of the SPK at the output grid, 0.154 m apart in LEO at a step
+    /// of 10 s. 1.93e-5 s on Linux x64 (the occultation, 2026-12-11). Provisional, twice the Linux value until the CI logs
+    /// of the three platforms set it.</summary>
+    internal const double EdgesAgainstSpiceVv = 3.9e-5;
 
     /// <summary>The TCA of a conjunction read through the stored states against the same analysis on the RK7(8) solutions:
     /// measured 0 on the three platforms (CI run 41651463194), below the resolution of a <see cref="Time"/>, one tick of 100 ns, which is
@@ -424,8 +430,8 @@ public class PropagatedArcsEdgeTests
 
     /// <summary>
     /// The covariance mode with an impulse and its execution error (Gates' model): the covariance of the solution jumps at
-    /// the impulse, <see cref="PropagationSolution.GetCovariance"/> at the impulse (the later segment) less 1 µs before it,
-    /// velocity block, by the covariance of the execution error, written here from the four terms of Gates (JPL TR 32-504,
+    /// the impulse, <see cref="PropagationSolution.GetCovariance"/> at the impulse (the later segment) less the covariance
+    /// carried to the impulse from 1 and 2 µs before it, velocity block, by the covariance of the execution error, written here from the four terms of Gates (JPL TR 32-504,
     /// 1963, section III) on the velocity jump of the solution: σ_s² v vᵀ + σ_r² u uᵀ + σ_p² (V² I − v vᵀ) + σ_a² (I − u uᵀ),
     /// in the frame of the propagation (the model is invariant under a rotation). The reads of the spacecraft carry no
     /// covariance (#955, C2, decided by S. Guillet, 2026-12-11: before, every stored state carried it, rotated to ICRF),
@@ -472,11 +478,16 @@ public class PropagatedArcsEdgeTests
             solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(step), ThirdBodies = [earth], CovariancePropagation = options ?? CovariancePropagationOptions.None });
         }
 
+        // Before the impulse: the integrator's state at the event (the boundary the run kept; the solution at tc reads the
+        // later segment, and the stored end of the step that holds the event lies past it, #574), and the covariance carried
+        // to the event from 1 and 2 µs before it, linearly (its second derivative over 1 µs, 1e-12 of the jump, below the
+        // rounding)
         var tc = solution.Segments[1].BaseEpoch;
-        var beforeEpoch = tc.AddSeconds(-1.0e-6);
-        var (_, vBefore) = solution.InterpolateAt(beforeEpoch);
+        var vBefore = solution.Impulses[0].Before.Velocity;
         var (_, vAfter) = solution.InterpolateAt(tc);
-        var pBefore = solution.GetCovariance(beforeEpoch);
+        var p1 = solution.GetCovariance(tc.AddSeconds(-1.0e-6));
+        var p2 = solution.GetCovariance(tc.AddSeconds(-2.0e-6));
+        var pBefore = Matrix.Create(6, 6, (i, j) => 2.0 * p1.Get(i, j) - p2.Get(i, j));
         var pAfter = solution.GetCovariance(tc);
 
         // The covariance of the execution error, the four terms of Gates on the velocity jump v of the solution
@@ -600,12 +611,11 @@ public class PropagatedArcsEdgeTests
 
     /// <summary>
     /// <c>AddPropagatedStates</c>: without a propagation the states make one arc, read as before 11.0.0 (the Lagrange
-    /// interpolation of the 8 nearest of all, to the bit) and written as one segment; after a propagation each state goes to
-    /// the arc of its epoch, the later one at an impulse; a propagation replaces the states added before it (they were merged
-    /// before 11.0.0).
+    /// interpolation of the 8 nearest of all, to the bit) and written as one segment; a propagation replaces the states added
+    /// before it (they were merged before 11.0.0), and its spacecraft refuses states (#955, C5).
     /// </summary>
     [Fact]
-    public void AddPropagatedStates_ToTheArcOfTheirEpoch_AndReplacedByAPropagation()
+    public void AddPropagatedStates_OneArc_ReplacedByAPropagation_ThenRefused()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
         var (source, _) = Apogee(-5541, Leo(earth), earth);
@@ -647,33 +657,17 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(outputs.Length, added.PropagatedStates.Length);
         Assert.Same(utcReplacement, added.PropagatedStates[6]);
 
-        // After a propagation: the arc of each epoch
+        // A propagation replaces the states added before it, and a spacecraft that holds its solution refuses states (#955,
+        // C5, decided by S. Guillet, 2026-12-11: before, each state went to the arc of its epoch, the later one at an
+        // impulse)
         var (propagated, _) = Apogee(-5543, Leo(earth), earth);
         propagated.AddPropagatedStates(new StateVector(Leo(earth).Position, Leo(earth).Velocity, earth, Start.AddSeconds(3.3), Frame.ICRF));
         var solution = propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        // The propagation replaced the state added before it
         Assert.DoesNotContain(propagated.PropagatedStates, x => x.Epoch == Start.AddSeconds(3.3));
-        var tc = solution.Segments[1].BaseEpoch;
-        var lengths = propagated.PropagatedArcs.Select(a => a.Length).ToArray();
-        var early = solution.GetStateVector(tc.AddSeconds(-3.0));
-        var late = solution.GetStateVector(tc.AddSeconds(3.0));
-        var atImpulse = solution.GetStateVector(tc);
-        propagated.AddPropagatedStates(early, late, atImpulse);
         var arcs = propagated.PropagatedArcs;
-        Assert.Equal(lengths[0] + 1, arcs[0].Length);
-        Assert.Equal(lengths[1] + 1, arcs[1].Length);
-        Assert.Contains(arcs[0], x => x.Epoch == early.Epoch);
-        Assert.Contains(arcs[1], x => x.Epoch == late.Epoch);
-        // At the impulse, the state after it is replaced
-        Assert.Same(atImpulse, arcs[1][0]);
-        // Before every arc and after every arc: the first and the last
-        var first = new StateVector(Leo(earth).Position, Leo(earth).Velocity, earth, Start.AddSeconds(-5.0), Frame.ICRF);
-        var last = solution.GetStateVector(window.EndDate);
-        last = new StateVector(last.Position, last.Velocity, earth, window.EndDate.AddSeconds(5.0), Frame.ICRF);
-        propagated.AddPropagatedStates(first, last);
-        Assert.Same(first, propagated.PropagatedArcs[0][0]);
-        Assert.Same(last, propagated.PropagatedArcs[^1][^1]);
-        LabelAssert.Equal(new Window(first.Epoch, last.Epoch), propagated.TrajectoryCoverage);
+        Assert.Throws<InvalidOperationException>(() => propagated.AddPropagatedStates(solution.GetStateVector(Start.AddSeconds(3.3))));
+        Assert.Equal(arcs.Select(a => a.Length), propagated.PropagatedArcs.Select(a => a.Length));
+        LabelAssert.Equal(solution.Window, propagated.TrajectoryCoverage!.Value);
     }
 
     // The segments of an SPK by dafus where the native library is known to export CSPICE (Linux), null elsewhere
@@ -800,7 +794,7 @@ public class PropagatedArcsEdgeTests
 
         _output.WriteLine($"MEASURE #540 occultation near a burn {key.Replace('|', ' ')}: edges at tc + [{string.Join(", ", edges.Select(x => x.ToString("F3")))}] s, managed - gfoclt {worst:E2} s");
         Assert.NotEmpty(edges);
-        Assert.True(worst <= EdgesAgainstSpice, $"managed - gfoclt {worst:E3} s");
+        Assert.True(worst <= (run.Integrator == "RK78" ? EdgesAgainstSpice : EdgesAgainstSpiceVv), $"managed - gfoclt {worst:E3} s");
     }
 
     /// <summary>

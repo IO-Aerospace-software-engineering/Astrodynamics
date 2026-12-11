@@ -1056,18 +1056,18 @@ public class AttitudeRecordTests
         }
     }
 
-    // Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02): the covariance relative to its
-    // largest element, 6.12e-16 / 6.12e-16 / 6.12e-16; the states in m and m/s, 2.44e-9 / 2.44e-9 / 2.44e-9 m (the two-body
-    // branch; 0 for the propagated states and the added states)
-    internal const double StoredCovariance = 1.3e-15;
+    // Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02): the states in m and m/s,
+    // 2.44e-9 / 2.44e-9 / 2.44e-9 m (the two-body branch; 0 for the propagated states and the added states)
     internal const double StoredState = 4.9e-9;
 
     /// <summary>
-    /// A spacecraft propagated from ECLIPJ2000 with a covariance (RK7(8), covariance propagation): the states it stores are
-    /// those of the solution rotated to ICRF by <c>pxform(ECLIPJ2000, J2000)</c>, their covariance R P Rᵀ (#535).
+    /// A spacecraft propagated from ECLIPJ2000 with a covariance (RK7(8), covariance propagation): the states of its SPK and
+    /// its reads, at the grid and between it, are those of the solution rotated to ICRF by <c>pxform(ECLIPJ2000, J2000)</c>
+    /// (#535), without a covariance (#955, C2, decided by S. Guillet, 2026-12-11: before, the stored states carried R P Rᵀ,
+    /// 6.12e-16 relative from it), which the solution gives.
     /// </summary>
     [Fact]
-    public void StoredStates_FromAnotherFrame_AreInIcrfWithTheirCovariance()
+    public void Reads_FromAnotherFrame_AreTheSolutionInIcrf_WithoutCovariance()
     {
         var start = new Time(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start);
@@ -1081,44 +1081,22 @@ public class AttitudeRecordTests
             new Clock("COV8451_CLK", 65536));
         var solution = sc.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = new IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions { Mode = IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance } });
         var q = SpiceApi.Instance.TransformFrame(start, f, Frame.ICRF).Rotation;
-        // R, the matrix of pxform(ECLIPJ2000, J2000), by the images of the axes
-        Vector3[] columns = [Vector3.VectorX.Rotate(q), Vector3.VectorY.Rotate(q), Vector3.VectorZ.Rotate(q)];
-        double R(int i, int j) => i switch { 0 => columns[j].X, 1 => columns[j].Y, _ => columns[j].Z };
-        double covariance = 0.0, state = 0.0;
+        double state = 0.0;
         var stored = sc.PropagatedStates;
         Assert.Equal(11, stored.Length);
-        foreach (var sv in stored)
+        var reads = stored.Concat(Enumerable.Range(0, 10).Select(i => sc.GetGeometricStateRelativeTo(start.AddSeconds(60.0 * i + 23.7), earth)));
+        foreach (var sv in reads)
         {
             Assert.Equal(Frame.ICRF, sv.Frame);
+            Assert.Null(sv.Covariance);
             var (position, velocity) = solution.InterpolateAt(sv.Epoch);
             state = System.Math.Max(state, (sv.Position - position.Rotate(q)).Magnitude());
             state = System.Math.Max(state, (sv.Velocity - velocity.Rotate(q)).Magnitude());
-            var pf = solution.GetCovariance(sv.Epoch);
-            Assert.True(sv.Covariance.HasValue);
-            double largest = 0.0, delta = 0.0;
-            for (int i = 0; i < 6; i++)
-            for (int j = 0; j < 6; j++)
-            {
-                // (R6 P R6ᵀ)ij, R6 = diag(R, R)
-                double expected = 0.0;
-                for (int k = 0; k < 6; k++)
-                for (int l = 0; l < 6; l++)
-                {
-                    double rik = i / 3 == k / 3 ? R(i % 3, k % 3) : 0.0;
-                    double rjl = j / 3 == l / 3 ? R(j % 3, l % 3) : 0.0;
-                    expected += rik * pf.Get(k, l) * rjl;
-                }
-
-                largest = System.Math.Max(largest, System.Math.Abs(expected));
-                delta = System.Math.Max(delta, System.Math.Abs(sv.Covariance.Value.Get(i, j) - expected));
-            }
-
-            covariance = System.Math.Max(covariance, delta / largest);
         }
 
-        _output.WriteLine($"MEASURE #535 stored states from ECLIPJ2000: state - solution in ICRF {state:E2}, covariance - R P Rᵀ {covariance:E2} (relative)");
+        Assert.NotNull(solution.GetStateVector(start.AddSeconds(123.4)).Covariance);
+        _output.WriteLine($"MEASURE #535 reads from ECLIPJ2000: state - solution in ICRF {state:E2}");
         Assert.True(state <= StoredState, $"{state:E3}");
-        Assert.True(covariance <= StoredCovariance, $"{covariance:E3}");
     }
 
     /// <summary>
