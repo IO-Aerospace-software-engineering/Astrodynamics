@@ -44,6 +44,7 @@ public class RK78Benchmarks
     private CelestialBody _earthSso = null!;      // EGM2008 deg-10, no atmosphere
     private CelestialBody _earthGeo = null!;      // EGM2008 deg-70, no atmosphere
     private CelestialBody _earthLeoAtm = null!;   // EGM2008 deg-10, with atmosphere
+    private CelestialBody _earthLeoNrlmsise = null!; // EGM2008 deg-10, NRLMSISE-00 at nominal space weather
     private Time _geoTleEpoch;
 
     // Propagators — recreated before each measured iteration (IterationSetup is
@@ -52,6 +53,7 @@ public class RK78Benchmarks
     private CentralBodyPropagator _ssoPropagator = null!;
     private CentralBodyPropagator _geoPropagator = null!;
     private CentralBodyPropagator _leoDragSrpPropagator = null!;
+    private CentralBodyPropagator _leoNrlmsiseDragPropagator = null!;
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -75,6 +77,10 @@ public class RK78Benchmarks
         _earthLeoAtm = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
             new EarthStandardAtmosphere());
+
+        _earthLeoNrlmsise = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            new Nrlmsise00Model(SpaceWeather.Nominal));
     }
 
     [IterationSetup]
@@ -84,6 +90,7 @@ public class RK78Benchmarks
         _ssoPropagator = BuildSsoPropagator();
         _geoPropagator = BuildGeoPropagator();
         _leoDragSrpPropagator = BuildLeoDragSrpPropagator();
+        _leoNrlmsiseDragPropagator = BuildLeoNrlmsiseDragPropagator();
     }
 
     /// <summary>
@@ -122,6 +129,17 @@ public class RK78Benchmarks
     public void LeoOneOrbit_EGM10_SunMoon_DragSrp()
     {
         _leoDragSrpPropagator.Propagate();
+    }
+
+    /// <summary>
+    /// LEO 1 orbit (~93 min) — EGM2008 degree-10, Moon + Sun, NRLMSISE-00 drag (the default atmosphere of the Earth),
+    /// without covariance: the cost of the NRLMSISE-00 densities, which <see cref="LeoOneOrbit_EGM10_SunMoon_DragSrp"/>
+    /// (U.S. Standard Atmosphere 1976) does not show (#956).
+    /// </summary>
+    [Benchmark(Description = "LEO 1 orbit EGM2008/10 Moon+Sun NRLMSISE-00 drag")]
+    public void LeoOneOrbit_EGM10_SunMoon_NrlmsiseDrag()
+    {
+        _leoNrlmsiseDragPropagator.Propagate();
     }
 
     // -------------------------------------------------------------------------
@@ -203,6 +221,22 @@ public class RK78Benchmarks
                 Barycenters.PlutoBarycenter
             },
             false, false));
+    }
+
+    private CentralBodyPropagator BuildLeoNrlmsiseDragPropagator()
+    {
+        var clk = new Clock("BenchClock", 256);
+        var r0 = 6778137.0;
+        var v0 = System.Math.Sqrt(_earthLeoNrlmsise.GM / r0);
+        var orbit = new StateVector(
+            new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0 * System.Math.Cos(0.9), v0 * System.Math.Sin(0.9)),
+            _earthLeoNrlmsise, LeoEpoch, Frame.ICRF);
+        var spc = new Spacecraft(-1005, "LEO_Nrlmsise_Bench", 100.0, orbit, 10000.0, clk,
+            sectionalArea: 10.0, dragCoefficient: 2.2);
+        var window = new Window(LeoEpoch, orbit.Period());
+        return new CentralBodyPropagator(window, spc, Options(
+            new CelestialItem[] { _earthLeoNrlmsise, PlanetsAndMoons.MoonBody, Stars.SunBody },
+            atmosphericDrag: true, solarRadiationPressure: false));
     }
 
     private CentralBodyPropagator BuildLeoDragSrpPropagator()
