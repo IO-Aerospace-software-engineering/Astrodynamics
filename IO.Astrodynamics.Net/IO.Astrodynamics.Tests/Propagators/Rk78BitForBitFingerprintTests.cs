@@ -41,8 +41,9 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <para>
 /// With the environment variable <c>IO_ASTRODYNAMICS_FINGERPRINT_DUMP</c> set to a directory, each scenario writes there
 /// every value it hashes, as text (the hexadecimal bits beside the value), so that two runs can be compared line by line.
-/// The hashes are those of Linux x64, where the CI runs the Validation category: the C runtime's <c>pow</c> differs in
-/// the last place between platforms.
+/// The hashes are those of Linux x64, where the CI runs the Validation category: the C runtime's libm differs in the last
+/// place between platforms, and between versions of it, so a scenario may hold the hash of main on the CI runner and on
+/// another Linux machine.
 /// </para>
 /// </remarks>
 [Trait("Category", "Validation")]
@@ -52,24 +53,30 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static readonly TimeSystem.Time SsoEpoch = new(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
     private const string Egm2008 = "Data/SolarSystem/EGM2008_to70_TideFree";
 
-    // The hashes of main 7d42418 (Linux x64)
-    private static readonly Dictionary<string, string> Expected = new()
+    // The hashes of main 7d42418 on Linux x64: the CI runner (ubuntu-26.04) and the development container (glibc 2.39),
+    // which differ for one scenario only, whose step control meets a last-place difference of the C runtime's libm
+    // (one step attempt fewer on the runner)
+    private static readonly Dictionary<string, string[]> Expected = new()
     {
-        ["leo-1e-11"] = "50D25EB600722169EF6857C5078F983BCEE7ED25365ADB0BA649CF602963FB07",
-        ["leo-1e-9"] = "FE8FCBDB3D43BFFF5652F0C01CCDA2606C4FC1291E05DC239495FF68F02289DB",
-        ["leo-fixed-step"] = "0787C4B8A2122D0BDC18B6C9D9D525EFBBFC7CA7823B76050DCD6C62CD88256C",
-        ["sso-1e-11"] = "3985970C12E7A0148547D7674AF35E3EC0444B69F53336E16200CA80C5FE3463",
-        ["geo-ten-bodies-1e-11"] = "BE921EDC1D9D94C61382BD808F10EE4C2EA9C51A4A7763D1449B139B6EB8A382",
-        ["leo-drag-srp-1e-11"] = "451BD540BD4146FBA5AB3CB62FD98D07528031E600E5EB60BFE02EF5D4A6F892",
-        ["leo-drag-srp-1e-9"] = "46C2D54145A3B646E0DAEAF4D4F88D17F5DB28FC59284FBA32E5D5AAD2FB2E59",
-        ["ssb-near-the-earth-srp"] = "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6",
-        ["maneuvers"] = "C1A8CD482661913EF9F8CEE77934AD3E45E7EDCD14E4EFBBAA2A7CF0D08AC507",
-        ["covariance-step-control-nrlmsise"] = "6A8F3480A1804DEDDBA84DD64989518CAA34FB2327318D2ED6E7ED4A1919F4C3",
-        ["velocity-verlet-drag-srp"] = "11B09169F3C0B65B5A342EE030EE1822F7F8E1ED44343764430028D009016AD8",
-        ["moon-central-body"] = "021B932D21678BD973ACBF4324621DA6CF2B6B765F7AE73A85AE1F120D5D407E",
-        ["degree-70-polar"] = "129BA9F7C2390AD19250EF19A5A4E2C254236DB89343BB849EDA02290EF77125",
-        ["degree-70-field-at-the-pole"] = "3D9829611200664A7AB32C1E001E6CE12BF60E2BA337259504A9DCDED813B8B9",
-        ["conjunction-covariance-nonlinearity-avoidance"] = "6B5AAA4033B734A6DD2173D7D34A35819B153F5648A0D6C8F8CE46086CA58AB0",
+        ["leo-1e-11"] = new[] { "50D25EB600722169EF6857C5078F983BCEE7ED25365ADB0BA649CF602963FB07" },
+        ["leo-1e-9"] = new[] { "FE8FCBDB3D43BFFF5652F0C01CCDA2606C4FC1291E05DC239495FF68F02289DB" },
+        ["leo-fixed-step"] = new[] { "0787C4B8A2122D0BDC18B6C9D9D525EFBBFC7CA7823B76050DCD6C62CD88256C" },
+        ["sso-1e-11"] = new[] { "3985970C12E7A0148547D7674AF35E3EC0444B69F53336E16200CA80C5FE3463" },
+        ["geo-ten-bodies-1e-11"] = new[] { "BE921EDC1D9D94C61382BD808F10EE4C2EA9C51A4A7763D1449B139B6EB8A382" },
+        ["leo-drag-srp-1e-11"] = new[] { "451BD540BD4146FBA5AB3CB62FD98D07528031E600E5EB60BFE02EF5D4A6F892" },
+        ["leo-drag-srp-1e-9"] = new[] { "46C2D54145A3B646E0DAEAF4D4F88D17F5DB28FC59284FBA32E5D5AAD2FB2E59" },
+        ["ssb-near-the-earth-srp"] = new[] { "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6" },
+        ["maneuvers"] = new[] { "C1A8CD482661913EF9F8CEE77934AD3E45E7EDCD14E4EFBBAA2A7CF0D08AC507" },
+        ["covariance-step-control-nrlmsise"] = new[]
+        {
+            "9174FA34FCEB6058DEA5DA957C1C99F46882363B27A0134646AC191A95A93E57",
+            "6A8F3480A1804DEDDBA84DD64989518CAA34FB2327318D2ED6E7ED4A1919F4C3"
+        },
+        ["velocity-verlet-drag-srp"] = new[] { "11B09169F3C0B65B5A342EE030EE1822F7F8E1ED44343764430028D009016AD8" },
+        ["moon-central-body"] = new[] { "021B932D21678BD973ACBF4324621DA6CF2B6B765F7AE73A85AE1F120D5D407E" },
+        ["degree-70-polar"] = new[] { "129BA9F7C2390AD19250EF19A5A4E2C254236DB89343BB849EDA02290EF77125" },
+        ["degree-70-field-at-the-pole"] = new[] { "3D9829611200664A7AB32C1E001E6CE12BF60E2BA337259504A9DCDED813B8B9" },
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "6B5AAA4033B734A6DD2173D7D34A35819B153F5648A0D6C8F8CE46086CA58AB0" },
     };
 
     private readonly CdmPropagatedCovarianceCase _conjunction;
@@ -98,7 +105,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         string hash = fingerprint.Hash();
         _output.WriteLine($"{scenario}: {hash} ({fingerprint.Count} values)");
         fingerprint.WriteDump(scenario);
-        Assert.Equal(Expected[scenario], hash);
+        Assert.Contains(hash, Expected[scenario]);
     }
 
     private void Run(string scenario, BitFingerprint f)
