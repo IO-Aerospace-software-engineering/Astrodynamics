@@ -111,9 +111,9 @@ var sgp4AtEnd = tle.ToStateVector(end.Epoch).ToFrame(Frame.ICRF);
 Console.WriteLine($"Numerical - SGP4 after 6 h: {(end.Position - sgp4AtEnd.Position).Magnitude():F0} m");
 ```
 
-The solution and the stored states are in ICRF. Once propagated numerically, the spacecraft reads its stored states;
-unpropagated, it reads SGP4; sampled by `TlePropagator`, it reads SGP4 too, except `GetEphemeris` from its Earth
-without aberration, which interpolates the samples (under a millimetre for the ISS at 60 s). See
+The solution is in ICRF, and so are the reads of the spacecraft. Once propagated numerically, the spacecraft reads its
+solution; unpropagated, it reads SGP4; sampled by `TlePropagator`, which stores nothing on it, it reads SGP4 too, every
+read alike ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955); before 12.0.0 `GetEphemeris` from its Earth without aberration interpolated the samples). See
 [Numerical propagation of a TLE](../reference/tle.md#numerical-propagation-of-a-tle).
 
 ## Creating a TLE from a State Vector

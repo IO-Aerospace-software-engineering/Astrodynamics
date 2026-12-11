@@ -358,7 +358,8 @@ the labels.
 Each proxy that reports through `GetLastErrorProxy()` clears it when it starts (#714), so the message read after a call is
 that call's: before, it held the message of the last failure, about another call, until another failure replaced it.
 `SpiceApi` reads it before any other native call: `ReadEphemeris` over a window checks every state before it rotates any
-into a managed frame (TEME, CIRS, TIRS, the frame of a site from coordinates), since the rotation calls the native layer. A
+into a managed frame (TEME, CIRS, TIRS, the frame of a site from coordinates), since the rotation calls the native layer;
+the rotation runs after the SPICE lock since 12.0.0 (#955). A
 SPICE error with no long message is reported by its short one (`SPICE(ZEROVELOCITY)`), where the proxies that report through
 the shared routine reported such an error as a success.
 
@@ -415,8 +416,11 @@ ambiguous.
 
 A provider follows one exception contract, on which the library's handlers of missing data rely: an unknown name (a
 frame) or identifier (a body) throws `ArgumentException` naming the parameter; a known item without data at the date
-throws `InvalidOperationException` (`SpiceException` on SPICE). It may run under the SPICE lock (an ephemeris read in
-TEME, CIRS or TIRS), so it must not read `PlanetsAndMoons`, `Stars` or `Barycenters` there (#623).
+throws `InvalidOperationException` (`SpiceException` on SPICE). Before 12.0.0 it ran under the SPICE lock for an
+ephemeris read in TEME, CIRS or TIRS; since [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955)
+`ReadEphemeris` reads and checks its J2000 state under the lock and rotates it into such a frame after it, each SPICE
+call taking the lock itself ([The Lock Order](../guides/thread-safety.md#the-lock-order)). A provider still must not
+read `PlanetsAndMoons`, `Stars` or `Barycenters` from code the SPICE lock may hold (#623).
 
 ### Which provider an object reads
 
@@ -442,7 +446,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two
 entries around it (`StateOrientation.Interpolate`), a state the 8-point Lagrange interpolation of the added states
-nearest to the epoch by their own epochs, with the rule of the stored states of a spacecraft (#742, see
+nearest to the epoch by their own epochs, with the rule of the tables of a spacecraft (#742, see
 [Spacecraft](spacecraft.md)): of two states nearer each other than a twentieth of the mean spacing of those 8, the one
 farther from the epoch is left out and the next one outwards taken, since two nodes δ apart among nodes h apart amplify
 the errors of the states by about h/δ (11.3.0, #859, decided by S. Guillet, 2026-12-05: before, every state was kept,
@@ -450,7 +454,7 @@ and the ISS's SGP4 states every 60 s with one more 11 ticks after the last read 
 without such a pair the read is the former one, bit for bit, for states added under epochs in the order of their
 own. A read strictly between the first and the last state of an item whose 8 nodes amplify the errors of the states by
 more than 32 (the sum of the absolute values of their Lagrange coefficients) reads a balanced stencil instead, 4 states
-on each side of the epoch spaced as their distance to it, as the stored states of a spacecraft (11.3.0, #861, see
+on each side of the epoch spaced as their distance to it, as the tables of a spacecraft (11.3.0, #861, see
 [Spacecraft](spacecraft.md#the-stored-states-across-an-impulse)): beside states added at a much shorter step, the 8
 nearest lie on one side of the epoch. Of states added under different epochs whose own epochs
 are one instant, the one added under the latest epoch is read between the entries, whatever the order of the adds.

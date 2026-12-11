@@ -43,6 +43,7 @@ The configuration object controls every aspect of the campaign:
 // Inputs: spacecraft (Spacecraft)
 var config = new MonteCarloConfiguration
 {
+    StatisticsStep = TimeSpan.FromSeconds(60),
     RunCount = 100,
     Seed = 42,
     TemplateSpacecraft = spacecraft,
@@ -65,7 +66,8 @@ var config = new MonteCarloConfiguration
 | `Seed` | RNG seed for reproducibility (same seed = same results) |
 | `TemplateSpacecraft` | Spacecraft whose initial state covariance is sampled; without a maneuver plan, which the runs do not execute (`ArgumentException`, decision 41 of #668); each run takes its total mass (dry, its own tanks full, payloads, the child's total mass), area, coefficients, body axes, hard-body radius and COSPAR id, without tanks or engines ([The spacecraft of a run](../reference/propagators.md#the-spacecraft-of-a-run)) |
 | `Window` | Propagation time window |
-| `Propagation` | The settings of every run, a `PropagationOptions` value ([Propagation Options](../reference/propagators.md#propagation-options)); null for its defaults, RK7(8) at 1e-9 every 60 s about the central body alone. `OutputStep` is the step of the statistics |
+| `StatisticsStep` | Required: the step of the statistics, taken at `Window.Sample(StatisticsStep, includeEnd: true)`, each run read by its solution; zero or less throws `ArgumentOutOfRangeException` ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before 12.0.0 the statistics were taken at the output states, every `OutputStep`, uniform in TT about the Earth, so a window given in TT gives that grid) |
+| `Propagation` | The settings of every run, a `PropagationOptions` value ([Propagation Options](../reference/propagators.md#propagation-options)); null for its defaults, RK7(8) at 1e-9 about the central body alone. Its `OutputStep` takes no part in the statistics |
 
 ### Thread safety
 
@@ -156,9 +158,9 @@ assumed diagonal values.
 (geopotential degree, third bodies, drag, SRP) as your operational
 propagator. Mismatched models invalidate the dispersion analysis.
 
-**Output step size**: Choose `Propagation.OutputStep` based on your analysis needs. Smaller
-steps give smoother statistics curves but increase memory usage. For LEO,
-60 seconds is typical; for GEO, 300 seconds is sufficient.
+**Statistics step**: Choose `StatisticsStep` based on your analysis needs. Smaller
+steps give smoother statistics curves but cost a read of every run at each epoch and
+more memory. For LEO, 60 seconds is typical; for GEO, 300 seconds is sufficient.
 
 **Failure handling**: A small number of failed runs (< 5%) is normal for
 highly dispersed initial conditions. Investigate if the failure rate exceeds

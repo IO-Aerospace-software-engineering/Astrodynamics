@@ -289,7 +289,7 @@ of the initial state, and recorded as the rotation from the spacecraft frame to 
 single-vector or an impulse attitude is the minimal rotation in ICRF. Before 11.0.0 it was taken in the axes of the
 initial frame, 0.48 to 0.87 rad apart between ICRF and ECLIPJ2000 on the same orbit.
 
-**Between output epochs.** Each attitude law is sampled at every output epoch of its interval; between two samples the attitude is their exact spherical linear interpolation, which a type-3
+**Between output epochs.** Each attitude law is sampled at every output epoch of its interval, every `PropagationOptions.OutputStep` (since 12.0.0 the step of the attitude record and of the SPK only: a propagation computes no output state, and the reads of the trajectory do not depend on it, [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955)); between two samples the attitude is their exact spherical linear interpolation, which a type-3
 CK computes. The record is not densified between the outputs: its density is the output step's
 ([#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537), choice 1, kept by S. Guillet,
 2026-12-04, for [#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592)). Its residual against the law grows as the square of the output step: on the inclined LEO of the tests
@@ -327,16 +327,16 @@ equator (a geostationary orbit included) and on orbits whose ascending node is n
 constrains the roll and has no such turn.
 
 **What the residual does not change.** The record is filled after the integration and no force reads the attitude:
-drag and solar radiation pressure take the sectional area whatever the attitude. The trajectory, the stored states, the
-SPK and every position in an inertial frame are the same whatever the residual. It reaches what reads the attitude
+drag and solar radiation pressure take the sectional area whatever the attitude. The trajectory, the reads of the
+spacecraft, the SPK and every position in an inertial frame are the same whatever the residual. It reaches what reads the attitude
 between the samples: the attitude and its angular velocity (`SpacecraftFrame.GetStateOrientationToIcrf`), the
 instrument directions in ICRF and `IsInFov`, a state in the spacecraft or an instrument frame, the CK, and the searches
 that read them (the field-of-view searches, the library's and `gftfov` on the CK alike, and the coordinate searches in
 a spacecraft frame).
 
 **Reducing it.** A shorter output step (`PropagationOptions.OutputStep`): the residual falls as its square, 1.6e-3 rad
-for the nadir attitude above at 60 s, 4.5e-5 rad at 10 s and 4.0e-7 rad at 1 s (`AttitudeRecordTests`). The stored
-states and the CK records grow in proportion (a LEO day: 1 440 at 60 s, 8 640 at 10 s). Near the singular direction of
+for the nadir attitude above at 60 s, 4.5e-5 rad at 10 s and 4.0e-7 rad at 1 s (`AttitudeRecordTests`). The records
+of the CK and the states of the SPK grow in proportion (a LEO day: 1 440 at 60 s, 8 640 at 10 s). Near the singular direction of
 a single-vector law the step must be short against the turn, 2δ/ω (about 16 s at δ = 0.5° on a LEO), or the attitude
 given as a `TriadAttitude`.
 

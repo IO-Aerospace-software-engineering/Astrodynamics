@@ -150,16 +150,17 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the stored states to an SPK file, in J2000, one type-9 segment per arc, between impulses and between the windows given to `AddPropagatedStates` ([The stored states across an impulse](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft that stores no state `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
-| `AddPropagatedStates(params StateVector[])` | Add the states of one window to the stored states, in ICRF: one window per call, a new arc when it meets no stored arc, a read in the gap between two windows throwing ([The stored states across an impulse](#the-stored-states-across-an-impulse)); a propagation replaces them |
+| `WriteEphemeris(FileInfo)` | Write the trajectory to an SPK file, in J2000: the solution of the last propagation on the grid of its `OutputStep`, one type-9 segment per arc between impulses, or the tables given to `AddPropagatedStates`, one per window ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`) `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `AddPropagatedStates(params StateVector[])` | Give a spacecraft without a solution the states of one window of its ephemeris, the tables, kept in ICRF and read by Lagrange interpolation: one window per call, a new window when it meets none, a read in the gap between two windows throwing ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); `InvalidOperationException` on a spacecraft that holds the solution of a propagation, its trajectory (#955); a propagation replaces them |
 | `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
 | `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
 | `ToOpm(...)` | Export to CCSDS OPM |
 
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
 built directly), starts the maneuver chain again from its
-head, the first maneuver of the plan `SetManeuvers` set: it refuels the tanks, swaps in an empty `ExecutedManeuvers`, each maneuver the run executes then swapping in a new list that adds it, so another thread reads the maneuvers executed so far and a list once read never changes (decision 58 of #668), drops the stored states, the
-attitude record (whatever `IsPropagated` says, those added by hand included, decision 38 of #668), the windows of the
+head, the first maneuver of the plan `SetManeuvers` set: it refuels the tanks, swaps in an empty `ExecutedManeuvers`, each maneuver the run executes then swapping in a new list that adds it, so another thread reads the maneuvers executed so far and a list once read never changes (decision 58 of #668), drops the trajectory (the
+solution of the previous propagation, or the tables given by hand), the attitude record (whatever `IsPropagated` says, those added by hand
+included, decision 38 of #668), the windows of the
 maneuvers and the gates of the previous propagation (#573), and the spacecraft is then `IsPropagated`.
 `MonteCarloPropagator` runs no plan: it propagates spacecraft of the template's physical model, its total mass without
 tanks or engines ([The spacecraft of a run](propagators.md#the-spacecraft-of-a-run), #795), and throws `ArgumentException` (`config`) for a template with a maneuver plan (decision 41 of #668,
@@ -197,10 +198,10 @@ of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/iss
 
 | Case | Exception | Where |
 |------|-----------|-------|
-| A body read at an epoch where it has no data | `InvalidOperationException` | `GetEphemeris` and `GetGeometricStateRelativeTo` of a propagated spacecraft before its first stored state or after its last, its light-time margin aside ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)), or in a gap between the windows given to `AddPropagatedStates`; a body read outside the coverage of the kernels (`SpiceException`, an `InvalidOperationException`) |
-| A solution read outside its window | `ArgumentOutOfRangeException` | `PropagationSolution.GetStateVector` and the getters of the covariance propagation outside `PropagationSolution.Window` ([Propagators](propagators.md)) |
-| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft that stores no state, `WriteOrientation` of an empty attitude record (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
-| A window argument that leaves a body's stored states | `InvalidOperationException` | `GetEphemeris` over a window and the managed distance search (`FindDistanceWindows`) past a propagated spacecraft's states; the managed field-of-view search (`Instrument.FindFieldOfViewWindows`) for a search window that leaves the stored states of the instrument's spacecraft or of a spacecraft target, or meets a gap between them (decision 86; `ArgumentException` before lot L6); the `ILocalizable` overloads of `ConjunctionAssessment.Analyze`, `AnalyzeAll` and `Screen` for a window that leaves the stored states of the protected or a secondary spacecraft, or meets a gap between them (decisions 81 and 86; `ArgumentException` naming `screeningWindow` before lot L7). A `PropagationSolution` given to the conjunction analysis that does not cover the window is an argument, and keeps `ArgumentException` naming it |
+| A body read at an epoch where it has no data | `InvalidOperationException` | `GetEphemeris` and `GetGeometricStateRelativeTo` of a propagated spacecraft before the start of its trajectory or after its end (the solution of its last propagation, or its tables), its light-time margin aside ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)), or in a gap between the windows given to `AddPropagatedStates`; a body read outside the coverage of the kernels (`SpiceException`, an `InvalidOperationException`) |
+| A solution read outside its window | `ArgumentOutOfRangeException` | `PropagationSolution.GetStateVector`, `PropagationSolution.Sample` and the getters of the covariance propagation outside `PropagationSolution.Window` ([Propagators](propagators.md)) |
+| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of an empty attitude record (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
+| A window argument that leaves a body's trajectory | `InvalidOperationException` | `GetEphemeris` over a window and the managed distance search (`FindDistanceWindows`) past a propagated spacecraft's trajectory; the managed field-of-view search (`Instrument.FindFieldOfViewWindows`) for a search window that leaves the trajectory of the instrument's spacecraft or of a spacecraft target, or meets a gap between them (decision 86; `ArgumentException` before lot L6); the `ILocalizable` overloads of `ConjunctionAssessment.Analyze`, `AnalyzeAll` and `Screen` for a window that leaves the trajectory of the protected or a secondary spacecraft, or meets a gap between its tables (decisions 81 and 86; `ArgumentException` naming `screeningWindow` before lot L7). A `PropagationSolution` given to the conjunction analysis that does not cover the window is an argument, and keeps `ArgumentException` naming it |
 
 Before 11.0.0 a write with nothing to write threw the `ArgumentException` of the SPK writer (`arcs`) or of
 `SpiceApi.WriteEphemeris` (`stateVectors`), which blamed the file for what the spacecraft or the star lacked
@@ -208,56 +209,119 @@ Before 11.0.0 a write with nothing to write threw the `ArgumentException` of the
 
 ## Attitude and kernels
 
-A propagated spacecraft keeps the states and the attitude that the library reads (`GetEphemeris`, the instruments, the
-field-of-view and occultation searches, sites, conjunctions) and that it writes as an SPK and a CK. Both are in ICRF,
-whatever the inertial frame of the initial state (ICRF, GCRF, ECLIPJ2000, B1950, FK4, ECLIPB1950 or GALACTIC): the integration
-and the `PropagationSolution` stay in that frame, bit for bit, and each output state is rotated to ICRF when it is stored,
-its covariance through the Jacobian of the rotation. The states of a spacecraft propagated from another frame, read back
-in that frame, are therefore a rotation round trip, no longer bit for bit those of the solution. Before 11.0.0 they were
-stored in the initial frame and read as ICRF: up to 1.18e7 m off from GALACTIC, 1.86e11 m in SSB mode
+A propagated spacecraft keeps the trajectory and the attitude that the library reads (`GetEphemeris`, the instruments,
+the field-of-view and occultation searches, sites, conjunctions) and that it writes as an SPK and a CK. Both are read in
+ICRF, whatever the inertial frame of the initial state (ICRF, GCRF, ECLIPJ2000, B1950, FK4, ECLIPB1950 or GALACTIC): the
+integration and the `PropagationSolution` stay in that frame, bit for bit, and a read rotates the state of the solution
+to ICRF by the constant rotation of the run, read once at the start of its window (before 12.0.0 each output state was
+rotated to ICRF when it was stored, its covariance through the Jacobian of the rotation, and a read at an output epoch is
+that state bit for bit). The states of a spacecraft propagated from another frame, read back in that frame, are
+therefore a rotation round trip, not bit for bit those of the solution. Before 11.0.0 they were stored in the initial
+frame and read as ICRF: up to 1.18e7 m off from GALACTIC, 1.86e11 m in SSB mode
 ([#535](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/535),
 [#529](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/529)). A TLE or an osculating TEME
 state is rotated once to ICRF at the start, where the integration and the solution run
 ([Propagation Frame](propagators.md#propagation-frame), #675).
 
-### The stored states across an impulse
+### The trajectory
 
-An impulse is a jump of the velocity at its epoch tc. The stored states are split into **arcs** at each impulse
-([#540](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/540)), so that no reader interpolates
-across the jump:
+A managed spacecraft reads one trajectory, of two kinds, never both
+([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet,
+2026-12-11):
 
-- **An arc** holds the state after the impulse that opens it, the output states strictly inside it and the state before
-  the impulse that closes it, both at the impulse's epoch: the states of the integrator at the event, before and after
-  the maneuver. An output closer to an impulse than a tenth of the output step is not stored, the impulse's state is:
-  beside it, two nodes that close make the interpolation ill-conditioned (Velocity-Verlet puts an output at tc or one
-  tick after it; an output 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s outputs). The first and the last
-  output, the ends of the window, are always stored: an impulse within 2 µs of the start or of the end keeps them in an
+- **The solution of its last numerical propagation**, published to the spacecraft at the end of the run, on every path
+  (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator` built directly). A read
+  (`GetEphemeris`, `GetGeometricStateRelativeTo`, the window searches, the instruments, the `ILocalizable` overloads of
+  the conjunction analysis, `ToOpm`) reads it at the epoch asked, exact to the integrator: RK7(8) by the shortened step
+  from the start of the accepted step that holds the epoch, Velocity-Verlet and an integrator outside the library by the
+  cubic Hermite of the step, the state `PropagationSolution.GetStateVector` returns, rotated to ICRF. Before 12.0.0 the
+  reads interpolated output states, one every `PropagationOptions.OutputStep`, by the 8-point Lagrange polynomial, so
+  the output step set their accuracy without a warning
+  ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
+  3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep`
+  now sets the attitude record and the grid of the SPK only. A Velocity-Verlet propagation keeps its solution since
+  12.0.0 (it was not kept before), its reads at the epochs of the former outputs bit for bit those outputs.
+- **The tables** a caller gives a spacecraft without a solution by `AddPropagatedStates`, an ephemeris of its own, read
+  by Lagrange interpolation ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); a TLE spacecraft reads
+  SGP4 whatever its tables, which serve its SPK only (`WriteEphemeris`, `WriteKernels`). On a spacecraft that
+  holds a solution, `AddPropagatedStates` throws `InvalidOperationException`, and so do
+  `SpacecraftFrame.AddStateOrientationToIcrf` and `ClearStateOrientations`: the attitude of a propagated spacecraft is
+  that of the attitude timeline of its run. A propagation replaces the tables (the re-arm).
+
+A spacecraft without a solution reads SGP4 for a TLE, its tables or else the two-body motion of its initial orbit
+otherwise. `TlePropagator` stores nothing on the spacecraft, so a TLE spacecraft reads SGP4 at every epoch unless a
+numerical propagation published a solution, one answer for every read (before 12.0.0 its samples, or states added by
+`AddPropagatedStates`, were stored states, which `GetEphemeris` from the Earth without aberration interpolated while
+every other read took SGP4, two answers). To write the kernels of a TLE spacecraft, give it tables, the states of the
+solution of `TlePropagator` for instance (`solution.Sample(window, step)` given to `AddPropagatedStates`).
+
+A read carries no covariance: read the covariance of a propagation from its solution
+(`PropagationSolution.GetCovariance`, [Covariance Propagation](covariance-propagation.md#results)); before 12.0.0 a read
+at the exact epoch of an output state carried the covariance of that state.
+
+A read stays within the trajectory: an epoch before its start or after its end throws `InvalidOperationException`, as a
+read past the coverage of SPICE ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527),
+decided by S. Guillet, 2026-11-17; decision 81 of #668), and so does a read in a gap between two windows of the tables.
+The epoch a light-time correction reads, the observation epoch shifted by the light time, may lie up to that light time
+outside it, the observation epoch itself within it; so the managed geometry searches over a window that leaves the
+trajectory throw too. Beyond the ends of a solution, within that margin, the dynamics of the propagation are stepped:
+RK7(8) by shortened steps from the end of the last accepted step, its end acceleration as first stage, and back from the
+start of the first, each sub-step no longer than the accepted step it continues; Velocity-Verlet by its own steps; an
+integrator outside the library by the cubic Hermite of its last step, extrapolated. Before 12.0.0 the 8-point Lagrange
+polynomial of the output states was extrapolated there; the tables still extrapolate theirs.
+
+A read of a solution costs a shortened step where a read of output states cost a Lagrange interpolation: for a LEO day
+with EGM2008 10×10, the Moon and the Sun at the RK7(8) defaults, 9.3 µs a read, 3 times a read of the output states, and
+51 µs with NRLMSISE-00 drag and solar radiation pressure; a distance search over that day at a step of 60 s (about
+1 650 reads) 15.2 ms against 6.4 ms, 83.9 ms against 4.6 ms with NRLMSISE-00 drag. A propagation no longer computes its
+outputs: 16.3 ms against 29.8 ms with outputs every 60 s (measured for the design of #955, which accepted the cost).
+The reads of one spacecraft from several threads serialize on the lock of its propagator
+([#782](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/782)), where the reads of the output
+states ran in parallel ([Thread Safety](../guides/thread-safety.md#the-lock-order)).
+
+### Impulses, arcs and tables { #the-stored-states-across-an-impulse }
+
+An impulse is a jump of the velocity at its epoch tc. A read at tc gives the state after it, as
+`PropagationSolution.GetStateVector`, SPICE (the later segment of an SPK) and GMAT's ephemeris give it, and a read
+between two impulses within 2 µs the state of the solution between them (#955; before 12.0.0 the state after both,
+below). The SPK the spacecraft writes is split into **arcs** at each impulse
+([#540](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/540)), so that no segment interpolates
+across the jump. The arcs are the states of the solution on the grid of `OutputStep`; before 12.0.0 they were the stored
+states, which every read of the spacecraft interpolated:
+
+- **An arc** holds the state after the impulse that opens it, the states of the grid strictly inside it and the state
+  before the impulse that closes it, both at the impulse's epoch: the states of the integrator at the event, before and
+  after the maneuver. A grid point closer to an impulse than a tenth of the step is not written, the impulse's state is:
+  beside it, two nodes that close make the interpolation ill-conditioned (Velocity-Verlet puts a grid point at tc or one
+  tick after it; a grid point 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s). The first and the last grid
+  point, the ends of the window, are always written: an impulse within 2 µs of the start or of the end keeps them in an
   arc of two states with its own state.
-- **A short arc**, bounded by an impulse and holding fewer than 4 states (an impulse within the first two outputs, or
+- **A short arc**, bounded by an impulse and holding fewer than 4 states (an impulse within the first two grid points, or
   just before the end), takes 16 states of the solution evenly spaced over it, its two ends kept, when it is 15 µs long
   or more (the states then 1 µs apart, distinct epochs of the SPK; shorter, its interpolation is linear within 3e-10 m).
   Without an impulse the states make one arc, never filled, as before 11.0.0.
 - **An arc of zero length** is not stored: two impulses at one event; nor an arc between impulses within 2 µs, one
   epoch: the arc after them opens at the first with the state after them all, the position of the first and its
-  velocity after it plus the jump of each later one, so that the reads and the SPK from the first impulse on give the
-  state after them all, as at one event (#579, decided by S. Guillet, 2026-11-17; before 11.0.0 the arc after them
-  opened at the last, a read at the first returned the state before them all, 50 m/s off for a 50 m/s burn 1 µs after
-  a trim, and an SPK read between them threw SPKINSUFFDATA).
+  velocity after it plus the jump of each later one, so that the SPK from the first impulse on gives the state after
+  them all, as at one event (#579, decided by S. Guillet, 2026-11-17; before 11.0.0 the arc after them opened at the
+  last, a read at the first returned the state before them all, 50 m/s off for a 50 m/s burn 1 µs after a trim, and an
+  SPK read between them threw SPKINSUFFDATA). From 11.0.0 to 12.0.0 the reads followed the arcs too; since 12.0.0 they
+  read the solution, which gives the state between the impulses there (#955), and the grouping serves the SPK alone.
   An impulse at the end of the propagation (Velocity-Verlet locates a crossing of its last step at its end, RK7(8)
   a root at the end of the window) is carried by a last segment of zero length (#575): it opens a last arc of one state,
-  the state after it, so the reads at the end give the state after it, as the solution does, and so do the corrected
-  reads within the light time past the end (decision 90 of #668, as before). An SPK segment needs two
-  epochs: `WriteEphemeris` leaves that arc out, whether it is the last arc or a window added after a gap by
-  `AddPropagatedStates` follows it (decision 90; before the second review of lot L5a an added window made it throw), so
-  that the run of arcs ends with the arc before it, and SPICE reads the state before the impulse at that epoch.
-- **A read** (`GetEphemeris`, `GetGeometricStateRelativeTo`, the managed occultation and field-of-view searches, the
-  geometry finders, the conjunctions with an `ILocalizable`) takes the arc that holds its epoch, the later one at tc,
-  so that at an impulse it gives the state after it, as `PropagationSolution.GetStateVector`, SPICE (the later segment of
-  an SPK) and GMAT's ephemeris give it. It interpolates the 8 states of that arc nearest to its epoch (Lagrange), in the
-  order and arithmetic of the read before 11.0.0: far from the impulses, a read is that of before, to the bit. Of two
+  the state after it; a read at the end gives the state after it, as the solution does, and so do the corrected reads
+  within the light time past the end. An SPK segment needs two epochs: `WriteEphemeris` leaves that arc out, so that the
+  run of arcs ends with the arc before it, and SPICE reads the state before the impulse at that epoch. Decision 90 of
+  #668, a window added by `AddPropagatedStates` after that arc, has no object since 12.0.0: a spacecraft that holds a
+  solution takes no tables.
+- **A read of the tables** (`GetEphemeris`, `GetGeometricStateRelativeTo`, the managed occultation and field-of-view
+  searches, the geometry finders, the conjunctions with an `ILocalizable`, on a spacecraft given states by
+  `AddPropagatedStates`; before 12.0.0 also the read of the stored states of a propagation, arc by arc, the later arc at
+  tc) takes the window that holds its epoch and interpolates its 8 states nearest to the epoch (Lagrange), in the
+  order and arithmetic of the read before 11.0.0. Of two
   states nearer each other than a twentieth of the mean spacing of those 8, the one farther from the epoch is left out
-  of the read and the next state outwards taken in its place, the stored states staying as given and a read at a stored
-  epoch returning that state ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)):
+  of the read and the next state outwards taken in its place, the states staying as given and a read at the epoch of a
+  state returning that state ([#742](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/742)):
   two nodes δ apart make Lagrange basis polynomials of the order of h/δ, which amplify the error of each state, the
   rounding of the epoch of an SGP4 state for instance (the ISS's SGP4 states every 60 s with one 11 ticks after the
   last, given to `AddPropagatedStates`, read 5.1 km off SGP4 before #742's fix, 8.7e-4 m after, the read of the states
@@ -265,7 +329,7 @@ across the jump:
   spoil could have bettered where the truncation of a sparse grid dominates (the ISS every 300 s, 26 m at the end
   with a state 0.003 to 0.03 step after the last left out, 1.6 m with it). The rule reads the mean spacing of the 8, so
   it also leaves out states of a dense window given beside a sparse one when both are among the 8 nearest. No output
-  of a propagation is that near another, and its reads are unchanged, to the bit. A read strictly inside an arc
+  of a propagation was that near another, and their reads were unchanged, to the bit. A read strictly inside a window
   whose stencil amplifies the errors of its states by more than 32 (its Lebesgue function at the epoch, the sum of the
   absolute values of its Lagrange coefficients; internal `PropagatedEphemeris.StencilLebesgueBound`) reads a balanced
   stencil instead ([#861](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/861), decided by
@@ -276,70 +340,68 @@ across the jump:
   side of the epoch, the other side filling a side that has fewer, each the first state outwards at least
   max(f h̄, β d) from the node before it on its side (d its distance to the epoch, f h̄ the minimum of the rule above),
   ordered by distance; β is the smallest of 1/8, 1/4 and 1/2 whose stencil is within the bound, else the stencil of the
-  least amplification is read, the 8 nearest when they have it. The outputs of every propagation stay well within the
-  bound (8.55 at most), so their reads are unchanged, to the bit; arcs of mixed steps given to `AddPropagatedStates`
+  least amplification is read, the 8 nearest when they have it. The outputs of every propagation stayed well within the
+  bound (8.55 at most), so their reads were unchanged, to the bit; windows of mixed steps given to `AddPropagatedStates`
   read better (the random steps of 0.5 to 10 s of #742's tests: 8.0e-2 m before, 9.2e-3 m since). The rule bounds the
   amplification of the errors of the states, not the truncation of a grid too sparse for the motion: where the grid
   itself is metres off (a GTO sampled every 120 to 600 s near its perigee), a balanced stencil spans farther than the
   one-sided stencil it replaces and can read worse locally (up to 8.3 times: 1.6e4 m against 1.9e3 m on a GTO every
-  600 s, whose grid reads kilometres off without the window). A read outside the
-  arc, within the light-time margin below, extrapolates the 8 nearest as before, a dense window at the end of an arc
-  included (1.02e3 m 1.28 s past a window every 0.1 s). A read
-  stays within the stored states: an epoch before the first or after the last throws `InvalidOperationException`, as a
-  read past the coverage of SPICE, and so does a read in a gap between the windows given to `AddPropagatedStates`
-  (#792, below), where the 8-point polynomial was extrapolated without an error before 11.0.0 (567 km
-  off 6 min before the first state, 8 282 km 6 min after the last in LEO;
+  600 s, whose grid reads kilometres off without the window). A read outside a
+  window, within the light-time margin of [The trajectory](#the-trajectory), extrapolates the 8 nearest, a dense window
+  at the end of the tables included (1.02e3 m 1.28 s past a window every 0.1 s), a known limitation of the tables: a
+  propagated spacecraft steps its dynamics there since 12.0.0. A read stays within the tables, a read in a gap between
+  their windows throwing (#792, below), where the 8-point polynomial was extrapolated without an error before 11.0.0
+  (567 km off 6 min before the first state, 8 282 km 6 min after the last in LEO;
   [#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527), decided by S. Guillet,
-  2026-11-17). The epoch a light-time correction reads, the observation epoch shifted by the light time, may lie up to
-  that light time outside them, the observation epoch itself within them; so the managed geometry searches over a window
-  that leaves the states throw too. A TLE spacecraft sampled by `TlePropagator` reads SGP4 outside its samples, from the
-  Earth as from any other body (its short-circuit extrapolated them before). The arcs
-  are immutable arrays read by a binary search: a read takes no lock and sorts nothing, 0.001 to 0.003 ms at 7 000 to
+  2026-11-17). The windows are immutable arrays read by a binary search: a read takes no lock and sorts nothing, 0.001 to 0.003 ms at 7 000 to
   9 000 states, where the sort of every state at each call took 1.6 to 2.2 ms
   ([#522](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/522); 2 000 reads in one process,
   Linux x64, 2026-11-03, not a benchmark).
-- **In covariance mode** every stored state carries its covariance: the state before an impulse the covariance at its
-  event, the state after it the covariance after the burn, the covariance of its execution error added
-  (`ImpulseManeuver.ExecutionError`), a filled state that of its epoch.
+- **In covariance mode** the solution carries the covariance (`PropagationSolution.GetCovariance`): at an impulse the
+  covariance after the burn, the covariance of its execution error added (`ImpulseManeuver.ExecutionError`). The reads
+  of the spacecraft and its SPK carry none (#955; before 12.0.0 every stored state carried its covariance, the state
+  before an impulse the covariance at its event).
 - **`AddPropagatedStates`** takes one window per call ([#792](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/792),
-  decisions 42, 83 to 87 and 89 to 91 of #668, decided by S. Guillet, 2026-11-23). When the hull of the epochs of a call, closed,
-  meets no stored arc (touching counts as meeting), its states make a new arc, inserted in time order; otherwise the arcs
-  it meets are merged where a gap separates them, so a call over the gap between two windows joins them (arcs that touch
-  at an impulse stay apart), and each state goes to the arc of its epoch among them (the later one at an impulse),
-  replacing a stored state of that arc at the same epoch. A gap inside the states of one call is not detected: give each
-  window its own call. The reads hold at every arc end the rule of the ends of the stored states: a read in a gap between
-  two windows throws `InvalidOperationException`, as a read outside them, the light time of a corrected read allowed
-  outside each arc (an epoch inside an arc is read by that arc, as before, bit for bit; a corrected epoch in a gap
-  within the light time of two arcs is read by the nearer, the later one on a tie, decision 91), and a window
+  decisions 42, 83 to 87 and 89 to 91 of #668, decided by S. Guillet, 2026-11-23), on a spacecraft without a solution
+  only (#955, decided by S. Guillet, 2026-12-11: it throws `InvalidOperationException` on one that holds the solution of
+  a propagation, whose trajectory the solution is; from 11.0.0 to 12.0.0 its states joined the arcs of the run). When
+  the hull of the epochs of a call, closed, meets no window of the tables (touching counts as meeting), its states make
+  a new window, inserted in time order; otherwise the windows it meets are merged, so a call over the gap between two
+  windows joins them, each state replacing a state at the same epoch. A gap inside the states of one call is not
+  detected: give each window its own call. The reads hold at every window end the rule of the ends of the trajectory: a
+  read in a gap between two windows throws `InvalidOperationException`, as a read outside them, the light time of a
+  corrected read allowed outside each window (an epoch inside a window is read by that window, bit for bit; a corrected
+  epoch in a gap within the light time of two windows is read by the nearer, the later one on a tie, decision 91), and a window
   argument that meets a gap is refused up front, by a field-of-view search with `InvalidOperationException` (decision 81
   of #668, lot L6) and by the `ILocalizable` overloads of the conjunction analysis with the same exception (decisions 81 and
-  86, lot L7; `ArgumentException` before). An arc of one state (a call of one state apart from every arc) is read at its exact
+  86, lot L7; `ArgumentException` before). A window of one state (a call of one state apart from every window) is read at its exact
   epoch only, any other read throwing as in a gap, and `WriteEphemeris` refuses it with `ArgumentException` (a segment
-  needs two epochs); so is a spacecraft that stores one state only, whose window is that epoch (decision 89: before
+  needs two epochs); so is a spacecraft given one state only, whose window is that epoch (decision 89: before
   11.0.0 it read the two-body orbit of its initial orbital parameters, at every epoch, its own one included). Only a
-  spacecraft that stores no state reads the two-body orbit, which needs the GM of the observer of its initial orbit:
+  spacecraft without a trajectory and without a TLE reads the two-body orbit, which needs the GM of the observer of its
+  initial orbit:
   about an observer whose GM is not finite and above 0 (a Lagrange point, a site, a body without `BODYnnn_GM`), an
   initial `StateVector` is read at its own epoch only, the state itself, and initial Keplerian or equinoctial elements at
   no epoch, their own included, since they have no state without a GM; every other read throws
   `InvalidOperationException` naming its `BODYnnn_GM`, as a `TrackedObject` of such a state does (#863, decided by S. Guillet, 2026-12-05; the error of the eccentricity before,
-  [StateVector](state-vector.md#an-observer-without-a-gm)). Decisions 85 and 87 apply to arcs separated by a gap: the
-  last arc of one state that an impulse at the end of a propagation opens (#575), touching the arc before it, is also
-  read within the light time past the end, the state after the impulse, and left out of the SPK, a window added after
-  it or not (decision 90). Before 11.0.0 the states of every call joined the arc of their epoch, so the windows of two calls
-  made one arc read across the gap between them without an error (9.28e9 m off the two-body orbit 1 h 56 min into a gap
-  of 4 h between two windows of one hour at 60 s). A propagation, by every path,
-  replaces every stored state, those added before it included: before 11.0.0 they were merged with the propagated ones.
-  `TlePropagator.Propagate` re-arms the spacecraft and stores its samples alone, in one arc (decision 38 of #668,
-  decided by S. Guillet, 2026-11-23: before 11.0.0 it added them to the stored states).
-- **A TLE spacecraft** reads its stored states once a numerical propagation stored them, by any path, a
-  `CentralBodyPropagator` built directly included (which makes it `IsPropagated` since #583, false before), and SGP4 otherwise: unpropagated,
-  or sampled by `TlePropagator`, whose samples do not change the rule (#675; before 11.0.0 it read SGP4
-  whatever its stored states, and no numerical propagation of a TLE ran). The rule is that of
-  `GetGeometricStateRelativeTo` and of every read through it; `GetEphemeris` from the centre of the stored states
-  without aberration reads them directly, whatever the initial orbit, so after `TlePropagator` it interpolates its
-  samples (SGP4 at the samples, 9.1e-4 m from it between them for the ISS at 60 s over one UTC hour, 7.6e-4 m before #598 moved the last sample to the window end), as before 11.0.0.
+  [StateVector](state-vector.md#an-observer-without-a-gm)). Decisions 85 and 87 apply to windows separated by a gap.
+  Before 11.0.0 the states of every call joined the arc of their epoch, so the windows of two calls made one arc read
+  across the gap between them without an error (9.28e9 m off the two-body orbit 1 h 56 min into a gap of 4 h between two
+  windows of one hour at 60 s). A propagation, by every path, replaces the tables (the re-arm): before 11.0.0 they were
+  merged with the propagated states. `TlePropagator.Propagate` re-arms the spacecraft, the tables dropped, and stores
+  nothing (#955; decision 38 of #668, decided by S. Guillet, 2026-11-23: from 11.0.0 to 12.0.0 it stored its samples
+  alone, in one arc, and before 11.0.0 added them to the stored states).
+- **A TLE spacecraft** reads the solution once a numerical propagation published one, by any path, a
+  `CentralBodyPropagator` built directly included (which makes it `IsPropagated` since #583, false before), and SGP4
+  otherwise: unpropagated, sampled by `TlePropagator`, which stores nothing on it, or given tables by
+  `AddPropagatedStates`, which serve its SPK only (#675; before 11.0.0 it read SGP4 whatever its stored states, and no
+  numerical propagation of a TLE ran). The rule is that of every read, `GetEphemeris` from the Earth without aberration
+  included (#955, decided by S. Guillet, 2026-12-11: before 12.0.0 that read took the stored states directly, so after
+  `TlePropagator` it interpolated its samples, 9.1e-4 m from SGP4 between them for the ISS at 60 s, while every other
+  read took SGP4).
 
-**Accuracy across an impulse** (`PropagatedArcsTests`, the worst over Linux x64, Windows and macOS arm64, CI run
+**Accuracy across an impulse in 11.0.0**, of the stored states every read interpolated before 12.0.0; since then a read
+is the solution itself, and the rows of `spkezr` hold for the SPK (`PropagatedArcsTests`, the worst over Linux x64, Windows and macOS arm64, CI run
 41651463194, 2026-11-03, and run 41689602272 for the velocities in SSB mode against the anchored reference; the
 cases: #540's LEO, 233.8 m/s at perigee; perigee, plane alignment, combined maneuvers; the chain of four of `ScenarioTests`;
 Velocity-Verlet and RK7(8); 1, 10 and 60 s outputs; the paths of `Propagate` and `Scenario`;
@@ -386,10 +448,15 @@ each epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the space
 - **What fills it.** The propagation only, from its attitude timeline ([Attitudes](attitudes.md#the-attitude-timeline)):
   the identity of ICRF at the start, which an attitude activated there replaces; each activation at its epoch (an
   attitude law executed on the state of the solution there, a law resumed after an impulse, the attitude of an impulse,
-  its front along ΔV, at the opening of its thrust window); the samples of each law at every output epoch of its
-  interval; and the latest attitude at the end of the window. Every attitude is computed
+  its front along ΔV, at the opening of its thrust window); the samples of each law at every epoch of its interval on
+  the grid of `PropagationOptions.OutputStep` (the grid of the output states before 12.0.0, the step of the attitude
+  record and of the SPK since #955); and the latest attitude at the end of the window. Every attitude is computed
   on the state in ICRF ([Attitudes](attitudes.md#frames-and-interpolation)). `AddStateOrientationToIcrf` adds a discrete
-  attitude, labelled with the spacecraft frame (`ArgumentException` otherwise); it replaces an entry at the same epoch.
+  attitude to the record of a spacecraft without a propagation solution, labelled with the spacecraft frame
+  (`ArgumentException` otherwise); it replaces an entry at the same epoch. On a spacecraft that holds the solution of a
+  propagation, whose record its attitude timeline fills, it throws `InvalidOperationException`, and so does
+  `ClearStateOrientations` ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
+  decided by S. Guillet, 2026-12-11).
   A read never adds an entry, and reads before, during or after a propagation leave the record and the CK unchanged
   ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523)).
 - **Between two samples of the same attitude law,** the attitude is the exact spherical linear interpolation of the two,
@@ -399,10 +466,10 @@ each epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the space
   change. Before a change that follows a continuous law, the propagation samples the law once more, on the state of the solution 1 µs before the change, so that the law is interpolated up to it
   ([#534](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/534)).
 - **The same epoch.** Two entries less than 2 µs apart are one epoch: an activation later in the maneuver chain
-  replaces an earlier one and keeps its own epoch, and an output sample never replaces an activation. Since #547 the
-  holds count TT seconds about the Earth, as the outputs, so an activation at the end of a hold ending on an output is
-  that output's epoch. A minimum epoch given as a TDB label falls off the TT grid by the change of TDB − TT from the
-  start to it (6.0e-7 s at S + 3 400 s in the tests, about 1.5e-5 s a day later): one epoch with the output sample while
+  replaces an earlier one and keeps its own epoch, and a sample of the grid never replaces an activation. Since #547 the
+  holds count TT seconds about the Earth, as the grid, so an activation at the end of a hold ending on a grid point is
+  that point's epoch. A minimum epoch given as a TDB label falls off the TT grid by the change of TDB − TT from the
+  start to it (6.0e-7 s at S + 3 400 s in the tests, about 1.5e-5 s a day later): one epoch with the grid sample while
   that stays under 2 µs, two entries beyond.
 - **Outside the record** the first or the last entry holds; a spacecraft never propagated has the identity of ICRF, which
   `Frame.GetStateOrientationToIcrf` and getters such as `GetBoresightInIcrfFrame` return, but which the field-of-view
@@ -412,8 +479,7 @@ each epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the space
   when they are loaded and throws SPICE(UNKNOWNFRAME) otherwise ([Frames](frames.md)).
 - **The angular velocity** is that of the CK: at each entry the mean of the rates of the interpolated intervals on either
   side, linear between two samples of a law. Over a hold it is zero between discrete entries; after a sample of a law
-  that no lead follows (an attitude added by `AddStateOrientationToIcrf` after a propagation, or a lead whose change was
-  replaced), it ramps linearly from the law's rate at that sample (about 1.1e-3 rad/s for a nadir attitude in LEO) to
+  that no lead follows (a lead whose change was replaced), it ramps linearly from the law's rate at that sample (about 1.1e-3 rad/s for a nadir attitude in LEO) to
   zero 1 µs before the next entry, the CK's own model. It is returned in the convention of the frames
   ([Frames](frames.md#angular-velocity)): ICRF relative to the spacecraft, in the spacecraft frame. The entries of
   `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf` carry the rate that `GetStateOrientationToIcrf`
@@ -433,9 +499,9 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   `Instruments` (`InstrumentKernelFiles`) give the files and whose `Dispose` unloads exactly what the call loaded, once,
   leaving the files on disk; `IsLoaded` is true until then (a user's `UnloadKernels` of the files is not tracked). It
   checks everything before it writes, creates or loads anything, with `InvalidOperationException`: a kernel-backed
-  spacecraft; no stored state, no arc an SPK can write (an arc of one state), or no attitude record (a `TlePropagator`
-  run records none: give the spacecraft attitudes with `SpacecraftFrame.AddStateOrientationToIcrf` after the run, and it
-  is written); a name SPICE cannot read in a kernel variable or that is not a portable file name; a directory that is,
+  spacecraft; no trajectory (a spacecraft never propagated, or sampled by `TlePropagator`, which stores nothing since
+  12.0.0), no arc an SPK can write (an arc of one state), or no attitude record (a spacecraft given tables by
+  `AddPropagatedStates`: give it attitudes with `SpacecraftFrame.AddStateOrientationToIcrf`, and it is written); a name SPICE cannot read in a kernel variable or that is not a portable file name; a directory that is,
   or lies inside, a loaded directory (whose later load or unload would take the files), or a file it would write that
   SPICE holds, from `LoadKernels`, a live handle or a loaded meta-kernel, through a symbolic link too (decisions 80 and
   102): unload it, or dispose the handle, first. A path longer than SPICE takes throws `ArgumentException` naming
@@ -546,7 +612,10 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   }
   // Disposed: the files the call loaded are unloaded, and stay on disk
   ```
-- **`WriteEphemeris`** writes the stored states, in J2000: one segment of type 9 (Lagrange, unequal steps) per arc (per
+- **`WriteEphemeris`** writes the trajectory, in J2000: the solution of the last propagation on the grid of its
+  `OutputStep`, split into arcs at its impulses ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)),
+  byte for byte the SPK written from the stored states before 12.0.0, or the windows of the tables. One segment of type
+  9 (Lagrange, unequal steps) per arc (per
   run of an arc of mixed steps, below), in time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
   later segment, the state after it, is the one SPICE reads, and 1 µs before it the earlier one, the state before. The
   file is written by the library's managed DAF writer (`LTL-IEEE`), in SSB mode and about any central body alike;
@@ -560,13 +629,12 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   2026-12-05): in one pass in epoch order, a state nearer the last state written than a twentieth of the mean spacing of
   its 8-state index window, or of the same TDB second of the file as the last state written, is left out. The window is
   the one SPICE's type-9 read (`spkr09`) interpolates around the state, the indices i − 4 to i + 3 shifted to stay
-  inside the arc, taken on the stored arc, not on the written one. The first and the last state of an arc are never left
-  out, the last taking the place of the last state written when they are near, so that the segment covers the stored
-  states. SPICE chooses its 8 states by index and cannot leave out the farther state of a near pair at each read as the
+  inside the arc, taken on the arc, not on the written one. The first and the last state of an arc are never left
+  out, the last taking the place of the last state written when they are near, so that the segment covers the arc. SPICE chooses its 8 states by index and cannot leave out the farther state of a near pair at each read as the
   managed read does (#742): before, the ISS's SGP4 states every 60 s with one 11 ticks after the last read 6.8 km off
   SGP4 in SPICE (73 m with one 100 µs after it, 0.30 m with one 11 ticks after the state at +1800 s), and states 1 or 2
   ticks apart that round to one double of the file threw `ArgumentException` ("not strictly increasing"). A pair left
-  out then reads within the error of the stored states, not bit for bit (9.6e-4 m and 1.2e-6 m/s off SGP4 in those
+  out then reads within the error of the states, not bit for bit (9.6e-4 m and 1.2e-6 m/s off SGP4 in those
   cases, the managed read 8.7e-4 m; at a stored epoch left out SPICE interpolates the others where the managed read
   returns the state). A pair at or just beyond a twentieth is written, and both reads amplify its error, SPICE's up to
   about 4 times the managed read's: with a state 2.6 s after the one at +1800 s, beyond the 2.57 s of the cut, SPICE
@@ -577,7 +645,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   the managed read reads it; an arc of mixed steps may lose states at the edges of its dense part, where its 8 states
   mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
   s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
-  is that near another, and its SPK is unchanged, byte for byte. The stored states stay as given.
+  is that near another, and its SPK is unchanged, byte for byte. The states of the tables stay as given.
   An arc of mixed steps is written as several segments
   ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), decided by S. Guillet,
   2026-12-07). SPICE's type-9 read interpolates the 8 states of a segment chosen by index, the epoch between the middle
@@ -587,7 +655,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   of 0.1 s one step after the first). The writer measures each window as the managed read measures its stencil, by its
   Lebesgue function, against the same bound of 32 (internal `PropagatedEphemeris.StencilLebesgueBound`), at the 7
   eighths of each step between two states. An arc whose every window is within the bound is one segment, as before:
-  the outputs of every propagation are (8.49 at most), and so is any grid of one step whose first and last steps are 0.1
+  the arcs of every propagation are (8.49 at most), and so is any grid of one step whose first and last steps are 0.1
   to 1.1 step (12.6), so the SPK of a propagation is unchanged, byte for byte. Another is cut into runs of consecutive
   states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the later
   segment: a run takes the next state as long as every window of its segment stays within the bound, a run of one step
@@ -664,27 +732,27 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   | Between the entries, against the law (the interpolation residual at 10 s outputs) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
   | A discrete attitude against its closed form | 4.8e-16 rad; 3.5e-12 rad in SSB mode, 4.0e-16 rad since the TRIAD after an impulse is a sampled law (#539; CI run 46982366452) |
   | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 2.3e-5 rad/s |
-  | The stored states against the solution rotated to ICRF by `pxform`, at the outputs | 0, in every frame and in SSB mode |
-  | The positions between the outputs against the solution (RK7(8), whose dense output resolves them) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0). In SSB mode at 1e-10 (#752), 2.2e-4 m, 3.3e-4 m across an impulse (CI run 46982366452, the three platforms; up to 4.0e-4 m over step sequences one to 13 ulps of tolerance apart, the TRIAD factories of #677 included); 2.3e-3 m at 1e-12, where the step control follows the noise floor of SSB mode (#389) and the rounding of the heliocentric position accumulates over 10 to 100 times more steps |
+  | The stored states of 11.x against the solution rotated to ICRF by `pxform`, at the outputs (since 12.0.0 a read is the solution rotated to ICRF) | 0, in every frame and in SSB mode |
+  | The positions between the outputs against the solution (RK7(8), whose dense output resolves them; the reads of the stored states of 11.x, the solution itself since 12.0.0) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0). In SSB mode at 1e-10 (#752), 2.2e-4 m, 3.3e-4 m across an impulse (CI run 46982366452, the three platforms; up to 4.0e-4 m over step sequences one to 13 ulps of tolerance apart, the TRIAD factories of #677 included); 2.3e-3 m at 1e-12, where the step control follows the noise floor of SSB mode (#389) and the rounding of the heliocentric position accumulates over 10 to 100 times more steps |
   | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame | 3.9e-3 m, 1.0e-5 m/s (2024); 8.8e-3 m, 2.1e-5 m/s (2026); 2.35e-3 m, 5.9e-6 m/s in SSB mode, 2.6e-3 m across an impulse (CI run 41651463194; 2.5e-3 m at 1e-10 since #752, a Velocity-Verlet case, CI run 46982366452; across an impulse the worst on Linux, in the Validation category; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
   | The managed occultation of the Sun by the Earth from GALACTIC, against its ICRF twin and `gfoclt` on the SPK | within one tick (100 ns); 4.0e-7 s |
 
   The angular velocity of the CK's model is the rate of the SLERP of each interval, its mean at the samples, linear in
-  between: a property of the output step, like the interpolation residual. Two further figures are agreements, not
+  between: a property of the step of the record (`OutputStep`), like the interpolation residual. Two further figures are agreements, not
   accuracies: the library's angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, 9.9e-13 rad/s
-  (1.5e-12 rad/s in 2026), and its positions against `spkezr` on its SPK, two interpolations of the same stored states,
+  (1.5e-12 rad/s in 2026), and its positions against `spkezr` on its SPK, two interpolations of the same states in 11.x,
   7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8 segment of the
   native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m in SSB mode, 1.7e-3 m
   at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
 
-  The interpolation residual grows as the square of the output step: on the orbit of the tests (a = 6 778 km,
+  The interpolation residual grows as the square of the step of the record, `OutputStep`: on the orbit of the tests (a = 6 778 km,
   e = 0.001, i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and
   2.1e-3 rad at 1, 10 and 60 s outputs, the TRIAD after an impulse 5.9e-5 rad at 10 s (the worst at 10 s since #539, on
   the three platforms), a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s (`AttitudeRecordTests`); on the worst inclined
   state of the design of #537 (its reader 3, a probe on the DLLs of the base and of the prototype), 8.1e-7, 8.1e-5 and
   2.9e-3 rad; on a circular equatorial orbit, where the attitude turns at a constant rate about a fixed axis, 1.1e-10 rad
-  (the same reader). A shorter output step lowers it: the record is not densified between the outputs (#537, choice 1,
-  kept for #592). At 300 and 600 s outputs the front axis of a nadir attitude is 2.0° and 7.3° off nadir on that orbit, and
+  (the same reader). A shorter step lowers it: the record is not densified between its samples (#537, choice 1,
+  kept for #592). At 300 and 600 s the front axis of a nadir attitude is 2.0° and 7.3° off nadir on that orbit, and
   near the opposite of the body axis a single-vector law turns its roll by a full turn that the samples cut across (π in
   roll and 1.037° off nadir in #592's case at 60 s, the CK alike); the figures, what the residual does and does not
   reach, and how to reduce it are in [Attitudes, Frames and interpolation](attitudes.md#frames-and-interpolation).
@@ -949,11 +1017,11 @@ search for a `+S` correction.
 
 The managed path also throws `InvalidOperationException` (decisions 81 and 86 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L6; `ArgumentException`
-before 11.0.0) when the search window leaves the propagated states of the
-instrument's spacecraft or of a spacecraft target, which would be extrapolated, or meets a gap between the windows given
+before 11.0.0) when the search window leaves the trajectory of the
+instrument's spacecraft or of a spacecraft target ([The trajectory](#the-trajectory)), or meets a gap between the windows given
 to `AddPropagatedStates` ([#792](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/792)) (a spacecraft target is read up to its
 light time before the start for the reception corrections, or after the end for the transmission ones, `XLT` and `XCN`,
-milliseconds about the Earth, which its propagated states allow, as for `GetEphemeris`:
+milliseconds about the Earth, which its trajectory allows, as for `GetEphemeris`:
 [#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527), decided by S. Guillet,
 2026-11-17), and `InvalidOperationException` when the instrument's spacecraft
 has no attitude, when the observer is inside the ellipsoid of the target, or when the half-angles of a circle or an

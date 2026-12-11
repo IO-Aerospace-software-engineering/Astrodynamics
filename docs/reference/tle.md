@@ -268,14 +268,18 @@ With EGM2008 at degree 10 and no drag, the same ISS is 0.555 km, 0.788 km and 7.
 by default, with `--drag` NRLMSISE-00 at nominal space weather, or the U.S. Standard Atmosphere 1976 with
 `--atmosphere standard`); a TLE carries its centre, the Earth, its epoch and its frame ([command-line tool](cli.md)).
 
-A TLE spacecraft reads its stored states after a numerical propagation by any path (`GetEphemeris`, `WriteEphemeris`,
+A TLE spacecraft reads the solution of a numerical propagation by any path (`GetEphemeris`, `WriteEphemeris`,
 the window searches, the conjunction analysis with the check of #527, the avoidance options on its force model), and
-SGP4 otherwise: unpropagated, or sampled by `TlePropagator`, whose samples replace the stored states without changing the rule. One read
-of a sampled spacecraft is not SGP4 at the instant: `GetEphemeris` from its Earth without aberration interpolates the
-samples of `TlePropagator`, as before (SGP4 at the samples, 9.1e-4 m from it between them for the ISS at 60 s over one UTC hour, 7.6e-4 m before #598 moved the last sample to the window end), and
-reads SGP4 outside them (#527; it extrapolated them before, 20.7 m 6 min before the first sample); its geometric state,
-and the reads from any other body, are SGP4.
-`Spacecraft.ToOpm` writes the propagated state, in TEME, after a numerical propagation, and the SGP4 state otherwise,
+SGP4 at every epoch otherwise: unpropagated, sampled by `TlePropagator`, which stores nothing on it, or given tables by
+`AddPropagatedStates`, which serve its SPK only, one answer for every read
+([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet,
+2026-12-11; [The trajectory](spacecraft.md#the-trajectory)). Before 12.0.0 one read of a sampled spacecraft was not
+SGP4 at the instant: the samples of `TlePropagator` replaced its stored states, which `GetEphemeris` from its Earth
+without aberration interpolated (SGP4 at the samples, 9.1e-4 m from it between them for the ISS at 60 s over one UTC
+hour), while its geometric state and the reads from any other body were SGP4. The samples are those of the solution
+`TlePropagator` returns, read by `GetStateVector` and `Sample`; to write the SPK of a TLE spacecraft without a numerical
+propagation, give it those states by `AddPropagatedStates`.
+`Spacecraft.ToOpm` writes the state of the solution, in TEME, after a numerical propagation, and the SGP4 state otherwise,
 also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). Its impulses carry
 `MAN_REF_FRAME = ICRF` beside `REF_FRAME = TEME`: their delta-V is in ICRF, the frame of the propagation (#675), and is
 written unrotated (#841; `TEME` before 11.0.0, about 0.28° off for an epoch of 2021). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.

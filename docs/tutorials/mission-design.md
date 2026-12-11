@@ -137,7 +137,9 @@ var summary = scenario.Simulate(new PropagationOptions
 ```
 
 Each spacecraft's propagation builds its own integrator from the options, so one value serves them all. `OutputStep`
-is the step of the propagated states only. See [Integrators](../reference/integrators.md#choosing-the-integrator).
+is the step of the attitude record and of the SPK of each spacecraft only: since 12.0.0 a spacecraft reads the solution
+of its propagation at the epoch asked, exact to the integrator, whatever this step ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
+[The trajectory](../reference/spacecraft.md#the-trajectory)). See [Integrators](../reference/integrators.md#choosing-the-integrator).
 (The asynchronous `SimulateAsync` of 10.x, which stepped Velocity-Verlet at the output step, was removed in 11.0.0:
 `new VVIntegratorOptions { Step = step }` with `OutputStep = step` keeps its results bit for bit.)
 
