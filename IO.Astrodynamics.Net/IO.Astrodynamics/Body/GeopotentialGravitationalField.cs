@@ -661,6 +661,85 @@ public class GeopotentialGravitationalField : GravitationalField
     }
 
     /// <summary>
+    /// The three sums of the gradient of the harmonics, dV/dr, dV/dφ and dV/dλ, at a latitude and longitude: away from
+    /// the pole the recursion and the sums in one pass (<see cref="GeodesyLegendreRecursion.ComputeGradientSums"/>), near
+    /// it the table of <see cref="GeodesyLegendreRecursion.Compute"/> and the sums over it, the same doubles (#956).
+    /// </summary>
+    /// <param name="sinPhi">sin(φ), φ the geocentric latitude.</param>
+    /// <param name="cosPhi">cos(φ).</param>
+    /// <param name="cosLambda">cos(λ), λ the longitude.</param>
+    /// <param name="sinLambda">sin(λ).</param>
+    /// <param name="reOverR">The reference radius over the distance, Re / r.</param>
+    /// <param name="tablePath">The table and the sums over it wherever the latitude, as the tests compare them with the
+    /// one pass.</param>
+    /// <param name="dVdr">The radial sum.</param>
+    /// <param name="dVdPhi">The latitude sum.</param>
+    /// <param name="dVdLambda">The longitude sum.</param>
+    internal void GradientSums(double sinPhi, double cosPhi, double cosLambda, double sinLambda, double reOverR,
+        bool tablePath, out double dVdr, out double dVdPhi, out double dVdLambda)
+    {
+        // cos(m·λ) and sin(m·λ) via trig recurrence
+        _cosMLambda[0] = 1.0;
+        _sinMLambda[0] = 0.0;
+        if (MaxDegree >= 1)
+        {
+            _cosMLambda[1] = cosLambda;
+            _sinMLambda[1] = sinLambda;
+        }
+
+        for (int m = 2; m <= MaxDegree; m++)
+        {
+            _cosMLambda[m] = 2.0 * cosLambda * _cosMLambda[m - 1] - _cosMLambda[m - 2];
+            _sinMLambda[m] = 2.0 * cosLambda * _sinMLambda[m - 1] - _sinMLambda[m - 2];
+        }
+
+        if (!tablePath && !GeodesyLegendreRecursion.IsNearPole(cosPhi))
+        {
+            // The one pass, which writes P̄ and not dP̄: only this method reads _dP
+            _legendre.ComputeGradientSums(sinPhi, cosPhi, reOverR, _p, _c, _s, _cosMLambda, _sinMLambda, out dVdr,
+                out dVdPhi, out dVdLambda);
+            return;
+        }
+
+        // Compute Legendre table with derivatives, the doubles of LegendreFunctions.ComputeGeodesyNormalizedLegendreTable
+        _legendre.Compute(sinPhi, cosPhi, _p, _dP);
+
+        dVdr = 0.0;
+        dVdPhi = 0.0;
+        dVdLambda = 0.0;
+
+        for (int n = 2; n <= MaxDegree; n++)
+        {
+            double reOverRn = System.Math.Pow(reOverR, n);
+
+            int row = GeodesyLegendreRecursion.Index(n, 0);
+            for (int m = 0; m <= n; m++)
+            {
+                double Cnm = _c[row + m];
+                double Snm = _s[row + m];
+
+                double cosmL = _cosMLambda[m];
+                double sinmL = _sinMLambda[m];
+
+                double CcosSplussin = Cnm * cosmL + Snm * sinmL;
+                double ScosmCsin = Snm * cosmL - Cnm * sinmL;
+
+                double Pnm = _p[row + m];
+                double dPnm = _dP[row + m];
+
+                // Radial: -(n+1) * (Re/r)^n * P̄_nm * (C̄·cos(mλ) + S̄·sin(mλ))
+                dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
+
+                // Latitude: (Re/r)^n * dP̄_nm/dφ * (C̄·cos(mλ) + S̄·sin(mλ))
+                dVdPhi += reOverRn * dPnm * CcosSplussin;
+
+                // Longitude: m * (Re/r)^n * P̄_nm * (S̄·cos(mλ) - C̄·sin(mλ))
+                dVdLambda += m * reOverRn * Pnm * ScosmCsin;
+            }
+        }
+    }
+
+    /// <summary>
     /// Computes the full 3D gravitational acceleration including geopotential harmonics
     /// using the Montenbruck &amp; Gill spherical coordinate gradient formulation.
     /// </summary>
@@ -708,66 +787,14 @@ public class GeopotentialGravitationalField : GravitationalField
         double Re = HarmonicsConstants(observer).ReferenceRadius;
         double k = _harmonicsScale;
 
-        // Compute Legendre table with derivatives, the doubles of LegendreFunctions.ComputeGeodesyNormalizedLegendreTable
-        _legendre.Compute(sinPhi, cosPhi, _p, _dP);
-
-        // Pre-compute cos(m·λ) and sin(m·λ) via trig recurrence
-        double cosLambda = System.Math.Cos(lambda);
-        double sinLambda = System.Math.Sin(lambda);
-        _cosMLambda[0] = 1.0;
-        _sinMLambda[0] = 0.0;
-        if (MaxDegree >= 1)
-        {
-            _cosMLambda[1] = cosLambda;
-            _sinMLambda[1] = sinLambda;
-        }
-
-        for (int m = 2; m <= MaxDegree; m++)
-        {
-            _cosMLambda[m] = 2.0 * cosLambda * _cosMLambda[m - 1] - _cosMLambda[m - 2];
-            _sinMLambda[m] = 2.0 * cosLambda * _sinMLambda[m - 1] - _sinMLambda[m - 2];
-        }
-
-        // Sum the three gradient components:
+        // Pre-compute cos(m·λ) and sin(m·λ), then sum the three gradient components:
         //   dV/dr   (radial) — includes (n+1) factor
         //   dV/dφ   (latitude)
         //   dV/dλ   (longitude)
-        double dVdr = 0.0;
-        double dVdPhi = 0.0;
-        double dVdLambda = 0.0;
-
-        double reOverR = Re / r;
-        double reOverRn = reOverR; // Will be (Re/r)^n for n starting at 1; we init for n=2 below
-
-        for (int n = 2; n <= MaxDegree; n++)
-        {
-            reOverRn = System.Math.Pow(reOverR, n);
-
-            int row = GeodesyLegendreRecursion.Index(n, 0);
-            for (int m = 0; m <= n; m++)
-            {
-                double Cnm = _c[row + m];
-                double Snm = _s[row + m];
-
-                double cosmL = _cosMLambda[m];
-                double sinmL = _sinMLambda[m];
-
-                double CcosSplussin = Cnm * cosmL + Snm * sinmL;
-                double ScosmCsin = Snm * cosmL - Cnm * sinmL;
-
-                double Pnm = _p[row + m];
-                double dPnm = _dP[row + m];
-
-                // Radial: -(n+1) * (Re/r)^n * P̄_nm * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
-
-                // Latitude: (Re/r)^n * dP̄_nm/dφ * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdPhi += reOverRn * dPnm * CcosSplussin;
-
-                // Longitude: m * (Re/r)^n * P̄_nm * (S̄·cos(mλ) - C̄·sin(mλ))
-                dVdLambda += m * reOverRn * Pnm * ScosmCsin;
-            }
-        }
+        double cosLambda = System.Math.Cos(lambda);
+        double sinLambda = System.Math.Sin(lambda);
+        GradientSums(sinPhi, cosPhi, cosLambda, sinLambda, Re / r, tablePath: false, out double dVdr,
+            out double dVdPhi, out double dVdLambda);
 
         // Convert to acceleration in spherical coordinates, GM that of the central term:
         //   a_r = -(GM/r²) * [1 + k dVdr_sum]  (central body + harmonics)

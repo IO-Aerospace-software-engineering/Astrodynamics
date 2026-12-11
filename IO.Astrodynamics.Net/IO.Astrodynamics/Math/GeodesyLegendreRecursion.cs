@@ -169,4 +169,84 @@ internal sealed class GeodesyLegendreRecursion
             dP[row + n] = _sectoral[n] * (-sinPhi * p[previousRow + n - 1] + cosPhi * dP[previousRow + n - 1]);
         }
     }
+
+    /// <summary>
+    /// The three sums of the gradient of the geopotential in one pass over the table, away from the pole: the doubles
+    /// of <see cref="Compute"/> followed by the sums of
+    /// <see cref="IO.Astrodynamics.Body.GeopotentialGravitationalField.ComputeGravitationalAcceleration"/> (#956).
+    /// </summary>
+    /// <remarks>
+    /// P̄ row by row (n, then m), each entry by its formula of <see cref="Compute"/> (the column recursion for m ≤ n − 2,
+    /// the sub-diagonal for m = n − 1, the sectoral term for m = n), from the same entries, so the same doubles in another
+    /// order; dP̄_nm/dφ of the row by the formulas of <see cref="Compute"/>, not stored, only the diagonal dP̄_(n−1)(n−1)
+    /// carried to the next row; and the terms of the sums for n ≥ 2 in their order (n, then m) and by their expressions,
+    /// so every sum is the same sequence of operations. Only where <see cref="IsNearPole"/> is false: the derivatives of
+    /// the pole are those of <see cref="Compute"/>.
+    /// </remarks>
+    /// <param name="sinPhi">sin(φ), φ the geocentric latitude.</param>
+    /// <param name="cosPhi">cos(φ), not near the pole.</param>
+    /// <param name="reOverR">The reference radius over the distance, Re / r.</param>
+    /// <param name="p">Output: P̄_nm at <see cref="Index"/>(n, m), at least <see cref="Size"/> long.</param>
+    /// <param name="c">C̄_nm at <see cref="Index"/>(n, m).</param>
+    /// <param name="s">S̄_nm at <see cref="Index"/>(n, m).</param>
+    /// <param name="cosMLambda">cos(m λ), m from 0 to the degree.</param>
+    /// <param name="sinMLambda">sin(m λ), m from 0 to the degree.</param>
+    /// <param name="dVdr">The radial sum, Σ (n + 1) (Re/r)^n P̄_nm (C̄_nm cos mλ + S̄_nm sin mλ).</param>
+    /// <param name="dVdPhi">The latitude sum, Σ (Re/r)^n dP̄_nm/dφ (C̄_nm cos mλ + S̄_nm sin mλ).</param>
+    /// <param name="dVdLambda">The longitude sum, Σ m (Re/r)^n P̄_nm (S̄_nm cos mλ − C̄_nm sin mλ).</param>
+    internal void ComputeGradientSums(double sinPhi, double cosPhi, double reOverR, double[] p, double[] c, double[] s,
+        double[] cosMLambda, double[] sinMLambda, out double dVdr, out double dVdPhi, out double dVdLambda)
+    {
+        int maxDegree = MaxDegree;
+        dVdr = 0.0;
+        dVdPhi = 0.0;
+        dVdLambda = 0.0;
+        p[0] = 1.0;
+
+        // dP̄_(n−1)(n−1)/dφ, dP̄_00 = 0 for the first row
+        double dPDiagonal = 0.0;
+        int previousRow = 0;
+        int secondPreviousRow = 0;
+        for (int n = 1; n <= maxDegree; n++)
+        {
+            int row = previousRow + n;
+            for (int m = 0; m <= n - 2; m++)
+            {
+                p[row + m] = _a[row + m] * sinPhi * p[previousRow + m] - _b[row + m] * p[secondPreviousRow + m];
+            }
+
+            p[row + n - 1] = _subDiagonal[n - 1] * sinPhi * p[previousRow + n - 1];
+            p[row + n] = _sectoral[n] * cosPhi * p[previousRow + n - 1];
+            double dPnn = _sectoral[n] * (-sinPhi * p[previousRow + n - 1] + cosPhi * dPDiagonal);
+
+            if (n >= 2)
+            {
+                double reOverRn = System.Math.Pow(reOverR, n);
+                for (int m = 0; m <= n; m++)
+                {
+                    double Cnm = c[row + m];
+                    double Snm = s[row + m];
+
+                    double cosmL = cosMLambda[m];
+                    double sinmL = sinMLambda[m];
+
+                    double CcosSplussin = Cnm * cosmL + Snm * sinmL;
+                    double ScosmCsin = Snm * cosmL - Cnm * sinmL;
+
+                    double Pnm = p[row + m];
+                    double dPnm = m == n
+                        ? dPnn
+                        : (-n * sinPhi * p[row + m] + _c[row + m] * p[previousRow + m]) / cosPhi;
+
+                    dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
+                    dVdPhi += reOverRn * dPnm * CcosSplussin;
+                    dVdLambda += m * reOverRn * Pnm * ScosmCsin;
+                }
+            }
+
+            dPDiagonal = dPnn;
+            secondPreviousRow = previousRow;
+            previousRow = row;
+        }
+    }
 }
