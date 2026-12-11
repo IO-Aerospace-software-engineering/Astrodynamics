@@ -45,13 +45,13 @@ public class SolutionTrajectoryTests
     }
 
     /// <summary>A read stepped 1.3 s beyond an end against the longer propagation, RK7(8) at 1e-9, m: 1.009e-7 m on Linux
-    /// x64 (before the start; 5.6e-8 m past the end, 6.1e-8 m for the XLT read from the Moon; 2026-12-11). Provisional,
-    /// twice the Linux value until the CI logs of the three platforms set it.</summary>
+    /// x64, Windows x64 and macOS arm64 alike (before the start; 5.6e-8 m past the end, 6.1e-8 m for the XLT read from the
+    /// Moon; CI run 48881200296, 2026-12-11); twice the worst, rounded up.</summary>
     internal const double MarginRk = 2.1e-7;
 
-    /// <summary>The same in Velocity-Verlet at 1 s, m: 1.097e-3 m on Linux x64 (past the end and the XLT read; 2026-12-11),
-    /// the difference of two Velocity-Verlet integrations whose steps fall differently. Provisional, as
-    /// <see cref="MarginRk"/>.</summary>
+    /// <summary>The same in Velocity-Verlet at 1 s, m: 1.097e-3 m on the three platforms alike (past the end and the XLT
+    /// read; CI run 48881200296, 2026-12-11), the difference of two Velocity-Verlet integrations whose steps fall differently; twice the
+    /// worst, rounded up.</summary>
     internal const double MarginVv = 2.2e-3;
 
     private static readonly Time Start = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);

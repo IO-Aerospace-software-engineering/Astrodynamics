@@ -149,8 +149,8 @@ public class PropagatedArcsTests
     /// (<see cref="ArcRun.AnchoredVelocityBefore"/>), the read being the solution since #955 (decided by S. Guillet,
     /// 2026-12-11; before, the Lagrange read of the stored states with the integrator's state at the event, 4.90e-12 m/s from
     /// the reference on the three platforms, CI run 41689602272): the error of the solution there, which this bound took
-    /// against the solution when the managed read lay within 1e-11 m/s of the reference. 1.40e-8 m/s on Linux x64
-    /// (Apogee, 10 s, 2026-12-11). Its history against the solution: with the noise of
+    /// against the solution when the managed read lay within 1e-11 m/s of the reference. 1.40e-8 m/s on Linux x64,
+    /// Windows x64 and macOS arm64 alike (Apogee, 10 s; CI run 48881200296, 2026-12-11). Its history against the solution: with the noise of
     /// #576 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on Linux / Windows / macOS arm64 (CI run 41651463194, no assertion); with the
     /// direct difference near the Earth 5.412e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike (Apogee, 10 s, CI run
     /// 44225490669), the error of the shortened step of <c>InterpolateAt</c> at the SSB tolerance of 1e-9 (the managed read

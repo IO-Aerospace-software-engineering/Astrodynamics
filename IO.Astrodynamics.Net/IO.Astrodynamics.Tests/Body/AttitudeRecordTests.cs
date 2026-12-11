@@ -238,8 +238,8 @@ public class AttitudeRecordTests
     /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s before
     /// #955, when both read the outputs; since #955 the managed search reads the Velocity-Verlet solution, the cubic
     /// Hermite of its steps of the output step, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
-    /// position: 1.92e-5 s on Linux x64 (2026-12-11). Provisional, twice the Linux value until the CI logs of the three
-    /// platforms set it.</summary>
+    /// position: 1.92e-5 s on Linux x64, Windows x64 and macOS arm64 alike (CI run 48881200296, 2026-12-11); twice the worst, rounded
+    /// up.</summary>
     internal const double OccultationAgainstGfoclt = 3.9e-5;
 
     /// <summary>The SLERP residual against the law at 1 s outputs. Worst 5.73e-7 rad (InstrumentTriad; Nadir

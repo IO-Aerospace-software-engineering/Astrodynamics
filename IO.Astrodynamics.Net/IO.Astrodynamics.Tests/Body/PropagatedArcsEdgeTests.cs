@@ -56,8 +56,8 @@ public class PropagatedArcsEdgeTests
 
     /// <summary>The same in Velocity-Verlet since #955: the managed search reads the solution, the cubic Hermite of its
     /// steps, and <c>gfoclt</c> and <c>gftfov</c> the Lagrange of the SPK at the output grid, 0.154 m apart in LEO at a step
-    /// of 10 s. 1.93e-5 s on Linux x64 (the occultation, 2026-12-11). Provisional, twice the Linux value until the CI logs
-    /// of the three platforms set it.</summary>
+    /// of 10 s. 1.93e-5 s on Linux x64, Windows x64 and macOS arm64 alike (the occultation; CI run 48881200296, 2026-12-11); twice the
+    /// worst, rounded up.</summary>
     internal const double EdgesAgainstSpiceVv = 3.9e-5;
 
     /// <summary>The TCA of a conjunction read through the stored states against the same analysis on the RK7(8) solutions:
