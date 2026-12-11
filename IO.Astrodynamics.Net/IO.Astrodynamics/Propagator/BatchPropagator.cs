@@ -36,7 +36,7 @@ namespace IO.Astrodynamics.Propagator;
 /// still is:
 /// Each <see cref="IO.Astrodynamics.Body.CelestialBody"/> constructed with geopotential parameters
 /// owns a <see cref="IO.Astrodynamics.Body.GeopotentialGravitationalField"/> that uses pre-allocated
-/// mutable buffers (<c>_P</c>, <c>_dP</c> Legendre tables and <c>_cosMLambda</c>, <c>_sinMLambda</c>
+/// mutable buffers (<c>_p</c>, <c>_dP</c> Legendre tables and <c>_cosMLambda</c>, <c>_sinMLambda</c>
 /// trig arrays). These buffers are overwritten on every acceleration evaluation, so concurrent
 /// access from multiple threads causes data races.
 /// </para>

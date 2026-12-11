@@ -33,14 +33,23 @@ public class GeopotentialGravitationalField : GravitationalField
     // The lowest degree of the harmonics: the models give none at degrees 0 and 1
     private const int FirstHarmonicDegree = 2;
 
-    // Pre-allocated buffers for performance
-    private readonly double[][] _P;
-    private readonly double[][] _dP;
+    // The recursion of the Legendre functions up to MaxDegree, shared by every field of that degree (#956)
+    private readonly GeodesyLegendreRecursion _legendre;
+
+    // Pre-allocated buffers for performance: P̄_nm and dP̄_nm/dφ in flat triangular tables, at
+    // GeodesyLegendreRecursion.Index(n, m) (#956)
+    private readonly double[] _p;
+    private readonly double[] _dP;
     private readonly double[] _cosMLambda;
     private readonly double[] _sinMLambda;
 
-    // 2D indexed coefficients for O(1) access: _coefficients[n][m]
+    // 2D indexed coefficients for O(1) access: _coefficients[n][m], read by the partials
     private readonly GeopotentialCoefficient[][] _coefficients;
+
+    // C̄_nm and S̄_nm of _coefficients in flat triangular tables, at GeodesyLegendreRecursion.Index(n, m), read by the
+    // sums of the acceleration (#956)
+    private readonly double[] _c;
+    private readonly double[] _s;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GeopotentialGravitationalField"/> class.
@@ -133,8 +142,13 @@ public class GeopotentialGravitationalField : GravitationalField
         MaxDegree = maxDegrees;
         _geopotentialModelReader = geopotentialModelReader;
 
-        // Allocate Legendre buffers
-        (_P, _dP) = LegendreFunctions.AllocateLegendreTable(MaxDegree);
+        // The recursion of its degree and the Legendre buffers; a field of degree 0 or 1 evaluates no harmonic
+        if (MaxDegree >= FirstHarmonicDegree)
+        {
+            _legendre = GeodesyLegendreRecursion.ForDegree(MaxDegree);
+            _p = new double[_legendre.Size];
+            _dP = new double[_legendre.Size];
+        }
 
         // Allocate trig buffers
         _cosMLambda = new double[MaxDegree + 1];
@@ -162,6 +176,21 @@ public class GeopotentialGravitationalField : GravitationalField
                         $"The geopotential model file has no coefficient for n = {n}, m = {m}, a harmonic of degree " +
                         $"{maxDegrees}; its highest degree is {_geopotentialModelReader.MaximumDegree}. Give a complete model " +
                         "file, or a degree below the missing harmonic.");
+                }
+            }
+        }
+
+        // The same coefficients in flat tables, for the sums of the acceleration
+        if (_legendre != null)
+        {
+            _c = new double[_legendre.Size];
+            _s = new double[_legendre.Size];
+            for (int n = 0; n <= MaxDegree; n++)
+            {
+                for (int m = 0; m <= n; m++)
+                {
+                    _c[GeodesyLegendreRecursion.Index(n, m)] = _coefficients[n][m].C;
+                    _s[GeodesyLegendreRecursion.Index(n, m)] = _coefficients[n][m].S;
                 }
             }
         }
@@ -679,8 +708,8 @@ public class GeopotentialGravitationalField : GravitationalField
         double Re = HarmonicsConstants(observer).ReferenceRadius;
         double k = _harmonicsScale;
 
-        // Compute Legendre table with derivatives
-        LegendreFunctions.ComputeGeodesyNormalizedLegendreTable(MaxDegree, sinPhi, cosPhi, _P, _dP);
+        // Compute Legendre table with derivatives, the doubles of LegendreFunctions.ComputeGeodesyNormalizedLegendreTable
+        _legendre.Compute(sinPhi, cosPhi, _p, _dP);
 
         // Pre-compute cos(m·λ) and sin(m·λ) via trig recurrence
         double cosLambda = System.Math.Cos(lambda);
@@ -714,11 +743,11 @@ public class GeopotentialGravitationalField : GravitationalField
         {
             reOverRn = System.Math.Pow(reOverR, n);
 
+            int row = GeodesyLegendreRecursion.Index(n, 0);
             for (int m = 0; m <= n; m++)
             {
-                var coeff = _coefficients[n][m];
-                double Cnm = coeff.C;
-                double Snm = coeff.S;
+                double Cnm = _c[row + m];
+                double Snm = _s[row + m];
 
                 double cosmL = _cosMLambda[m];
                 double sinmL = _sinMLambda[m];
@@ -726,8 +755,8 @@ public class GeopotentialGravitationalField : GravitationalField
                 double CcosSplussin = Cnm * cosmL + Snm * sinmL;
                 double ScosmCsin = Snm * cosmL - Cnm * sinmL;
 
-                double Pnm = _P[n][m];
-                double dPnm = _dP[n][m];
+                double Pnm = _p[row + m];
+                double dPnm = _dP[row + m];
 
                 // Radial: -(n+1) * (Re/r)^n * P̄_nm * (C̄·cos(mλ) + S̄·sin(mλ))
                 dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
