@@ -77,14 +77,9 @@ public class PropagatorBaseStorableStepTests
     private sealed class UserPropagator : PropagatorBase
     {
         internal UserPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator)
-            : base(window, spacecraft, integrator, OutputStep)
+            : base(window, spacecraft, integrator)
         {
             InitialState = spacecraft.InitialOrbitalParameters.ToStateVector();
-        }
-
-        protected override void StorePropagatedStates(StateVector[] outputStates)
-        {
-            Spacecraft.AddPropagatedStates(outputStates);
         }
     }
 

@@ -110,11 +110,7 @@ public class ForceModelDefectTests
     private sealed class UserPropagator : PropagatorBase
     {
         internal UserPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT)
-            : base(window, spacecraft, integrator, deltaT)
-        {
-        }
-
-        protected override void StorePropagatedStates(StateVector[] outputStates)
+            : base(window, spacecraft, integrator)
         {
         }
     }
@@ -667,7 +663,7 @@ public class ForceModelDefectTests
         user.Initialize((StateVector)userSpacecraft.InitialOrbitalParameters);
 
         // Act
-        new CentralBodyPropagator(OneHour, userSpacecraft, user, Step).Propagate();
+        new CentralBodyPropagator(OneHour, userSpacecraft, user).Propagate();
 
         Run("RK78 constructor", builtSpacecraft, new CelestialItem[] { earth }, false, false);
 
@@ -740,8 +736,8 @@ public class ForceModelDefectTests
                 case "Propagate covariance": spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }); break;
                 case "constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate(); break;
                 case "covariance constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }).Propagate(); break;
-                case "IIntegrator constructor": new CentralBodyPropagator(window, spacecraft, integrator, step).Propagate(); break;
-                case "IIntegrator covariance constructor": new CentralBodyPropagator(window, spacecraft, integrator, step, Stm).Propagate(); break;
+                case "IIntegrator constructor": new CentralBodyPropagator(window, spacecraft, integrator).Propagate(); break;
+                case "IIntegrator covariance constructor": new CentralBodyPropagator(window, spacecraft, integrator, Stm).Propagate(); break;
                 case "Scenario": NewScenario().Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step }); break;
                 case "Scenario factory": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None }); break;
                 case "Scenario covariance": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = Stm }); break;

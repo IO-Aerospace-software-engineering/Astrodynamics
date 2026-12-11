@@ -168,8 +168,7 @@ public class SwitchingFunctionProbeTests
         integrator.AddForce(new ThirdBodyPerturbation(moon, earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, earth));
         integrator.AddForce(solarRadiation);
-        var solution = new CentralBodyPropagator(new Window(Start, Start.AddHours(3.0)), spacecraft, integrator,
-            TimeSpan.FromSeconds(60.0)).Propagate();
+        var solution = new CentralBodyPropagator(new Window(Start, Start.AddHours(3.0)), spacecraft, integrator).Propagate();
         return (solution, solarRadiation as EveryFunctionProbes);
     }
 

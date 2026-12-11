@@ -118,7 +118,7 @@ public class CovarianceRemediationTests : IClassFixture<PartialsTestCases>
         exception = Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Window, NewSpacecraft(-4052, state), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, CovariancePropagation = Covariance }));
         Assert.Contains(reason, exception.Message);
         exception = Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Window,
-            NewSpacecraft(-4053, state), new RK78Integrator(), Step, Covariance));
+            NewSpacecraft(-4053, state), new RK78Integrator(), Covariance));
         Assert.Contains(reason, exception.Message);
         exception = Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Window, NewSpacecraft(-4054, state), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, CovariancePropagation = Covariance }));
         Assert.Contains(reason, exception.Message);
@@ -288,7 +288,7 @@ public class CovarianceRemediationTests : IClassFixture<PartialsTestCases>
             return integrator;
         }
 
-        var expectedWithItsForces = new CentralBodyPropagator(Window, NewSpacecraft(-4061, reference), WithGravity(reference), Step,
+        var expectedWithItsForces = new CentralBodyPropagator(Window, NewSpacecraft(-4061, reference), WithGravity(reference),
             Covariance).Propagate().GetCovariance(end);
 
         // Act: every explicit propagation of the covariance
@@ -303,7 +303,7 @@ public class CovarianceRemediationTests : IClassFixture<PartialsTestCases>
                 new PropagationTask(NewSpacecraft(-4065, remediated), Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, CovariancePropagation = Covariance })
             }).Results[0].Solution.GetCovariance(end)
         };
-        var withItsForces = new CentralBodyPropagator(Window, NewSpacecraft(-4066, remediated), WithGravity(remediated), Step,
+        var withItsForces = new CentralBodyPropagator(Window, NewSpacecraft(-4066, remediated), WithGravity(remediated),
             Covariance).Propagate().GetCovariance(end);
         var scenario = new Scenario("remediated", new Astrodynamics.Mission.Mission("remediated"), Window);
         var spacecraft = NewSpacecraft(-4067, remediated);

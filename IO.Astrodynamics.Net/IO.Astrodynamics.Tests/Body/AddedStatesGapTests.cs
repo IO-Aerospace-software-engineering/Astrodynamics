@@ -112,7 +112,7 @@ public class AddedStatesGapTests
         Assert.Equal(2, both.PropagatedArcs.Count);
         LabelAssert.Equal(first.Select(x => x.Epoch), both.PropagatedArcs[0].Select(x => x.Epoch));
         LabelAssert.Equal(second.Select(x => x.Epoch), both.PropagatedArcs[1].Select(x => x.Epoch));
-        LabelAssert.Equal(new Window(Start, Start.AddSeconds(21600.0)), both.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(Start, Start.AddSeconds(21600.0)), both.TrajectoryCoverage);
 
         // A read in the gap throws, by GetGeometricStateRelativeTo and by the GetEphemeris short-circuit, as outside (#527)
         foreach (double s in new[] { 3600.5, 3660.0, 10800.0, 17999.5 })
@@ -415,14 +415,14 @@ public class AddedStatesGapTests
         spacecraft.AddPropagatedStates(States(orbit, 18000.0, 21600.0));
 
         // Inside one arc: accepted, its ends included
-        spacecraft.CheckInterpolatedStatesCover(new Window(Start, Start.AddSeconds(3600.0)), "search window");
-        spacecraft.CheckInterpolatedStatesCover(new Window(Start.AddSeconds(18000.0), Start.AddSeconds(21600.0)), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(Start, Start.AddSeconds(3600.0)), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(Start.AddSeconds(18000.0), Start.AddSeconds(21600.0)), "search window");
 
         // Across the gap, over it, in it: refused
         foreach (var (from, to) in new[] { (0.0, 21600.0), (3000.0, 3601.0), (3600.0, 18000.0), (7200.0, 10800.0), (17999.0, 18600.0) })
         {
             var window = new Window(Start.AddSeconds(from), Start.AddSeconds(to));
-            Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(window, "search window"));
+            Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(window, "search window"));
         }
 
         // The conjunction analysis of the ILocalizable overloads refuses it before any search, with InvalidOperationException,
@@ -474,8 +474,8 @@ public class AddedStatesGapTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetEphemeris(lone.Epoch, moon, Frame.ICRF, Aberration.LT));
 
         // The window of its epoch alone is covered; any wider is not
-        spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch), "search window");
-        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch.AddSeconds(1.0)), "search window"));
+        spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch), "search window");
+        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch.AddSeconds(1.0)), "search window"));
 
         var directory = Directory.CreateDirectory(Path.Combine("Data/User/AddedStatesGap", "one"));
         var file = new FileInfo(Path.Combine(directory.FullName, "lone.bsp"));
@@ -511,7 +511,7 @@ public class AddedStatesGapTests
         spacecraft.AddPropagatedStates(new StateVector(new Vector3(8000000.0, 0.0, 0.0), new Vector3(0.0, 7000.0, 0.0), earth,
             Start.AddSeconds(3600.0), Frame.ECLIPJ2000));
         var lone = Assert.Single(Assert.Single(spacecraft.PropagatedArcs));
-        LabelAssert.Equal(new Window(lone.Epoch, lone.Epoch), spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(lone.Epoch, lone.Epoch), spacecraft.TrajectoryCoverage);
 
         // Its exact epoch: the stored state, on every reader
         AssertSameState(lone, spacecraft.GetGeometricStateRelativeTo(lone.Epoch, earth));
@@ -536,9 +536,9 @@ public class AddedStatesGapTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetEphemeris(lone.Epoch, moon, Frame.ICRF, Aberration.LT));
 
         // A window argument: its epoch alone is covered, any wider is refused before any search
-        spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch), "search window");
         var wider = new Window(lone.Epoch, lone.Epoch.AddSeconds(600.0));
-        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(wider, "search window"));
+        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(wider, "search window"));
         var secondary = NewSpacecraft(-7986, new StateVector(new Vector3(-7378137.0, 0.0, 1000.0), new Vector3(0.0, -5509.9, -4623.4), earth, Start, Frame.ICRF));
         Assert.Throws<InvalidOperationException>(() => ConjunctionAssessment.Analyze(spacecraft, secondary, wider));
         Assert.Throws<InvalidOperationException>(() => moon.FindDistanceWindows(wider, spacecraft, RelationalOperator.GreaterThan, 1.0, new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) }).ToArray());
@@ -557,7 +557,7 @@ public class AddedStatesGapTests
 
         // No state stored: the two-body orbit of the initial orbital parameters, in ICRF
         var unpropagated = NewSpacecraft(-7987, orbit);
-        Assert.Null(unpropagated.InterpolatedStatesWindow);
+        Assert.Null(unpropagated.TrajectoryCoverage);
         foreach (double s in new[] { 0.0, 3600.0, 4200.0 })
         {
             var t = Start.AddSeconds(s);

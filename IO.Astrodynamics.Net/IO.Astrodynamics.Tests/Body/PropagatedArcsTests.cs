@@ -356,7 +356,7 @@ public class PropagatedArcsTests
         var stored = run.Spacecraft.PropagatedStates;
         foreach (var tc in run.ImpulseEpochs)
         {
-            Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < PropagatedEphemeris.DropFraction * run.Step.TotalSeconds
+            Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < SpkArcs.DropFraction * run.Step.TotalSeconds
                                                && run.Solution.StateVectors.Any(o => o.Epoch == x.Epoch));
         }
 
@@ -365,8 +365,8 @@ public class PropagatedArcsTests
             var output = run.Window.StartDate.AddSeconds(1980.0);
             double distance = System.Math.Abs((output - run.ImpulseEpochs[0]).TotalSeconds);
             // At a tenth of the step (1 s at 10 s outputs) the root of RK7(8) falls on either side of the threshold
-            if (System.Math.Abs(distance - PropagatedEphemeris.DropFraction * run.Step.TotalSeconds) > 1e-6)
-                Assert.Equal(distance >= PropagatedEphemeris.DropFraction * run.Step.TotalSeconds, stored.Any(x => x.Epoch == output));
+            if (System.Math.Abs(distance - SpkArcs.DropFraction * run.Step.TotalSeconds) > 1e-6)
+                Assert.Equal(distance >= SpkArcs.DropFraction * run.Step.TotalSeconds, stored.Any(x => x.Epoch == output));
         }
 
         bool chain = run.Maneuver == "Chain4";

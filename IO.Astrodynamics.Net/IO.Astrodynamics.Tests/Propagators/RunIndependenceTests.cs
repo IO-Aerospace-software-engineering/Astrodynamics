@@ -110,7 +110,7 @@ public class RunIndependenceTests
             integrator = rk;
         }
 
-        return new CentralBodyPropagator(window, spacecraft, integrator, Step);
+        return new CentralBodyPropagator(window, spacecraft, integrator);
     }
 
     // What a run leaves on a spacecraft, compared bit for bit
@@ -419,7 +419,7 @@ public class RunIndependenceTests
         Assert.Empty(spacecraft.Frame.GetStateOrientationsToIcrf());
         Assert.Equal(1, spacecraft.PropagatedArcs.Count);
         AssertSameStates(StoredSamples(solution), spacecraft.PropagatedStates);
-        Assert.Null(spacecraft.InterpolatedStatesWindow);
+        Assert.Null(spacecraft.TrajectoryCoverage);
     }
 
     [Fact]

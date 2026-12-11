@@ -190,7 +190,7 @@ public class UnreachedAttitudeTests
         spacecraft.SetManeuvers(apogee, nadir);
         using var source = new CancellationTokenSource();
         var integrator = new OuterIntegrator(earth, afterEvent: source.Cancel);
-        var propagator = new CentralBodyPropagator(Hours(3.0), spacecraft, integrator, Output);
+        var propagator = new CentralBodyPropagator(Hours(3.0), spacecraft, integrator);
 
         Assert.Throws<OperationCanceledException>(() => propagator.Propagate(source.Token));
 
@@ -305,7 +305,7 @@ public class UnreachedAttitudeTests
         var apogee = ApogeeRaise(earth, engine);
         spacecraft.SetManeuvers(first, second, apogee);
         var integrator = new OuterIntegrator(earth, beforeFirstSegment: () => throw new ForcedFailure());
-        var propagator = new CentralBodyPropagator(Hours(3.0), spacecraft, integrator, Output);
+        var propagator = new CentralBodyPropagator(Hours(3.0), spacecraft, integrator);
 
         Assert.Throws<ForcedFailure>(() => propagator.Propagate());
 

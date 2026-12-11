@@ -275,7 +275,7 @@ public class ManeuverInferenceTests
         var otherRaise = new ApogeeHeightManeuver(8000e3, null, S, TimeSpan.Zero, null);
         other.SetManeuvers(otherRaise);
         var throwing = new ThrowingIntegrator();
-        var throwingPropagator = new CentralBodyPropagator(TwoHours, other, throwing, Output);
+        var throwingPropagator = new CentralBodyPropagator(TwoHours, other, throwing);
         throwing.Throw = true;
         Assert.Throws<InvalidOperationException>(() => throwingPropagator.Propagate());
         Assert.Null(otherRaise.Engine);

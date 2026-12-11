@@ -193,7 +193,7 @@ public class PropagationOptionsPathTests
         var spacecraft = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
         var integrator = new RK78Integrator();
         integrator.AddForce(new Propagator.Forces.GravitationalAcceleration(PlanetsAndMoons.EarthBody));
-        var solution = new CentralBodyPropagator(OneHour, spacecraft, integrator, Output).Propagate();
+        var solution = new CentralBodyPropagator(OneHour, spacecraft, integrator).Propagate();
         Assert.Null(solution.Options);
     }
 

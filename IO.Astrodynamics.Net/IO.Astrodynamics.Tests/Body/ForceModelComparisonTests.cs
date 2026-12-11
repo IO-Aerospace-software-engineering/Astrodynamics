@@ -67,7 +67,7 @@ public class ForceModelComparisonTests
     /// <summary>A subclass of the propagator that builds forces from bodies of its own choice.</summary>
     private sealed class ForceBuilderProbe : CentralBodyPropagator
     {
-        private ForceBuilderProbe(Spacecraft spacecraft) : base(default, spacecraft, new RK78Integrator(), TimeSpan.FromSeconds(1.0))
+        private ForceBuilderProbe(Spacecraft spacecraft) : base(default, spacecraft, new RK78Integrator())
         {
         }
 

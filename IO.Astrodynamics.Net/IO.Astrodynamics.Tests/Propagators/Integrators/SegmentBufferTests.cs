@@ -220,8 +220,7 @@ public class SegmentBufferTests
         var spacecraft = NewSpacecraft(false);
         var integrator = new RK78Integrator(1e-5);
         var exception = Assert.Throws<ArgumentException>(() =>
-            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
-                TimeSpan.FromSeconds(60.0)));
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator));
         Assert.Equal("integrator", exception.ParamName);
     }
 
@@ -349,8 +348,7 @@ public class SegmentBufferTests
         var spacecraft = NewSpacecraft(false);
         var integrator = new VVIntegrator(TimeSpan.FromTicks(1));
         var exception = Assert.Throws<ArgumentException>(() =>
-            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
-                TimeSpan.FromSeconds(60.0)));
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator));
         Assert.Equal("integrator", exception.ParamName);
         Assert.Contains("Take a longer step.", exception.Message);
     }

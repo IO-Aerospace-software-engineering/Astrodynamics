@@ -201,7 +201,7 @@ public class PropagatedArcsEdgeTests
             {
                 // Just before the end: the later arc, filled
                 Assert.Equal(2, arcs.Count);
-                Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[1].Length);
+                Assert.Equal(SpkArcs.FilledArcStates, arcs[1].Length);
                 // The last state of the filled arc is the last output, the solution at the end
                 Assert.Equal(0.0, managedVelocity);
                 Assert.Equal(0.0, managedPosition);
@@ -320,7 +320,7 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(2, boundary.Length);
         LabelAssert.Equal(target < 1.0 ? window.StartDate : tc, boundary[0].Epoch);
         LabelAssert.Equal(target < 1.0 ? tc : window.EndDate, boundary[1].Epoch);
-        LabelAssert.Equal(window, spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(window, spacecraft.TrajectoryCoverage);
 
         var spk = NewSpk(spacecraft.Name.ToLowerInvariant());
         spacecraft.WriteEphemeris(spk);
@@ -458,7 +458,7 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(2, events.Length);
         var (t1, t2) = (events[0], events[1]);
         double separation = (t2 - t1).TotalSeconds;
-        bool oneEpoch = separation <= PropagatedEphemeris.SameEpochTolerance;
+        bool oneEpoch = separation <= SpkArcs.SameEpochTolerance;
         Assert.Equal(d < 2.0e-6, oneEpoch);
 
         // The reference after both at t: the solution after the first impulse at t1, plus the second impulse's ΔV, carried
@@ -646,7 +646,7 @@ public class PropagatedArcsEdgeTests
         // The filled states: the covariance of their epoch
         double filled = 0.0;
         int filledStates = 0;
-        foreach (var arc in arcs.Where(a => a.Length == PropagatedEphemeris.FilledArcStates))
+        foreach (var arc in arcs.Where(a => a.Length == SpkArcs.FilledArcStates))
         {
             for (int i = 1; i < arc.Length - 1; i++)
             {
@@ -673,7 +673,7 @@ public class PropagatedArcsEdgeTests
             Assert.True(filled <= RotatedCovariance, $"filled {filled:E3}");
         }
 
-        Assert.Equal(maneuver == "CombinedLate" ? PropagatedEphemeris.FilledArcStates - 2 : 0, filledStates);
+        Assert.Equal(maneuver == "CombinedLate" ? SpkArcs.FilledArcStates - 2 : 0, filledStates);
     }
 
     /// <summary>
@@ -698,13 +698,13 @@ public class PropagatedArcsEdgeTests
         var solution = spacecraft.Propagate(new Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var arc = spacecraft.PropagatedArcs[0];
         var tc = solution.Segments[1].BaseEpoch;
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arc.Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arc.Length);
         LabelAssert.Equal(Start, arc[0].Epoch);
         LabelAssert.Equal(tc, arc[^1].Epoch);
         double span = (tc - Start).TotalSeconds;
         for (int i = 1; i < arc.Length - 1; i++)
         {
-            LabelAssert.Equal(Start.AddSeconds(span * i / (PropagatedEphemeris.FilledArcStates - 1)), arc[i].Epoch);
+            LabelAssert.Equal(Start.AddSeconds(span * i / (SpkArcs.FilledArcStates - 1)), arc[i].Epoch);
             var expected = solution.GetStateVector(arc[i].Epoch);
             Assert.Equal(expected.Position, arc[i].Position);
             Assert.Equal(expected.Velocity, arc[i].Velocity);
@@ -736,7 +736,7 @@ public class PropagatedArcsEdgeTests
         double worst = 0.0, worstBefore = 0.0;
         foreach (var output in run.Solution.StateVectors)
         {
-            var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= PropagatedEphemeris.SameEpochTolerance);
+            var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= SpkArcs.SameEpochTolerance);
             if (tc == default) continue;
             atImpulses++;
             Assert.DoesNotContain(stored, x => x.Epoch == output.Epoch && x.Epoch != tc);
@@ -838,7 +838,7 @@ public class PropagatedArcsEdgeTests
         propagated.AddPropagatedStates(first, last);
         Assert.Same(first, propagated.PropagatedArcs[0][0]);
         Assert.Same(last, propagated.PropagatedArcs[^1][^1]);
-        LabelAssert.Equal(new Window(first.Epoch, last.Epoch), propagated.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(first.Epoch, last.Epoch), propagated.TrajectoryCoverage);
     }
 
     // The segments of an SPK by dafus where the native library is known to export CSPICE (Linux), null elsewhere

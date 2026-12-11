@@ -135,7 +135,7 @@ public class PropagatedEphemerisTests
         ephemeris.Set(outputs, impulses, t => State((t - T0).TotalSeconds));
         var arcs = ephemeris.Arcs;
         Assert.Equal(3, arcs.Count);
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[0].Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arcs[0].Length);
         Assert.Same(outputs[0], arcs[0][0]);
         Assert.Same(impulses[0].Before, arcs[0][^1]);
         for (int i = 1; i < arcs[0].Length; i++) Assert.True(arcs[0][i].Epoch > arcs[0][i - 1].Epoch);
@@ -156,7 +156,7 @@ public class PropagatedEphemerisTests
     }
 
     /// <summary>
-    /// Two impulses within 2 µs (<see cref="PropagatedEphemeris.SameEpochTolerance"/>) are one epoch (#579, decided by S.
+    /// Two impulses within 2 µs (<see cref="SpkArcs.SameEpochTolerance"/>) are one epoch (#579, decided by S.
     /// Guillet, 2026-11-17): the arc after them opens at the first impulse with the state after both, the position of the
     /// first impulse and its velocity plus the jump of the second, so that a read at the first impulse, between them and at
     /// the second gives the state after both, as for two impulses at one event. Before, the arc after them opened at the
@@ -178,7 +178,7 @@ public class PropagatedEphemerisTests
         ephemeris.Set(outputs, impulses, t => State((t - T0).TotalSeconds));
         var t1 = impulses[0].Epoch;
         var t2 = impulses[1].Epoch;
-        bool oneEpoch = (t2 - t1).TotalSeconds <= PropagatedEphemeris.SameEpochTolerance;
+        bool oneEpoch = (t2 - t1).TotalSeconds <= SpkArcs.SameEpochTolerance;
         var atT1 = ephemeris.Interpolate(t1);
         var between = ephemeris.Interpolate(t1.AddSeconds(0.5 * (t2 - t1).TotalSeconds));
         var atT2 = ephemeris.Interpolate(t2);
@@ -266,9 +266,9 @@ public class PropagatedEphemerisTests
         Assert.Equal(new[] { 50.9, 60.0, 70.0, 80.0, 90.0, 98.9 }, arcs[1].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Equal(new[] { 98.9, 100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 151.1 }, arcs[2].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         // Between 151.1 and 159.1 s: no output left, filled
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[3].Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arcs[3].Length);
         Assert.Equal(new[] { 159.1, 170.0, 180.0, 190.0, 200.0 }, arcs[4].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
-        Assert.Equal(PropagatedEphemeris.FilledArcStates - 2, filled.Count);
+        Assert.Equal(SpkArcs.FilledArcStates - 2, filled.Count);
 
         // Impulses 1 µs after the start and 1 µs before the end: the first and the last output keep an arc of two states
         filled.Clear();
@@ -293,7 +293,7 @@ public class PropagatedEphemerisTests
 
         // 20 µs from the end: filled, the states 1.3 µs apart
         ephemeris.Set(outputs, new[] { Impulse(200.0 - 2e-5, 0.0, 1.0) }, Fill);
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, ephemeris.Arcs[1].Length);
+        Assert.Equal(SpkArcs.FilledArcStates, ephemeris.Arcs[1].Length);
     }
 
     /// <summary>

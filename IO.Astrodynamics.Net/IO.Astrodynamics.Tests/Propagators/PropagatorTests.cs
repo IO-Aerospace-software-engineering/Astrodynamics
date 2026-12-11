@@ -186,7 +186,7 @@ public class PropagatorTests
         }
 
         IIntegrator integrator = new VVIntegrator(forces, deltaT, initialState);
-        var propagator2 = new Propagator.CentralBodyPropagator(window, spc2, integrator, deltaT);
+        var propagator2 = new Propagator.CentralBodyPropagator(window, spc2, integrator);
 
         var solution1 = propagator1.Propagate();
         var solution2 = propagator2.Propagate();

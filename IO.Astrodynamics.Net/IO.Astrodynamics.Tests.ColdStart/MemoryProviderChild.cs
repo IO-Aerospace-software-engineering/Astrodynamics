@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.DataProvider;
@@ -509,11 +510,10 @@ internal static class MemoryProviderChild
                 // A spacecraft propagated once without the Moon: a refused run leaves it as that run left it
                 var spacecraft = new Spacecraft(-940001, "TB940A", 100.0,
                     new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earth, T0, Frame.ICRF));
-                // (the re-arm drops the stored arcs, which a refused run keeps by instance)
-                spacecraft.Propagate(window, options);
-                var arcs = spacecraft.PropagatedArcs;
+                // (the re-arm drops the solution, which a refused run keeps by instance)
+                var published = spacecraft.Propagate(window, options);
                 void Unchanged(string path) => Check($"{run}, {path}: the spacecraft not re-armed",
-                    spacecraft.IsPropagated && arcs.Count == 1 && ReferenceEquals(spacecraft.PropagatedArcs[0], arcs[0]));
+                    spacecraft.IsPropagated && ReferenceEquals(spacecraft.LastPropagation, published));
 
                 ExpectThirdBodyError($"{run}, CentralBodyPropagator of options", moon, "options",
                     () => new CentralBodyPropagator(window, spacecraft, withMoon));
@@ -532,11 +532,11 @@ internal static class MemoryProviderChild
                 integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.GravitationalAcceleration(earth));
                 integrator.AddForce(new IO.Astrodynamics.Propagator.Forces.ThirdBodyPerturbation(moon, earth));
                 ExpectThirdBodyError($"{run}, CentralBodyPropagator of an integrator", moon, "integrator",
-                    () => new CentralBodyPropagator(window, spacecraft, integrator, TimeSpan.FromSeconds(60.0)));
+                    () => new CentralBodyPropagator(window, spacecraft, integrator));
                 Unchanged("CentralBodyPropagator of an integrator");
                 var later = integratorOptions.CreateIntegrator();
                 later.AddForce(new IO.Astrodynamics.Propagator.Forces.GravitationalAcceleration(earth));
-                var propagator = new CentralBodyPropagator(window, spacecraft, later, TimeSpan.FromSeconds(60.0));
+                var propagator = new CentralBodyPropagator(window, spacecraft, later);
                 later.AddForce(new IO.Astrodynamics.Propagator.Forces.ThirdBodyPerturbation(moon, earth));
                 ExpectThirdBodyError($"{run}, PropagatorBase.Propagate", moon, "integrator", () => propagator.Propagate());
                 Unchanged("PropagatorBase.Propagate");
@@ -566,7 +566,8 @@ internal static class MemoryProviderChild
                     () => IO.Astrodynamics.Propagator.MonteCarlo.MonteCarloPropagator.Propagate(
                         new IO.Astrodynamics.Propagator.MonteCarlo.MonteCarloConfiguration
                         {
-                            RunCount = 2, Seed = 940, TemplateSpacecraft = spacecraft, Window = window, Propagation = withMoon
+                            RunCount = 2, Seed = 940, TemplateSpacecraft = spacecraft, Window = window,
+                            StatisticsStep = TimeSpan.FromSeconds(60.0), Propagation = withMoon
                         }));
                 Unchanged("MonteCarloPropagator");
 
@@ -608,7 +609,7 @@ internal static class MemoryProviderChild
                     var with = new Spacecraft(-940004, "TB940D", 100.0, initial()).Propagate(window, options with { ThirdBodies = [moonOfZero] });
                     Check($"{label}: the Moon of GM {value} is a third body of the run",
                         with.Options.ThirdBodies.Count == 1 && with.Options.ThirdBodies[0].NaifId == 301);
-                    Check($"{label}: accepted, bit for bit the run without it ({without.StateVectors.Count} outputs)", SameRun(without, with));
+                    Check($"{label}: accepted, bit for bit the run without it ({without.Segments[0].Steps.Count} steps)", SameRun(without, with));
                 }
 
                 // An integrator with its forces, the Moon's force given or not
@@ -623,7 +624,7 @@ internal static class MemoryProviderChild
 
                     var spacecraft = new Spacecraft(naifId, $"TB{-naifId}", 100.0,
                         new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earthOfZero, T0, Frame.ICRF));
-                    return new CentralBodyPropagator(window, spacecraft, integrator, TimeSpan.FromSeconds(60.0)).Propagate();
+                    return new CentralBodyPropagator(window, spacecraft, integrator).Propagate();
                 }
 
                 Check($"#940 memory, a third body of GM {value}, {integratorName}, an integrator with its forces: accepted, bit for bit the run without it",
@@ -655,14 +656,15 @@ internal static class MemoryProviderChild
         }
     }
 
-    // Whether two solutions have the same outputs and the same states at epochs between them, bit for bit
+    // Whether two solutions have the same accepted steps and the same states at epochs between them, bit for bit
     private static bool SameRun(PropagationSolution without, PropagationSolution with)
     {
-        bool same = without.StateVectors.Count == with.StateVectors.Count;
-        for (int i = 0; same && i < without.StateVectors.Count; i++)
+        var a = without.Segments.SelectMany(segment => segment.Steps).ToArray();
+        var b = with.Segments.SelectMany(segment => segment.Steps).ToArray();
+        bool same = a.Length == b.Length;
+        for (int i = 0; same && i < a.Length; i++)
         {
-            same = without.StateVectors[i].Position == with.StateVectors[i].Position &&
-                   without.StateVectors[i].Velocity == with.StateVectors[i].Velocity;
+            same = a[i].EndPosition == b[i].EndPosition && a[i].EndVelocity == b[i].EndVelocity;
         }
 
         foreach (double dt in new[] { 0.0, 437.25, 1111.0, 1800.0 })

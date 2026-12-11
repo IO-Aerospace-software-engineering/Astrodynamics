@@ -105,7 +105,7 @@ public class MassDependentForcesTests
                 Integrator integrator = kind == "RK" ? new RK78Integrator() : new VVIntegrator(TimeSpan.FromSeconds(10.0));
                 integrator.AddForce(new GravitationalAcceleration(earth));
                 integrator.AddForce(Force(force, spacecraft, earth));
-                var propagator = new CentralBodyPropagator(Window, spacecraft, integrator, Output);
+                var propagator = new CentralBodyPropagator(Window, spacecraft, integrator);
                 return () => propagator.Propagate();
             }
         }
@@ -190,7 +190,7 @@ public class MassDependentForcesTests
         integrator.AddForce(new GravitationalAcceleration(earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, earth));
         integrator.EvaluateForcesWith(new ForceEvaluationContext(contextMass, 2.2, 1.0));
-        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator, Output);
+        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator);
 
         // Act
         var exception = Record.Exception(() => propagator.Propagate());

@@ -403,7 +403,7 @@ public class TlePropagationTests
             Assert.Equal(state.Velocity, read.Velocity);
         }
 
-        LabelAssert.Equal(new Window(stored[0].Epoch, stored[^1].Epoch), spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(stored[0].Epoch, stored[^1].Epoch), spacecraft.TrajectoryCoverage);
         var last = stored[^1];
         double fromSgp4 = (tle.ToStateVector(last.Epoch).ToFrame(Frames.Frame.ICRF).ToStateVector().Position - last.Position).Magnitude();
         _output.WriteLine($"MEASURE TlePropagationTests.PropagatedTleSpacecraft_ReadsItsStates {path}: {fromSgp4 / 1000.0:F3} km from SGP4 at 1 h");
@@ -504,7 +504,7 @@ public class TlePropagationTests
                 var read = spacecraft.GetGeometricStateRelativeTo(epoch, earth);
                 Assert.Equal(sgp4.Position, read.Position);
                 Assert.Equal(sgp4.Velocity, read.Velocity);
-                Assert.Null(spacecraft.InterpolatedStatesWindow);
+                Assert.Null(spacecraft.TrajectoryCoverage);
             }
 
             var ephemeris = unpropagated.GetEphemeris(epoch, earth, Frames.Frame.ICRF, Aberration.None);

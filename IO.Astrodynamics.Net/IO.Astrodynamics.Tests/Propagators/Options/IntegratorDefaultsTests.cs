@@ -62,7 +62,7 @@ public class IntegratorDefaultsTests
     {
         var spacecraft = NewSpacecraft(Leo());
         integrator.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
-        new CentralBodyPropagator(ThreeHours, spacecraft, integrator, Output).Propagate();
+        new CentralBodyPropagator(ThreeHours, spacecraft, integrator).Propagate();
         return spacecraft.PropagatedStates;
     }
 

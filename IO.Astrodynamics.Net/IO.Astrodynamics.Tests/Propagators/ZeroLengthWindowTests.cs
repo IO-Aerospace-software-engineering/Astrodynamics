@@ -59,7 +59,7 @@ public class ZeroLengthWindowTests
             {
                 var integrator = new RK78Integrator();
                 integrator.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
-                _ = new CentralBodyPropagator(Empty, spacecraft, integrator, TimeSpan.FromSeconds(60.0));
+                _ = new CentralBodyPropagator(Empty, spacecraft, integrator);
             }
         };
 

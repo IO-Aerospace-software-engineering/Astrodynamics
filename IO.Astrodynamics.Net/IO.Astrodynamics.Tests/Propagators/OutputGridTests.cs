@@ -214,7 +214,7 @@ public class OutputGridTests
                 spacecraft = NewSpacecraft(initial);
                 var integrator = new RK78Integrator(1e-12, 1e-12);
                 integrator.AddForce(new GravitationalAcceleration((CelestialItem)initial.Observer));
-                new CentralBodyPropagator(window, spacecraft, integrator, step).Propagate();
+                new CentralBodyPropagator(window, spacecraft, integrator).Propagate();
                 break;
             }
             case "Scenario":

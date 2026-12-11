@@ -615,8 +615,8 @@ public class TimeArgumentTests
         var integrator = new RK78Integrator(1e-13, 1e-13);
         integrator.AddForce(new GravitationalAcceleration(body));
         var propagator = options == null
-            ? new CentralBodyPropagator(window, spacecraft, integrator, Step)
-            : new CentralBodyPropagator(window, spacecraft, integrator, Step, options);
+            ? new CentralBodyPropagator(window, spacecraft, integrator)
+            : new CentralBodyPropagator(window, spacecraft, integrator, options);
         return propagator.Propagate();
     }
 

@@ -331,7 +331,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var spacecraft = Spacecraft();
         var forces = new ForceBase[] { new GravitationalAcceleration(_cases.Earth) };
         Assert.Throws<NotSupportedException>(() => new CentralBodyPropagator(Window, spacecraft,
-            new VVIntegrator(forces, Step, spacecraft.InitialOrbitalParameters.ToStateVector()), Step, vvOptions));
+            new VVIntegrator(forces, Step, spacecraft.InitialOrbitalParameters.ToStateVector()), vvOptions));
         Assert.Throws<NotSupportedException>(() =>
             new CentralBodyPropagator(Window, Spacecraft(), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, CovariancePropagation = vvOptions ?? CovariancePropagationOptions.None }));
         Assert.Throws<NotSupportedException>(() =>
@@ -374,7 +374,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var integrator = new RK78Integrator();
         integrator.AddForce(new GravitationalAcceleration(_cases.Earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, _cases.Earth));
-        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator, Step,
+        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator,
             new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance });
 
         // Act
@@ -399,7 +399,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
             var spacecraft = Spacecraft();
             var integrator = new RK78Integrator();
             integrator.AddForce(new GravitationalAcceleration(_cases.Earth));
-            return new CentralBodyPropagator(Window, spacecraft, integrator, Step, covariance).Propagate();
+            return new CentralBodyPropagator(Window, spacecraft, integrator, covariance).Propagate();
         }
 
         // Act

@@ -92,8 +92,8 @@ public class IntegratorInitializationTests
     private static CentralBodyPropagator NewPropagator(Window window, Spacecraft spacecraft, IIntegrator integrator,
         bool stm) =>
         stm
-            ? new CentralBodyPropagator(window, spacecraft, integrator, Step, StateTransitionOnly)
-            : new CentralBodyPropagator(window, spacecraft, integrator, Step);
+            ? new CentralBodyPropagator(window, spacecraft, integrator, StateTransitionOnly)
+            : new CentralBodyPropagator(window, spacecraft, integrator);
 
     // The distance of the state at the end of the window from the two-body orbit of the initial state after the seconds
     // of the time argument
@@ -187,7 +187,7 @@ public class IntegratorInitializationTests
         var built = NewLeo(earth);
 
         // Act
-        new CentralBodyPropagator(window, given, NewIntegrator("RK78", earth), Step).Propagate();
+        new CentralBodyPropagator(window, given, NewIntegrator("RK78", earth)).Propagate();
 
         new CentralBodyPropagator(window, built, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = Step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
 
@@ -230,7 +230,7 @@ public class IntegratorInitializationTests
         var window = new Window(Epoch.ToUtc(), Epoch.ToUtc().AddHours(1.0));
 
         // Act
-        var propagator = new CentralBodyPropagator(window, spacecraft, recorder, Step);
+        var propagator = new CentralBodyPropagator(window, spacecraft, recorder);
         var atConstruction = recorder.Initializations.ToArray();
         propagator.Propagate();
 
@@ -263,7 +263,7 @@ public class IntegratorInitializationTests
         var window = new Window(Epoch, Epoch.AddDays(1.0));
 
         // Act
-        var propagator = new CentralBodyPropagator(window, spacecraft, recorder, TimeSpan.FromMinutes(10.0));
+        var propagator = new CentralBodyPropagator(window, spacecraft, recorder);
         var solution = propagator.Propagate();
 
         // Assert: initialized about the Sun, as the propagator states the initial orbit, at construction and at the start
@@ -288,7 +288,7 @@ public class IntegratorInitializationTests
         var window = OneHour;
 
         // Act
-        var propagator = new CentralBodyPropagator(window, spacecraft, recorder, Step);
+        var propagator = new CentralBodyPropagator(window, spacecraft, recorder);
         var solution = propagator.Propagate();
 
         // Assert
@@ -331,9 +331,9 @@ public class IntegratorInitializationTests
         var explicitIntegrator = NewIntegrator(kind, earth);
 
         // Act
-        new CentralBodyPropagator(window, implicitSpacecraft, NewIntegrator(kind, earth), Step).Propagate();
+        new CentralBodyPropagator(window, implicitSpacecraft, NewIntegrator(kind, earth)).Propagate();
 
-        var explicitPropagator = new CentralBodyPropagator(window, explicitSpacecraft, explicitIntegrator, Step);
+        var explicitPropagator = new CentralBodyPropagator(window, explicitSpacecraft, explicitIntegrator);
         explicitIntegrator.Initialize(explicitSpacecraft.InitialOrbitalParameters.ToStateVector());
         explicitPropagator.Propagate();
 
@@ -393,8 +393,7 @@ public class IntegratorInitializationTests
                 : new VVIntegrator(TimeSpan.FromMinutes(10.0));
             integrator.AddForce(new GravitationalAcceleration(sun));
             integrator.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
-            return (new CentralBodyPropagator(new Window(Epoch, Epoch.AddDays(2.0)), ssb, integrator,
-                TimeSpan.FromMinutes(30.0)), ssb);
+            return (new CentralBodyPropagator(new Window(Epoch, Epoch.AddDays(2.0)), ssb, integrator), ssb);
         }
 
         var reference = New();

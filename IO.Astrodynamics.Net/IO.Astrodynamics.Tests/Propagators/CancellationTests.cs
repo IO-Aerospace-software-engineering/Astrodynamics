@@ -597,7 +597,7 @@ public class CancellationTests
         var spacecraft = NewSpacecraft(earth);
         using var cts = new CancellationTokenSource();
         var integrator = new OuterIntegrator(earth, cts);
-        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, integrator, Output);
+        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, integrator);
 
         // Act
         var exception = Assert.Throws<OperationCanceledException>(() => propagator.Propagate(cts.Token));
@@ -620,7 +620,7 @@ public class CancellationTests
         var integrator = new OuterIntegrator(earth, cts);
 
         // Act: not read after the last segment, so the outputs, the attitude record and the stored states are written
-        var solution = new CentralBodyPropagator(TwoHours, spacecraft, integrator, Output).Propagate(cts.Token);
+        var solution = new CentralBodyPropagator(TwoHours, spacecraft, integrator).Propagate(cts.Token);
 
         // Assert
         Assert.True(cts.IsCancellationRequested);
