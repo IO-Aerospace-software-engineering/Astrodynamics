@@ -152,6 +152,23 @@ public abstract class ForceBase
     }
 
     /// <summary>
+    /// The switching function <paramref name="index"/> of the force at <paramref name="stateVector"/>: the value
+    /// <see cref="EvaluateSwitchingFunctions"/> writes at that index, bit for bit. A probe of the root search on one
+    /// function reads it alone (#956); a force whose functions can be computed one at a time overrides it, the default
+    /// computes them all.
+    /// </summary>
+    /// <param name="stateVector">The state, relative to the observer of the propagation; only its position and epoch are
+    /// read.</param>
+    /// <param name="index">The index of the function, in [0, <see cref="SwitchingFunctionCount"/>).</param>
+    /// <returns>Its value.</returns>
+    internal virtual double EvaluateSwitchingFunction(StateVector stateVector, int index)
+    {
+        Span<double> values = stackalloc double[SwitchingFunctionCount];
+        EvaluateSwitchingFunctions(stateVector, values);
+        return values[index];
+    }
+
+    /// <summary>
     /// Number of calls to <see cref="AccumulateStatePartials"/> and <see cref="AccumulateParameterPartials"/>: the proof
     /// that a propagation without the variational equations evaluates no partial (D6). Not synchronized, like the
     /// partials path itself.

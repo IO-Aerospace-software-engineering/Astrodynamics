@@ -70,17 +70,43 @@ public class SolarRadiationPressure : ForceBase
     /// </remarks>
     internal override void EvaluateSwitchingFunctions(StateVector stateVector, Span<double> values)
     {
-        var sunFromObserver = GeometricPosition(_sun, stateVector);
-        var scPosition = stateVector.ToStateVector().Position;
-        var scToSun = sunFromObserver - scPosition;
-        double sunRadius = 0.5 * _sun.AngularSize(scToSun.Magnitude());
+        var (scPosition, scToSun, sunRadius) = SunFromSpacecraft(stateVector);
         for (int i = 0; i < _occultingBodies.Length; i++)
         {
             var occultation = Occult(_occultingBodies[i], stateVector, scPosition, scToSun, sunRadius);
-            values[2 * i] = occultation.Separation - (sunRadius + occultation.Radius);
-            values[2 * i + 1] = occultation.Separation - System.Math.Abs(sunRadius - occultation.Radius);
+            values[2 * i] = OuterContact(occultation, sunRadius);
+            values[2 * i + 1] = InnerContact(occultation, sunRadius);
         }
     }
+
+    /// <summary>
+    /// The function <paramref name="index"/> of <see cref="EvaluateSwitchingFunctions"/> from the Sun and its occulting
+    /// body alone, the same arithmetic, so bit for bit: each pair of functions depends on the Sun, the spacecraft and one
+    /// body only (#956: a probe of the root search of a contact computed the occultation of every body).
+    /// </summary>
+    internal override double EvaluateSwitchingFunction(StateVector stateVector, int index)
+    {
+        var (scPosition, scToSun, sunRadius) = SunFromSpacecraft(stateVector);
+        var occultation = Occult(_occultingBodies[index / 2], stateVector, scPosition, scToSun, sunRadius);
+        return index % 2 == 0 ? OuterContact(occultation, sunRadius) : InnerContact(occultation, sunRadius);
+    }
+
+    // The position of the spacecraft, its vector to the Sun and the angular radius of the Sun, in the geometry of the
+    // acceleration, for the switching functions
+    private (Vector3 ScPosition, Vector3 ScToSun, double SunRadius) SunFromSpacecraft(StateVector stateVector)
+    {
+        var sunFromObserver = GeometricPosition(_sun, stateVector);
+        var scPosition = stateVector.ToStateVector().Position;
+        var scToSun = sunFromObserver - scPosition;
+        return (scPosition, scToSun, 0.5 * _sun.AngularSize(scToSun.Magnitude()));
+    }
+
+    // g_outer = c − (a + b) and g_inner = c − |a − b| of an occulting body (#445)
+    private static double OuterContact(in Occultation occultation, double sunRadius) =>
+        occultation.Separation - (sunRadius + occultation.Radius);
+
+    private static double InnerContact(in Occultation occultation, double sunRadius) =>
+        occultation.Separation - System.Math.Abs(sunRadius - occultation.Radius);
 
     /// <summary>
     /// SRP acceleration with the mass and the reflectivity coefficient of <paramref name="context"/>.
