@@ -122,16 +122,50 @@ internal sealed class PropagationEphemerisCache
             if (!seen.Add(key))
                 continue;
 
-            var points = new EphemerisPoint[_gridSize];
-            for (int i = 0; i < _gridSize; i++)
-            {
-                var epoch = new Time(new DateTime(_originTicks + i * stepTicks), TimeScale.TDB);
-                var sv = body.GetEphemeris(epoch, observer, frame, aberration);
-                points[i] = new EphemerisPoint(sv.Position, sv.Velocity, i * _gridStepSeconds);
-            }
-
-            _bodies[key] = new BodyPoints(this, body, aberration, points);
+            _bodies[key] = new BodyPoints(this, body, aberration, ReadGrid(body, aberration, observer, frame, stepTicks));
         }
+    }
+
+    /// <summary>
+    /// The points of <paramref name="body"/> on the grid, each read at its epoch as
+    /// <see cref="CelestialItem.GetEphemeris(in Time, ILocalizable, Frame, Aberration)"/> reads it: where that read is
+    /// SPICE's read of one epoch (<see cref="CelestialItem.ReadsEphemerisFromSpice"/>), the grid in one read of chunks
+    /// (<see cref="SpiceApi.TryReadEphemerisPoints"/>, the same doubles; #956: before, one lock and one managed read per
+    /// epoch); otherwise, or where SPICE fails at an epoch, epoch by epoch, whose read throws as it did.
+    /// </summary>
+    private EphemerisPoint[] ReadGrid(CelestialItem body, Aberration aberration, ILocalizable observer, Frame frame,
+        long stepTicks)
+    {
+        var epochs = new Time[_gridSize];
+        for (int i = 0; i < _gridSize; i++)
+        {
+            epochs[i] = new Time(new DateTime(_originTicks + i * stepTicks), TimeScale.TDB);
+        }
+
+        var points = new EphemerisPoint[_gridSize];
+        if (body.ReadsEphemerisFromSpice(observer))
+        {
+            var positions = new Vector3[_gridSize];
+            var velocities = new Vector3[_gridSize];
+            if (SpiceApi.Instance.TryReadEphemerisPoints(epochs, observer.NaifId, body.NaifId, frame, aberration,
+                    positions, velocities))
+            {
+                for (int i = 0; i < _gridSize; i++)
+                {
+                    points[i] = new EphemerisPoint(positions[i], velocities[i], i * _gridStepSeconds);
+                }
+
+                return points;
+            }
+        }
+
+        for (int i = 0; i < _gridSize; i++)
+        {
+            var sv = body.GetEphemeris(epochs[i], observer, frame, aberration);
+            points[i] = new EphemerisPoint(sv.Position, sv.Velocity, i * _gridStepSeconds);
+        }
+
+        return points;
     }
 
     /// <summary>

@@ -57,6 +57,18 @@ public class MemoryDataProviderBodyTests
     }
 
     /// <summary>
+    /// On a memory provider the grid of the ephemeris cache of a propagation is read epoch by epoch, each point the read of
+    /// its epoch: only a body whose read is SPICE's alone is read in chunks through the native proxy (#956).
+    /// </summary>
+    [Fact]
+    public void EphemerisCache_OnAMemoryProvider_ReadsEachEpoch()
+    {
+        string output = ChildOutput.Value;
+        Assert.Contains("OK #956 memory, the Sun is not read through SPICE's chunks", output);
+        Assert.Contains("OK #956 memory, every point of the ephemeris cache is the read of its epoch", output);
+    }
+
+    /// <summary>
     /// A natural body whose data provider gives a GM that is not finite and above 0 (NaN, ±Infinity, a negative value) keeps
     /// it, its mass GM / G, and every user of a GM refuses it (#935, decided by S. Guillet, 2026-12-07): the conversions and
     /// the two-body motion about it, the Lambert solver and Gauss's method with the <see cref="InvalidOperationException"/>
