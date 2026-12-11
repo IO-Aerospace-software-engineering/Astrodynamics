@@ -34,10 +34,11 @@ public sealed record MonteCarloConfiguration
     /// <summary>
     /// The step of the grid the statistics are taken on (#955, C11, decided by S. Guillet, 2026-12-11): the epochs of
     /// <c>Window.Sample(StatisticsStep, includeEnd: true)</c>, each run read by its solution there
-    /// (<see cref="PropagationSolution.GetStateVector"/>), bit for bit the statistics of 11.x at the epochs of its output
-    /// states (every <c>PropagationOptions.OutputStep</c>, uniform in TT about the Earth: a TT window gives that grid). Positive,
-    /// or <see cref="MonteCarloPropagator.Propagate(MonteCarloConfiguration, System.Threading.CancellationToken)"/> throws
-    /// <see cref="System.ArgumentOutOfRangeException"/>.
+    /// (<see cref="PropagationSolution.GetStateVector"/>): the instants of the output states of 11.x to the tick (every
+    /// <c>PropagationOptions.OutputStep</c>, uniform in TT about the Earth: a TT window gives that grid; its states read at
+    /// the exact TT ticks, within half a tick of the former TDB labels, 0.4 mm in LEO). Positive, or
+    /// <see cref="MonteCarloPropagator.Propagate(MonteCarloConfiguration, System.Threading.CancellationToken)"/> throws
+    /// <see cref="System.ArgumentOutOfRangeException"/> naming <c>config</c>.
     /// </summary>
     public required System.TimeSpan StatisticsStep { get; init; }
 

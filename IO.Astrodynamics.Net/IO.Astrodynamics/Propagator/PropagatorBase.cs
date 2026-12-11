@@ -658,7 +658,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     /// <remarks>
     /// Once its checks pass, the propagation re-arms the spacecraft, on every path (#583, decided by S. Guillet,
-    /// 2026-11-17): the solution, the stored states and the attitude record of the previous propagation are dropped,
+    /// 2026-11-17): the solution, the states given and the attitude record of the previous propagation are dropped,
     /// <see cref="Spacecraft.ExecutedManeuvers"/> is a new empty list, which each maneuver the run executes replaces by a
     /// new list that adds it (decision 58 of #668), the tanks are refuelled and the chain is reset and put back
     /// in standby, so that a spacecraft propagated again, through a <see cref="CentralBodyPropagator"/> built directly or
@@ -691,7 +691,7 @@ public abstract class PropagatorBase : IPropagator
     /// maneuver chain, the tanks and the coefficients of the spacecraft are read at each run.
     /// </para>
     /// <para>
-    /// The re-arm drops the stored states and the attitude record of the spacecraft whatever
+    /// The re-arm drops the trajectory (the solution, the states given) and the attitude record of the spacecraft whatever
     /// <see cref="Spacecraft.IsPropagated"/> says, those added by hand included (decision 38 of #668, decided by S.
     /// Guillet, 2026-11-23: before 11.0.0 a first run kept the attitudes added by
     /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, a quarter turn off a fresh run over half its window in
@@ -702,8 +702,8 @@ public abstract class PropagatorBase : IPropagator
     /// so that a token already cancelled changes nothing; then before each segment, and by <see cref="VVIntegrator"/>
     /// and <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
     /// integrator implemented outside the library is stopped between its segments only. It is not read after the last
-    /// segment, so the outputs, the attitude record and the stored states are written as one block. A run stopped leaves
-    /// the spacecraft re-armed and partial: no stored state and no attitude record, not
+    /// segment, so the attitude record and the solution are published as one block. A run stopped leaves
+    /// the spacecraft re-armed and partial: no trajectory and no attitude record, not
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
@@ -837,7 +837,7 @@ public abstract class PropagatorBase : IPropagator
             // decided by S. Guillet, 2026-11-30)
             WithdrawUnreachedAttitudes(ReachedTau);
 
-            // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // and leaves no trajectory and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
             // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
             // the run called may have added before the end, and a run thrown while it stores its states
             Spacecraft.DropTrajectoryAndAttitudes();
@@ -1170,7 +1170,7 @@ public abstract class PropagatorBase : IPropagator
 
         // 4. Segment loop. An impulse executed with no time left after it (located at the end of the propagation, which
         // Velocity-Verlet does when the crossing falls in its last step) opens a last segment of zero length, which holds
-        // the state after it, so that the solution, its outputs and the stored states end with it (#575)
+        // the state after it, so that the solution and its SPK end with it (#575)
         bool afterImpulse = false;
         while (true)
         {
@@ -1179,7 +1179,7 @@ public abstract class PropagatorBase : IPropagator
             if (lastAfterImpulse && !afterImpulse) break;
 
             // Before each segment, so between the segments of an integrator that does not read the token, and never after
-            // the last one: the outputs, the attitude record and the stored states are written as one block (decision 6
+            // the last one: the attitude record and the solution are published as one block (decision 6
             // of lot L4 of #668)
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1223,7 +1223,8 @@ public abstract class PropagatorBase : IPropagator
                 var eventEpoch = TimeArgument.EpochAt(currentEpoch, evt.EventTime);
                 double eventTau = segmentBaseTau + evt.EventTime;
 
-                // Create StateVector at event epoch
+                // The state at the event, the state before the maneuver for the arcs of the SPK (#540): the maneuver leaves
+                // the state it executes on unchanged (#588)
                 var eventState = new StateVector(evt.EventPosition, evt.EventVelocity,
                     InitialState.Observer, eventEpoch, InitialState.Frame);
 
@@ -1237,11 +1238,6 @@ public abstract class PropagatorBase : IPropagator
                     eventQ = new double[entryQ.Length];
                     dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ);
                 }
-
-                // The state before the maneuver, for the arcs of the SPK (#540). The maneuver leaves the state it executes
-                // on unchanged (#588)
-                var stateBefore = new StateVector(evt.EventPosition, evt.EventVelocity, InitialState.Observer, eventEpoch,
-                    InitialState.Frame);
 
                 // Delegate to the event detector, the mass before it for the record of an impulse
                 var detector = eventDetectors[evt.DetectorIndex];
@@ -1298,7 +1294,7 @@ public abstract class PropagatorBase : IPropagator
                 if (restart && detector is ManeuverEventDetector)
                 {
                     var after = eventResult.ModifiedState;
-                    _impulses.Add(new ImpulseBoundary(eventEpoch, stateBefore,
+                    _impulses.Add(new ImpulseBoundary(eventEpoch, eventState,
                         new StateVector(after.Position, after.Velocity, after.Observer, after.Epoch, after.Frame)));
                 }
 
@@ -1362,7 +1358,9 @@ public abstract class PropagatorBase : IPropagator
     /// returns no step for a duration of zero (#575): the integrators of the library return it themselves. Its
     /// accelerations are those of the forces of an <see cref="Integrators.Integrator"/> at that state, and for a bare
     /// <see cref="IIntegrator"/>, whose forces the propagator cannot reach, the end acceleration of the segment before the
-    /// impulse; a step of zero length is never interpolated, so they are not read by the solution.
+    /// impulse, the acceleration the extrapolation beyond the end reads for an impulse at the end of such a propagation
+    /// (#955, C7: the same position, so the same gravitational acceleration; a drag or a pressure that depends on the
+    /// velocity differs by the change the impulse makes to it over the light time of the read).
     /// </summary>
     private AcceptedStep ZeroLengthStep(PropagationSolution solution, in Vector3 position, in Vector3 velocity,
         in Time epoch)

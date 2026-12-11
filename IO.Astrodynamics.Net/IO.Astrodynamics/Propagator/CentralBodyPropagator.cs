@@ -60,7 +60,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet.</exception>
     /// <exception cref="ArgumentException">A fixed RK7(8) step (#768) or a Velocity-Verlet step (#864) divides the window
     /// into more steps than an array can store (with the variational equations, more than their doubles per step allow),
-    /// naming <paramref name="options"/>, before any run.</exception>
+    /// or the output step more epochs than an array can hold, naming <paramref name="options"/>, before any run.</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options = null)
         : this(window, spacecraft, PlanOptions(window, spacecraft, options, null, null))
     {
@@ -93,6 +93,15 @@ public class CentralBodyPropagator : PropagatorBase
         RecordStep = plan.OutputStep;
         EnableCovariancePropagation(plan.CovariancePropagation);
         RequireStorableSteps("options");
+        // The grid of the attitude record and the SPK, which the run builds at its end (review of #955: refused there,
+        // after the integration)
+        if (window.Length.TotalSeconds / plan.OutputStep.TotalSeconds + 2.0 > Array.MaxLength)
+        {
+            throw new ArgumentException(
+                $"The output step of {plan.OutputStep.TotalSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s gives more epochs over the window than an array holds: the grid of the attitude record and the SPK. Take a longer output step.",
+                "options");
+        }
+
         ResolvedOptions = plan.Resolved;
         CovarianceAbsence = plan.CovarianceAbsence;
     }
@@ -452,7 +461,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// The time argument follows the central body (#501): about the Earth the propagation integrates over the TT seconds
     /// between the instants of the window, the forces at t being those of TT₀ + t; about any other central body, the Sun
     /// of a star or barycentre observer included, over TDB seconds. The epochs of the segments, the steps, the events and
-    /// the output states are TDB labels in both cases, and the velocities are per second of the time argument.
+    /// the epochs of the solution are TDB labels in both cases, and the velocities are per second of the time argument.
     /// <para>
     /// The propagator initializes the integrator with its initial state (<see cref="IIntegrator.Initialize"/>): about the
     /// central body, the Sun in SSB mode, in the inertial frame of the propagation (ICRF for a TLE or a TEME state), at

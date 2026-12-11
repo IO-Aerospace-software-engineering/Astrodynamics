@@ -125,12 +125,6 @@ internal sealed class PropagatedEphemeris : IPropagatedTrajectory
     /// <summary>The number of states of the tables.</summary>
     internal int Count => _snapshot.Count;
 
-    /// <summary>The arcs, one per window, in time order.</summary>
-    internal IReadOnlyList<StateVector[]> Arcs => _snapshot.Arcs;
-
-    /// <summary>Every state of the tables in epoch order.</summary>
-    internal StateVector[] All => _snapshot.Arcs.SelectMany(a => a).ToArray();
-
     internal void Clear()
     {
         lock (_writeLock)

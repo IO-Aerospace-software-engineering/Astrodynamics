@@ -13,8 +13,8 @@ internal static class StatisticsAggregator
     /// The statistics of the runs at each epoch of <paramref name="window"/> sampled every <paramref name="step"/>
     /// (<c>window.Sample(step, includeEnd: true)</c>), each run read by its solution there (#955, C11, decided by S.
     /// Guillet, 2026-12-11: before 12.0.0, at the output states of the runs, which had to be equal in number); the state of
-    /// <see cref="PropagationSolution.GetStateVector"/>, without its covariance, bit for bit the former output at an
-    /// epoch of the former grid.
+    /// <see cref="PropagationSolution.GetStateVector"/>, without its covariance, bit for bit the former output at the same
+    /// label.
     /// </summary>
     public static IReadOnlyList<EpochStatistics> Aggregate(IReadOnlyList<PropagationSolution> solutions, Window window,
         TimeSpan step)

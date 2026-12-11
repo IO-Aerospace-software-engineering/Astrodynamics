@@ -53,8 +53,8 @@ public class PropagatedEphemerisTests
         Assert.Equal(0, ephemeris.Count);
         Assert.Null(ephemeris.CentralBody);
         Assert.Throws<InvalidOperationException>(() => ephemeris.Coverage);
-        Assert.Empty(ephemeris.All);
-        Assert.Empty(ephemeris.Arcs);
+        Assert.Empty(ephemeris.KernelArcs().SelectMany(a => a));
+        Assert.Empty(ephemeris.KernelArcs());
         Assert.Null(ephemeris.StateWithin(T0, 0.0));
         Assert.Throws<ArgumentNullException>(() => SpkArcs.Build(null, Array.Empty<ImpulseBoundary>(), null));
         Assert.Throws<ArgumentNullException>(() => SpkArcs.Build(Array.Empty<StateVector>(), null, null));
@@ -193,28 +193,28 @@ public class PropagatedEphemerisTests
         var ephemeris = new PropagatedEphemeris();
         // Without arcs: one arc, in epoch order, a state at the same epoch replaced
         ephemeris.Add(new[] { State(20.0), State(0.0), State(10.0) });
-        Assert.Single(ephemeris.Arcs);
-        Assert.Equal(new[] { 0.0, 10.0, 20.0 }, ephemeris.All.Select(x => (x.Epoch - T0).TotalSeconds));
+        Assert.Single(ephemeris.KernelArcs());
+        Assert.Equal(new[] { 0.0, 10.0, 20.0 }, ephemeris.KernelArcs().SelectMany(a => a).Select(x => (x.Epoch - T0).TotalSeconds));
         var replacement = State(10.0, 5.0);
         ephemeris.Add(new[] { replacement });
         Assert.Equal(3, ephemeris.Count);
-        Assert.Same(replacement, ephemeris.Arcs[0][1]);
+        Assert.Same(replacement, ephemeris.KernelArcs()[0][1]);
         ephemeris.Add(Array.Empty<StateVector>());
         Assert.Equal(3, ephemeris.Count);
 
         // A window apart, before: its own arc, first; one apart after: its own arc, last
         ephemeris.Add(new[] { State(-100.0), State(-90.0) });
         ephemeris.Add(new[] { State(100.0), State(110.0) });
-        Assert.Equal(3, ephemeris.Arcs.Count);
-        Assert.Equal(-100.0, (ephemeris.Arcs[0][0].Epoch - T0).TotalSeconds);
-        Assert.Equal(110.0, (ephemeris.Arcs[2][^1].Epoch - T0).TotalSeconds);
+        Assert.Equal(3, ephemeris.KernelArcs().Count);
+        Assert.Equal(-100.0, (ephemeris.KernelArcs()[0][0].Epoch - T0).TotalSeconds);
+        Assert.Equal(110.0, (ephemeris.KernelArcs()[2][^1].Epoch - T0).TotalSeconds);
         Assert.False(ephemeris.Covers(new Window(T0.AddSeconds(-95.0), T0.AddSeconds(5.0))));
         Assert.Null(ephemeris.StateWithin(T0.AddSeconds(50.0), 0.0));
 
         // A window over the two gaps: one arc
         ephemeris.Add(new[] { State(-95.0), State(105.0) });
-        Assert.Single(ephemeris.Arcs);
-        Assert.Equal(new[] { -100.0, -95.0, -90.0, 0.0, 10.0, 20.0, 100.0, 105.0, 110.0 }, ephemeris.All.Select(x => (x.Epoch - T0).TotalSeconds));
+        Assert.Single(ephemeris.KernelArcs());
+        Assert.Equal(new[] { -100.0, -95.0, -90.0, 0.0, 10.0, 20.0, 100.0, 105.0, 110.0 }, ephemeris.KernelArcs().SelectMany(a => a).Select(x => (x.Epoch - T0).TotalSeconds));
         Assert.True(ephemeris.Covers(new Window(T0.AddSeconds(-95.0), T0.AddSeconds(105.0))));
         Assert.Empty(ephemeris.Discontinuities);
     }

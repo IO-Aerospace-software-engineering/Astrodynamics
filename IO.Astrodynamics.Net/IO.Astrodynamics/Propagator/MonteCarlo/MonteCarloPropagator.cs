@@ -189,8 +189,8 @@ public static class MonteCarloPropagator
 
         // The grid of the statistics (#955, C11)
         if (config.StatisticsStep <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(config.StatisticsStep), config.StatisticsStep,
-                "The step of the statistics must be positive.");
+            throw new ArgumentOutOfRangeException(nameof(config), config.StatisticsStep,
+                $"The step of the statistics, {nameof(MonteCarloConfiguration.StatisticsStep)}, must be positive.");
 
         // A third body whose GM is NaN, +-Infinity or negative fails every run, refused before anything is sampled (#940),
         // after the window and before the mass of #813; a GM of 0 is accepted

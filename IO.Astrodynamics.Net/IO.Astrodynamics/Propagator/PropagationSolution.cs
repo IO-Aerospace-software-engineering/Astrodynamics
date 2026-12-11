@@ -109,9 +109,9 @@ public sealed class PropagationSolution
     internal PropagationTimeArgument TimeArgument { get; set; } = PropagationTimeArgument.Tdb;
 
     /// <summary>
-    /// The label of the end of the window, set by the propagator when the propagation ends there rather than on its
-    /// output grid: a grid that ends before the window (#741), or in TT one that misses its end by the drift
-    /// (<see cref="PropagationTimeArgument.EndsAtWindowEnd"/>); null otherwise.
+    /// The label of the end of the window, set by every numerical propagation (#955: before, only when its output grid
+    /// did not end there, #741); null for a solution of <see cref="TlePropagator"/> or one built by hand, whose end is that
+    /// of its last segment.
     /// </summary>
     internal Time? WindowEnd { get; set; }
 
@@ -315,7 +315,7 @@ public sealed class PropagationSolution
     /// </para>
     /// <para>
     /// Internal since 11.0.0 (decision 54 of #668, decided by S. Guillet, 2026-11-23): the library's readers that rely on
-    /// its clamp (the outputs, the attitude samples, the conjunction analysis); the public reader is
+    /// its clamp (the attitude samples, the grid of the SPK, the conjunction analysis); the public reader is
     /// <see cref="GetStateVector"/>, which names the frame and the observer and throws outside <see cref="Window"/>.
     /// </para>
     /// </remarks>
@@ -579,7 +579,7 @@ public sealed class PropagationSolution
     /// before, the 8-point Lagrange polynomial of the stored states was extrapolated, 1.02e3 m off 1.28 s past a dense
     /// window): in RK7(8), shortened steps from the end of the last accepted step, its end acceleration their first stage,
     /// and back from the start of the first, its start acceleration their first stage, each sub-step no longer than the
-    /// accepted step it continues; in Velocity-Verlet, steps of the integrator; for an integrator outside the library, the
+    /// largest of the 8 accepted steps nearest that end (<see cref="AdjacentStepSize"/>); in Velocity-Verlet, steps of the integrator; for an integrator outside the library, the
     /// cubic Hermite of the last or the first step, extrapolated. The forces read past the caches of the propagation read
     /// the data provider.
     /// </summary>
@@ -616,39 +616,32 @@ public sealed class PropagationSolution
         return PropagationSegment.HermiteInterpolate(step, t);
     }
 
-    // The size of the accepted step at the end (forward) or the start of the solution, the last step of positive length:
+    // The longest sub-step of the dynamics stepped beyond the end (forward) or the start of the solution: the largest of its
+    // last (first) AdjacentSteps accepted steps of positive length, across segments, so that the remainder of a step that
+    // lands on the window end (down to the landing tolerance, 1e-12 of the duration) or the short segment of a late
+    // impulse does not set it (review of #955: a step of 1e-6 s made 1.3e6 sub-steps for the light time from the Moon);
     // the step of zero length of an impulse at the end of the propagation (#575) holds no motion
+    private const int AdjacentSteps = 8;
+
     private double AdjacentStepSize(bool forward)
     {
-        if (forward)
+        double largest = 0.0;
+        int found = 0;
+        for (int i = 0; i < _segments.Count && found < AdjacentSteps; i++)
         {
-            for (int i = _segments.Count - 1; i >= 0; i--)
+            var steps = _segments[forward ? _segments.Count - 1 - i : i].Steps;
+            for (int k = 0; k < steps.Count && found < AdjacentSteps; k++)
             {
-                var steps = _segments[i].Steps;
-                for (int k = steps.Count - 1; k >= 0; k--)
+                double size = steps[forward ? steps.Count - 1 - k : k].StepSizeSeconds;
+                if (size > 0.0)
                 {
-                    if (steps[k].StepSizeSeconds > 0.0)
-                    {
-                        return steps[k].StepSizeSeconds;
-                    }
-                }
-            }
-        }
-        else
-        {
-            foreach (var segment in _segments)
-            {
-                foreach (var step in segment.Steps)
-                {
-                    if (step.StepSizeSeconds > 0.0)
-                    {
-                        return step.StepSizeSeconds;
-                    }
+                    largest = System.Math.Max(largest, size);
+                    found++;
                 }
             }
         }
 
-        return double.PositiveInfinity;
+        return found > 0 ? largest : double.PositiveInfinity;
     }
 
     /// <summary>
@@ -672,7 +665,8 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The mass and coefficients of the spacecraft in the segment that holds <paramref name="epoch"/>, the later one at a
-    /// maneuver; null outside RK7(8). Read by the CDM export (A/m of the consider parameters).
+    /// maneuver; null for a segment the library's integrators did not fill (a solution of an outside integrator, of
+    /// <see cref="TlePropagator"/> or built by hand). Read by the CDM export (A/m of the consider parameters).
     /// </summary>
     internal ForceEvaluationContext? ContextAt(in Time epoch) => SegmentAt(epoch, out _).Context;
 

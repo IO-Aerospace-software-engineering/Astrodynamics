@@ -36,9 +36,13 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
     public Window Coverage => Solution.Window;
 
     /// <inheritdoc />
-    public bool Covers(in Window window) =>
-        Solution.Covers(window.StartDate, PropagationSolution.EpochTick) &&
-        Solution.Covers(window.EndDate, PropagationSolution.EpochTick);
+    public bool Covers(in Window window)
+    {
+        // Compared as instants, as a read without a margin compares them (StateWithin): a window one tick past the solution
+        // is refused here rather than at the read of its end (review of #955)
+        var coverage = Solution.Window;
+        return window.StartDate >= coverage.StartDate && window.EndDate <= coverage.EndDate;
+    }
 
     /// <inheritdoc />
     public StateVector StateWithin(in Time epoch, double margin)

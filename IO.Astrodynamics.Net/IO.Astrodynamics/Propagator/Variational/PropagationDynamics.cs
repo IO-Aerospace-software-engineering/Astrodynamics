@@ -252,7 +252,8 @@ internal sealed class PropagationDynamics
     /// <summary>
     /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, the same as
     /// <see cref="StateAt"/> bit for bit, and the propagated covariance there, from one shortened step inside a step: the
-    /// output states of a propagation of the covariance (D3).
+    /// states <see cref="PropagationSolution.GetStateVector"/> and <see cref="PropagationSolution.Sample"/> give in
+    /// covariance mode (D3).
     /// </summary>
     /// <param name="segment">The segment.</param>
     /// <param name="t">Seconds from its base epoch.</param>

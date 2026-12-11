@@ -615,14 +615,14 @@ public class AddedStatesGapTests
         // After, apart, then between them
         ephemeris.Add(States(orbit, 3000.0, 3600.0));
         ephemeris.Add(States(orbit, 1800.0, 2400.0));
-        Assert.Equal(new[] { 0.0, 600.0, 1800.0, 3000.0 }, ephemeris.Arcs.Select(a => Seconds(a[0].Epoch)));
-        Assert.Equal(new[] { 300.0, 1200.0, 2400.0, 3600.0 }, ephemeris.Arcs.Select(a => Seconds(a[^1].Epoch)));
+        Assert.Equal(new[] { 0.0, 600.0, 1800.0, 3000.0 }, ephemeris.KernelArcs().Select(a => Seconds(a[0].Epoch)));
+        Assert.Equal(new[] { 300.0, 1200.0, 2400.0, 3600.0 }, ephemeris.KernelArcs().Select(a => Seconds(a[^1].Epoch)));
         // An empty call changes nothing
         ephemeris.Add(Array.Empty<StateVector>());
-        Assert.Equal(4, ephemeris.Arcs.Count);
+        Assert.Equal(4, ephemeris.KernelArcs().Count);
         // A call from 270 s to 3 000 s, over the three gaps: one arc, the state at 3 000 s replaced
         ephemeris.Add(new[] { orbit.AtEpoch(Start.AddSeconds(3000.0)).ToStateVector(), orbit.AtEpoch(Start.AddSeconds(270.0)).ToStateVector() });
-        Assert.Single(ephemeris.Arcs);
+        Assert.Single(ephemeris.KernelArcs());
         Assert.Equal(40, ephemeris.Count);
     }
 

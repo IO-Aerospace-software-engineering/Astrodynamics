@@ -3361,7 +3361,8 @@ public static class ConjunctionAssessment
         }
     }
 
-    // The ILocalizable overloads read the stored states of a propagated spacecraft, which must cover the window (#527), as
+    // The ILocalizable overloads read the trajectory of a propagated spacecraft (its solution since #955, or the states
+    // given to it), which must cover the window (#527), as
     // a trajectory must (ValidateTrajectoryCoverage); InvalidOperationException, the state of the spacecraft (decisions 81
     // and 86 of #668, lot L7: ArgumentException before)
     private static void CheckStatesCover(Spacecraft protectedSpacecraft, ILocalizable secondaryObject, in Window window)
@@ -3397,7 +3398,7 @@ public static class ConjunctionAssessment
             solution: (localizable as Spacecraft)?.LastPropagation);
     }
 
-    // How the ephemeris of an object is computed (R17 of #668): a spacecraft from its kernels, its stored states, SGP4 or
+    // How the ephemeris of an object is computed (R17 of #668): a spacecraft from its kernels, its trajectory, SGP4 or
     // the two-body orbit of its initial orbital parameters, as GetGeometricStateRelativeTo reads them, a catalogue object
     // (TrackedObject, R19) from SGP4 or its two-body orbit; any other object
     // through the data provider
