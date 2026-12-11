@@ -121,8 +121,15 @@ public class AtmosphericDrag : ForceBase
     {
         var relative = GetRelativeState(stateVector);
         var density = Density(relative.Position, BodyFixedRotation(stateVector), stateVector.Epoch);
+        return Acceleration(relative, density, context, context.DragCoefficient);
+    }
+
+    // −½ ρ (A/m) Cd |v_rel| v_rel, the acceleration of Apply and the Cd column of the partials, Cd = 1
+    private Vector3 Acceleration(in RelativeState relative, double density, in ForceEvaluationContext context,
+        double dragCoefficient)
+    {
         var areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
-        return relative.AtmosphereRelativeVelocity * -0.5 * density * areaMassRatio * context.DragCoefficient *
+        return relative.AtmosphereRelativeVelocity * -0.5 * density * areaMassRatio * dragCoefficient *
                relative.AtmosphereRelativeVelocity.Magnitude();
     }
 
@@ -147,17 +154,44 @@ public class AtmosphericDrag : ForceBase
     private protected override void AccumulateStatePartialsCore(StateVector stateVector,
         in ForceEvaluationContext context, Span<double> dadr, Span<double> dadv)
     {
-        var relative = GetRelativeState(stateVector);
+        StatePartials(stateVector, context, dadr, dadv, out _, out _);
+    }
+
+    /// <summary>
+    /// The state partials, then ∂a/∂Cd from the relative state and the density they computed (#956): the acceleration
+    /// of <see cref="Apply(StateVector, in ForceEvaluationContext)"/> at Cd = 1, from the same doubles by the same
+    /// expression, the value of the default parameter partials. At |v_rel| = 0, where the state partials compute no
+    /// density, the default parameter partials.
+    /// </summary>
+    private protected override void AccumulatePartialsCore(StateVector stateVector, in ForceEvaluationContext context,
+        Span<double> dadr, Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        if (!StatePartials(stateVector, context, dadr, dadv, out var relative, out double density))
+        {
+            AccumulateParameterPartialsCore(stateVector, context, dadCd, dadCr);
+            return;
+        }
+
+        AddVector(dadCd, Acceleration(relative, density, context, 1.0));
+    }
+
+    // The state partials of AccumulateStatePartialsCore, with the relative state and the density they read; false, with
+    // nothing added and no density, at |v_rel| = 0
+    private bool StatePartials(StateVector stateVector, in ForceEvaluationContext context, Span<double> dadr,
+        Span<double> dadv, out RelativeState relative, out double density)
+    {
+        relative = GetRelativeState(stateVector);
         var vRel = relative.AtmosphereRelativeVelocity;
         double speed = vRel.Magnitude();
         if (speed == 0.0)
         {
-            return;
+            density = 0.0;
+            return false;
         }
 
         var rotation = BodyFixedRotation(stateVector);
         Span<double> gradient = stackalloc double[3];
-        double density = DensityAndGradient(relative.Position, rotation, stateVector.Epoch, gradient,
+        density = DensityAndGradient(relative.Position, rotation, stateVector.Epoch, gradient,
             AltitudeRelativeStep, HorizontalRelativeStep, true);
 
         // Acceleration per unit density, −½ B |v_rel| v_rel
@@ -192,6 +226,8 @@ public class AtmosphericDrag : ForceBase
             dadv[3 * i + 1] += di1;
             dadv[3 * i + 2] += di2;
         }
+
+        return true;
     }
 
     /// <summary>

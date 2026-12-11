@@ -209,6 +209,45 @@ public abstract class ForceBase
     }
 
     /// <summary>
+    /// <see cref="AccumulateStatePartials"/> then <see cref="AccumulateParameterPartials"/> at one state, in one call, so
+    /// that a force computes the terms both share once (#956): drag, whose ∂a/∂Cd takes the density and the relative
+    /// velocity of its state partials.
+    /// </summary>
+    /// <remarks>
+    /// The same checks, count and doubles as the two calls in turn: the force adds to the four buffers what each of them
+    /// adds.
+    /// </remarks>
+    /// <param name="stateVector">The state, relative to the observer of the propagation.</param>
+    /// <param name="context">Mass and coefficients.</param>
+    /// <param name="dadr">∂a/∂r, 9 values, in 1/s².</param>
+    /// <param name="dadv">∂a/∂v, 9 values, in 1/s.</param>
+    /// <param name="dadCd">∂a/∂Cd, 3 values, in m/s².</param>
+    /// <param name="dadCr">∂a/∂Cr, 3 values, in m/s².</param>
+    /// <exception cref="ArgumentException">A buffer does not hold exactly its number of values.</exception>
+    internal void AccumulatePartials(StateVector stateVector, in ForceEvaluationContext context, Span<double> dadr,
+        Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        ValidateLength(dadr, 9, nameof(dadr));
+        ValidateLength(dadv, 9, nameof(dadv));
+        ValidateLength(dadCd, 3, nameof(dadCd));
+        ValidateLength(dadCr, 3, nameof(dadCr));
+        PartialsEvaluations += 2;
+        AccumulatePartialsCore(stateVector, context, dadr, dadv, dadCd, dadCr);
+    }
+
+    /// <summary>
+    /// Adds the state partials, then the parameter partials: by default
+    /// <see cref="AccumulateStatePartialsCore"/> then <see cref="AccumulateParameterPartialsCore"/>; a force that
+    /// shares terms between them overrides it, and adds the same doubles.
+    /// </summary>
+    private protected virtual void AccumulatePartialsCore(StateVector stateVector, in ForceEvaluationContext context,
+        Span<double> dadr, Span<double> dadv, Span<double> dadCd, Span<double> dadCr)
+    {
+        AccumulateStatePartialsCore(stateVector, context, dadr, dadv);
+        AccumulateParameterPartialsCore(stateVector, context, dadCd, dadCr);
+    }
+
+    /// <summary>
     /// The default state partials with given relative steps, whatever the force overrides. Used by the step study and
     /// by the tests.
     /// </summary>
@@ -285,7 +324,7 @@ public abstract class ForceBase
         return stateVector.Position.Magnitude();
     }
 
-    private static void AddVector(Span<double> vector, in Vector3 value)
+    private protected static void AddVector(Span<double> vector, in Vector3 value)
     {
         vector[0] += value.X;
         vector[1] += value.Y;

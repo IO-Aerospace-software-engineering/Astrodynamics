@@ -437,18 +437,17 @@ internal sealed class VariationalEquations
             using var stageTime = StageTime.Enter(state);
             var g = _g.AsSpan(s * 9, 9);
             var d = _d.AsSpan(s * 9, 9);
-            for (int f = 0; f < forces.Count; f++)
-            {
-                forces[f].AccumulateStatePartials(state, context, g, d);
-            }
-
             if (ParameterCount > 0)
             {
+                // The state and parameter partials of each force in one call (#956): only the state partials add to g
+                // and d, only the parameter partials to ∂a/∂Cd and ∂a/∂Cr, each over the forces in their order, so
+                // every sum takes its terms in the order of the former pass of state partials then pass of parameter
+                // partials
                 Array.Clear(_dadCd);
                 Array.Clear(_dadCr);
                 for (int f = 0; f < forces.Count; f++)
                 {
-                    forces[f].AccumulateParameterPartials(state, context, _dadCd, _dadCr);
+                    forces[f].AccumulatePartials(state, context, g, d, _dadCd, _dadCr);
                 }
 
                 var dadp = _dadp.AsSpan(s * parameterStride, parameterStride);
@@ -462,6 +461,13 @@ internal sealed class VariationalEquations
                 if (_hasReflectivityCoefficient)
                 {
                     _dadCr.CopyTo(dadp.Slice(offset, 3));
+                }
+            }
+            else
+            {
+                for (int f = 0; f < forces.Count; f++)
+                {
+                    forces[f].AccumulateStatePartials(state, context, g, d);
                 }
             }
 
