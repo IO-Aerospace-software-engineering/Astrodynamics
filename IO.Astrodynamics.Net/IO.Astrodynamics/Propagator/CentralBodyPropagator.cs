@@ -62,7 +62,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// into more steps than an array can store (with the variational equations, more than their doubles per step allow),
     /// naming <paramref name="options"/>, before any run.</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options = null)
-        : this(window, spacecraft, PlanOptions(window, spacecraft, options, null))
+        : this(window, spacecraft, PlanOptions(window, spacecraft, options, null, null))
     {
     }
 
@@ -72,7 +72,17 @@ public class CentralBodyPropagator : PropagatorBase
     /// </summary>
     internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options,
         IEnumerable<CelestialItem> scenarioBodies)
-        : this(window, spacecraft, PlanOptions(window, spacecraft, options, scenarioBodies))
+        : this(window, spacecraft, PlanOptions(window, spacecraft, options, scenarioBodies, null))
+    {
+    }
+
+    /// <summary>
+    /// The propagator of a task of a batch (<see cref="BatchPropagator"/>): its ephemeris and orientation caches those of
+    /// <paramref name="caches"/>, shared by the tasks of the call that build them from the same inputs (#956).
+    /// </summary>
+    internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options,
+        PropagationCacheScope caches)
+        : this(window, spacecraft, PlanOptions(window, spacecraft, options, null, caches))
     {
     }
 
@@ -100,7 +110,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// the covariance by the Auto rule; nothing changes when a check fails.
     /// </summary>
     private static OptionsPlan PlanOptions(in Window window, Spacecraft spacecraft, PropagationOptions options,
-        IEnumerable<CelestialItem> scenarioBodies)
+        IEnumerable<CelestialItem> scenarioBodies, PropagationCacheScope caches)
     {
         RequireWindowLength(window);
         options ??= PropagationOptions.Default;
@@ -132,7 +142,7 @@ public class CentralBodyPropagator : PropagatorBase
             Atmosphere = atmosphere,
             CovariancePropagation = covariance ?? CovariancePropagationOptions.None
         };
-        return new OptionsPlan(integrator, options.OutputStep, new ForceModelPlan(bodies, forces), covariance, absence,
+        return new OptionsPlan(integrator, options.OutputStep, new ForceModelPlan(bodies, forces, caches), covariance, absence,
             resolved);
     }
 
@@ -365,8 +375,8 @@ public class CentralBodyPropagator : PropagatorBase
     {
         // The caches cover the span the propagation integrates, the window since choice 6 of #668 (#626)
         var cacheWindow = Span.CacheWindow(Window);
-        InjectEphemerisCache(cacheWindow, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame);
-        _orientationCache = CreateFrameOrientationCache(cacheWindow, _centralBody, plan.Forces);
+        InjectEphemerisCache(cacheWindow, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame, plan.Caches);
+        _orientationCache = CreateFrameOrientationCache(cacheWindow, _centralBody, plan.Forces, plan.Caches);
         foreach (var force in plan.Forces)
         {
             integrator.AddForce(force);
@@ -375,8 +385,9 @@ public class CentralBodyPropagator : PropagatorBase
         integrator.Initialize(InitialState);
     }
 
-    /// <summary>The bodies and forces of a force-building constructor, checked before anything changes.</summary>
-    private sealed record ForceModelPlan(CelestialItem[] Bodies, List<ForceBase> Forces);
+    /// <summary>The bodies and forces of a force-building constructor, checked before anything changes, and the scope
+    /// whose caches it takes (null: caches of its own).</summary>
+    private sealed record ForceModelPlan(CelestialItem[] Bodies, List<ForceBase> Forces, PropagationCacheScope Caches);
 
     /// <summary>
     /// The bodies of the force model: the listed ones, each NAIF identifier once, the central body among them with the
@@ -722,16 +733,19 @@ public class CentralBodyPropagator : PropagatorBase
     // is active only on the thread that propagates (PropagatorBase.Propagate) or evaluates the solution, never set on the
     // shared Frame. Its grid is read here when a force reads the central body's orientation, as it was for every
     // propagation before #595, and otherwise at the first read of the cache, if any: a propagation whose forces read no
-    // orientation (a point mass, no drag) reads none
+    // orientation (a point mass, no drag) reads none. The cache of the scope of a batch when given (#956), whose grid is
+    // read once
     private static PropagationFrameOrientationCache CreateFrameOrientationCache(Window tdbWindow,
-        CelestialItem centralBody, IEnumerable<ForceBase> forces)
+        CelestialItem centralBody, IEnumerable<ForceBase> forces, PropagationCacheScope caches)
     {
         if (centralBody is not CelestialBody celestialBody)
         {
             return null;
         }
 
-        var cache = new PropagationFrameOrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60));
+        var cache = caches != null
+            ? caches.OrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60))
+            : new PropagationFrameOrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60));
         if (forces.Any(force => ReadsOrientationOf(force, celestialBody.Frame)))
         {
             cache.ReadGrid();
@@ -754,10 +768,11 @@ public class CentralBodyPropagator : PropagatorBase
     /// Gives the forces an ephemeris cache of the geometric positions of the bodies relative to
     /// <paramref name="observer"/>, in <paramref name="frame"/>, the frame of the propagated state, so that the forces
     /// combine vectors of one frame. Every force reads geometric positions (<see cref="Aberration.None"/>): the
-    /// radiation forces no longer apply the light time from the observer (#360).
+    /// radiation forces no longer apply the light time from the observer (#360). The cache of
+    /// <paramref name="caches"/>, the scope of a batch, when given (#956).
     /// </summary>
     private static void InjectEphemerisCache(Window tdbWindow, List<ForceBase> forces,
-        CelestialItem[] celestialBodies, ILocalizable observer, Frame frame)
+        CelestialItem[] celestialBodies, ILocalizable observer, Frame frame, PropagationCacheScope caches)
     {
         if (celestialBodies.Length == 0) return;
 
@@ -767,7 +782,9 @@ public class CentralBodyPropagator : PropagatorBase
             entries.Add((body, Aberration.None));
         }
 
-        var cache = new PropagationEphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60));
+        var cache = caches != null
+            ? caches.EphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60))
+            : new PropagationEphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60));
         foreach (var force in forces)
         {
             force.EphemerisCache = cache;

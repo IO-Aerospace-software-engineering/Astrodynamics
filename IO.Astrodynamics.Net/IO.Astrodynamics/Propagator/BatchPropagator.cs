@@ -46,6 +46,12 @@ namespace IO.Astrodynamics.Propagator;
 /// concurrent propagations sharing a central body do not see each other's cache.
 /// </para>
 /// <para>
+/// <b>Shared caches:</b> the tasks of one call share the ephemeris cache and the orientation cache they build from the
+/// same inputs (the same body, observer and frame instances, the same window), each read once for the call, never across
+/// calls (#956); each task still builds its own integrator, forces and geopotential field, and its solution is bit for bit
+/// that of the task run alone.
+/// </para>
+/// <para>
 /// <b>Maneuvers:</b> a maneuver draws on a fuel tank of the spacecraft it is propagated with, a tank belonging to one
 /// spacecraft (<see cref="IO.Astrodynamics.Body.Spacecraft.Spacecraft.AddFuelTank"/>): distinct spacecraft imply distinct
 /// maneuvers and engines. A task whose maneuver draws on another spacecraft's tank, or on a tank of none, fails with an
@@ -149,6 +155,8 @@ public static class BatchPropagator
         int completed = 0;
         var stopwatch = Stopwatch.StartNew();
 
+        // The caches of the propagations of the call, shared by the tasks that build them from the same inputs (#956)
+        var caches = new PropagationCacheScope();
         var parallelOptions = new ParallelOptions
         {
             MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
@@ -162,7 +170,7 @@ public static class BatchPropagator
             var task = tasks[index];
             try
             {
-                var solution = task.Spacecraft.Propagate(task.Window, task.Options, null, held, cancellationToken);
+                var solution = task.Spacecraft.Propagate(task.Window, task.Options, caches, held, cancellationToken);
                 results[index] = new PropagationResult(task.Spacecraft, solution, null);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

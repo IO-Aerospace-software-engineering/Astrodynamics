@@ -1756,15 +1756,28 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// The propagation of a scenario (<see cref="Mission.Scenario.Simulate(PropagationOptions, CancellationToken)"/>):
-        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null (null for none: the propagation
-        /// of a batch task); its run guard held by <paramref name="heldRun"/>, the scenario or the batch, which took the guards
-        /// of all its spacecraft at its start (O3 of step 3 of #850).
+        /// the scenario's bodies when <see cref="PropagationOptions.ThirdBodies"/> is null (null for none); its run guard
+        /// held by <paramref name="heldRun"/>, the scenario, which took the guards of all its spacecraft at its start (O3 of
+        /// step 3 of #850).
         /// </summary>
         internal PropagationSolution Propagate(Window window, PropagationOptions options,
             IEnumerable<CelestialItem> scenarioBodies, object heldRun, CancellationToken cancellationToken)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
             var propagator = new CentralBodyPropagator(window, this, options, scenarioBodies) { HeldRun = heldRun };
+            return propagator.Propagate(cancellationToken);
+        }
+
+        /// <summary>
+        /// The propagation of a task of a batch (<see cref="BatchPropagator"/>): its run guard held by
+        /// <paramref name="heldRun"/>, the batch, and its ephemeris and orientation caches those of
+        /// <paramref name="caches"/>, shared by the tasks of the batch that build them from the same inputs (#956).
+        /// </summary>
+        internal PropagationSolution Propagate(Window window, PropagationOptions options, PropagationCacheScope caches,
+            object heldRun, CancellationToken cancellationToken)
+        {
+            if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
+            var propagator = new CentralBodyPropagator(window, this, options, caches) { HeldRun = heldRun };
             return propagator.Propagate(cancellationToken);
         }
 
