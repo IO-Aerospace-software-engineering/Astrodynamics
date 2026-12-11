@@ -179,7 +179,7 @@ public class SolarRadiationPressureTests
             var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, SunlitEpoch);
             var sun = new CelestialBody(Stars.Sun);
             var solution = spacecraft.Propagate(new Window(SunlitEpoch, SunlitEpoch.AddHours(3.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon, sun }, SolarRadiationPressure = includeSolarRadiationPressure, CovariancePropagation = CovariancePropagationOptions.None });
-            return solution.Outputs().Last().Position;
+            return solution.RecordGridStates().Last().Position;
         }
 
         // Act

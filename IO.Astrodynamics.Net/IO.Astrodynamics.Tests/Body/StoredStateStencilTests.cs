@@ -324,7 +324,10 @@ public class StoredStateStencilTests
         {
             var window = new Window(Start, Start.AddSeconds(length));
             var sampled = new Spacecraft(id--, $"STENCILTLE{length}", 1000.0, Iss);
-            new TlePropagator(window, sampled, step).Propagate();
+            // The samples of TlePropagator, which it stores nothing of since #955, given as tables
+            var propagator = new TlePropagator(window, sampled, step);
+            var samples = propagator.Propagate();
+            sampled.AddPropagatedStates(propagator.SampleEpochs.Select(epoch => samples.GetStateVector(epoch)).ToArray());
             AssertUnchanged(Assert.Single(sampled.PropagatedArcs), $"TlePropagator {length} s");
 
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);

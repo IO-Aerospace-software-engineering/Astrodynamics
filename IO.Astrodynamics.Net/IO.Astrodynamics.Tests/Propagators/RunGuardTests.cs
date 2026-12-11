@@ -109,7 +109,7 @@ public class RunGuardTests
 
         var solution = Finish(run, hold);
         AssertRefused(exception, spacecraft);
-        AssertSameStates(expected.Outputs(), solution.Outputs());
+        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
         AssertSameStates(twin.PropagatedStates.ToArray(), spacecraft.PropagatedStates.ToArray());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
         Assert.Single(spacecraft.ExecutedManeuvers);
@@ -127,7 +127,7 @@ public class RunGuardTests
         var first = WithApogeeRaise(earth);
         var (run, hold) = StartHeld(kind, options => new CentralBodyPropagator(Hours(3.0), first, options).Propagate());
         var exception = Record.Exception(() => first.Propagate(Hours(3.0), RunOptions(kind)));
-        AssertSameStates(expected.Outputs(), Finish(run, hold).Outputs());
+        AssertSameStates(expected.RecordGridStates(), Finish(run, hold).RecordGridStates());
         AssertRefused(exception, first);
         Assert.Equal(expectedFuel, Fuel(first));
 
@@ -137,7 +137,7 @@ public class RunGuardTests
         (run, hold) = StartHeld(kind, options => second.Propagate(Hours(3.0), options));
         var propagator = new CentralBodyPropagator(Hours(3.0), second, RunOptions(kind));
         exception = Record.Exception(() => propagator.Propagate());
-        AssertSameStates(expected.Outputs(), Finish(run, hold).Outputs());
+        AssertSameStates(expected.RecordGridStates(), Finish(run, hold).RecordGridStates());
         AssertRefused(exception, second);
         Assert.Equal(expectedFuel, Fuel(second));
     }
@@ -164,8 +164,8 @@ public class RunGuardTests
 
         hold.Release.Set();
         Assert.True(Task.WaitAll([first, second], HookTimeout));
-        AssertSameStates(expected.Outputs(), first.Result.Outputs());
-        AssertSameStates(expected.Outputs(), second.Result.Outputs());
+        AssertSameStates(expected.RecordGridStates(), first.Result.RecordGridStates());
+        AssertSameStates(expected.RecordGridStates(), second.Result.RecordGridStates());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -196,7 +196,7 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(sampling.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        Assert.Equal(sampling.Result.Outputs().Count, spacecraft.PropagatedStates.Count());
+        Assert.Equal(sampling.Result.RecordGridStates().Count, spacecraft.PropagatedStates.Count());
     }
 
     /// <summary>
@@ -222,7 +222,7 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(first.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        AssertSameStates(alone.Outputs(), first.Result.Outputs());
+        AssertSameStates(alone.RecordGridStates(), first.Result.RecordGridStates());
         AssertSameStates(storedAlone, spacecraft.PropagatedStates.ToArray());
     }
 
@@ -271,7 +271,7 @@ public class RunGuardTests
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions("RK", hook));
 
         AssertRefused(nested, spacecraft);
-        AssertSameStates(expected.Outputs(), solution.Outputs());
+        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -318,7 +318,7 @@ public class RunGuardTests
         // A plan set and a run after each, a run alone
         spacecraft.SetManeuvers(spacecraft.Maneuvers.ToArray());
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions(kind));
-        AssertSameStates(expected.Outputs(), solution.Outputs());
+        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 

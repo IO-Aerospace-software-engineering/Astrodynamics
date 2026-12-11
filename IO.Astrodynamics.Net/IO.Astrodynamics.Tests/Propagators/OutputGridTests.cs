@@ -113,14 +113,14 @@ public class OutputGridTests
         var argument = PropagationTimeArgument.For(initial.Observer);
         var states = spacecraft.PropagatedStates;
         Assert.Equal(61, states.Length);
-        Assert.Equal(61, solution.Outputs().Count);
+        Assert.Equal(61, solution.RecordGridStates().Count);
         for (int i = 0; i < 60; i++)
         {
             Assert.Equal(60.0 * i, argument.SecondsBetween(Start, states[i].Epoch), 6);
         }
 
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
-        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
+        LabelAssert.Equal(window.EndDate, solution.RecordGridStates()[^1].Epoch);
 
         // The state at the end and the accepted steps of the window's propagation, bit for bit
         var end = reference.PropagatedStates[^1];
@@ -201,6 +201,7 @@ public class OutputGridTests
         var step = TimeSpan.FromSeconds(60.0);
         var initial = Orbit("Earth");
         Spacecraft spacecraft;
+        IReadOnlyList<Time> epochs = null;
 
         // Act
         switch (path)
@@ -231,21 +232,26 @@ public class OutputGridTests
                 break;
             default:
             {
+                // Its samples, the nodes of its solution: it stores nothing on the spacecraft (#955, C4)
                 spacecraft = NewSpacecraft(tle);
-                new TlePropagator(window, spacecraft, step).Propagate();
+                var propagator = new TlePropagator(window, spacecraft, step);
+                propagator.Propagate();
+                Assert.Empty(spacecraft.PropagatedArcs);
+                epochs = propagator.SampleEpochs;
                 break;
             }
         }
 
         // Assert
-        var states = spacecraft.PropagatedStates;
-        Assert.Equal(61, states.Length);
-        LabelAssert.Equal(window.EndDate, states[^1].Epoch);
+        // The grid of the SPK states of a numerical propagation (the former outputs), the samples of TlePropagator
+        epochs ??= spacecraft.PropagatedStates.Select(x => x.Epoch).ToArray();
+        Assert.Equal(61, epochs.Count);
+        LabelAssert.Equal(window.EndDate, epochs[^1]);
         // TT seconds about the Earth for a numerical propagation (#501), TDB ticks for TlePropagator (#598)
         var argument = path == "TlePropagator" ? PropagationTimeArgument.Tdb : PropagationTimeArgument.Tt;
         for (int i = 0; i < 60; i++)
         {
-            Assert.Equal(60.0 * i, argument.SecondsBetween(window.StartDate, states[i].Epoch), 6);
+            Assert.Equal(60.0 * i, argument.SecondsBetween(window.StartDate, epochs[i]), 6);
         }
     }
 
@@ -282,8 +288,8 @@ public class OutputGridTests
         int moved = 0;
         for (int i = 0; i < 60; i++)
         {
-            var state = solution.Outputs()[i];
-            var reference = former.Outputs()[i];
+            var state = solution.RecordGridStates()[i];
+            var reference = former.RecordGridStates()[i];
             LabelAssert.Equal(reference.Epoch, state.Epoch);
             double t = argument.SecondsBetween(Start, state.Epoch);
             bool same = state.Position == reference.Position && state.Velocity == reference.Velocity;
@@ -302,7 +308,7 @@ public class OutputGridTests
         }
 
         Assert.Equal(integrator == "VV" && vvStep == 100.0 ? 1 : 0, moved);
-        Assert.Equal(61, solution.Outputs().Count);
-        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
+        Assert.Equal(61, solution.RecordGridStates().Count);
+        LabelAssert.Equal(window.EndDate, solution.RecordGridStates()[^1].Epoch);
     }
 }

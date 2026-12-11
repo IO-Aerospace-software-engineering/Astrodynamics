@@ -71,13 +71,13 @@ public class Rk78OutputAccuracyTests
         var segment = solution.Segments.Single();
         double stepEndError = segment.Steps.Max(step =>
             PositionError(mu, initial, step.CumulativeTime + step.StepSizeSeconds, step.EndPosition));
-        double outputError = solution.Outputs().Max(state =>
+        double outputError = solution.RecordGridStates().Max(state =>
             PositionError(mu, initial, Elapsed(state.Epoch), state.Position));
         double stepEndVelocityError = segment.Steps.Max(step =>
             VelocityError(mu, initial, step.CumulativeTime + step.StepSizeSeconds, step.EndVelocity));
-        double outputVelocityError = solution.Outputs().Max(state =>
+        double outputVelocityError = solution.RecordGridStates().Max(state =>
             VelocityError(mu, initial, Elapsed(state.Epoch), state.Velocity));
-        double hermiteError = solution.Outputs().Max(state =>
+        double hermiteError = solution.RecordGridStates().Max(state =>
         {
             double t = Elapsed(state.Epoch);
             return PositionError(mu, initial, t, segment.InterpolateAt(t).position);
@@ -123,7 +123,7 @@ public class Rk78OutputAccuracyTests
         _output.WriteLine($"cubic Hermite against the propagation stopping at te: {(hermitePosition - last.EndPosition).Magnitude():E3} m");
         AssertSameBits(last.EndPosition, position, "position");
         AssertSameBits(last.EndVelocity, velocity, "velocity");
-        AssertSameBits(last.EndPosition, stopped.Outputs()[^1].Position, "last output of the stopped propagation");
+        AssertSameBits(last.EndPosition, stopped.RecordGridStates()[^1].Position, "last output of the stopped propagation");
     }
 
     /// <summary>
@@ -226,7 +226,7 @@ public class Rk78OutputAccuracyTests
         AssertSameBits(rkVelocity + maneuver.DeltaV, restartVelocity, "velocity after the maneuver");
 
         // After the maneuver: the Keplerian solution from the state at the event, plus ΔV
-        var final = solution.Outputs()[^1];
+        var final = solution.RecordGridStates()[^1];
         var (keplerFinal, _) = KeplerianStm.Propagate(mu, Position(keplerAtEvent),
             Velocity(keplerAtEvent) + maneuver.DeltaV, PropagationTimeArgument.Tt.SecondsBetween(after.BaseEpoch, final.Epoch));
         double finalError = (final.Position - Position(keplerFinal)).Magnitude();

@@ -71,23 +71,24 @@ public class SolutionWindowTests
         // Arrange
         var tle = Iss();
         var window = new Window(tle.Epoch, tle.Epoch.AddHours(1.0));
-        var solution = new TlePropagator(window, NewSpacecraft(tle), Step).Propagate();
+        var propagator = new TlePropagator(window, NewSpacecraft(tle), Step);
+        var solution = propagator.Propagate();
 
         // Assert: the TLE's Earth and TEME, those of every sample
-        Assert.Same(solution.Outputs()[0].Observer, solution.Observer);
+        Assert.Same(solution.GetStateVector(window.StartDate).Observer, solution.Observer);
         Assert.Equal(PlanetsAndMoons.Earth.NaifId, ((CelestialItem)solution.Observer).NaifId);
         Assert.Equal(Frames.Frame.TEME, solution.Frame);
 
         // At each sample, SGP4 itself, bit for bit, in TEME about the Earth
-        foreach (var sample in solution.Outputs())
+        foreach (var epoch in propagator.SampleEpochs)
         {
-            var read = solution.GetStateVector(sample.Epoch);
-            var sgp4 = tle.ToStateVector(sample.Epoch);
+            var read = solution.GetStateVector(epoch);
+            var sgp4 = tle.ToStateVector(epoch);
             Assert.Equal(sgp4.Position, read.Position);
             Assert.Equal(sgp4.Velocity, read.Velocity);
             Assert.Equal(Frames.Frame.TEME, read.Frame);
             Assert.Same(solution.Observer, read.Observer);
-            LabelAssert.Equal(sample.Epoch, read.Epoch);
+            LabelAssert.Equal(epoch, read.Epoch);
         }
     }
 
@@ -102,7 +103,8 @@ public class SolutionWindowTests
         var window = new Window(start, start.AddHours(1.0));
 
         // Act
-        var solution = new TlePropagator(window, NewSpacecraft(tle), Step).Propagate();
+        var propagator = new TlePropagator(window, NewSpacecraft(tle), Step);
+        var solution = propagator.Propagate();
 
         // Assert: the TDB labels of the window, exactly
         LabelAssert.Equal(window.StartDate.ToTdb(), solution.Window.StartDate);

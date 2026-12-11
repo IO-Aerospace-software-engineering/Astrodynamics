@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
@@ -43,6 +44,9 @@ public class TlePropagator : IPropagator
     public Window Window { get; }
     public Spacecraft Spacecraft { get; }
     public TimeSpan DeltaT { get; }
+
+    /// <summary>The epochs of the samples of a run, the nodes of its solution: start + i·ΔT, then the window end (#598).</summary>
+    internal IReadOnlyList<Time> SampleEpochs => _sampleEpochs;
 
     /// <summary>
     /// Builds the propagator of <paramref name="spacecraft"/> over <paramref name="window"/>, sampled every

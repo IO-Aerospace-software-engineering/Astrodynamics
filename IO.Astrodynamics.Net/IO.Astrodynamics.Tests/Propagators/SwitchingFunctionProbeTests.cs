@@ -141,12 +141,12 @@ public class SwitchingFunctionProbeTests
             }
         }
 
-        Assert.Equal(reference.Outputs().Count, solution.Outputs().Count);
-        for (int i = 0; i < solution.Outputs().Count; i++)
+        Assert.Equal(reference.RecordGridStates().Count, solution.RecordGridStates().Count);
+        for (int i = 0; i < solution.RecordGridStates().Count; i++)
         {
-            Assert.True(reference.Outputs()[i].Epoch.EqualsExact(solution.Outputs()[i].Epoch));
-            AssertBits(reference.Outputs()[i].Position, solution.Outputs()[i].Position);
-            AssertBits(reference.Outputs()[i].Velocity, solution.Outputs()[i].Velocity);
+            Assert.True(reference.RecordGridStates()[i].Epoch.EqualsExact(solution.RecordGridStates()[i].Epoch));
+            AssertBits(reference.RecordGridStates()[i].Position, solution.RecordGridStates()[i].Position);
+            AssertBits(reference.RecordGridStates()[i].Velocity, solution.RecordGridStates()[i].Velocity);
         }
     }
 

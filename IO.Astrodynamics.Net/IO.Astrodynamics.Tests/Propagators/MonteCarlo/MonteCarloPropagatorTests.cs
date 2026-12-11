@@ -306,9 +306,9 @@ public class MonteCarloPropagatorTests
             var solution = runs.Results[k].Solution;
             var rotated = samples[k].ToFrame(Frames.Frame.ICRF).ToStateVector();
             Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-            Assert.Equal(Frames.Frame.ICRF, solution.Outputs()[0].Frame);
-            Assert.Equal(rotated.Position, solution.Outputs()[0].Position);
-            Assert.Equal(rotated.Velocity, solution.Outputs()[0].Velocity);
+            Assert.Equal(Frames.Frame.ICRF, solution.RecordGridStates()[0].Frame);
+            Assert.Equal(rotated.Position, solution.RecordGridStates()[0].Position);
+            Assert.Equal(rotated.Velocity, solution.RecordGridStates()[0].Velocity);
         }
 
         Assert.Equal(3, campaign.SuccessCount);

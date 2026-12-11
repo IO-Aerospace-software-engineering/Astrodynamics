@@ -249,8 +249,8 @@ public class ComponentConstructionTests
         var (described, describedManeuver) = Build(true);
         var window = new Window(S, TimeSpan.FromHours(3.0));
 
-        var a = bare.Propagate(window, Options(earth, integrator)).Outputs();
-        var b = described.Propagate(window, Options(earth, integrator)).Outputs();
+        var a = bare.Propagate(window, Options(earth, integrator)).RecordGridStates();
+        var b = described.Propagate(window, Options(earth, integrator)).RecordGridStates();
 
         Assert.True(bareManeuver.FuelBurned > 0.0);
         Assert.Equal(describedManeuver.FuelBurned, bareManeuver.FuelBurned);

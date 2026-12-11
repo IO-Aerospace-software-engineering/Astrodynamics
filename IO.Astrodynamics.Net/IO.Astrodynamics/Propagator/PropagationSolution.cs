@@ -547,27 +547,30 @@ public sealed class PropagationSolution
             return null;
         }
 
-        var first = _segments[0];
-        var last = _segments[^1];
-        double beforeStart = -TimeArgument.SecondsBetween(first.BaseEpoch, epoch);
-        double afterEnd = TimeArgument.SecondsBetween(last.BaseEpoch, epoch) - last.DurationSeconds;
-        if (beforeStart <= EpochTick && afterEnd <= EpochTick)
+        // Inside the window of the solution, compared as instants: a read one tick outside it is outside (#527)
+        var window = Window;
+        if (epoch >= window.StartDate && epoch <= window.EndDate)
         {
             return InterpolateAt(epoch);
         }
 
+        if (margin <= 0.0)
+        {
+            return null;
+        }
+
+        // Outside, within the margin and one tick of rounding of the light time; seconds of zero or less past an end
+        // (the label of a TT end, a tick from the seconds of its time argument) read at that end
         double allowance = margin + EpochTick;
-        if (beforeStart > EpochTick && beforeStart <= allowance)
+        if (epoch < window.StartDate)
         {
-            return Extrapolate(false, beforeStart);
+            double beforeStart = -TimeArgument.SecondsBetween(_segments[0].BaseEpoch, epoch);
+            return beforeStart > allowance ? null : beforeStart <= 0.0 ? InterpolateAt(epoch) : Extrapolate(false, beforeStart);
         }
 
-        if (afterEnd > EpochTick && afterEnd <= allowance)
-        {
-            return Extrapolate(true, afterEnd);
-        }
-
-        return null;
+        var last = _segments[^1];
+        double afterEnd = TimeArgument.SecondsBetween(last.BaseEpoch, epoch) - last.DurationSeconds;
+        return afterEnd > allowance ? null : afterEnd <= 0.0 ? InterpolateAt(epoch) : Extrapolate(true, afterEnd);
     }
 
     /// <summary>

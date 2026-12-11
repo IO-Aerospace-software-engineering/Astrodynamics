@@ -855,13 +855,13 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         // and 86 of #668, lot L6; ArgumentException before 11.0.0)
         var before = new Window(_case.Start.AddSeconds(-10.0), _case.End);
         var after = new Window(_case.Start.AddSeconds(1.0), _case.End.AddSeconds(10.0));
-        Assert.Contains("leaves the propagated states", Assert.Throws<InvalidOperationException>(() => _case.PropagatedInstrument(789)
+        Assert.Contains("leaves the propagated trajectory", Assert.Throws<InvalidOperationException>(() => _case.PropagatedInstrument(789)
             .FindFieldOfViewWindows(before, earth, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LT, TargetShape = ShapeType.Point, TargetFrame = Frames.Frame.ICRF })).Message);
-        Assert.Contains("leaves the propagated states", Assert.Throws<InvalidOperationException>(() => _case.PropagatedInstrument(789)
+        Assert.Contains("leaves the propagated trajectory", Assert.Throws<InvalidOperationException>(() => _case.PropagatedInstrument(789)
             .FindFieldOfViewWindows(after, earth, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LT, TargetShape = ShapeType.Point, TargetFrame = Frames.Frame.ICRF })).Message);
-        Assert.Contains("leaves the propagated states", Assert.Throws<InvalidOperationException>(() => _case.KernelInstrument(789)
+        Assert.Contains("leaves the propagated trajectory", Assert.Throws<InvalidOperationException>(() => _case.KernelInstrument(789)
             .FindFieldOfViewWindows(after, _case.PropagatedTarget, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LT, TargetShape = ShapeType.Point, TargetFrame = Frames.Frame.ICRF })).Message);
-        Assert.Contains("leaves the propagated states", Assert.Throws<InvalidOperationException>(() => _case.KernelInstrument(789)
+        Assert.Contains("leaves the propagated trajectory", Assert.Throws<InvalidOperationException>(() => _case.KernelInstrument(789)
             .FindFieldOfViewWindows(before, _case.PropagatedTarget, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LT, TargetShape = ShapeType.Point, TargetFrame = Frames.Frame.ICRF })).Message);
 
         // An observer inside the target's ellipsoid, on the managed path only (zzocced's rule)
@@ -903,13 +903,14 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
         var fromTle = new Spacecraft(-6822, "FOV6822", 1000.0, tle, 3000.0, new Clock("FOV6822_CLK", 65536));
         fromTle.AddCircularInstrument("CAMERA", 30.0 * IO.Astrodynamics.Constants.Deg2Rad, Vector3.VectorY, Vector3.VectorX, Vector3.Zero, naifId: -6822001, model: "fov682");
-        // Propagated by TlePropagator, which records no attitude (#546)
+        // Propagated by TlePropagator, which records no attitude (#546) and stores nothing (#955)
         var byTlePropagator = new Spacecraft(-6823, "FOV6823", 1000.0, tle, 3000.0, new Clock("FOV6823_CLK", 65536));
         byTlePropagator.AddCircularInstrument("CAMERA", 30.0 * IO.Astrodynamics.Constants.Deg2Rad, Vector3.VectorY, Vector3.VectorX, Vector3.Zero, naifId: -6823001, model: "fov682");
         var tleStart = tle.Epoch.ToTdb();
-        var tleSolution = new IO.Astrodynamics.Propagator.TlePropagator(new Window(tleStart, tleStart.AddSeconds(6.0 * 3600.0)), byTlePropagator,
-            TimeSpan.FromMinutes(10.0)).Propagate();
-        Assert.Equal(37, tleSolution.Outputs().Count());
+        var tlePropagator = new IO.Astrodynamics.Propagator.TlePropagator(new Window(tleStart, tleStart.AddSeconds(6.0 * 3600.0)), byTlePropagator,
+            TimeSpan.FromMinutes(10.0));
+        tlePropagator.Propagate();
+        Assert.Equal(37, tlePropagator.SampleEpochs.Count);
         foreach (var (spacecraft, start) in new[] { (Unpropagated(-6821, epoch), epoch), (fromTle, tleStart), (byTlePropagator, tleStart) })
         {
             var window = new Window(start, start.AddSeconds(6.0 * 3600.0));

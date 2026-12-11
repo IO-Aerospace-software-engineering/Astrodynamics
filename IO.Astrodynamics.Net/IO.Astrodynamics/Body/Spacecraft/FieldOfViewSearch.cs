@@ -27,7 +27,7 @@ internal static class FieldOfViewSearch
     /// spacecraft the observer.
     /// </summary>
     /// <exception cref="ArgumentException">An argument of <see cref="Check"/>.</exception>
-    /// <exception cref="InvalidOperationException">The search window leaves the propagated states of the observer or of a
+    /// <exception cref="InvalidOperationException">The search window leaves the propagated trajectory of the observer or of a
     /// spacecraft target (<see cref="CheckCoverage"/>), the field of view cannot be searched (<see cref="CheckField"/>), or the
     /// spacecraft has no attitude (<see cref="CheckAttitude"/>).</exception>
     internal static IReadOnlyList<Window> Managed(Instrument instrument, in Window searchWindow, ILocalizable target, ShapeType targetShape, Frame targetFrame,

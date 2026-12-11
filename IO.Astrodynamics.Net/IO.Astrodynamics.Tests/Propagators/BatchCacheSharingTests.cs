@@ -240,12 +240,12 @@ public class BatchCacheSharingTests
     // Every output, every accepted step and the states read between the outputs, bit for bit
     private void AssertSameRun(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.Outputs().Count, actual.Outputs().Count);
-        for (int i = 0; i < expected.Outputs().Count; i++)
+        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
+        for (int i = 0; i < expected.RecordGridStates().Count; i++)
         {
-            Assert.True(expected.Outputs()[i].Epoch.EqualsExact(actual.Outputs()[i].Epoch));
-            AssertBits(expected.Outputs()[i].Position, actual.Outputs()[i].Position);
-            AssertBits(expected.Outputs()[i].Velocity, actual.Outputs()[i].Velocity);
+            Assert.True(expected.RecordGridStates()[i].Epoch.EqualsExact(actual.RecordGridStates()[i].Epoch));
+            AssertBits(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
+            AssertBits(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
         }
 
         Assert.Equal(expected.Segments.Count, actual.Segments.Count);
@@ -275,7 +275,7 @@ public class BatchCacheSharingTests
             AssertBits(expectedState.Velocity, actualState.Velocity);
         }
 
-        _output.WriteLine($"{expected.Outputs().Count} outputs, {steps} steps bit for bit");
+        _output.WriteLine($"{expected.RecordGridStates().Count} outputs, {steps} steps bit for bit");
     }
 
     private static void AssertBits(double expected, double actual) =>

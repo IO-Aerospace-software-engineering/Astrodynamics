@@ -235,8 +235,12 @@ public class AttitudeRecordTests
     /// resolution of a <see cref="Time"/>, one tick of 100 ns, which is the limit.</summary>
     internal const double OccultationAgainstTwin = 1.0e-7;
 
-    /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s.</summary>
-    internal const double OccultationAgainstGfoclt = 8.0e-7;
+    /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s before
+    /// #955, when both read the outputs; since #955 the managed search reads the Velocity-Verlet solution, the cubic
+    /// Hermite of its steps of the output step, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
+    /// position: 1.92e-5 s on Linux x64 (2026-12-11). Provisional, twice the Linux value until the CI logs of the three
+    /// platforms set it.</summary>
+    internal const double OccultationAgainstGfoclt = 3.9e-5;
 
     /// <summary>The SLERP residual against the law at 1 s outputs. Worst 5.73e-7 rad (InstrumentTriad; Nadir
     /// 3.96e-7 rad).</summary>
@@ -612,6 +616,7 @@ public class AttitudeRecordTests
             }
         }
 
+        var arcs = sc.PropagatedArcs;
         foreach (var t in epochs)
         {
             bool lead = changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6);
@@ -641,8 +646,9 @@ public class AttitudeRecordTests
                 var managedState = sc.GetGeometricStateRelativeTo(t, run.Earth);
                 var spk = run.Kernel.GetGeometricStateRelativeTo(t, run.Earth);
                 var (position, velocity) = run.StateAt(t);
-                // The SPK against the managed reads: the agreement of the two interpolations of the stored states
-                m.PositionsAgainstSpk = System.Math.Max(m.PositionsAgainstSpk, (managedState.Position - spk.Position).Magnitude());
+                // The SPK against the read of its arcs: the agreement of the two interpolations of the states the SPK writes
+                // (the spacecraft reads its solution since #955)
+                m.PositionsAgainstSpk = System.Math.Max(m.PositionsAgainstSpk, (ArcLagrangeRead.At(arcs, t, run.Earth).Position - spk.Position).Magnitude());
                 // The managed reads against the solution of the propagation rotated to ICRF by pxform (#535), between the outputs
                 // where its dense output resolves them (RK7(8))
                 if (run.Integrator == "RK78")
@@ -665,8 +671,11 @@ public class AttitudeRecordTests
                     var inFrame = sc.GetEphemeris(t, body, sc.Frame, Aberration.None);
                     var spice = SpiceApi.Instance.ReadEphemeris(t, body.NaifId, sc.NaifId, run.Kernel.Frame, Aberration.None);
                     var inIcrf = sc.GetEphemeris(t, body, Frame.ICRF, Aberration.None);
-                    double positionDelta = (inFrame.Position - spice.Position).Magnitude();
-                    double velocityDelta = (inFrame.Velocity - spice.Velocity).Magnitude();
+                    // The read of the arcs the SPK writes, rotated into the spacecraft frame as the managed read is: the
+                    // states the SPK and the CK hold, against spkezr in that frame (#955: the managed read is the solution)
+                    var arcInFrame = ArcLagrangeRead.At(arcs, t, body).ToFrame(sc.Frame).ToStateVector();
+                    double positionDelta = (arcInFrame.Position - spice.Position).Magnitude();
+                    double velocityDelta = (arcInFrame.Velocity - spice.Velocity).Magnitude();
                     double term = (inFrame.Velocity - inIcrf.Velocity.Rotate(managed.Rotation.Conjugate())).Magnitude();
                     m.FramePositions[b] = System.Math.Max(m.FramePositions[b], positionDelta);
                     m.FrameVelocities[b] = System.Math.Max(m.FrameVelocities[b], velocityDelta);
@@ -1000,7 +1009,7 @@ public class AttitudeRecordTests
     internal const double TleVelocity = 6.7e-12;
 
     /// <summary>
-    /// <c>TlePropagator</c> (public): its SPK is written in J2000 (on the base, SPICE(INVALIDREFFRAME), TEME), and holds the
+    /// <c>TlePropagator</c> (public): the SPK of its samples, given as tables since #955, is written in J2000 (on the base, SPICE(INVALIDREFFRAME), TEME), and holds the
     /// states <c>Spacecraft.AddPropagatedStates</c> stored, the SGP4 states converted from TEME to ICRF by the library,
     /// read by <c>spkezr</c> at its records. The expected states take the same conversion: a check of the frame and of the
     /// content of the SPK, not of the conversion, which the TLE tests check. Its CK is left to its own issue, #546 (item
@@ -1013,7 +1022,10 @@ public class AttitudeRecordTests
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
         var start = new Time(2021, 1, 20, 12, 0, 0, TimeScale.TDB);
         var sc = new Spacecraft(-8441, "TLE8441", 1000.0, tle, 3000.0, new Clock("TLE8441_CLK", 65536));
-        new TlePropagator(new Window(start, start.AddSeconds(600.0)), sc, TimeSpan.FromSeconds(10.0)).Propagate();
+        var window = new Window(start, start.AddSeconds(600.0));
+        var solution = new TlePropagator(window, sc, TimeSpan.FromSeconds(10.0)).Propagate();
+        // TlePropagator stores nothing on the spacecraft (#955, C4): its samples given as tables, the SPK of a TLE spacecraft
+        sc.AddPropagatedStates(solution.Sample(window, TimeSpan.FromSeconds(10.0)).ToArray());
 
         string directory = "Data/User/AttitudeRecord537/TLE8441";
         Directory.CreateDirectory(directory);

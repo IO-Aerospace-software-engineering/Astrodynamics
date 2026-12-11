@@ -840,7 +840,7 @@ public abstract class PropagatorBase : IPropagator
             // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
             // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
             // the run called may have added before the end, and a run thrown while it stores its states
-            Spacecraft.DropStoredStatesAndAttitudes();
+            Spacecraft.DropTrajectoryAndAttitudes();
             throw;
         }
         finally
@@ -1724,7 +1724,7 @@ public abstract class PropagatorBase : IPropagator
     /// A state of the propagation in ICRF: the frame of the propagation is inertial (<see cref="ValidateInertialFrame"/>),
     /// its rotation to ICRF constant, read once (<see cref="IcrfRotation"/>).
     /// </summary>
-    private protected StateVector ToIcrf(StateVector state)
+    private StateVector ToIcrf(StateVector state)
     {
         if (state.Frame == Frame.ICRF)
         {

@@ -61,7 +61,7 @@ public class KernelWriteContentTests
         var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteEphemeris(file));
 
         Assert.Contains(spacecraft.Name, exception.Message);
-        Assert.Contains("no stored state", exception.Message);
+        Assert.Contains("no propagated trajectory", exception.Message);
         file.Refresh();
         Assert.False(file.Exists);
         // The argument keeps its own exception

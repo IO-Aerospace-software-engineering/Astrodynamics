@@ -109,8 +109,8 @@ public class PropagationToTheWindowEndTests
         Assert.Equal(62, states.Length);
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
         Assert.Equal(3600.0, PropagationTimeArgument.For(initial.Observer).SecondsBetween(Start, states[^2].Epoch), 6);
-        Assert.Equal(62, solution.Outputs().Count);
-        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
+        Assert.Equal(62, solution.RecordGridStates().Count);
+        LabelAssert.Equal(window.EndDate, solution.RecordGridStates()[^1].Epoch);
 
         var observer = (CelestialItem)initial.Observer;
         var atEnd = spacecraft.GetEphemeris(window.EndDate, observer, Frame.ICRF, Aberration.None);
@@ -184,8 +184,8 @@ public class PropagationToTheWindowEndTests
     }
 
     /// <summary>
-    /// A window given in UTC, 3 610 s long, propagated about the Earth over TT seconds: its stored states end at its
-    /// end, read there.
+    /// A window given in UTC, 3 610 s long, propagated about the Earth over TT seconds: its SPK states end at its end, and
+    /// the read there is the solution.
     /// </summary>
     [Fact]
     public void UtcWindow_StatesRunToTheWindowEnd()
@@ -204,7 +204,8 @@ public class PropagationToTheWindowEndTests
         Assert.Equal(62, states.Length);
         LabelAssert.Equal(window.EndDate.ToTdb(), states[^1].Epoch);
         var read = spacecraft.GetEphemeris(window.EndDate, (CelestialItem)initial.Observer, Frame.ICRF, Aberration.None);
-        Assert.Equal(0.0, (read.Position - solution.InterpolateAt(window.EndDate.ToTdb()).position).Magnitude());
+        // The read is the solution at the instant asked (#955), not at its TDB label, a tick from it (3.3e-4 m)
+        Assert.Equal(0.0, (read.Position - solution.InterpolateAt(window.EndDate).position).Magnitude());
     }
 
     /// <summary>

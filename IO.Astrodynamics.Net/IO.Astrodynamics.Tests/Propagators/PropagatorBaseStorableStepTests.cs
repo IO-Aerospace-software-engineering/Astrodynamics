@@ -101,7 +101,7 @@ public class PropagatorBaseStorableStepTests
         spacecraft.Propagate(TenMinutes, new PropagationOptions { OutputStep = OutputStep });
         var plan = spacecraft.Maneuvers.ToArray();
         var executed = spacecraft.ExecutedManeuvers;
-        var stored = spacecraft.PropagatedStates.ToArray();
+        var stored = spacecraft.LastPropagation;
         var attitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
         Assert.Single(executed);
         Assert.True(spacecraft.IsPropagated);
@@ -121,9 +121,7 @@ public class PropagatorBaseStorableStepTests
         Assert.Same(executed, spacecraft.ExecutedManeuvers);
         Assert.True(spacecraft.IsPropagated);
         Assert.Equal(plan, spacecraft.Maneuvers);
-        var keptStates = spacecraft.PropagatedStates.ToArray();
-        Assert.Equal(stored.Length, keptStates.Length);
-        Assert.True(stored.Zip(keptStates).All(pair => ReferenceEquals(pair.First, pair.Second)));
+        Assert.Same(stored, spacecraft.LastPropagation);
         // The record returns its entries by value: the same rotations at the same labels
         var keptAttitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
         Assert.NotEmpty(attitudes);
@@ -154,8 +152,8 @@ public class PropagatorBaseStorableStepTests
         var solution = new UserPropagator(TenMinutes, spacecraft, NewIntegrator(integrator, true)).Propagate();
 
         // Assert
-        Assert.Equal(expected.Outputs().Count, solution.Outputs().Count);
-        foreach (var (e, a) in expected.Outputs().Zip(solution.Outputs()))
+        Assert.Equal(expected.RecordGridStates().Count, solution.RecordGridStates().Count);
+        foreach (var (e, a) in expected.RecordGridStates().Zip(solution.RecordGridStates()))
         {
             Assert.True(e.Epoch.EqualsExact(a.Epoch));
             Assert.Equal(e.Position, a.Position);
@@ -262,7 +260,7 @@ public class PropagatorBaseStorableStepTests
         var adaptive = new RK78Integrator(1e-9, 1e-9, 1e-5);
         adaptive.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
         var solution = new UserPropagator(TenMinutes, spacecraft, adaptive).Propagate();
-        Assert.True(solution.Outputs()[^1].Epoch.EqualsExact(TenMinutes.EndDate));
+        Assert.True(solution.RecordGridStates()[^1].Epoch.EqualsExact(TenMinutes.EndDate));
         Assert.True(spacecraft.IsPropagated);
     }
 

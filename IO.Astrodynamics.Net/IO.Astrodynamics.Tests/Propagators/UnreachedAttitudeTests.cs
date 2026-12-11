@@ -316,30 +316,30 @@ public class UnreachedAttitudeTests
     }
 
     /// <summary>
-    /// A run that throws after its segment loop (here in the RK7(8) evaluation of its outputs, which reads the forces from
-    /// the start of the window again) reached the end of the propagation: every attitude it scheduled stays executed, one
-    /// activated at the window end included, within the slack of the chain's end.
+    /// A run that throws after its segment loop (here in the RK7(8) evaluation of its attitude record, which reads the
+    /// forces from the start of the window again, the law of a leading attitude in force from there; the evaluation of its
+    /// outputs before #955) reached the end of the propagation: every attitude it scheduled stays executed, one activated
+    /// at the window end included, within the slack of the chain's end.
     /// </summary>
     [Fact]
     public void ARunThrownAfterItsSegmentLoop_KeepsEveryAttitude_OneAtTheWindowEndIncluded()
     {
         var earth = NewEarth();
         var (spacecraft, engine) = NewSpacecraft(earth);
+        var lead = new NadirAttitude(default, TimeSpan.FromSeconds(60.0), earth);
         var apogee = ApogeeRaise(earth, engine);
         var window = Hours(3.0);
         var last = new NadirAttitude(window.EndDate, TimeSpan.FromSeconds(60.0), earth);
-        spacecraft.SetManeuvers(apogee, last);
+        spacecraft.SetManeuvers(lead, apogee, last);
 
         Assert.Throws<ForcedFailure>(() => spacecraft.Propagate(window, RunOptions("RK", new BackwardsThrowingAtmosphere())));
 
         AssertLeftAsAStoppedRun(spacecraft);
-        Assert.Equal(new Maneuver.Maneuver[] { apogee, last }, spacecraft.ExecutedManeuvers);
+        Assert.Equal(new Maneuver.Maneuver[] { lead, apogee, last }, spacecraft.ExecutedManeuvers);
         Assert.Null(spacecraft.StandbyManeuver);
         Assert.True(last.ThrustWindow!.Value.StartDate.EqualsExact(window.EndDate));
     }
 
-    // The U.S. Standard Atmosphere 1976, which throws once the epochs it is read at go back by more than 10 min: the
-    // evaluation of the outputs of an RK7(8) solution, after the segment loop
     private sealed class BackwardsThrowingAtmosphere : IAtmosphericModel
     {
         private readonly EarthStandardAtmosphere _standard = new();

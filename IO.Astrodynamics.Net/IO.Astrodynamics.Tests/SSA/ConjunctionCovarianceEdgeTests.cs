@@ -311,31 +311,32 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
     }
 
     [Fact]
-    public void Spacecraft_KeepsItsLastPropagation_InRk78Only()
+    public void Spacecraft_KeepsItsLastPropagation_WhateverTheIntegrator()
     {
         // Arrange: one spacecraft propagated in RK7(8), then by Velocity-Verlet (H3 review of step 10, finding B2)
         var spacecraft = ConjunctionCovarianceCase.NewSpacecraft(-6921, _case.ProtectedStart);
 
         // Act, assert: the RK7(8) solution is kept, for the replay of the conjunction analysis
-        var rk78 = _case.Propagate(spacecraft);
-        Assert.Same(rk78, spacecraft.LastPropagation);
+        var first = PropagateWithRk78(spacecraft);
 
-        // A Velocity-Verlet solution leaves nothing to replay: none is kept, and the RK7(8) one is released
-        var verlet = PropagateWithVelocityVerlet(spacecraft);
+        // The Velocity-Verlet solution is kept too, the trajectory of the spacecraft (#955, C3: before, none was kept), and
+        // the RK7(8) one is released
+        var verlet = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { _case.Earth } });
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        Assert.Null(spacecraft.LastPropagation);
-        Assert.False(verlet.IsAlive, "the spacecraft keeps the Velocity-Verlet solution");
+        Assert.Same(verlet, spacecraft.LastPropagation);
+        Assert.False(first.IsAlive, "the spacecraft keeps the RK7(8) solution");
         Assert.True(spacecraft.IsPropagated);
     }
 
-    // The Velocity-Verlet propagation of the spacecraft, its solution discarded; a weak reference to it
+    // The RK7(8) propagation of the spacecraft, kept by it; a weak reference to its solution
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private WeakReference PropagateWithVelocityVerlet(IO.Astrodynamics.Body.Spacecraft.Spacecraft spacecraft)
+    private WeakReference PropagateWithRk78(IO.Astrodynamics.Body.Spacecraft.Spacecraft spacecraft)
     {
-        var solution = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { _case.Earth } });
-        return new WeakReference(solution);
+        var rk78 = _case.Propagate(spacecraft);
+        Assert.Same(rk78, spacecraft.LastPropagation);
+        return new WeakReference(rk78);
     }
 
     [Fact]

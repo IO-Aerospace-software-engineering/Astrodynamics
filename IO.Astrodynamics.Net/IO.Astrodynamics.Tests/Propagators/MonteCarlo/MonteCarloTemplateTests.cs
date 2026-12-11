@@ -107,12 +107,12 @@ public class MonteCarloTemplateTests
 
     private static void AssertSameStates(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.Outputs().Count, actual.Outputs().Count);
-        for (int i = 0; i < expected.Outputs().Count; i++)
+        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
+        for (int i = 0; i < expected.RecordGridStates().Count; i++)
         {
-            LabelAssert.Equal(expected.Outputs()[i].Epoch, actual.Outputs()[i].Epoch);
-            Assert.Equal(expected.Outputs()[i].Position, actual.Outputs()[i].Position);
-            Assert.Equal(expected.Outputs()[i].Velocity, actual.Outputs()[i].Velocity);
+            LabelAssert.Equal(expected.RecordGridStates()[i].Epoch, actual.RecordGridStates()[i].Epoch);
+            Assert.Equal(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
+            Assert.Equal(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
         }
     }
 

@@ -255,22 +255,24 @@ public class CancellationTests
     /// <summary>
     /// A stop in the middle of a <see cref="TlePropagator"/> run changes nothing and leaves the spacecraft as it was
     /// (decision 19 of lot L4, decided by S. Guillet, 2026-11-22, the exception to C2 then; the rule since decision 38 of
-    /// #668, decided by S. Guillet, 2026-11-23: a run re-arms the spacecraft and replaces its stored states by its samples
-    /// in one block, once every sample is computed): the stored states of an earlier run, before and after, are the same,
+    /// #668, decided by S. Guillet, 2026-11-23: a run re-arms the spacecraft once every sample is computed, and stores
+    /// nothing since #955): the states given to it before, before and after, are the same,
     /// and the exception carries the caller's token. The token is cancelled from inside the tenth SGP4 sample of the run
     /// (<see cref="CancellingTle"/>), of 61.
     /// </summary>
     [Fact]
     public void AStopInTheMiddleOfATLEPropagatorRun_AddsNothing_TheSpacecraftAsItWas()
     {
-        // Arrange: a TLE spacecraft sampled once over the first hour, so that it holds stored states
+        // Arrange: a TLE spacecraft sampled once over the first hour, its samples given as tables (a TlePropagator stores
+        // nothing, #955), which a run that re-arms the spacecraft drops
         var tle = new CancellingTle("ISS",
             "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
         int id = NextId();
         var spacecraft = new Spacecraft(id, $"CX{-id}", 100.0, tle, 10000.0, new Clock($"cxclk{-id}", 65536));
         var start = tle.Epoch;
-        new TlePropagator(new Window(start, start.AddHours(1.0)), spacecraft, Output).Propagate();
+        var first = new Window(start, start.AddHours(1.0));
+        spacecraft.AddPropagatedStates(new TlePropagator(first, spacecraft, Output).Propagate().Sample(first, Output).ToArray());
         var before = spacecraft.PropagatedStates.ToArray();
         Assert.NotEmpty(before);
         bool propagatedBefore = spacecraft.IsPropagated;
@@ -383,7 +385,7 @@ public class CancellationTests
         var actual = with.Propagate(TwoHours, Options(kind), cts.Token);
 
         // Assert
-        AssertSameStates(expected.Outputs(), actual.Outputs());
+        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
         AssertSameStates(without.PropagatedStates, with.PropagatedStates);
         Assert.Equal(Fuel(without), Fuel(with));
     }
@@ -433,7 +435,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth);
         var expected = twin.Propagate(TwoHours, Options(kind));
         var actual = spacecraft.Propagate(TwoHours, Options(kind));
-        AssertSameStates(expected.Outputs(), actual.Outputs());
+        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
         Assert.Equal(Fuel(twin), Fuel(spacecraft));
     }
 
@@ -489,7 +491,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth, withManeuver: false, covariance: covariance);
         var expected = twin.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
         var actual = spacecraft.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
-        AssertSameStates(expected.Outputs(), actual.Outputs());
+        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
         Assert.Equal(expected.GetCovariance(TwoHours.EndDate), actual.GetCovariance(TwoHours.EndDate));
     }
 
@@ -626,7 +628,7 @@ public class CancellationTests
         Assert.True(cts.IsCancellationRequested);
         Assert.Equal(1, integrator.Segments);
         Assert.True(spacecraft.IsPropagated);
-        Assert.Equal(solution.Outputs().Count, spacecraft.PropagatedStates.Length);
+        Assert.Equal(solution.RecordGridStates().Count, spacecraft.PropagatedStates.Length);
     }
 
     #endregion

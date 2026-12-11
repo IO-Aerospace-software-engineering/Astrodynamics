@@ -382,23 +382,33 @@ public sealed class StoredStateSpkTests : IDisposable
     }
 
     /// <summary>
-    /// The Cosmographia export writes the SPK of <see cref="Spacecraft.WriteEphemeris"/>: a simulated spacecraft given one
-    /// more state 11 ticks after its last output, which the export leaves out.
+    /// The Cosmographia export writes the SPK of <see cref="Spacecraft.WriteEphemeris"/>: a simulated spacecraft whose
+    /// trajectory is replaced by tables, its solution sampled every 60 s and one more state 11 ticks after the last, which
+    /// the export leaves out. A spacecraft that holds a solution refuses tables (#955, C5), so the solution is dropped by
+    /// the internal re-arm first, its attitude record given back as it was.
     /// </summary>
     [Fact]
     public async Task Export_LeavesTheNearStateOut()
     {
         var earth = TestHelpers.EarthAtJ2000;
         var start = Time.J2000Tdb.AddYears(21);
-        var scenario = new Astrodynamics.Mission.Scenario("Export", new Astrodynamics.Mission.Mission("Spk858"), new Window(start, start.AddMinutes(10.0)));
+        var window = new Window(start, start.AddMinutes(10.0));
+        var scenario = new Astrodynamics.Mission.Scenario("Export", new Astrodynamics.Mission.Mission("Spk858"), window);
         scenario.AddCelestialItem(earth);
         var sc = new Spacecraft(-858110, "SC858", 1000.0,
             new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, Time.J2000Tdb, Frame.ICRF), 2000.0, new Clock("CLK858", 65536));
         scenario.AddSpacecraft(sc);
         scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
-        var last = sc.PropagatedStates[^1];
-        // The last output again with the extra state, so that the window of the call meets the arc and joins it
-        sc.AddPropagatedStates([last, new StateVector(last.Position + last.Velocity * 1.1e-6, last.Velocity, last.Observer, last.Epoch.Add(TimeSpan.FromTicks(11)), last.Frame)]);
+        var states = sc.LastPropagation.Sample(window, TimeSpan.FromSeconds(60.0));
+        var attitudes = sc.Frame.GetStateOrientationsToIcrf().ToArray();
+        sc.DropTrajectoryAndAttitudes();
+        var last = states[^1];
+        sc.AddPropagatedStates([.. states, new StateVector(last.Position + last.Velocity * 1.1e-6, last.Velocity, last.Observer, last.Epoch.Add(TimeSpan.FromTicks(11)), last.Frame)]);
+        foreach (var attitude in attitudes)
+        {
+            sc.Frame.AddStateOrientationToIcrf(attitude);
+        }
+
         var arc = Assert.Single(sc.PropagatedArcs);
         Assert.Equal(12, arc.Length);
 

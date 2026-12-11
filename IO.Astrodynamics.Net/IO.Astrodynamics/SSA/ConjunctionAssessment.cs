@@ -150,7 +150,7 @@ public static class ConjunctionAssessment
     /// <exception cref="ArgumentException">The <see cref="ConjunctionAnalysisOptions.ReadRangeRateOverWindow"/> of
     /// <see cref="ScreeningOptions.Analysis"/> is true, which the sampled search of the screening does not read (R18 of
     /// #668).</exception>
-    /// <exception cref="InvalidOperationException">The window leaves the propagated states of the protected spacecraft or
+    /// <exception cref="InvalidOperationException">The window leaves the propagated trajectory of the protected spacecraft or
     /// of a propagated candidate, or meets a gap between them (decisions 81 and 86 of #668).</exception>
     public static IReadOnlyList<EncounterCase> Screen(
         Spacecraft protectedSpacecraft,
@@ -204,7 +204,7 @@ public static class ConjunctionAssessment
     /// to positive); without one, the closest window end, the absolute minimum of the distance over the window, flagged
     /// <see cref="EncounterQualityFlags.TcaAtWindowEnd"/> (#621: the window midpoint before 11.0.0).
     /// </returns>
-    /// <exception cref="InvalidOperationException">The window leaves the propagated states of the protected spacecraft or of
+    /// <exception cref="InvalidOperationException">The window leaves the propagated trajectory of the protected spacecraft or of
     /// a propagated secondary spacecraft, which would be extrapolated (#527), or meets a gap between the windows given to its
     /// <see cref="Spacecraft.AddPropagatedStates"/> (#792): the state of the spacecraft (decisions 81 and 86 of #668, lot
     /// L7: <see cref="ArgumentException"/> naming <paramref name="screeningWindow"/> before 11.0.0).</exception>
@@ -307,7 +307,7 @@ public static class ConjunctionAssessment
     /// its zero (#624): a window end for a zero in the half-tick next to it, unflagged; an empty list when the window holds
     /// none (#621: a single encounter at the window midpoint before 11.0.0).
     /// </returns>
-    /// <exception cref="InvalidOperationException">The window leaves the propagated states of the protected spacecraft or of
+    /// <exception cref="InvalidOperationException">The window leaves the propagated trajectory of the protected spacecraft or of
     /// a propagated secondary spacecraft, which would be extrapolated (#527), or meets a gap between the windows given to its
     /// <see cref="Spacecraft.AddPropagatedStates"/> (#792): the state of the spacecraft (decisions 81 and 86 of #668, lot
     /// L7: <see cref="ArgumentException"/> naming <paramref name="screeningWindow"/> before 11.0.0).</exception>

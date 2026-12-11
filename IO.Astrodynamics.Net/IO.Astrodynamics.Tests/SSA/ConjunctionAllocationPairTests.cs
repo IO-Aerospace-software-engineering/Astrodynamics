@@ -87,7 +87,12 @@ public sealed class ConjunctionAllocationPair
 /// Recaptured with lot 2 of #956 (the geopotential's (Re/r)^n by a running product applied once per degree, the third
 /// body's (1 + q)^(3/2) as (1 + q)·√(1 + q)): the TCAs unchanged, the miss distances 16.5 µm, 18.9 µm and 19.3 µm
 /// longer (374456.21515758487 → 374456.21517407906 m on the stored states, 374456.21515619324 → 374456.21517268894 m on
-/// the propagations), below the integration error of the trajectories, Linux x64.
+/// the propagations), below the integration error of the trajectories, Linux x64. Recaptured with #955 (the reads of a
+/// propagated spacecraft are its solution, decided by S. Guillet, 2026-12-11): the analysis on the spacecraft reads the
+/// solutions the analysis on the two propagations reads, so its TCAs, miss distances (374456.21517407906 →
+/// 374456.21517268894 m, 1.4 µm, the error of the Lagrange read of the outputs) and Pcs are those of the propagations, bit
+/// for bit; its hashes differ from theirs by the search that ran (sampled on the spacecraft, the polynomial search on the
+/// propagations), Linux x64.
 /// </summary>
 [Trait("Category", "Validation")]
 public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocationPair>
@@ -105,9 +110,9 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
 
     [Theory]
     [InlineData(false, false,
-        "2021-03-21T10:14:08.2027497 TDB 374456.21517407906 m 0 #811087D619F86CD3B5BBCE653B282CCFFC8969E61416BABFD427FF282FF1817E")]
+        "2021-03-21T10:14:08.2027497 TDB 374456.21517268894 m 0 #9C8F6966E02C0C8B88F72187B624A08167EAC581802A6CC630CE85AA16D6D559")]
     [InlineData(false, true,
-        "2021-03-21T10:14:08.2027497 TDB 374456.21517407906 m 6.720440298124812E-47 #8C125C029A70DA807CC25F45CD3A66FD1DEEEEAABDCC62387A5ADF46581BCD6F")]
+        "2021-03-21T10:14:08.2027497 TDB 374456.21517268894 m 6.720440116984007E-47 #DA10F46E110B07C061DE0F77876365DD4C37FE12D0E41084C948D16690BA629E")]
     [InlineData(true, false,
         "2021-03-21T10:14:08.2027497 TDB 374456.21517268894 m 0 #FBA24E8D7B41D5F7A340751DF3CC194223267A75604C5238E5EC12C68D732F46")]
     [InlineData(true, true,
@@ -127,7 +132,7 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
 
     [Theory]
     [InlineData(false,
-        "2021-03-21T10:14:08.2027497 TDB 374456.21517407906 m 6.720440298124812E-47; 2021-03-21T11:03:39.6348536 TDB 383682.19816546794 m 1.024280871608843E-36; 2021-03-21T11:53:10.4479084 TDB 399427.5961962121 m 6.493484364780094E-45 #30ED9930B136A2AE4A77636E7554AF052750F9A7115C06E4A742A9EDB7923E1F")]
+        "2021-03-21T10:14:08.2027497 TDB 374456.21517268894 m 6.720440116984007E-47; 2021-03-21T11:03:39.6348536 TDB 383682.198165611 m 1.0242806558312067E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192209 m 6.493484013645105E-45 #2D82A5CE81C97328C059C9796DECA746FBD2778A1FD2B15AA927BC67A08B6C1F")]
     [InlineData(true,
         "2021-03-21T10:14:08.2027497 TDB 374456.21517268894 m 6.720440116984007E-47; 2021-03-21T11:03:39.6348536 TDB 383682.198165611 m 1.0242806558312067E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192209 m 6.493484013645105E-45 #96DE77B446A1F792E24AC58ECC445BE228A0214A01491632355BCCC8212219F4")]
     public void AnalyzeAll_IsThatOfMain_BitForBit(bool onTrajectories, string expected)

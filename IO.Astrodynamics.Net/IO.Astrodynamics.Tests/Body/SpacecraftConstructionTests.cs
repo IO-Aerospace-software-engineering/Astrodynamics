@@ -151,8 +151,8 @@ public class SpacecraftConstructionTests
             CovariancePropagation = CovariancePropagationOptions.None
         };
 
-        var a = byDefault.Propagate(window, options).Outputs();
-        var b = explicitValues.Propagate(window, options).Outputs();
+        var a = byDefault.Propagate(window, options).RecordGridStates();
+        var b = explicitValues.Propagate(window, options).RecordGridStates();
 
         Assert.Equal(b.Count, a.Count);
         Assert.True(a.Zip(b).All(p => p.First.Position == p.Second.Position && p.First.Velocity == p.Second.Velocity));

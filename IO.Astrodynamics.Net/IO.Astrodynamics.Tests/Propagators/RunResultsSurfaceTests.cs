@@ -24,7 +24,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <summary>
 /// The results of a run, lot L5a of #668 (R09, decisions 54 to 60, decided by S. Guillet, 2026-11-23): what a caller can
 /// no longer change on a published solution (<see cref="PropagationSegment"/> immutable from outside, read-only
-/// <c>Steps</c>, <c>Segments</c> and <c>StateVectors</c>, the solution's constructor and mutators internal,
+/// <c>Steps</c> and <c>Segments</c> (and <c>StateVectors</c> until #955 removed it), the solution's constructor and mutators internal,
 /// <c>Integrator.UpdateStateVector</c> internal, #796), <see cref="PropagationSolution.CovariancePropagation"/>
 /// <see cref="CovariancePropagationOptions.None"/> rather than null, <see cref="Spacecraft.ExecutedManeuvers"/> a new
 /// read-only list per run, the summary of a scenario built from the records, and the fuel accessors (#801).
@@ -104,7 +104,7 @@ public class RunResultsSurfaceTests
     {
         var type = typeof(PropagationSolution);
         Assert.Empty(type.GetConstructors(BindingFlags.Public | BindingFlags.Instance));
-        foreach (var name in new[] { "SetOutputStates", "AddSegment", "InterpolateAt" })
+        foreach (var name in new[] { "AddSegment", "InterpolateAt" })
         {
             var method = type.GetMethod(name, Everything);
             Assert.NotNull(method);
@@ -146,11 +146,10 @@ public class RunResultsSurfaceTests
         var solution = spacecraft.Propagate(new Window(S, S.AddHours(1.0)), Options(earth, integrator));
 
         AssertReadOnly(solution.Segments);
-        AssertReadOnly(solution.Outputs());
         AssertReadOnly(solution.Segments[0].Steps);
+        AssertReadOnly(solution.Sample(solution.Window, Output));
         // Each getter returns the one wrapper of its collection, allocated once
         Assert.Same(solution.Segments, solution.Segments);
-        Assert.Same(solution.Outputs(), solution.Outputs());
         Assert.Same(solution.Segments[0].Steps, solution.Segments[0].Steps);
     }
 
@@ -165,8 +164,8 @@ public class RunResultsSurfaceTests
         var solution = new TlePropagator(new Window(tle.Epoch, tle.Epoch.AddHours(1.0)), spacecraft, Output).Propagate();
 
         AssertReadOnly(solution.Segments);
-        AssertReadOnly(solution.Outputs());
         AssertReadOnly(solution.Segments[0].Steps);
+        AssertReadOnly(solution.Sample(solution.Window, Output));
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

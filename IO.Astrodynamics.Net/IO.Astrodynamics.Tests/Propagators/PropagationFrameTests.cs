@@ -142,7 +142,7 @@ public class PropagationFrameTests
             var spacecraft = new Spacecraft(-1972, "FRAMES2", 100.0, initial, 1000.0, new Clock("frames2", 65536),
                 10.0, 2.2, null, 1.5);
             var solution = spacecraft.Propagate(new Window(Epoch, Epoch.AddDays(1.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { earth, moon, sun }, AtmosphericDrag = true, SolarRadiationPressure = true });
-            var final = solution.Outputs().Last();
+            var final = solution.RecordGridStates().Last();
             Assert.Equal(initialFrame, final.Frame);
             return final.ToFrame(Frames.Frame.ICRF).ToStateVector();
         }

@@ -390,7 +390,7 @@ public class AddedStatesGapTests
         var camera = spacecraft.AddCircularInstrument("GAPCAM", 0.1, Vector3.VectorZ, Vector3.VectorY, Vector3.Zero);
         var notCovered = Assert.Throws<InvalidOperationException>(() =>
             camera.FindFieldOfViewWindows(across, earth, new FieldOfViewSearchOptions { Step = TimeSpan.FromMinutes(1.0), TargetShape = ShapeType.Point, TargetFrame = Frame.ICRF }));
-        Assert.Contains("leaves the propagated states", notCovered.Message);
+        Assert.Contains("leaves the propagated trajectory", notCovered.Message);
     }
 
     #endregion
@@ -568,9 +568,10 @@ public class AddedStatesGapTests
     #region A TLE spacecraft sampled by TlePropagator
 
     /// <summary>
-    /// A TLE spacecraft sampled by <see cref="TlePropagator"/> over [0, 1 h], then given SGP4 states over [3 h, 4 h]: two
-    /// arcs; a read in the gap from the Earth without aberration reads SGP4, as outside its samples (before, the short-circuit
-    /// interpolated across the gap, 1.648e7 m off SGP4 at 2 h in the probes of R08).
+    /// A TLE spacecraft sampled by <see cref="TlePropagator"/> over [0, 1 h], which stores nothing on it (#955, C4), then
+    /// given SGP4 states over [3 h, 4 h]: one window of tables, which its SPK writes; a read from the Earth without
+    /// aberration reads SGP4 in the gap and inside the tables alike (before, the short-circuit interpolated across the gap,
+    /// 1.648e7 m off SGP4 at 2 h in the probes of R08, and the tables inside them).
     /// </summary>
     [Fact]
     public void ATleSpacecraft_ReadsSgp4InTheGap()
@@ -583,10 +584,11 @@ public class AddedStatesGapTests
         var later = Enumerable.Range(0, 61)
             .Select(i => tle.ToStateVector(tle.Epoch.AddHours(3.0).AddSeconds(60.0 * i)).ToFrame(Frame.ICRF).ToStateVector()).ToArray();
         spacecraft.AddPropagatedStates(later);
-        Assert.Equal(2, spacecraft.PropagatedArcs.Count);
+        Assert.Single(spacecraft.PropagatedArcs);
+        Assert.Null(spacecraft.TrajectoryCoverage);
 
         var earth = (CelestialItem)spacecraft.PropagatedArcs[0][0].Observer;
-        foreach (double hours in new[] { 1.5, 2.0, 2.9 })
+        foreach (double hours in new[] { 0.5, 1.5, 2.0, 2.9, 3.25 })
         {
             var t = tle.Epoch.AddHours(hours);
             var sgp4 = spacecraft.GetGeometricStateRelativeTo(t, earth);
