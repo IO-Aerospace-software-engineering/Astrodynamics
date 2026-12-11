@@ -21,8 +21,8 @@ namespace IO.Astrodynamics.Propagator.Integrators;
 /// compute exactly the same doubles: same stage states, same operation order.
 /// </para>
 /// <para>
-/// After <see cref="Step"/>, <see cref="StageStates"/> holds the 13 stage states of that step, each at its stage epoch.
-/// They stay valid until the next call to <see cref="Step"/> or <see cref="Reset"/>.
+/// After <see cref="Step"/> or <see cref="StepFromStartAcceleration"/>, <see cref="StageStates"/> holds the 13 stage
+/// states of that step, each at its stage epoch. They stay valid until the next step or <see cref="Reset"/>.
 /// </para>
 /// <para>
 /// Not thread-safe: the stage states and derivatives are reused from one step to the next.
@@ -97,16 +97,66 @@ internal sealed class RK78Stepper
     internal void Step(in Vector3 pos0, in Vector3 vel0, in Time baseEpoch, double tOffset, double h,
         out Vector3 posNew, out Vector3 velNew, out Vector3 errPos, out Vector3 errVel)
     {
+        _kVel[0] = StartStageAcceleration(pos0, vel0, baseEpoch, tOffset);
+        CompleteStep(pos0, vel0, baseEpoch, tOffset, h, out posNew, out velNew, out errPos, out errVel);
+    }
+
+    /// <summary>
+    /// The same step as <see cref="Step"/>, bit for bit, with <paramref name="startAcceleration"/> as the acceleration of
+    /// its first stage in place of an evaluation of the forces (#956): a step shortened from the start of an accepted
+    /// step, whose <see cref="AcceptedStep.StartAcceleration"/> is that acceleration, so 12 evaluations of the forces.
+    /// </summary>
+    /// <remarks>Stage state 0 is still written: the variational equations read every stage state.</remarks>
+    /// <param name="pos0">Position at the start of the step.</param>
+    /// <param name="vel0">Velocity at the start of the step.</param>
+    /// <param name="startAcceleration">Acceleration of the forces at the start of the step, at its stage time.</param>
+    /// <param name="baseEpoch">Base epoch of the segment.</param>
+    /// <param name="tOffset">Start of the step, in seconds from <paramref name="baseEpoch"/>.</param>
+    /// <param name="h">Step size, in seconds.</param>
+    /// <param name="posNew">Position at the end of the step (8th-order solution).</param>
+    /// <param name="velNew">Velocity at the end of the step (8th-order solution).</param>
+    /// <param name="errPos">Difference between the 8th- and 7th-order positions.</param>
+    /// <param name="errVel">Difference between the 8th- and 7th-order velocities.</param>
+    internal void StepFromStartAcceleration(in Vector3 pos0, in Vector3 vel0, in Vector3 startAcceleration,
+        in Time baseEpoch, double tOffset, double h, out Vector3 posNew, out Vector3 velNew, out Vector3 errPos,
+        out Vector3 errVel)
+    {
+        WriteStartStage(pos0, vel0, baseEpoch, tOffset);
+        _kVel[0] = startAcceleration;
+        CompleteStep(pos0, vel0, baseEpoch, tOffset, h, out posNew, out velNew, out errPos, out errVel);
+    }
+
+    /// <summary>
+    /// The acceleration of the forces at the start of a step from (<paramref name="pos0"/>, <paramref name="vel0"/>) at
+    /// <paramref name="baseEpoch"/> + <paramref name="tOffset"/>: the first stage of <see cref="Step"/>, its stage state
+    /// written.
+    /// </summary>
+    /// <param name="pos0">Position at the start of the step.</param>
+    /// <param name="vel0">Velocity at the start of the step.</param>
+    /// <param name="baseEpoch">Base epoch of the segment.</param>
+    /// <param name="tOffset">Start of the step, in seconds from <paramref name="baseEpoch"/>.</param>
+    internal Vector3 StartStageAcceleration(in Vector3 pos0, in Vector3 vel0, in Time baseEpoch, double tOffset)
+    {
+        WriteStartStage(pos0, vel0, baseEpoch, tOffset);
+        return ComputeAcceleration(_stageStates[0]);
+    }
+
+    // Stage 0: the state at the start of the step, at its stage epoch
+    private void WriteStartStage(in Vector3 pos0, in Vector3 vel0, in Time baseEpoch, double tOffset)
+    {
+        var label0 = TimeArgument.StageEpochAt(baseEpoch, tOffset, out var exact0);
+        Integrator.UpdateStageState(_stageStates[0], pos0, vel0, label0, exact0);
+        _kPos[0] = vel0;
+    }
+
+    // Stages 1 to 12, the 8th-order solution and the error estimate, from stage 0 in _kPos[0] and _kVel[0]
+    private void CompleteStep(in Vector3 pos0, in Vector3 vel0, in Time baseEpoch, double tOffset, double h,
+        out Vector3 posNew, out Vector3 velNew, out Vector3 errPos, out Vector3 errVel)
+    {
         var a = RK78ButcherTableau.A;
         var c = RK78ButcherTableau.C;
         var b = RK78ButcherTableau.B;
         var e = RK78ButcherTableau.E;
-
-        // Stage 0: evaluate at current point
-        var label0 = TimeArgument.StageEpochAt(baseEpoch, tOffset, out var exact0);
-        Integrator.UpdateStageState(_stageStates[0], pos0, vel0, label0, exact0);
-        _kPos[0] = vel0;
-        _kVel[0] = ComputeAcceleration(_stageStates[0]);
 
         // Stages 1..12
         for (int s = 1; s < RK78ButcherTableau.Stages; s++)

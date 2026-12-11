@@ -156,8 +156,10 @@ internal static class VariationalReplay
                     foreach (var step in segment.Steps)
                     {
                         copy.AddStep(step);
-                        stepper.Step(step.StartPosition, step.StartVelocity, segment.BaseEpoch, step.CumulativeTime,
-                            step.StepSizeSeconds, out _, out _, out _, out _);
+                        // The stage states of the accepted step, its first stage the acceleration it stored (#956)
+                        stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity,
+                            step.StartAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds,
+                            out _, out _, out _, out _);
                         equations.Step(stepper.StageStates, forces, context, step.StepSizeSeconds, y0, q0, y1, q1);
                         data.Append(y1, q1);
                         (y0, y1) = (y1, y0);

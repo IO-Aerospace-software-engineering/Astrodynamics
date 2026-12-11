@@ -383,15 +383,38 @@ internal sealed class PropagationDynamics
     private static ForceEvaluationContext ContextOf(PropagationSegment segment) =>
         segment.Context ?? throw new InvalidOperationException("The segment holds no context.");
 
-    // A step of tau seconds from the start of accepted step k, in the context of the segment; its stage states stay in
-    // the stepper for the variational step
+    // A step of tau seconds from the start of accepted step k, in the context of the segment, its first stage the
+    // acceleration the step stored (#956); its stage states stay in the stepper for the variational step
     private (Vector3 Position, Vector3 Velocity) Step(PropagationSegment segment, in ForceEvaluationContext context,
         int k, double tau)
     {
         var step = segment.Steps[k];
         _stepper.Context = context;
-        _stepper.Step(step.StartPosition, step.StartVelocity, segment.BaseEpoch, step.CumulativeTime, tau,
-            out var position, out var velocity, out _, out _);
+        _stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity, step.StartAcceleration,
+            segment.BaseEpoch, step.CumulativeTime, tau, out var position, out var velocity, out _, out _);
         return (position, velocity);
+    }
+
+    /// <summary>
+    /// The acceleration of the forces at the start of accepted step <paramref name="k"/> of <paramref name="segment"/>,
+    /// evaluated in the context of the segment as the first stage of a step from it would be; equal to the
+    /// <see cref="AcceptedStep.StartAcceleration"/> the propagation stored, which the shortened steps take in its place
+    /// (#956).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The segment holds no context.</exception>
+    internal Vector3 EvaluateStartAcceleration(PropagationSegment segment, int k)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        var context = ContextOf(segment);
+        var step = segment.Steps[k];
+        lock (_lock)
+        {
+            using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
+            {
+                _stepper.Context = context;
+                return _stepper.StartStageAcceleration(step.StartPosition, step.StartVelocity, segment.BaseEpoch,
+                    step.CumulativeTime);
+            }
+        }
     }
 }

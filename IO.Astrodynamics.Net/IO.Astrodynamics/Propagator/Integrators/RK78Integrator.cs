@@ -885,11 +885,12 @@ public sealed class RK78Integrator : Integrator
         return StateAt(position, velocity, TimeArgument.EpochAt(baseEpoch, t));
     }
 
-    // The state at t, in seconds from the segment base epoch, by a shortened step from the start of the accepted step
+    // The state at t, in seconds from the segment base epoch, by a shortened step from the start of the accepted step,
+    // whose first stage is the acceleration the step stored (#956)
     private (Vector3 Position, Vector3 Velocity) StateInsideStep(in AcceptedStep step, in Time baseEpoch, double t)
     {
-        _stepper.Step(step.StartPosition, step.StartVelocity, baseEpoch, step.CumulativeTime, t - step.CumulativeTime,
-            out var position, out var velocity, out _, out _);
+        _stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity, step.StartAcceleration, baseEpoch,
+            step.CumulativeTime, t - step.CumulativeTime, out var position, out var velocity, out _, out _);
         return (position, velocity);
     }
 
