@@ -877,8 +877,9 @@ public sealed class RK78Integrator : Integrator
     }
 
     /// <inheritdoc />
-    /// <remarks>A shortened RK7(8) step from the start of the step (13 force evaluations), the state
-    /// <see cref="EventTime"/> and <see cref="LocateEarliestEvent"/> evaluate, at the accuracy of the integrator (#363).</remarks>
+    /// <remarks>A shortened RK7(8) step from the start of the step, the state <see cref="EventTime"/> and
+    /// <see cref="LocateEarliestEvent"/> evaluate, at the accuracy of the integrator (#363): 12 force evaluations, its
+    /// first stage the stored acceleration at the start of the step (#956).</remarks>
     internal override StateVector StateInsideAcceptedStep(in AcceptedStep step, in Time baseEpoch, double t)
     {
         var (position, velocity) = StateInsideStep(step, baseEpoch, t);

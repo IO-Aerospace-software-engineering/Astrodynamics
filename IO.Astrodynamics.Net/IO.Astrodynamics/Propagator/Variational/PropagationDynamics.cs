@@ -292,8 +292,8 @@ internal sealed class PropagationDynamics
     /// </summary>
     /// <remarks>
     /// The state has the accuracy of the integrator, unlike the cubic Hermite interpolation of
-    /// <see cref="PropagationSegment.InterpolateAt"/>. Inside a step it costs one RK7(8) step, 13 evaluations of the
-    /// forces; at a step boundary, none.
+    /// <see cref="PropagationSegment.InterpolateAt"/>. Inside a step it costs one RK7(8) step, 12 evaluations of the
+    /// forces, its first stage the acceleration the accepted step stored (#956); at a step boundary, none.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment holds no steps or no context.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t)

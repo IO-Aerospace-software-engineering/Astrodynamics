@@ -95,7 +95,8 @@ its g-function in its direction at or after the minimum epoch, searched from the
 `Propagate` to the epoch followed by a `Propagate` to the apsis does:
 
 - `VVIntegrator` and `RK78Integrator` evaluate the g-function at the minimum epoch, in the integration step that holds
-  it: RK7(8) on the state of a shortened step from the start of that step (13 force evaluations), Velocity-Verlet on the
+  it: RK7(8) on the state of a shortened step from the start of that step (12 force evaluations, its first stage the
+  acceleration the step stored, #956), Velocity-Verlet on the
   cubic Hermite of the step (none). RK7(8) then locates the crossing between the minimum epoch and the end of the step,
   and never labels it before the minimum epoch; Velocity-Verlet fires at the end of the step that holds it, as for any
   event.
