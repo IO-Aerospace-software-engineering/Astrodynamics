@@ -109,8 +109,8 @@ public class PropagationToTheWindowEndTests
         Assert.Equal(62, states.Length);
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
         Assert.Equal(3600.0, PropagationTimeArgument.For(initial.Observer).SecondsBetween(Start, states[^2].Epoch), 6);
-        Assert.Equal(62, solution.StateVectors.Count);
-        LabelAssert.Equal(window.EndDate, solution.StateVectors[^1].Epoch);
+        Assert.Equal(62, solution.Outputs().Count);
+        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
 
         var observer = (CelestialItem)initial.Observer;
         var atEnd = spacecraft.GetEphemeris(window.EndDate, observer, Frame.ICRF, Aberration.None);

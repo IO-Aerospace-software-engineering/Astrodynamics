@@ -357,7 +357,7 @@ public class PropagatedArcsTests
         foreach (var tc in run.ImpulseEpochs)
         {
             Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < SpkArcs.DropFraction * run.Step.TotalSeconds
-                                               && run.Solution.StateVectors.Any(o => o.Epoch == x.Epoch));
+                                               && run.Solution.Outputs().Any(o => o.Epoch == x.Epoch));
         }
 
         if (run.Maneuver.StartsWith("Timed"))

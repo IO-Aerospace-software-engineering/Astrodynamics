@@ -759,6 +759,7 @@ public class ForceModelDefectTests
                         new Clock($"fmclk{-id}", 256));
                     MonteCarloPropagator.Propagate(new MonteCarloConfiguration
                     {
+                        StatisticsStep = step,
                         RunCount = 3, Seed = 1, TemplateSpacecraft = withCovariance, Window = window,
                         Propagation = new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies }
                     });

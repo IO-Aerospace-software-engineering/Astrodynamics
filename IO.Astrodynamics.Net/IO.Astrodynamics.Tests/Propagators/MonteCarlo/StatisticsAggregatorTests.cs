@@ -19,9 +19,13 @@ public class StatisticsAggregatorTests
         TestKernels.EnsureSolarSystem();
     }
 
+    private static readonly TimeSpan Step = TimeSpan.FromSeconds(60.0);
+
+    // A solution whose states at J2000 + i·60 s are the given ones: one segment, its steps joining them (the reads at the
+    // nodes are the states, #955)
     private static PropagationSolution CreateSolution(double[][] states, CelestialBody observer)
     {
-        var solution = new PropagationSolution();
+        var start = TimeSystem.Time.J2000Tdb;
         var svList = new StateVector[states.Length];
         for (int i = 0; i < states.Length; i++)
         {
@@ -29,12 +33,30 @@ public class StatisticsAggregatorTests
             svList[i] = new StateVector(
                 new Vector3(s[0], s[1], s[2]),
                 new Vector3(s[3], s[4], s[5]),
-                observer, TimeSystem.Time.J2000Tdb.AddSeconds(i * 60), Frames.Frame.ICRF);
+                observer, start.AddSeconds(i * 60), Frames.Frame.ICRF);
         }
 
-        solution.SetOutputStates(svList);
+        var steps = new List<AcceptedStep>();
+        if (svList.Length == 1)
+        {
+            steps.Add(new AcceptedStep(0.0, 0.0, svList[0].Position, svList[0].Velocity, svList[0].Position,
+                svList[0].Velocity, Vector3.Zero, Vector3.Zero));
+        }
+
+        for (int i = 0; i + 1 < svList.Length; i++)
+        {
+            steps.Add(new AcceptedStep(i * 60.0, 60.0, svList[i].Position, svList[i].Velocity, svList[i + 1].Position,
+                svList[i + 1].Velocity, Vector3.Zero, Vector3.Zero));
+        }
+
+        var solution = new PropagationSolution { Observer = observer, Frame = Frames.Frame.ICRF };
+        solution.AddSegment(new PropagationSegment(start, steps));
         return solution;
     }
+
+    // The statistics of the solutions on the grid of the window of the first, every 60 s (#955, C11)
+    private static IReadOnlyList<EpochStatistics> Aggregate(IReadOnlyList<PropagationSolution> solutions) =>
+        StatisticsAggregator.Aggregate(solutions, solutions[0].Window, Step);
 
     private static CelestialBody Earth => new CelestialBody(PlanetsAndMoons.Earth);
 
@@ -49,7 +71,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 30, 60, 90, 7, 8, 9 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Single(stats);
         Assert.Equal(20.0, stats[0].MeanPosition.X, 10);
@@ -68,7 +90,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 30, 60, 90, 7, 8, 9 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(4.0, stats[0].MeanVelocity.X, 10);
         Assert.Equal(5.0, stats[0].MeanVelocity.Y, 10);
@@ -90,7 +112,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 0, 0, 1, 0, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         // Variance for each position component: 1/3
         Assert.Equal(1.0 / 3.0, stats[0].SampleCovariance.Get(0, 0), 10);
@@ -112,7 +134,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 30, 0, 0, 0, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(System.Math.Sqrt(stats[0].SampleCovariance.Get(0, 0)), stats[0].StandardDeviation.Position.X, 10);
     }
@@ -128,7 +150,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 10, 30, 45, 7, 8, 9 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(5.0, stats[0].Min.Position.X);
         Assert.Equal(15.0, stats[0].Max.Position.X);
@@ -152,7 +174,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 0, 0, 0, 0, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         // 50th percentile
         Assert.Equal(10.0, stats[0].RssPositionPercentiles.P50, 5);
@@ -169,7 +191,7 @@ public class StatisticsAggregatorTests
             solutions.Add(CreateSolution(new[] { new double[] { i, 0, 0, 0, 0, 0 } }, earth));
         }
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         // Mean X = 49.5, so deviations range from -49.5 to 49.5
         // RSS = |deviation| for 1D
@@ -199,7 +221,7 @@ public class StatisticsAggregatorTests
             }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(3, stats.Count);
     }
@@ -216,7 +238,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 7, 8, 1, 3, 9, 2 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         for (int i = 0; i < 6; i++)
             for (int j = i + 1; j < 6; j++)
@@ -234,7 +256,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 1, 2, 3, 4, 5, 6 } }, earth), // identical → zero variance
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         for (int i = 0; i < 6; i++)
             Assert.True(stats[0].SampleCovariance.Get(i, i) >= 0,
@@ -256,7 +278,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { b, 0, 0, 0, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(expectedVariance, stats[0].SampleCovariance.Get(0, 0), 12);
         Assert.Equal(System.Math.Sqrt(expectedVariance), stats[0].StandardDeviation.Position.X, 12);
@@ -277,7 +299,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 8, 40, 400, 7, 40, 400 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         // X: {2,4,6,8} mean=5 → Σ(xi-5)²=9+1+1+9=20 → var=20/3
         Assert.Equal(System.Math.Sqrt(20.0 / 3.0), stats[0].StandardDeviation.Position.X, 10);
@@ -305,7 +327,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 0, 0, 0, 25, -10, 45 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(-5.0, stats[0].Min.Velocity.X);
         Assert.Equal(25.0, stats[0].Max.Velocity.X);
@@ -329,7 +351,7 @@ public class StatisticsAggregatorTests
         for (int i = 0; i < 10; i++)
             solutions.Add(CreateSolution(new[] { new double[] { i, 0, 0, 0, 0, 0 } }, earth));
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(2.5, stats[0].RssPositionPercentiles.P50, 10);
         Assert.Equal(4.5, stats[0].RssPositionPercentiles.P95, 10);
@@ -349,7 +371,7 @@ public class StatisticsAggregatorTests
         for (int i = 0; i < 5; i++)
             solutions.Add(CreateSolution(new[] { new double[] { 0, 0, 0, i * 10, 0, 0 } }, earth));
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(10.0, stats[0].RssVelocityPercentiles.P50, 10);
         Assert.Equal(20.0, stats[0].RssVelocityPercentiles.P95, 10);
@@ -373,7 +395,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 2, 2, 2, 0, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(System.Math.Sqrt(3.0), stats[0].RssPositionPercentiles.P50, 10);
     }
@@ -395,7 +417,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 4, 0, 0, 8, 0, 0 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         // Cov[0,3] = Cov(X, VX) = 10/3
         Assert.Equal(10.0 / 3.0, stats[0].SampleCovariance.Get(0, 3), 10);
@@ -415,7 +437,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 100, 200, 300, 10, 20, 30 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         Assert.Equal(0.0, stats[0].StandardDeviation.Position.X, 12);
         Assert.Equal(0.0, stats[0].StandardDeviation.Position.Y, 12);
@@ -444,7 +466,7 @@ public class StatisticsAggregatorTests
             CreateSolution(new[] { new double[] { 9, 9, 3, 10, 10, 9 } }, earth),
         };
 
-        var stats = StatisticsAggregator.Aggregate(solutions);
+        var stats = Aggregate(solutions);
 
         double trace = 0;
         double sumStdSq = 0;

@@ -72,13 +72,13 @@ public class BatchPropagatorTests
 
         var batchSolution = batchResult.Results[0].Solution;
 
-        Assert.Equal(directSolution.StateVectors.Count, batchSolution.StateVectors.Count);
+        Assert.Equal(directSolution.Outputs().Count, batchSolution.Outputs().Count);
 
         // Compare first and last states
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
-        var directLast = directSolution.StateVectors.Last()
+        var directLast = directSolution.Outputs().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
-        var batchLast = batchSolution.StateVectors.Last()
+        var batchLast = batchSolution.Outputs().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.True((directLast!.Position - batchLast!.Position).Magnitude() < 1.0,
@@ -107,7 +107,7 @@ public class BatchPropagatorTests
             Assert.True(r.Succeeded);
             Assert.NotNull(r.Solution);
             Assert.Null(r.Error);
-            Assert.True(r.Solution.StateVectors.Count > 0);
+            Assert.True(r.Solution.Outputs().Count > 0);
         }
     }
 
@@ -138,12 +138,12 @@ public class BatchPropagatorTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
 
         // Compare last state of each pair
-        var seqLast1 = sol1.StateVectors.Last().RelativeTo(earth, Aberration.None) as StateVector;
-        var parLast1 = batchResult.Results[0].Solution.StateVectors.Last()
+        var seqLast1 = sol1.Outputs().Last().RelativeTo(earth, Aberration.None) as StateVector;
+        var parLast1 = batchResult.Results[0].Solution.Outputs().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
-        var seqLast2 = sol2.StateVectors.Last().RelativeTo(earth, Aberration.None) as StateVector;
-        var parLast2 = batchResult.Results[1].Solution.StateVectors.Last()
+        var seqLast2 = sol2.Outputs().Last().RelativeTo(earth, Aberration.None) as StateVector;
+        var parLast2 = batchResult.Results[1].Solution.Outputs().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.True((seqLast1!.Position - parLast1!.Position).Magnitude() < 1.0,
@@ -264,11 +264,11 @@ public class BatchPropagatorTests
         Assert.Single(result.Results);
 
         var solution = result.Results[0].Solution;
-        Assert.True(solution.StateVectors.Count > 0);
+        Assert.True(solution.Outputs().Count > 0);
 
         // Verify radius is reasonable for a 6800 km circular orbit
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
-        var lastState = solution.StateVectors.Last()
+        var lastState = solution.Outputs().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
         double radius = lastState!.Position.Magnitude();
         Assert.True(radius > 6799000.0 && radius < 6801000.0,
@@ -344,7 +344,7 @@ public class BatchPropagatorTests
         // All results should have identical final radii (same initial orbit, same forces)
         var radii = result.Results.Select(r =>
         {
-            var lastState = r.Solution.StateVectors.Last()
+            var lastState = r.Solution.Outputs().Last()
                 .RelativeTo(r.Spacecraft.InitialOrbitalParameters.Observer, Aberration.None) as StateVector;
             return lastState!.Position.Magnitude();
         }).ToList();

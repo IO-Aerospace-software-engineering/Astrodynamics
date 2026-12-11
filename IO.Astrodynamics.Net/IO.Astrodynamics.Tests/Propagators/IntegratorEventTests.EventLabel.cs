@@ -92,7 +92,7 @@ public partial class IntegratorEventTests
             worstLabel = System.Math.Max(worstLabel, System.Math.Abs(offset));
         }
 
-        double position = (solution.StateVectors[^1].Position - free.StateVectors[^1].Position).Magnitude();
+        double position = (solution.Outputs()[^1].Position - free.Outputs()[^1].Position).Magnitude();
         _output.WriteLine($"MEASURE #572 VV events {centerName} {step} s: {never.Checks} events, worst |base − end of the previous segment| {worstLabel:E3} s, final position less the propagation without events {position:E3} m (limit {ContinueChainAgainstFree:E3})");
         // The event time is the seconds of the label, the base of the next segment: the same double, measured 0 in every case
         Assert.Equal(0.0, worstLabel);

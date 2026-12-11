@@ -145,6 +145,7 @@ public class BatchCacheSharingTests
         var template = NewSpacecraft(-9670, nominal);
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 6, Seed = 3, TemplateSpacecraft = template, Window = Window, Propagation = Options(_bodies),
             BaseNaifId = -9680, BatchOptions = new BatchOptions { MaxDegreeOfParallelism = 4 }
         };
@@ -239,12 +240,12 @@ public class BatchCacheSharingTests
     // Every output, every accepted step and the states read between the outputs, bit for bit
     private void AssertSameRun(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
-        for (int i = 0; i < expected.StateVectors.Count; i++)
+        Assert.Equal(expected.Outputs().Count, actual.Outputs().Count);
+        for (int i = 0; i < expected.Outputs().Count; i++)
         {
-            Assert.True(expected.StateVectors[i].Epoch.EqualsExact(actual.StateVectors[i].Epoch));
-            AssertBits(expected.StateVectors[i].Position, actual.StateVectors[i].Position);
-            AssertBits(expected.StateVectors[i].Velocity, actual.StateVectors[i].Velocity);
+            Assert.True(expected.Outputs()[i].Epoch.EqualsExact(actual.Outputs()[i].Epoch));
+            AssertBits(expected.Outputs()[i].Position, actual.Outputs()[i].Position);
+            AssertBits(expected.Outputs()[i].Velocity, actual.Outputs()[i].Velocity);
         }
 
         Assert.Equal(expected.Segments.Count, actual.Segments.Count);
@@ -274,7 +275,7 @@ public class BatchCacheSharingTests
             AssertBits(expectedState.Velocity, actualState.Velocity);
         }
 
-        _output.WriteLine($"{expected.StateVectors.Count} outputs, {steps} steps bit for bit");
+        _output.WriteLine($"{expected.Outputs().Count} outputs, {steps} steps bit for bit");
     }
 
     private static void AssertBits(double expected, double actual) =>

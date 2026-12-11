@@ -397,7 +397,7 @@ public class IntegratorInitializationTests
         }
 
         var reference = New();
-        var expected = reference.Propagator.Propagate().StateVectors;
+        var expected = reference.Propagator.Propagate().Outputs();
         var (propagator, spacecraft) = New();
         var callerState = state == "ECLIPJ2000"
             ? ((StateVector)spacecraft.InitialOrbitalParameters).ToFrame(Frames.Frame.ECLIPJ2000)
@@ -405,7 +405,7 @@ public class IntegratorInitializationTests
 
         // Act
         propagator.Integrator.Initialize(callerState);
-        var actual = propagator.Propagate().StateVectors;
+        var actual = propagator.Propagate().Outputs();
 
         // Assert
         Assert.Equal(expected.Count, actual.Count);

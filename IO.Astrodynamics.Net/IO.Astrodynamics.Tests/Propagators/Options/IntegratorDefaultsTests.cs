@@ -134,10 +134,12 @@ public class IntegratorDefaultsTests
         var template = NewSpacecraft(Leo(Matrix.Diagonal(100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2)));
         var byDefault = MonteCarloPropagator.Propagate(new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 3, Seed = 11, TemplateSpacecraft = template, Window = ThreeHours
         });
         var explicitSettings = MonteCarloPropagator.Propagate(new MonteCarloConfiguration
         {
+            StatisticsStep = Output,
             RunCount = 3, Seed = 11, TemplateSpacecraft = template, Window = ThreeHours,
             Propagation = new PropagationOptions
             {

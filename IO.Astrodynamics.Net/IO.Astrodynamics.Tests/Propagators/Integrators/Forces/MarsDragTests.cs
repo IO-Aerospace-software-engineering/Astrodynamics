@@ -86,8 +86,8 @@ public class MarsDragTests
         var bodies = new CelestialItem[] { body };
 
         // Act
-        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies, AtmosphericDrag = true }).StateVectors.Last();
-        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies }).StateVectors.Last();
+        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies, AtmosphericDrag = true }).Outputs().Last();
+        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies }).Outputs().Last();
 
         // Assert
         double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();
@@ -117,7 +117,7 @@ public class MarsDragTests
         // Act: the same path without drag as the reference
         StateVector Final(Spacecraft s, bool drag) => path switch
         {
-            "Velocity-Verlet" => s.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies, AtmosphericDrag = drag }).StateVectors.Last(),
+            "Velocity-Verlet" => s.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies, AtmosphericDrag = drag }).Outputs().Last(),
             "RK7(8)" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
                 .GetStateVector(window.EndDate),
             "RK7(8), state transition matrix" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options ?? CovariancePropagationOptions.None }).GetStateVector(window.EndDate),
@@ -264,8 +264,8 @@ public class MarsDragTests
         };
 
         // Act
-        var withDrag = New(-4242).Propagate(window, Options(true)).StateVectors.Last();
-        var withoutDrag = New(-4243).Propagate(window, Options(false)).StateVectors.Last();
+        var withDrag = New(-4242).Propagate(window, Options(true)).Outputs().Last();
+        var withoutDrag = New(-4243).Propagate(window, Options(false)).Outputs().Last();
 
         // Assert
         double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();

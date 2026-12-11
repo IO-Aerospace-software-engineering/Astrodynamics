@@ -208,7 +208,7 @@ public partial class IntegratorEventTests
         var previous = solution.Segments[^2];
         var before = previous.Steps[^1];
         var expectedVelocity = before.EndVelocity + maneuver.DeltaV;
-        var last = solution.StateVectors[^1];
+        var last = solution.Outputs()[^1];
         var (_, interpolated) = solution.InterpolateAt(end);
         var ephemeris = spacecraft.GetEphemeris(end, earth, Frame.ICRF, Aberration.None);
         double lastOutput = (last.Velocity - expectedVelocity).Magnitude();

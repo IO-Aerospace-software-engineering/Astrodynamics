@@ -143,20 +143,20 @@ public class GcrfPropagationTests
 
         // Assert: the solution in GCRF, equal to its twin; the stored states and the attitude (in ICRF) too
         Assert.Equal(Frames.Frame.GCRF, gcrf.Frame);
-        Assert.Equal(icrf.StateVectors.Count, gcrf.StateVectors.Count);
-        for (int i = 0; i < icrf.StateVectors.Count; i++)
+        Assert.Equal(icrf.Outputs().Count, gcrf.Outputs().Count);
+        for (int i = 0; i < icrf.Outputs().Count; i++)
         {
             // The label itself, not only a frame of its name: equality ignores case and type (#562)
-            Assert.Same(Frames.Frame.GCRF, gcrf.StateVectors[i].Frame);
-            AssertSameState(icrf.StateVectors[i], gcrf.StateVectors[i]);
+            Assert.Same(Frames.Frame.GCRF, gcrf.Outputs()[i].Frame);
+            AssertSameState(icrf.Outputs()[i], gcrf.Outputs()[i]);
         }
 
         Assert.Same(byNameFrame, byName.Frame);
-        Assert.Equal(icrf.StateVectors.Count, byName.StateVectors.Count);
-        for (int i = 0; i < icrf.StateVectors.Count; i++)
+        Assert.Equal(icrf.Outputs().Count, byName.Outputs().Count);
+        for (int i = 0; i < icrf.Outputs().Count; i++)
         {
-            Assert.Same(byNameFrame, byName.StateVectors[i].Frame);
-            AssertSameState(icrf.StateVectors[i], byName.StateVectors[i]);
+            Assert.Same(byNameFrame, byName.Outputs()[i].Frame);
+            AssertSameState(icrf.Outputs()[i], byName.Outputs()[i]);
         }
 
         var observer = icrfSpacecraft.InitialOrbitalParameters.Observer;
@@ -214,6 +214,6 @@ public class GcrfPropagationTests
             }
         }
 
-        AssertSameState(icrf.StateVectors.Last(), gcrf.StateVectors.Last());
+        AssertSameState(icrf.Outputs().Last(), gcrf.Outputs().Last());
     }
 }

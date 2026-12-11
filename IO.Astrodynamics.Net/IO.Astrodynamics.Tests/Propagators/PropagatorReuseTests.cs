@@ -256,7 +256,7 @@ public class PropagatorReuseTests
     private static Snapshot Take(PropagationSolution solution, Spacecraft spacecraft, Window window, bool stm, bool cov) =>
         new()
         {
-            Outputs = solution.StateVectors.ToArray(),
+            Outputs = solution.Outputs().ToArray(),
             Steps = solution.Segments.Select(segment => segment.Steps.ToArray()).ToArray(),
             Arcs = spacecraft.PropagatedArcs.Select(arc => arc.ToArray()).ToArray(),
             Attitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray(),

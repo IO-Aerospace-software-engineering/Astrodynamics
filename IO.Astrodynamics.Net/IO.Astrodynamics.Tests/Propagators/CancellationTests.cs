@@ -383,7 +383,7 @@ public class CancellationTests
         var actual = with.Propagate(TwoHours, Options(kind), cts.Token);
 
         // Assert
-        AssertSameStates(expected.StateVectors, actual.StateVectors);
+        AssertSameStates(expected.Outputs(), actual.Outputs());
         AssertSameStates(without.PropagatedStates, with.PropagatedStates);
         Assert.Equal(Fuel(without), Fuel(with));
     }
@@ -433,7 +433,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth);
         var expected = twin.Propagate(TwoHours, Options(kind));
         var actual = spacecraft.Propagate(TwoHours, Options(kind));
-        AssertSameStates(expected.StateVectors, actual.StateVectors);
+        AssertSameStates(expected.Outputs(), actual.Outputs());
         Assert.Equal(Fuel(twin), Fuel(spacecraft));
     }
 
@@ -489,7 +489,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth, withManeuver: false, covariance: covariance);
         var expected = twin.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
         var actual = spacecraft.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
-        AssertSameStates(expected.StateVectors, actual.StateVectors);
+        AssertSameStates(expected.Outputs(), actual.Outputs());
         Assert.Equal(expected.GetCovariance(TwoHours.EndDate), actual.GetCovariance(TwoHours.EndDate));
     }
 
@@ -626,7 +626,7 @@ public class CancellationTests
         Assert.True(cts.IsCancellationRequested);
         Assert.Equal(1, integrator.Segments);
         Assert.True(spacecraft.IsPropagated);
-        Assert.Equal(solution.StateVectors.Count, spacecraft.PropagatedStates.Length);
+        Assert.Equal(solution.Outputs().Count, spacecraft.PropagatedStates.Length);
     }
 
     #endregion
@@ -695,6 +695,7 @@ public class CancellationTests
         var atmosphere = new CancellingAtmosphere(cts, Epoch.AddMinutes(30.0));
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 3, Seed = 42, TemplateSpacecraft = template, Window = TwoHours,
             Propagation = Options("RK", atmosphere), BaseNaifId = NextId() - 100000,
             BatchOptions = new BatchOptions { MaxDegreeOfParallelism = 1 }

@@ -118,6 +118,7 @@ internal static class CovarianceMonteCarlo
     {
         return new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromHours(6.0),
             RunCount = runCount,
             Seed = seed,
             TemplateSpacecraft = template,

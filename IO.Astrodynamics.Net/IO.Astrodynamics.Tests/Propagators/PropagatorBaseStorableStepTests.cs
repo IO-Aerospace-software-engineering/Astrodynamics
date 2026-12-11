@@ -154,8 +154,8 @@ public class PropagatorBaseStorableStepTests
         var solution = new UserPropagator(TenMinutes, spacecraft, NewIntegrator(integrator, true)).Propagate();
 
         // Assert
-        Assert.Equal(expected.StateVectors.Count, solution.StateVectors.Count);
-        foreach (var (e, a) in expected.StateVectors.Zip(solution.StateVectors))
+        Assert.Equal(expected.Outputs().Count, solution.Outputs().Count);
+        foreach (var (e, a) in expected.Outputs().Zip(solution.Outputs()))
         {
             Assert.True(e.Epoch.EqualsExact(a.Epoch));
             Assert.Equal(e.Position, a.Position);
@@ -262,7 +262,7 @@ public class PropagatorBaseStorableStepTests
         var adaptive = new RK78Integrator(1e-9, 1e-9, 1e-5);
         adaptive.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
         var solution = new UserPropagator(TenMinutes, spacecraft, adaptive).Propagate();
-        Assert.True(solution.StateVectors[^1].Epoch.EqualsExact(TenMinutes.EndDate));
+        Assert.True(solution.Outputs()[^1].Epoch.EqualsExact(TenMinutes.EndDate));
         Assert.True(spacecraft.IsPropagated);
     }
 

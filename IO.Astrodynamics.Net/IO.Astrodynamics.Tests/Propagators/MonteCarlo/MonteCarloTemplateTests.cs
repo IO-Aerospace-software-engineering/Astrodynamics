@@ -80,6 +80,7 @@ public class MonteCarloTemplateTests
 
     private static MonteCarloConfiguration Configuration(Spacecraft template, string integrator) => new()
     {
+        StatisticsStep = TimeSpan.FromSeconds(60.0),
         RunCount = 2, Seed = 795, TemplateSpacecraft = template, Window = ThreeHours,
         BaseNaifId = template.NaifId - 100000,
         Propagation = new PropagationOptions
@@ -106,12 +107,12 @@ public class MonteCarloTemplateTests
 
     private static void AssertSameStates(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
-        for (int i = 0; i < expected.StateVectors.Count; i++)
+        Assert.Equal(expected.Outputs().Count, actual.Outputs().Count);
+        for (int i = 0; i < expected.Outputs().Count; i++)
         {
-            LabelAssert.Equal(expected.StateVectors[i].Epoch, actual.StateVectors[i].Epoch);
-            Assert.Equal(expected.StateVectors[i].Position, actual.StateVectors[i].Position);
-            Assert.Equal(expected.StateVectors[i].Velocity, actual.StateVectors[i].Velocity);
+            LabelAssert.Equal(expected.Outputs()[i].Epoch, actual.Outputs()[i].Epoch);
+            Assert.Equal(expected.Outputs()[i].Position, actual.Outputs()[i].Position);
+            Assert.Equal(expected.Outputs()[i].Velocity, actual.Outputs()[i].Velocity);
         }
     }
 

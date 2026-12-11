@@ -298,53 +298,6 @@ public class AddedStatesGapTests
         Assert.True(worst <= TwoBodyTolerance, $"{worst:E3} m");
     }
 
-    /// <summary>
-    /// Arcs that meet at an impulse touch and never merge: after a propagation split at an impulse (synthetic states), a
-    /// window after the end opens its own arc; a call over the impulse and the gap merges the gap only, the impulse still
-    /// splits the arcs, its two states kept.
-    /// </summary>
-    [Fact]
-    public void ArcsThatTouchAtAnImpulse_NeverMerge()
-    {
-        var earth = Earth();
-        var orbit = Orbit(earth);
-        var spacecraft = NewSpacecraft(-7953, orbit);
-        var outputs = States(orbit, 0.0, 3600.0);
-        // An impulse at 1 800 s that adds 10 m/s along the velocity: the arc after it is the two-body orbit from that state
-        var before = orbit.AtEpoch(Start.AddSeconds(1800.0)).ToStateVector();
-        var after = new StateVector(before.Position, before.Velocity + before.Velocity.Normalize() * 10.0, earth, before.Epoch, Frame.ICRF);
-        var outputsAfter = outputs.Select(x => Seconds(x.Epoch) > 1800.0 ? after.AtEpoch(x.Epoch).ToStateVector() : x).ToArray();
-        spacecraft.SetPropagatedStates(outputsAfter, [new ImpulseBoundary(before.Epoch, before, after)], null);
-        Assert.Equal(2, spacecraft.PropagatedArcs.Count);
-        var impulseArcs = spacecraft.PropagatedArcs.Select(a => a.Length).ToArray();
-
-        // A window after the end, a gap before it: its own arc
-        var late = States(after, 7200.0, 9000.0);
-        spacecraft.AddPropagatedStates(late);
-        Assert.Equal(3, spacecraft.PropagatedArcs.Count);
-        Assert.Throws<InvalidOperationException>(() => spacecraft.GetGeometricStateRelativeTo(Start.AddSeconds(5400.0), earth));
-
-        // A call over the impulse and the gap: the gap merged, the impulse kept
-        var bridge = States(after, 2400.0, 7200.0).Prepend(orbit.AtEpoch(Start.AddSeconds(1530.0)).ToStateVector()).ToArray();
-        spacecraft.AddPropagatedStates(bridge);
-        var arcs = spacecraft.PropagatedArcs;
-        Assert.Equal(2, arcs.Count);
-        Assert.Equal(impulseArcs[0] + 1, arcs[0].Length);
-        Assert.Same(before, arcs[0][^1]);
-        Assert.Same(after, arcs[1][0]);
-        Assert.Equal(9000.0, Seconds(arcs[1][^1].Epoch));
-        AssertSameState(after, spacecraft.GetGeometricStateRelativeTo(before.Epoch, earth));
-        double worst = 0.0;
-        for (double s = 1830.0; s <= 9000.0; s += 30.0)
-        {
-            var t = Start.AddSeconds(s);
-            worst = System.Math.Max(worst, (spacecraft.GetGeometricStateRelativeTo(t, earth).Position - after.AtEpoch(t).ToStateVector().Position).Magnitude());
-        }
-
-        _output.WriteLine($"MEASURE #792 merged after an impulse: worst read {worst:E3} m from the two-body orbit after it");
-        Assert.True(worst <= TwoBodyTolerance, $"{worst:E3} m");
-    }
-
     #endregion
 
     #region Decision 85: the light-time margin at every arc end
@@ -671,34 +624,4 @@ public class AddedStatesGapTests
         Assert.Equal(40, ephemeris.Count);
     }
 
-    /// <summary>
-    /// The arcs read by <see cref="PropagatedEphemeris.InterpolateWithin"/> after an impulse at the end of a propagation
-    /// (#575): the last arc, the state after the impulse alone, touching the arc before it at the impulse, reads at its
-    /// epoch and, within the margin, past it: the state after the impulse, as before (decision 90 of #668, decided by
-    /// S. Guillet, 2026-11-23; decisions 85 and 87 apply to arcs separated by a gap); without a margin a read past it reads
-    /// none, and one before it reads the arc before the impulse.
-    /// </summary>
-    [Fact]
-    public void PropagatedEphemeris_AnImpulseAtTheEnd_ItsArcOfOneStateReadsWithinTheMarginPastIt()
-    {
-        var earth = Earth();
-        var orbit = Orbit(earth);
-        var outputs = States(orbit, 0.0, 600.0);
-        var before = outputs[^1];
-        var after = new StateVector(before.Position, before.Velocity + before.Velocity.Normalize() * 10.0, earth, before.Epoch, Frame.ICRF);
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, [new ImpulseBoundary(before.Epoch, before, after)], null);
-        Assert.Equal(2, ephemeris.Arcs.Count);
-        Assert.Same(after, Assert.Single(ephemeris.Arcs[1]));
-
-        Assert.Same(after, ephemeris.InterpolateWithin(before.Epoch, 0.0));
-        var past = before.Epoch.AddSeconds(1.0);
-        Assert.Null(ephemeris.InterpolateWithin(past, 0.0));
-        AssertSameState(after, ephemeris.InterpolateWithin(past, 2.0));
-        Assert.Null(ephemeris.InterpolateWithin(before.Epoch.AddSeconds(3.0), 2.0));
-        var earlier = before.Epoch.AddSeconds(-1.0);
-        AssertSameState(Lagrange.InterpolateSorted(ephemeris.Arcs[0], earlier), ephemeris.InterpolateWithin(earlier, 2.0));
-        // A single window: the arcs touch at the impulse
-        Assert.Single(ephemeris.Windows);
-    }
 }

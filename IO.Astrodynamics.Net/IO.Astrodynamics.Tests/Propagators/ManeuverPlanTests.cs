@@ -435,7 +435,7 @@ public class ManeuverPlanTests
             var referenceBurn = (ImpulseManeuver)referencePlan[1];
             Assert.Equal(referenceBurn.DeltaV, burn.DeltaV);
             LabelAssert.Equal(referenceBurn.ThrustWindow, burn.ThrustWindow);
-            Assert.Equal(referenceSolution.StateVectors[^1].Position, spacecraft.GetGeometricStateRelativeTo(window.EndDate, earth).Position);
+            Assert.Equal(referenceSolution.Outputs()[^1].Position, spacecraft.GetGeometricStateRelativeTo(window.EndDate, earth).Position);
         }
     }
 

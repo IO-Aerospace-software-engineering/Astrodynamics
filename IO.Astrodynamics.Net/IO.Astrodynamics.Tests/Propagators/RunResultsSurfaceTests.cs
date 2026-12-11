@@ -146,11 +146,11 @@ public class RunResultsSurfaceTests
         var solution = spacecraft.Propagate(new Window(S, S.AddHours(1.0)), Options(earth, integrator));
 
         AssertReadOnly(solution.Segments);
-        AssertReadOnly(solution.StateVectors);
+        AssertReadOnly(solution.Outputs());
         AssertReadOnly(solution.Segments[0].Steps);
         // Each getter returns the one wrapper of its collection, allocated once
         Assert.Same(solution.Segments, solution.Segments);
-        Assert.Same(solution.StateVectors, solution.StateVectors);
+        Assert.Same(solution.Outputs(), solution.Outputs());
         Assert.Same(solution.Segments[0].Steps, solution.Segments[0].Steps);
     }
 
@@ -165,7 +165,7 @@ public class RunResultsSurfaceTests
         var solution = new TlePropagator(new Window(tle.Epoch, tle.Epoch.AddHours(1.0)), spacecraft, Output).Propagate();
 
         AssertReadOnly(solution.Segments);
-        AssertReadOnly(solution.StateVectors);
+        AssertReadOnly(solution.Outputs());
         AssertReadOnly(solution.Segments[0].Steps);
     }
 

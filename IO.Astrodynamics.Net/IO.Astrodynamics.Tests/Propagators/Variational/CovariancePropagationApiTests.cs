@@ -197,14 +197,14 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var without = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the same states bit for bit, each with the covariance of its epoch; the spacecraft stores them
-        Assert.Equal(without.StateVectors.Count, withCovariance.StateVectors.Count);
-        Assert.Equal(withCovariance.StateVectors.Count, stored.Length);
-        for (int k = 0; k < without.StateVectors.Count; k++)
+        Assert.Equal(without.Outputs().Count, withCovariance.Outputs().Count);
+        Assert.Equal(withCovariance.Outputs().Count, stored.Length);
+        for (int k = 0; k < without.Outputs().Count; k++)
         {
-            var state = withCovariance.StateVectors[k];
-            Assert.Equal(without.StateVectors[k].Position, state.Position);
-            Assert.Equal(without.StateVectors[k].Velocity, state.Velocity);
-            Assert.Null(without.StateVectors[k].Covariance);
+            var state = withCovariance.Outputs()[k];
+            Assert.Equal(without.Outputs()[k].Position, state.Position);
+            Assert.Equal(without.Outputs()[k].Velocity, state.Velocity);
+            Assert.Null(without.Outputs()[k].Covariance);
             Assert.Equal(withCovariance.GetCovariance(state.Epoch), state.Covariance!.Value);
             Assert.Same(state, stored[k]);
 
@@ -225,10 +225,10 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var without = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
-        Assert.Equal(10, withCovariance.StateVectors.Count);
-        Assert.Equal(without.StateVectors[^1].Position, withCovariance.StateVectors[^1].Position);
-        Assert.Equal(withCovariance.GetCovariance(withCovariance.StateVectors[^1].Epoch),
-            withCovariance.StateVectors[^1].Covariance!.Value);
+        Assert.Equal(10, withCovariance.Outputs().Count);
+        Assert.Equal(without.Outputs()[^1].Position, withCovariance.Outputs()[^1].Position);
+        Assert.Equal(withCovariance.GetCovariance(withCovariance.Outputs()[^1].Epoch),
+            withCovariance.Outputs()[^1].Covariance!.Value);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         // Assert
         Assert.Equal(new[] { ForceParameter.ReflectivityCoefficient }, solution.SensitivityParameters);
         Assert.Empty(solution.ExtendedCovarianceParameters);
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
+        Assert.All(solution.Outputs(), s => Assert.Null(s.Covariance));
         Assert.Null(solution.GetStateVector(Start.AddSeconds(100.0)).Covariance);
         Assert.Equal(CovariancePropagationMode.StateTransitionOnly, solution.CovariancePropagation.Mode);
         Assert.NotEqual(0.0, solution.GetParameterSensitivity(Start.AddHours(1.0)).Get(0, 0));
@@ -382,7 +382,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Equal(new[] { ForceParameter.DragCoefficient }, solution.SensitivityParameters);
-        Assert.All(solution.StateVectors, s => Assert.NotNull(s.Covariance));
+        Assert.All(solution.Outputs(), s => Assert.NotNull(s.Covariance));
     }
 
     /// <summary>
@@ -408,8 +408,8 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Equal(CovariancePropagationOptions.None, solution.CovariancePropagation); // None, not null (decision 56 of #668)
-        Assert.Equal(reference.StateVectors.Select(s => s.Position), solution.StateVectors.Select(s => s.Position));
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
+        Assert.Equal(reference.Outputs().Select(s => s.Position), solution.Outputs().Select(s => s.Position));
+        Assert.All(solution.Outputs(), s => Assert.Null(s.Covariance));
     }
 
     [Fact]
@@ -428,7 +428,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Null(result.Results[0].Error);
-        Assert.All(result.Results[0].Solution.StateVectors, s => Assert.NotNull(s.Covariance));
+        Assert.All(result.Results[0].Solution.Outputs(), s => Assert.NotNull(s.Covariance));
         Assert.Null(result.Results[1].Error);
         Assert.Equal(CovariancePropagationOptions.None, result.Results[1].Solution.CovariancePropagation); // None, not null (decision 56 of #668)
         Assert.IsType<NotSupportedException>(result.Results[2].Error);
@@ -524,7 +524,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
             Assert.True(p.Get(i, i) > reference.Get(i, i));
         }
 
-        Assert.Equal(withoutError.StateVectors[^1].Position, withError.StateVectors[^1].Position);
+        Assert.Equal(withoutError.Outputs()[^1].Position, withError.Outputs()[^1].Position);
         Assert.Equal(0.01, error.ResolutionSigma);
         Assert.Equal(0.002, error.ShutoffSigma);
         Assert.Equal(0.005, error.AutopilotSigma);
@@ -563,9 +563,9 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var integrator = (Integrator)withP0.Integrator;
         Assert.All(integrator.Forces, f => Assert.Equal(0, f.PartialsEvaluations));
         Assert.Equal(0, solution.Dynamics?.StageJacobianEvaluations ?? 0);
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
-        Assert.Equal(reference.StateVectors.Select(s => (s.Position, s.Velocity)),
-            solution.StateVectors.Select(s => (s.Position, s.Velocity)));
+        Assert.All(solution.Outputs(), s => Assert.Null(s.Covariance));
+        Assert.Equal(reference.Outputs().Select(s => (s.Position, s.Velocity)),
+            solution.Outputs().Select(s => (s.Position, s.Velocity)));
         Assert.NotNull(withP0.Spacecraft.InitialOrbitalParameters.ToStateVector().Covariance);
     }
 

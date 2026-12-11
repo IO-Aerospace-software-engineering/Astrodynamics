@@ -109,7 +109,7 @@ public class RunGuardTests
 
         var solution = Finish(run, hold);
         AssertRefused(exception, spacecraft);
-        AssertSameStates(expected.StateVectors, solution.StateVectors);
+        AssertSameStates(expected.Outputs(), solution.Outputs());
         AssertSameStates(twin.PropagatedStates.ToArray(), spacecraft.PropagatedStates.ToArray());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
         Assert.Single(spacecraft.ExecutedManeuvers);
@@ -127,7 +127,7 @@ public class RunGuardTests
         var first = WithApogeeRaise(earth);
         var (run, hold) = StartHeld(kind, options => new CentralBodyPropagator(Hours(3.0), first, options).Propagate());
         var exception = Record.Exception(() => first.Propagate(Hours(3.0), RunOptions(kind)));
-        AssertSameStates(expected.StateVectors, Finish(run, hold).StateVectors);
+        AssertSameStates(expected.Outputs(), Finish(run, hold).Outputs());
         AssertRefused(exception, first);
         Assert.Equal(expectedFuel, Fuel(first));
 
@@ -137,7 +137,7 @@ public class RunGuardTests
         (run, hold) = StartHeld(kind, options => second.Propagate(Hours(3.0), options));
         var propagator = new CentralBodyPropagator(Hours(3.0), second, RunOptions(kind));
         exception = Record.Exception(() => propagator.Propagate());
-        AssertSameStates(expected.StateVectors, Finish(run, hold).StateVectors);
+        AssertSameStates(expected.Outputs(), Finish(run, hold).Outputs());
         AssertRefused(exception, second);
         Assert.Equal(expectedFuel, Fuel(second));
     }
@@ -164,8 +164,8 @@ public class RunGuardTests
 
         hold.Release.Set();
         Assert.True(Task.WaitAll([first, second], HookTimeout));
-        AssertSameStates(expected.StateVectors, first.Result.StateVectors);
-        AssertSameStates(expected.StateVectors, second.Result.StateVectors);
+        AssertSameStates(expected.Outputs(), first.Result.Outputs());
+        AssertSameStates(expected.Outputs(), second.Result.Outputs());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -196,7 +196,7 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(sampling.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        Assert.Equal(sampling.Result.StateVectors.Count, spacecraft.PropagatedStates.Count());
+        Assert.Equal(sampling.Result.Outputs().Count, spacecraft.PropagatedStates.Count());
     }
 
     /// <summary>
@@ -222,7 +222,7 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(first.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        AssertSameStates(alone.StateVectors, first.Result.StateVectors);
+        AssertSameStates(alone.Outputs(), first.Result.Outputs());
         AssertSameStates(storedAlone, spacecraft.PropagatedStates.ToArray());
     }
 
@@ -271,7 +271,7 @@ public class RunGuardTests
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions("RK", hook));
 
         AssertRefused(nested, spacecraft);
-        AssertSameStates(expected.StateVectors, solution.StateVectors);
+        AssertSameStates(expected.Outputs(), solution.Outputs());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -318,7 +318,7 @@ public class RunGuardTests
         // A plan set and a run after each, a run alone
         spacecraft.SetManeuvers(spacecraft.Maneuvers.ToArray());
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions(kind));
-        AssertSameStates(expected.StateVectors, solution.StateVectors);
+        AssertSameStates(expected.Outputs(), solution.Outputs());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -557,6 +557,7 @@ public class RunGuardTests
         var (template, _) = NewSpacecraft(earth, covariance: Matrix.Diagonal(100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2));
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 2, Seed = 42, TemplateSpacecraft = template, Window = Hours(1.0),
             Propagation = RunOptions("RK"), BaseNaifId = NextId() - 100000,
             BatchOptions = new BatchOptions { MaxDegreeOfParallelism = 1 }

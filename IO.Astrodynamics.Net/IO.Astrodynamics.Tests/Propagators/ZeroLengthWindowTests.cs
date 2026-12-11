@@ -165,6 +165,7 @@ public class ZeroLengthWindowTests
         var template = new Spacecraft(id, "ZERO" + -id, 1000.0, orbit, 3000.0, new Clock("zero" + -id, 65536));
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 3, Seed = 1, TemplateSpacecraft = template, Window = Empty, BaseNaifId = id - 100000
         };
         var reports = new System.Collections.Generic.List<BatchProgress>();

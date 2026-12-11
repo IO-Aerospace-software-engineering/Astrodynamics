@@ -158,8 +158,8 @@ public class TlePropagatorTests
         var end = start.AddDays(1.0);
         TlePropagator propagator = new TlePropagator(new Window(start, end), spc, TimeSpan.FromHours(1.0));
         var solution = propagator.Propagate();
-        LabelAssert.Equal(tle.ToStateVector(start), solution.StateVectors.First(x => x.Epoch == start));
-        LabelAssert.Equal(tle.ToStateVector(end), solution.StateVectors.First(x => x.Epoch == end));
+        LabelAssert.Equal(tle.ToStateVector(start), solution.Outputs().First(x => x.Epoch == start));
+        LabelAssert.Equal(tle.ToStateVector(end), solution.Outputs().First(x => x.Epoch == end));
     }
 
     private static readonly Tle Iss = new("ISS",
@@ -191,11 +191,11 @@ public class TlePropagatorTests
         var solution = new TlePropagator(new IO.Astrodynamics.TimeSystem.Window(start, end), spacecraft, step).Propagate();
 
         Assert.Equal(expectedCount, GridCount(windowSeconds, stepSeconds));
-        Assert.Equal(expectedCount, solution.StateVectors.Count);
+        Assert.Equal(expectedCount, solution.Outputs().Count);
         for (int i = 0; i < expectedCount; i++)
         {
             var epoch = i == expectedCount - 1 ? end : start.Add(TimeSpan.FromTicks(step.Ticks * i));
-            var state = solution.StateVectors[i];
+            var state = solution.Outputs()[i];
             Assert.Equal(epoch, state.Epoch);
             var sgp4 = Iss.ToStateVector(epoch);
             Assert.Equal(sgp4.Position, state.Position);
@@ -266,13 +266,13 @@ public class TlePropagatorTests
         var spacecraft = new Spacecraft(-1009, "S1009", 100.0, Iss, 10000.0, new Clock("c1009", 256));
         var solution = new TlePropagator(window, spacecraft, TimeSpan.FromSeconds(60.0)).Propagate();
         _output.WriteLine($"MEASURE TlePropagatorTests.WindowGivenInUtc_EndsAtItsTdbEnd: TDB length − 3600 s = {(end - start).Ticks - 36000000000L} ticks");
-        Assert.Equal(61, solution.StateVectors.Count);
+        Assert.Equal(61, solution.Outputs().Count);
         for (int i = 0; i < 60; i++)
         {
-            Assert.Equal(start.Add(TimeSpan.FromSeconds(60.0 * i)), solution.StateVectors[i].Epoch);
+            Assert.Equal(start.Add(TimeSpan.FromSeconds(60.0 * i)), solution.Outputs()[i].Epoch);
         }
 
-        Assert.Equal(end, solution.StateVectors[^1].Epoch);
+        Assert.Equal(end, solution.Outputs()[^1].Epoch);
     }
 
     [Fact]

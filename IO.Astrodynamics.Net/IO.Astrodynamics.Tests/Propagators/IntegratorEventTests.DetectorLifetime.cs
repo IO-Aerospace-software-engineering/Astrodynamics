@@ -228,7 +228,7 @@ public partial class IntegratorEventTests
 
     // The results of a run of TwoImpulses: every output state, then what the detectors changed
     private static string Results(PropagationSolution solution, Spacecraft spacecraft, ImpulseManeuver[] plan) =>
-        string.Join("; ", solution.StateVectors.Select(sv => $"{sv.Epoch.TimeSpanFromJ2000().Ticks} {sv.Position.X:R} " +
+        string.Join("; ", solution.Outputs().Select(sv => $"{sv.Epoch.TimeSpanFromJ2000().Ticks} {sv.Position.X:R} " +
                                                               $"{sv.Position.Y:R} {sv.Position.Z:R} {sv.Velocity.X:R} {sv.Velocity.Y:R} {sv.Velocity.Z:R}")) +
         $" | maneuvers {solution.Maneuvers.Count} | " + Footprint(spacecraft, plan);
 

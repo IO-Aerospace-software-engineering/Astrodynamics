@@ -53,6 +53,7 @@ public class MonteCarloPropagatorTests
         var template = CreateTemplateSpacecraft();
         return new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = runCount,
             Seed = seed,
             TemplateSpacecraft = template,
@@ -195,6 +196,7 @@ public class MonteCarloPropagatorTests
     {
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = 2,
             Seed = 42,
             TemplateSpacecraft = null,
@@ -219,6 +221,7 @@ public class MonteCarloPropagatorTests
 
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = 2,
             Seed = 42,
             TemplateSpacecraft = sc,
@@ -236,6 +239,7 @@ public class MonteCarloPropagatorTests
 
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = 3,
             Seed = 42,
             TemplateSpacecraft = template,
@@ -280,6 +284,7 @@ public class MonteCarloPropagatorTests
             Frames.Frame.TEME, cov);
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = 3,
             Seed = 675,
             TemplateSpacecraft = new Spacecraft(-1675, "TemeTemplate", 100.0, nominal, 10000.0, new Clock("clk675", 256)),
@@ -301,9 +306,9 @@ public class MonteCarloPropagatorTests
             var solution = runs.Results[k].Solution;
             var rotated = samples[k].ToFrame(Frames.Frame.ICRF).ToStateVector();
             Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-            Assert.Equal(Frames.Frame.ICRF, solution.StateVectors[0].Frame);
-            Assert.Equal(rotated.Position, solution.StateVectors[0].Position);
-            Assert.Equal(rotated.Velocity, solution.StateVectors[0].Velocity);
+            Assert.Equal(Frames.Frame.ICRF, solution.Outputs()[0].Frame);
+            Assert.Equal(rotated.Position, solution.Outputs()[0].Position);
+            Assert.Equal(rotated.Velocity, solution.Outputs()[0].Velocity);
         }
 
         Assert.Equal(3, campaign.SuccessCount);

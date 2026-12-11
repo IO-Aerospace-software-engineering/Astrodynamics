@@ -289,7 +289,7 @@ public class PropagationGoldenTests
                     step.StartAcceleration.X, step.StartAcceleration.Y, step.StartAcceleration.Z,
                     step.EndAcceleration.X, step.EndAcceleration.Y, step.EndAcceleration.Z
                 }).ToList())).ToList();
-            var states = solution.StateVectors.Select(state => new[]
+            var states = solution.Outputs().Select(state => new[]
             {
                 state.Epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds,
                 state.Position.X, state.Position.Y, state.Position.Z,

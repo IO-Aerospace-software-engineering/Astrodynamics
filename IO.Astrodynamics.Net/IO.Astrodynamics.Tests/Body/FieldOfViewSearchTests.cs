@@ -909,7 +909,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         var tleStart = tle.Epoch.ToTdb();
         var tleSolution = new IO.Astrodynamics.Propagator.TlePropagator(new Window(tleStart, tleStart.AddSeconds(6.0 * 3600.0)), byTlePropagator,
             TimeSpan.FromMinutes(10.0)).Propagate();
-        Assert.Equal(37, tleSolution.StateVectors.Count());
+        Assert.Equal(37, tleSolution.Outputs().Count());
         foreach (var (spacecraft, start) in new[] { (Unpropagated(-6821, epoch), epoch), (fromTle, tleStart), (byTlePropagator, tleStart) })
         {
             var window = new Window(start, start.AddSeconds(6.0 * 3600.0));

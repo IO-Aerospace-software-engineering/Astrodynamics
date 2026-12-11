@@ -183,8 +183,8 @@ public class TlePropagationTests
         if (solution != null)
         {
             Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-            Assert.All(solution.StateVectors, s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
-            AssertSameStates(twinSolution.StateVectors, solution.StateVectors);
+            Assert.All(solution.Outputs(), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
+            AssertSameStates(twinSolution.Outputs(), solution.Outputs());
         }
 
         Assert.Equal(61, fromTle.PropagatedStates.Length);
@@ -213,7 +213,7 @@ public class TlePropagationTests
         var twinSolution = Run(path, twin, window, Array.Empty<CelestialItem>(), false);
 
         // Assert: the first state is SGP4 at the window start bit for bit, every state the twin's
-        var first = solution?.StateVectors[0] ?? fromTle.PropagatedStates[0];
+        var first = solution?.Outputs()[0] ?? fromTle.PropagatedStates[0];
         LabelAssert.Equal(t0, first.Epoch);
         Assert.Equal(sgp4.Position, first.Position);
         Assert.Equal(sgp4.Velocity, first.Velocity);
@@ -221,7 +221,7 @@ public class TlePropagationTests
         Assert.Equal(sgp4.Velocity, fromTle.PropagatedStates[0].Velocity);
         if (solution != null)
         {
-            AssertSameStates(twinSolution.StateVectors, solution.StateVectors);
+            AssertSameStates(twinSolution.Outputs(), solution.Outputs());
         }
 
         AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
@@ -295,8 +295,8 @@ public class TlePropagationTests
 
         // Assert: in ICRF, bit for bit the twin's
         Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-        Assert.All(solution.StateVectors, s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
-        AssertSameStates(twin.StateVectors, solution.StateVectors);
+        Assert.All(solution.Outputs(), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
+        AssertSameStates(twin.Outputs(), solution.Outputs());
         var end = window.EndDate.ToTdb();
         if (variant == "Covariance")
         {
@@ -309,7 +309,7 @@ public class TlePropagationTests
         {
             // Drag on the Earth of the state, which carries NRLMSISE-00: not dropped
             var withoutDrag = Propagate(teme, baseId - 2, withDrag: false);
-            double moved = (withoutDrag.StateVectors[^1].Position - solution.StateVectors[^1].Position).Magnitude();
+            double moved = (withoutDrag.Outputs()[^1].Position - solution.Outputs()[^1].Position).Magnitude();
             _output.WriteLine($"MEASURE TlePropagationTests.TemeStart_EqualsItsIcrfTwin {variant}: drag moves the end by {moved:E3} m");
             Assert.True(moved > 1.0, $"{moved:E3} m");
         }
@@ -362,7 +362,7 @@ public class TlePropagationTests
         // Assert: every output against the two-body motion over the TT seconds from the TDB start of the window, where the
         // integration starts (the UTC start of the window is 7 ns off its TDB label, 5.3e-5 m)
         double dr = 0.0, dv = 0.0;
-        foreach (var state in solution.StateVectors)
+        foreach (var state in solution.Outputs())
         {
             var (position, velocity) = kepler.StateAt(PropagationTimeArgument.Tt.SecondsBetween(start.Epoch, state.Epoch));
             dr = System.Math.Max(dr, (state.Position - position).Magnitude());
@@ -563,8 +563,8 @@ public class TlePropagationTests
         Assert.Single(fromTle.ExecutedManeuvers);
         LabelAssert.Equal(twinManeuver.ThrustWindow, maneuver.ThrustWindow);
         Assert.Equal(twinManeuver.DeltaV, maneuver.DeltaV);
-        Assert.Equal(twinSolution.StateVectors[^1].Position, solution.StateVectors[^1].Position);
-        Assert.Equal(twinSolution.StateVectors[^1].Velocity, solution.StateVectors[^1].Velocity);
+        Assert.Equal(twinSolution.Outputs()[^1].Position, solution.Outputs()[^1].Position);
+        Assert.Equal(twinSolution.Outputs()[^1].Velocity, solution.Outputs()[^1].Velocity);
         AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
 
         // A TEME target: constructs, as before, and is rejected by SetManeuvers (decision 46 of #668; when the propagation

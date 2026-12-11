@@ -417,7 +417,7 @@ var result = BatchPropagator.Propagate(tasks, new BatchOptions
 foreach (var r in result.Results)
 {
     if (r.Succeeded)
-        Console.WriteLine($"{r.Spacecraft.Name}: {r.Solution.StateVectors.Count} states");
+        Console.WriteLine($"{r.Spacecraft.Name}: {r.Solution.Sample(r.Solution.Window, TimeSpan.FromMinutes(10.0)).Count} states every 10 min");
     else
         Console.WriteLine($"{r.Spacecraft.Name}: FAILED — {r.Error.Message}");
 }

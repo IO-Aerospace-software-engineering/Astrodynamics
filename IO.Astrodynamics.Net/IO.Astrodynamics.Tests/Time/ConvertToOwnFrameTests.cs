@@ -102,8 +102,8 @@ public class ConvertToOwnFrameTests
         // Assert: the propagation starts at the epoch of the state, from the state itself, with its covariance
         LabelAssert.Equal(epoch, propagator.Window.StartDate);
         LabelAssert.Equal(epoch, solution.Segments[0].BaseEpoch);
-        Assert.Equal(state.Position, solution.StateVectors[0].Position);
-        Assert.Equal(state.Velocity, solution.StateVectors[0].Velocity);
+        Assert.Equal(state.Position, solution.Outputs()[0].Position);
+        Assert.Equal(state.Velocity, solution.Outputs()[0].Velocity);
         Assert.Equal(100.0, solution.GetCovariance(epoch).Get(0, 0));
     }
 }

@@ -437,7 +437,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             }
         }
 
-        foreach (var state in solution.StateVectors)
+        foreach (var state in solution.Outputs())
         {
             f.Add("output", state);
         }

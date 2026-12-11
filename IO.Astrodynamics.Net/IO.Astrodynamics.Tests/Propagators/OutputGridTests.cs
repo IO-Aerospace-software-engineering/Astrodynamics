@@ -113,14 +113,14 @@ public class OutputGridTests
         var argument = PropagationTimeArgument.For(initial.Observer);
         var states = spacecraft.PropagatedStates;
         Assert.Equal(61, states.Length);
-        Assert.Equal(61, solution.StateVectors.Count);
+        Assert.Equal(61, solution.Outputs().Count);
         for (int i = 0; i < 60; i++)
         {
             Assert.Equal(60.0 * i, argument.SecondsBetween(Start, states[i].Epoch), 6);
         }
 
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
-        LabelAssert.Equal(window.EndDate, solution.StateVectors[^1].Epoch);
+        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
 
         // The state at the end and the accepted steps of the window's propagation, bit for bit
         var end = reference.PropagatedStates[^1];
@@ -282,8 +282,8 @@ public class OutputGridTests
         int moved = 0;
         for (int i = 0; i < 60; i++)
         {
-            var state = solution.StateVectors[i];
-            var reference = former.StateVectors[i];
+            var state = solution.Outputs()[i];
+            var reference = former.Outputs()[i];
             LabelAssert.Equal(reference.Epoch, state.Epoch);
             double t = argument.SecondsBetween(Start, state.Epoch);
             bool same = state.Position == reference.Position && state.Velocity == reference.Velocity;
@@ -302,7 +302,7 @@ public class OutputGridTests
         }
 
         Assert.Equal(integrator == "VV" && vvStep == 100.0 ? 1 : 0, moved);
-        Assert.Equal(61, solution.StateVectors.Count);
-        LabelAssert.Equal(window.EndDate, solution.StateVectors[^1].Epoch);
+        Assert.Equal(61, solution.Outputs().Count);
+        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
     }
 }

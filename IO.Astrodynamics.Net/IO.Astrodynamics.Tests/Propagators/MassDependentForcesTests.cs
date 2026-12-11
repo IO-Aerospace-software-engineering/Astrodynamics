@@ -375,6 +375,7 @@ public class MassDependentForcesTests
         var template = new Spacecraft(id, "MASS" + -id, 0.0, orbit, 3000.0, new Clock("mass" + -id, 65536), 10.0);
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 3, Seed = 1, TemplateSpacecraft = template, Window = Window, BaseNaifId = id - 100000,
             Propagation = Options(kind, "drag")
         };

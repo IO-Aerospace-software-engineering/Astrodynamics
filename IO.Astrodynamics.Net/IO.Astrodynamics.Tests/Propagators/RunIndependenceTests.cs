@@ -250,7 +250,7 @@ public class RunIndependenceTests
         var reference = Build(fresh, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        AssertSameStates(reference.StateVectors, run.StateVectors);
+        AssertSameStates(reference.Outputs(), run.Outputs());
     }
 
     [Fact]
@@ -267,8 +267,8 @@ public class RunIndependenceTests
         var solution = Build(spacecraft, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        Assert.Equal(orbit.Position, solution.StateVectors[0].Position);
-        Assert.Equal(orbit.Velocity, solution.StateVectors[0].Velocity);
+        Assert.Equal(orbit.Position, solution.Outputs()[0].Position);
+        Assert.Equal(orbit.Velocity, solution.Outputs()[0].Velocity);
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public class RunIndependenceTests
     #region TlePropagator: compute, then re-arm and store in one block (decisions 38 and 39)
 
     // The samples of a TlePropagator run as the spacecraft stores them: SGP4 at each sample, rotated to ICRF
-    private static StateVector[] StoredSamples(PropagationSolution solution) => solution.StateVectors
+    private static StateVector[] StoredSamples(PropagationSolution solution) => solution.Outputs()
         .Select(sv => sv.ToFrame(Frames.Frame.ICRF).ToStateVector()).ToArray();
 
     [Fact]
@@ -476,19 +476,19 @@ public class RunIndependenceTests
         var second = propagator.Propagate();
 
         // Assert: the same values, in states of their own
-        Assert.NotSame(first.StateVectors, second.StateVectors);
-        Assert.Equal(first.StateVectors.Count, second.StateVectors.Count);
-        for (int i = 0; i < first.StateVectors.Count; i++)
+        Assert.NotSame(first.Outputs(), second.Outputs());
+        Assert.Equal(first.Outputs().Count, second.Outputs().Count);
+        for (int i = 0; i < first.Outputs().Count; i++)
         {
-            Assert.NotSame(first.StateVectors[i], second.StateVectors[i]);
+            Assert.NotSame(first.Outputs()[i], second.Outputs()[i]);
         }
 
-        AssertSameStates(first.StateVectors, second.StateVectors);
-        for (int i = 0; i < first.StateVectors.Count; i++)
+        AssertSameStates(first.Outputs(), second.Outputs());
+        for (int i = 0; i < first.Outputs().Count; i++)
         {
-            var sgp4 = tle.ToStateVector(first.StateVectors[i].Epoch);
-            Assert.Equal(sgp4.Position, first.StateVectors[i].Position);
-            Assert.Equal(sgp4.Velocity, first.StateVectors[i].Velocity);
+            var sgp4 = tle.ToStateVector(first.Outputs()[i].Epoch);
+            Assert.Equal(sgp4.Position, first.Outputs()[i].Position);
+            Assert.Equal(sgp4.Velocity, first.Outputs()[i].Velocity);
         }
     }
 
@@ -568,6 +568,7 @@ public class RunIndependenceTests
         AddPlan(template, Epoch);
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 2, Seed = 42, TemplateSpacecraft = template, Window = OneHour,
             Propagation = Options("VV"), BaseNaifId = NextId() - 100000
         };

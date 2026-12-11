@@ -76,7 +76,7 @@ public class EventContinueTests
 
         Assert.Null(maneuver.ThrustWindow);
         Assert.Same(maneuver, spacecraft.StandbyManeuver);
-        LabelAssert.Equal(window.EndDate, solution.StateVectors[^1].Epoch);
+        LabelAssert.Equal(window.EndDate, solution.Outputs()[^1].Epoch);
     }
 
     [Fact]
@@ -118,8 +118,8 @@ public class EventContinueTests
         double deltaV = (DeltaVAt(skipped, reference) - (burn >
             reference.Segments[^1].BaseEpoch ? armedManeuver.DeltaV : skippingManeuver.DeltaV)).Magnitude();
         double ownBurns = (skippingManeuver.DeltaV - armedManeuver.DeltaV).Magnitude();
-        double position = (skipped.StateVectors[^1].Position - reference.StateVectors[^1].Position).Magnitude();
-        double velocity = (skipped.StateVectors[^1].Velocity - reference.StateVectors[^1].Velocity).Magnitude();
+        double position = (skipped.Outputs()[^1].Position - reference.Outputs()[^1].Position).Magnitude();
+        double velocity = (skipped.Outputs()[^1].Velocity - reference.Outputs()[^1].Velocity).Magnitude();
         _output.WriteLine($"ΔV {deltaV:E3} m/s apart at the same instant, {ownBurns:E3} m/s at their own burns; final " +
                           $"states {position:E3} m and {velocity:E3} m/s apart");
         Assert.True(deltaV < DeltaVTolerance, $"ΔV {deltaV:E3} m/s apart");

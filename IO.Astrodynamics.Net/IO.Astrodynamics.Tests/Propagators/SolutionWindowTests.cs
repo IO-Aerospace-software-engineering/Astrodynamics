@@ -74,12 +74,12 @@ public class SolutionWindowTests
         var solution = new TlePropagator(window, NewSpacecraft(tle), Step).Propagate();
 
         // Assert: the TLE's Earth and TEME, those of every sample
-        Assert.Same(solution.StateVectors[0].Observer, solution.Observer);
+        Assert.Same(solution.Outputs()[0].Observer, solution.Observer);
         Assert.Equal(PlanetsAndMoons.Earth.NaifId, ((CelestialItem)solution.Observer).NaifId);
         Assert.Equal(Frames.Frame.TEME, solution.Frame);
 
         // At each sample, SGP4 itself, bit for bit, in TEME about the Earth
-        foreach (var sample in solution.StateVectors)
+        foreach (var sample in solution.Outputs())
         {
             var read = solution.GetStateVector(sample.Epoch);
             var sgp4 = tle.ToStateVector(sample.Epoch);

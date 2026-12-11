@@ -734,7 +734,7 @@ public class PropagatedArcsEdgeTests
         var stored = run.Spacecraft.PropagatedStates;
         int atImpulses = 0;
         double worst = 0.0, worstBefore = 0.0;
-        foreach (var output in run.Solution.StateVectors)
+        foreach (var output in run.Solution.Outputs())
         {
             var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= SpkArcs.SameEpochTolerance);
             if (tc == default) continue;
@@ -749,9 +749,9 @@ public class PropagatedArcsEdgeTests
                 worst = System.Math.Max(worst, error);
         }
 
-        int atTc = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Contains(o.Epoch));
-        int tickAfter = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
-        int tickBefore = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
+        int atTc = run.Solution.Outputs().Count(o => run.ImpulseEpochs.Contains(o.Epoch));
+        int tickAfter = run.Solution.Outputs().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
+        int tickBefore = run.Solution.Outputs().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
         _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:E3} m");
         Assert.True(atImpulses > 0);
         Assert.Equal(expectedAtTc, atTc);
@@ -777,7 +777,7 @@ public class PropagatedArcsEdgeTests
         var window = new Window(Start, Start.AddHours(2.0));
         var step = TimeSpan.FromSeconds(10.0);
         var sourceSolution = source.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        var outputs = sourceSolution.StateVectors.Take(200).ToArray();
+        var outputs = sourceSolution.Outputs().Take(200).ToArray();
 
         // Without a propagation: one arc, the former read
         var added = new Spacecraft(-5542, "PE5542", 1000.0, Leo(earth), 3000.0, new Clock("PE5542_CLK", 65536));
