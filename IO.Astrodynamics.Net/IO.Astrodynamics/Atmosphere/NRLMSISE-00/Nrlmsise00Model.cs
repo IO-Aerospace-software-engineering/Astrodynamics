@@ -13,7 +13,7 @@ namespace IO.Astrodynamics.Atmosphere;
 /// NRLMSISE-00 (Naval Research Laboratory Mass Spectrometer and Incoherent Scatter Radar)
 /// is an empirical model of Earth's atmosphere from ground to space.
 /// </remarks>
-public class Nrlmsise00Model : IAtmosphericModel, IGeodeticDensityModel, IDensityDiscontinuities
+public class Nrlmsise00Model : IAtmosphericModel, IMultiAltitudeDensityModel, IDensityDiscontinuities
 {
     // The default 3 hr AP indices, one instance: the model only reads them.
     private static readonly ApArray DefaultApArray = ApArray.Default;
@@ -151,6 +151,52 @@ public class Nrlmsise00Model : IAtmosphericModel, IGeodeticDensityModel, IDensit
     {
         return GetDensity(altitude, geodeticLatitude, geodeticLongitude, epoch);
     }
+
+    /// <summary>
+    /// The densities of several altitudes at one geodetic position and epoch, each the value of
+    /// <see cref="IGeodeticDensityModel.GetDensity"/> at its altitude, in one call of the model under its lock, which
+    /// computes once the terms that do not depend on the altitude (#956).
+    /// </summary>
+    /// <param name="altitudes">Altitudes, in m.</param>
+    /// <param name="geodeticLatitude">Geodetic latitude, in rad.</param>
+    /// <param name="geodeticLongitude">Geodetic longitude, in rad.</param>
+    /// <param name="epoch">Epoch.</param>
+    /// <param name="densities">The densities, in kg/m³, as many as the altitudes.</param>
+    /// <exception cref="ArgumentException"><paramref name="densities"/> does not hold as many values as
+    /// <paramref name="altitudes"/>.</exception>
+    void IMultiAltitudeDensityModel.GetDensities(ReadOnlySpan<double> altitudes, double geodeticLatitude,
+        double geodeticLongitude, in Time epoch, Span<double> densities)
+    {
+        if (densities.Length != altitudes.Length)
+        {
+            throw new ArgumentException(
+                $"The densities must be as many as the altitudes, {altitudes.Length}, not {densities.Length}.",
+                nameof(densities));
+        }
+
+        if (altitudes.IsEmpty)
+        {
+            return;
+        }
+
+        var input = BuildInput(altitudes[0], geodeticLatitude, geodeticLongitude, epoch);
+        Span<double> kilometres = altitudes.Length <= StackAltitudes
+            ? stackalloc double[StackAltitudes]
+            : new double[altitudes.Length];
+        kilometres = kilometres[..altitudes.Length];
+        for (int i = 0; i < altitudes.Length; i++)
+        {
+            kilometres[i] = NrlmsiseModelInput.AltitudeFromSi(altitudes[i]);
+        }
+
+        lock (_lock)
+        {
+            _model.CalculateMassDensities(input, kilometres, _flags, densities);
+        }
+    }
+
+    // The altitudes of a multi-altitude call converted on the stack, the five of the drag partials among them
+    private const int StackAltitudes = 8;
 
     /// <summary>
     /// The altitudes above which the model drops the mixing of a species (<c>altl</c>, 160 to 450 km), where the density

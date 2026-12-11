@@ -29,6 +29,9 @@ public class ThirdBodyPerturbation : ForceBase
     public CelestialItem PerturbingBody { get; }
     public CelestialItem CentralBody { get; }
 
+    // The points of the perturbing body in the ephemeris cache, resolved once per cache (#956)
+    private PropagationEphemerisCache.BodyPoints _perturbingBodyPoints;
+
     public ThirdBodyPerturbation(CelestialItem perturbingBody, CelestialItem centralBody)
     {
         PerturbingBody = perturbingBody ?? throw new ArgumentNullException(nameof(perturbingBody));
@@ -65,11 +68,13 @@ public class ThirdBodyPerturbation : ForceBase
         var rMinus2Dj = r - dj * 2.0;
         double q = r.Dot(rMinus2Dj) / djMag2;
 
+        // (1+q)^(3/2) as (1+q) sqrt(1+q), computed once for f(q) and |r - d_j|^3 (#956, lot 2: Math.Pow before)
+        double onePlusQ32 = OnePlusQToTheThreeHalves(q);
+
         // Battin's f(q) stably computes (1+q)^(3/2) - 1
-        double fq = BattinF(q);
+        double fq = BattinF(q, onePlusQ32);
 
         // |r - d_j|^3 = |d_j|^3 * (1+q)^(3/2), computed without forming (r - d_j) explicitly.
-        double onePlusQ32 = System.Math.Pow(1.0 + q, 1.5);
         double rMinusDjMag3 = djMag2 * djMag * onePlusQ32;
 
         // a = -mu_j / |r - d_j|^3 * (r + f(q) * d_j)
@@ -110,8 +115,8 @@ public class ThirdBodyPerturbation : ForceBase
     /// </summary>
     private Vector3 PerturbingBodyPosition(in Time epoch, Frame frame)
     {
-        if (EphemerisCache != null && EphemerisCache.Contains(PerturbingBody.NaifId, Aberration.None))
-            return EphemerisCache.GetPosition(PerturbingBody.NaifId, Aberration.None, epoch);
+        if (CachedPoints(PerturbingBody, ref _perturbingBodyPoints) is { } cached)
+            return cached.GetPosition(epoch);
 
         return PerturbingBody.GetEphemeris(epoch, CentralBody, frame, Aberration.None).Position;
     }
@@ -121,10 +126,23 @@ public class ThirdBodyPerturbation : ForceBase
     /// This avoids catastrophic cancellation when computing third-body tidal acceleration.
     /// Reference: Battin, "An Introduction to the Methods of Astrodynamics", Section 8.6
     /// </summary>
-    public static double BattinF(double q)
+    /// <remarks>(1+q)^(3/2) is (1+q)·√(1+q), the arithmetic of <see cref="Apply(StateVector)"/> (#956, lot 2: Math.Pow
+    /// before), so that this is the f(q) of the acceleration bit for bit.</remarks>
+    public static double BattinF(double q) => BattinF(q, OnePlusQToTheThreeHalves(q));
+
+    // f(q) from (1+q)^(3/2) computed once
+    private static double BattinF(double q, double onePlusQ32)
     {
         double numerator = q * (3.0 + 3.0 * q + q * q);
-        double denominator = 1.0 + System.Math.Pow(1.0 + q, 1.5);
+        double denominator = 1.0 + onePlusQ32;
         return numerator / denominator;
+    }
+
+    // (1+q)^(3/2) as (1+q)·√(1+q): a product and a correctly rounded square root, the same doubles on every platform,
+    // where Math.Pow is the C runtime's
+    private static double OnePlusQToTheThreeHalves(double q)
+    {
+        double onePlusQ = 1.0 + q;
+        return onePlusQ * System.Math.Sqrt(onePlusQ);
     }
 }

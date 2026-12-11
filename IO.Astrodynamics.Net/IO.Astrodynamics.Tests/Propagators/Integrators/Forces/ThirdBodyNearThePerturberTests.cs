@@ -141,9 +141,9 @@ public class ThirdBodyNearThePerturberTests
     }
 
     /// <summary>
-    /// Far from the perturbing body (|r − d| ≥ |d| / 2: the Moon and the Sun on an Earth orbit), the acceleration is Battin's,
-    /// as the library computed it before 11.0.0, bit for bit: a propagation about the Earth with distant third bodies does
-    /// not move.
+    /// Far from the perturbing body (|r − d| ≥ |d| / 2: the Moon and the Sun on an Earth orbit), the acceleration is Battin's
+    /// formula bit for bit, its (1 + q)^(3/2) as (1 + q)·√(1 + q) since #956 (lot 2; Math.Pow before, the form of the
+    /// library before 11.0.0), the arithmetic of <see cref="ThirdBodyPerturbation.BattinF"/> too.
     /// </summary>
     [Theory]
     [InlineData(301, 6778137.0)]
@@ -170,7 +170,7 @@ public class ThirdBodyNearThePerturberTests
             double d2 = d.Magnitude() * d.Magnitude();
             double q = r.Dot(r - d * 2.0) / d2;
             double f = ThirdBodyPerturbation.BattinF(q);
-            var battin = (r + d * f) * (-perturbingBody.GM / (d2 * d.Magnitude() * System.Math.Pow(1.0 + q, 1.5)));
+            var battin = (r + d * f) * (-perturbingBody.GM / (d2 * d.Magnitude() * ((1.0 + q) * System.Math.Sqrt(1.0 + q))));
             Assert.Equal((battin.X, battin.Y, battin.Z), (a.X, a.Y, a.Z));
         }
     }

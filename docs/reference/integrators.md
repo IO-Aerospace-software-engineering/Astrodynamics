@@ -218,7 +218,7 @@ stars again.
   controller rejected many steps across the contacts; a GEO day fewer at both (see
   [Accuracy And Cost](#accuracy-and-cost)).
 - **Sub-step event refinement**: locates event times to ~1e-10 s within a step by bisection on states computed by shortened RK7(8) steps; the event time is then moved to the 100 ns grid of the epochs, so that the state at the event and the epoch the propagation restarts from are the same instant.
-- **States between the steps**: each output state inside a step costs one RK7(8) step (13 force evaluations); an output at a step boundary reads the stored state. Over one day at the default tolerance, with EGM2008 10×10, the Moon and the Sun, the propagation takes about the same time with outputs every 600 s, about twice as long with outputs every 60 s, and seven to nine times as long with outputs every 10 s, as with the former cubic interpolation (measured on 2026-10-08, Linux x64, .NET 10).
+- **States between the steps**: each output state inside a step costs one RK7(8) step, 12 force evaluations: its first stage is the acceleration the accepted step stored at its start, the same doubles (#956); an output at a step boundary reads the stored state. Over one day at the default tolerance, with EGM2008 10×10, the Moon and the Sun, the propagation takes about the same time with outputs every 600 s, about twice as long with outputs every 60 s, and seven to nine times as long with outputs every 10 s, as with the former cubic interpolation (measured on 2026-10-08, Linux x64, .NET 10).
 - **State transition matrix and covariance**: the variational equations are integrated with the state, on the same
   stages, when the propagation asks for them ([Covariance Propagation](covariance-propagation.md)). By default the step is
   controlled on the state only, so the trajectory is the same bit for bit. Velocity-Verlet does not integrate them
@@ -325,15 +325,19 @@ Velocity-Verlet is second order: halving the step divides the global error by fo
 
 | Integrator | Two-body position error after 24 h | Time per orbit, EGM2008 10x10 + Moon + Sun |
 |------------|------------------------------------|--------------------------------------------|
-| Velocity-Verlet, 0.5 s | 69.9 m | 20.3 ms |
-| Velocity-Verlet, 1 s | 279.5 m | 10.0 ms |
-| Velocity-Verlet, 2 s | 1,118 m | 5.0 ms |
-| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 12.0 ms |
+| Velocity-Verlet, 0.5 s | 69.9 m | 18.0 ms |
+| Velocity-Verlet, 1 s | 279.5 m | 8.4 ms |
+| Velocity-Verlet, 2 s | 1,118 m | 4.4 ms |
+| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 7.5 ms |
 
 Sources: errors from `VVIntegratorTests.GlobalErrorIsSecondOrderInTheStep`, against the analytic
 Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon` in steady state
-(`SteadyStateJob`, BenchmarkDotNet 0.14.0, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-04, `2530886`;
-first measured with this job at `68fa7a5e` on 2026-12-01 in
+(`SteadyStateJob`, BenchmarkDotNet 0.14.0, Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.16, 2026-12-11,
+`873637d`, [#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956); on the same machine
+and the same day `main` (`7d42418`) took 38.6, 18.6, 7.9 and 17.7 ms, and the other RK7(8) benchmarks, outputs every
+10 s, went from 20.4 to 8.6 ms (SSO), 577 to 167 ms (GEO, ten bodies), 41.6 to 13.5 ms (LEO with drag and SRP) and 80.3
+to 41.8 ms (LEO with NRLMSISE-00 drag); before #956, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-04,
+`2530886`: 20.3, 10.0, 5.0 and 12.0 ms; first measured with this job at `68fa7a5e` on 2026-12-01 in
 [#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876): 20.5, 10.0, 5.0 and 11.9 ms). The step of
 `VVIntegrator` is also the output step of the benchmark; RK7(8) outputs every 10 s here. The Velocity-Verlet figures of
 2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had

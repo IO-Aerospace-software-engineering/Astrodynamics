@@ -12,7 +12,8 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 | `CelestialBody` without geopotential | Yes | Two-body gravity is stateless |
 | `CelestialBody` with `GeopotentialModelParameters` | Yes in propagations, **no** for its own field | Since 11.0.0 each propagation that builds its forces builds its own field from the body's model, over the shared coefficients (R06 of #668), so propagations, batches, scenarios and Monte Carlo runs may share the body, bit for bit the runs of separate bodies. The body's own field, which `EvaluateGravitationalAcceleration` evaluates (and a force list of your own built on `GravitationalAcceleration`), has mutable Legendre/trig buffers, overwritten on every evaluation: one thread at a time |
 | `GeopotentialModelParameters` | Yes | An immutable value that builds any number of bodies and propagations, on any thread: the coefficients are read once and shared read only; each body and each propagation gets its own field and buffers |
-| Frame orientation cache of a propagation | Yes | Active only on the thread that propagates or evaluates the propagation; the shared `Frame` is never changed |
+| Frame orientation cache of a propagation | Yes | Active only on the thread that propagates or evaluates the propagation; the shared `Frame` is never changed. Its grid is read once and published once, so the tasks of one batch call may share it ([BatchPropagator Constraints](#batchpropagator-constraints)) |
+| Ephemeris cache of a propagation | Yes | Its points are read once, when the propagator is built, and only read afterwards, so the tasks of one batch call may share it ([BatchPropagator Constraints](#batchpropagator-constraints)). The Lagrange weights of a stage time, shared by every body of the cache, are kept per thread and keyed by an identifier of the cache and the bits of the time, never by a reference to it, so a thread keeps no cache alive after its propagator is dropped; each force holds the points of its body in one immutable entry, so a force given to two integrators never pairs one cache with another's points ([#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956)) |
 | Third-body perturbation bodies (Sun, Moon, etc.) | Yes | Stateless — safe to share |
 | `Nrlmsise00Model` | Yes | Thread-safe atmospheric model; its calls are serialized on a lock of the instance, so one configured model shared by parallel propagations serializes their densities (4 threads × 200 000 densities: 5.8 s on one instance, 0.9 s on one per thread). The default atmosphere of an Earth built without a model is one instance per thread |
 | `Nrlmsise00` (the low-level model) | No | Keeps intermediate values and work arrays between calls; `Nrlmsise00Model` serializes its calls to its own instance |
@@ -182,6 +183,11 @@ var config = new MonteCarloConfiguration
   batch, before any task runs, not as the error of its task.
 - **Integrators**: each task builds its own integrator from its `PropagationOptions`, so one options value serves
   every task.
+- **Shared caches**: the tasks of one `BatchPropagator.Propagate` call (and so the runs of one Monte Carlo campaign)
+  share the ephemeris and orientation caches they would build from the same inputs (the same body, observer and frame
+  instances, the same window and grid step), built once by the first task that needs them and only read afterwards,
+  each task bit for bit as if run alone; nothing is shared across calls
+  ([#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956)).
 
 ## See Also
 

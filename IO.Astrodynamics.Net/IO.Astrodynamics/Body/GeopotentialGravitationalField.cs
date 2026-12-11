@@ -33,14 +33,23 @@ public class GeopotentialGravitationalField : GravitationalField
     // The lowest degree of the harmonics: the models give none at degrees 0 and 1
     private const int FirstHarmonicDegree = 2;
 
-    // Pre-allocated buffers for performance
-    private readonly double[][] _P;
-    private readonly double[][] _dP;
+    // The recursion of the Legendre functions up to MaxDegree, shared by every field of that degree (#956)
+    private readonly GeodesyLegendreRecursion _legendre;
+
+    // Pre-allocated buffers for performance: P̄_nm and dP̄_nm/dφ in flat triangular tables, at
+    // GeodesyLegendreRecursion.Index(n, m) (#956)
+    private readonly double[] _p;
+    private readonly double[] _dP;
     private readonly double[] _cosMLambda;
     private readonly double[] _sinMLambda;
 
-    // 2D indexed coefficients for O(1) access: _coefficients[n][m]
+    // 2D indexed coefficients for O(1) access: _coefficients[n][m], read by the partials
     private readonly GeopotentialCoefficient[][] _coefficients;
+
+    // C̄_nm and S̄_nm of _coefficients in flat triangular tables, at GeodesyLegendreRecursion.Index(n, m), read by the
+    // sums of the acceleration (#956)
+    private readonly double[] _c;
+    private readonly double[] _s;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GeopotentialGravitationalField"/> class.
@@ -133,8 +142,13 @@ public class GeopotentialGravitationalField : GravitationalField
         MaxDegree = maxDegrees;
         _geopotentialModelReader = geopotentialModelReader;
 
-        // Allocate Legendre buffers
-        (_P, _dP) = LegendreFunctions.AllocateLegendreTable(MaxDegree);
+        // The recursion of its degree and the Legendre buffers; a field of degree 0 or 1 evaluates no harmonic
+        if (MaxDegree >= FirstHarmonicDegree)
+        {
+            _legendre = GeodesyLegendreRecursion.ForDegree(MaxDegree);
+            _p = new double[_legendre.Size];
+            _dP = new double[_legendre.Size];
+        }
 
         // Allocate trig buffers
         _cosMLambda = new double[MaxDegree + 1];
@@ -162,6 +176,21 @@ public class GeopotentialGravitationalField : GravitationalField
                         $"The geopotential model file has no coefficient for n = {n}, m = {m}, a harmonic of degree " +
                         $"{maxDegrees}; its highest degree is {_geopotentialModelReader.MaximumDegree}. Give a complete model " +
                         "file, or a degree below the missing harmonic.");
+                }
+            }
+        }
+
+        // The same coefficients in flat tables, for the sums of the acceleration
+        if (_legendre != null)
+        {
+            _c = new double[_legendre.Size];
+            _s = new double[_legendre.Size];
+            for (int n = 0; n <= MaxDegree; n++)
+            {
+                for (int m = 0; m <= n; m++)
+                {
+                    _c[GeodesyLegendreRecursion.Index(n, m)] = _coefficients[n][m].C;
+                    _s[GeodesyLegendreRecursion.Index(n, m)] = _coefficients[n][m].S;
                 }
             }
         }
@@ -632,6 +661,92 @@ public class GeopotentialGravitationalField : GravitationalField
     }
 
     /// <summary>
+    /// The three sums of the gradient of the harmonics, dV/dr, dV/dφ and dV/dλ, at a latitude and longitude: away from
+    /// the pole the recursion and the sums in one pass (<see cref="GeodesyLegendreRecursion.ComputeGradientSums"/>), near
+    /// it the table of <see cref="GeodesyLegendreRecursion.Compute"/> and the sums over it, the same doubles (#956).
+    /// </summary>
+    /// <param name="sinPhi">sin(φ), φ the geocentric latitude.</param>
+    /// <param name="cosPhi">cos(φ).</param>
+    /// <param name="cosLambda">cos(λ), λ the longitude.</param>
+    /// <param name="sinLambda">sin(λ).</param>
+    /// <param name="reOverR">The reference radius over the distance, Re / r.</param>
+    /// <param name="tablePath">The table and the sums over it wherever the latitude, as the tests compare them with the
+    /// one pass.</param>
+    /// <param name="dVdr">The radial sum.</param>
+    /// <param name="dVdPhi">The latitude sum.</param>
+    /// <param name="dVdLambda">The longitude sum.</param>
+    internal void GradientSums(double sinPhi, double cosPhi, double cosLambda, double sinLambda, double reOverR,
+        bool tablePath, out double dVdr, out double dVdPhi, out double dVdLambda)
+    {
+        // cos(m·λ) and sin(m·λ) via trig recurrence
+        _cosMLambda[0] = 1.0;
+        _sinMLambda[0] = 0.0;
+        if (MaxDegree >= 1)
+        {
+            _cosMLambda[1] = cosLambda;
+            _sinMLambda[1] = sinLambda;
+        }
+
+        for (int m = 2; m <= MaxDegree; m++)
+        {
+            _cosMLambda[m] = 2.0 * cosLambda * _cosMLambda[m - 1] - _cosMLambda[m - 2];
+            _sinMLambda[m] = 2.0 * cosLambda * _sinMLambda[m - 1] - _sinMLambda[m - 2];
+        }
+
+        if (!tablePath && !GeodesyLegendreRecursion.IsNearPole(cosPhi))
+        {
+            // The one pass, which writes P̄ and not dP̄: only this method reads _dP
+            _legendre.ComputeGradientSums(sinPhi, cosPhi, reOverR, _p, _c, _s, _cosMLambda, _sinMLambda, out dVdr,
+                out dVdPhi, out dVdLambda);
+            return;
+        }
+
+        // Compute Legendre table with derivatives, the doubles of LegendreFunctions.ComputeGeodesyNormalizedLegendreTable
+        _legendre.Compute(sinPhi, cosPhi, _p, _dP);
+
+        dVdr = 0.0;
+        dVdPhi = 0.0;
+        dVdLambda = 0.0;
+
+        // (Re/r)^n by a running product, applied once per degree to the m sums (#956, lot 2), as the one pass
+        double reOverRn = reOverR;
+        for (int n = 2; n <= MaxDegree; n++)
+        {
+            reOverRn *= reOverR;
+            double sr = 0.0;
+            double sp = 0.0;
+            double sl = 0.0;
+
+            int row = GeodesyLegendreRecursion.Index(n, 0);
+            for (int m = 0; m <= n; m++)
+            {
+                double Cnm = _c[row + m];
+                double Snm = _s[row + m];
+
+                double cosmL = _cosMLambda[m];
+                double sinmL = _sinMLambda[m];
+
+                double CcosSplussin = Cnm * cosmL + Snm * sinmL;
+                double ScosmCsin = Snm * cosmL - Cnm * sinmL;
+
+                double Pnm = _p[row + m];
+                double dPnm = _dP[row + m];
+
+                // Radial: P̄_nm (C̄ cos mλ + S̄ sin mλ); latitude: dP̄_nm/dφ (C̄ cos mλ + S̄ sin mλ); longitude:
+                // m P̄_nm (S̄ cos mλ − C̄ sin mλ)
+                sr += Pnm * CcosSplussin;
+                sp += dPnm * CcosSplussin;
+                sl += m * Pnm * ScosmCsin;
+            }
+
+            // Times (n + 1) (Re/r)^n, (Re/r)^n and (Re/r)^n
+            dVdr += (n + 1) * reOverRn * sr;
+            dVdPhi += reOverRn * sp;
+            dVdLambda += reOverRn * sl;
+        }
+    }
+
+    /// <summary>
     /// Computes the full 3D gravitational acceleration including geopotential harmonics
     /// using the Montenbruck &amp; Gill spherical coordinate gradient formulation.
     /// </summary>
@@ -656,11 +771,15 @@ public class GeopotentialGravitationalField : GravitationalField
 
         var fixedFrame = observer.Frame;
 
+        // The rotations to the body-fixed frame and back, those of Frame.RotationTo both ways, from one read of each
+        // orientation (#956)
+        stateVector.Frame.RotationsBetween(fixedFrame, stateVector.Epoch, out var toFixed, out var fromFixed);
+
         // The position in the body-fixed frame, as OrbitalParameters.ToFrame gives it (the same rotation, and the
         // position itself when the frames are the same), without allocating: see Frame.RotationTo
         var position = stateVector.Frame == fixedFrame
             ? stateVector.Position
-            : stateVector.Position.Rotate(stateVector.Frame.RotationTo(fixedFrame, stateVector.Epoch));
+            : stateVector.Position.Rotate(toFixed);
 
         double x = position.X;
         double y = position.Y;
@@ -679,66 +798,14 @@ public class GeopotentialGravitationalField : GravitationalField
         double Re = HarmonicsConstants(observer).ReferenceRadius;
         double k = _harmonicsScale;
 
-        // Compute Legendre table with derivatives
-        LegendreFunctions.ComputeGeodesyNormalizedLegendreTable(MaxDegree, sinPhi, cosPhi, _P, _dP);
-
-        // Pre-compute cos(m·λ) and sin(m·λ) via trig recurrence
-        double cosLambda = System.Math.Cos(lambda);
-        double sinLambda = System.Math.Sin(lambda);
-        _cosMLambda[0] = 1.0;
-        _sinMLambda[0] = 0.0;
-        if (MaxDegree >= 1)
-        {
-            _cosMLambda[1] = cosLambda;
-            _sinMLambda[1] = sinLambda;
-        }
-
-        for (int m = 2; m <= MaxDegree; m++)
-        {
-            _cosMLambda[m] = 2.0 * cosLambda * _cosMLambda[m - 1] - _cosMLambda[m - 2];
-            _sinMLambda[m] = 2.0 * cosLambda * _sinMLambda[m - 1] - _sinMLambda[m - 2];
-        }
-
-        // Sum the three gradient components:
+        // Pre-compute cos(m·λ) and sin(m·λ), then sum the three gradient components:
         //   dV/dr   (radial) — includes (n+1) factor
         //   dV/dφ   (latitude)
         //   dV/dλ   (longitude)
-        double dVdr = 0.0;
-        double dVdPhi = 0.0;
-        double dVdLambda = 0.0;
-
-        double reOverR = Re / r;
-        double reOverRn = reOverR; // Will be (Re/r)^n for n starting at 1; we init for n=2 below
-
-        for (int n = 2; n <= MaxDegree; n++)
-        {
-            reOverRn = System.Math.Pow(reOverR, n);
-
-            for (int m = 0; m <= n; m++)
-            {
-                var coeff = _coefficients[n][m];
-                double Cnm = coeff.C;
-                double Snm = coeff.S;
-
-                double cosmL = _cosMLambda[m];
-                double sinmL = _sinMLambda[m];
-
-                double CcosSplussin = Cnm * cosmL + Snm * sinmL;
-                double ScosmCsin = Snm * cosmL - Cnm * sinmL;
-
-                double Pnm = _P[n][m];
-                double dPnm = _dP[n][m];
-
-                // Radial: -(n+1) * (Re/r)^n * P̄_nm * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
-
-                // Latitude: (Re/r)^n * dP̄_nm/dφ * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdPhi += reOverRn * dPnm * CcosSplussin;
-
-                // Longitude: m * (Re/r)^n * P̄_nm * (S̄·cos(mλ) - C̄·sin(mλ))
-                dVdLambda += m * reOverRn * Pnm * ScosmCsin;
-            }
-        }
+        double cosLambda = System.Math.Cos(lambda);
+        double sinLambda = System.Math.Sin(lambda);
+        GradientSums(sinPhi, cosPhi, cosLambda, sinLambda, Re / r, tablePath: false, out double dVdr,
+            out double dVdPhi, out double dVdLambda);
 
         // Convert to acceleration in spherical coordinates, GM that of the central term:
         //   a_r = -(GM/r²) * [1 + k dVdr_sum]  (central body + harmonics)
@@ -764,6 +831,6 @@ public class GeopotentialGravitationalField : GravitationalField
         var bodyFixedAcceleration = new Vector3(ax, ay, az);
 
         // Rotate from body-fixed to original inertial frame
-        return bodyFixedAcceleration.Rotate(fixedFrame.RotationTo(stateVector.Frame, stateVector.Epoch));
+        return bodyFixedAcceleration.Rotate(fromFixed);
     }
 }

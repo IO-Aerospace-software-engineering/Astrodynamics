@@ -59,10 +59,12 @@ public sealed class RK78Integrator : Integrator
     private const double ContactRootTolerance = 1e-6;
 
     // The switching functions of the forces (#445): their values at the start and at the end of the computed step, and
-    // at a point inside it; null when no force has one or in fixed-step mode
+    // the force and the index in it of each (#956: a probe of the root search reads its function alone); null when no
+    // force has one or in fixed-step mode
     private double[] _switchStart;
     private double[] _switchEnd;
-    private double[] _switchProbe;
+    private int[] _switchForce;
+    private int[] _switchIndex;
     private StateVector _switchState;
 
     /// <summary>Absolute error tolerance (meters for position, m/s for velocity).</summary>
@@ -635,7 +637,19 @@ public sealed class RK78Integrator : Integrator
         {
             _switchStart = new double[count];
             _switchEnd = new double[count];
-            _switchProbe = new double[count];
+            _switchForce = new int[count];
+            _switchIndex = new int[count];
+        }
+
+        int function = 0;
+        for (int i = 0; i < forces.Count; i++)
+        {
+            for (int j = 0; j < forces[i].SwitchingFunctionCount; j++)
+            {
+                _switchForce[function] = i;
+                _switchIndex[function] = j;
+                function++;
+            }
         }
 
         _switchState = new StateVector(position, Vector3.Zero, Observer, baseEpoch, ReferenceFrame);
@@ -666,13 +680,16 @@ public sealed class RK78Integrator : Integrator
     /// step, by bisection on the cubic Hermite of the step (no force evaluation). A zero within
     /// <see cref="ContactMarginSeconds"/> of the start (or nearer than the minimum step size) is the contact the step
     /// starts from and is skipped, and a zero within the margin of the end does not cut the step.
-    /// <see cref="_switchEnd"/> holds the values at the end of the step.
+    /// <see cref="_switchEnd"/> holds the values at the end of the step. Each probe of a bisection reads the function it
+    /// bisects alone (<see cref="ForceBase.EvaluateSwitchingFunction"/>), the value the evaluation of every function gives
+    /// there (#956).
     /// </summary>
     private bool CutAtContact(in Vector3 pos0, in Vector3 vel0, in Vector3 pos1, in Vector3 vel1, in Time baseEpoch,
         double t, double h, out double hContact)
     {
         hContact = h;
         EvaluateSwitchingFunctions(pos1, TimeArgument.EpochAt(baseEpoch, t + h), _switchEnd);
+        var forces = ForceList;
         double earliest = double.PositiveInfinity;
         for (int i = 0; i < _switchEnd.Length; i++)
         {
@@ -681,6 +698,8 @@ public sealed class RK78Integrator : Integrator
                 continue;
 
             // Bisection on the Hermite of the step: lo keeps the side of the start
+            var force = forces[_switchForce[i]];
+            int index = _switchIndex[i];
             double lo = 0.0;
             double hi = h;
             while (hi - lo > ContactRootTolerance)
@@ -688,8 +707,8 @@ public sealed class RK78Integrator : Integrator
                 double mid = 0.5 * (lo + hi);
                 double theta = mid / h;
                 var position = HermitePosition(pos0, vel0, pos1, vel1, h, theta);
-                EvaluateSwitchingFunctions(position, TimeArgument.EpochAt(baseEpoch, t + mid), _switchProbe);
-                if (_switchProbe[i] > 0.0 == startSide)
+                UpdateStateVector(_switchState, position, Vector3.Zero, TimeArgument.EpochAt(baseEpoch, t + mid));
+                if (force.EvaluateSwitchingFunction(_switchState, index) > 0.0 == startSide)
                     lo = mid;
                 else
                     hi = mid;
@@ -877,19 +896,21 @@ public sealed class RK78Integrator : Integrator
     }
 
     /// <inheritdoc />
-    /// <remarks>A shortened RK7(8) step from the start of the step (13 force evaluations), the state
-    /// <see cref="EventTime"/> and <see cref="LocateEarliestEvent"/> evaluate, at the accuracy of the integrator (#363).</remarks>
+    /// <remarks>A shortened RK7(8) step from the start of the step, the state <see cref="EventTime"/> and
+    /// <see cref="LocateEarliestEvent"/> evaluate, at the accuracy of the integrator (#363): 12 force evaluations, its
+    /// first stage the stored acceleration at the start of the step (#956).</remarks>
     internal override StateVector StateInsideAcceptedStep(in AcceptedStep step, in Time baseEpoch, double t)
     {
         var (position, velocity) = StateInsideStep(step, baseEpoch, t);
         return StateAt(position, velocity, TimeArgument.EpochAt(baseEpoch, t));
     }
 
-    // The state at t, in seconds from the segment base epoch, by a shortened step from the start of the accepted step
+    // The state at t, in seconds from the segment base epoch, by a shortened step from the start of the accepted step,
+    // whose first stage is the acceleration the step stored (#956)
     private (Vector3 Position, Vector3 Velocity) StateInsideStep(in AcceptedStep step, in Time baseEpoch, double t)
     {
-        _stepper.Step(step.StartPosition, step.StartVelocity, baseEpoch, step.CumulativeTime, t - step.CumulativeTime,
-            out var position, out var velocity, out _, out _);
+        _stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity, step.StartAcceleration, baseEpoch,
+            step.CumulativeTime, t - step.CumulativeTime, out var position, out var velocity, out _, out _);
         return (position, velocity);
     }
 
@@ -946,8 +967,16 @@ public sealed class RK78Integrator : Integrator
             }
         }
 
+        StepAttemptObserver?.Invoke(baseEpoch, tOffset, h, err);
         return (posNew, velNew, err);
     }
+
+    /// <summary>
+    /// Called with every step the integrator computes, accepted, rejected or cut at a contact (#445): the base epoch of
+    /// its segment, its start in seconds from it, its size and its error norm. Null by default; a test reads the step
+    /// sequence of a run through it, which it does not change.
+    /// </summary>
+    internal Action<Time, double, double, double> StepAttemptObserver { get; set; }
 
     // The dominant bodies of the forces, read once per Initialize: the propagator gives the forces their ephemeris cache
     // after the integrator is built

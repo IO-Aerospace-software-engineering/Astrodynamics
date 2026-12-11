@@ -94,6 +94,70 @@ public class FrameRotationTests
     }
 
     [Fact]
+    public void RotationsBetween_AreTheRotationsOfRotationToBothWays_BitForBit()
+    {
+        // Arrange: SPICE frames, the IAU chain and the same frame, no orientation cache
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        var pairs = new (Frames.Frame Source, Frames.Frame Target)[]
+        {
+            (Frames.Frame.ICRF, earth.Frame), (earth.Frame, Frames.Frame.ICRF), (Frames.Frame.ICRF, moon.Frame),
+            (moon.Frame, earth.Frame), (Frames.Frame.ECLIPJ2000, earth.Frame),
+            (Frames.Frame.GCRF, Frames.Frame.TIRS), (Frames.Frame.CIRS, Frames.Frame.ICRF),
+            (Frames.Frame.ICRF, Frames.Frame.ICRF), (earth.Frame, earth.Frame), (earth.Frame, new Frames.Frame("iau_earth"))
+        };
+
+        foreach (var epoch in Epochs)
+        {
+            foreach (var (source, target) in pairs)
+            {
+                // Act
+                source.RotationsBetween(target, epoch, out var toTarget, out var fromTarget);
+
+                // Assert
+                AssertSameBits(source.RotationTo(target, epoch), toTarget);
+                AssertSameBits(target.RotationTo(source, epoch), fromTarget);
+            }
+        }
+    }
+
+    [Fact]
+    public void RotationsBetween_WithTheOrientationCacheOfAPropagation_AreTheRotationsOfRotationToBothWays()
+    {
+        // Arrange: the cache of a propagation over one hour, active on this thread for the Earth-fixed frame
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var cache = new PropagationFrameOrientationCache(new Window(Start, Start.AddSeconds(3600.0)), earth.Frame,
+            TimeSpan.FromSeconds(60.0));
+        var pairs = new (Frames.Frame Source, Frames.Frame Target)[]
+        {
+            (Frames.Frame.ICRF, earth.Frame), (earth.Frame, Frames.Frame.ICRF), (Frames.Frame.ECLIPJ2000, earth.Frame),
+            (earth.Frame, earth.Frame)
+        };
+
+        using (Frames.Frame.UseOrientationCache(earth.Frame, cache))
+        {
+            foreach (var epoch in Epochs)
+            {
+                foreach (var (source, target) in pairs)
+                {
+                    // Act
+                    source.RotationsBetween(target, epoch, out var toTarget, out var fromTarget);
+
+                    // Assert: the rotations of the cache, as the two calls read them
+                    AssertSameBits(source.RotationTo(target, epoch), toTarget);
+                    AssertSameBits(target.RotationTo(source, epoch), fromTarget);
+                }
+            }
+
+            Frames.Frame.ICRF.RotationsBetween(earth.Frame, Start, out _, out _);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Frames.Frame.ICRF.RotationsBetween(earth.Frame, Start.AddSeconds(77.7), out _, out _);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(0, allocated);
+        }
+    }
+
+    [Fact]
     public void IcrfToIcrf_HasAZeroAngularVelocityBitForBit()
     {
         // The premise of the shortcut of Frame.GetRotationAndAngularVelocityToICRF: SPICE gives exactly (0, 0, 0)

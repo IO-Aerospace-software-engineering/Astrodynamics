@@ -372,7 +372,26 @@ namespace IO.Astrodynamics.Math
         /// </summary>
         /// <returns>The interpolated rotation, and the unit axis and the angle (rad, in [0, π]) of q1 q0⁻¹; for two equal
         /// rotations, q0, a zero axis and a zero angle.</returns>
+        /// <remarks>The composition of its two halves, <see cref="RelativeAxisAngle"/>, which does not depend on the
+        /// fraction, and <see cref="SlerpAboutAxis"/>, bit for bit its former body (#956): the orientation cache of a
+        /// propagation computes the first half once per interval of its grid.</remarks>
         internal static (Quaternion Rotation, Vector3 Axis, double Angle) SlerpByAxisAngle(in Quaternion q0, in Quaternion q1, double fraction)
+        {
+            var (axis, angle) = RelativeAxisAngle(q0, q1);
+            return (SlerpAboutAxis(q0, axis, angle, fraction), axis, angle);
+        }
+
+        /// <summary>
+        /// The half of <see cref="SlerpByAxisAngle"/> that does not depend on the fraction: the unit axis and the angle (rad,
+        /// in [0, π]) of q1 q0⁻¹ on the shorter path; for two equal rotations (a zero vector part of the normalized q1 q0⁻¹),
+        /// a zero axis and a zero angle.
+        /// </summary>
+        /// <remarks>The axis of two rotations that are not equal is never zero, so <see cref="SlerpAboutAxis"/> tells two
+        /// equal rotations by the zero axis: it is the vector part divided by its magnitude, which is at most about √3 times
+        /// its largest component (<see cref="Vector3.Magnitude"/>, scaled where its squares leave the normal range), so the
+        /// largest component of the axis is about 0.58 or more (0.44 where the magnitude is subnormal), or NaN for a
+        /// quaternion that is not finite.</remarks>
+        internal static (Vector3 Axis, double Angle) RelativeAxisAngle(in Quaternion q0, in Quaternion q1)
         {
             var delta = (q1 * q0.Conjugate()).NormalizeOrZero();
             if (delta.W < 0.0)
@@ -383,12 +402,25 @@ namespace IO.Astrodynamics.Math
             double sinHalf = delta.VectorPart.Magnitude();
             if (sinHalf == 0.0)
             {
-                return (q0, Vector3.Zero, 0.0);
+                return (Vector3.Zero, 0.0);
             }
 
-            double angle = 2.0 * System.Math.Atan2(sinHalf, delta.W);
-            var axis = delta.VectorPart / sinHalf;
-            return ((FromAxisAngle(axis, angle * fraction) * q0).NormalizeOrZero(), axis, angle);
+            return (delta.VectorPart / sinHalf, 2.0 * System.Math.Atan2(sinHalf, delta.W));
+        }
+
+        /// <summary>
+        /// The rest of <see cref="SlerpByAxisAngle"/>, from the axis and the angle of <see cref="RelativeAxisAngle"/>: the
+        /// rotation by <paramref name="fraction"/> times the angle about the axis, composed with <paramref name="q0"/>;
+        /// <paramref name="q0"/> itself for a zero axis (two equal rotations).
+        /// </summary>
+        internal static Quaternion SlerpAboutAxis(in Quaternion q0, in Vector3 axis, double angle, double fraction)
+        {
+            if (axis.X == 0.0 && axis.Y == 0.0 && axis.Z == 0.0)
+            {
+                return q0;
+            }
+
+            return (FromAxisAngle(axis, angle * fraction) * q0).NormalizeOrZero();
         }
 
         /// <summary>

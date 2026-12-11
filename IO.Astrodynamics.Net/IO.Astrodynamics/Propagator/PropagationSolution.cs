@@ -279,8 +279,9 @@ public sealed class PropagationSolution
     /// <para>
     /// For an RK7(8) propagation, the state is computed by a shortened RK7(8) step from the start of the accepted step
     /// that contains the epoch, so it has the accuracy of the integrator; at a step boundary, the stored state is
-    /// returned. Inside a step this costs 13 evaluations of the forces, which run under the lock of the forces of the
-    /// propagator, one per instance, shared by the solutions of all its runs and held by each run (#782).
+    /// returned. Inside a step this costs 12 evaluations of the forces, the first stage the acceleration the accepted
+    /// step stored (#956), which run under the lock of the forces of the propagator, one per instance, shared by the
+    /// solutions of all its runs and held by each run (#782).
     /// </para>
     /// <para>
     /// For another integrator, the state is the cubic Hermite interpolation of the accepted step
@@ -439,7 +440,8 @@ public sealed class PropagationSolution
     /// </summary>
     /// <remarks>
     /// In covariance mode, inside an integration step, the state and its covariance cost one shortened RK7(8) step with
-    /// the variational equations: 13 evaluations of the forces and 13 of their partial derivatives. The output states
+    /// the variational equations: 12 evaluations of the forces (the first stage the acceleration the accepted step
+    /// stored, #956) and 13 of their partial derivatives. The output states
     /// (<see cref="StateVectors"/>) are computed the same way, so a fine output grid makes a propagation of the
     /// covariance markedly slower than one of the state transition matrix only (see the reference page).
     /// </remarks>

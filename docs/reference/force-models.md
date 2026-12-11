@@ -14,7 +14,7 @@ new GravitationalAcceleration(celestialItem)
 
 ### ThirdBodyPerturbation
 
-Third-body gravitational perturbation using Battin's numerically stable formula to avoid catastrophic cancellation when the perturbing body is distant, and the direct difference −μ ((r − d) / |r − d|³ + d / |d|³) where the spacecraft is closer to the perturbing body than half its distance to the central body (|r − d| < |d| / 2), where Battin's 1 + q = |r − d|² / |d|² would cancel: in SSB mode about the Earth (the Sun the central body, the Earth a third body) it put a relative noise of about 1e-7 on the Earth's attraction before 11.0.0 (#576, #544). The acceleration is within a few ε of the exact one at every distance (5.4e-15 relative bound), and Battin's bit for bit where it applies, so a propagation about the Earth with the Moon and the Sun does not move.
+Third-body gravitational perturbation using Battin's numerically stable formula to avoid catastrophic cancellation when the perturbing body is distant, and the direct difference −μ ((r − d) / |r − d|³ + d / |d|³) where the spacecraft is closer to the perturbing body than half its distance to the central body (|r − d| < |d| / 2), where Battin's 1 + q = |r − d|² / |d|² would cancel: in SSB mode about the Earth (the Sun the central body, the Earth a third body) it put a relative noise of about 1e-7 on the Earth's attraction before 11.0.0 (#576, #544). The acceleration is within a few ε of the exact one at every distance (5.4e-15 relative bound). Where Battin's form applies, (1 + q)^(3/2) is computed once as (1 + q)·√(1 + q), a product and a correctly rounded square root, the same doubles on every platform, where `Math.Pow` took the C runtime's `pow` before [#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956); `ThirdBodyPerturbation.BattinF` takes the same arithmetic.
 
 ```csharp-signature
 new ThirdBodyPerturbation(perturbingBody, centralBody)
@@ -105,6 +105,12 @@ The degree is at most the highest degree of the model file, which must hold ever
 the degree asked and the file's), a missing coefficient `ArgumentException` naming n and m, when the field or the body
 is built (#689; before 11.0.0 both were read as zeros, so a degree above the file ran at the file's degree). Degrees 0
 and 1, absent from the models, are the point mass.
+
+The coefficients of the Legendre recursion are computed once per degree and shared by every field; away from the pole
+the recursion and the sums run in one pass, each degree's m sums scaled once by (a/r)ⁿ, which a running product of
+a/r gives ([#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956); `Math.Pow` in every
+term before, the outputs of a LEO day 5.3 µm from those of the former arithmetic at 1e-11, against an integration error
+of 6.8 mm).
 
 The coefficients of a model are normalized to its own GM and reference radius, which the coefficient file does not
 carry. The harmonics are evaluated with them, and the central term with the GM of the SPICE kernels:

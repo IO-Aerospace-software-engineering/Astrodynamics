@@ -127,10 +127,11 @@ public class Rk78OutputAccuracyTests
     }
 
     /// <summary>
-    /// At a step boundary, the stored state, without any evaluation of the forces; inside a step, one RK7(8) step, 13.
+    /// At a step boundary, the stored state, without any evaluation of the forces; inside a step, one RK7(8) step whose
+    /// first stage is the acceleration the accepted step stored (#956), so 12.
     /// </summary>
     [Fact]
-    public void AStateCostsThirteenEvaluationsInsideAStep_AndNoneAtABoundary()
+    public void AStateCostsTwelveEvaluationsInsideAStep_AndNoneAtABoundary()
     {
         // Arrange
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, _pointMassEarth);
@@ -150,7 +151,7 @@ public class Rk78OutputAccuracyTests
         Assert.Equal(0, force.Count);
         AssertSameBits(step.EndPosition, atBoundary, "state at the boundary");
         dynamics.StateAt(segment, step.CumulativeTime + 0.5 * step.StepSizeSeconds);
-        Assert.Equal(RK78ButcherTableau.Stages, force.Count);
+        Assert.Equal(RK78ButcherTableau.Stages - 1, force.Count);
         force.Count = 0;
         var (beforeStart, _) = dynamics.StateAt(segment, -1.0);
         var (afterEnd, _) = dynamics.StateAt(segment, segment.DurationSeconds + 1.0);

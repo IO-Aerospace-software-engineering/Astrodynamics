@@ -58,19 +58,29 @@ namespace IO.Astrodynamics.Propagator;
 /// state an integrator evaluates its forces at when the epoch asked is the label of that state (<see cref="StageTime"/>,
 /// #389), at the epoch asked otherwise; before #389 at the label, in TDB seconds from J2000 as a double.
 /// </para>
+/// <para>
+/// The axis and the angle of the relative rotation of each interval, the half of the exact SLERP that does not depend on
+/// the read (<see cref="Quaternion.RelativeAxisAngle"/>), are computed once when the grid is read, and a read computes the
+/// rest (<see cref="Quaternion.SlerpAboutAxis"/>): bit for bit the SLERP of the two points it computed in full at every read
+/// before #956. A read writes nothing: the grid, published once and never replaced, is all the cache writes.
+/// </para>
 /// </remarks>
 internal sealed class PropagationFrameOrientationCache
 {
     private readonly record struct OrientationPoint(
         Quaternion Rotation, Vector3 AngularVelocity, double EpochSeconds);
 
-    // The grid read from the data provider: its points, which of them SPICE could not give (null when it gave all), and
-    // the end of the span it interpolates when the point after the window end was read there (KR-1 of lot 6, #457)
+    // The grid read from the data provider: its points, which of them SPICE could not give (null when it gave all), the
+    // end of the span it interpolates when the point after the window end was read there (KR-1 of lot 6, #457), and the
+    // axis and the angle of the relative rotation of each interval, points i to i + 1 (#956). Filled by Build before it is
+    // published, never changed after
     private sealed class Grid
     {
         internal OrientationPoint[] Points;
         internal bool[] Unavailable;
         internal double InterpolatedToSeconds = double.PositiveInfinity;
+        internal Vector3[] Axes;
+        internal double[] Angles;
     }
 
     // Built at the first read (#595): a propagation whose forces read no orientation of its central body reads none
@@ -120,7 +130,7 @@ internal sealed class PropagationFrameOrientationCache
 
     // The grid, read at the first call. Two threads reading a cache for the first time at once (the library serializes
     // the reads of one cache on the lock of its propagation) both read it, and the first published is kept: no lock is
-    // held across the data provider's reads
+    // held across the data provider's reads. The only write of _grid, so a grid once published is never replaced
     private Grid CurrentGrid
     {
         get
@@ -163,22 +173,35 @@ internal sealed class PropagationFrameOrientationCache
             points[i] = new OrientationPoint(so.Rotation, so.AngularVelocity, epochSec);
         }
 
-        if (grid.Unavailable == null)
+        if (grid.Unavailable != null)
         {
-            return grid;
+            // The grid starts two steps before the window start, so a grid point lies on the window start: a start inside
+            // the coverage needs no boundary read (the points before it are unavailable, and a read there goes to the data
+            // provider). The coverage ends between the window end and the first grid point after it: that point becomes
+            // the orientation at the window end
+            int after = LastPointAtOrBefore(points, _windowEndSeconds) + 1;
+            if (after < _gridSize && grid.Unavailable[after] && TryReadBoundary(grid, after))
+            {
+                grid.InterpolatedToSeconds = _windowEndSeconds;
+            }
         }
 
-        // The grid starts two steps before the window start, so a grid point lies on the window start: a start inside the
-        // coverage needs no boundary read (the points before it are unavailable, and a read there goes to the data
-        // provider). The coverage ends between the window end and the first grid point after it: that point becomes the
-        // orientation at the window end
-        int after = LastPointAtOrBefore(points, _windowEndSeconds) + 1;
-        if (after < _gridSize && grid.Unavailable[after] && TryReadBoundary(grid, after))
-        {
-            grid.InterpolatedToSeconds = _windowEndSeconds;
-        }
-
+        PrepareIntervals(grid);
         return grid;
+    }
+
+    // The axis and the angle of each interval (#956), after the boundary read, so that the interval ending at the window
+    // end is prepared from the orientation read there. An interval with an unavailable end (its placeholder the identity)
+    // or past the boundary point is never interpolated (Locate refuses it), so its values are never read
+    private static void PrepareIntervals(Grid grid)
+    {
+        var points = grid.Points;
+        grid.Axes = new Vector3[points.Length - 1];
+        grid.Angles = new double[points.Length - 1];
+        for (int i = 0; i < points.Length - 1; i++)
+        {
+            (grid.Axes[i], grid.Angles[i]) = Quaternion.RelativeAxisAngle(points[i].Rotation, points[i + 1].Rotation);
+        }
     }
 
     // The index of the last grid point at or before the epoch, -1 when there is none
@@ -217,16 +240,13 @@ internal sealed class PropagationFrameOrientationCache
     /// </summary>
     public StateOrientation GetOrientation(in Time epoch)
     {
-        if (!Locate(epoch, out var p0, out var p1, out double ratio))
+        if (!Locate(epoch, out var grid, out int index, out double ratio))
         {
             var read = ReadAt(epoch);
             return new StateOrientation(read.Rotation, read.AngularVelocity, epoch, Frame.ICRF);
         }
 
-        var rotation = Quaternion.SlerpByAxisAngle(p0.Rotation, p1.Rotation, ratio).Rotation;
-        var angularVelocity = p0.AngularVelocity.LinearInterpolation(p1.AngularVelocity, ratio);
-
-        return new StateOrientation(rotation, angularVelocity, epoch, Frame.ICRF);
+        return new StateOrientation(Rotation(grid, index, ratio), AngularVelocity(grid, index, ratio), epoch, Frame.ICRF);
     }
 
     /// <summary>
@@ -234,12 +254,12 @@ internal sealed class PropagationFrameOrientationCache
     /// </summary>
     internal Quaternion GetRotation(in Time epoch)
     {
-        if (!Locate(epoch, out var p0, out var p1, out double ratio))
+        if (!Locate(epoch, out var grid, out int index, out double ratio))
         {
             return ReadAt(epoch).Rotation;
         }
 
-        return Quaternion.SlerpByAxisAngle(p0.Rotation, p1.Rotation, ratio).Rotation;
+        return Rotation(grid, index, ratio);
     }
 
     /// <summary>
@@ -247,7 +267,7 @@ internal sealed class PropagationFrameOrientationCache
     /// </summary>
     internal void GetRotationAndAngularVelocity(in Time epoch, out Quaternion rotation, out Vector3 angularVelocity)
     {
-        if (!Locate(epoch, out var p0, out var p1, out double ratio))
+        if (!Locate(epoch, out var grid, out int index, out double ratio))
         {
             var read = ReadAt(epoch);
             rotation = read.Rotation;
@@ -255,27 +275,36 @@ internal sealed class PropagationFrameOrientationCache
             return;
         }
 
-        rotation = Quaternion.SlerpByAxisAngle(p0.Rotation, p1.Rotation, ratio).Rotation;
-        angularVelocity = p0.AngularVelocity.LinearInterpolation(p1.AngularVelocity, ratio);
+        rotation = Rotation(grid, index, ratio);
+        angularVelocity = AngularVelocity(grid, index, ratio);
     }
 
+    // The exact SLERP over the interval from its precomputed axis and angle (#956): Quaternion.SlerpByAxisAngle of its two
+    // points, bit for bit
+    private static Quaternion Rotation(Grid grid, int index, double ratio) =>
+        Quaternion.SlerpAboutAxis(grid.Points[index].Rotation, grid.Axes[index], grid.Angles[index], ratio);
+
+    // The angular velocity, linear over the interval
+    private static Vector3 AngularVelocity(Grid grid, int index, double ratio) =>
+        grid.Points[index].AngularVelocity.LinearInterpolation(grid.Points[index + 1].AngularVelocity, ratio);
+
     /// <summary>
-    /// The grid points around <paramref name="epoch"/> and its position between them, in [0, 1]; false when the grid
-    /// cannot give it (outside the grid, an unavailable point, or past the boundary point read at the window end).
+    /// The grid, the interval that holds <paramref name="epoch"/> (from point <paramref name="index"/> to the next) and its
+    /// position in it, in [0, 1]; false when the grid cannot give it (outside the grid, an unavailable point, or past the
+    /// boundary point read at the window end).
     /// </summary>
-    private bool Locate(in Time epoch, out OrientationPoint p0, out OrientationPoint p1, out double ratio)
+    private bool Locate(in Time epoch, out Grid grid, out int index, out double ratio)
     {
         // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
         double t = StageTime.SecondsFrom(epoch, _originTicks);
-        var grid = CurrentGrid;
+        grid = CurrentGrid;
         var points = grid.Points;
+        index = 0;
+        ratio = 0.0;
 
         // Outside the grid the frame is read at the epoch, never held at its first or last point (#626)
         if (t < points[0].EpochSeconds || t > points[_gridSize - 1].EpochSeconds)
         {
-            p0 = default;
-            p1 = default;
-            ratio = 0.0;
             return false;
         }
 
@@ -285,16 +314,13 @@ internal sealed class PropagationFrameOrientationCache
         var unavailable = grid.Unavailable;
         if (unavailable != null && (unavailable[idx] || unavailable[idx + 1] || t > grid.InterpolatedToSeconds))
         {
-            p0 = default;
-            p1 = default;
-            ratio = 0.0;
             return false;
         }
 
-        p0 = points[idx];
-        p1 = points[idx + 1];
-
+        var p0 = points[idx];
+        var p1 = points[idx + 1];
         double dt = p1.EpochSeconds - p0.EpochSeconds;
+        index = idx;
         ratio = dt > 0 ? (t - p0.EpochSeconds) / dt : 0.0;
         ratio = System.Math.Clamp(ratio, 0.0, 1.0);
         return true;

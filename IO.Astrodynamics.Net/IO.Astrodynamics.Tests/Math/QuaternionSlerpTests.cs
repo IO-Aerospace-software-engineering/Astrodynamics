@@ -137,4 +137,125 @@ public class QuaternionSlerpTests
             }
         }
     }
+
+    // ---- #956: SlerpByAxisAngle, the composition of its two halves, bit for bit its former body ----
+
+    // The body of Quaternion.SlerpByAxisAngle before #956, kept as the reference
+    private static (Quaternion Rotation, Vector3 Axis, double Angle) FormerSlerpByAxisAngle(in Quaternion q0, in Quaternion q1,
+        double fraction)
+    {
+        var delta = (q1 * q0.Conjugate()).NormalizeOrZero();
+        if (delta.W < 0.0)
+        {
+            delta = delta * -1.0;
+        }
+
+        double sinHalf = delta.VectorPart.Magnitude();
+        if (sinHalf == 0.0)
+        {
+            return (q0, Vector3.Zero, 0.0);
+        }
+
+        double angle = 2.0 * System.Math.Atan2(sinHalf, delta.W);
+        var axis = delta.VectorPart / sinHalf;
+        return ((Quaternion.FromAxisAngle(axis, angle * fraction) * q0).NormalizeOrZero(), axis, angle);
+    }
+
+    // The pairs of quaternions of the test: random rotations (seeded) at every scale of their relative angle, both
+    // hemispheres, non-unit inputs, equal rotations (q and q, q and −q, q and 2q), vector parts down to the subnormal range,
+    // a zero quaternion and quaternions that are not finite
+    private static System.Collections.Generic.IEnumerable<(Quaternion Q0, Quaternion Q1)> SplitPairs()
+    {
+        var random = new Random(956);
+        Quaternion RandomQuaternion() => new(random.NextDouble() * 2.0 - 1.0, random.NextDouble() * 2.0 - 1.0,
+            random.NextDouble() * 2.0 - 1.0, random.NextDouble() * 2.0 - 1.0);
+
+        for (int i = 0; i < 200; i++)
+        {
+            var q0 = RandomQuaternion().Normalize();
+            var axis = new Vector3(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5).Normalize();
+            double angle = System.Math.Pow(10.0, -random.Next(0, 17)) * random.NextDouble() * System.Math.PI * 2.0;
+            var q1 = Rotation(axis, angle) * q0;
+            yield return (q0, q1);
+            yield return (q0, q1 * -1.0);
+            yield return (q0 * 3.0, q1 * 0.25);
+            yield return (q0, RandomQuaternion());
+            yield return (q0, q0);
+            yield return (q0, q0 * -1.0);
+            yield return (q0, q0 * 2.0);
+        }
+
+        var identity = Quaternion.Identity;
+        foreach (double tiny in new[] { 1e-100, 1e-160, 1e-300, double.Epsilon, 2.0 * double.Epsilon, -double.Epsilon })
+        {
+            yield return (identity, new Quaternion(1.0, tiny, 0.0, 0.0));
+            yield return (identity, new Quaternion(1.0, 0.0, tiny, tiny));
+            yield return (new Quaternion(tiny, 0.0, 0.0, 0.0), new Quaternion(0.0, tiny, 0.0, 0.0));
+        }
+
+        yield return (identity, new Quaternion(-0.0, 0.0, 0.0, 0.0));
+        yield return (new Quaternion(0.0, 0.0, 0.0, 0.0), identity);
+        yield return (identity, new Quaternion(0.0, 0.0, 0.0, 0.0));
+        yield return (identity, new Quaternion(1.0, double.NaN, 0.0, 0.0));
+        yield return (new Quaternion(double.NaN, 0.0, 0.0, 0.0), identity);
+        yield return (identity, new Quaternion(double.PositiveInfinity, 0.0, 0.0, 0.0));
+        yield return (identity, new Quaternion(1.0, double.NegativeInfinity, 1.0, 0.0));
+    }
+
+    private static readonly double[] SplitFractions = { 0.0, 1.0, 0.5, 1.0 / 3.0, 0.999, 1e-9, -0.25, 1.5 };
+
+    [Fact]
+    public void SlerpByAxisAngle_TheCompositionOfItsHalves_IsItsFormerBody_BitForBit()
+    {
+        int pairs = 0;
+        foreach (var (q0, q1) in SplitPairs())
+        {
+            pairs++;
+            var (axis, angle) = Quaternion.RelativeAxisAngle(q0, q1);
+            foreach (double fraction in SplitFractions)
+            {
+                var expected = FormerSlerpByAxisAngle(q0, q1, fraction);
+                var actual = Quaternion.SlerpByAxisAngle(q0, q1, fraction);
+                AssertBits(expected.Rotation, actual.Rotation);
+                AssertBits(expected.Axis, actual.Axis);
+                AssertBits(expected.Angle, actual.Angle);
+
+                // The halves: the axis and the angle once, the rest per fraction
+                AssertBits(expected.Axis, axis);
+                AssertBits(expected.Angle, angle);
+                AssertBits(expected.Rotation, Quaternion.SlerpAboutAxis(q0, axis, angle, fraction));
+            }
+        }
+
+        Assert.True(pairs > 1400);
+    }
+
+    [Fact]
+    public void RelativeAxisAngle_OfEqualRotations_IsTheZeroAxis_AndSlerpAboutAxisGivesQ0()
+    {
+        var q0 = Rotation(StartAxis, 0.7) * 3.0;
+        foreach (var q1 in new[] { q0, q0 * -1.0, q0 * 0.5 })
+        {
+            var (axis, angle) = Quaternion.RelativeAxisAngle(q0, q1);
+            AssertBits(Vector3.Zero, axis);
+            AssertBits(0.0, angle);
+            AssertBits(q0, Quaternion.SlerpAboutAxis(q0, axis, angle, 0.3));
+        }
+    }
+
+    private static void AssertBits(double expected, double actual) =>
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+
+    private static void AssertBits(Vector3 expected, Vector3 actual)
+    {
+        AssertBits(expected.X, actual.X);
+        AssertBits(expected.Y, actual.Y);
+        AssertBits(expected.Z, actual.Z);
+    }
+
+    private static void AssertBits(Quaternion expected, Quaternion actual)
+    {
+        AssertBits(expected.W, actual.W);
+        AssertBits(expected.VectorPart, actual.VectorPart);
+    }
 }

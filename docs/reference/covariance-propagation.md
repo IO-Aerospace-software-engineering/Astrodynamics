@@ -332,10 +332,12 @@ output state allocates its covariance matrix only.
 
 ### Cost
 
-Inside an integration step, a value costs one shortened RK7(8) step from the start of that step: 13 evaluations of the
-forces for a state (`GetStateVector` without the covariance), and 13 evaluations of the forces and 13 of their partial derivatives for Φ, Ψ or P
-(the getters above). In covariance mode, every output state (`StateVectors`) carries its P, so it is computed the second
-way; with the state transition matrix only, the output states are computed the first way.
+Inside an integration step, a value costs one shortened RK7(8) step from the start of that step: 12 evaluations of the
+forces for a state (`GetStateVector` without the covariance), and 12 evaluations of the forces and 13 of their partial derivatives for Φ, Ψ or P
+(the getters above). Its first stage takes the acceleration the accepted step stored at its start, the same doubles, in
+place of an evaluation of the forces (#956); the partial derivatives are evaluated at all 13 stages. In covariance
+mode, every output state (`StateVectors`) carries its P, so it is computed the second way; with the state transition
+matrix only, the output states are computed the first way.
 
 Measured with BenchmarkDotNet (`CovariancePropagationBenchmarks` of `IO.Astrodynamics.Performance`): one cold
 propagation over one day per iteration, RK7(8) at 1e-11, P0 of 100 m and 0.1 m/s on each axis, the spacecraft of the
@@ -354,9 +356,9 @@ propagation. Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.13, Release, 
 
 - **The dominant cost depends on the force model.** In LEO with drag (R2), the partial derivatives of the drag along the
   steps: with hourly outputs, the variational equations make the propagation 8.6 times longer. In GEO with the 70×70
-  geopotential (R4), the output states: each one inside a step costs 13 evaluations of the 70×70 field, so outputs every
-  minute make the propagation 12 times longer than hourly ones without the variational equations, 9 times with the
-  state transition matrix only.
+  geopotential (R4), the output states: each one inside a step costs 12 evaluations of the 70×70 field (13 when the
+  table was measured, before #956), so outputs every minute make the propagation 12 times longer than hourly ones
+  without the variational equations, 9 times with the state transition matrix only.
 - **Covariance mode with a fine output grid** adds the partial derivatives of every output state: 2.7 times the state
   transition matrix only on R2, 1.9 times on R4, at 60 s.
 - **Memory**: no allocation per step or per stage; what a propagation allocates grows with its output states (each one

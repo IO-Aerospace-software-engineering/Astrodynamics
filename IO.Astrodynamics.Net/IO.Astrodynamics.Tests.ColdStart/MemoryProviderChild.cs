@@ -114,6 +114,7 @@ internal static class MemoryProviderChild
             Check("memory, at a stored state, the position about the barycentre",
                 within.InitialOrbitalParameters.ToStateVector().Position == new Vector3(4.6e6, 0.0, 0.0));
             CheckPropagationWithoutOrientations(within);
+            CheckEphemerisCacheReadsEachEpoch(within);
 
             // The Moon with its own info only
             CheckWithoutOrbit("memory, the Moon's info only", Build(301, T0, MoonInfo));
@@ -342,6 +343,32 @@ internal static class MemoryProviderChild
                 e.Message.Contains("ITRF93"));
         }
     }
+
+    // #956: the grid of the ephemeris cache of a propagation is read in chunks through SPICE only where the read of one epoch
+    // is SPICE's alone; a body of a memory provider is read epoch by epoch, each point bit for bit the read of its epoch
+    private static void CheckEphemerisCacheReadsEachEpoch(CelestialBody earth)
+    {
+        var sun = new CelestialBody(10, Frame.ICRF, T0);
+        var window = new Window(T0.AddSeconds(300.0), T0.AddSeconds(3300.0));
+        var cache = new PropagationEphemerisCache(window, new (CelestialItem, Aberration)[] { (sun, Aberration.None) }, earth,
+            TimeSpan.FromSeconds(60.0));
+        bool same = cache.TryGetBody(10, Aberration.None, out var points);
+        long origin = window.StartDate.DateTime.Ticks - 4 * TimeSpan.FromSeconds(60.0).Ticks;
+        for (int i = 0; same && i < points.Points.Length; i++)
+        {
+            var epoch = new Time(new DateTime(origin + i * TimeSpan.FromSeconds(60.0).Ticks), TimeScale.TDB);
+            var read = sun.GetEphemeris(epoch, earth, Frame.ICRF, Aberration.None);
+            same = SameBits(read.Position, points.Points[i].Position) && SameBits(read.Velocity, points.Points[i].Velocity);
+        }
+
+        Check("#956 memory, the Sun is not read through SPICE's chunks", !sun.ReadsEphemerisFromSpice(earth));
+        Check("#956 memory, every point of the ephemeris cache is the read of its epoch", same);
+    }
+
+    private static bool SameBits(Vector3 a, Vector3 b) =>
+        BitConverter.DoubleToInt64Bits(a.X) == BitConverter.DoubleToInt64Bits(b.X) &&
+        BitConverter.DoubleToInt64Bits(a.Y) == BitConverter.DoubleToInt64Bits(b.Y) &&
+        BitConverter.DoubleToInt64Bits(a.Z) == BitConverter.DoubleToInt64Bits(b.Z);
 
     // #935, decided by S. Guillet, 2026-12-07: a natural body keeps the GM its data provider gives, as it keeps a GM of 0,
     // and that GM is refused where it is used, each user "not finite and above 0". A body whose information gives a GM of

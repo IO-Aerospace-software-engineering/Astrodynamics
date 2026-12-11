@@ -36,7 +36,7 @@ namespace IO.Astrodynamics.Propagator;
 /// still is:
 /// Each <see cref="IO.Astrodynamics.Body.CelestialBody"/> constructed with geopotential parameters
 /// owns a <see cref="IO.Astrodynamics.Body.GeopotentialGravitationalField"/> that uses pre-allocated
-/// mutable buffers (<c>_P</c>, <c>_dP</c> Legendre tables and <c>_cosMLambda</c>, <c>_sinMLambda</c>
+/// mutable buffers (<c>_p</c>, <c>_dP</c> Legendre tables and <c>_cosMLambda</c>, <c>_sinMLambda</c>
 /// trig arrays). These buffers are overwritten on every acceleration evaluation, so concurrent
 /// access from multiple threads causes data races.
 /// </para>
@@ -44,6 +44,12 @@ namespace IO.Astrodynamics.Propagator;
 /// <b>Frame orientation cache:</b> The orientation cache of the central body frame is active only on
 /// the thread that runs the propagation, for its duration; the shared <c>Frame</c> is never changed, so
 /// concurrent propagations sharing a central body do not see each other's cache.
+/// </para>
+/// <para>
+/// <b>Shared caches:</b> the tasks of one call share the ephemeris cache and the orientation cache they build from the
+/// same inputs (the same body, observer and frame instances, the same window), each read once for the call, never across
+/// calls (#956); each task still builds its own integrator, forces and geopotential field, and its solution is bit for bit
+/// that of the task run alone.
 /// </para>
 /// <para>
 /// <b>Maneuvers:</b> a maneuver draws on a fuel tank of the spacecraft it is propagated with, a tank belonging to one
@@ -149,6 +155,8 @@ public static class BatchPropagator
         int completed = 0;
         var stopwatch = Stopwatch.StartNew();
 
+        // The caches of the propagations of the call, shared by the tasks that build them from the same inputs (#956)
+        var caches = new PropagationCacheScope();
         var parallelOptions = new ParallelOptions
         {
             MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
@@ -162,7 +170,7 @@ public static class BatchPropagator
             var task = tasks[index];
             try
             {
-                var solution = task.Spacecraft.Propagate(task.Window, task.Options, null, held, cancellationToken);
+                var solution = task.Spacecraft.Propagate(task.Window, task.Options, caches, held, cancellationToken);
                 results[index] = new PropagationResult(task.Spacecraft, solution, null);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

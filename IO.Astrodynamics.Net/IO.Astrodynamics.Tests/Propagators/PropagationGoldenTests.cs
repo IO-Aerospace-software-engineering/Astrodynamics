@@ -87,6 +87,11 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// instead of 100, the step placement no longer drawing its integration error at 1e-11 (0.17 to 0.22 mm over 12 initial
 /// steps against 1e-14, 0.26 to 40 mm before, <see cref="ShadowContactStepBoundaryTests"/>); its output states moved by
 /// 1.70 mm and 1.9e-6 m/s at most. The GEO and maneuver cases have no SRP: bit for bit.
+/// Recaptured with lot 2 of #956: the geopotential takes (Re/r)^n by a running product applied once per degree to its
+/// m sums, and the third body (1 + q)^(3/2) as (1 + q)·√(1 + q), instead of Math.Pow; the steps of every case keep their
+/// number (46, 89, 22 + 72) and the maneuver its epoch; the output states moved by 3.8e-7 m and 3.2e-10 m/s at most (SRP),
+/// 4.7e-10 m (maneuver) and 0 (GEO, whose steps moved in their last bits), far below the integration error at 1e-11
+/// (0.17 to 0.22 mm for the SRP case, see #445 above).
 /// A golden holds on one platform only (the mathematical library differs between
 /// operating systems), so the test is in the <c>Validation</c> category, which the CI runs on Linux only.
 /// </para>

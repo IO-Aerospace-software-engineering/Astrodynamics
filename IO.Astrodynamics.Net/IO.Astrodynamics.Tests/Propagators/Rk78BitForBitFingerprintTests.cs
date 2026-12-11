@@ -1,0 +1,565 @@
+// Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using IO.Astrodynamics.Atmosphere;
+using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Maneuver;
+using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.Ssa;
+using IO.Astrodynamics.Tests.CCSDS.CDM;
+using IO.Astrodynamics.Tests.SSA;
+using IO.Astrodynamics.TimeSystem;
+using Xunit;
+using Xunit.Abstractions;
+using Matrix = IO.Astrodynamics.Math.Matrix;
+using Vector3 = IO.Astrodynamics.Math.Vector3;
+
+namespace IO.Astrodynamics.Tests.Propagators;
+
+/// <summary>
+/// The fingerprints of RK7(8) runs, bit for bit: a SHA-256 of the bits of every output state, every accepted step, every
+/// step the integrator computed (accepted, rejected or cut at a contact), every executed maneuver, the attitude record, the
+/// reads of the solution at epochs off the output grid (state, Φ, Ψ, P), and the results of a conjunction analysis.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The proof of the changes of the RK7(8) performance work that leave every result unchanged (lot 1 of #956): the hashes
+/// were captured on main (7d42418) and held for every commit of that lot. A change that moves results on purpose
+/// recaptures them and states it: lot 2 of #956 (the geopotential's (Re/r)^n by a running product applied once per
+/// degree, the third body's (1 + q)^(3/2) as (1 + q)·√(1 + q)) moved the outputs of 8 scenarios by 1.2e-7 m at most
+/// (degree 70), the GEO, lunar, SSB, maneuver, fixed-step and Velocity-Verlet outputs by 0 m and their steps or
+/// velocities in the last bits, the covariance scenario by 3.8e-8 m with 123 steps instead of 116 (Φ in its step
+/// control), the conjunction not at all.
+/// </para>
+/// <para>
+/// With the environment variable <c>IO_ASTRODYNAMICS_FINGERPRINT_DUMP</c> set to a directory, each scenario writes there
+/// every value it hashes, as text (the hexadecimal bits beside the value), so that two runs can be compared line by line.
+/// The hashes are those of Linux x64, where the CI runs the Validation category: the C runtime's libm differs in the last
+/// place between platforms, and between versions of it, so a scenario may hold the hash of main on the CI runner and on
+/// another Linux machine.
+/// </para>
+/// </remarks>
+[Trait("Category", "Validation")]
+public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarianceCase>
+{
+    private static readonly TimeSystem.Time LeoEpoch = new(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
+    private static readonly TimeSystem.Time SsoEpoch = new(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
+    private const string Egm2008 = "Data/SolarSystem/EGM2008_to70_TideFree";
+
+    // The hashes of lot 2 of #956 on Linux x64 (lot 1 kept those of main 7d42418 on the CI runner and the development
+    // container; the covariance scenario holds one hash per machine, its step control meeting a last-place difference of
+    // the C runtime's libm)
+    private static readonly Dictionary<string, string[]> Expected = new()
+    {
+        ["leo-1e-11"] = new[] { "F096696F90BA91616F4CFA26B7F38347050403F8887DDDC67E9BC11E1FAF6769" },
+        ["leo-1e-9"] = new[] { "763A749C78C49EA97FCCB43F0783936BE35C9C9016A030B320FC15038D813F30" },
+        ["leo-fixed-step"] = new[] { "5D851CDAA940F2BACB350CCC6AEC30A9A4B3A8B90A043C20D8988F41C882B8FD" },
+        ["sso-1e-11"] = new[] { "6B2D89E92A5CDD44BCCFF69EE84837F1D27C7E3E4D6E5A3D50A8E1BAE63E6A90" },
+        ["geo-ten-bodies-1e-11"] = new[] { "39F3BCD4640287EC683B47BE02D4BE86216CD98EF67DCE0E7C53C3A40095C6CA" },
+        ["leo-drag-srp-1e-11"] = new[] { "D2C1D77CE763145D5187C9F1123694B1A05564B3655EE1465F76193D7960E876" },
+        ["leo-drag-srp-1e-9"] = new[] { "C571ED690C239A195FF926CB31A970C756C5A5CFB2DD53D8540D1B1F5F9D3F9E" },
+        ["ssb-near-the-earth-srp"] = new[] { "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6" },
+        ["maneuvers"] = new[] { "0C4CD2B5A39AEC8F08B29E58A19E65B07857AE80B2AD495678922750E5E684D8" },
+        ["covariance-step-control-nrlmsise"] = new[]
+        {
+            "0EBEBCE12E7AA3E7AB06168C00DA3BBB28094E3A06F8683DE9A897A0E79F4599",
+            "3CA21297B64536E5310983CA3E7B482FC76F453C52F38B5AE66DF3EA335D24FD"
+        },
+        ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
+        ["moon-central-body"] = new[] { "021B932D21678BD973ACBF4324621DA6CF2B6B765F7AE73A85AE1F120D5D407E" },
+        ["degree-70-polar"] = new[] { "B0CA5B6933AE9C948109E9EB0B11229FEA2AE7B74CF6F072F44CB3EAC060CD76" },
+        ["degree-70-field-at-the-pole"] = new[] { "E179E842BAB4425F6D0946C76CE33C6F2AB812C723CC7404747AD329C743500F" },
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "6B5AAA4033B734A6DD2173D7D34A35819B153F5648A0D6C8F8CE46086CA58AB0" },
+    };
+
+    private readonly CdmPropagatedCovarianceCase _conjunction;
+    private readonly ITestOutputHelper _output;
+
+    public Rk78BitForBitFingerprintTests(CdmPropagatedCovarianceCase conjunction, ITestOutputHelper output)
+    {
+        TestKernels.EnsureSolarSystem();
+        _conjunction = conjunction;
+        _output = output;
+    }
+
+    public static IEnumerable<object[]> Scenarios => Expected.Keys.Select(k => new object[] { k });
+
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public void TheRunIsItsFingerprint_BitForBit(string scenario)
+    {
+        // Arrange
+        var fingerprint = new BitFingerprint(Environment.GetEnvironmentVariable("IO_ASTRODYNAMICS_FINGERPRINT_DUMP") != null);
+
+        // Act
+        Run(scenario, fingerprint);
+
+        // Assert
+        string hash = fingerprint.Hash();
+        _output.WriteLine($"{scenario}: {hash} ({fingerprint.Count} values)");
+        fingerprint.WriteDump(scenario);
+        Assert.Contains(hash, Expected[scenario]);
+    }
+
+    private void Run(string scenario, BitFingerprint f)
+    {
+        switch (scenario)
+        {
+            case "leo-1e-11": Leo(f, 1e-11, false); break;
+            case "leo-1e-9": Leo(f, 1e-9, false); break;
+            case "leo-fixed-step": Leo(f, 1e-11, true); break;
+            case "sso-1e-11": Sso(f); break;
+            case "geo-ten-bodies-1e-11": Geo(f); break;
+            case "leo-drag-srp-1e-11": LeoDragSrp(f, 1e-11); break;
+            case "leo-drag-srp-1e-9": LeoDragSrp(f, 1e-9); break;
+            case "ssb-near-the-earth-srp": SsbNearTheEarth(f); break;
+            case "maneuvers": Maneuvers(f); break;
+            case "covariance-step-control-nrlmsise": CovarianceStepControl(f); break;
+            case "velocity-verlet-drag-srp": VelocityVerlet(f); break;
+            case "moon-central-body": MoonCentralBody(f); break;
+            case "degree-70-polar": Degree70Polar(f); break;
+            case "degree-70-field-at-the-pole": Degree70FieldAtThePole(f); break;
+            case "conjunction-covariance-nonlinearity-avoidance": Conjunction(f); break;
+            default: throw new ArgumentOutOfRangeException(nameof(scenario));
+        }
+    }
+
+    // RK7(8) at a tolerance, steps from 1 ms to 300 s, or a fixed step of 30 s
+    private static PropagationOptions Options(double tolerance, IReadOnlyList<CelestialItem> thirdBodies,
+        TimeSpan outputStep, bool drag = false, bool srp = false, bool fixedStep = false,
+        CovariancePropagationOptions covariance = null) => new()
+    {
+        Integrator = fixedStep
+            ? new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }
+            : new RK78IntegratorOptions
+            {
+                AbsoluteTolerance = tolerance, RelativeTolerance = tolerance, InitialStep = TimeSpan.FromSeconds(60.0),
+                MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
+            },
+        OutputStep = outputStep,
+        ThirdBodies = thirdBodies,
+        AtmosphericDrag = drag,
+        SolarRadiationPressure = srp,
+        CovariancePropagation = covariance ?? CovariancePropagationOptions.None
+    };
+
+    // The four scenarios of RK78Benchmarks
+    private static void Leo(BitFingerprint f, double tolerance, bool fixedStep)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 10));
+        var orbit = new StateVector(new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
+            new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886), earth, LeoEpoch, Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1001, "FP_LEO", 100.0, orbit, 10000.0, new Clock("FP_LEO_CLK", 256));
+        var window = new Window(LeoEpoch, orbit.Period());
+        RunAndRecord(f, window, spacecraft, Options(tolerance,
+            new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(10.0),
+            fixedStep: fixedStep));
+    }
+
+    private static void Sso(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, SsoEpoch,
+            new GeopotentialModelParameters(Egm2008, 10));
+        var elements = new KeplerianElements(7078137.0, 0.001, 98.186 * System.Math.PI / 180.0,
+            75.0 * System.Math.PI / 180.0, 90.0 * System.Math.PI / 180.0, 0.0, earth, SsoEpoch, Frames.Frame.ICRF);
+        var orbit = elements.ToStateVector();
+        var spacecraft = new Spacecraft(-1002, "FP_SSO", 100.0, orbit, 1000.0, new Clock("FP_SSO_CLK", 256));
+        RunAndRecord(f, new Window(SsoEpoch, elements.Period()), spacecraft, Options(1e-11,
+            new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(10.0)));
+    }
+
+    private static void Geo(BitFingerprint f)
+    {
+        var tle = new Tle("INTELSAT 901",
+            "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
+            "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, tle.Epoch,
+            new GeopotentialModelParameters(Egm2008, 10));
+        var icrf = tle.ToStateVector().ToFrame(Frames.Frame.ICRF).ToStateVector();
+        var orbit = new StateVector(icrf.Position, icrf.Velocity, earth, icrf.Epoch, Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1003, "FP_GEO", 3000.0, orbit, 5000.0, new Clock("FP_GEO_CLK", 256),
+            sectionalArea: 50.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        RunAndRecord(f, new Window(tle.Epoch, orbit.Period()), spacecraft, Options(1e-11,
+            new CelestialItem[]
+            {
+                PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter,
+                Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter,
+                Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter
+            }, TimeSpan.FromSeconds(60.0)));
+    }
+
+    private static void LeoDragSrp(BitFingerprint f, double tolerance)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 10), new EarthStandardAtmosphere());
+        double r0 = 6800000.0;
+        double v0 = System.Math.Sqrt(earth.GM / r0);
+        var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0, 0.0), earth, LeoEpoch,
+            Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1004, "FP_LEO_FULL", 100.0, orbit, 10000.0, new Clock("FP_LEO_FULL_CLK", 256),
+            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        RunAndRecord(f, new Window(LeoEpoch, orbit.Period()), spacecraft, Options(tolerance,
+            new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(10.0),
+            drag: true, srp: true));
+    }
+
+    // SSB mode about the Earth (the TDB time argument), with SRP and its shadow contacts
+    private static void SsbNearTheEarth(BitFingerprint f)
+    {
+        var ssb = Barycenters.SolarSystemBarycenter;
+        var earthState = PlanetsAndMoons.EarthBody.GetEphemeris(LeoEpoch, ssb, Frames.Frame.ICRF, Aberration.None);
+        double r0 = 7000000.0;
+        double v0 = System.Math.Sqrt(PlanetsAndMoons.EarthBody.GM / r0);
+        var orbit = new StateVector(earthState.Position + new Vector3(r0, 0.0, 0.0),
+            earthState.Velocity + new Vector3(0.0, v0, 0.0), ssb, LeoEpoch, Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1103, "FP_SSB", 100.0, orbit, 10000.0, new Clock("FP_SSB_CLK", 256),
+            sectionalArea: 10.0, solarRadiationCoefficient: 1.5);
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, Options(1e-11,
+            new CelestialItem[]
+                { Stars.SunBody, PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody, Barycenters.JupiterBarycenter },
+            TimeSpan.FromSeconds(30.0), srp: true));
+    }
+
+    // Impulses and attitudes in one run: the event bisection, the restart after an impulse, the gates, the attitude
+    // timeline and the stored states across an impulse
+    private static void Maneuvers(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 10), new EarthStandardAtmosphere());
+        var orbit = new KeplerianElements(6778137.0, 0.002, 0.9, 0.3, 1.1, 0.2, earth, LeoEpoch, Frames.Frame.ICRF)
+            .ToStateVector();
+        var spacecraft = new Spacecraft(-1201, "FP_MAN", 1000.0, orbit, 3000.0, new Clock("FP_MAN_CLK", 65536),
+            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        var tank = new FuelTank("ft", 1000.0, 1000.0);
+        spacecraft.AddFuelTank(tank);
+        var engine = new Engine("eng", 300.0, 10.0, tank);
+        spacecraft.AddEngine(engine);
+        var minimum = new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB);
+        spacecraft.SetManeuvers(
+            new ProgradeAttitude(LeoEpoch.AddSeconds(600.0), TimeSpan.FromSeconds(300.0), earth),
+            new ApogeeHeightManeuver(7178137.0, engine, minimum, TimeSpan.FromSeconds(120.0), earth),
+            new NadirAttitude(minimum, TimeSpan.FromSeconds(200.0), earth),
+            new PerigeeHeightManeuver(6978137.0, engine, minimum, TimeSpan.Zero, earth));
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddHours(4.0)), spacecraft, Options(1e-11,
+            new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(30.0),
+            drag: true, srp: true));
+    }
+
+    // Φ, Ψ and P in the step control, NRLMSISE-00 drag, SRP, degree 20, a near-polar orbit
+    private static void CovarianceStepControl(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 20), new Nrlmsise00Model(SpaceWeather.Nominal));
+        double r0 = 6750000.0;
+        double v0 = System.Math.Sqrt(earth.GM / r0);
+        var covariance = Matrix.Diagonal(100.0, 100.0, 100.0, 0.01, 0.01, 0.01);
+        var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, 0.01 * v0, v0), earth, LeoEpoch,
+            Frames.Frame.ICRF, covariance);
+        var spacecraft = new Spacecraft(-1101, "FP_COV", 100.0, orbit, 10000.0, new Clock("FP_COV_CLK", 256),
+            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, Options(1e-11,
+            new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(30.0),
+            drag: true, srp: true,
+            covariance: new CovariancePropagationOptions
+            {
+                Mode = CovariancePropagationMode.Covariance, IncludeInStepControl = true,
+                ConsiderParameters = new ConsiderParameters(dragCoefficientSigma: 0.2, reflectivityCoefficientSigma: 0.1)
+            }));
+    }
+
+    private static void VelocityVerlet(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 20), new EarthStandardAtmosphere());
+        double r0 = 6800000.0;
+        double v0 = System.Math.Sqrt(earth.GM / r0);
+        var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, 0.5 * v0, 0.866 * v0), earth, LeoEpoch,
+            Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1102, "FP_VV", 100.0, orbit, 10000.0, new Clock("FP_VV_CLK", 256),
+            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, new PropagationOptions
+        {
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) },
+            OutputStep = TimeSpan.FromSeconds(30.0),
+            ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody },
+            AtmosphericDrag = true, SolarRadiationPressure = true,
+            CovariancePropagation = CovariancePropagationOptions.None
+        });
+    }
+
+    // A low lunar orbit: the Moon the central body, the Earth and the Sun third bodies, SRP shadowed by the Moon
+    private static void MoonCentralBody(BitFingerprint f)
+    {
+        var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, LeoEpoch);
+        var orbit = new KeplerianElements(1937400.0, 0.01, 1.2, 0.4, 0.7, 0.1, moon, LeoEpoch, Frames.Frame.ICRF)
+            .ToStateVector();
+        var spacecraft = new Spacecraft(-1301, "FP_MOON", 500.0, orbit, 1000.0, new Clock("FP_MOON_CLK", 256),
+            sectionalArea: 4.0, solarRadiationCoefficient: 1.3);
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddHours(4.0)), spacecraft, Options(1e-11,
+            new CelestialItem[] { moon, PlanetsAndMoons.EarthBody, Stars.SunBody }, TimeSpan.FromSeconds(60.0),
+            srp: true));
+    }
+
+    // Degree 70 on a polar orbit: the Legendre recursion near the pole at every pass
+    private static void Degree70Polar(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 70));
+        var elements = new KeplerianElements(7000000.0, 0.001, System.Math.PI / 2.0, 0.2, 0.0, 0.0, earth, LeoEpoch,
+            Frames.Frame.ICRF);
+        var orbit = elements.ToStateVector();
+        var spacecraft = new Spacecraft(-1401, "FP_D70", 100.0, orbit, 1000.0, new Clock("FP_D70_CLK", 256));
+        RunAndRecord(f, new Window(LeoEpoch, elements.Period()), spacecraft, Options(1e-11,
+            new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, TimeSpan.FromSeconds(60.0)));
+    }
+
+    // The field of degree 70 at and near the pole (the near-pole branch of the Legendre recursion), on the axis, at the
+    // equator and at generic latitudes, in the body-fixed frame
+    private static void Degree70FieldAtThePole(BitFingerprint f)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
+            new GeopotentialModelParameters(Egm2008, 70));
+        var fixedFrame = earth.Frame;
+        const double radius = 7000000.0;
+        double[] latitudes =
+        {
+            System.Math.PI / 2.0, -System.Math.PI / 2.0, System.Math.PI / 2.0 - 1e-16, System.Math.PI / 2.0 - 1e-15,
+            System.Math.PI / 2.0 - 5e-16, -System.Math.PI / 2.0 + 2e-15, 1.2, -0.3, 0.0, 1e-9
+        };
+        foreach (double latitude in latitudes)
+        {
+            foreach (double longitude in new[] { 0.0, 1.0, -2.5 })
+            {
+                var position = new Vector3(radius * System.Math.Cos(latitude) * System.Math.Cos(longitude),
+                    radius * System.Math.Cos(latitude) * System.Math.Sin(longitude), radius * System.Math.Sin(latitude));
+                f.Add("field", earth.EvaluateGravitationalAcceleration(new StateVector(position, Vector3.Zero, earth,
+                    LeoEpoch, fixedFrame)));
+            }
+        }
+
+        f.Add("axis", earth.EvaluateGravitationalAcceleration(new StateVector(new Vector3(0.0, 0.0, radius),
+            Vector3.Zero, earth, LeoEpoch, fixedFrame)));
+
+        // In an inertial frame: the rotations of the field
+        f.Add("inertial", earth.EvaluateGravitationalAcceleration(new StateVector(new Vector3(3e6, -4e6, 5e6),
+            Vector3.Zero, earth, LeoEpoch, Frames.Frame.ICRF)));
+    }
+
+    // The conjunction analysis with the covariance propagated by the replay of the variational equations, the
+    // non-linearity index and the avoidance options, NRLMSISE-00 drag and SRP (the case of CdmPropagatedCovarianceTests)
+    private void Conjunction(BitFingerprint f)
+    {
+        var protectedCraft = ConjunctionCovarianceCase.NewSpacecraft(-6501, _conjunction.PointMassProtectedStart);
+        var secondaryCraft = ConjunctionCovarianceCase.NewSpacecraft(-6502, _conjunction.PointMassSecondaryStart);
+        _conjunction.Propagate(protectedCraft, pointMass: true);
+        _conjunction.Propagate(secondaryCraft, pointMass: true);
+        var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft,
+            CdmPropagatedCovarianceCase.AnalysisWindow,
+            new ConjunctionAnalysisOptions
+                { CovariancePropagation = CdmPropagatedCovarianceCase.Options, ComputeNonlinearityIndex = true });
+        Add(f, "encounter", encounter);
+
+        var study = ConjunctionAssessment.EvaluateAvoidance(encounter, new AvoidanceSearchOptions
+        {
+            LeadTimes = new[] { TimeSpan.FromMinutes(20.0) },
+            DeltaVMagnitudesMetersPerSecond = new[] { 0.1 },
+            MaxReturnedOptions = 6,
+            PcThreshold = 1e-9
+        });
+        f.Add("options", study.Options.Count);
+        f.Add("skipped", study.Skipped.Count);
+        foreach (var option in study.Options)
+        {
+            f.Add("burn", option.BurnEpoch);
+            f.Add("dv", option.DeltaVInertial);
+            f.Add("fuel", option.FuelCostEstimateKilograms);
+            f.Add("score", option.RankingScore);
+            Add(f, "option", option.PostManeuverEncounter);
+        }
+    }
+
+    private static void Add(BitFingerprint f, string label, EncounterCase encounter)
+    {
+        var state = encounter.EncounterState;
+        f.Add(label + ".tca", state.Epoch);
+        f.Add(label + ".miss", state.MissDistanceMeters);
+        f.Add(label + ".protected", encounter.ProtectedState);
+        f.Add(label + ".secondary", encounter.SecondaryState);
+        f.Add(label + ".combined", state.CombinedCovarianceRtn);
+        f.Add(label + ".pc", encounter.CollisionRisk.ProbabilityOfCollision ?? double.NaN);
+        f.Add(label + ".nli", state.ProtectedCovariance.NonlinearityIndex ?? double.NaN);
+        f.Add(label + ".nli2", state.SecondaryCovariance.NonlinearityIndex ?? double.NaN);
+        f.Add(label + ".flags", (long)state.QualityFlags);
+    }
+
+    // The run, its steps, its outputs, its maneuvers, its attitude record and its reads off the output grid
+    private static void RunAndRecord(BitFingerprint f, Window window, Spacecraft spacecraft, PropagationOptions options)
+    {
+        var propagator = new CentralBodyPropagator(window, spacecraft, options);
+        if (propagator.Integrator is RK78Integrator rk78)
+        {
+            rk78.StepAttemptObserver = (baseEpoch, t, h, err) =>
+            {
+                f.Add("attempt.base", baseEpoch);
+                f.Add("attempt.t", t);
+                f.Add("attempt.h", h);
+                f.Add("attempt.err", err);
+            };
+        }
+
+        var solution = propagator.Propagate();
+
+        foreach (var segment in solution.Segments)
+        {
+            f.Add("segment", segment.BaseEpoch);
+            foreach (var step in segment.Steps)
+            {
+                f.Add("step.t", step.CumulativeTime);
+                f.Add("step.h", step.StepSizeSeconds);
+                f.Add("step.r0", step.StartPosition);
+                f.Add("step.v0", step.StartVelocity);
+                f.Add("step.r1", step.EndPosition);
+                f.Add("step.v1", step.EndVelocity);
+                f.Add("step.a0", step.StartAcceleration);
+                f.Add("step.a1", step.EndAcceleration);
+            }
+        }
+
+        foreach (var state in solution.StateVectors)
+        {
+            f.Add("output", state);
+        }
+
+        foreach (var maneuver in solution.Maneuvers)
+        {
+            f.Add("maneuver.epoch", maneuver.Epoch);
+            f.Add("maneuver.dv", maneuver.DeltaV);
+            f.Add("maneuver.fuel", maneuver.FuelBurned);
+            f.Add("maneuver.mass", maneuver.MassAfter);
+            f.Add("maneuver.thrust", maneuver.ThrustWindow.StartDate);
+            f.Add("maneuver.thrust", maneuver.ThrustWindow.EndDate);
+        }
+
+        if (spacecraft.Frame is SpacecraftFrame frame)
+        {
+            foreach (var orientation in frame.GetStateOrientationsToIcrf())
+            {
+                f.Add("attitude.epoch", orientation.Epoch);
+                f.Add("attitude.w", orientation.Rotation.W);
+                f.Add("attitude.v", orientation.Rotation.VectorPart);
+                f.Add("attitude.omega", orientation.AngularVelocity);
+            }
+        }
+
+        // The reads off the output grid: several per step, a step boundary, and the variational values
+        bool variational = solution.CovariancePropagation.Mode != CovariancePropagationMode.None;
+        var start = solution.Window.StartDate;
+        double length = solution.Window.Length.TotalSeconds;
+        for (int i = 1; i < 40; i++)
+        {
+            var epoch = start.AddSeconds(length * i / 40.0 + 0.37);
+            if (epoch > solution.Window.EndDate) break;
+            f.Add("read", solution.GetStateVector(epoch));
+            if (variational)
+            {
+                f.Add("read.phi", solution.GetStateTransitionMatrix(epoch));
+                f.Add("read.psi", solution.GetParameterSensitivity(epoch));
+                f.Add("read.p", solution.GetCovariance(epoch));
+            }
+        }
+
+        var boundary = solution.Segments[0].Steps[^1];
+        f.Add("read.boundary", solution.GetStateVector(
+            solution.Segments[0].BaseEpoch.AddSeconds(boundary.CumulativeTime + boundary.StepSizeSeconds / 2.0)));
+    }
+
+    /// <summary>A SHA-256 of the bits of the values added, in order, and their text when dumped.</summary>
+    private sealed class BitFingerprint
+    {
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        private readonly StringBuilder _dump;
+        private readonly byte[] _buffer = new byte[8];
+
+        internal BitFingerprint(bool dump)
+        {
+            _dump = dump ? new StringBuilder() : null;
+        }
+
+        internal long Count { get; private set; }
+
+        internal void Add(string label, long value)
+        {
+            BitConverter.TryWriteBytes(_buffer, value);
+            _hash.AppendData(_buffer);
+            Count++;
+            _dump?.Append(label).Append(' ').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        }
+
+        internal void Add(string label, double value)
+        {
+            long bits = BitConverter.DoubleToInt64Bits(value);
+            BitConverter.TryWriteBytes(_buffer, bits);
+            _hash.AppendData(_buffer);
+            Count++;
+            _dump?.Append(label).Append(' ').Append(bits.ToString("X16", CultureInfo.InvariantCulture)).Append(' ')
+                .Append(value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+        }
+
+        internal void Add(string label, in TimeSystem.Time time)
+        {
+            Add(label + ".ticks", time.DateTime.Ticks);
+            Add(label + ".scale", (long)time.Scale);
+        }
+
+        internal void Add(string label, in Vector3 vector)
+        {
+            Add(label + ".x", vector.X);
+            Add(label + ".y", vector.Y);
+            Add(label + ".z", vector.Z);
+        }
+
+        internal void Add(string label, Matrix matrix)
+        {
+            for (int i = 0; i < matrix.Rows; i++)
+            {
+                for (int j = 0; j < matrix.Columns; j++)
+                {
+                    Add(label, matrix[i, j]);
+                }
+            }
+        }
+
+        internal void Add(string label, StateVector state)
+        {
+            Add(label + ".epoch", state.Epoch);
+            Add(label + ".r", state.Position);
+            Add(label + ".v", state.Velocity);
+            if (state.Covariance is { } covariance)
+            {
+                Add(label + ".cov", covariance);
+            }
+        }
+
+        internal string Hash() => Convert.ToHexString(_hash.GetCurrentHash());
+
+        internal void WriteDump(string scenario)
+        {
+            var directory = Environment.GetEnvironmentVariable("IO_ASTRODYNAMICS_FINGERPRINT_DUMP");
+            if (_dump == null || string.IsNullOrEmpty(directory)) return;
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, scenario + ".txt"), _dump.ToString());
+        }
+    }
+}
