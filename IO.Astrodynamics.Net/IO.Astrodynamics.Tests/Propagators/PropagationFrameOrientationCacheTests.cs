@@ -611,6 +611,151 @@ public class PropagationFrameOrientationCacheTests
         }
     }
 
+    // ---- #956: the axis and the angle of each interval computed once, when the grid is read ----
+
+    // The read of the cache before #956: the grid points around the epoch, read as the grid reads them (the frame's own
+    // orientation at each grid point; at the window end when the next point is the boundary point read there), and
+    // Quaternion.SlerpByAxisAngle of their rotations at the epoch's position between them, their angular velocities linear
+    private static (Quaternion Rotation, Vector3 AngularVelocity) FormerInterpolation(Frames.Frame frame, Window window,
+        TimeSpan step, TimeSystem.Time epoch, bool boundaryAtWindowEnd)
+    {
+        long stepTicks = step.Ticks;
+        double stepSeconds = stepTicks / (double)TimeSpan.TicksPerSecond;
+        long originTicks = window.StartDate.DateTime.Ticks - 2 * stepTicks;
+        double t = (epoch.DateTime.Ticks - originTicks) / (double)TimeSpan.TicksPerSecond;
+        int index = (int)(t / stepSeconds);
+
+        StateOrientation Point(int i) => frame.GetStateOrientationToIcrf(
+            new TimeSystem.Time(new DateTime(originTicks + i * stepTicks), TimeScale.TDB));
+
+        var p0 = Point(index);
+        double p0Seconds = index * stepSeconds;
+        StateOrientation p1;
+        double p1Seconds;
+        if (boundaryAtWindowEnd && originTicks + (index + 1) * stepTicks > window.EndDate.DateTime.Ticks)
+        {
+            p1 = frame.ReadStateOrientationToICRF(new TimeSystem.Time(new DateTime(window.EndDate.DateTime.Ticks), TimeScale.TDB));
+            p1Seconds = (window.EndDate.DateTime.Ticks - originTicks) / (double)TimeSpan.TicksPerSecond;
+        }
+        else
+        {
+            p1 = Point(index + 1);
+            p1Seconds = (index + 1) * stepSeconds;
+        }
+
+        double dt = p1Seconds - p0Seconds;
+        double ratio = System.Math.Clamp(dt > 0 ? (t - p0Seconds) / dt : 0.0, 0.0, 1.0);
+        return (Quaternion.SlerpByAxisAngle(p0.Rotation, p1.Rotation, ratio).Rotation,
+            p0.AngularVelocity.LinearInterpolation(p1.AngularVelocity, ratio));
+    }
+
+    // GetOrientation, GetRotation and GetRotationAndAngularVelocity at the epoch, each bit for bit the former read
+    private static void AssertFormerInterpolation(PropagationFrameOrientationCache cache, Frames.Frame frame, Window window,
+        TimeSystem.Time epoch, bool boundaryAtWindowEnd = false)
+    {
+        var (rotation, angularVelocity) = FormerInterpolation(frame, window, TimeSpan.FromSeconds(60), epoch, boundaryAtWindowEnd);
+
+        var orientation = cache.GetOrientation(epoch);
+        AssertBits(rotation, orientation.Rotation);
+        AssertBits(angularVelocity, orientation.AngularVelocity);
+        AssertBits(rotation, cache.GetRotation(epoch));
+        cache.GetRotationAndAngularVelocity(epoch, out var actualRotation, out var actualAngularVelocity);
+        AssertBits(rotation, actualRotation);
+        AssertBits(angularVelocity, actualAngularVelocity);
+    }
+
+    /// <summary>
+    /// At random epochs (seeded) and at every grid point of a day of the Earth, the three reads of the cache, from the axis
+    /// and the angle of each interval computed when the grid is read, are bit for bit the SLERP of the two points the cache
+    /// computed in full at every read before #956.
+    /// </summary>
+    [Fact]
+    public void Interpolation_FromThePrecomputedIntervals_IsTheFormerSlerp_BitForBit()
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var start = new TimeSystem.Time(new DateTime(2024, 3, 1, 0, 0, 0), TimeScale.TDB);
+        var window = new Window(start, start.AddDays(1.0));
+        var cache = new PropagationFrameOrientationCache(window, earth.Frame, TimeSpan.FromSeconds(60));
+        var random = new Random(956);
+
+        for (int i = 0; i < 1000; i++)
+        {
+            var epoch = start.AddSeconds(86400.0 * random.NextDouble()).AddTicks(random.Next(0, 10));
+            AssertFormerInterpolation(cache, earth.Frame, window, epoch);
+        }
+
+        for (int point = 0; point <= 1440; point++)
+        {
+            AssertFormerInterpolation(cache, earth.Frame, window, start.AddSeconds(60.0 * point));
+        }
+    }
+
+    /// <summary>
+    /// Over the last interval of a window that ends inside the coverage of the Earth's orientation, its next grid point
+    /// outside it (KR-1 of lot 6), the interval is prepared from the orientation read at the window end: bit for bit the
+    /// former SLERP toward that point, up to the window end itself.
+    /// </summary>
+    [Fact]
+    public void Interpolation_TowardTheBoundaryPointReadAtTheWindowEnd_IsTheFormerSlerp_BitForBit()
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var end = TimeSystem.Time.CreateTdb(CoverageEnd);
+        var window = new Window(end.AddSeconds(-UnalignedLength), end);
+        var cache = new PropagationFrameOrientationCache(window, earth.Frame, TimeSpan.FromSeconds(60));
+        var random = new Random(626);
+
+        foreach (double fromEnd in new[] { -10.0, -7.5, -1.0, -1e-3, 0.0 }
+                     .Concat(Enumerable.Range(0, 200).Select(_ => -10.0 * random.NextDouble())))
+        {
+            AssertFormerInterpolation(cache, earth.Frame, window, end.AddSeconds(fromEnd), boundaryAtWindowEnd: true);
+        }
+
+        // The intervals before it, read from their grid points
+        foreach (double fromEnd in Enumerable.Range(0, 200).Select(_ => -(10.0 + (UnalignedLength - 10.0) * random.NextDouble())))
+        {
+            AssertFormerInterpolation(cache, earth.Frame, window, end.AddSeconds(fromEnd), boundaryAtWindowEnd: true);
+        }
+    }
+
+    /// <summary>
+    /// Over intervals of two equal rotations (ECLIPJ2000, fixed in ICRF, read at every grid point as the same quaternion),
+    /// the read is the first point's rotation, as the former SLERP gave it.
+    /// </summary>
+    [Fact]
+    public void Interpolation_OverAnIntervalOfEqualRotations_IsTheFormerSlerp_BitForBit()
+    {
+        var frame = Frames.Frame.ECLIPJ2000;
+        var start = new TimeSystem.Time(new DateTime(2024, 3, 1, 0, 0, 0), TimeScale.TDB);
+        var window = new Window(start, start.AddHours(1.0));
+        var cache = new PropagationFrameOrientationCache(window, frame, TimeSpan.FromSeconds(60));
+        var p0 = frame.GetStateOrientationToIcrf(start.AddSeconds(60.0));
+        var p1 = frame.GetStateOrientationToIcrf(start.AddSeconds(120.0));
+        AssertBits(p0.Rotation, p1.Rotation);
+
+        foreach (double fromStart in new[] { 60.0, 75.0, 90.0, 119.999 }.Concat(EvenlySpaced(0.0, 3600.0)))
+        {
+            AssertFormerInterpolation(cache, frame, window, start.AddSeconds(fromStart));
+        }
+
+        AssertBits(p0.Rotation, cache.GetRotation(start.AddSeconds(90.0)));
+    }
+
+    private static void AssertBits(double expected, double actual) =>
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+
+    private static void AssertBits(Vector3 expected, Vector3 actual)
+    {
+        AssertBits(expected.X, actual.X);
+        AssertBits(expected.Y, actual.Y);
+        AssertBits(expected.Z, actual.Z);
+    }
+
+    private static void AssertBits(Quaternion expected, Quaternion actual)
+    {
+        AssertBits(expected.W, actual.W);
+        AssertBits(expected.VectorPart, actual.VectorPart);
+    }
+
     // 98 epochs evenly spaced over [from, to], the ends included (the review's denser sampling)
     private static System.Collections.Generic.IEnumerable<double> EvenlySpaced(double from, double to) =>
         Enumerable.Range(0, 98).Select(i => from + (to - from) * i / 97.0);
