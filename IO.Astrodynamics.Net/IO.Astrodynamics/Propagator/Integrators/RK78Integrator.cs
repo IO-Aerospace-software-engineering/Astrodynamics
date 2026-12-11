@@ -946,8 +946,16 @@ public sealed class RK78Integrator : Integrator
             }
         }
 
+        StepAttemptObserver?.Invoke(baseEpoch, tOffset, h, err);
         return (posNew, velNew, err);
     }
+
+    /// <summary>
+    /// Called with every step the integrator computes, accepted, rejected or cut at a contact (#445): the base epoch of
+    /// its segment, its start in seconds from it, its size and its error norm. Null by default; a test reads the step
+    /// sequence of a run through it, which it does not change.
+    /// </summary>
+    internal Action<Time, double, double, double> StepAttemptObserver { get; set; }
 
     // The dominant bodies of the forces, read once per Initialize: the propagator gives the forces their ephemeris cache
     // after the integrator is built
