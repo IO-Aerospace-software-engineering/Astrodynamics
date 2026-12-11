@@ -540,7 +540,7 @@ bodies with an atmosphere; an Earth always has one (NRLMSISE-00 nominal without 
 rejects a step of zero or less.
 
 **Third-Body Perturbation (`ThirdBodyPerturbation`)**
-- Battin's form far from the perturbing body; the direct difference −μ ((r − d)/|r − d|³ + d/|d|³) where |r − d| < |d|/2 (SSB mode near a planet, a spacecraft near the Moon about the Earth), where Battin's 1 + q lost eight digits (#576, #544); Battin's bit for bit elsewhere
+- Battin's form far from the perturbing body; the direct difference −μ ((r − d)/|r − d|³ + d/|d|³) where |r − d| < |d|/2 (SSB mode near a planet, a spacecraft near the Moon about the Earth), where Battin's 1 + q lost eight digits (#576, #544); Battin's formula elsewhere, (1 + q)^(3/2) as (1 + q)·√(1 + q) since lot 2 of #956 (`Math.Pow` before), the arithmetic of the public `BattinF` too
 - A third body whose GM is NaN, ±Infinity or negative is refused with `ArgumentException` before the re-arm, on every path (`options`, `config` for a Monte Carlo campaign, `integrator` for the forces of an integrator); a GM of 0 is accepted, its third-body acceleration zero (#940)
 
 **Solar Radiation Pressure (`SolarRadiationPressure`)**

@@ -205,6 +205,7 @@ internal sealed class GeodesyLegendreRecursion
 
         // dP̄_(n−1)(n−1)/dφ, dP̄_00 = 0 for the first row
         double dPDiagonal = 0.0;
+        double reOverRn = 0.0;
         int previousRow = 0;
         int secondPreviousRow = 0;
         for (int n = 1; n <= maxDegree; n++)
@@ -221,7 +222,11 @@ internal sealed class GeodesyLegendreRecursion
 
             if (n >= 2)
             {
-                double reOverRn = System.Math.Pow(reOverR, n);
+                // (Re/r)^n by a running product (#956, lot 2), applied once per degree to the m sums
+                reOverRn = n == 2 ? reOverR * reOverR : reOverRn * reOverR;
+                double sr = 0.0;
+                double sp = 0.0;
+                double sl = 0.0;
                 for (int m = 0; m <= n; m++)
                 {
                     double Cnm = c[row + m];
@@ -238,10 +243,14 @@ internal sealed class GeodesyLegendreRecursion
                         ? dPnn
                         : (-n * sinPhi * p[row + m] + _c[row + m] * p[previousRow + m]) / cosPhi;
 
-                    dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
-                    dVdPhi += reOverRn * dPnm * CcosSplussin;
-                    dVdLambda += m * reOverRn * Pnm * ScosmCsin;
+                    sr += Pnm * CcosSplussin;
+                    sp += dPnm * CcosSplussin;
+                    sl += m * Pnm * ScosmCsin;
                 }
+
+                dVdr += (n + 1) * reOverRn * sr;
+                dVdPhi += reOverRn * sp;
+                dVdLambda += reOverRn * sl;
             }
 
             dPDiagonal = dPnn;

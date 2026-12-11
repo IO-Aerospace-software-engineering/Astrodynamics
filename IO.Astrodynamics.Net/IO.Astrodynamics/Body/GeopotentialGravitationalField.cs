@@ -708,9 +708,14 @@ public class GeopotentialGravitationalField : GravitationalField
         dVdPhi = 0.0;
         dVdLambda = 0.0;
 
+        // (Re/r)^n by a running product, applied once per degree to the m sums (#956, lot 2), as the one pass
+        double reOverRn = reOverR;
         for (int n = 2; n <= MaxDegree; n++)
         {
-            double reOverRn = System.Math.Pow(reOverR, n);
+            reOverRn *= reOverR;
+            double sr = 0.0;
+            double sp = 0.0;
+            double sl = 0.0;
 
             int row = GeodesyLegendreRecursion.Index(n, 0);
             for (int m = 0; m <= n; m++)
@@ -727,15 +732,17 @@ public class GeopotentialGravitationalField : GravitationalField
                 double Pnm = _p[row + m];
                 double dPnm = _dP[row + m];
 
-                // Radial: -(n+1) * (Re/r)^n * P̄_nm * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdr += (n + 1) * reOverRn * Pnm * CcosSplussin;
-
-                // Latitude: (Re/r)^n * dP̄_nm/dφ * (C̄·cos(mλ) + S̄·sin(mλ))
-                dVdPhi += reOverRn * dPnm * CcosSplussin;
-
-                // Longitude: m * (Re/r)^n * P̄_nm * (S̄·cos(mλ) - C̄·sin(mλ))
-                dVdLambda += m * reOverRn * Pnm * ScosmCsin;
+                // Radial: P̄_nm (C̄ cos mλ + S̄ sin mλ); latitude: dP̄_nm/dφ (C̄ cos mλ + S̄ sin mλ); longitude:
+                // m P̄_nm (S̄ cos mλ − C̄ sin mλ)
+                sr += Pnm * CcosSplussin;
+                sp += dPnm * CcosSplussin;
+                sl += m * Pnm * ScosmCsin;
             }
+
+            // Times (n + 1) (Re/r)^n, (Re/r)^n and (Re/r)^n
+            dVdr += (n + 1) * reOverRn * sr;
+            dVdPhi += reOverRn * sp;
+            dVdLambda += reOverRn * sl;
         }
     }
 
