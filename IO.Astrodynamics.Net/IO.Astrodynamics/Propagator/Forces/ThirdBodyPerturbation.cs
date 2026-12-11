@@ -29,6 +29,9 @@ public class ThirdBodyPerturbation : ForceBase
     public CelestialItem PerturbingBody { get; }
     public CelestialItem CentralBody { get; }
 
+    // The points of the perturbing body in the ephemeris cache, resolved once per cache (#956)
+    private PropagationEphemerisCache.BodyPoints _perturbingBodyPoints;
+
     public ThirdBodyPerturbation(CelestialItem perturbingBody, CelestialItem centralBody)
     {
         PerturbingBody = perturbingBody ?? throw new ArgumentNullException(nameof(perturbingBody));
@@ -110,8 +113,8 @@ public class ThirdBodyPerturbation : ForceBase
     /// </summary>
     private Vector3 PerturbingBodyPosition(in Time epoch, Frame frame)
     {
-        if (EphemerisCache != null && EphemerisCache.Contains(PerturbingBody.NaifId, Aberration.None))
-            return EphemerisCache.GetPosition(PerturbingBody.NaifId, Aberration.None, epoch);
+        if (CachedPoints(PerturbingBody, ref _perturbingBodyPoints) is { } cached)
+            return cached.GetPosition(epoch);
 
         return PerturbingBody.GetEphemeris(epoch, CentralBody, frame, Aberration.None).Position;
     }

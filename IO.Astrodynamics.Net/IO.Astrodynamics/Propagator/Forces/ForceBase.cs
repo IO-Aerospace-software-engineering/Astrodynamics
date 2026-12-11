@@ -61,10 +61,39 @@ public abstract class ForceBase
         if (body.Equals(stateVector.Observer))
             return Vector3.Zero;
 
-        if (EphemerisCache != null && EphemerisCache.Contains(body.NaifId, Aberration.None))
-            return EphemerisCache.GetPosition(body.NaifId, Aberration.None, stateVector.Epoch);
+        // One lookup of the body in the cache (#956: two before, Contains then the indexer)
+        if (EphemerisCache is { } cache && cache.TryGetBody(body.NaifId, Aberration.None, out var cached))
+            return cached.GetPosition(stateVector.Epoch);
 
         return body.GetEphemeris(stateVector.Epoch, stateVector.Observer, stateVector.Frame, Aberration.None).Position;
+    }
+
+    /// <summary>
+    /// The points of <paramref name="body"/> (<see cref="Aberration.None"/>) in the ephemeris cache of the force, null when
+    /// it has no cache or the cache does not hold the body: resolved once per cache into <paramref name="resolved"/>, the
+    /// field of the force that keeps them, read and written once (#956: before, two lookups at each read).
+    /// </summary>
+    /// <remarks>
+    /// The points carry their cache, so the field holds one immutable pair: a force given another cache (a force added to
+    /// two integrators, those of the avoidance options and of the non-linearity index) resolves the points of that cache
+    /// and never reads one cache with the points of another.
+    /// </remarks>
+    private protected PropagationEphemerisCache.BodyPoints CachedPoints(CelestialItem body,
+        ref PropagationEphemerisCache.BodyPoints resolved)
+    {
+        var cache = EphemerisCache;
+        if (cache == null)
+            return null;
+
+        var held = resolved;
+        if (held != null && ReferenceEquals(held.Cache, cache))
+            return held;
+
+        if (!cache.TryGetBody(body.NaifId, Aberration.None, out held))
+            return null;
+
+        resolved = held;
+        return held;
     }
 
     public abstract Vector3 Apply(StateVector stateVector);

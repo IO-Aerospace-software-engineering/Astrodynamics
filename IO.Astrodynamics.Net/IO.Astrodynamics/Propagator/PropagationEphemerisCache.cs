@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
@@ -20,7 +21,7 @@ namespace IO.Astrodynamics.Propagator;
 /// double (an ulp of 1.2e-7 s near 2024): millimetres of the Earth's motion about the Sun between the stages of a step,
 /// a floor of the step control in SSB mode.
 /// </remarks>
-internal sealed class PropagationEphemerisCache : IDisposable
+internal sealed class PropagationEphemerisCache
 {
     /// <summary>
     /// Lightweight value type for cached ephemeris data (48 bytes vs 350+ for StateVector), its epoch in seconds from the
@@ -28,10 +29,8 @@ internal sealed class PropagationEphemerisCache : IDisposable
     /// </summary>
     public readonly record struct EphemerisPoint(Vector3 Position, Vector3 Velocity, double EpochSeconds);
 
-    private readonly Dictionary<(int naifId, Aberration aberration), EphemerisPoint[]> _cache;
-
-    // The bodies of the cache, for a read outside its grid (#626)
-    private readonly Dictionary<(int naifId, Aberration aberration), CelestialItem> _bodies;
+    // The points of each body, with the body for a read outside the grid (#626)
+    private readonly Dictionary<(int naifId, Aberration aberration), BodyPoints> _bodies;
     private readonly ILocalizable _observer;
     private readonly double _gridStepSeconds;
 
@@ -42,6 +41,19 @@ internal sealed class PropagationEphemerisCache : IDisposable
 
     private const int InterpolationOrder = 8;
     private const int BufferPoints = 4;
+
+    // The identifier of the cache, the key of the weights of a thread (Weights): a number, not a reference, so that the
+    // weights of a thread keep no cache alive (#956)
+    private static long _lastId;
+    private readonly long _id = Interlocked.Increment(ref _lastId);
+
+    // The last Lagrange weights of the thread, those of the time of bits _weightsTimeBits on the grid of the cache of
+    // identifier _weightsCacheId (0 for none: the identifiers start at 1), the first point of their stencil
+    // _weightsStartIdx (#956)
+    [ThreadStatic] private static double[] _weights;
+    [ThreadStatic] private static long _weightsCacheId;
+    [ThreadStatic] private static long _weightsTimeBits;
+    [ThreadStatic] private static int _weightsStartIdx;
 
     /// <summary>
     /// The frame of the cached positions and velocities.
@@ -99,8 +111,7 @@ internal sealed class PropagationEphemerisCache : IDisposable
         long endTicks = window.EndDate.DateTime.Ticks + BufferPoints * stepTicks;
         _gridSize = (int)((endTicks - _originTicks + stepTicks - 1) / stepTicks) + 1;
 
-        _cache = new Dictionary<(int, Aberration), EphemerisPoint[]>();
-        _bodies = new Dictionary<(int, Aberration), CelestialItem>();
+        _bodies = new Dictionary<(int, Aberration), BodyPoints>();
         _observer = observer;
 
         // De-duplicate entries
@@ -119,8 +130,7 @@ internal sealed class PropagationEphemerisCache : IDisposable
                 points[i] = new EphemerisPoint(sv.Position, sv.Velocity, i * _gridStepSeconds);
             }
 
-            _cache[key] = points;
-            _bodies[key] = body;
+            _bodies[key] = new BodyPoints(this, body, aberration, points);
         }
     }
 
@@ -134,35 +144,47 @@ internal sealed class PropagationEphemerisCache : IDisposable
     /// window (25 m off for the Moon 1 680 s past the grid, #626); the propagator builds it over the span it integrates,
     /// which since 11.0.0 ends at the window end (choice 6 of #668).
     /// </remarks>
-    public Vector3 GetPosition(int bodyNaifId, Aberration aberration, in Time epoch)
+    /// <exception cref="KeyNotFoundException">The cache does not hold the body with that aberration.</exception>
+    public Vector3 GetPosition(int bodyNaifId, Aberration aberration, in Time epoch) =>
+        GetPosition(_bodies[(bodyNaifId, aberration)], epoch);
+
+    /// <summary>
+    /// Get interpolated position and velocity of a cached body at the given epoch.
+    /// </summary>
+    /// <remarks>Outside the grid, the body's state read at the epoch from the data provider (#626), as
+    /// <see cref="GetPosition(int, Aberration, in Time)"/>.</remarks>
+    /// <exception cref="KeyNotFoundException">The cache does not hold the body with that aberration.</exception>
+    public (Vector3 position, Vector3 velocity) GetState(int bodyNaifId, Aberration aberration, in Time epoch) =>
+        GetState(_bodies[(bodyNaifId, aberration)], epoch);
+
+    /// <summary>
+    /// The points of the body of <paramref name="bodyNaifId"/> read with <paramref name="aberration"/>, in one lookup:
+    /// false when the cache does not hold it. A force resolves them once per cache and reads through them (#956).
+    /// </summary>
+    internal bool TryGetBody(int bodyNaifId, Aberration aberration, out BodyPoints body) =>
+        _bodies.TryGetValue((bodyNaifId, aberration), out body);
+
+    /// <summary>
+    /// Check whether this cache contains data for the given body and aberration mode.
+    /// </summary>
+    public bool Contains(int bodyNaifId, Aberration aberration) => _bodies.ContainsKey((bodyNaifId, aberration));
+
+    // The interpolated position of a body of this cache, the data provider's outside the grid (#626)
+    private Vector3 GetPosition(BodyPoints body, in Time epoch)
     {
-        var points = _cache[(bodyNaifId, aberration)];
+        var points = body.Points;
         // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
         double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
-            return ReadAt(bodyNaifId, aberration, epoch).Position;
+            return ReadAt(body, epoch).Position;
         }
 
-        // Compute stencil start index for 8-point Lagrange
-        int centerIdx = (int)(t / _gridStepSeconds);
-        int startIdx = System.Math.Clamp(centerIdx - (InterpolationOrder / 2 - 1), 0, _gridSize - InterpolationOrder);
-
-        // Compute Lagrange basis weights and interpolate position
+        var weights = Weights(points, t, out int startIdx);
         double px = 0, py = 0, pz = 0;
         for (int i = 0; i < InterpolationOrder; i++)
         {
-            double ti = points[startIdx + i].EpochSeconds;
-            double Li = 1.0;
-            for (int j = 0; j < InterpolationOrder; j++)
-            {
-                if (j != i)
-                {
-                    double tj = points[startIdx + j].EpochSeconds;
-                    Li *= (t - tj) / (ti - tj);
-                }
-            }
-
+            double Li = weights[i];
             var p = points[startIdx + i];
             px += p.Position.X * Li;
             py += p.Position.Y * Li;
@@ -172,40 +194,24 @@ internal sealed class PropagationEphemerisCache : IDisposable
         return new Vector3(px, py, pz);
     }
 
-    /// <summary>
-    /// Get interpolated position and velocity of a cached body at the given epoch.
-    /// </summary>
-    /// <remarks>Outside the grid, the body's state read at the epoch from the data provider (#626), as
-    /// <see cref="GetPosition"/>.</remarks>
-    public (Vector3 position, Vector3 velocity) GetState(int bodyNaifId, Aberration aberration, in Time epoch)
+    // The interpolated state of a body of this cache, the data provider's outside the grid (#626)
+    private (Vector3 position, Vector3 velocity) GetState(BodyPoints body, in Time epoch)
     {
-        var points = _cache[(bodyNaifId, aberration)];
+        var points = body.Points;
         // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
         double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
-            var read = ReadAt(bodyNaifId, aberration, epoch);
+            var read = ReadAt(body, epoch);
             return (read.Position, read.Velocity);
         }
 
-        int centerIdx = (int)(t / _gridStepSeconds);
-        int startIdx = System.Math.Clamp(centerIdx - (InterpolationOrder / 2 - 1), 0, _gridSize - InterpolationOrder);
-
+        var weights = Weights(points, t, out int startIdx);
         double px = 0, py = 0, pz = 0;
         double vx = 0, vy = 0, vz = 0;
         for (int i = 0; i < InterpolationOrder; i++)
         {
-            double ti = points[startIdx + i].EpochSeconds;
-            double Li = 1.0;
-            for (int j = 0; j < InterpolationOrder; j++)
-            {
-                if (j != i)
-                {
-                    double tj = points[startIdx + j].EpochSeconds;
-                    Li *= (t - tj) / (ti - tj);
-                }
-            }
-
+            double Li = weights[i];
             var p = points[startIdx + i];
             px += p.Position.X * Li;
             py += p.Position.Y * Li;
@@ -218,21 +224,95 @@ internal sealed class PropagationEphemerisCache : IDisposable
         return (new Vector3(px, py, pz), new Vector3(vx, vy, vz));
     }
 
+    /// <summary>
+    /// The 8-point Lagrange weights at <paramref name="t"/>, seconds from the origin of the grid, and the index of the
+    /// first point of their stencil. Every body of the cache has the same grid (point i at i steps), so the weights depend
+    /// on the cache and <paramref name="t"/> only: the bodies read at one stage time share them (#956; before, each body
+    /// computed its 56 divisions again). They are the products of the former loop of each read, in its order, so every
+    /// read is bit for bit what it was.
+    /// </summary>
+    /// <remarks>
+    /// The last weights of the thread are kept, keyed by the identifier of the cache and the bits of
+    /// <paramref name="t"/>, not by a reference to the cache, which would keep its grid alive after its propagator is
+    /// dropped, one cache per thread. The array returned is the thread's and is overwritten by the next read of another
+    /// time: the caller uses it before any other read.
+    /// </remarks>
+    private double[] Weights(EphemerisPoint[] points, double t, out int startIdx)
+    {
+        var weights = _weights ??= new double[InterpolationOrder];
+        long timeBits = BitConverter.DoubleToInt64Bits(t);
+        if (_weightsCacheId == _id && _weightsTimeBits == timeBits)
+        {
+            startIdx = _weightsStartIdx;
+            return weights;
+        }
+
+        // Compute stencil start index for 8-point Lagrange
+        int centerIdx = (int)(t / _gridStepSeconds);
+        startIdx = System.Math.Clamp(centerIdx - (InterpolationOrder / 2 - 1), 0, _gridSize - InterpolationOrder);
+        for (int i = 0; i < InterpolationOrder; i++)
+        {
+            double ti = points[startIdx + i].EpochSeconds;
+            double Li = 1.0;
+            for (int j = 0; j < InterpolationOrder; j++)
+            {
+                if (j != i)
+                {
+                    double tj = points[startIdx + j].EpochSeconds;
+                    Li *= (t - tj) / (ti - tj);
+                }
+            }
+
+            weights[i] = Li;
+        }
+
+        _weightsCacheId = _id;
+        _weightsTimeBits = timeBits;
+        _weightsStartIdx = startIdx;
+        return weights;
+    }
+
     private static bool OutsideTheGrid(EphemerisPoint[] points, double t) =>
         t < points[0].EpochSeconds || t > points[^1].EpochSeconds;
 
     // The state of the body at the epoch, from the data provider, in the frame of the cache
-    private StateVector ReadAt(int bodyNaifId, Aberration aberration, in Time epoch) =>
-        _bodies[(bodyNaifId, aberration)].GetEphemeris(epoch, _observer, Frame, aberration);
+    private StateVector ReadAt(BodyPoints body, in Time epoch) =>
+        body.Body.GetEphemeris(epoch, _observer, Frame, body.Aberration);
 
     /// <summary>
-    /// Check whether this cache contains data for the given body and aberration mode.
+    /// The points of one body of a cache, with the cache they belong to: immutable, so that a force publishes the pair in
+    /// one field and never reads one cache with the points of another (#956: a force added to two integrators, those of
+    /// the avoidance options and of the non-linearity index, is given the cache of each).
     /// </summary>
-    public bool Contains(int bodyNaifId, Aberration aberration) => _cache.ContainsKey((bodyNaifId, aberration));
-
-    public void Dispose()
+    internal sealed class BodyPoints
     {
-        _cache.Clear();
-        _bodies.Clear();
+        internal BodyPoints(PropagationEphemerisCache cache, CelestialItem body, Aberration aberration,
+            EphemerisPoint[] points)
+        {
+            Cache = cache;
+            Body = body;
+            Aberration = aberration;
+            Points = points;
+        }
+
+        /// <summary>The cache of the points.</summary>
+        internal PropagationEphemerisCache Cache { get; }
+
+        /// <summary>The body, read from the data provider outside the grid (#626).</summary>
+        internal CelestialItem Body { get; }
+
+        /// <summary>The aberration of the points.</summary>
+        internal Aberration Aberration { get; }
+
+        /// <summary>The points of the grid.</summary>
+        internal EphemerisPoint[] Points { get; }
+
+        /// <summary>The interpolated position at <paramref name="epoch"/>, as
+        /// <see cref="PropagationEphemerisCache.GetPosition(int, Aberration, in Time)"/>.</summary>
+        internal Vector3 GetPosition(in Time epoch) => Cache.GetPosition(this, epoch);
+
+        /// <summary>The interpolated position and velocity at <paramref name="epoch"/>, as
+        /// <see cref="PropagationEphemerisCache.GetState(int, Aberration, in Time)"/>.</summary>
+        internal (Vector3 position, Vector3 velocity) GetState(in Time epoch) => Cache.GetState(this, epoch);
     }
 }

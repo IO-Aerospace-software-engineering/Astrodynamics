@@ -62,6 +62,9 @@ public class AtmosphericDrag : ForceBase
 
     private readonly CelestialBody _celestialBody;
 
+    // The points of the body in the ephemeris cache, resolved once per cache (#956)
+    private PropagationEphemerisCache.BodyPoints _celestialBodyPoints;
+
     // The altitudes at which the density of the atmosphere jumps, when its model gives them (NRLMSISE-00, #413)
     private readonly IDensityDiscontinuities _discontinuities;
 
@@ -558,10 +561,10 @@ public class AtmosphericDrag : ForceBase
         // Get body-centered state vector (position and velocity relative to the celestial body)
         Vector3 position;
         Vector3 velocity;
-        if (EphemerisCache != null && stateVector.Observer as CelestialItem != _celestialBody
-                                   && EphemerisCache.Contains(_celestialBody.NaifId, Aberration.None))
+        if (stateVector.Observer as CelestialItem != _celestialBody
+            && CachedPoints(_celestialBody, ref _celestialBodyPoints) is { } cached)
         {
-            var (bodyPos, bodyVel) = EphemerisCache.GetState(_celestialBody.NaifId, Aberration.None, stateVector.Epoch);
+            var (bodyPos, bodyVel) = cached.GetState(stateVector.Epoch);
             position = stateVector.Position - bodyPos;
             velocity = stateVector.Velocity - bodyVel;
         }
