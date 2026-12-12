@@ -248,17 +248,17 @@ public class ManeuverChainCycleTests
     {
         var setup = Create();
         var bodies = new CelestialItem[] { setup.Earth };
-        // A propagation without maneuvers first: the rejected one must leave its states
+        // A propagation without maneuvers first: the rejected one must leave its solution
         setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = Integrator(integrator), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         Assert.True(setup.Spacecraft.IsPropagated);
-        var states = setup.Spacecraft.PropagatedStates.Length;
+        var solution = setup.Spacecraft.LastPropagation;
 
         CloseAfterStandby(setup, kind);
         var e = Assert.Throws<InvalidOperationException>(() =>
             setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = Integrator(integrator), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }));
         Assert.Contains("cycle", e.Message);
         Assert.True(setup.Spacecraft.IsPropagated);
-        Assert.Equal(states, setup.Spacecraft.PropagatedStates.Length);
+        Assert.Same(solution, setup.Spacecraft.LastPropagation);
 
         // The overload without an integrator and the one with the covariance options
         Assert.Throws<InvalidOperationException>(() => setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies }));

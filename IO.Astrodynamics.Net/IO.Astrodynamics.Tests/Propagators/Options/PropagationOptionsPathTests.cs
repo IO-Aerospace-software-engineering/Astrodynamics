@@ -29,6 +29,7 @@ public class PropagationOptionsPathTests
 {
     private static readonly TimeSystem.Time Start = new(2021, 1, 1, 0, 0, 0, TimeScale.TDB);
     private static readonly Window OneHour = new(Start, Start + TimeSpan.FromHours(1));
+    // The step of the grids compared: the states of the solution and of the SPK every 60 s
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(60);
 
     public PropagationOptionsPathTests()
@@ -53,6 +54,13 @@ public class PropagationOptionsPathTests
     internal static Matrix Covariance() =>
         Matrix.Diagonal(100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2);
 
+    // The states the SPK of a propagated spacecraft writes over its solution at 60 s (#955, C10), the stored states of 11.x
+    // at that output step; empty without a trajectory
+    internal static StateVector[] TrajectoryStates(Spacecraft spacecraft) =>
+        spacecraft.TrajectoryCoverage is { } coverage
+            ? spacecraft.KernelArcs(coverage, Output).SelectMany(arc => arc).ToArray()
+            : Array.Empty<StateVector>();
+
     internal static void AssertSameStates(IReadOnlyList<StateVector> expected, IReadOnlyList<StateVector> actual)
     {
         Assert.Equal(expected.Count, actual.Count);
@@ -68,17 +76,17 @@ public class PropagationOptionsPathTests
     private static CelestialItem[] SunAndMoon() => new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody };
 
     [Fact]
-    public void Default_EqualsItsExplicitSettings_Rk78AtItsDefaults_60s_CentralBodyAlone()
+    public void Default_EqualsItsExplicitSettings_Rk78AtItsDefaults_CentralBodyAlone()
     {
-        // D4.7: Propagate(window) is the run of new RK78Integrator(), the central body alone, no force, 60 s outputs
+        // D4.7: Propagate(window) is the run of new RK78Integrator(), the central body alone, no force
         var byDefault = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
         var expected = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
 
         var solution = byDefault.Propagate(OneHour);
         var reference = expected.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
-        AssertSameStates(reference.RecordGridStates(), solution.RecordGridStates());
-        AssertSameStates(expected.PropagatedStates, byDefault.PropagatedStates);
+        AssertSameStates(reference.Sample(OneHour, Output), solution.Sample(OneHour, Output));
+        AssertSameStates(TrajectoryStates(expected), TrajectoryStates(byDefault));
     }
 
     [Theory]
@@ -116,9 +124,9 @@ public class PropagationOptionsPathTests
         Assert.Equal(new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance },
             solution.Options.CovariancePropagation);
         Assert.Equal(expected.Options, solution.Options);
-        Assert.Equal(expected.RecordGridStates().Select(s => s.Covariance), solution.RecordGridStates().Select(s => s.Covariance));
-        AssertSameStates(explicitMode.PropagatedStates, auto.PropagatedStates);
-        AssertSameStates(none.PropagatedStates, auto.PropagatedStates);
+        Assert.Equal(expected.Sample(OneHour, Output).Select(s => s.Covariance), solution.Sample(OneHour, Output).Select(s => s.Covariance));
+        AssertSameStates(TrajectoryStates(explicitMode), TrajectoryStates(auto));
+        AssertSameStates(TrajectoryStates(none), TrajectoryStates(auto));
         Assert.Same(CovariancePropagationOptions.None, withoutCovariance.Options.CovariancePropagation);
         Assert.Contains("CovariancePropagationOptions.None",
             Assert.Throws<InvalidOperationException>(() => withoutCovariance.GetCovariance(OneHour.EndDate)).Message);
@@ -183,7 +191,7 @@ public class PropagationOptionsPathTests
         // Passed back, they repeat the run
         var again = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody, Covariance()));
         again.Propagate(OneHour, resolved);
-        AssertSameStates(spacecraft.PropagatedStates, again.PropagatedStates);
+        AssertSameStates(TrajectoryStates(spacecraft), TrajectoryStates(again));
     }
 
     [Fact]
@@ -206,7 +214,7 @@ public class PropagationOptionsPathTests
         new CentralBodyPropagator(OneHour, viaConstructor, options).Propagate();
         viaSpacecraft.Propagate(OneHour, options);
 
-        AssertSameStates(viaSpacecraft.PropagatedStates, viaConstructor.PropagatedStates);
+        AssertSameStates(TrajectoryStates(viaSpacecraft), TrajectoryStates(viaConstructor));
     }
 
     [Fact]
@@ -214,11 +222,11 @@ public class PropagationOptionsPathTests
     {
         var spacecraft = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
         spacecraft.Propagate(OneHour);
-        var before = spacecraft.PropagatedStates;
+        var before = TrajectoryStates(spacecraft);
 
         Assert.Throws<ArgumentException>(() => spacecraft.Propagate(OneHour, PropagationOptions.Default with
             { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10), MaxFactor = 4.0 } }));
-        AssertSameStates(before, spacecraft.PropagatedStates);
+        AssertSameStates(before, TrajectoryStates(spacecraft));
     }
 
     [Fact]
@@ -233,7 +241,7 @@ public class PropagationOptionsPathTests
         var solution = viaOption.Propagate(OneHour, PropagationOptions.Default with { AtmosphericDrag = true, Atmosphere = standard });
         reference.Propagate(OneHour, PropagationOptions.Default with { AtmosphericDrag = true });
 
-        AssertSameStates(reference.PropagatedStates, viaOption.PropagatedStates);
+        AssertSameStates(TrajectoryStates(reference), TrajectoryStates(viaOption));
         Assert.Same(standard, solution.Options.Atmosphere);
     }
 
@@ -246,7 +254,7 @@ public class PropagationOptionsPathTests
         var reference = NewSpacecraft(Leo(earth));
         equal.Propagate(OneHour, PropagationOptions.Default with { AtmosphericDrag = true, Atmosphere = new Nrlmsise00Model(SpaceWeather.Nominal) });
         reference.Propagate(OneHour, PropagationOptions.Default with { AtmosphericDrag = true });
-        AssertSameStates(reference.PropagatedStates, equal.PropagatedStates);
+        AssertSameStates(TrajectoryStates(reference), TrajectoryStates(equal));
 
         var other = NewSpacecraft(Leo(earth));
         var exception = Assert.Throws<ArgumentException>(() => other.Propagate(OneHour, PropagationOptions.Default with

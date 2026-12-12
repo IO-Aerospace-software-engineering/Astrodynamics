@@ -165,8 +165,8 @@ public class StandardAtmosphereBoundaryTests
         {
             case "Velocity-Verlet":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates();
-                state = epoch => states.First(s => s.Epoch >= epoch);
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                state = states.GetStateVector;
                 break;
             }
             case "scenario":
@@ -319,8 +319,8 @@ public class StandardAtmosphereBoundaryTests
         {
             case "Velocity-Verlet":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates();
-                state = epoch => states.First(s => s.Epoch >= epoch);
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                state = states.GetStateVector;
                 break;
             }
             case "scenario":

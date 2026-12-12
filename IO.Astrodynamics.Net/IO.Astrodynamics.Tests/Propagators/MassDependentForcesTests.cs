@@ -198,7 +198,7 @@ public class MassDependentForcesTests
         if (propagated)
         {
             Assert.Null(exception);
-            Assert.All(spacecraft.PropagatedStates, state => Assert.True(double.IsFinite(state.Position.Magnitude())));
+            Assert.All(spacecraft.LastPropagation.Sample(Window, Output), state => Assert.True(double.IsFinite(state.Position.Magnitude())));
         }
         else
         {
@@ -223,7 +223,7 @@ public class MassDependentForcesTests
         // Assert
         Assert.NotNull(solution);
         Assert.True(spacecraft.IsPropagated);
-        Assert.All(spacecraft.PropagatedStates, state => Assert.True(double.IsFinite(state.Position.Magnitude())));
+        Assert.All(spacecraft.LastPropagation.Sample(Window, Output), state => Assert.True(double.IsFinite(state.Position.Magnitude())));
     }
 
     /// <summary>

@@ -30,7 +30,7 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// <remarks>
 /// The explicit reference is the constructor of an integrator that holds its forces, the one path that takes an
 /// integrator instance: <c>new RK78Integrator()</c> (or <c>new VVIntegrator(1 s)</c>) with the central body's point-mass
-/// gravity, outputs every 60 s.
+/// gravity; the runs compared every 60 s, the grid of their SPK.
 /// </remarks>
 public class IntegratorDefaultsTests
 {
@@ -63,8 +63,12 @@ public class IntegratorDefaultsTests
         var spacecraft = NewSpacecraft(Leo());
         integrator.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
         new CentralBodyPropagator(ThreeHours, spacecraft, integrator).Propagate();
-        return spacecraft.PropagatedStates;
+        return States(spacecraft);
     }
+
+    // The states of the trajectory every 60 s over the three hours, the grid of its SPK (#955, C10)
+    private static StateVector[] States(Spacecraft spacecraft) =>
+        spacecraft.KernelArcs(ThreeHours, TimeSpan.FromSeconds(60.0)).SelectMany(arc => arc).ToArray();
 
     private static void AssertSame(StateVector[] expected, StateVector[] actual) =>
         PropagationOptionsPathTests.AssertSameStates(expected, actual);
@@ -106,7 +110,7 @@ public class IntegratorDefaultsTests
         }
 
         // Assert
-        AssertSame(expected, spacecraft.PropagatedStates);
+        AssertSame(expected, States(spacecraft));
     }
 
     /// <summary>
@@ -121,7 +125,7 @@ public class IntegratorDefaultsTests
 
         spacecraft.Propagate(ThreeHours, new PropagationOptions { Integrator = VVIntegratorOptions.Default });
 
-        AssertSame(expected, spacecraft.PropagatedStates);
+        AssertSame(expected, States(spacecraft));
     }
 
     /// <summary>

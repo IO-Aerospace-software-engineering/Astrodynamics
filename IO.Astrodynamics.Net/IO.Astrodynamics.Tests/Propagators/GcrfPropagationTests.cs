@@ -141,22 +141,26 @@ public class GcrfPropagationTests
         var byNameFrame = new Frames.Frame("gcrf");
         var (byName, byNameSpacecraft) = Run(byNameFrame, -1545);
 
-        // Assert: the solution in GCRF, equal to its twin; the stored states and the attitude (in ICRF) too
+        // Assert: the solution in GCRF, equal to its twin; its reads and the attitude (in ICRF) too
         Assert.Equal(Frames.Frame.GCRF, gcrf.Frame);
-        Assert.Equal(icrf.RecordGridStates().Count, gcrf.RecordGridStates().Count);
-        for (int i = 0; i < icrf.RecordGridStates().Count; i++)
+        var step = TimeSpan.FromSeconds(60.0);
+        var icrfGrid = icrf.Sample(Window, step);
+        var gcrfGrid = gcrf.Sample(Window, step);
+        Assert.Equal(icrfGrid.Count, gcrfGrid.Count);
+        for (int i = 0; i < icrfGrid.Count; i++)
         {
             // The label itself, not only a frame of its name: equality ignores case and type (#562)
-            Assert.Same(Frames.Frame.GCRF, gcrf.RecordGridStates()[i].Frame);
-            AssertSameState(icrf.RecordGridStates()[i], gcrf.RecordGridStates()[i]);
+            Assert.Same(Frames.Frame.GCRF, gcrfGrid[i].Frame);
+            AssertSameState(icrfGrid[i], gcrfGrid[i]);
         }
 
         Assert.Same(byNameFrame, byName.Frame);
-        Assert.Equal(icrf.RecordGridStates().Count, byName.RecordGridStates().Count);
-        for (int i = 0; i < icrf.RecordGridStates().Count; i++)
+        var byNameGrid = byName.Sample(Window, step);
+        Assert.Equal(icrfGrid.Count, byNameGrid.Count);
+        for (int i = 0; i < icrfGrid.Count; i++)
         {
-            Assert.Same(byNameFrame, byName.RecordGridStates()[i].Frame);
-            AssertSameState(icrf.RecordGridStates()[i], byName.RecordGridStates()[i]);
+            Assert.Same(byNameFrame, byNameGrid[i].Frame);
+            AssertSameState(icrfGrid[i], byNameGrid[i]);
         }
 
         var observer = icrfSpacecraft.InitialOrbitalParameters.Observer;
@@ -214,6 +218,6 @@ public class GcrfPropagationTests
             }
         }
 
-        AssertSameState(icrf.RecordGridStates().Last(), gcrf.RecordGridStates().Last());
+        AssertSameState(icrf.GetStateVector(icrf.Window.EndDate), gcrf.GetStateVector(gcrf.Window.EndDate));
     }
 }

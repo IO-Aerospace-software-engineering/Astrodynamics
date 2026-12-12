@@ -36,17 +36,15 @@ public partial class IntegratorEventTests
     /// <summary>
     /// An <see cref="ApogeeHeightManeuver"/> at the perigee (TT 2 963.19 s) whose crossing falls in the last step: the
     /// impulse executes (ΔV, fuel, <c>ExecutedManeuvers</c>) and the solution ends with the state after it, a last segment of
-    /// zero length at the burn (#575: it ended with the state before, 7 829.380 m/s where the record held a burn). The last
-    /// output, <c>InterpolateAt</c> and <c>GetEphemeris</c> at the end are the state before plus the ΔV, the closed form of the
-    /// burn. Velocity-Verlet at 1 s over 2 963.5 s and 2 964 s, outputs of 0.5, 4 and 10 s; at 10 s over 2 970 s.
+    /// zero length at the burn (#575: it ended with the state before, 7 829.380 m/s where the record held a burn).
+    /// <c>GetStateVector</c>, <c>InterpolateAt</c> and <c>GetEphemeris</c> at the end are the state before plus the ΔV, the
+    /// closed form of the burn. Velocity-Verlet at 1 s over 2 963.5 s and 2 964 s; at 10 s over 2 970 s.
     /// </summary>
     [Theory]
-    [InlineData("VV1", 2964.0, 0.5)]
-    [InlineData("VV1", 2964.0, 4.0)]
-    [InlineData("VV1", 2964.0, 10.0)]
-    [InlineData("VV1", 2963.5, 0.5)]
-    [InlineData("VV10", 2970.0, 10.0)]
-    public void ImpulseInTheLastStep_TheSolutionEndsWithTheStateAfterIt(string integratorName, double length, double outputStep)
+    [InlineData("VV1", 2964.0)]
+    [InlineData("VV1", 2963.5)]
+    [InlineData("VV10", 2970.0)]
+    public void ImpulseInTheLastStep_TheSolutionEndsWithTheStateAfterIt(string integratorName, double length)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
         var (spacecraft, engine) = NewSpacecraft(-7931, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
@@ -147,7 +145,8 @@ public partial class IntegratorEventTests
         // leaves out the arc of one state it opens
         var end = window.EndDate;
         LabelAssert.Equal(end, solution.Segments[^1].BaseEpoch);
-        var arcs = spacecraft.PropagatedArcs;
+        // The arcs of the SPK over the window at 10 s (#955, C10): the arc after the burn of one state, at the end
+        var arcs = spacecraft.KernelArcs(window, TimeSpan.FromSeconds(10.0));
         var lastArc = Assert.Single(arcs[^1]);
         LabelAssert.Equal(end, lastArc.Epoch);
         LabelAssert.Equal(end, arcs[^2][^1].Epoch);
@@ -222,25 +221,16 @@ public partial class IntegratorEventTests
         var previous = solution.Segments[^2];
         var before = previous.Steps[^1];
         var expectedVelocity = before.EndVelocity + maneuver.DeltaV;
-        var last = solution.RecordGridStates()[^1];
+        var last = solution.GetStateVector(end);
         var (_, interpolated) = solution.InterpolateAt(end);
         var ephemeris = spacecraft.GetEphemeris(end, earth, Frame.ICRF, Aberration.None);
-        double lastOutput = (last.Velocity - expectedVelocity).Magnitude();
+        double read = (last.Velocity - expectedVelocity).Magnitude();
         double atEnd = (interpolated - expectedVelocity).Magnitude();
         double stored = (ephemeris.Velocity - expectedVelocity).Magnitude();
         _output.WriteLine($"MEASURE #575 impulse at the end: {solution.Segments.Count} segments, burn {(end - burnEpoch).TotalSeconds:E3} s before the end, ΔV {maneuver.DeltaV.Magnitude():F3} m/s; " +
-                          $"velocity less the state after: last output {lastOutput:E3}, InterpolateAt {atEnd:E3}, GetEphemeris {stored:E3} m/s");
+                          $"velocity less the state after: GetStateVector {read:E3}, InterpolateAt {atEnd:E3}, GetEphemeris {stored:E3} m/s");
         LabelAssert.Equal(burnEpoch, end);
-        // The last output is at the end when the output step divides the window, otherwise on its grid before the burn
-        if (last.Epoch == end)
-        {
-            Assert.Equal(0.0, lastOutput);
-        }
-        else
-        {
-            Assert.True(last.Epoch < burnEpoch);
-        }
-
+        Assert.Equal(0.0, read);
         Assert.Equal(0.0, atEnd);
         Assert.Equal(0.0, stored);
 

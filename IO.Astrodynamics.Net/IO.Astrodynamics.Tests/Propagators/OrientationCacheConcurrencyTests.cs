@@ -132,13 +132,17 @@ public class OrientationCacheConcurrencyTests
         }
     }
 
-    private static void AssertSameOutputs(PropagationSolution expected, PropagationSolution actual)
+    // The states of two solutions every 60 s over their window (PropagationSolution.Sample), bit for bit
+    private static void AssertSameGrid(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
-        for (int i = 0; i < expected.RecordGridStates().Count; i++)
+        var step = TimeSpan.FromSeconds(60.0);
+        var expectedGrid = expected.Sample(expected.Window, step);
+        var actualGrid = actual.Sample(actual.Window, step);
+        Assert.Equal(expectedGrid.Count, actualGrid.Count);
+        for (int i = 0; i < expectedGrid.Count; i++)
         {
-            AssertSameBits(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
-            AssertSameBits(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
+            AssertSameBits(expectedGrid[i].Position, actualGrid[i].Position);
+            AssertSameBits(expectedGrid[i].Velocity, actualGrid[i].Velocity);
         }
     }
 
@@ -216,8 +220,8 @@ public class OrientationCacheConcurrencyTests
             () => PropagateLeo(earth, EpochB, -1978));
 
         // Assert
-        AssertSameOutputs(sequentialA, concurrentA);
-        AssertSameOutputs(sequentialB, concurrentB);
+        AssertSameGrid(sequentialA, concurrentA);
+        AssertSameGrid(sequentialB, concurrentB);
         AssertNoCacheLeftOn(earth);
     }
 
@@ -239,8 +243,8 @@ public class OrientationCacheConcurrencyTests
         var builtFirstB = propagatorB.Propagate();
 
         // Assert
-        AssertSameOutputs(aloneA, builtFirstA);
-        AssertSameOutputs(aloneB, builtFirstB);
+        AssertSameGrid(aloneA, builtFirstA);
+        AssertSameGrid(aloneB, builtFirstB);
         AssertNoCacheLeftOn(earth);
     }
 
@@ -261,7 +265,7 @@ public class OrientationCacheConcurrencyTests
         var afterUnused = LeoSpacecraft(earth, EpochB, -1985).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
-        AssertSameOutputs(alone, afterUnused);
+        AssertSameGrid(alone, afterUnused);
         Assert.Null(earth.Frame.OrientationCache);
     }
 }

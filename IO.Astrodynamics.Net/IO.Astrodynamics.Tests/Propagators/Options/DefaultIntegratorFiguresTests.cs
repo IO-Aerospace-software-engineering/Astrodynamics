@@ -94,7 +94,7 @@ public class DefaultIntegratorFiguresTests
             var stopwatch = Stopwatch.StartNew();
             var solution = NewSpacecraft(TutorialLeo(earth)).Propagate(window, Options(cases[i].Integrator));
             stopwatch.Stop();
-            errors[i] = (solution.RecordGridStates()[^1].Position - kepler.Position).Magnitude();
+            errors[i] = (solution.GetStateVector(solution.Window.EndDate).Position - kepler.Position).Magnitude();
             _output.WriteLine($"MEASURE #668 L4 point-mass LEO day, {cases[i].Name}: {errors[i]:E6} m from Kepler, " +
                               $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms");
         }
@@ -145,7 +145,7 @@ public class DefaultIntegratorFiguresTests
             // Assert
             var burns = spacecraft.ExecutedManeuvers.OfType<ImpulseManeuver>().ToArray();
             Assert.Equal(2, burns.Length);
-            var final = solution.RecordGridStates()[^1].ToKeplerianElements();
+            var final = solution.GetStateVector(solution.Window.EndDate).ToKeplerianElements();
             _output.WriteLine($"MEASURE #668 L4 Hohmann {name}: burn 1 thrust start {burns[0].ThrustWindow!.Value.StartDate}, " +
                               $"dv {burns[0].DeltaV.Magnitude():F6} m/s; burn 2 thrust start " +
                               $"{burns[1].ThrustWindow!.Value.StartDate}, dv {burns[1].DeltaV.Magnitude():F6} m/s; final e " +
@@ -246,9 +246,10 @@ public class DefaultIntegratorFiguresTests
             }
 
             // Assert
-            Assert.NotNull(withCovariance.RecordGridStates()[^1].Covariance);
-            Assert.Null(without.RecordGridStates()[^1].Covariance);
-            Assert.True(withCovariance.RecordGridStates().Select(s => s.Position).SequenceEqual(without.RecordGridStates().Select(s => s.Position)));
+            Assert.NotNull(withCovariance.GetStateVector(withCovariance.Window.EndDate).Covariance);
+            Assert.Null(without.GetStateVector(without.Window.EndDate).Covariance);
+            Assert.True(withCovariance.Sample(window, TimeSpan.FromSeconds(60.0)).Select(s => s.Position)
+                .SequenceEqual(without.Sample(window, TimeSpan.FromSeconds(60.0)).Select(s => s.Position)));
             _output.WriteLine($"MEASURE #668 L4 covariance Auto, {name}: {auto:F1} ms against {none:F1} ms with None, " +
                               $"{auto / none:F2} times");
         }

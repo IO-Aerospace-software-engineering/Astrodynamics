@@ -39,37 +39,38 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// <remarks>
 /// <para>
 /// <b>The case</b> (#569's orbit, <see cref="MinimumEpochGateTests"/>): a 400 × 1 000 km orbit from its apogee at
-/// S = 2024-03-01 12:00 TDB about a point-mass Earth with the kernel GM (its perigee at S + 2 963 s), 4 h, 10 s outputs;
+/// S = 2024-03-01 12:00 TDB about a point-mass Earth with the kernel GM (its perigee at S + 2 963 s), 4 h, a CK grid of 10 s;
 /// 1 000 kg dry and 1 000 kg of fuel, Isp 300 s, 10 kg/s. The chains (letters of the design): A impulse → LVLH (0);
 /// B nadir → impulse → LVLH (3 600 s); C nadir → impulse → LVLH (600 s) → prograde; E1 an impulse alone; E2 nadir →
 /// impulse; F1 nadir (600 s) → prograde; F2 a prograde whose minimum epoch is S + 300; F3 nadir (3 600 s) → impulse;
 /// F3′ nadir (2 000 s) → impulse; F4 impulse → LVLH (0) → perigee raise; F5 impulse → LVLH (4 000 s) → perigee raise;
-/// F5′ the same with an apogee raise; G a nadir over a window of 1 000 s at 60 s outputs; I1 impulse → prograde whose
+/// F5′ the same with an apogee raise; G a nadir over a window of 1 000 s at a CK grid of 60 s; I1 impulse → prograde whose
 /// minimum epoch is S + 4 000; I2 impulse (hold 600 s) → LVLH; K impulse → LVLH (5 000 s) → prograde past the end of a
 /// 2 h window; L nadir → impulse → perigee raise; M impulse (hold 0 or 600 s) → LVLH (0) → apogee raise to 9 378 137 m.
 /// The impulse is an <see cref="ApogeeHeightManeuver"/> to 8 378 137 m at the perigee, the perigee raise a
 /// <see cref="PerigeeHeightManeuver"/> to 6 978 137 m at the apogee. #547's eight rows (the activation after a TT hold on
-/// an output label) are <c>AttitudeRecordTests.NearEpochChain</c>.
+/// a former output label) are <c>AttitudeRecordTests.NearEpochChain</c>.
 /// </para>
 /// <para>
 /// <b>The references.</b> The rules of the timeline written in the test (<see cref="TimelineRules"/>): from the epochs of
 /// the burns (the bases of the segments of the solution), the burn durations by the rocket equation, the TT seconds by
 /// <c>unitim_c</c>, the expected activations, windows and gates; compared with the library's on Linux within
-/// <see cref="TimelineRules.RuleBound"/>. The attitude, every second, at each output and at −1 ms, −2.5 µs, +2.5 µs,
+/// <see cref="TimelineRules.RuleBound"/>. The attitude, every second, at each node of the CK and at −1 ms, −2.5 µs, +2.5 µs,
 /// +1 ms and +0.5 s of each activation, against the closed form of the activation in force on the state of the solution
 /// (its <c>InterpolateAt</c>, rotated to ICRF by <c>pxform</c>, relative to the centre): nadir (the front to −r),
 /// prograde (the front to v), LVLH (the TRIAD of the down axis to −r and the front to v), the impulse's attitude (the front
 /// along ΔV rotated to ICRF by <c>pxform</c>), the identity before any; within 1.5 µs of an activation the side is not
-/// resolved and no comparison is made. At the entries of the record (its outputs) within
-/// <see cref="AttitudeRecordTests.LawAtEntries"/>, between them within <see cref="AttitudeRecordTests.LawBetweenEntries"/>
-/// (the residual of the SLERP of 10 s samples; 60 s outputs within <see cref="LawBetweenEntriesAt60"/>), discrete
+/// resolved and no comparison is made. At the nodes of the CK (#955, C10: the record's entries
+/// before) within <see cref="AttitudeRecordTests.LawAtEntries"/>, between them within
+/// <see cref="AttitudeRecordTests.LawBetweenEntries"/> (the residual of the SLERP of 10 s samples before #955, C9; a 60 s
+/// grid within <see cref="LawBetweenEntriesAt60"/>; the attitude is the law since), discrete
 /// within <see cref="AttitudeRecordTests.DiscreteLaw"/>. The burns, outside SSB mode, against the Keplerian closed form
 /// (<see cref="KeplerClosedForm"/>): the first apsis of the maneuver at or after the gate of the rules, on the orbit before
 /// the burn, within #577's bounds; the number of burns too: the first impulse the rules reach without a burn has its
 /// closed-form apsis past the end of the window (less those bounds), every impulse of the SSB rows fires.
 /// <c>ExecutedManeuvers</c> (#570) against the activations of the rules, the fuel against
-/// the rocket equation. The Velocity-Verlet path of <c>Scenario.Simulate</c> keeps no solution: its reference is the
-/// solution of a twin propagated by <c>Spacecraft.Propagate</c>, whose stored states equal the scenario's to the bit.
+/// the rocket equation. The solution of every path is the reference, the Velocity-Verlet path of <c>Scenario.Simulate</c>
+/// included (#955, C3: before, it kept none and a twin propagated by <c>Spacecraft.Propagate</c> was read).
 /// </para>
 /// <para>
 /// <b>Limits.</b> The existing ones, set on Linux, Windows and macOS arm64, never relaxed. <see cref="LawBetweenEntriesAt60"/>
@@ -118,7 +119,7 @@ public class AttitudeTimelineTests
         foreach (var integrator in new[] { "VV1", "RK" })
             rows.Add($"{letter}|{integrator}|Propagate|ICRF|{(letter == "G" ? 60 : 10)}");
 
-        // Outputs at 1 and 60 s; the inertial frames; SSB mode; fixed-step RK7(8), whose gates sit in its first step
+        // CK grids of 1 and 60 s; the inertial frames; SSB mode; fixed-step RK7(8), whose gates sit in its first step
         foreach (var letter in new[] { "A", "B", "E2" })
         foreach (var integrator in new[] { "VV1", "RK" })
         {
@@ -202,7 +203,7 @@ public class AttitudeTimelineTests
 
         Assert.True(m.Checks > 0);
         Assert.True(m.AtEntries <= AttitudeRecordTests.LawAtEntries, $"law at the entries {m.AtEntries:E3} rad");
-        Assert.True(m.Between <= (run.OutputStep > 10.0 ? LawBetweenEntriesAt60 : AttitudeRecordTests.LawBetweenEntries), $"law between the entries {m.Between:E3} rad");
+        Assert.True(m.Between <= (run.KernelStep > 10.0 ? LawBetweenEntriesAt60 : AttitudeRecordTests.LawBetweenEntries), $"law between the entries {m.Between:E3} rad");
         Assert.True(m.Discrete <= AttitudeRecordTests.DiscreteLaw, $"discrete {m.Discrete:E3} rad");
         Assert.Equal(m.Expected.Executed, run.Spacecraft.ExecutedManeuvers.ToArray());
         foreach (var maneuver in run.Chain.Where(x => !m.Expected.Executed.Contains(x)))
@@ -249,14 +250,14 @@ public class AttitudeTimelineTests
         public bool Ssb => FrameName == "SSB";
         public bool Moon => FrameName == "Moon";
         public bool IsVelocityVerlet => Integrator.StartsWith("VV");
-        public double OutputStep { get; private init; }
+        /// <summary>The step of the grid of the CK the attitude is checked at, s (#955, C10: the output step before).</summary>
+        public double KernelStep { get; private init; }
         public Frame Frame { get; private init; }
         public CelestialBody Center { get; private init; }
         public Spacecraft Spacecraft { get; private init; }
         public Window Window { get; private init; }
 
-        /// <summary>The solution the references read: the propagation's, or its twin's on the scenario's Velocity-Verlet
-        /// path.</summary>
+        /// <summary>The solution of the propagation, which the references read.</summary>
         public PropagationSolution Solution { get; private init; }
 
         /// <summary>The summary of the spacecraft's run: the scenario's on its paths, otherwise the one the scenario builds
@@ -271,6 +272,12 @@ public class AttitudeTimelineTests
 
         /// <summary>Whether the seconds of the rules are TT seconds: about the Earth, outside SSB mode.</summary>
         public bool Tt => !Ssb && !Moon;
+
+        /// <summary>The step of the grid of the CK, <see cref="KernelStep"/> as a span.</summary>
+        public TimeSpan KernelGridStep => TimeSpan.FromSeconds(KernelStep);
+
+        /// <summary>The nodes of the CK of the run over its window at <see cref="KernelStep"/> (#955, C10).</summary>
+        public SpacecraftFrame.AttitudeNode[] Nodes() => Spacecraft.Frame.AttitudeNodes(Window, KernelGridStep).ToArray();
 
         /// <summary>The seconds from S of the time argument: TT about the Earth, TDB about the Moon and in SSB mode.</summary>
         public double Seconds(Time t) => Tt ? MinimumEpochGateTests.Tt(t) : (t.ToTdb() - S).TotalSeconds;
@@ -348,7 +355,7 @@ public class AttitudeTimelineTests
                     scenario.AddSpacecraft(spacecraft);
                     summary = scenario.Simulate(path switch
                     {
-                        "ScenarioDefault" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }},
+                        "ScenarioDefault" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step } },
                         "Scenario" => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None },
                         _ => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = options ?? CovariancePropagationOptions.None }
                     }).SpacecraftSummaries.Single();
@@ -375,20 +382,11 @@ public class AttitudeTimelineTests
                     throw new ArgumentException(path);
             }
 
-            if (solution == null)
-            {
-                // The scenario's Velocity-Verlet path keeps no solution: a twin through Spacecraft.Propagate, whose stored
-                // states are the scenario's to the bit
-                var (twin, _, _, _) = Build(naifId - 100000, letter, orbit, center);
-                solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
-                Assert.Equal(twin.PropagatedStates.Select(x => (x.Epoch.DateTime, x.Epoch.Scale, x.Position, x.Velocity)), spacecraft.PropagatedStates.Select(x => (x.Epoch.DateTime, x.Epoch.Scale, x.Position, x.Velocity)));
-            }
-
             summary ??= new SpacecraftSummary(spacecraft, solution.Maneuvers);
             var burns = solution.Segments.Skip(1).Select(x => x.BaseEpoch).ToList();
             return new TimelineRun
             {
-                Key = key, Letter = letter, Integrator = integrator, Path = path, FrameName = frameName, Frame = frame,
+                Key = key, Letter = letter, Integrator = integrator, Path = path, FrameName = frameName, KernelStep = output, Frame = frame,
                 Center = center, Spacecraft = spacecraft, Window = window, Solution = solution, Chain = chain, Given = given, Kinds = kinds,
                 Burns = burns, InitialIcrf = orbitIcrf, Summary = summary
             };
@@ -667,7 +665,8 @@ public class AttitudeTimelineTests
                 }
                 else
                 {
-                    var after = run.Spacecraft.PropagatedArcs[k][0].RelativeTo(run.Center, Aberration.None).ToStateVector();
+                    // The state after the burn before, as the spacecraft reads it in ICRF (#955)
+                    var after = run.Spacecraft.Trajectory.StateWithin(run.Burns[k - 1], 0.0).RelativeTo(run.Center, Aberration.None).ToStateVector();
                     if (after.Frame != Frame.ICRF) after = after.ToFrame(Frame.ICRF).ToStateVector();
                     orbit = new KeplerClosedForm(run.Center.GM, after.Position, after.Velocity, run.Seconds(after.Epoch));
                 }
@@ -692,7 +691,7 @@ public class AttitudeTimelineTests
         }
 
         // The attitude: every second, at each entry, and about each activation
-        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = run.Nodes();
         var entries = new HashSet<Time>(record.Select(x => x.Epoch));
         var epochs = new SortedSet<Time>();
         double length = (run.Window.EndDate - run.Window.StartDate).TotalSeconds;

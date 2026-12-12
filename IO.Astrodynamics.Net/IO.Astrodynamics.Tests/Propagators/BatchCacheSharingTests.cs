@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 
 /// <summary>
 /// The tasks of one call of <see cref="BatchPropagator"/>, and so the runs of a Monte Carlo campaign, share the ephemeris
-/// and orientation caches they build from the same instances over the same window (#956): their outputs, steps and reads
+/// and orientation caches they build from the same instances over the same window (#956): their states, steps and reads
 /// are bit for bit those of the tasks run alone, and tasks of other windows, frames or bodies build their own.
 /// </summary>
 public class BatchCacheSharingTests
@@ -58,7 +58,7 @@ public class BatchCacheSharingTests
 
     /// <summary>
     /// LEO and GEO tasks of one window and one set of bodies share one ephemeris cache and one orientation cache, at
-    /// parallelism 1 and 4, and each gives the outputs, steps and reads of the same task run alone.
+    /// parallelism 1 and 4, and each gives the states, steps and reads of the same task run alone.
     /// </summary>
     [Theory]
     [InlineData(1)]
@@ -237,15 +237,17 @@ public class BatchCacheSharingTests
     private static PropagationEphemerisCache EphemerisCache(PropagationSolution solution) =>
         solution.Dynamics.Forces.Select(force => force.EphemerisCache).First(cache => cache != null);
 
-    // Every output, every accepted step and the states read between the outputs, bit for bit
+    // The states every 60 s (PropagationSolution.Sample), every accepted step and the states read between them, bit for bit
     private void AssertSameRun(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
-        for (int i = 0; i < expected.RecordGridStates().Count; i++)
+        var expectedGrid = expected.Sample(expected.Window, TimeSpan.FromSeconds(60.0));
+        var actualGrid = actual.Sample(actual.Window, TimeSpan.FromSeconds(60.0));
+        Assert.Equal(expectedGrid.Count, actualGrid.Count);
+        for (int i = 0; i < expectedGrid.Count; i++)
         {
-            Assert.True(expected.RecordGridStates()[i].Epoch.EqualsExact(actual.RecordGridStates()[i].Epoch));
-            AssertBits(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
-            AssertBits(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
+            Assert.True(expectedGrid[i].Epoch.EqualsExact(actualGrid[i].Epoch));
+            AssertBits(expectedGrid[i].Position, actualGrid[i].Position);
+            AssertBits(expectedGrid[i].Velocity, actualGrid[i].Velocity);
         }
 
         Assert.Equal(expected.Segments.Count, actual.Segments.Count);
@@ -275,7 +277,7 @@ public class BatchCacheSharingTests
             AssertBits(expectedState.Velocity, actualState.Velocity);
         }
 
-        _output.WriteLine($"{expected.RecordGridStates().Count} outputs, {steps} steps bit for bit");
+        _output.WriteLine($"{expectedGrid.Count} states of the grid, {steps} steps bit for bit");
     }
 
     private static void AssertBits(double expected, double actual) =>

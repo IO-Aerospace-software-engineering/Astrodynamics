@@ -27,7 +27,7 @@ public class DragPropagationTests
 
     private static double FinalSma(PropagationSolution solution, CelestialItem body)
     {
-        var last = solution.RecordGridStates().Last()
+        var last = solution.GetStateVector(solution.Window.EndDate)
             .RelativeTo(body, Aberration.None).ToStateVector();
         return last.SemiMajorAxis();
     }
@@ -262,7 +262,7 @@ public class DragPropagationTests
         Assert.True(finalSma < initialSma,
             $"Low altitude orbit should decay: final SMA {finalSma:F1} < initial SMA {initialSma:F1}");
 
-        var lastState = solution.RecordGridStates().Last()
+        var lastState = solution.GetStateVector(solution.Window.EndDate)
             .RelativeTo(earth, Aberration.None).ToStateVector();
         double initialEnergy = orbit.SpecificOrbitalEnergy();
         double finalEnergy = lastState.SpecificOrbitalEnergy();

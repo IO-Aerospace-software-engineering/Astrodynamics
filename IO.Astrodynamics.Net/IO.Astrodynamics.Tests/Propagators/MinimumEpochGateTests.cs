@@ -43,10 +43,9 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// </para>
 /// <para>
 /// <b>The reference.</b> The Keplerian closed form written in the test (<see cref="KeplerClosedForm"/>), from the initial
-/// state, or from the state after the previous burn (the first state of the next arc of the stored states, the
-/// integrator's): the first apsis, node or intersection at or after the minimum epoch, in TT seconds from S (TDB about the
-/// Moon), and the delta-V of each maneuver by its own formula. The burn epochs are the ends of the arcs of the stored
-/// states, the segment bases, never the thrust window. No value of the library before #569 is a reference: main is not in
+/// state, or from the state after the previous burn (the state the spacecraft reads at the burn, the integrator's): the first apsis, node or intersection at or after the minimum epoch, in TT seconds from S (TDB about the
+/// Moon), and the delta-V of each maneuver by its own formula. The burn epochs are the segment bases of the solution, never the
+/// thrust window. No value of the library before #569 is a reference: main is not in
 /// the library, and a value recorded from it would be a snapshot.
 /// </para>
 /// <para>
@@ -301,7 +300,8 @@ public class MinimumEpochGateTests
             Assert.Equal(2, run.Burns.Count);
             LabelAssert.Equal(first.Burns[1].Epoch, run.Burns[1].Epoch);
             Assert.Equal(first.Burns[1].DeltaV, run.Burns[1].DeltaV);
-            Assert.Equal(first.Spacecraft.PropagatedStates[^1].Position, run.Spacecraft.PropagatedStates[^1].Position);
+            Assert.Equal(first.Solution.GetStateVector(first.Solution.Window.EndDate).Position,
+                run.Solution.GetStateVector(run.Solution.Window.EndDate).Position);
         }
 
         _output.WriteLine($"MEASURE #569 gate F5 {integrator}: first burn - closed form {error0:E2} s, dV - closed form {dvError0:E2} m/s; second burn - closed form {error:E2} s, dV {first.Burns[1].DeltaV:F4} m/s (closed form {expected[1].DeltaV:F4}), dV - closed form {dvError:E2} m/s; the same for the holds {string.Join(", ", holds)} s");
@@ -530,10 +530,12 @@ public class MinimumEpochGateTests
             return new KeplerClosedForm(Center.GM, sv.Position, sv.Velocity, 0.0);
         }
 
-        /// <summary>The closed form of the orbit after burn k, from the state after it the spacecraft stores, in ICRF.</summary>
+        /// <summary>The closed form of the orbit after burn k, from the state after it the spacecraft reads, in ICRF.</summary>
         public KeplerClosedForm After(int k)
         {
-            var after = Spacecraft.PropagatedArcs[k + 1][0];
+            // The trajectory at the burn: the state after it, rotated to ICRF by the constant rotation of the run (#955),
+            // the first state of the arc after it of 11.x bit for bit
+            var after = Spacecraft.Trajectory.StateWithin(Burns[k].Epoch, 0.0);
             var local = after.RelativeTo(Center, Aberration.None).ToStateVector();
             if (local.Frame != Frame.ICRF) local = local.ToFrame(Frame.ICRF).ToStateVector();
             return new KeplerClosedForm(Center.GM, local.Position, local.Velocity, Seconds(after.Epoch));
@@ -588,7 +590,6 @@ public class MinimumEpochGateTests
             spacecraft.SetManeuvers(plan.ToArray());
 
             var window = new Window(S, S.AddSeconds(@case.Hours * 3600.0));
-            var output = TimeSpan.FromSeconds(10.0);
             IntegratorOptions NewIntegrator() => integrator switch
             {
                 "VV1" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
@@ -627,13 +628,11 @@ public class MinimumEpochGateTests
             }
 
             var executed = chain.Where(x => x.ThrustWindow.HasValue).ToArray();
-            var arcs = spacecraft.PropagatedArcs;
             var burns = new List<Burn>();
-            // The burn epochs: the segment bases when the solution is at hand (an impulse at the base leaves no arc before
-            // it), the arc boundaries of the stored states otherwise
+            // The burn epochs: the segment bases of the solution
             for (int k = 0; k < executed.Length; k++)
-                burns.Add(new Burn(solution != null ? solution.Segments[k + 1].BaseEpoch : arcs[k][^1].Epoch, executed[k].DeltaV.Magnitude()));
-            if (solution != null) Assert.Equal(executed.Length + 1, solution.Segments.Count);
+                burns.Add(new Burn(solution.Segments[k + 1].BaseEpoch, executed[k].DeltaV.Magnitude()));
+            Assert.Equal(executed.Length + 1, solution.Segments.Count);
 
             return new GateRun
             {

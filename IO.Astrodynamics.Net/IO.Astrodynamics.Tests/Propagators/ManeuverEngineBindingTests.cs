@@ -32,7 +32,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// </summary>
 /// <remarks>
 /// The case: a 7 000 km orbit, e = 0.01, i = 0.9 rad, from its apoapsis at 2024-01-01 00:00 TDB about a point-mass Earth,
-/// a window of 2 h with outputs every 60 s; 1 000 kg dry, 3 000 kg of fuel, Isp 320 s, 5 kg/s. The rejected calls are
+/// a window of 2 h; 1 000 kg dry, 3 000 kg of fuel, Isp 320 s, 5 kg/s. The rejected calls are
 /// checked against the state the previous valid run left, read before the call (structural); the controls against
 /// Tsiolkovsky's closed form and the prograde law (the unit velocity). A spacecraft on a TLE or an osculating TEME state,
 /// propagated numerically since #675, is rejected on every path as well: the ISS TLE of 2021-01-20, the TEME state its SGP4
@@ -42,13 +42,14 @@ public class ManeuverEngineBindingTests
 {
     private static readonly Time Epoch = new(2024, 1, 1, 0, 0, 0, TimeScale.TDB);
     private static readonly Window Window = new(Epoch, Epoch.AddSeconds(7200.0));
+    // The step of the Velocity-Verlet runs, of the reads of the prograde front and of the grid of the CK nodes compared
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private const double Isp = 320.0;
     private const double DryMass = 1000.0;
     private const double Fuel = 3000.0;
 
-    // The prograde front of the attitude record against the unit velocity of the stored states at the outputs, with
-    // BodyFront +X, worst over the outputs (the static axes left it at π/2 on main); CI run 43591645844 (2026-11-14):
+    // The prograde front of the attitude against the unit velocity of the trajectory every 60 s (the former outputs), with
+    // BodyFront +X, worst over them (the static axes left it at π/2 on main); CI run 43591645844 (2026-11-14):
     // RK7(8) 8.141e-13 rad on Linux, Windows and macOS arm64, Velocity-Verlet 8.117e-13 rad on the three. Twice the
     // worst of the three platforms, 8.141e-13 rad
     private const double ProgradeFrontTolerance = 1.7e-12;
@@ -114,7 +115,7 @@ public class ManeuverEngineBindingTests
                 scenario.AddSpacecraft(spacecraft);
                 return Record.Exception(() => scenario.Simulate(path == "Scenario"
                     ? new PropagationOptions { Integrator = integrator(), CovariancePropagation = CovariancePropagationOptions.None }
-                    : new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }}));
+                    : new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output } }));
             }
             case "Batch":
             case "BatchDefault":
@@ -227,7 +228,7 @@ public class ManeuverEngineBindingTests
         var mid = epoch.AddSeconds(3600.0);
         var midState = spacecraft.GetGeometricStateRelativeTo(mid, earth);
         var lastPropagation = spacecraft.LastPropagation;
-        var record = spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = spacecraft.Frame.AttitudeNodes(window, Output).ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double ownQuantity = ownTank.Quantity;
         double foreignQuantity = foreignEngine.FuelTank.Quantity;
@@ -246,7 +247,7 @@ public class ManeuverEngineBindingTests
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);
         Assert.Same(lastPropagation, spacecraft.LastPropagation);
-        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes());
+        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes(window, Output));
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(ownQuantity, ownTank.Quantity);
         Assert.Equal(foreignQuantity, foreignEngine.FuelTank.Quantity);
@@ -278,7 +279,7 @@ public class ManeuverEngineBindingTests
         var states = spacecraft.TrajectoryCoverage;
         var midState = spacecraft.GetGeometricStateRelativeTo(Epoch.AddSeconds(3600.0), earth);
         var lastPropagation = spacecraft.LastPropagation;
-        var record = spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = spacecraft.Frame.AttitudeNodes(Window, Output).ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double ownQuantity = ownTank.Quantity;
         double foreignQuantity = foreignEngine.FuelTank.Quantity;
@@ -296,7 +297,7 @@ public class ManeuverEngineBindingTests
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);
         Assert.Same(lastPropagation, spacecraft.LastPropagation);
-        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes());
+        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes(Window, Output));
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(ownQuantity, ownTank.Quantity);
         Assert.Equal(foreignQuantity, foreignEngine.FuelTank.Quantity);
@@ -457,7 +458,7 @@ public class ManeuverEngineBindingTests
         // Act
         spacecraft.Propagate(Window, new PropagationOptions { Integrator = IntegratorOf(integratorName)(), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
-        // Assert: the front of the record along the unit velocity at the outputs
+        // Assert: the front of the attitude along the unit velocity every 60 s
         double worst = 0.0;
         for (var t = Epoch; t <= Window.EndDate; t = t.AddSeconds(Output.TotalSeconds))
         {

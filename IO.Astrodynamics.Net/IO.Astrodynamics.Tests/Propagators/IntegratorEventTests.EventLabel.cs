@@ -76,7 +76,6 @@ public partial class IntegratorEventTests
         withEvents.SetManeuvers(never);
         var (without, _) = NewSpacecraft(moon ? -7923 : -7924, Orbit());
         var integratorStep = TimeSpan.FromSeconds(step);
-        var output = TimeSpan.FromSeconds(60.0);
         var solution = withEvents.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = integratorStep }, ThirdBodies = [center] });
         var free = without.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = integratorStep }, ThirdBodies = [center] });
 
@@ -92,7 +91,7 @@ public partial class IntegratorEventTests
             worstLabel = System.Math.Max(worstLabel, System.Math.Abs(offset));
         }
 
-        double position = (solution.RecordGridStates()[^1].Position - free.RecordGridStates()[^1].Position).Magnitude();
+        double position = (solution.GetStateVector(solution.Window.EndDate).Position - free.GetStateVector(free.Window.EndDate).Position).Magnitude();
         _output.WriteLine($"MEASURE #572 VV events {centerName} {step} s: {never.Checks} events, worst |base − end of the previous segment| {worstLabel:E3} s, final position less the propagation without events {position:E3} m (limit {ContinueChainAgainstFree:E3})");
         // The event time is the seconds of the label, the base of the next segment: the same double, measured 0 in every case
         Assert.Equal(0.0, worstLabel);

@@ -30,7 +30,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// Cancellation by token (R28 of #668, lot L4, decisions 4 to 6, C1 and C2, decided by S. Guillet, 2026-11-22): the
 /// token is the last parameter of the methods that run; a token already cancelled changes nothing; the integrators of the
 /// library read it at each accepted step and the propagator before each segment, never after the last; a stopped run
-/// leaves the spacecraft re-armed and partial (no stored state, no attitude record, not propagated, nothing kept for the
+/// leaves the spacecraft re-armed and partial (no solution and no tables, no attitude, not propagated, nothing kept for the
 /// conjunction analysis; fuel, executed maneuvers and standby chain advanced up to the stop); a batch, a Monte Carlo
 /// campaign and a scenario throw one <see cref="OperationCanceledException"/> carrying the caller's token.
 /// </summary>
@@ -51,6 +51,7 @@ public class CancellationTests
     }
 
     private static readonly TimeSystem.Time Epoch = new(2021, 1, 1, 12, 0, 0, TimeScale.TDB);
+    // The step of the TLE samples and of the SPK and CK grid the tests compare
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private static Window TwoHours => new(Epoch, Epoch.AddHours(2.0));
 
@@ -97,6 +98,10 @@ public class CancellationTests
         Atmosphere = atmosphere ?? new CancellingAtmosphere(null, Epoch),
         CovariancePropagation = CovariancePropagationOptions.None
     };
+
+    // The states the SPK of a propagated spacecraft writes over the two hours at the output step of 11.x (#955, C10)
+    private static StateVector[] KernelStates(Spacecraft spacecraft) =>
+        spacecraft.KernelArcs(TwoHours, Output).SelectMany(arc => arc).ToArray();
 
     private static void AssertSameStates(IReadOnlyList<StateVector> expected, IReadOnlyList<StateVector> actual)
     {
@@ -199,8 +204,8 @@ public class CancellationTests
         var earth = NewEarth();
         var spacecraft = NewSpacecraft(earth);
         spacecraft.Propagate(TwoHours, Options(kind));
-        var states = spacecraft.PropagatedStates;
-        var attitudes = ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes().ToArray();
+        var states = KernelStates(spacecraft);
+        var attitudes = ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes(TwoHours, Output).ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double fuel = Fuel(spacecraft);
         var standby = spacecraft.StandbyManeuver;
@@ -217,8 +222,8 @@ public class CancellationTests
         // Assert: the caller's token, and the spacecraft as it was
         Assert.Equal(cts.Token, exception.CancellationToken);
         Assert.True(spacecraft.IsPropagated);
-        AssertSameStates(states, spacecraft.PropagatedStates);
-        LabelAssert.Equal(attitudes, ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes());
+        AssertSameStates(states, KernelStates(spacecraft));
+        LabelAssert.Equal(attitudes, ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes(TwoHours, Output));
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(fuel, Fuel(spacecraft));
         Assert.Same(standby, spacecraft.StandbyManeuver);
@@ -330,7 +335,7 @@ public class CancellationTests
         scenario.AddSpacecraft(spacecraft);
         scenario.AddStar(star);
         scenario.Simulate(Options("RK"));
-        var states = spacecraft.PropagatedStates;
+        var states = KernelStates(spacecraft);
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
@@ -340,7 +345,7 @@ public class CancellationTests
         // Assert
         Assert.Equal(cts.Token, exception.CancellationToken);
         Assert.True(scenario.IsSimulated);
-        AssertSameStates(states, spacecraft.PropagatedStates);
+        AssertSameStates(states, KernelStates(spacecraft));
     }
 
     [Fact]
@@ -384,8 +389,8 @@ public class CancellationTests
         var actual = with.Propagate(TwoHours, Options(kind), cts.Token);
 
         // Assert
-        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
-        AssertSameStates(without.PropagatedStates, with.PropagatedStates);
+        AssertSameStates(expected.Sample(TwoHours, Output), actual.Sample(TwoHours, Output));
+        AssertSameStates(KernelStates(without), KernelStates(with));
         Assert.Equal(Fuel(without), Fuel(with));
     }
 
@@ -434,7 +439,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth);
         var expected = twin.Propagate(TwoHours, Options(kind));
         var actual = spacecraft.Propagate(TwoHours, Options(kind));
-        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
+        AssertSameStates(expected.Sample(TwoHours, Output), actual.Sample(TwoHours, Output));
         Assert.Equal(Fuel(twin), Fuel(spacecraft));
     }
 
@@ -490,7 +495,7 @@ public class CancellationTests
         var twin = NewSpacecraft(earth, withManeuver: false, covariance: covariance);
         var expected = twin.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
         var actual = spacecraft.Propagate(TwoHours, Options("RK") with { CovariancePropagation = null });
-        AssertSameStates(expected.RecordGridStates(), actual.RecordGridStates());
+        AssertSameStates(expected.Sample(TwoHours, Output), actual.Sample(TwoHours, Output));
         Assert.Equal(expected.GetCovariance(TwoHours.EndDate), actual.GetCovariance(TwoHours.EndDate));
     }
 
@@ -547,7 +552,7 @@ public class CancellationTests
         var exception = Assert.Throws<OperationCanceledException>(() =>
             spacecraft.Propagate(TwoHours, Options(kind, atmosphere), cts.Token));
 
-        // Assert: no stored state and no attitude record, and the initial orbit read again
+        // Assert: no solution and no attitude, and the initial orbit read again
         Assert.Equal(cts.Token, exception.CancellationToken);
         AssertLeftAsAStoppedRun(spacecraft);
         var at = Epoch.AddSeconds(30.0);
@@ -560,7 +565,7 @@ public class CancellationTests
     [Fact]
     public void AStopOfATleSpacecraft_ReadsSgp4Again()
     {
-        // Arrange: a TLE spacecraft propagated numerically, so that it reads its stored states
+        // Arrange: a TLE spacecraft propagated numerically, so that it reads its solution
         var tle = new Tle("ISS",
             "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
@@ -612,7 +617,7 @@ public class CancellationTests
     }
 
     [Fact]
-    public void ATokenCancelledInTheLastSegment_OfAnOuterIntegrator_LetsTheRunWriteItsOutputs()
+    public void ATokenCancelledInTheLastSegment_OfAnOuterIntegrator_LetsTheRunPublishItsSolution()
     {
         // Arrange: one segment, no maneuver
         var earth = NewEarth();
@@ -620,14 +625,14 @@ public class CancellationTests
         using var cts = new CancellationTokenSource();
         var integrator = new OuterIntegrator(earth, cts);
 
-        // Act: not read after the last segment, so the outputs, the attitude record and the stored states are written
+        // Act: not read after the last segment, so the solution and its attitude timeline are published to the spacecraft
         var solution = new CentralBodyPropagator(TwoHours, spacecraft, integrator).Propagate(cts.Token);
 
         // Assert
         Assert.True(cts.IsCancellationRequested);
         Assert.Equal(1, integrator.Segments);
         Assert.True(spacecraft.IsPropagated);
-        Assert.Equal(solution.RecordGridStates().Count, spacecraft.PropagatedStates.Length);
+        Assert.Same(solution, spacecraft.LastPropagation);
     }
 
     #endregion
@@ -660,7 +665,7 @@ public class CancellationTests
         Assert.Equal(cts.Token, exception.CancellationToken);
         Assert.True(atmosphere.CallsAfterCancel <= 12, $"{atmosphere.CallsAfterCancel}");
         Assert.True(first.IsPropagated);
-        Assert.Equal(TwoHours.EndDate, first.PropagatedStates[^1].Epoch);
+        Assert.Equal(TwoHours.EndDate, first.TrajectoryCoverage!.Value.EndDate);
         AssertLeftAsAStoppedRun(second);
         Assert.False(third.IsPropagated);
         Assert.Equal([new BatchProgress(1, 3)], reports);
@@ -716,8 +721,8 @@ public class CancellationTests
     [Fact]
     public void AScenarioStoppedInItsSecondSpacecraft_ReturnsNoSummary_AndIsNotSimulated()
     {
-        // Arrange: a star and two spacecraft, the second stopped 30 min into its run; in Velocity-Verlet, whose outputs
-        // are the cubic Hermite of its steps, so that the forces are read in the order of the epochs (an RK7(8) output is a
+        // Arrange: a star and two spacecraft, the second stopped 30 min into its run; in Velocity-Verlet, whose reads
+        // are the cubic Hermite of its steps, so that the forces are read in the order of the epochs (an RK7(8) read is a
         // shortened step from the start of its accepted step, whose forces the model would take for a new run)
         var earth = NewEarth();
         var scenario = new Scenario("Cancel", new IO.Astrodynamics.Mission.Mission("Cancel"), TwoHours);
@@ -738,7 +743,7 @@ public class CancellationTests
         Assert.Equal(0, atmosphere.CallsAfterCancel);
         Assert.True(star.IsPropagated);
         Assert.True(first.IsPropagated);
-        Assert.Equal(TwoHours.EndDate, first.PropagatedStates[^1].Epoch);
+        Assert.Equal(TwoHours.EndDate, first.TrajectoryCoverage!.Value.EndDate);
         AssertLeftAsAStoppedRun(second);
         Assert.False(scenario.IsSimulated);
     }
