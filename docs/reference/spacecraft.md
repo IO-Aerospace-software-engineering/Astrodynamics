@@ -720,11 +720,11 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
   2025-01-19, `AttitudeRecordTests`; the worst over Linux x64, Windows x64 and macOS arm64, CI run 41522747911,
   2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three; the rows of the
-  attitude, its rate and the spacecraft frame since 12.0.0 measured again, Linux x64, 2026-12-12):
+  attitude, its rate and the spacecraft frame since 12.0.0 measured again on the three, CI run 48950695632, 2026-12-12):
 
   | Quantity | Worst |
   |---|---:|
-  | The library's attitude against the closed form of its law, at every epoch (since 12.0.0, #955 C9: the law on the solution) | 7.2e-16 rad, SSB mode included |
+  | The library's attitude against the closed form of its law, at every epoch (since 12.0.0, #955 C9: the law on the solution) | 7.5e-16 rad (macOS arm64; 7.2e-16 rad on Linux and Windows), SSB mode included |
 | The library's attitude against `pxform` on its CK at its nodes and over a discrete attitude, outside the 1 µs before the changes (since 12.0.0, where the CK holds the law; 6.1e-10 rad in 2024 and 1.3e-9 rad in 2026 before, the SLERP of the same samples read between them) | 1.0e-15 rad |
   | The instrument axes against `pxform(instrument, J2000)`, at the nodes of the CK | 1.2e-15 rad (6.1e-10 rad and 1.3e-9 rad before 12.0.0) |
   | The CK at its nodes against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |

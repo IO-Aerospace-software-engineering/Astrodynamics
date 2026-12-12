@@ -311,7 +311,7 @@ each read: keep them loaded while the attitude is read. Before 12.0.0 the record
 one-sided within 0.5 s of an end of that interval (an activation, a change, an end of the solution), zero for a discrete
 attitude; it is computed only where a rate is needed, a velocity rotated into the spacecraft frame and the CK, the rotation
 alone (the instruments, the field-of-view searches) evaluating the law once. Against the exact rate of the LVLH frame of
-a two-body orbit, h / r² (`ExactAttitudeTests`, Linux x64, 2026-12-12):
+a two-body orbit, h / r² (`ExactAttitudeTests`, the same on Linux x64, Windows x64 and macOS arm64, CI run 48950695632, 2026-12-12):
 
 | Orbit | Central difference | One-sided, within 0.5 s of an end |
 |---|---:|---:|

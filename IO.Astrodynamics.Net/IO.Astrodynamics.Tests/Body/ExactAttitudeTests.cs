@@ -124,7 +124,7 @@ public class ExactAttitudeTests
         Assert.Equal(0.0, rotationOnly);
     }
 
-    // Twice the worst over Linux, Windows and macOS arm64 (provisional: Linux x64, 2026-12-12), rad/s: the central
+    // Twice the worst over Linux, Windows and macOS arm64 (CI run 48950695632, 2026-12-12, the same on the three), rad/s: the central
     // difference of the LVLH law over ±0.5 s against h / r², the exact rate of the LVLH frame of a two-body orbit, its
     // truncation near the perigee of the Molniya orbit, 1.078e-10 rad/s (7.4e-8 of the rate; 3.257e-13 rad/s on the LEO)
     private const double LvlhRate = 2.2e-10;
@@ -164,7 +164,7 @@ public class ExactAttitudeTests
         Assert.True(oneSided <= LvlhRateOneSided, $"one-sided {oneSided:E3} rad/s");
     }
 
-    // Twice the worst (provisional: Linux x64, 2026-12-12), rad/s: the one-sided difference within 0.5 s of an end of the
+    // Twice the worst over Linux, Windows and macOS arm64 (CI run 48950695632, 2026-12-12, the same on the three), rad/s: the one-sided difference within 0.5 s of an end of the
     // interval of the law, first order in its span: 1.595e-10 rad/s at the perigee of the Molniya orbit, where the angular
     // acceleration of the LVLH frame is zero, 1.444e-10 rad/s on the LEO
     private const double LvlhRateOneSided = 3.2e-10;

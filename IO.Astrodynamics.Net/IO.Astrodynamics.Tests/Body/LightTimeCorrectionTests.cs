@@ -713,8 +713,8 @@ public class LightTimeCorrectionTests
 
     // Reviews of #593 and #489, twice the worst on Linux x64, Windows x64 and macOS arm64 alike (the MEASURE lines, CI run
     // 44225490669), rounded up at two digits. The frame of a site centred on a third object takes the bounds above. The
-    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on Linux x64, 2026-12-12,
-    // provisional): geometric 2.752e-7 m and 3.466e-7 m/s, the velocity the rate of the law, its central difference over
+    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on the three alike, CI run
+    // 48950695632, 2026-12-12): geometric 2.752e-7 m and 3.466e-7 m/s, the velocity the rate of the law, its central difference over
     // ±0.5 s, 1.3e-15 rad/s from the rate of ITRF93 (the SLERP rate of a 10 s record before, 1.774e-8 m/s); corrected
     // 1.740e-5 m (1.666e-3 m before, the epoch of the centre read on the record at its 100 ns tick) and 7.696e-7 m/s. The
     // frame by name: the closed form of the same arithmetic, 0 on the three. The coordinate windows: 1.0e-7 s from
@@ -726,8 +726,8 @@ public class LightTimeCorrectionTests
     // on Windows x64 and macOS arm64 (3.210e-7 m on Linux x64) and 6.395e-11 m/s on Linux x64 (4.747e-11 m/s on the two
     // others), corrected 3.116e-7 m on Windows x64 and macOS arm64 (2.731e-7 m on Linux x64; the Earth from the Moon,
     // XCN+S) and 7.648e-9 m/s on Linux x64 (7.646e-9 m/s on the two others), as the other frames of a site above. The
-    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on Linux x64, 2026-12-12,
-    // provisional): geometric 2.347e-7 m and 3.423e-7 m/s, the rate of the law (1.753e-8 m/s with the rate of the record
+    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on the three alike, CI run
+    // 48950695632, 2026-12-12): geometric 2.347e-7 m and 3.423e-7 m/s, the rate of the law (1.753e-8 m/s with the rate of the record
     // before); corrected 3.265e-7 m (1.600e-3 m before) and 7.111e-7 m/s (the Moon from the Earth, XLT), as the rows of the
     // review of #593 above. The closed form of the centre rule against
     // spkezr_c in ITRF93: 2.403e-7 m and 7.670e-9 m/s on the three, its resolution; TEME, CIRS and TIRS are 0 from it on

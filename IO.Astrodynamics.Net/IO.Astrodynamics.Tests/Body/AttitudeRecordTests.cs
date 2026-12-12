@@ -94,13 +94,13 @@ public class AttitudeRecordTests
     /// <summary>The managed rotation against the CK (<c>pxform</c>) at its nodes and over a discrete attitude, off the leads,
     /// in 2024 and 2026: since #955 (C9) the CK holds the law there, which the managed attitude evaluates, the spacing of
     /// the encoded SCLK no longer entering (6.14e-10 rad and 1.29e-9 rad from 2025-01-19 before, the SLERP of the same
-    /// samples read between them). Worst 1.03e-15 rad (Nadir, RK7(8), ECLIPJ2000, Scenario; provisional, Linux x64,
-    /// 2026-12-12).</summary>
+    /// samples read between them). Worst 1.03e-15 rad on Linux x64, Windows x64 and macOS arm64 (Nadir, RK7(8), ECLIPJ2000,
+    /// Scenario; CI run 48950695632, 2026-12-12).</summary>
     internal const double ManagedAgainstCk = 2.1e-15;
 
     /// <summary>The managed angular velocity against <c>xf2rav(sxform(SC, J2000))</c> on the CK at its nodes and over a
-    /// discrete attitude, off the leads, rad/s: the rate written with the node. Worst 2.27e-18 rad/s (InstrumentTriad, VV,
-    /// FK4; provisional, Linux x64, 2026-12-12; 9.86e-13 rad/s before #955, the rate of the interpolation read between the
+    /// discrete attitude, off the leads, rad/s: the rate written with the node. Worst 2.27e-18 rad/s on the three platforms (InstrumentTriad,
+    /// VV, FK4; CI run 48950695632, 2026-12-12; 9.86e-13 rad/s before #955, the rate of the interpolation read between the
     /// nodes).</summary>
     internal const double RateAgainstCk = 4.6e-18;
 
@@ -119,8 +119,8 @@ public class AttitudeRecordTests
     internal const double DiscreteLaw = 9.7e-16;
 
     /// <summary>The boresight and the reference vector of an instrument in ICRF against <c>pxform(instrument, J2000)</c> at the
-    /// nodes of the CK and over a discrete attitude. Worst 1.21e-15 rad (LvlhAxes, VV, ECLIPJ2000, a TRIAD factory of #677;
-    /// provisional, Linux x64, 2026-12-12; 6.13e-10 rad and 1.29e-9 rad from 2025-01-19 before #955).</summary>
+    /// nodes of the CK and over a discrete attitude. Worst 1.21e-15 rad (LvlhAxes, VV, ECLIPJ2000, a TRIAD factory of #677,
+    /// Linux x64; 1.04e-15 rad on Windows x64 and macOS arm64; CI run 48950695632, 2026-12-12; 6.13e-10 rad and 1.29e-9 rad from 2025-01-19 before #955).</summary>
     internal const double InstrumentAgainstFrameKernel = 2.5e-15;
 
     /// <summary>The managed positions against <c>spkezr</c> on the SPK, m: the agreement of the library's Lagrange
@@ -158,19 +158,20 @@ public class AttitudeRecordTests
     /// <summary>The managed angular velocity against the rate of the law (a difference of its closed form over 0.1 s), rad/s:
     /// the central difference of the law over ±0.5 s (#955, C9), one-sided within 0.5 s of an end of its interval, whose
     /// first-order error, the angular acceleration of the law times a quarter of a second, is the worst. Worst 1.04e-6 rad/s
-    /// (InstrumentTriad, RK7(8), ICRF, SSB; provisional, Linux x64, 2026-12-12; 2.28e-5 rad/s before, the model of the
+    /// on the three platforms (InstrumentTriad, RK7(8), ICRF, SSB; CI run 48950695632, 2026-12-12; 2.28e-5 rad/s before, the model of the
     /// CK, the mean of the SLERP rates of the intervals at the samples, linear between them).</summary>
     internal const double RateAgainstLaw = 2.1e-6;
 
     /// <summary>The CK's angular velocity against the rate of the law, rad/s: the rates of the law at its nodes (#955, C9),
-    /// interpolated linearly between them by the CK. Worst 1.04e-6 rad/s (InstrumentTriad, RK7(8), ICRF, SSB; provisional,
-    /// Linux x64, 2026-12-12).</summary>
+    /// interpolated linearly between them by the CK. Worst 1.04e-6 rad/s on the three platforms (InstrumentTriad, RK7(8),
+    /// ICRF, SSB; CI run 48950695632, 2026-12-12).</summary>
     internal const double RateCkAgainstLaw = 2.1e-6;
 
     /// <summary>The managed attitude against the closed form of its law at every epoch read, between the nodes of the CK
-    /// included (#955, C9: the law on the solution), rad, SSB mode included. Worst 7.20e-16 rad (InstrumentTriad, RK7(8),
-    /// B1950; 7.10e-16 rad in SSB mode, LvlhImpulseAxes, RK7(8), ECLIPJ2000; provisional, Linux x64, 2026-12-12).</summary>
-    internal const double ManagedAgainstLaw = 1.5e-15;
+    /// included (#955, C9: the law on the solution), rad, SSB mode included. Worst 7.54e-16 rad on macOS arm64, 7.20e-16 rad on
+    /// Linux x64 and Windows x64 (InstrumentTriad, RK7(8), B1950; 7.10e-16 rad in SSB mode, LvlhImpulseAxes, RK7(8),
+    /// ECLIPJ2000; CI run 48950695632, 2026-12-12).</summary>
+    internal const double ManagedAgainstLaw = 1.6e-15;
 
     /// <summary>The CK at the entries of a continuous law against its closed form in SSB mode: the solution is relative to
     /// the Sun, the reference state relative to the Earth is its difference with the Earth's of <c>spkezr</c>, two vectors
@@ -210,8 +211,8 @@ public class AttitudeRecordTests
     /// <summary>The state of the spacecraft relative to the Earth in its own frame (<c>GetEphemeris</c>) against <c>spkezr</c>
     /// in the spacecraft frame on the written kernels, m and m/s, at the nodes of the CK and over a discrete attitude, where
     /// the CK holds the managed attitude (#955, C9): the agreement of the SPK with the states it writes
-    /// (<see cref="PositionAgainstSpk"/>), the floor of the CK no longer entering. Worst (provisional, Linux x64,
-    /// 2026-12-12, the TRIAD factories of #677 included) 5.25e-4 m and 6.11e-7 m/s (ImpulseTriad, VV, FK4, and other
+    /// (<see cref="PositionAgainstSpk"/>), the floor of the CK no longer entering. Worst (CI run 48950695632,
+    /// 2026-12-12, the same on Linux x64, Windows x64 and macOS arm64, the TRIAD factories of #677 included) 5.25e-4 m and 6.11e-7 m/s (ImpulseTriad, VV, FK4, and other
     /// rows alike); 4.57e-4 m and 5.27e-7 m/s from 2025-01-19 (NadirImpulseTriad, RK7(8), ECLIPJ2000, 2026); in SSB mode
     /// 5.86e-5 m (LvlhAxes, VV, ECLIPJ2000) and 1.16e-7 m/s (Nadir, VV, GALACTIC) without an impulse, 1.77e-3 m and
     /// 6.19e-7 m/s with one (LvlhImpulseAxes, RK7(8), ECLIPJ2000). Before #955 every read epoch, the floor of the CK's rotation times the
@@ -229,11 +230,12 @@ public class AttitudeRecordTests
 
     /// <summary>The same relative to the Sun, 1.5e11 m away, at the nodes of the CK: the SPK's agreement, the floor of the
     /// CK's rotation times the distance no longer entering (#955, C9; 88.2 m and 0.249 m/s before, 185 m and 0.527 m/s from
-    /// 2025-01-19). Worst 1.77e-3 m (LvlhImpulseAxes, RK7(8), ECLIPJ2000, SSB) and 6.96e-7 m/s (Prograde, VV,
-    /// B1950); 3.86e-4 m and 6.22e-7 m/s from 2025-01-19 (provisional, Linux x64, 2026-12-12).</summary>
+    /// 2025-01-19). Worst 1.77e-3 m (LvlhImpulseAxes, RK7(8), ECLIPJ2000, SSB) and 7.56e-7 m/s on macOS arm64
+    /// (Prograde, RK7(8), B1950; 6.96e-7 m/s on Linux x64 and Windows x64, Prograde, VV, B1950); 3.86e-4 m and 6.22e-7 m/s
+    /// from 2025-01-19 (CI run 48950695632, 2026-12-12).</summary>
     internal const double FramePositionSun = 3.6e-3;
 
-    internal const double FrameVelocitySun = 1.4e-6;
+    internal const double FrameVelocitySun = 1.6e-6;
     internal const double FramePositionSunAfter2025 = 7.8e-4;
     internal const double FrameVelocitySunAfter2025 = 1.3e-6;
 

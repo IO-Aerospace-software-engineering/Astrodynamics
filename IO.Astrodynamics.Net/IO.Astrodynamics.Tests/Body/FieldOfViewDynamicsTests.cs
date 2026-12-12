@@ -62,7 +62,7 @@ public class FieldOfViewDynamicsTests
     // 2026-11-02); gftfov at 1e-6 s, the managed search at 1 µs, the times in ticks of 100 ns. Since #955 (C9) the managed
     // search reads the exact law, the CK its nodes every second interpolated between them: the edges of the Sun in
     // instrument 792 after the impulse 2.9e-6 s (ellipsoid) and 2.3e-6 s (point) from gftfov in the six frames, every other
-    // row at most 1.0e-6 s as before (Linux x64, 2026-12-12, provisional)
+    // row at most 1.0e-6 s as before (the same on Linux x64, Windows x64 and macOS arm64, CI run 48950695632, 2026-12-12)
     private const double Limit = 5.8e-6;
 
     private static readonly TimeSpan Step = TimeSpan.FromSeconds(60.0);
