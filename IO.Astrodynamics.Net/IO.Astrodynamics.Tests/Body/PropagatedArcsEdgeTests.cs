@@ -42,27 +42,23 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// </remarks>
 public class PropagatedArcsEdgeTests
 {
-    /// <summary>The covariance of the state before an impulse against <see cref="PropagationSolution.GetCovariance"/> 1 µs
-    /// before it, relative to the largest element: the propagation of P over that microsecond. Worst 1.51e-9, the same on
-    /// the three platforms (Apogee, 10 s; CI run 41651463194).</summary>
-    internal const double CovarianceBefore = 3.1e-9;
-
     /// <summary>The covariance after an impulse less the covariance before it, velocity block, against the covariance of the
-    /// execution error written in the test from the four terms of Gates on the velocity jump of the stored states, relative
-    /// to the largest element of the latter: the rounding of the jump, a difference of two velocities of 7.8 km/s, in the
+    /// execution error written in the test from the four terms of Gates on the velocity jump of the stored states (of the
+    /// solution since #955, the covariance before it carried linearly from 1 and 2 µs before it), relative to the largest element of the latter: the rounding of the jump, a difference of two velocities of 7.8 km/s, in the
     /// σ_s² v vᵀ and σ_p² v vᵀ terms. Worst 6.13e-15, the same on the three platforms (Apogee from ECLIPJ2000, 2.31e-14 against
     /// 3.77 m²/s²; CI run 41651463194).</summary>
     internal const double ExecutionErrorJump = 1.3e-14;
-
-    /// <summary>The covariance of a stored state after an impulse, or of a filled one, against the solution's rotated to ICRF
-    /// by <c>pxform</c> in the test, relative to the largest element, from ECLIPJ2000: the rounding of the two rotations.
-    /// Worst 4.28e-16, the same on the three platforms (Apogee, 10 s; CI run 41651463194).</summary>
-    internal const double RotatedCovariance = 8.6e-16;
 
     /// <summary>The managed occultation and field-of-view edges near a burn against <c>gfoclt</c> and <c>gftfov</c> on the
     /// kernels the library writes, s. Worst 4.0e-7 s, four ticks of 100 ns, the same on the three platforms (the field of view
     /// and the occultation in RK7(8); CI run 41651463194).</summary>
     internal const double EdgesAgainstSpice = 8.0e-7;
+
+    /// <summary>The same in Velocity-Verlet since #955: the managed search reads the solution, the cubic Hermite of its
+    /// steps, and <c>gfoclt</c> and <c>gftfov</c> the Lagrange of the SPK at the output grid, 0.154 m apart in LEO at a step
+    /// of 10 s. 1.93e-5 s on Linux x64, Windows x64 and macOS arm64 alike (the occultation; CI run 48881200296, 2026-12-11); twice the
+    /// worst, rounded up.</summary>
+    internal const double EdgesAgainstSpiceVv = 3.9e-5;
 
     /// <summary>The TCA of a conjunction read through the stored states against the same analysis on the RK7(8) solutions:
     /// measured 0 on the three platforms (CI run 41651463194), below the resolution of a <see cref="Time"/>, one tick of 100 ns, which is
@@ -94,17 +90,9 @@ public class PropagatedArcsEdgeTests
 
     internal const double SpkVelocityAtTheEnd = 2.6e-12;
 
-    /// <summary>The managed reads at, between and after two impulses within 2 µs against the state after both, the solution
-    /// after the first with the second ΔV added, carried by the two-body Taylor of the second order, m and m/s (#579). Worst
-    /// 1.920e-9 m and 2.034e-12 m/s on Linux x64, Windows x64 and macOS arm64 alike (CI run 44225490669; 1 and 1.5 µs
-    /// apart): the read of the solution at the first impulse against the integrator's state there. Twice the worst, rounded
-    /// up at the second significant digit.</summary>
-    internal const double CloseImpulsesPosition = 3.9e-9;
-
-    internal const double CloseImpulsesVelocity = 4.1e-12;
-
-    /// <summary>The SPK against the managed reads at and between two impulses 1, 1.5 and 3 µs apart, m/s (#579); the
-    /// position is <see cref="PropagatedArcsTests.SpkAgainstManaged"/>'s. Worst 4.978e-7 m/s on Linux x64, Windows x64 and
+    /// <summary>The SPK at and between two impulses 1, 1.5 and 3 µs apart against the state after both (the managed reads
+    /// before #955, within 4.1e-12 m/s of it) or the solution, m/s (#579); the position is
+    /// <see cref="PropagatedArcsTests.SpkAgainstManaged"/>'s. Worst 4.978e-7 m/s on Linux x64, Windows x64 and
     /// macOS arm64 alike (CI run 44225490669; 3 µs apart, the epochs of the SPK doubles of 1.2e-7 s resolution). Twice the
     /// worst, rounded up.</summary>
     internal const double CloseImpulsesSpkVelocity = 1.0e-6;
@@ -201,7 +189,7 @@ public class PropagatedArcsEdgeTests
             {
                 // Just before the end: the later arc, filled
                 Assert.Equal(2, arcs.Count);
-                Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[1].Length);
+                Assert.Equal(SpkArcs.FilledArcStates, arcs[1].Length);
                 // The last state of the filled arc is the last output, the solution at the end
                 Assert.Equal(0.0, managedVelocity);
                 Assert.Equal(0.0, managedPosition);
@@ -209,78 +197,6 @@ public class PropagatedArcsEdgeTests
 
             Assert.True(spkVelocity <= SpkVelocityAtTheEnd, $"SPK at the end {spkVelocity:E3} m/s");
             Assert.True(spkPosition <= SpkAtTheEnd, $"SPK at the end {spkPosition:E3} m");
-        }
-        finally
-        {
-            SpiceApi.Instance.UnloadKernels(spk);
-            spk.Delete();
-        }
-    }
-
-    /// <summary>
-    /// An impulse at the end of the propagation, then a later window given to <c>AddPropagatedStates</c> after a gap: the
-    /// arc of one state that the impulse opens (#575), touching the arc before it, is no longer the last arc, and the SPK
-    /// still leaves it out (decision 90 of #668, decided by S. Guillet, 2026-11-23: decision 87 applies to arcs separated by
-    /// a gap; before the second review of lot L5a <c>WriteEphemeris</c> threw "Arc 1 holds fewer than two states", where
-    /// 8436db52 wrote the file). SPICE reads the state before the impulse at the end, the added states over their window
-    /// (the stored states, two-body from the state after the impulse) and no state in the gap (SPKINSUFFDATA); the managed
-    /// reads the state after the impulse at the end.
-    /// </summary>
-    [Theory]
-    [InlineData(4.0, -5515)]
-    [InlineData(10.0, -5516)]
-    public void ImpulseAtTheEnd_ThenALaterWindow_TheSpkLeavesOutTheArcOfOneState(double step, int naifId)
-    {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
-        var (sc, apogee) = Apogee(naifId, Leo(earth), earth);
-        var window = new Window(Start, Start.AddSeconds(2964.0));
-        var outputStep = TimeSpan.FromSeconds(step);
-        var solution = sc.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = outputStep }, OutputStep = outputStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        Assert.True(apogee.ThrustWindow.HasValue);
-        Assert.Equal(0.0, solution.Segments[^1].DurationSeconds);
-        var end = window.EndDate;
-        var after = Assert.Single(sc.PropagatedArcs[^1]);
-        var before = solution.Segments[0].Steps[^1];
-
-        // A later window, 600 s to 1 200 s after the end, every 60 s: an arc of its own after a gap (decision 83)
-        var added = Enumerable.Range(0, 11).Select(i => after.AtEpoch(end.AddSeconds(600.0 + 60.0 * i)).ToStateVector()).ToArray();
-        sc.AddPropagatedStates(added);
-        var arcs = sc.PropagatedArcs;
-        Assert.Equal(3, arcs.Count);
-        Assert.Single(arcs[1]);
-        Assert.Equal(added.Length, arcs[2].Length);
-
-        var spk = NewSpk(sc.Name.ToLowerInvariant() + "added");
-        sc.WriteEphemeris(spk);
-        SpiceApi.Instance.LoadKernels(spk);
-        try
-        {
-            var kernel = new Spacecraft(sc.NaifId, sc.Name, Start, 1000.0, 3000.0, new Clock(sc.Name + "K_CLK", 65536));
-            // At the end: the state before the impulse, where the managed read gives the state after it
-            var atEnd = kernel.GetGeometricStateRelativeTo(end, earth);
-            double endPosition = (atEnd.Position - before.EndPosition).Magnitude(), endVelocity = (atEnd.Velocity - before.EndVelocity).Magnitude();
-            var managedAtEnd = sc.GetGeometricStateRelativeTo(end, earth);
-            Assert.Equal(after.Velocity, managedAtEnd.Velocity);
-
-            // Over the added window: the managed reads, at the stored epochs and between them
-            double addedPosition = 0.0;
-            for (int i = 0; i < 2 * added.Length - 1; i++)
-            {
-                var epoch = added[0].Epoch.AddSeconds(30.0 * i);
-                addedPosition = System.Math.Max(addedPosition, (kernel.GetGeometricStateRelativeTo(epoch, earth).Position - sc.GetGeometricStateRelativeTo(epoch, earth).Position).Magnitude());
-            }
-
-            _output.WriteLine($"MEASURE decision 90 SPK after an added window, VV {step} s: arcs [{string.Join(",", arcs.Select(a => a.Length))}], at the end against the state before the impulse {endPosition:E2} m {endVelocity:E2} m/s, " +
-                              $"added window against the managed reads {addedPosition:E2} m");
-            Assert.True(endPosition <= SpkAtTheEnd, $"SPK at the end {endPosition:E3} m");
-            Assert.True(endVelocity <= SpkVelocityAtTheEnd, $"SPK at the end {endVelocity:E3} m/s");
-            Assert.True(addedPosition <= PropagatedArcsTests.SpkAgainstManaged, $"SPK over the added window {addedPosition:E3} m");
-
-            // The gap: no state in the SPK, none in the managed reads
-            var inGap = end.AddSeconds(300.0);
-            var spiceError = Assert.Throws<SpiceException>(() => kernel.GetGeometricStateRelativeTo(inGap, earth));
-            Assert.Equal("SPICE(SPKINSUFFDATA)", spiceError.ShortMessage);
-            Assert.Throws<InvalidOperationException>(() => sc.GetGeometricStateRelativeTo(inGap, earth));
         }
         finally
         {
@@ -320,7 +236,7 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(2, boundary.Length);
         LabelAssert.Equal(target < 1.0 ? window.StartDate : tc, boundary[0].Epoch);
         LabelAssert.Equal(target < 1.0 ? tc : window.EndDate, boundary[1].Epoch);
-        LabelAssert.Equal(window, spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(window, spacecraft.TrajectoryCoverage);
 
         var spk = NewSpk(spacecraft.Name.ToLowerInvariant());
         spacecraft.WriteEphemeris(spk);
@@ -430,18 +346,20 @@ public class PropagatedArcsEdgeTests
     /// <summary>
     /// Two chained user impulses less than 2 µs apart (#579, decided by S. Guillet, 2026-11-17): a trim of 1e-5 m/s, then
     /// 50 m/s along the velocity, the second aimed d after the first, on a 10 kg/s engine (the first burn, 6.8e-7 s, gates
-    /// the second 2.3e-7 s after the first), RK7(8) at 1e-12 about a point-mass Earth. Within 2 µs the impulses are one
-    /// epoch: the managed reads at the first impulse, between them and at the second, and the SPK, give the state after
-    /// both, against the reference built from the solution, <see cref="PropagationSolution.InterpolateAt"/> at the first
-    /// impulse (the state after it) with the second impulse's ΔV added, carried at that velocity to the epoch read. Before
-    /// the fix the read at the first impulse was the state before both, 50 m/s off, and an SPK read between them threw
-    /// SPICE(SPKINSUFFDATA). The control, 3 µs apart: two impulses, the read at the first the state after it, to the bit.
+    /// the second 2.3e-7 s after the first), RK7(8) at 1e-12 about a point-mass Earth. The managed reads are the solution as
+    /// it is at every epoch, at the first impulse the state after it, between them the state between them (#955, C6,
+    /// decided by S. Guillet, 2026-12-11: before, the stored states of #579's group gave the state after both); the SPK
+    /// keeps #579's group, the impulses within 2 µs one epoch, and gives the state after both at the first impulse,
+    /// between them and at the second, against the reference built from the solution,
+    /// <see cref="PropagationSolution.InterpolateAt"/> at the first impulse (the state after it) with the second impulse's
+    /// ΔV added, carried at that velocity to the epoch read. Before #579 an SPK read between them threw
+    /// SPICE(SPKINSUFFDATA). The control, 3 µs apart: two impulses, the SPK the solution.
     /// </summary>
     [Theory]
     [InlineData(1.0e-6, -5795)]
     [InlineData(1.5e-6, -5796)]
     [InlineData(3.0e-6, -5797)]
-    public void TwoImpulsesWithin2Microseconds_ReadsAndSpkGiveTheStateAfterBoth(double d, int naifId)
+    public void TwoImpulsesWithin2Microseconds_TheReadsAreTheSolution_TheSpkTheStateAfterBoth(double d, int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
         var spacecraft = new Spacecraft(naifId, $"PE{-naifId}", 1000.0, Leo(earth), 3000.0, new Clock($"PE{-naifId}_CLK", 65536));
@@ -458,12 +376,12 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(2, events.Length);
         var (t1, t2) = (events[0], events[1]);
         double separation = (t2 - t1).TotalSeconds;
-        bool oneEpoch = separation <= PropagatedEphemeris.SameEpochTolerance;
+        bool oneEpoch = separation <= SpkArcs.SameEpochTolerance;
         Assert.Equal(d < 2.0e-6, oneEpoch);
 
-        // The reference after both at t: the solution after the first impulse at t1, plus the second impulse's ΔV, carried
-        // to t by the second-order Taylor of the two-body motion, a = −GM r / |r|³ (the third order, 3e-12 m/s over 2 µs,
-        // below the reads); the control: the solution itself
+        // The reference of the SPK after both at t: the solution after the first impulse at t1, plus the second impulse's
+        // ΔV, carried to t by the second-order Taylor of the two-body motion, a = −GM r / |r|³ (the third order, 3e-12 m/s
+        // over 2 µs, below the reads); the control: the solution itself
         var (r1, v1) = solution.InterpolateAt(t1);
         var vAfter = v1 + burn.DeltaV;
         var a1 = r1 * (-earth.GM / System.Math.Pow(r1.Magnitude(), 3));
@@ -480,37 +398,28 @@ public class PropagatedArcsEdgeTests
         SpiceApi.Instance.LoadKernels(spk);
         try
         {
-            double managedR = 0.0, managedV = 0.0, spkR = 0.0, spkV = 0.0;
+            double spkR = 0.0, spkV = 0.0;
             foreach (var t in epochs)
             {
-                var (r, v) = Reference(t);
+                // The managed read: the solution, to the bit
+                var (rAt, vAt) = solution.InterpolateAt(t);
                 var read = spacecraft.GetEphemeris(t, earth, Frame.ICRF, Aberration.None);
-                managedR = System.Math.Max(managedR, (read.Position - r).Magnitude());
-                managedV = System.Math.Max(managedV, (read.Velocity - v).Magnitude());
-                // The windowed read, which throws on a SPICE error, against the managed read (the SPK's epochs are doubles of
+                Assert.Equal(rAt, read.Position);
+                Assert.Equal(vAt, read.Velocity);
+
+                // The windowed read, which throws on a SPICE error, against the reference (the SPK's epochs are doubles of
                 // 1.2e-7 s resolution in 2024: SpkAgainstManaged)
+                var (r, v) = Reference(t);
                 var fromSpk = SpiceApi.Instance.ReadEphemeris(new Window(t, t), 399, spacecraft.NaifId, Frame.ICRF, Aberration.None, TimeSpan.FromSeconds(1.0)).First().ToStateVector();
-                spkR = System.Math.Max(spkR, (fromSpk.Position - read.Position).Magnitude());
-                spkV = System.Math.Max(spkV, (fromSpk.Velocity - read.Velocity).Magnitude());
+                spkR = System.Math.Max(spkR, (fromSpk.Position - r).Magnitude());
+                spkV = System.Math.Max(spkV, (fromSpk.Velocity - v).Magnitude());
             }
 
             _output.WriteLine($"MEASURE #579 d = {d:R} s: impulses {separation:E3} s apart at S + {(t1 - Start).TotalSeconds:R} s, arcs [{string.Join(",", spacecraft.PropagatedArcs.Select(a => a.Length))}], " +
-                              $"managed {managedR:E3} m {managedV:E3} m/s against the state after both, SPK - managed {spkR:E3} m {spkV:E3} m/s");
+                              $"SPK - {(oneEpoch ? "the state after both" : "the solution")} {spkR:E3} m {spkV:E3} m/s");
             Assert.Equal(oneEpoch ? 2 : 3, spacecraft.PropagatedArcs.Count);
-            Assert.True(spkR <= PropagatedArcsTests.SpkAgainstManaged, $"SPK - managed {spkR:E3} m");
-            Assert.True(spkV <= CloseImpulsesSpkVelocity, $"SPK - managed {spkV:E3} m/s");
-            if (oneEpoch)
-            {
-                Assert.True(managedR <= CloseImpulsesPosition, $"managed {managedR:E3} m");
-                Assert.True(managedV <= CloseImpulsesVelocity, $"managed {managedV:E3} m/s");
-            }
-            else
-            {
-                var (rAt, vAt) = solution.InterpolateAt(t1);
-                var read = spacecraft.GetEphemeris(t1, earth, Frame.ICRF, Aberration.None);
-                Assert.Equal(rAt, read.Position);
-                Assert.Equal(vAt, read.Velocity);
-            }
+            Assert.True(spkR <= PropagatedArcsTests.SpkAgainstManaged, $"SPK {spkR:E3} m");
+            Assert.True(spkV <= CloseImpulsesSpkVelocity, $"SPK {spkV:E3} m/s");
         }
         finally
         {
@@ -520,22 +429,20 @@ public class PropagatedArcsEdgeTests
     }
 
     /// <summary>
-    /// The covariance mode with an impulse and its execution error (Gates' model): every stored state carries its covariance
-    /// (<c>Spacecraft.Propagate</c>'s contract), the states at the impulse included: before it, the covariance at the event;
-    /// after it, <see cref="PropagationSolution.GetCovariance"/> at the impulse (the later segment); the states of a filled
-    /// arc, that of their epoch; all rotated to ICRF, where the spacecraft stores them, by R6 = diag(R, R), R the matrix of
-    /// <c>pxform</c>, when the propagation starts from ECLIPJ2000. The jump of the velocity block at the impulse against the
-    /// covariance of the execution error, written here from the four terms of Gates (JPL TR 32-504, 1963, section III) on the
-    /// velocity jump of the stored states: σ_s² v vᵀ + σ_r² u uᵀ + σ_p² (V² I − v vᵀ) + σ_a² (I − u uᵀ). Through
-    /// <c>Spacecraft.Propagate</c> and <c>Scenario.Simulate</c>. On the prototype the two states at the impulse carried
-    /// none (review probe E2).
+    /// The covariance mode with an impulse and its execution error (Gates' model): the covariance of the solution jumps at
+    /// the impulse, <see cref="PropagationSolution.GetCovariance"/> at the impulse (the later segment) less the covariance
+    /// carried to the impulse from 1 and 2 µs before it, velocity block, by the covariance of the execution error, written here from the four terms of Gates (JPL TR 32-504,
+    /// 1963, section III) on the velocity jump of the solution: σ_s² v vᵀ + σ_r² u uᵀ + σ_p² (V² I − v vᵀ) + σ_a² (I − u uᵀ),
+    /// in the frame of the propagation (the model is invariant under a rotation). The reads of the spacecraft carry no
+    /// covariance (#955, C2, decided by S. Guillet, 2026-12-11: before, every stored state carried it, rotated to ICRF),
+    /// read from the solution. Through <c>Spacecraft.Propagate</c> and <c>Scenario.Simulate</c>, from ICRF and ECLIPJ2000.
     /// </summary>
     [Theory]
     [InlineData("Apogee", 10.0, "ICRF", "Propagate", -5511)]
     [InlineData("CombinedLate", 60.0, "ICRF", "Propagate", -5512)]
     [InlineData("Apogee", 10.0, "ECLIPJ2000", "Propagate", -5513)]
     [InlineData("Apogee", 10.0, "ICRF", "Scenario", -5514)]
-    public void Covariance_EveryStoredStateCarriesIt(string maneuver, double step, string frameName, string path, int naifId)
+    public void Covariance_JumpsByTheExecutionErrorAtTheImpulse_TheReadsCarryNone(string maneuver, double step, string frameName, string path, int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
         var frame = PropagatedArcsTests.FrameOf(frameName);
@@ -571,57 +478,20 @@ public class PropagatedArcsEdgeTests
             solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(step), ThirdBodies = [earth], CovariancePropagation = options ?? CovariancePropagationOptions.None });
         }
 
-        var stored = spacecraft.PropagatedStates;
-        var arcs = spacecraft.PropagatedArcs;
+        // Before the impulse: the integrator's state at the event (the boundary the run kept; the solution at tc reads the
+        // later segment, and the stored end of the step that holds the event lies past it, #574), and the covariance carried
+        // to the event from 1 and 2 µs before it, linearly (its second derivative over 1 µs, 1e-12 of the jump, below the
+        // rounding)
         var tc = solution.Segments[1].BaseEpoch;
-        var before = arcs[0][^1];
-        var after = arcs[1][0];
+        var vBefore = solution.Impulses[0].Before.Velocity;
+        var (_, vAfter) = solution.InterpolateAt(tc);
+        var p1 = solution.GetCovariance(tc.AddSeconds(-1.0e-6));
+        var p2 = solution.GetCovariance(tc.AddSeconds(-2.0e-6));
+        var pBefore = Matrix.Create(6, 6, (i, j) => 2.0 * p1.Get(i, j) - p2.Get(i, j));
+        var pAfter = solution.GetCovariance(tc);
 
-        // R, the matrix of pxform(frame, J2000), by the images of the axes; the covariance of the solution in ICRF, R6 P R6ᵀ
-        var q = SpiceApi.Instance.TransformFrame(Start, frame, Frame.ICRF).Rotation;
-        Vector3[] columns = [Vector3.VectorX.Rotate(q), Vector3.VectorY.Rotate(q), Vector3.VectorZ.Rotate(q)];
-        double R(int i, int j) => i switch { 0 => columns[j].X, 1 => columns[j].Y, _ => columns[j].Z };
-        Matrix InIcrf(Matrix p)
-        {
-            if (frame == Frame.ICRF) return p;
-            var rotatedTerms = new double[6, 6];
-            for (int i = 0; i < 6; i++)
-            for (int j = 0; j < 6; j++)
-            {
-                double value = 0.0;
-                for (int k = 0; k < 6; k++)
-                for (int l = 0; l < 6; l++)
-                {
-                    double rik = i / 3 == k / 3 ? R(i % 3, k % 3) : 0.0;
-                    double rjl = j / 3 == l / 3 ? R(j % 3, l % 3) : 0.0;
-                    value += rik * p.Get(k, l) * rjl;
-                }
-
-                rotatedTerms[i, j] = value;
-            }
-            var rotated = new Matrix(rotatedTerms);
-
-            return rotated;
-        }
-
-        static double Relative(Matrix a, Matrix b)
-        {
-            double worst = 0.0, scale = 0.0;
-            for (int i = 0; i < 6; i++)
-            for (int j = 0; j < 6; j++)
-            {
-                worst = System.Math.Max(worst, System.Math.Abs(a.Get(i, j) - b.Get(i, j)));
-                scale = System.Math.Max(scale, System.Math.Abs(b.Get(i, j)));
-            }
-
-            return worst / scale;
-        }
-
-        double beforeDelta = Relative(before.Covariance!.Value, InIcrf(solution.GetCovariance(tc.AddSeconds(-1e-6))));
-        double afterDelta = Relative(after.Covariance!.Value, InIcrf(solution.GetCovariance(tc)));
-        // The covariance of the execution error, the four terms of Gates on the velocity jump v of the stored states (the
-        // model is invariant under a rotation, so it is written in ICRF)
-        var v = after.Velocity - before.Velocity;
+        // The covariance of the execution error, the four terms of Gates on the velocity jump v of the solution
+        var v = vAfter - vBefore;
         double speed = v.Magnitude();
         var u = v / speed;
         double sr2 = error.ResolutionSigma * error.ResolutionSigma, ss2 = error.ShutoffSigma * error.ShutoffSigma;
@@ -639,41 +509,17 @@ public class PropagatedArcsEdgeTests
         for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
         {
-            double delta = after.Covariance.Value.Get(i + 3, j + 3) - before.Covariance.Value.Get(i + 3, j + 3);
+            double delta = pAfter.Get(i + 3, j + 3) - pBefore.Get(i + 3, j + 3);
             jump = System.Math.Max(jump, System.Math.Abs(delta - le[3 * i + j]));
         }
 
-        // The filled states: the covariance of their epoch
-        double filled = 0.0;
-        int filledStates = 0;
-        foreach (var arc in arcs.Where(a => a.Length == PropagatedEphemeris.FilledArcStates))
-        {
-            for (int i = 1; i < arc.Length - 1; i++)
-            {
-                filled = System.Math.Max(filled, Relative(arc[i].Covariance!.Value, InIcrf(solution.GetCovariance(arc[i].Epoch))));
-                filledStates++;
-            }
-        }
+        // The reads of the spacecraft, at the impulse and between the outputs: no covariance
+        var reads = new[] { tc, tc.AddSeconds(-0.5 * step), tc.AddSeconds(0.5 * step), Start, window.EndDate }
+            .Select(t => spacecraft.GetEphemeris(t, earth, Frame.ICRF, Aberration.None)).ToArray();
 
-        _output.WriteLine($"MEASURE #540 covariance {maneuver} {step} s {frameName} {path}: {stored.Count(x => x.Covariance == null)} of {stored.Length} stored states without P, " +
-                          $"before - GetCovariance(tc - 1 us) {beforeDelta:E2}, after - GetCovariance(tc) {afterDelta:E2} (relative), " +
-                          $"velocity jump - L_e of Gates {jump:E2} m2/s2 (L_e {leScale:E2}), {filledStates} filled states - GetCovariance {filled:E2}");
-        Assert.All(stored, x => Assert.NotNull(x.Covariance));
-        Assert.True(beforeDelta <= CovarianceBefore, $"before {beforeDelta:E3}");
+        _output.WriteLine($"MEASURE #540 covariance {maneuver} {step} s {frameName} {path}: velocity jump - L_e of Gates {jump:E2} m2/s2 (L_e {leScale:E2})");
+        Assert.All(reads, x => Assert.Null(x.Covariance));
         Assert.True(jump <= ExecutionErrorJump * leScale, $"jump - L_e {jump:E3}");
-        if (frame == Frame.ICRF)
-        {
-            // Without a rotation, the covariance of the solution itself, to the bit
-            Assert.Equal(0.0, afterDelta);
-            Assert.Equal(0.0, filled);
-        }
-        else
-        {
-            Assert.True(afterDelta <= RotatedCovariance, $"after {afterDelta:E3}");
-            Assert.True(filled <= RotatedCovariance, $"filled {filled:E3}");
-        }
-
-        Assert.Equal(maneuver == "CombinedLate" ? PropagatedEphemeris.FilledArcStates - 2 : 0, filledStates);
     }
 
     /// <summary>
@@ -698,13 +544,13 @@ public class PropagatedArcsEdgeTests
         var solution = spacecraft.Propagate(new Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var arc = spacecraft.PropagatedArcs[0];
         var tc = solution.Segments[1].BaseEpoch;
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arc.Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arc.Length);
         LabelAssert.Equal(Start, arc[0].Epoch);
         LabelAssert.Equal(tc, arc[^1].Epoch);
         double span = (tc - Start).TotalSeconds;
         for (int i = 1; i < arc.Length - 1; i++)
         {
-            LabelAssert.Equal(Start.AddSeconds(span * i / (PropagatedEphemeris.FilledArcStates - 1)), arc[i].Epoch);
+            LabelAssert.Equal(Start.AddSeconds(span * i / (SpkArcs.FilledArcStates - 1)), arc[i].Epoch);
             var expected = solution.GetStateVector(arc[i].Epoch);
             Assert.Equal(expected.Position, arc[i].Position);
             Assert.Equal(expected.Velocity, arc[i].Velocity);
@@ -734,9 +580,9 @@ public class PropagatedArcsEdgeTests
         var stored = run.Spacecraft.PropagatedStates;
         int atImpulses = 0;
         double worst = 0.0, worstBefore = 0.0;
-        foreach (var output in run.Solution.StateVectors)
+        foreach (var output in run.Solution.RecordGridStates())
         {
-            var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= PropagatedEphemeris.SameEpochTolerance);
+            var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= SpkArcs.SameEpochTolerance);
             if (tc == default) continue;
             atImpulses++;
             Assert.DoesNotContain(stored, x => x.Epoch == output.Epoch && x.Epoch != tc);
@@ -749,9 +595,9 @@ public class PropagatedArcsEdgeTests
                 worst = System.Math.Max(worst, error);
         }
 
-        int atTc = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Contains(o.Epoch));
-        int tickAfter = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
-        int tickBefore = run.Solution.StateVectors.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
+        int atTc = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Contains(o.Epoch));
+        int tickAfter = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
+        int tickBefore = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
         _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:E3} m");
         Assert.True(atImpulses > 0);
         Assert.Equal(expectedAtTc, atTc);
@@ -765,19 +611,18 @@ public class PropagatedArcsEdgeTests
 
     /// <summary>
     /// <c>AddPropagatedStates</c>: without a propagation the states make one arc, read as before 11.0.0 (the Lagrange
-    /// interpolation of the 8 nearest of all, to the bit) and written as one segment; after a propagation each state goes to
-    /// the arc of its epoch, the later one at an impulse; a propagation replaces the states added before it (they were merged
-    /// before 11.0.0).
+    /// interpolation of the 8 nearest of all, to the bit) and written as one segment; a propagation replaces the states added
+    /// before it (they were merged before 11.0.0), and its spacecraft refuses states (#955, C5).
     /// </summary>
     [Fact]
-    public void AddPropagatedStates_ToTheArcOfTheirEpoch_AndReplacedByAPropagation()
+    public void AddPropagatedStates_OneArc_ReplacedByAPropagation_ThenRefused()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
         var (source, _) = Apogee(-5541, Leo(earth), earth);
         var window = new Window(Start, Start.AddHours(2.0));
         var step = TimeSpan.FromSeconds(10.0);
         var sourceSolution = source.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        var outputs = sourceSolution.StateVectors.Take(200).ToArray();
+        var outputs = sourceSolution.RecordGridStates().Take(200).ToArray();
 
         // Without a propagation: one arc, the former read
         var added = new Spacecraft(-5542, "PE5542", 1000.0, Leo(earth), 3000.0, new Clock("PE5542_CLK", 65536));
@@ -812,33 +657,17 @@ public class PropagatedArcsEdgeTests
         Assert.Equal(outputs.Length, added.PropagatedStates.Length);
         Assert.Same(utcReplacement, added.PropagatedStates[6]);
 
-        // After a propagation: the arc of each epoch
+        // A propagation replaces the states added before it, and a spacecraft that holds its solution refuses states (#955,
+        // C5, decided by S. Guillet, 2026-12-11: before, each state went to the arc of its epoch, the later one at an
+        // impulse)
         var (propagated, _) = Apogee(-5543, Leo(earth), earth);
         propagated.AddPropagatedStates(new StateVector(Leo(earth).Position, Leo(earth).Velocity, earth, Start.AddSeconds(3.3), Frame.ICRF));
         var solution = propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        // The propagation replaced the state added before it
         Assert.DoesNotContain(propagated.PropagatedStates, x => x.Epoch == Start.AddSeconds(3.3));
-        var tc = solution.Segments[1].BaseEpoch;
-        var lengths = propagated.PropagatedArcs.Select(a => a.Length).ToArray();
-        var early = solution.GetStateVector(tc.AddSeconds(-3.0));
-        var late = solution.GetStateVector(tc.AddSeconds(3.0));
-        var atImpulse = solution.GetStateVector(tc);
-        propagated.AddPropagatedStates(early, late, atImpulse);
         var arcs = propagated.PropagatedArcs;
-        Assert.Equal(lengths[0] + 1, arcs[0].Length);
-        Assert.Equal(lengths[1] + 1, arcs[1].Length);
-        Assert.Contains(arcs[0], x => x.Epoch == early.Epoch);
-        Assert.Contains(arcs[1], x => x.Epoch == late.Epoch);
-        // At the impulse, the state after it is replaced
-        Assert.Same(atImpulse, arcs[1][0]);
-        // Before every arc and after every arc: the first and the last
-        var first = new StateVector(Leo(earth).Position, Leo(earth).Velocity, earth, Start.AddSeconds(-5.0), Frame.ICRF);
-        var last = solution.GetStateVector(window.EndDate);
-        last = new StateVector(last.Position, last.Velocity, earth, window.EndDate.AddSeconds(5.0), Frame.ICRF);
-        propagated.AddPropagatedStates(first, last);
-        Assert.Same(first, propagated.PropagatedArcs[0][0]);
-        Assert.Same(last, propagated.PropagatedArcs[^1][^1]);
-        LabelAssert.Equal(new Window(first.Epoch, last.Epoch), propagated.InterpolatedStatesWindow);
+        Assert.Throws<InvalidOperationException>(() => propagated.AddPropagatedStates(solution.GetStateVector(Start.AddSeconds(3.3))));
+        Assert.Equal(arcs.Select(a => a.Length), propagated.PropagatedArcs.Select(a => a.Length));
+        LabelAssert.Equal(solution.Window, propagated.TrajectoryCoverage!.Value);
     }
 
     // The segments of an SPK by dafus where the native library is known to export CSPICE (Linux), null elsewhere
@@ -965,7 +794,7 @@ public class PropagatedArcsEdgeTests
 
         _output.WriteLine($"MEASURE #540 occultation near a burn {key.Replace('|', ' ')}: edges at tc + [{string.Join(", ", edges.Select(x => x.ToString("F3")))}] s, managed - gfoclt {worst:E2} s");
         Assert.NotEmpty(edges);
-        Assert.True(worst <= EdgesAgainstSpice, $"managed - gfoclt {worst:E3} s");
+        Assert.True(worst <= (run.Integrator == "RK78" ? EdgesAgainstSpice : EdgesAgainstSpiceVv), $"managed - gfoclt {worst:E3} s");
     }
 
     /// <summary>

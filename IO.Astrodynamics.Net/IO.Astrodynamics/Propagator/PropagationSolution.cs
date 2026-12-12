@@ -19,18 +19,26 @@ namespace IO.Astrodynamics.Propagator;
 /// At maneuver boundaries, returns the post-maneuver state for epochs at or after the event.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Built by the propagators of the library only: its constructor and mutators are internal, and its collections
-/// (<see cref="Segments"/>, <see cref="StateVectors"/>, <see cref="Maneuvers"/>, and the steps of each segment) are
-/// read-only views, so a published solution cannot be changed (decision 55 of #668, decided by S. Guillet, 2026-11-23,
-/// #796: before 11.0.0 a caller could add a segment or a step, extending its window, or replace an output state). An
-/// <see cref="IPropagator"/> implemented outside the library subclasses <see cref="PropagatorBase"/>, or returns the
-/// solution of a library propagator it delegates to.
+/// (<see cref="Segments"/>, <see cref="Maneuvers"/>, and the steps of each segment) are read-only views, so a published
+/// solution cannot be changed (decision 55 of #668, decided by S. Guillet, 2026-11-23, #796: before 11.0.0 a caller could
+/// add a segment or a step, extending its window, or replace an output state). An <see cref="IPropagator"/> implemented
+/// outside the library subclasses <see cref="PropagatorBase"/>, or returns the solution of a library propagator it
+/// delegates to.
+/// </para>
+/// <para>
+/// The solution is the one source of a propagated trajectory (#955, decided by S. Guillet, 2026-12-11): a propagation
+/// stores its accepted steps and nothing else, the spacecraft reads its solution at the epoch asked
+/// (<c>GetEphemeris</c>, the window searches, the conjunction analysis, the OPM), and a grid of states is an explicit
+/// request, <see cref="Sample"/>. The output states of 11.x (<c>StateVectors</c>, every <c>PropagationOptions.OutputStep</c>)
+/// are removed: their states were those of <see cref="GetStateVector"/> at their epochs, bit for bit.
+/// </para>
 /// </remarks>
 public sealed class PropagationSolution
 {
     private readonly List<PropagationSegment> _segments = new();
     private readonly ReadOnlyCollection<PropagationSegment> _segmentsView;
-    private ReadOnlyCollection<StateVector> _stateVectors = Array.AsReadOnly(Array.Empty<StateVector>());
 
     /// <summary>A solution of no segment, filled by the propagator that builds it.</summary>
     internal PropagationSolution()
@@ -42,11 +50,6 @@ public sealed class PropagationSolution
     /// Ordered propagation segments, a read-only view.
     /// </summary>
     public IReadOnlyList<PropagationSegment> Segments => _segmentsView;
-
-    /// <summary>
-    /// The output states, every output step from the start and at the end of the window, a read-only view.
-    /// </summary>
-    public IReadOnlyList<StateVector> StateVectors => _stateVectors;
 
     /// <summary>
     /// The maneuvers the run executed, one record each in execution order, attitudes included (decision 57 of #668,
@@ -71,9 +74,33 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The force model of the propagation, kept without the steps by RK7(8) and Velocity-Verlet, for the avoidance
-    /// options of the conjunction assessment (#402); null for another integrator.
+    /// options of the conjunction assessment (#402) and the steps of Velocity-Verlet beyond the ends of the solution
+    /// (<see cref="StateWithin"/>, #955); null for another integrator.
     /// </summary>
     internal PropagationForceModel ForceModel { get; set; }
+
+    /// <summary>
+    /// The impulses of the propagation, in epoch order, each with the state of the integrator at its event before the
+    /// maneuver executes and the state the maneuver gives, in the frame of the propagation (#540): the arcs of the SPK of
+    /// the spacecraft (<c>Spacecraft.WriteEphemeris</c>, the #579 group of impulses within 2 µs) and the impulses of its
+    /// trajectory (the occultation step, decision 106 of #668). Empty for a solution built otherwise.
+    /// </summary>
+    internal IReadOnlyList<ImpulseBoundary> Impulses { get; set; } = Array.Empty<ImpulseBoundary>();
+
+    /// <summary>
+    /// The epochs the attitude record of the run is sampled at and the SPK of the spacecraft is written at, TDB labels in
+    /// epoch order: every <c>PropagationOptions.OutputStep</c> from the start in the time argument, then the end of the
+    /// window (#741, choice 6 of #668). The grid of the former output states, which #955 keeps for the attitude record and
+    /// the kernels until they take a window and a step of their own; empty for a solution built otherwise.
+    /// </summary>
+    internal IReadOnlyList<Time> RecordEpochs { get; set; } = Array.Empty<Time>();
+
+    /// <summary>
+    /// The rotation from the frame of the propagation to ICRF, constant for an inertial frame, read once by the run at the
+    /// start of its window; null when the propagation runs in ICRF. The reads of the spacecraft take it (#535), so that a
+    /// read at an epoch is bit for bit the state the former output there stored.
+    /// </summary>
+    internal Quaternion? ToIcrfRotation { get; set; }
 
     /// <summary>
     /// The time argument of the propagation, which maps an epoch to the seconds of its segments (#501): TT about the
@@ -82,9 +109,9 @@ public sealed class PropagationSolution
     internal PropagationTimeArgument TimeArgument { get; set; } = PropagationTimeArgument.Tdb;
 
     /// <summary>
-    /// The label of the end of the window, set by the propagator when the propagation ends there rather than on its
-    /// output grid: a grid that ends before the window (#741), or in TT one that misses its end by the drift
-    /// (<see cref="PropagationTimeArgument.EndsAtWindowEnd"/>); null otherwise.
+    /// The label of the end of the window, set by every numerical propagation (#955: before, only when its output grid
+    /// did not end there, #741); null for a solution of <see cref="TlePropagator"/> or one built by hand, whose end is that
+    /// of its last segment.
     /// </summary>
     internal Time? WindowEnd { get; set; }
 
@@ -255,15 +282,6 @@ public sealed class PropagationSolution
             : ForceParameters.None);
 
     /// <summary>
-    /// Set the sampled output state vectors, behind a read-only view; internal since 11.0.0 (decision 55 of #668). The
-    /// caller hands the array over and no longer writes it.
-    /// </summary>
-    internal void SetOutputStates(StateVector[] states)
-    {
-        _stateVectors = Array.AsReadOnly(states ?? throw new ArgumentNullException(nameof(states)));
-    }
-
-    /// <summary>
     /// Add a completed segment to the solution; internal since 11.0.0 (decision 55 of #668).
     /// </summary>
     internal void AddSegment(PropagationSegment segment)
@@ -297,7 +315,7 @@ public sealed class PropagationSolution
     /// </para>
     /// <para>
     /// Internal since 11.0.0 (decision 54 of #668, decided by S. Guillet, 2026-11-23): the library's readers that rely on
-    /// its clamp (the outputs, the attitude samples, the conjunction analysis); the public reader is
+    /// its clamp (the attitude samples, the grid of the SPK, the conjunction analysis); the public reader is
     /// <see cref="GetStateVector"/>, which names the frame and the observer and throws outside <see cref="Window"/>.
     /// </para>
     /// </remarks>
@@ -441,9 +459,7 @@ public sealed class PropagationSolution
     /// <remarks>
     /// In covariance mode, inside an integration step, the state and its covariance cost one shortened RK7(8) step with
     /// the variational equations: 12 evaluations of the forces (the first stage the acceleration the accepted step
-    /// stored, #956) and 13 of their partial derivatives. The output states
-    /// (<see cref="StateVectors"/>) are computed the same way, so a fine output grid makes a propagation of the
-    /// covariance markedly slower than one of the state transition matrix only (see the reference page).
+    /// stored, #956) and 13 of their partial derivatives; <see cref="Sample"/> reads every state of its grid that way.
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
     /// end, which reads the values at the end.</param>
@@ -465,10 +481,173 @@ public sealed class PropagationSolution
     }
 
     /// <summary>
+    /// The states of the solution on a grid: one at each epoch of <paramref name="window"/> sampled every
+    /// <paramref name="step"/>, <c>window.Sample(step, includeEnd: true)</c>, the grid of every window read of the library
+    /// (decision 9 of #668), each state <see cref="GetStateVector"/> at its epoch, with its covariance in covariance mode
+    /// (#955, decided by S. Guillet, 2026-12-11).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The grid is in the time scale of the start of <paramref name="window"/>: the output states of 11.x about the Earth
+    /// were uniform in TT, so a TT window gives that grid, a TDB window drifting from it by up to 29 µs a day. The end of
+    /// the window is appended however close it lies to the last point of the grid: no state of the list is interpolated,
+    /// so the rule of 11.x that replaced a point within a tenth of the step by the end (#741) does not apply.
+    /// </para>
+    /// <para>
+    /// It replaces <c>StateVectors</c> and <c>PropagationOptions.OutputStep</c>, removed in 12.0.0: a propagation computes
+    /// no state on a grid unless one is asked for. Each state of an RK7(8) solution costs a shortened step inside an
+    /// accepted step (see <see cref="GetStateVector"/>).
+    /// </para>
+    /// </remarks>
+    /// <param name="window">The window of the grid, within <see cref="Window"/> (one tick allowed at each end).</param>
+    /// <param name="step">The step of the grid, positive.</param>
+    /// <returns>The states, in epoch order, in the frame of the propagation and relative to its central body
+    /// (<see cref="Observer"/>, <see cref="Frame"/>).</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, naming <c>step</c>; or
+    /// <paramref name="window"/> leaves <see cref="Window"/>, naming <c>window</c>, the rule of the reads of a solution
+    /// (decision 81 of #668).</exception>
+    /// <exception cref="InvalidOperationException">The solution holds no segment, or was not built by a propagator (no
+    /// observer and frame).</exception>
+    public IReadOnlyList<StateVector> Sample(Window window, TimeSpan step)
+    {
+        if (step <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), step, "The step of a sampling must be positive.");
+        }
+
+        var span = Window;
+        if (!Covers(window.StartDate, EpochTick) || !Covers(window.EndDate, EpochTick))
+        {
+            throw new ArgumentOutOfRangeException(nameof(window), window,
+                $"The window [{window.StartDate}, {window.EndDate}] leaves the window of the solution, [{span.StartDate}, {span.EndDate}].");
+        }
+
+        var states = new List<StateVector>();
+        foreach (var epoch in window.Sample(step, includeEnd: true))
+        {
+            states.Add(GetStateVector(epoch));
+        }
+
+        return states.AsReadOnly();
+    }
+
+    /// <summary>
+    /// The state at <paramref name="epoch"/>, in the frame of the propagation and relative to its central body, without
+    /// its covariance: the read of a propagated spacecraft (#955). Inside the solution, <see cref="InterpolateAt"/>, the
+    /// state of <see cref="GetStateVector"/> bit for bit, the state after an impulse at its epoch (#540, #575); up to
+    /// <paramref name="margin"/> seconds before its start or after its end, the light time of a corrected read (#527), the
+    /// dynamics stepped beyond the end (<see cref="Extrapolate"/>); null further out.
+    /// </summary>
+    /// <param name="epoch">The epoch, in any scale.</param>
+    /// <param name="margin">The seconds a read may lie outside the solution, zero or positive.</param>
+    internal (Vector3 Position, Vector3 Velocity)? StateWithin(in Time epoch, double margin)
+    {
+        if (_segments.Count == 0)
+        {
+            return null;
+        }
+
+        // Inside the window of the solution, compared as instants: a read one tick outside it is outside (#527)
+        var window = Window;
+        if (epoch >= window.StartDate && epoch <= window.EndDate)
+        {
+            return InterpolateAt(epoch);
+        }
+
+        if (margin <= 0.0)
+        {
+            return null;
+        }
+
+        // Outside, within the margin and one tick of rounding of the light time; seconds of zero or less past an end
+        // (the label of a TT end, a tick from the seconds of its time argument) read at that end
+        double allowance = margin + EpochTick;
+        if (epoch < window.StartDate)
+        {
+            double beforeStart = -TimeArgument.SecondsBetween(_segments[0].BaseEpoch, epoch);
+            return beforeStart > allowance ? null : beforeStart <= 0.0 ? InterpolateAt(epoch) : Extrapolate(false, beforeStart);
+        }
+
+        var last = _segments[^1];
+        double afterEnd = TimeArgument.SecondsBetween(last.BaseEpoch, epoch) - last.DurationSeconds;
+        return afterEnd > allowance ? null : afterEnd <= 0.0 ? InterpolateAt(epoch) : Extrapolate(true, afterEnd);
+    }
+
+    /// <summary>
+    /// The state <paramref name="seconds"/> of the time argument past the end of the solution (<paramref name="forward"/>)
+    /// or before its start, the dynamics of the propagation stepped beyond it (#955, C7, decided by S. Guillet, 2026-12-11;
+    /// before, the 8-point Lagrange polynomial of the stored states was extrapolated, 1.02e3 m off 1.28 s past a dense
+    /// window): in RK7(8), shortened steps from the end of the last accepted step, its end acceleration their first stage,
+    /// and back from the start of the first, its start acceleration their first stage, each sub-step no longer than the
+    /// largest of the 8 accepted steps nearest that end (<see cref="AdjacentStepSize"/>); in Velocity-Verlet, steps of the integrator; for an integrator outside the library, the
+    /// cubic Hermite of the last or the first step, extrapolated. The forces read past the caches of the propagation read
+    /// the data provider.
+    /// </summary>
+    private (Vector3 Position, Vector3 Velocity) Extrapolate(bool forward, double seconds)
+    {
+        var segment = forward ? _segments[^1] : _segments[0];
+        if (segment.Steps.Count == 0)
+        {
+            throw new InvalidOperationException("Segment contains no steps.");
+        }
+
+        var step = forward ? segment.Steps[^1] : segment.Steps[0];
+        double maximumStep = AdjacentStepSize(forward);
+        if (Dynamics != null)
+        {
+            return Dynamics.Extrapolate(segment, forward, seconds, maximumStep);
+        }
+
+        if (ForceModel != null && segment.Context is { } context)
+        {
+            return ForceModel.Extrapolate(segment, forward, seconds, context, TimeArgument);
+        }
+
+        if (!(step.StepSizeSeconds > 0.0))
+        {
+            // The step of zero length of an impulse at the end of the propagation (#575): its state and acceleration, to
+            // second order
+            double dt = forward ? seconds : -seconds;
+            return (step.EndPosition + step.EndVelocity * dt + step.EndAcceleration * (0.5 * dt * dt),
+                step.EndVelocity + step.EndAcceleration * dt);
+        }
+
+        double t = forward ? step.CumulativeTime + step.StepSizeSeconds + seconds : step.CumulativeTime - seconds;
+        return PropagationSegment.HermiteInterpolate(step, t);
+    }
+
+    // The longest sub-step of the dynamics stepped beyond the end (forward) or the start of the solution: the largest of its
+    // last (first) AdjacentSteps accepted steps of positive length, across segments, so that the remainder of a step that
+    // lands on the window end (down to the landing tolerance, 1e-12 of the duration) or the short segment of a late
+    // impulse does not set it (review of #955: a step of 1e-6 s made 1.3e6 sub-steps for the light time from the Moon);
+    // the step of zero length of an impulse at the end of the propagation (#575) holds no motion
+    private const int AdjacentSteps = 8;
+
+    private double AdjacentStepSize(bool forward)
+    {
+        double largest = 0.0;
+        int found = 0;
+        for (int i = 0; i < _segments.Count && found < AdjacentSteps; i++)
+        {
+            var steps = _segments[forward ? _segments.Count - 1 - i : i].Steps;
+            for (int k = 0; k < steps.Count && found < AdjacentSteps; k++)
+            {
+                double size = steps[forward ? steps.Count - 1 - k : k].StepSizeSeconds;
+                if (size > 0.0)
+                {
+                    largest = System.Math.Max(largest, size);
+                    found++;
+                }
+            }
+        }
+
+        return found > 0 ? largest : double.PositiveInfinity;
+    }
+
+    /// <summary>
     /// The state at <paramref name="epoch"/> with its covariance, from one shortened step: the state is that of
-    /// <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so that the last
-    /// output epoch never falls outside by the rounding of the step sizes. The output states of a propagation of the
-    /// covariance.
+    /// <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so that the end of
+    /// the window never falls outside by the rounding of the step sizes.
     /// </summary>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance.</exception>
     internal StateVector StateAndCovarianceAt(Time epoch)
@@ -486,7 +665,8 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The mass and coefficients of the spacecraft in the segment that holds <paramref name="epoch"/>, the later one at a
-    /// maneuver; null outside RK7(8). Read by the CDM export (A/m of the consider parameters).
+    /// maneuver; null for a segment the library's integrators did not fill (a solution of an outside integrator, of
+    /// <see cref="TlePropagator"/> or built by hand). Read by the CDM export (A/m of the consider parameters).
     /// </summary>
     internal ForceEvaluationContext? ContextAt(in Time epoch) => SegmentAt(epoch, out _).Context;
 

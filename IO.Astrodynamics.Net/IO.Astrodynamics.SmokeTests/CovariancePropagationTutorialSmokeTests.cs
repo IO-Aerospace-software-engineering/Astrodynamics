@@ -123,11 +123,12 @@ public class CovariancePropagationTutorialSmokeTests
         Matrix extended = solution.GetExtendedCovariance(t);  // 8×8: x, y, z, vx, vy, vz, Cd, Cr
         Console.WriteLine($"σ_x: {System.Math.Sqrt(p.Get(0, 0)):F1} m, " +
                           $"consider parameters: {string.Join(", ", solution.ExtendedCovarianceParameters)}");
-        Console.WriteLine($"Output states with P: {solution.StateVectors.Count(s => s.Covariance.HasValue)}");
+        var sampled = solution.Sample(window, TimeSpan.FromSeconds(600.0));  // every 10 min, each state with its P
+        Console.WriteLine($"States with P: {sampled.Count(s => s.Covariance.HasValue)}");
 
         Assert.Equal(8, extended.Rows);
         Assert.Equal(p.Get(0, 0), state.Covariance.Value.Get(0, 0));
-        Assert.All(solution.StateVectors, s => Assert.True(s.Covariance.HasValue));
+        Assert.All(sampled, s => Assert.True(s.Covariance.HasValue));
 
         // Section "An impulsive maneuver with its execution error"
         var tank = new FuelTank("TANK", 50.0, 50.0, "model", "sn1");

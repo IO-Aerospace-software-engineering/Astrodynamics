@@ -218,7 +218,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// ellipsoid, in closed form), sampled at the step, its extremes searched between the samples, and its sign changes
         /// located by Brent's method to 1 µs, CSPICE's <c>SPICE_GF_CNVTOL</c>. No state outside the search window is read,
         /// except the light-time corrected epoch of the target, up to its light time before the start (reception) or after
-        /// the end (transmission, XLT and XCN), which a propagated spacecraft target allows outside its propagated states
+        /// the end (transmission, XLT and XCN), which a propagated spacecraft target allows outside its propagated trajectory
         /// (#527, decided by S. Guillet, 2026-11-17); a window holding
         /// at a bound of the search starts or ends there.
         /// </para>
@@ -261,7 +261,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentException">The step is not given, a convergence tolerance is given on CSPICE's search, or
         /// SPICE does not know the target frame (<c>options</c>, SPICE's error as inner exception); the target is the
         /// instrument's spacecraft, or an ellipsoid without radii.</exception>
-        /// <exception cref="InvalidOperationException">On the managed path, the search window leaves the propagated states of
+        /// <exception cref="InvalidOperationException">On the managed path, the search window leaves the propagated trajectory of
         /// the instrument's spacecraft or of a spacecraft target, which would be extrapolated, or meets a gap between the
         /// windows given to <see cref="Spacecraft.AddPropagatedStates"/> (#792): the state of the spacecraft (decisions 81 and
         /// 86 of #668, decided by S. Guillet, 2026-11-23, lot L6; <see cref="ArgumentException"/> before 11.0.0). The field of view cannot be searched: an angular radius above

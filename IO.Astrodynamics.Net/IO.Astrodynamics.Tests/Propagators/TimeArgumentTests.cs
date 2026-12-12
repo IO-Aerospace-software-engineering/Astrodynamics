@@ -102,11 +102,11 @@ public class TimeArgumentTests
         if (tags == "UTC leap second")
         {
             Assert.Equal(3601.0, reference);
-            Assert.Equal(7, solution.StateVectors.Count);
+            Assert.Equal(7, solution.RecordGridStates().Count);
         }
 
         WindowEndAssert.ReachesTheEndOf(window, solution);
-        LabelAssert.Equal(window.EndDate.ToTdb(), solution.StateVectors[^1].Epoch);
+        LabelAssert.Equal(window.EndDate.ToTdb(), solution.RecordGridStates()[^1].Epoch);
 
         // Kepler over the reference seconds, so that the dynamics are checked at the reference time too: the bound of the
         // length moves the end by up to |v| times it
@@ -137,17 +137,10 @@ public class TimeArgumentTests
         double integrated = WindowEndAssert.IntegratedSeconds(solution);
         double reference = DynamicalTimeReference.TdbSecondsBetween(window.StartDate, window.EndDate);
         Assert.Same(PropagationTimeArgument.Tdb, solution.TimeArgument);
-        // A grid that ends before the window (the leap second's 3 601 s) ends at the window end (#741), the others on
-        // their grid
-        if (labels.Length.TotalSeconds > 6.0 * Step.TotalSeconds)
-        {
-            LabelAssert.Equal(labels.EndDate, solution.WindowEnd);
-            LabelAssert.Equal(labels.EndDate, solution.StateVectors[^1].Epoch);
-        }
-        else
-        {
-            Assert.Null(solution.WindowEnd);
-        }
+        // The solution ends at the window end on every numerical path (#955: before, only where its output grid did not
+        // reach it, #741), and so does the grid of the attitude record (the former outputs)
+        LabelAssert.Equal(labels.EndDate, solution.WindowEnd);
+        LabelAssert.Equal(labels.EndDate, solution.RecordEpochs[^1]);
 
         Assert.Equal(expected, integrated, 9);
         Assert.InRange(labels.Length.TotalSeconds - reference, -DynamicalTimeReference.SeriesBound - 2e-7,
@@ -252,7 +245,7 @@ public class TimeArgumentTests
                 _ => scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = Step, CovariancePropagation = new CovariancePropagationOptions() })
             };
 
-            var expected = (overload == 0 ? velocityVerlet : rk78).StateVectors;
+            var expected = (overload == 0 ? velocityVerlet : rk78).RecordGridStates();
             var actual = spacecraft.PropagatedStates.ToArray();
             Assert.Equal(expected.Count, actual.Length);
             for (int i = 0; i < actual.Length; i++)
@@ -269,14 +262,14 @@ public class TimeArgumentTests
     }
 
     [Fact]
-    public void MonteCarlo_TheStatisticsAreAtTheLabelsOfThePropagation()
+    public void MonteCarlo_TheStatisticsAreOnTheGridOfTheWindow()
     {
         // Arrange: two runs from a LEO with a covariance, over a UTC hour
         var window = WindowOf("UTC");
         var initial = PropagatorsTestCovariance(Leo(window.StartDate.ToTdb()));
-        var reference = Spacecraft(-5021, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = Step, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = Step,
             RunCount = 2, Seed = 501, TemplateSpacecraft = Spacecraft(-5022, initial), Window = window,
             Propagation = new PropagationOptions
             {
@@ -289,10 +282,11 @@ public class TimeArgumentTests
         // Act
         var result = MonteCarloPropagator.Propagate(config);
 
-        // Assert: the epochs of the statistics are the output labels, uniform in TT, the last the end of the window
+        // Assert: the epochs of the statistics are the grid of the window in the scale of its start, its end included
+        // (#955, C11: before, the output labels of the propagation, TDB, uniform in TT)
         Assert.Equal(2, result.SuccessCount);
-        LabelAssert.Equal(reference.StateVectors.Select(s => s.Epoch), result.EpochStatistics.Select(s => s.Epoch));
-        LabelAssert.Equal(window.EndDate.ToTdb(), result.EpochStatistics[^1].Epoch);
+        LabelAssert.Equal(window.Sample(Step, includeEnd: true), result.EpochStatistics.Select(s => s.Epoch));
+        LabelAssert.Equal(window.EndDate, result.EpochStatistics[^1].Epoch);
     }
 
     [Theory]
@@ -337,7 +331,7 @@ public class TimeArgumentTests
             window.EndDate));
         _output.WriteLine($"MEASURE {frameName}: RK7(8) at 1e-13 against Kepler over the TT length {error:E3} m");
         Assert.Same(PropagationTimeArgument.Tt, solution.TimeArgument);
-        Assert.Equal(frame, solution.StateVectors[^1].Frame);
+        Assert.Equal(frame, solution.RecordGridStates()[^1].Frame);
         WindowEndAssert.ReachesTheEndOf(window, solution);
         Assert.True(error < KeplerBound, $"{error:E3} m from Kepler");
     }
@@ -413,7 +407,7 @@ public class TimeArgumentTests
 
             // Assert
             if (!WindowEndAssert.Reaches(window, solution) ||
-                solution.StateVectors[^1].Epoch != window.EndDate.ToTdb())
+                solution.RecordGridStates()[^1].Epoch != window.EndDate.ToTdb())
             {
                 failures.Add($"{window.StartDate} to {window.EndDate}: ends at {solution.End}");
                 continue;
@@ -572,8 +566,8 @@ public class TimeArgumentTests
 
         // Assert: the states of SGP4 at the TDB grid of the window, the first and the last bit for bit
         Assert.Same(PropagationTimeArgument.Tdb, solution.TimeArgument);
-        LabelAssert.Equal(tle.ToStateVector(start), solution.StateVectors.First(x => x.Epoch == start));
-        LabelAssert.Equal(tle.ToStateVector(end), solution.StateVectors.First(x => x.Epoch == end));
+        LabelAssert.Equal(tle.ToStateVector(start), solution.GetStateVector(start));
+        LabelAssert.Equal(tle.ToStateVector(end), solution.GetStateVector(end));
     }
 
     // An hour from 2021-03-20 12:00 TDB, by the tags of its ends; the UTC hour across the leap second of 2016-12-31
@@ -615,8 +609,8 @@ public class TimeArgumentTests
         var integrator = new RK78Integrator(1e-13, 1e-13);
         integrator.AddForce(new GravitationalAcceleration(body));
         var propagator = options == null
-            ? new CentralBodyPropagator(window, spacecraft, integrator, Step)
-            : new CentralBodyPropagator(window, spacecraft, integrator, Step, options);
+            ? new CentralBodyPropagator(window, spacecraft, integrator)
+            : new CentralBodyPropagator(window, spacecraft, integrator, options);
         return propagator.Propagate();
     }
 
@@ -628,15 +622,20 @@ public class TimeArgumentTests
         return (solution.Segments[^1].Steps[^1].EndPosition - new Vector3(state[0], state[1], state[2])).Magnitude();
     }
 
+    // The solutions read on one grid of the window, bit for bit
     private static void AssertSameStates(PropagationSolution expected, PropagationSolution actual, string path)
     {
-        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
-        for (int i = 0; i < expected.StateVectors.Count; i++)
+        LabelAssert.Equal(expected.Window.StartDate, actual.Window.StartDate);
+        LabelAssert.Equal(expected.Window.EndDate, actual.Window.EndDate);
+        var expectedStates = expected.Sample(expected.Window, Step);
+        var actualStates = actual.Sample(actual.Window, Step);
+        Assert.Equal(expectedStates.Count, actualStates.Count);
+        for (int i = 0; i < expectedStates.Count; i++)
         {
-            Assert.True(expected.StateVectors[i].Epoch.EqualsExact(actual.StateVectors[i].Epoch) &&
-                        expected.StateVectors[i].Position == actual.StateVectors[i].Position &&
-                        expected.StateVectors[i].Velocity == actual.StateVectors[i].Velocity,
-                $"{path}: state {i} {actual.StateVectors[i].Position} against {expected.StateVectors[i].Position}");
+            Assert.True(expectedStates[i].Epoch.EqualsExact(actualStates[i].Epoch) &&
+                        expectedStates[i].Position == actualStates[i].Position &&
+                        expectedStates[i].Velocity == actualStates[i].Velocity,
+                $"{path}: state {i} {actualStates[i].Position} against {expectedStates[i].Position}");
         }
     }
 }

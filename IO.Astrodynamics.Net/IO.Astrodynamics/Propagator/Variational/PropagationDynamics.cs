@@ -127,6 +127,12 @@ internal sealed class PropagationDynamics
     /// <summary>Observer of the integrated state.</summary>
     internal ILocalizable Observer { get; }
 
+    /// <summary>
+    /// What the dynamics propagate, for the message of the re-entrance guard of the evaluations
+    /// (<see cref="SolutionEvaluationGuard"/>, #955): the spacecraft of the propagation.
+    /// </summary>
+    internal string OwnerName { get; init; } = "a propagation";
+
     /// <summary>Frame of the integrated state.</summary>
     internal Frame Frame { get; }
 
@@ -190,6 +196,7 @@ internal sealed class PropagationDynamics
                     : $"Q holds {_cumulativeQ.Length} values with process noise or covariance; got {q.Length}.",
                 nameof(q));
 
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             EvaluateCore(segment, data, t, y, q);
@@ -221,6 +228,7 @@ internal sealed class PropagationDynamics
                 $"({dimension}×{dimension}); got {covariance.Length}.", nameof(covariance));
 
         var data = VariationalData(segment);
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
@@ -244,7 +252,8 @@ internal sealed class PropagationDynamics
     /// <summary>
     /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, the same as
     /// <see cref="StateAt"/> bit for bit, and the propagated covariance there, from one shortened step inside a step: the
-    /// output states of a propagation of the covariance (D3).
+    /// states <see cref="PropagationSolution.GetStateVector"/> and <see cref="PropagationSolution.Sample"/> give in
+    /// covariance mode (D3).
     /// </summary>
     /// <param name="segment">The segment.</param>
     /// <param name="t">Seconds from its base epoch.</param>
@@ -262,6 +271,7 @@ internal sealed class PropagationDynamics
         if (segment.Steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
 
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             var state = EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
@@ -279,6 +289,7 @@ internal sealed class PropagationDynamics
         Span<double> ySegment, Span<double> qSegment)
     {
         var data = VariationalData(segment);
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             return ShortenedStepCore(segment, data, step, tau, ySegment, qSegment);
@@ -311,6 +322,7 @@ internal sealed class PropagationDynamics
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
             return (step.EndPosition, step.EndVelocity);
 
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             return StateInsideStep(segment, k, t - step.CumulativeTime);
@@ -396,6 +408,62 @@ internal sealed class PropagationDynamics
     }
 
     /// <summary>
+    /// The state <paramref name="seconds"/> of the time argument past the end of <paramref name="segment"/>
+    /// (<paramref name="forward"/>) or before its start: steps of the dynamics beyond it, each no longer than
+    /// <paramref name="maximumStep"/>, the first from the end of its last accepted step with the end acceleration of that
+    /// step as its first stage, or back from the start of its first with its start acceleration (#955, C7), in the context
+    /// of the segment; the later steps evaluate their first stage. The light-time margin of the reads of a propagated
+    /// spacecraft beyond the ends of its solution (#527).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The segment holds no steps or no context.</exception>
+    internal (Vector3 Position, Vector3 Velocity) Extrapolate(PropagationSegment segment, bool forward, double seconds,
+        double maximumStep)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        if (segment.Steps.Count == 0)
+            throw new InvalidOperationException("Segment contains no steps.");
+
+        var context = ContextOf(segment);
+        var step = forward ? segment.Steps[^1] : segment.Steps[0];
+        var position = forward ? step.EndPosition : step.StartPosition;
+        var velocity = forward ? step.EndVelocity : step.StartVelocity;
+        var acceleration = forward ? step.EndAcceleration : step.StartAcceleration;
+        double t = forward ? step.CumulativeTime + step.StepSizeSeconds : step.CumulativeTime;
+        int count = double.IsFinite(maximumStep) && maximumStep > 0.0
+            ? (int)System.Math.Max(1.0, System.Math.Ceiling(seconds / maximumStep))
+            : 1;
+        double h = (forward ? seconds : -seconds) / count;
+        using (SolutionEvaluationGuard.Enter(OwnerName))
+        lock (_lock)
+        {
+            using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
+            {
+                _stepper.Context = context;
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 nextPosition, nextVelocity;
+                    if (i == 0)
+                    {
+                        _stepper.StepFromStartAcceleration(position, velocity, acceleration, segment.BaseEpoch, t, h,
+                            out nextPosition, out nextVelocity, out _, out _);
+                    }
+                    else
+                    {
+                        _stepper.Step(position, velocity, segment.BaseEpoch, t, h, out nextPosition, out nextVelocity,
+                            out _, out _);
+                    }
+
+                    position = nextPosition;
+                    velocity = nextVelocity;
+                    t += h;
+                }
+            }
+        }
+
+        return (position, velocity);
+    }
+
+    /// <summary>
     /// The acceleration of the forces at the start of accepted step <paramref name="k"/> of <paramref name="segment"/>,
     /// evaluated in the context of the segment as the first stage of a step from it would be; equal to the
     /// <see cref="AcceptedStep.StartAcceleration"/> the propagation stored, which the shortened steps take in its place
@@ -407,6 +475,7 @@ internal sealed class PropagationDynamics
         ArgumentNullException.ThrowIfNull(segment);
         var context = ContextOf(segment);
         var step = segment.Steps[k];
+        using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
             using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))

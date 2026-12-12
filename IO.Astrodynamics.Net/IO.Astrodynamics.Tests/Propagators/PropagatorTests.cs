@@ -44,7 +44,7 @@ public class PropagatorTests
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
         var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = System.Array.Empty<CelestialItem>() });
         var solution = propagator.Propagate();
-        var energy = solution.StateVectors
+        var energy = solution.RecordGridStates()
             .Select(x => x.RelativeTo(earth, Aberration.None).ToStateVector().SpecificOrbitalEnergy())
             .ToArray();
         var min = energy.Min();
@@ -61,7 +61,7 @@ public class PropagatorTests
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
         var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
         var solution = propagator.Propagate();
-        var orbitalParams = solution.StateVectors.First().RelativeTo(PlanetsAndMoons.EarthBody, Aberration.None) as StateVector;
+        var orbitalParams = solution.RecordGridStates().First().RelativeTo(PlanetsAndMoons.EarthBody, Aberration.None) as StateVector;
         Assert.Equal(orbit, orbitalParams, TestHelpers.StateVectorComparer);
     }
 
@@ -74,10 +74,10 @@ public class PropagatorTests
         var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(5)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) }, OutputStep = TimeSpan.FromSeconds(2.0), ThirdBodies = [Barycenters.SolarSystemBarycenter] });
 
         var solution = propagator.Propagate();
-        var state = solution.StateVectors[0];
-        var state1 = solution.StateVectors[1];
-        var state2 = solution.StateVectors[2];
-        var state3 = solution.StateVectors[3];
+        var state = solution.RecordGridStates()[0];
+        var state1 = solution.RecordGridStates()[1];
+        var state2 = solution.RecordGridStates()[2];
+        var state3 = solution.RecordGridStates()[3];
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public class PropagatorTests
 
         var solution = propagator.Propagate();
 
-        var stateVectors = solution.StateVectors.ToArray();
+        var stateVectors = solution.RecordGridStates().ToArray();
         // The grid of round(L/ΔT) + 1 outputs; one that ends before the window gains the window end (#741: 10 s at 3 s,
         // a grid to 9 s, then 10 s; 100 s at 7 s, to 98 s, then 100 s), one that rounds it up ends at the window end in
         // place of its last point (choice 6 of #668, since 11.0.0: 5 s at 2 s, 0, 2, 4 s, then 5 s; before, to 6 s)
@@ -149,7 +149,7 @@ public class PropagatorTests
 
         var solution = propagator.Propagate();
 
-        var firstEphemeris = solution.StateVectors.First()
+        var firstEphemeris = solution.RecordGridStates().First()
             .RelativeTo(PlanetsAndMoons.EarthBody, Aberration.None) as StateVector;
 
         var posDiff = (firstEphemeris.Position - orbit.Position).Magnitude();
@@ -186,16 +186,16 @@ public class PropagatorTests
         }
 
         IIntegrator integrator = new VVIntegrator(forces, deltaT, initialState);
-        var propagator2 = new Propagator.CentralBodyPropagator(window, spc2, integrator, deltaT);
+        var propagator2 = new Propagator.CentralBodyPropagator(window, spc2, integrator);
 
         var solution1 = propagator1.Propagate();
         var solution2 = propagator2.Propagate();
 
-        var results1 = solution1.StateVectors.ToArray();
-        var results2 = solution2.StateVectors.ToArray();
+        var results1 = solution1.Sample(window, deltaT);
+        var results2 = solution2.Sample(window, deltaT);
 
-        Assert.Equal(results1.Length, results2.Length);
-        for (int i = 0; i < results1.Length; i++)
+        Assert.Equal(results1.Count, results2.Count);
+        for (int i = 0; i < results1.Count; i++)
         {
             Assert.Equal(results1[i].Position.X, results2[i].Position.X, 6);
             Assert.Equal(results1[i].Position.Y, results2[i].Position.Y, 6);
@@ -219,7 +219,7 @@ public class PropagatorTests
 
         var solution = propagator.Propagate();
 
-        var firstEphemeris = solution.StateVectors.First()
+        var firstEphemeris = solution.RecordGridStates().First()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         var posDiff = (firstEphemeris!.Position - orbit.Position).Magnitude();

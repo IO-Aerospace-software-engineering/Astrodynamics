@@ -6,7 +6,7 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 
 | Component | Thread-safe? | Guidance |
 |-----------|-------------|----------|
-| SPICE API | Yes (global lock) | Safe but serialized — may limit parallel scaling |
+| SPICE API | Yes (global lock) | Safe but serialized — may limit parallel scaling; it is taken after the lock of a propagator and before the lock of an attitude record, never the other way ([The Lock Order](#the-lock-order)) |
 | Integrator instances | No | The options entry points (`PropagationOptions`) build one per run, every task of a batch and every run of a Monte Carlo campaign included. The constructor of `CentralBodyPropagator` that takes an integrator holding its forces uses the instance given: an integrator belongs to one propagator, a second propagator given it throwing `ArgumentException` (`integrator`, #782); give each propagator its own (11.0.0: the factories and the flag members that took an instance were removed, R07 of #668) |
 | `PropagationOptions`, `RK78IntegratorOptions`, `VVIntegratorOptions` | Yes | Immutable values: one serves any number of runs, each building its own integrator, forces and geopotential field |
 | `CelestialBody` without geopotential | Yes | Two-body gravity is stateless |
@@ -18,22 +18,24 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 | `Nrlmsise00Model` | Yes | Thread-safe atmospheric model; its calls are serialized on a lock of the instance, so one configured model shared by parallel propagations serializes their densities (4 threads × 200 000 densities: 5.8 s on one instance, 0.9 s on one per thread). The default atmosphere of an Earth built without a model is one instance per thread |
 | `Nrlmsise00` (the low-level model) | No | Keeps intermediate values and work arrays between calls; `Nrlmsise00Model` serializes its calls to its own instance |
 | `CentralBodyPropagator.Propagate` (and `PropagatorBase.Propagate` of a subclass) on one instance | Serialized per propagator instance | A run holds the lock of the forces of its instance for the whole run, the forces you added included, so two concurrent `Propagate` calls on one instance and the evaluations of its earlier solutions serialize with it (decision 28 of lot L4 of #668); see [The Lock of a Propagator Instance](#the-lock-of-a-propagator-instance) for the rule on code a run calls. Separate instances on separate spacecraft run concurrently; two instances on one spacecraft refuse the second run ([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)) |
-| A run on a `Spacecraft` (`Spacecraft.Propagate`, a `CentralBodyPropagator`, `TlePropagator`, `Scenario.Simulate`, a batch task) | **No**, checked: one run at a time per spacecraft | A run re-arms its spacecraft and writes its stored states, attitude record, tanks and executed maneuvers. Every run takes the run guard of its spacecraft, so a second run on it while one holds it, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, or nested in the run, throws `InvalidOperationException` before anything changes, and so does `SetManeuvers` ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668); two calls on one `PropagatorBase` instance (a `CentralBodyPropagator`) serialize instead, while a second call on a running `TlePropagator`, which has no instance lock, is refused. See [One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft) |
+| A run on a `Spacecraft` (`Spacecraft.Propagate`, a `CentralBodyPropagator`, `TlePropagator`, `Scenario.Simulate`, a batch task) | **No**, checked: one run at a time per spacecraft | A run re-arms its spacecraft and writes its attitude record, tanks and executed maneuvers, and publishes its solution at its end. Every run takes the run guard of its spacecraft, so a second run on it while one holds it, through another propagator, `Spacecraft.Propagate`, a `TlePropagator`, a scenario or a batch, or nested in the run, throws `InvalidOperationException` before anything changes, and so does `SetManeuvers` ([#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), decisions 43 and 96 of #668); two calls on one `PropagatorBase` instance (a `CentralBodyPropagator`) serialize instead, while a second call on a running `TlePropagator`, which has no instance lock, is refused. See [One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft) |
 | The maneuver detectors a custom `IIntegrator` receives (`IEventDetector`, in `IntegrateSegment`) | For its `IntegrateSegment` call only | A run disarms every detector it built when it ends, completed, stopped or thrown, and a later `Evaluate` or `HandleEvent` throws `InvalidOperationException`, changing nothing (decision 95 of #668). The rule holds for the calls that start after the end of the run: a call already in progress on another thread when the run ends completes, and no lock is added to the detector (decision 98 of #668, decided by S. Guillet, 2026-11-24: 12 of 300 runs of a probe whose thread called `HandleEvent` in a loop burned fuel after `Propagate` returned, in the third review of L5a). A detector that has executed its impulse, or started to and thrown, throws `InvalidOperationException` at a later call (decision 97 of #668). Use the detectors on the thread of the call, within it, and leave `HandleEvent` to the propagation; see [Event Detection](../reference/event-detection.md#the-maneuver-detector) |
-| `PropagationSolution.GetStateVector` of an RK7(8) solution | Serialized per propagator instance | Evaluates the forces of the propagation (a shortened RK7(8) step) under the lock of the forces of its propagator, one per instance, shared by the solutions of all its runs and held by each run (#782: before, a lock per solution, so an evaluation of an earlier solution could run concurrently with a later run of the same instance over the same forces). Solutions of different propagators may be queried concurrently: each evaluates the forces of its own propagation, with its own geopotential field since 11.0.0 (before, solutions sharing a `CelestialBody` with a geopotential could not) |
+| `PropagationSolution.GetStateVector` and `Sample` of an RK7(8) solution | Serialized per propagator instance | Evaluates the forces of the propagation (a shortened RK7(8) step) under the lock of the forces of its propagator, one per instance, shared by the solutions of all its runs and held by each run (#782: before, a lock per solution, so an evaluation of an earlier solution could run concurrently with a later run of the same instance over the same forces). Solutions of different propagators may be queried concurrently: each evaluates the forces of its own propagation, with its own geopotential field since 11.0.0 (before, solutions sharing a `CelestialBody` with a geopotential could not) |
+| The reads of a propagated spacecraft (`GetEphemeris`, `GetGeometricStateRelativeTo`, the window searches, the conjunction analysis with an `ILocalizable`, `ToOpm`) | Serialized per propagator instance | They read the solution of its last propagation ([The trajectory](../reference/spacecraft.md#the-trajectory)), under the lock of its propagator: the reads of one spacecraft from several threads serialize, where the reads of its stored states ran in parallel before 12.0.0 ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955)); reads of spacecraft of different propagators run concurrently. The tables given by `AddPropagatedStates` are read without a lock |
 | `PropagationSolution.GetStateTransitionMatrix`, `GetParameterSensitivity`, `GetCovariance`, `GetExtendedCovariance` (and the internal `InterpolateAt`, `EvaluateVariational`, `EvaluateCovariance`, `EvaluateExtendedCovariance`) | Serialized per propagator instance | Same lock and the same rule as `GetStateVector`: they evaluate the forces of their propagation inside a step |
-| A published `PropagationSolution` and `Spacecraft.ExecutedManeuvers` | Yes | Immutable from outside the library: its segments, steps, output states and records are read-only views (decision 55 of #668), and `ExecutedManeuvers` is a new read-only list per run, swapped in at the re-arm (empty) and at each maneuver the run executes (a new list that adds it, decision 58), so a reader on another thread during a run sees the maneuvers executed so far and a list once read never changes |
+| A published `PropagationSolution` and `Spacecraft.ExecutedManeuvers` | Yes | Immutable from outside the library: its segments, steps and records are read-only views (decision 55 of #668), and `ExecutedManeuvers` is a new read-only list per run, swapped in at the re-arm (empty) and at each maneuver the run executes (a new list that adds it, decision 58), so a reader on another thread during a run sees the maneuvers executed so far and a list once read never changes |
 | `ConjunctionAssessment.Analyze`, `AnalyzeAll` with a propagated covariance, `EvaluateAvoidance` | Serialized per propagator instance | The replay of the variational equations, the propagations of the non-linearity index and of the avoidance options use the forces of the participant's propagation (in RK7(8) or by Velocity-Verlet for the avoidance options), under the lock of the forces of its propagator, which its solution and the force model its spacecraft keeps carry, each with its own geopotential field |
 | Managed occultation search (`FindOccultationWindows`, `IsOcculted`) and field-of-view search (`Instrument.FindFieldOfViewWindows`, `IsInFov`) | Yes | They keep no state and read the kernels through the shared lock of `SpiceApi`, so searches on separate propagations may run concurrently. A search reads the attitude without changing it: the attitude record of a managed spacecraft is filled by its propagation only (and `AddStateOrientationToIcrf`), and a read stores nothing ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523); see the next row), so the attitude a search reads depends neither on earlier reads nor on the order of the threads. The frame of a kernel-backed spacecraft reads SPICE at each call and caches nothing. Searches on the same spacecraft or on fresh ones, concurrently or in sequence, give the same windows to the tick (`FieldOfViewSearchTests.ConcurrentSearches_EqualSequentialSearches`, `OccultationSearchValidationTests.ConcurrentSearches_GiveTheResultsOfSequentialOnes`) |
-| Attitude record of a managed spacecraft (`SpacecraftFrame`) and the frames only the library holds | Yes | The record is read under a lock of the record. An ephemeris read in the frame of a managed spacecraft with an attitude record, or of a site built from coordinates, is read in J2000 and rotated by that frame under the shared SPICE lock ([#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)): the record lock nests inside the SPICE lock, so no region of the record lock calls SPICE, which keeps the two locks free of an inversion. A `SiteFrame` reads its body's frame through SPICE under the same lock, which is re-entrant |
+| Attitude record of a managed spacecraft (`SpacecraftFrame`) and the frames only the library holds | Yes | The record is read under a lock of the record, a leaf: no region of it takes another lock or calls SPICE. An ephemeris read in the frame of a managed spacecraft with an attitude record, or of a site built from coordinates (TEME, CIRS and TIRS too), is read in J2000 and checked under the shared SPICE lock, then rotated into that frame after it, each SPICE call the rotation makes taking the lock itself ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955); before 12.0.0 it was rotated under the SPICE lock, [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682), and the record lock nested inside it), so the frame code of a custom `IDataProvider` no longer runs under the SPICE lock. A `SiteFrame` reads its body's frame through SPICE, whose lock is re-entrant |
 | `CovariancePropagationOptions`, `RtnProcessNoise`, `ConsiderParameters`, `ManeuverExecutionError` | Yes | Immutable |
-| `Spacecraft.WriteKernels` and the `SpacecraftKernels` it returns | Yes, outside a run on the spacecraft | The call holds the shared SPICE lock from its load-scope checks to its last load, and `Dispose`, idempotent, unloads under it; two calls on two spacecraft serialize. Not during a run on the spacecraft, whose states and attitude record it writes ([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)) |
+| `Spacecraft.WriteKernels` and the `SpacecraftKernels` it returns | Yes, outside a run on the spacecraft | The call samples the trajectory of the spacecraft before it takes the shared SPICE lock (the samples evaluate its solution, under the lock of its propagator, #955), then holds the SPICE lock from its load-scope checks to its last load, and `Dispose`, idempotent, unloads under it; two calls on two spacecraft serialize. Not during a run on the spacecraft, whose solution and attitude record it writes ([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)) |
 
 ## One Run at a Time per Spacecraft
 
 A spacecraft takes one run at a time (decision 43 of #668, decided by S. Guillet, 2026-11-23). Every run re-arms its
-spacecraft before it integrates (stored states and attitude record dropped, tanks refuelled, `ExecutedManeuvers`
-emptied, the plan run again from its first maneuver) and writes its results on it as it goes. Before the run guard,
+spacecraft before it integrates (the solution or tables and the attitude record dropped, tanks refuelled,
+`ExecutedManeuvers` emptied, the plan run again from its first maneuver) and writes its results on it as it goes, its
+solution at its end. Before the run guard,
 two runs on one spacecraft through different paths interleaved with no exception: two concurrent `Spacecraft.Propagate`
 calls with an apogee raise left the tank at 841.263915 kg in 1 trial of 12 in the gap analysis of lot L5, against
 917.541305 kg for a run alone, and at 822.53 kg against 907.36 kg in 12 trials of 12 started together on 11.0.0 (step 3
@@ -76,10 +78,11 @@ and returns it when it ends, completed, stopped or thrown:
 What the guard does not check, the rules that stay documented: the other writes on a spacecraft during a run on it
 (`SetInitialOrbitalParameters`, which a built propagator refuses at its run since #783, `AddPropagatedStates`,
 `SpacecraftFrame.AddStateOrientationToIcrf`, `AddFuelTank`, `AddEngine`, `AddPayload`, `SetChild`, `SetParent`), and
-the reads of what a run writes (its stored states, attitude record, fuel, `ExecutedManeuvers`), which are those of the
-run once it has returned (O4 of step 3 of #850). Write the kernels of a spacecraft (`WriteKernels`, `WriteEphemeris`,
-`WriteOrientation`, a Cosmographia export) once the run has returned: they read the stored states and the attitude
-record the run is replacing (decisions 43 and 96 of #668). `WriteKernels` itself holds the SPICE lock from its
+the reads of what a run writes (its solution, attitude record, fuel, `ExecutedManeuvers`), which are those of the
+run once it has returned (O4 of step 3 of #850). During the run the spacecraft holds no solution (the re-arm): a read of
+it is the two-body orbit of its initial orbit, SGP4 for a TLE (#955). Write the kernels of a spacecraft (`WriteKernels`,
+`WriteEphemeris`, `WriteOrientation`, a Cosmographia export) once the run has returned: they read the solution and the
+attitude record the run is replacing (decisions 43 and 96 of #668). `WriteKernels` itself holds the SPICE lock from its
 load-scope checks to its last load, so two calls on two spacecraft, into one directory or two, serialize and both
 succeed.
 
@@ -102,7 +105,8 @@ Three consequences follow:
 - **Lock order.** Code a run calls (a `ForceBase`, a bare `IIntegrator`) must not evaluate the solution of another
   propagator that may be running: two reused instances whose forces evaluate each other's earlier solutions deadlock,
   each run holding its own lock and waiting for the other's. The library itself evaluates no solution under the SPICE
-  lock or the lock of an attitude record, so it cannot deadlock by itself.
+  lock or the lock of an attitude record, refuses a spacecraft as a third body, and throws where the evaluation of a
+  solution reaches the evaluation of a solution ([The Lock Order](#the-lock-order)), so it cannot deadlock by itself.
 - **An evaluation waits for a running run.** An evaluation of an earlier solution of an instance, on another thread,
   waits for the end of the run of that instance in progress, and then gives the values it gave before that run
   (`PropagatorReuseTests`); query the solutions of an instance between its runs, or build a new propagator per run, as
@@ -110,6 +114,35 @@ Three consequences follow:
 - **A waiting `Propagate` reads its token once it holds the lock.** A second `Propagate` on an instance that is running
   waits for the first to end before it reads its `CancellationToken`, so a token cancelled while it waits stops it only
   once it holds the lock, before anything changes ([Cancellation](../reference/propagators.md#cancellation)).
+
+## The Lock Order
+
+Since the reads of a propagated spacecraft evaluate its solution under the lock of its propagator
+([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11), the library takes its locks in one order: the lock of a propagator
+(internal `DynamicsSyncRoot`), then the SPICE lock, then the lock of an attitude record, a leaf. No path goes from the SPICE
+lock to a propagator:
+
+- **`SpiceApi.ReadEphemeris`** (both overloads) reads and checks its J2000 state under the SPICE lock, and rotates it
+  into a frame only the library holds (TEME, CIRS, TIRS, the frame of a site from coordinates or of a managed
+  spacecraft) after it, each SPICE call of the rotation taking the lock itself. The frame code of a custom
+  `IDataProvider` no longer runs under the SPICE lock, and the record lock no longer nests inside it (before 12.0.0 the
+  rotation ran under the SPICE lock, [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)).
+- **The evaluation of a solution is not re-entrant.** An evaluation that runs the forces of a propagation (a shortened
+  RK7(8) step of its solution, its variational values, the steps of its dynamics beyond its ends) marks its thread, and
+  an evaluation that starts on a marked thread throws `InvalidOperationException` naming both spacecraft: a force that
+  reads its own propagated spacecraft would recurse into a stack overflow, which ends the process, and two spacecraft
+  whose forces read each other would deadlock on the locks of their propagators. Read the other spacecraft before the
+  propagation, or give the force a model of its own. A run is not an evaluation: during its run a spacecraft has no
+  solution (the re-arm), and a read of it is the two-body orbit of its initial orbit, which takes no lock.
+- **A spacecraft is refused as a third body** with `ArgumentException` before the re-arm, at the place of the GM check
+  of #940: in `PropagationOptions.ThirdBodies` and the bodies of a scenario (`options`), in a Monte Carlo configuration
+  (`config`) and in the third-body forces of an integrator given to a propagator (`integrator`).
+- **The kernels are sampled before the SPICE lock**: `WriteKernels` and the Cosmographia export evaluate the solution of
+  the spacecraft for its SPK first, then take the SPICE lock to check, write and load.
+
+Reads of one spacecraft from several threads serialize on the lock of its propagator (#782), where the reads of its
+stored states ran in parallel before 12.0.0: read spacecraft of separate propagations on separate threads, or sample
+the solution once (`PropagationSolution.Sample`) and share the list.
 
 ## Shared Bodies, One Options Value
 
@@ -157,6 +190,7 @@ included: each run builds its own integrator, forces and field (11.0.0, R06 of #
 // Inputs: spacecraft (Spacecraft), window (Window)
 var config = new MonteCarloConfiguration
 {
+    StatisticsStep = TimeSpan.FromSeconds(60.0),
     RunCount = 100,
     Seed = 42,
     TemplateSpacecraft = spacecraft,   // its initial state carries the covariance that is sampled

@@ -103,9 +103,9 @@ public class PropagationOptionsForceTests
         var withoutDrag = Build(false, false);
 
         // Act
-        var unlistedStates = unlisted.Propagate().StateVectors;
-        var listedStates = listed.Propagate().StateVectors;
-        var withoutDragStates = withoutDrag.Propagate().StateVectors;
+        var unlistedStates = unlisted.Propagate().RecordGridStates();
+        var listedStates = listed.Propagate().RecordGridStates();
+        var withoutDragStates = withoutDrag.Propagate().RecordGridStates();
 
         // Assert: the drag force is there, the propagation is the one with the Earth listed, and drag acts
         Assert.Single(((Integrator)unlisted.Integrator).Forces.OfType<AtmosphericDrag>());
@@ -124,7 +124,7 @@ public class PropagationOptionsForceTests
         {
             var bodies = listEarth ? new CelestialItem[] { earth, Stars.SunBody } : new CelestialItem[] { Stars.SunBody };
             return new CentralBodyPropagator(window, CreateSpacecraft(earth),
-                Options(1e-12, bodies) with { SolarRadiationPressure = true }).Propagate().StateVectors[^1];
+                Options(1e-12, bodies) with { SolarRadiationPressure = true }).Propagate().RecordGridStates()[^1];
         }
 
         // Act

@@ -143,20 +143,20 @@ public class GcrfPropagationTests
 
         // Assert: the solution in GCRF, equal to its twin; the stored states and the attitude (in ICRF) too
         Assert.Equal(Frames.Frame.GCRF, gcrf.Frame);
-        Assert.Equal(icrf.StateVectors.Count, gcrf.StateVectors.Count);
-        for (int i = 0; i < icrf.StateVectors.Count; i++)
+        Assert.Equal(icrf.RecordGridStates().Count, gcrf.RecordGridStates().Count);
+        for (int i = 0; i < icrf.RecordGridStates().Count; i++)
         {
             // The label itself, not only a frame of its name: equality ignores case and type (#562)
-            Assert.Same(Frames.Frame.GCRF, gcrf.StateVectors[i].Frame);
-            AssertSameState(icrf.StateVectors[i], gcrf.StateVectors[i]);
+            Assert.Same(Frames.Frame.GCRF, gcrf.RecordGridStates()[i].Frame);
+            AssertSameState(icrf.RecordGridStates()[i], gcrf.RecordGridStates()[i]);
         }
 
         Assert.Same(byNameFrame, byName.Frame);
-        Assert.Equal(icrf.StateVectors.Count, byName.StateVectors.Count);
-        for (int i = 0; i < icrf.StateVectors.Count; i++)
+        Assert.Equal(icrf.RecordGridStates().Count, byName.RecordGridStates().Count);
+        for (int i = 0; i < icrf.RecordGridStates().Count; i++)
         {
-            Assert.Same(byNameFrame, byName.StateVectors[i].Frame);
-            AssertSameState(icrf.StateVectors[i], byName.StateVectors[i]);
+            Assert.Same(byNameFrame, byName.RecordGridStates()[i].Frame);
+            AssertSameState(icrf.RecordGridStates()[i], byName.RecordGridStates()[i]);
         }
 
         var observer = icrfSpacecraft.InitialOrbitalParameters.Observer;
@@ -214,6 +214,6 @@ public class GcrfPropagationTests
             }
         }
 
-        AssertSameState(icrf.StateVectors.Last(), gcrf.StateVectors.Last());
+        AssertSameState(icrf.RecordGridStates().Last(), gcrf.RecordGridStates().Last());
     }
 }

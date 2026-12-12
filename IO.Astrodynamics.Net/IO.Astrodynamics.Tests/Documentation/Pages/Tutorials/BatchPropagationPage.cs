@@ -99,7 +99,7 @@ internal static class BatchPropagationPage
             if (r.Succeeded)
             {
                 Console.WriteLine($"{r.Spacecraft.Name}: " +
-                                  $"{r.Solution.StateVectors.Count} states");
+                                  $"{r.Solution.Sample(r.Solution.Window, TimeSpan.FromMinutes(10.0)).Count} states every 10 min");
             }
             else
             {

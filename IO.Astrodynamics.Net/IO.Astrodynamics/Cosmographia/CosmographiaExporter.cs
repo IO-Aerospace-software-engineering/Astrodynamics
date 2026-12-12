@@ -75,7 +75,7 @@ public class CosmographiaExporter
     /// instrument given the frame id or the NAIF id of another spacecraft, a spacecraft whose frame id is the NAIF id of
     /// another, two instruments of two spacecraft given one id), which SPICE would read from whichever kernel it loads
     /// last. Nothing is deleted or written.
-    /// Or a kernel writer throws (a kernel variable SPICE cannot read, a spacecraft without stored states or attitude
+    /// Or a kernel writer throws (a kernel variable SPICE cannot read, a spacecraft without a trajectory or attitude
     /// record, a star of fewer than three stored states). Nothing is deleted.</exception>
     /// <exception cref="ArgumentException">A kernel of the export would have a full path longer than the 255 characters
     /// (UTF-8 bytes) of a kernel name SPICE takes, which <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> could not load: under the output
@@ -85,7 +85,7 @@ public class CosmographiaExporter
     /// <c>/&lt;Mission&gt;_&lt;Scenario&gt;/Spacecrafts/&lt;name&gt;/Orientation/&lt;name&gt;.ck</c> after the output
     /// directory, 31 characters plus the mission and scenario names and twice the spacecraft name. Nothing is deleted or
     /// written (#673). A writer whose argument is at fault keeps its <see cref="ArgumentException"/> (the window of a site
-    /// shorter than its ephemeris needs, an arc of one stored state), nothing deleted either.</exception>
+    /// shorter than its ephemeris needs, an arc of one state given), nothing deleted either.</exception>
     public async Task ExportAsync(Scenario scenario, DirectoryInfo outputDirectory)
     {
         if (!scenario.IsSimulated)

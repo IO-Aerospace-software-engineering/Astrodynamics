@@ -112,7 +112,7 @@ public class AddedStatesGapTests
         Assert.Equal(2, both.PropagatedArcs.Count);
         LabelAssert.Equal(first.Select(x => x.Epoch), both.PropagatedArcs[0].Select(x => x.Epoch));
         LabelAssert.Equal(second.Select(x => x.Epoch), both.PropagatedArcs[1].Select(x => x.Epoch));
-        LabelAssert.Equal(new Window(Start, Start.AddSeconds(21600.0)), both.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(Start, Start.AddSeconds(21600.0)), both.TrajectoryCoverage);
 
         // A read in the gap throws, by GetGeometricStateRelativeTo and by the GetEphemeris short-circuit, as outside (#527)
         foreach (double s in new[] { 3600.5, 3660.0, 10800.0, 17999.5 })
@@ -298,53 +298,6 @@ public class AddedStatesGapTests
         Assert.True(worst <= TwoBodyTolerance, $"{worst:E3} m");
     }
 
-    /// <summary>
-    /// Arcs that meet at an impulse touch and never merge: after a propagation split at an impulse (synthetic states), a
-    /// window after the end opens its own arc; a call over the impulse and the gap merges the gap only, the impulse still
-    /// splits the arcs, its two states kept.
-    /// </summary>
-    [Fact]
-    public void ArcsThatTouchAtAnImpulse_NeverMerge()
-    {
-        var earth = Earth();
-        var orbit = Orbit(earth);
-        var spacecraft = NewSpacecraft(-7953, orbit);
-        var outputs = States(orbit, 0.0, 3600.0);
-        // An impulse at 1 800 s that adds 10 m/s along the velocity: the arc after it is the two-body orbit from that state
-        var before = orbit.AtEpoch(Start.AddSeconds(1800.0)).ToStateVector();
-        var after = new StateVector(before.Position, before.Velocity + before.Velocity.Normalize() * 10.0, earth, before.Epoch, Frame.ICRF);
-        var outputsAfter = outputs.Select(x => Seconds(x.Epoch) > 1800.0 ? after.AtEpoch(x.Epoch).ToStateVector() : x).ToArray();
-        spacecraft.SetPropagatedStates(outputsAfter, [new ImpulseBoundary(before.Epoch, before, after)], null);
-        Assert.Equal(2, spacecraft.PropagatedArcs.Count);
-        var impulseArcs = spacecraft.PropagatedArcs.Select(a => a.Length).ToArray();
-
-        // A window after the end, a gap before it: its own arc
-        var late = States(after, 7200.0, 9000.0);
-        spacecraft.AddPropagatedStates(late);
-        Assert.Equal(3, spacecraft.PropagatedArcs.Count);
-        Assert.Throws<InvalidOperationException>(() => spacecraft.GetGeometricStateRelativeTo(Start.AddSeconds(5400.0), earth));
-
-        // A call over the impulse and the gap: the gap merged, the impulse kept
-        var bridge = States(after, 2400.0, 7200.0).Prepend(orbit.AtEpoch(Start.AddSeconds(1530.0)).ToStateVector()).ToArray();
-        spacecraft.AddPropagatedStates(bridge);
-        var arcs = spacecraft.PropagatedArcs;
-        Assert.Equal(2, arcs.Count);
-        Assert.Equal(impulseArcs[0] + 1, arcs[0].Length);
-        Assert.Same(before, arcs[0][^1]);
-        Assert.Same(after, arcs[1][0]);
-        Assert.Equal(9000.0, Seconds(arcs[1][^1].Epoch));
-        AssertSameState(after, spacecraft.GetGeometricStateRelativeTo(before.Epoch, earth));
-        double worst = 0.0;
-        for (double s = 1830.0; s <= 9000.0; s += 30.0)
-        {
-            var t = Start.AddSeconds(s);
-            worst = System.Math.Max(worst, (spacecraft.GetGeometricStateRelativeTo(t, earth).Position - after.AtEpoch(t).ToStateVector().Position).Magnitude());
-        }
-
-        _output.WriteLine($"MEASURE #792 merged after an impulse: worst read {worst:E3} m from the two-body orbit after it");
-        Assert.True(worst <= TwoBodyTolerance, $"{worst:E3} m");
-    }
-
     #endregion
 
     #region Decision 85: the light-time margin at every arc end
@@ -415,14 +368,14 @@ public class AddedStatesGapTests
         spacecraft.AddPropagatedStates(States(orbit, 18000.0, 21600.0));
 
         // Inside one arc: accepted, its ends included
-        spacecraft.CheckInterpolatedStatesCover(new Window(Start, Start.AddSeconds(3600.0)), "search window");
-        spacecraft.CheckInterpolatedStatesCover(new Window(Start.AddSeconds(18000.0), Start.AddSeconds(21600.0)), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(Start, Start.AddSeconds(3600.0)), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(Start.AddSeconds(18000.0), Start.AddSeconds(21600.0)), "search window");
 
         // Across the gap, over it, in it: refused
         foreach (var (from, to) in new[] { (0.0, 21600.0), (3000.0, 3601.0), (3600.0, 18000.0), (7200.0, 10800.0), (17999.0, 18600.0) })
         {
             var window = new Window(Start.AddSeconds(from), Start.AddSeconds(to));
-            Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(window, "search window"));
+            Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(window, "search window"));
         }
 
         // The conjunction analysis of the ILocalizable overloads refuses it before any search, with InvalidOperationException,
@@ -437,7 +390,7 @@ public class AddedStatesGapTests
         var camera = spacecraft.AddCircularInstrument("GAPCAM", 0.1, Vector3.VectorZ, Vector3.VectorY, Vector3.Zero);
         var notCovered = Assert.Throws<InvalidOperationException>(() =>
             camera.FindFieldOfViewWindows(across, earth, new FieldOfViewSearchOptions { Step = TimeSpan.FromMinutes(1.0), TargetShape = ShapeType.Point, TargetFrame = Frame.ICRF }));
-        Assert.Contains("leaves the propagated states", notCovered.Message);
+        Assert.Contains("leaves the propagated trajectory", notCovered.Message);
     }
 
     #endregion
@@ -474,8 +427,8 @@ public class AddedStatesGapTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetEphemeris(lone.Epoch, moon, Frame.ICRF, Aberration.LT));
 
         // The window of its epoch alone is covered; any wider is not
-        spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch), "search window");
-        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch.AddSeconds(1.0)), "search window"));
+        spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch), "search window");
+        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch.AddSeconds(1.0)), "search window"));
 
         var directory = Directory.CreateDirectory(Path.Combine("Data/User/AddedStatesGap", "one"));
         var file = new FileInfo(Path.Combine(directory.FullName, "lone.bsp"));
@@ -511,7 +464,7 @@ public class AddedStatesGapTests
         spacecraft.AddPropagatedStates(new StateVector(new Vector3(8000000.0, 0.0, 0.0), new Vector3(0.0, 7000.0, 0.0), earth,
             Start.AddSeconds(3600.0), Frame.ECLIPJ2000));
         var lone = Assert.Single(Assert.Single(spacecraft.PropagatedArcs));
-        LabelAssert.Equal(new Window(lone.Epoch, lone.Epoch), spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(new Window(lone.Epoch, lone.Epoch), spacecraft.TrajectoryCoverage);
 
         // Its exact epoch: the stored state, on every reader
         AssertSameState(lone, spacecraft.GetGeometricStateRelativeTo(lone.Epoch, earth));
@@ -536,9 +489,9 @@ public class AddedStatesGapTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetEphemeris(lone.Epoch, moon, Frame.ICRF, Aberration.LT));
 
         // A window argument: its epoch alone is covered, any wider is refused before any search
-        spacecraft.CheckInterpolatedStatesCover(new Window(lone.Epoch, lone.Epoch), "search window");
+        spacecraft.CheckTrajectoryCovers(new Window(lone.Epoch, lone.Epoch), "search window");
         var wider = new Window(lone.Epoch, lone.Epoch.AddSeconds(600.0));
-        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckInterpolatedStatesCover(wider, "search window"));
+        Assert.Throws<InvalidOperationException>(() => spacecraft.CheckTrajectoryCovers(wider, "search window"));
         var secondary = NewSpacecraft(-7986, new StateVector(new Vector3(-7378137.0, 0.0, 1000.0), new Vector3(0.0, -5509.9, -4623.4), earth, Start, Frame.ICRF));
         Assert.Throws<InvalidOperationException>(() => ConjunctionAssessment.Analyze(spacecraft, secondary, wider));
         Assert.Throws<InvalidOperationException>(() => moon.FindDistanceWindows(wider, spacecraft, RelationalOperator.GreaterThan, 1.0, new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) }).ToArray());
@@ -557,7 +510,7 @@ public class AddedStatesGapTests
 
         // No state stored: the two-body orbit of the initial orbital parameters, in ICRF
         var unpropagated = NewSpacecraft(-7987, orbit);
-        Assert.Null(unpropagated.InterpolatedStatesWindow);
+        Assert.Null(unpropagated.TrajectoryCoverage);
         foreach (double s in new[] { 0.0, 3600.0, 4200.0 })
         {
             var t = Start.AddSeconds(s);
@@ -615,9 +568,10 @@ public class AddedStatesGapTests
     #region A TLE spacecraft sampled by TlePropagator
 
     /// <summary>
-    /// A TLE spacecraft sampled by <see cref="TlePropagator"/> over [0, 1 h], then given SGP4 states over [3 h, 4 h]: two
-    /// arcs; a read in the gap from the Earth without aberration reads SGP4, as outside its samples (before, the short-circuit
-    /// interpolated across the gap, 1.648e7 m off SGP4 at 2 h in the probes of R08).
+    /// A TLE spacecraft sampled by <see cref="TlePropagator"/> over [0, 1 h], which stores nothing on it (#955, C4), then
+    /// given SGP4 states over [3 h, 4 h]: one window of tables, which its SPK writes; a read from the Earth without
+    /// aberration reads SGP4 in the gap and inside the tables alike (before, the short-circuit interpolated across the gap,
+    /// 1.648e7 m off SGP4 at 2 h in the probes of R08, and the tables inside them).
     /// </summary>
     [Fact]
     public void ATleSpacecraft_ReadsSgp4InTheGap()
@@ -630,10 +584,11 @@ public class AddedStatesGapTests
         var later = Enumerable.Range(0, 61)
             .Select(i => tle.ToStateVector(tle.Epoch.AddHours(3.0).AddSeconds(60.0 * i)).ToFrame(Frame.ICRF).ToStateVector()).ToArray();
         spacecraft.AddPropagatedStates(later);
-        Assert.Equal(2, spacecraft.PropagatedArcs.Count);
+        Assert.Single(spacecraft.PropagatedArcs);
+        Assert.Null(spacecraft.TrajectoryCoverage);
 
         var earth = (CelestialItem)spacecraft.PropagatedArcs[0][0].Observer;
-        foreach (double hours in new[] { 1.5, 2.0, 2.9 })
+        foreach (double hours in new[] { 0.5, 1.5, 2.0, 2.9, 3.25 })
         {
             var t = tle.Epoch.AddHours(hours);
             var sgp4 = spacecraft.GetGeometricStateRelativeTo(t, earth);
@@ -660,45 +615,15 @@ public class AddedStatesGapTests
         // After, apart, then between them
         ephemeris.Add(States(orbit, 3000.0, 3600.0));
         ephemeris.Add(States(orbit, 1800.0, 2400.0));
-        Assert.Equal(new[] { 0.0, 600.0, 1800.0, 3000.0 }, ephemeris.Arcs.Select(a => Seconds(a[0].Epoch)));
-        Assert.Equal(new[] { 300.0, 1200.0, 2400.0, 3600.0 }, ephemeris.Arcs.Select(a => Seconds(a[^1].Epoch)));
+        Assert.Equal(new[] { 0.0, 600.0, 1800.0, 3000.0 }, ephemeris.KernelArcs().Select(a => Seconds(a[0].Epoch)));
+        Assert.Equal(new[] { 300.0, 1200.0, 2400.0, 3600.0 }, ephemeris.KernelArcs().Select(a => Seconds(a[^1].Epoch)));
         // An empty call changes nothing
         ephemeris.Add(Array.Empty<StateVector>());
-        Assert.Equal(4, ephemeris.Arcs.Count);
+        Assert.Equal(4, ephemeris.KernelArcs().Count);
         // A call from 270 s to 3 000 s, over the three gaps: one arc, the state at 3 000 s replaced
         ephemeris.Add(new[] { orbit.AtEpoch(Start.AddSeconds(3000.0)).ToStateVector(), orbit.AtEpoch(Start.AddSeconds(270.0)).ToStateVector() });
-        Assert.Single(ephemeris.Arcs);
+        Assert.Single(ephemeris.KernelArcs());
         Assert.Equal(40, ephemeris.Count);
     }
 
-    /// <summary>
-    /// The arcs read by <see cref="PropagatedEphemeris.InterpolateWithin"/> after an impulse at the end of a propagation
-    /// (#575): the last arc, the state after the impulse alone, touching the arc before it at the impulse, reads at its
-    /// epoch and, within the margin, past it: the state after the impulse, as before (decision 90 of #668, decided by
-    /// S. Guillet, 2026-11-23; decisions 85 and 87 apply to arcs separated by a gap); without a margin a read past it reads
-    /// none, and one before it reads the arc before the impulse.
-    /// </summary>
-    [Fact]
-    public void PropagatedEphemeris_AnImpulseAtTheEnd_ItsArcOfOneStateReadsWithinTheMarginPastIt()
-    {
-        var earth = Earth();
-        var orbit = Orbit(earth);
-        var outputs = States(orbit, 0.0, 600.0);
-        var before = outputs[^1];
-        var after = new StateVector(before.Position, before.Velocity + before.Velocity.Normalize() * 10.0, earth, before.Epoch, Frame.ICRF);
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, [new ImpulseBoundary(before.Epoch, before, after)], null);
-        Assert.Equal(2, ephemeris.Arcs.Count);
-        Assert.Same(after, Assert.Single(ephemeris.Arcs[1]));
-
-        Assert.Same(after, ephemeris.InterpolateWithin(before.Epoch, 0.0));
-        var past = before.Epoch.AddSeconds(1.0);
-        Assert.Null(ephemeris.InterpolateWithin(past, 0.0));
-        AssertSameState(after, ephemeris.InterpolateWithin(past, 2.0));
-        Assert.Null(ephemeris.InterpolateWithin(before.Epoch.AddSeconds(3.0), 2.0));
-        var earlier = before.Epoch.AddSeconds(-1.0);
-        AssertSameState(Lagrange.InterpolateSorted(ephemeris.Arcs[0], earlier), ephemeris.InterpolateWithin(earlier, 2.0));
-        // A single window: the arcs touch at the impulse
-        Assert.Single(ephemeris.Windows);
-    }
 }

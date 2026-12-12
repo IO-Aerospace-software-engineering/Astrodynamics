@@ -479,10 +479,10 @@ public class RK78IntegratorTests
         var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
         var res=propagator.Propagate();
 
-        Assert.True(res.StateVectors.Count > 0);
-        var firstState = res.StateVectors.First()
+        Assert.True(res.RecordGridStates().Count > 0);
+        var firstState = res.RecordGridStates().First()
             .RelativeTo(earth, Aberration.None) as StateVector;
-        var lastState = res.StateVectors.Last()
+        var lastState = res.RecordGridStates().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.Equal(6800000.0, firstState!.Position.Magnitude());
@@ -513,10 +513,10 @@ public class RK78IntegratorTests
         var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
         var res=propagator.Propagate();
 
-        Assert.True(res.StateVectors.Count > 0);
-        var firstState = res.StateVectors.First()
+        Assert.True(res.RecordGridStates().Count > 0);
+        var firstState = res.RecordGridStates().First()
             .RelativeTo(earth, Aberration.None) as StateVector;
-        var lastState = res.StateVectors.Last()
+        var lastState = res.RecordGridStates().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.Equal(6800000.0, firstState!.Position.Magnitude());
@@ -560,13 +560,13 @@ public class RK78IntegratorTests
 
         var res=propagator.Propagate();
 
-        Assert.True(res.StateVectors.Count > 0);
+        Assert.True(res.RecordGridStates().Count > 0);
 
         Assert.Contains(integrator.Forces, f => f is GravitationalAcceleration);
         Assert.Contains(integrator.Forces, f => f is AtmosphericDrag);
         Assert.Contains(integrator.Forces, f => f is SolarRadiationPressure);
 
-        var lastState = res.StateVectors.Last()
+        var lastState = res.RecordGridStates().Last()
             .RelativeTo(earth, Aberration.None) as StateVector;
         double rFinal = lastState!.Position.Magnitude();
         Assert.True(rFinal > 6000000.0 && rFinal < 8000000.0,

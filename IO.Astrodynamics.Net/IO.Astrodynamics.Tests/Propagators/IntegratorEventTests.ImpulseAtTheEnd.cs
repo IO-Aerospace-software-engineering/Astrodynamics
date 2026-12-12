@@ -100,7 +100,7 @@ public partial class IntegratorEventTests
         double massBefore = spacecraft.GetTotalMass();
         var integrator = new NoStepAtZeroDuration(new VVIntegrator([new GravitationalAcceleration(earth)], TimeSpan.FromSeconds(1.0),
             spacecraft.InitialOrbitalParameters.ToStateVector()));
-        var propagator = new CentralBodyPropagator(window, spacecraft, integrator, TimeSpan.FromSeconds(4.0));
+        var propagator = new CentralBodyPropagator(window, spacecraft, integrator);
         var solution = propagator.Propagate();
 
         Assert.Equal(1, integrator.ZeroDurationCalls);
@@ -109,13 +109,13 @@ public partial class IntegratorEventTests
 
     /// <summary>
     /// A light-time read up to 20 ms past the end of a propagation that ends with an impulse (the margin of #527, the
-    /// internal reader of a corrected read) reads the arc of one state that the impulse opens (#575), touching the arc before
-    /// it at the burn: the state after the impulse, as at 8436db52 (decision 90 of #668, decided by S. Guillet,
-    /// 2026-11-23). The probe of the first review of lot L5a read the arc before the impulse extrapolated past it: 233.8 m/s
-    /// and 7.829 m off the state after at 1 ms, 78.29 m at 10 ms (Velocity-Verlet at 1 s). The reference is the state
-    /// after the burn, the state before plus the ΔV of the record (the closed form of an impulse); the read at the end itself
-    /// is that state too (#575). An <see cref="ApogeeHeightManeuver"/> at the perigee in the last step of Velocity-Verlet at
-    /// 1 s and 10 s, and RK7(8) over a window that ends at the burn it finds in a longer run.
+    /// internal reader of a corrected read) steps the dynamics from the state after the impulse, the last segment of the
+    /// solution, of zero length (#575; #955, C7, decided by S. Guillet, 2026-12-11: before, the arc of one state the impulse
+    /// opened held the state after it at every epoch of the margin, decision 90 of #668, 7.829 m off its motion at 1 ms in
+    /// LEO). The reference is the two-body motion of the state after the burn, the state before plus the ΔV of the record
+    /// (the closed form of an impulse; the forces are the Earth's point mass); the read at the end itself is that state
+    /// (#575). An <see cref="ApogeeHeightManeuver"/> at the perigee in the last step of Velocity-Verlet at 1 s and 10 s, and
+    /// RK7(8) over a window that ends at the burn it finds in a longer run.
     /// </summary>
     [Theory]
     [InlineData("VV1", 2964.0)]
@@ -143,7 +143,8 @@ public partial class IntegratorEventTests
         spacecraft.SetManeuvers(maneuver);
         var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(integratorName), OutputStep = TimeSpan.FromSeconds(4.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
-        // The burn at the end: the last arc is its state after alone, touching the arc before at the burn
+        // The burn at the end: the last segment of the solution, of zero length, holds the state after it (#575); the SPK
+        // leaves out the arc of one state it opens
         var end = window.EndDate;
         LabelAssert.Equal(end, solution.Segments[^1].BaseEpoch);
         var arcs = spacecraft.PropagatedArcs;
@@ -154,18 +155,31 @@ public partial class IntegratorEventTests
         var expectedVelocity = before.EndVelocity + maneuver.DeltaV;
         var atEnd = spacecraft.GetGeometricStateRelativeTo(end, earth);
         Assert.Equal(expectedVelocity, atEnd.Velocity);
+        var after = new StateVector(atEnd.Position, expectedVelocity, earth, end, Frame.ICRF);
 
         foreach (double past in new[] { 1.0e-3, 1.0e-2, 2.0e-2 })
         {
             var read = spacecraft.GetGeometricStateRelativeTo(end.AddSeconds(past), earth, 0.02);
-            _output.WriteLine($"MEASURE decision 90 {integratorName} +{past * 1e3:F0} ms: |r - r_after| {(read.Position - atEnd.Position).Magnitude():E3} m, |v - v_after| {(read.Velocity - expectedVelocity).Magnitude():E3} m/s");
-            Assert.Equal(atEnd.Position, read.Position);
-            Assert.Equal(expectedVelocity, read.Velocity);
+            var expected = after.AtEpoch(end.AddSeconds(past)).ToStateVector();
+            double position = (read.Position - expected.Position).Magnitude();
+            double velocity = (read.Velocity - expected.Velocity).Magnitude();
+            _output.WriteLine($"MEASURE #955 C7 {integratorName} +{past * 1e3:F0} ms past an impulse at the end: |r - r_two-body| {position:E3} m, |v - v_two-body| {velocity:E3} m/s, moved {(read.Position - atEnd.Position).Magnitude():E3} m");
+            Assert.True(position <= PastAnImpulseAtTheEnd, $"{position:E3} m");
+            Assert.True(velocity <= PastAnImpulseAtTheEndVelocity, $"{velocity:E3} m/s");
         }
 
-        // Past the margin: outside the stored states
+        // Past the margin: outside the trajectory
         Assert.Throws<InvalidOperationException>(() => spacecraft.GetGeometricStateRelativeTo(end.AddSeconds(0.03), earth, 0.02));
     }
+
+    /// <summary>The read up to 20 ms past an impulse at the end against the two-body motion of the state after it, m (#955,
+    /// C7): 1.473e-8 m on Linux x64, Windows x64 and macOS arm64 alike (Velocity-Verlet at 1 s, 20 ms; CI run 48881200296, 2026-12-11), the
+    /// rounding of the stepped state; twice the worst, rounded up.</summary>
+    internal const double PastAnImpulseAtTheEnd = 3.0e-8;
+
+    /// <summary>The velocity of the same, m/s: 1.017e-11 m/s on the three platforms alike (Velocity-Verlet at 10 s, 20 ms;
+    /// CI run 48881200296, 2026-12-11); twice the worst, rounded up.</summary>
+    internal const double PastAnImpulseAtTheEndVelocity = 2.1e-11;
 
     /// <summary>The OPM ΔV in m/s less the jump of the final velocity at the burn, m/s: the rounding of the km/s of the OPM and
     /// of the difference of two velocities. Worst 3.458e-13 m/s over the eight propagations of #575 on Linux x64, Windows x64
@@ -208,7 +222,7 @@ public partial class IntegratorEventTests
         var previous = solution.Segments[^2];
         var before = previous.Steps[^1];
         var expectedVelocity = before.EndVelocity + maneuver.DeltaV;
-        var last = solution.StateVectors[^1];
+        var last = solution.RecordGridStates()[^1];
         var (_, interpolated) = solution.InterpolateAt(end);
         var ephemeris = spacecraft.GetEphemeris(end, earth, Frame.ICRF, Aberration.None);
         double lastOutput = (last.Velocity - expectedVelocity).Magnitude();

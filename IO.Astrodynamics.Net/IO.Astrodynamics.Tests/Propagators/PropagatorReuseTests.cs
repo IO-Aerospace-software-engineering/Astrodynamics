@@ -205,12 +205,12 @@ public class PropagatorReuseTests
             case "CallerRk78":
             {
                 var s = WithChain(Leo(forManeuver: true));
-                return new Case(new CentralBodyPropagator(TwoHours, s, CallerRk78(), Step), s, TwoHours, false, false);
+                return new Case(new CentralBodyPropagator(TwoHours, s, CallerRk78()), s, TwoHours, false, false);
             }
             case "CallerRk78Stm":
             {
                 var s = Leo();
-                return new Case(new CentralBodyPropagator(TwoHours, s, CallerRk78(), Step,
+                return new Case(new CentralBodyPropagator(TwoHours, s, CallerRk78(),
                         new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly }), s,
                     TwoHours, true, false);
             }
@@ -256,7 +256,7 @@ public class PropagatorReuseTests
     private static Snapshot Take(PropagationSolution solution, Spacecraft spacecraft, Window window, bool stm, bool cov) =>
         new()
         {
-            Outputs = solution.StateVectors.ToArray(),
+            Outputs = solution.RecordGridStates().ToArray(),
             Steps = solution.Segments.Select(segment => segment.Steps.ToArray()).ToArray(),
             Arcs = spacecraft.PropagatedArcs.Select(arc => arc.ToArray()).ToArray(),
             Attitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray(),
@@ -435,7 +435,7 @@ public class PropagatorReuseTests
             var source = new CancellationTokenSource();
             var force = new CancellingForce(source, calls);
             var spacecraft = WithChain(Leo(forManeuver: true));
-            return (new CentralBodyPropagator(TwoHours, spacecraft, CallerRk78(force), Step), spacecraft, force, source);
+            return (new CentralBodyPropagator(TwoHours, spacecraft, CallerRk78(force)), spacecraft, force, source);
         }
 
         var fresh = New();
@@ -503,11 +503,11 @@ public class PropagatorReuseTests
     {
         // Arrange
         var freshSpacecraft = Leo();
-        var expected = Take(new CentralBodyPropagator(TwoHours, freshSpacecraft, new RecordingIntegrator(CallerRk78()), Step)
+        var expected = Take(new CentralBodyPropagator(TwoHours, freshSpacecraft, new RecordingIntegrator(CallerRk78()))
             .Propagate(), freshSpacecraft, TwoHours, false, false);
         var spacecraft = Leo();
         var recorder = new RecordingIntegrator(CallerRk78());
-        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, recorder, Step);
+        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, recorder);
         propagator.Propagate();
 
         // Act
@@ -531,14 +531,10 @@ public class PropagatorReuseTests
     private sealed class UserPropagator : PropagatorBase
     {
         internal UserPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator)
-            : base(window, spacecraft, integrator, Step)
+            : base(window, spacecraft, integrator)
         {
             InitialState = spacecraft.InitialOrbitalParameters.ToStateVector();
             integrator.Initialize(InitialState);
-        }
-
-        protected override void StorePropagatedStates(StateVector[] outputStates)
-        {
         }
     }
 
@@ -619,7 +615,7 @@ public class PropagatorReuseTests
         // Arrange
         var spacecraft = WithChain(Leo(forManeuver: true));
         var recorder = new RecordingIntegrator(CallerRk78());
-        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, recorder, Step);
+        var propagator = new CentralBodyPropagator(TwoHours, spacecraft, recorder);
         var solution = propagator.Propagate();
         var before = Take(solution, spacecraft, TwoHours, false, false);
         var executed = spacecraft.ExecutedManeuvers.ToArray();
@@ -663,21 +659,21 @@ public class PropagatorReuseTests
     {
         // Arrange
         var freshSpacecraft = Leo();
-        var expected = Take(new CentralBodyPropagator(TwoHours, freshSpacecraft, CallerRk78(), Step).Propagate(),
+        var expected = Take(new CentralBodyPropagator(TwoHours, freshSpacecraft, CallerRk78()).Propagate(),
             freshSpacecraft, TwoHours, false, false);
         var spacecraft = Leo();
         var integrator = CallerRk78();
-        var first = new CentralBodyPropagator(TwoHours, spacecraft, integrator, Step);
+        var first = new CentralBodyPropagator(TwoHours, spacecraft, integrator);
         var other = AboutTheMoon();
 
         // Act
         var exception = Assert.Throws<ArgumentException>(() => constructor switch
         {
-            "IIntegrator" => new CentralBodyPropagator(TwoHours, other, integrator, Step),
-            "IIntegratorCovariance" => new CentralBodyPropagator(TwoHours, other, integrator, Step,
+            "IIntegrator" => new CentralBodyPropagator(TwoHours, other, integrator),
+            "IIntegratorCovariance" => new CentralBodyPropagator(TwoHours, other, integrator,
                 new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly }),
             "PropagatorBase" => new UserPropagator(TwoHours, other, integrator),
-            _ => (PropagatorBase)new CentralBodyPropagator(TwoHours, other, integrator, Step, null, null, new object())
+            _ => (PropagatorBase)new CentralBodyPropagator(TwoHours, other, integrator, null, null, new object())
         });
 
         // Assert
@@ -719,7 +715,7 @@ public class PropagatorReuseTests
         if (check == "GM 0")
         {
             var gm = Assert.Throws<ArgumentException>(() =>
-                new CentralBodyPropagator(TwoHours, AboutABodyWithoutGm(), integrator, Step));
+                new CentralBodyPropagator(TwoHours, AboutABodyWithoutGm(), integrator));
             Assert.Equal("spacecraft", gm.ParamName);
             Assert.Contains("BODY507_GM", gm.Message);
         }
@@ -727,10 +723,10 @@ public class PropagatorReuseTests
         {
             // The covariance is asked for, and the initial orbital parameters carry none
             Assert.Throws<InvalidOperationException>(() =>
-                new CentralBodyPropagator(TwoHours, Leo(), integrator, Step, Covariance));
+                new CentralBodyPropagator(TwoHours, Leo(), integrator, Covariance));
         }
 
-        var exception = Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(TwoHours, Leo(), integrator, Step));
+        var exception = Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(TwoHours, Leo(), integrator));
 
         // Assert
         Assert.Equal("integrator", exception.ParamName);
@@ -794,7 +790,7 @@ public class PropagatorReuseTests
             integrator.AddForce(probe);
         }
 
-        var propagator = new CentralBodyPropagator(TwoHours, Leo(), integrator, Step);
+        var propagator = new CentralBodyPropagator(TwoHours, Leo(), integrator);
         var solution1 = propagator.Propagate();
         probe.Lock = solution1.ForceModel.SyncRoot;
 
@@ -879,7 +875,7 @@ public class PropagatorReuseTests
     {
         // Arrange
         var gate = new GateForce();
-        var propagator = new CentralBodyPropagator(TwoHours, Leo(), CallerRk78(gate), Step);
+        var propagator = new CentralBodyPropagator(TwoHours, Leo(), CallerRk78(gate));
         var solution1 = propagator.Propagate();
         var mid = Epoch.AddMinutes(47.3);
         var (position, velocity) = solution1.InterpolateAt(mid);

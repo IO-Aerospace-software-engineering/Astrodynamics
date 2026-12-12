@@ -110,7 +110,7 @@ internal static class PropagatorsPage
         foreach (var r in result.Results)
         {
             if (r.Succeeded)
-                Console.WriteLine($"{r.Spacecraft.Name}: {r.Solution.StateVectors.Count} states");
+                Console.WriteLine($"{r.Spacecraft.Name}: {r.Solution.Sample(r.Solution.Window, TimeSpan.FromMinutes(10.0)).Count} states every 10 min");
             else
                 Console.WriteLine($"{r.Spacecraft.Name}: FAILED — {r.Error.Message}");
         }
@@ -124,6 +124,7 @@ internal static class PropagatorsPage
         // Inputs: spacecraft (Spacecraft)
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 100,
             Seed = 42,
             TemplateSpacecraft = spacecraft,

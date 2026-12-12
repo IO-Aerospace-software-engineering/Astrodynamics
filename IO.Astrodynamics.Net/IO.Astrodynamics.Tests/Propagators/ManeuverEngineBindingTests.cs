@@ -223,7 +223,7 @@ public class ManeuverEngineBindingTests
             new ApogeeHeightManeuver(7300e3, foreignEngine, epoch, TimeSpan.Zero, earth));
 
         var ownTank = spacecraft.FuelTanks.Single();
-        var states = spacecraft.InterpolatedStatesWindow;
+        var states = spacecraft.TrajectoryCoverage;
         var mid = epoch.AddSeconds(3600.0);
         var midState = spacecraft.GetGeometricStateRelativeTo(mid, earth);
         var lastPropagation = spacecraft.LastPropagation;
@@ -241,7 +241,7 @@ public class ManeuverEngineBindingTests
         Assert.Contains(spacecraft.Name, rejected.Message);
         Assert.True(spacecraft.IsPropagated);
         Assert.NotNull(states);
-        LabelAssert.Equal(states, spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(states, spacecraft.TrajectoryCoverage);
         var midAfter = spacecraft.GetGeometricStateRelativeTo(mid, earth);
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);
@@ -275,7 +275,7 @@ public class ManeuverEngineBindingTests
 
         var ownTank = spacecraft.FuelTanks.Single();
         var otherTank = other.FuelTanks.Single();
-        var states = spacecraft.InterpolatedStatesWindow;
+        var states = spacecraft.TrajectoryCoverage;
         var midState = spacecraft.GetGeometricStateRelativeTo(Epoch.AddSeconds(3600.0), earth);
         var lastPropagation = spacecraft.LastPropagation;
         var record = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
@@ -291,7 +291,7 @@ public class ManeuverEngineBindingTests
         Assert.Contains(foreignEngine.Name, rejected.Message);
         Assert.Contains(spacecraft.Name, rejected.Message);
         Assert.True(spacecraft.IsPropagated);
-        LabelAssert.Equal(states, spacecraft.InterpolatedStatesWindow);
+        LabelAssert.Equal(states, spacecraft.TrajectoryCoverage);
         var midAfter = spacecraft.GetGeometricStateRelativeTo(Epoch.AddSeconds(3600.0), earth);
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);

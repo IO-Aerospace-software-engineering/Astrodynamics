@@ -20,7 +20,7 @@ workflow that processes many objects over the same time window.
 
 Each spacecraft is wrapped in a `PropagationTask` that specifies the time
 window and the settings of its propagation, a `PropagationOptions` value: the
-integrator, the output step, the third bodies and the forces
+integrator, the step of the attitude record and the SPK, the third bodies and the forces
 ([Propagation Options](../reference/propagators.md#propagation-options)).
 
 ```csharp
@@ -68,7 +68,7 @@ foreach (var r in result.Results)
     if (r.Succeeded)
     {
         Console.WriteLine($"{r.Spacecraft.Name}: " +
-                          $"{r.Solution.StateVectors.Count} states");
+                          $"{r.Solution.Sample(r.Solution.Window, TimeSpan.FromMinutes(10.0)).Count} states every 10 min");
     }
     else
     {
@@ -141,8 +141,8 @@ The token stops the tasks not yet started and the running ones too, at the next 
 (before 11.0.0 the running tasks ran to their end). The batch then throws one `OperationCanceledException` that
 carries the token, never an `AggregateException`, and returns no result:
 
-- the tasks completed before the stop are complete: their spacecraft hold their stored states;
-- a spacecraft whose propagation was stopped holds no stored state and no attitude record, is not `IsPropagated`
+- the tasks completed before the stop are complete: their spacecraft hold their solutions;
+- a spacecraft whose propagation was stopped holds no trajectory and no attitude record, is not `IsPropagated`
   (a TLE spacecraft reads SGP4 again, any other its initial orbit), and its fuel, `ExecutedManeuvers` and standby
   chain are advanced up to the stop; its next propagation re-arms it;
 - the tasks not started are untouched.

@@ -253,8 +253,8 @@ public class PropagationSolutionTimeFrameTests
         // Assert: the propagation starts at the state as given (no Keplerian round trip), the initial covariance of
         // the replay is accepted at the same epoch, and orbital parameters taken at the TDB label of their UTC epoch
         // are the parameters themselves (no two-body motion over the sub-tick residual of the label)
-        Assert.Equal(initial.Position, solution.StateVectors[0].Position);
-        Assert.Equal(initial.Velocity, solution.StateVectors[0].Velocity);
+        Assert.Equal(initial.Position, solution.RecordGridStates()[0].Position);
+        Assert.Equal(initial.Velocity, solution.RecordGridStates()[0].Velocity);
         Assert.NotNull(resolver.PropagatedSolution(start.AddMinutes(30.0)));
         Assert.NotNull(resolver.Replayed);
         Assert.Equal(orbitState.Position, orbit.AtEpoch(start.ToTdb()).ToStateVector().Position);

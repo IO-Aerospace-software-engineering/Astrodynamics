@@ -19,7 +19,7 @@ namespace IO.Astrodynamics.Body;
 /// <para>
 /// Built from a TLE (<see cref="FromTle"/>), a TLE-compatible OMM (<see cref="FromOmm"/>) or an osculating state
 /// (<see cref="FromState"/>). Its motion is that of a <see cref="Spacecraft.Spacecraft"/> of the same initial orbit that no
-/// propagation stored states for, bit for bit: SGP4 for a TLE, the two-body orbit of the state otherwise, in ICRF relative
+/// propagation published a solution for, bit for bit: SGP4 for a TLE, the two-body orbit of the state otherwise, in ICRF relative
 /// to the observer of the orbit; no data provider is read for it.
 /// </para>
 /// <para>
@@ -150,7 +150,7 @@ public sealed class TrackedObject : CelestialItem
 
     /// <summary>
     /// The geometric state relative to <paramref name="referenceBody"/> in ICRF: the state of the initial orbit at
-    /// <paramref name="epoch"/> (SGP4 for a TLE, the two-body orbit otherwise), as a spacecraft without stored states.
+    /// <paramref name="epoch"/> (SGP4 for a TLE, the two-body orbit otherwise), as a spacecraft without a trajectory.
     /// </summary>
     public override StateVector GetGeometricStateRelativeTo(in Time epoch, CelestialItem referenceBody)
     {
@@ -161,7 +161,7 @@ public sealed class TrackedObject : CelestialItem
 
     /// <summary>
     /// The state seen from <paramref name="observer"/>, on the reference-body path from the observer of the initial orbit,
-    /// as a spacecraft without stored states.
+    /// as a spacecraft without a trajectory.
     /// </summary>
     public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
     {

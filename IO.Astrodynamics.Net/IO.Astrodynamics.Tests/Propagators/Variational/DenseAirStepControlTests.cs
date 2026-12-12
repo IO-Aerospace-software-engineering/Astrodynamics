@@ -272,7 +272,7 @@ public class DenseAirStepControlTests
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Window,
-            spacecraft, integrator, Window.Length,
+            spacecraft, integrator,
             new CovariancePropagationOptions { IncludeInStepControl = includeInStepControl }).Propagate());
 
         // Assert
@@ -400,7 +400,7 @@ public class DenseAirStepControlTests
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Window,
-            spacecraft, integrator, Window.Length,
+            spacecraft, integrator,
             new CovariancePropagationOptions { IncludeInStepControl = true }).Propagate());
 
         // Assert

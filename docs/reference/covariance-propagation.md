@@ -59,7 +59,7 @@ the start of the window. This example runs as a smoke test against the packed Nu
 | Entry point | Member |
 |-------------|--------|
 | Options | `PropagationOptions.CovariancePropagation`, on `Spacecraft.Propagate(window, options)`, `CentralBodyPropagator(window, spacecraft, options)`, `Scenario.Simulate(options)`, `PropagationTask(spacecraft, window, options)` and `MonteCarloConfiguration.Propagation`: null for Auto (below) |
-| Propagator | `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)`, an integrator holding its forces |
+| Propagator | `CentralBodyPropagator(window, spacecraft, integrator, options)`, an integrator holding its forces |
 
 The flag members of 10.x that took covariance options (the builder's `WithCovariancePropagation`, the flag constructor
 of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationTask.CovariancePropagation`,
@@ -270,7 +270,7 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   1e-9 (299 and 11 112 steps at 1e-9 and 1e-10, the collapse guard at 1e-11 and 1e-12), with or without drag; the
   bodies and the orientation are now read at the exact time of the stage (internal `StageTime`), and the scale |r0| of
   the columns of Y, relative to the Sun (1.5e11 m), which was not the cause, is kept. An integrator the caller filled
-  with its forces and gave to `CentralBodyPropagator(window, spacecraft, integrator, deltaT, options)` has no
+  with its forces and gave to `CentralBodyPropagator(window, spacecraft, integrator, options)` has no
   propagation caches: its forces read SPICE at the tick, the floor before #389 stays on that path, and with no ephemeris
   cache it finds no dominant body, so the state keeps the per-component norm there and its floor of #904.
 - The RTN axes of the process noise are those of the state relative to the central body of the propagation. When the
@@ -314,9 +314,13 @@ On `PropagationSolution`:
 - Inside an integration step, a value comes from a shortened RK7(8) step from the start of that step, at the accuracy of
   the integrator; at a step boundary, the stored value.
 - At an impulsive maneuver, the value after it, its execution error included.
-- In covariance mode, each output state (`StateVectors`) carries its P in `StateVector.Covariance`; the first one is P0,
-  symmetrized. The output state comes from the same shortened step as without the covariance, so it is the same, bit for
-  bit.
+- In covariance mode, each state of `GetStateVector` and `PropagationSolution.Sample` carries its P in
+  `StateVector.Covariance`, P0 symmetrized at the start. The state comes from the same shortened step as without the
+  covariance, so it is the same, bit for bit. The reads of the propagated spacecraft (`GetEphemeris`,
+  `GetGeometricStateRelativeTo`) carry none: read P from the solution
+  ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet,
+  2026-12-11; before 12.0.0 the output states, `StateVectors`, carried their P, and so did a read of the spacecraft at
+  the exact epoch of one).
 
 | Case | Exception |
 |------|-----------|
@@ -327,8 +331,8 @@ On `PropagationSolution`:
 | `GetExtendedCovariance` without consider parameters | `InvalidOperationException` |
 | `GetStateVector` on a solution built by hand | `InvalidOperationException` |
 
-Each call allocates its result. The propagation itself allocates nothing per step or per stage; in covariance mode, each
-output state allocates its covariance matrix only.
+Each call allocates its result. The propagation itself allocates nothing per step or per stage, and since 12.0.0 computes
+no state on a grid (#955): the cost of a state or of P at an epoch is paid at the call that asks for it.
 
 ### Cost
 
@@ -336,8 +340,8 @@ Inside an integration step, a value costs one shortened RK7(8) step from the sta
 forces for a state (`GetStateVector` without the covariance), and 12 evaluations of the forces and 13 of their partial derivatives for Φ, Ψ or P
 (the getters above). Its first stage takes the acceleration the accepted step stored at its start, the same doubles, in
 place of an evaluation of the forces (#956); the partial derivatives are evaluated at all 13 stages. In covariance
-mode, every output state (`StateVectors`) carries its P, so it is computed the second way; with the state transition
-matrix only, the output states are computed the first way.
+mode, every state of `GetStateVector` and `Sample` carries its P, so it is computed the second way; the reads of the
+spacecraft, which carry none, the first way.
 
 Measured with BenchmarkDotNet (`CovariancePropagationBenchmarks` of `IO.Astrodynamics.Performance`): one cold
 propagation over one day per iteration, RK7(8) at 1e-11, P0 of 100 m and 0.1 m/s on each axis, the spacecraft of the
@@ -345,7 +349,10 @@ reference cases (100 kg, 10 m², Cd 2.2, Cr 1.5), Cd (R2) or Cr (R4) as consider
 mode. R2: LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag. R4: GEO, EGM2008 70×70, Sun, Moon, the barycentres of
 Mercury to Neptune, SRP. Mean ± standard deviation of 10 iterations after 2 warm-up ones, and the memory allocated per
 propagation. Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.13, Release, library at `deb26b9`, 2026-10-24;
-**informative**: a shared container is noisy (the standard deviations reach 20 %), and no test asserts a time.
+**informative**: a shared container is noisy (the standard deviations reach 20 %), and no test asserts a time. The
+propagation then computed its output states every `OutputStep` (the second column); since 12.0.0 it computes none
+(#955), and the cost of the rows at 60 s is that of a propagation over the day followed by
+`PropagationSolution.Sample` every 60 s.
 
 | Case | Outputs every | Without | State transition matrix only | Covariance |
 |------|---------------|---------|------------------------------|------------|
@@ -359,13 +366,13 @@ propagation. Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.13, Release, 
   geopotential (R4), the output states: each one inside a step costs 12 evaluations of the 70×70 field (13 when the
   table was measured, before #956), so outputs every minute make the propagation 12 times longer than hourly ones
   without the variational equations, 9 times with the state transition matrix only.
-- **Covariance mode with a fine output grid** adds the partial derivatives of every output state: 2.7 times the state
+- **Covariance mode with a fine grid** adds the partial derivatives of every state of the grid: 2.7 times the state
   transition matrix only on R2, 1.9 times on R4, at 60 s.
-- **Memory**: no allocation per step or per stage; what a propagation allocates grows with its output states (each one
-  in covariance mode allocates its P).
-- When P is needed at a few epochs only (a time of closest approach, for example), a coarse output step with
-  `GetCovariance` or `GetStateVector` at those epochs costs less. A `Scenario` in covariance mode stores every output
-  state with its P, so it pays the cost of the output grid.
+- **Memory**: no allocation per step or per stage; what a sampling allocates grows with its states (each one in
+  covariance mode allocates its P).
+- When P is needed at a few epochs only (a time of closest approach, for example), `GetCovariance` or `GetStateVector`
+  at those epochs costs only those epochs: since 12.0.0 neither a propagation nor a `Scenario` computes a grid of states
+  unless `Sample` asks for one.
 
 The conjunction analysis with the covariance propagated to TCA costs the replay of the variational equations of both
 participants up to the TCA (`ConjunctionCovarianceBenchmarks`, same machine and date): two participants on a 700 km
@@ -379,7 +386,8 @@ stored state at each read of a participant, went with
 benchmark on 2026-12-03 (Intel Xeon 2.1 GHz, 4 cores, Linux x64), at main `11bdce8`: 3.8 ms and 4.35 MB a call held in
 RTN, 0.87 s and 5.02 MB propagated; since step 19 of
 [#850](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/850), whose read of the stored states
-allocates its result only, 2.61 MB and 3.28 MB, the times unchanged within the noise of the runs. See
+allocates its result only, 2.61 MB and 3.28 MB, the times unchanged within the noise of the runs; since 12.0.0 a read
+of a participant is its solution at the epoch asked (#955). See
 [Conjunction Assessment](conjunction-assessment.md#covariance-at-tca).
 
 ## Equations
@@ -488,7 +496,7 @@ var maneuver = new ApogeeHeightManeuver(7000000.0, engine, epoch, TimeSpan.Zero,
 When the initial orbital parameters carry a covariance and the propagation is not activated
 (`CovariancePropagationOptions.None`, or Auto with Velocity-Verlet or a covariance at another epoch than the start of
 the window), the covariance stays on the
-initial orbital parameters, the output states carry none, and no partial derivative is evaluated: the propagation costs
+initial orbital parameters, the states of the solution carry none, and no partial derivative is evaluated: the propagation costs
 and allocates the same as without the initial covariance, and gives the same states bit for bit
 (`CovariancePropagationApiTests.WithoutActivation_*`, `CovarianceAllocationTests`).
 
@@ -563,11 +571,13 @@ var solution = spacecraft.Propagate(window, new PropagationOptions
 ## Ephemeris Files
 
 The SPK written by `Spacecraft.WriteEphemeris` holds positions and velocities only: the covariance is not written. The
-ephemeris queries of the spacecraft (`GetEphemeris`, `GetGeometricStateRelativeTo`, a Lagrange interpolation of the stored
-states) and SPICE reading the SPK carry no covariance. The covariance is read from the `PropagationSolution` and from its
-output states. The stored states carry it too, every one of them: across an impulse, the state before it the covariance
-at its event, the state after it the covariance after the burn with its execution error, the states that fill a short
-arc that of their epoch ([The stored states across an impulse](spacecraft.md#the-stored-states-across-an-impulse)). An OEM export with covariance is planned for a later release.
+ephemeris queries of the spacecraft (`GetEphemeris`, `GetGeometricStateRelativeTo`, the solution read at the epoch asked,
+[The trajectory](spacecraft.md#the-trajectory)) and SPICE reading the SPK carry no covariance. The covariance is read from
+the `PropagationSolution`: `GetCovariance`, `GetStateVector` and `Sample`, at an impulse the covariance after the burn
+with its execution error ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided
+by S. Guillet, 2026-12-11; before 12.0.0 the stored states carried it, every one of them, and a read of the spacecraft at
+the epoch of one returned it, [Impulses, arcs and tables](spacecraft.md#the-stored-states-across-an-impulse)). An OEM
+export with covariance is planned for a later release.
 
 ## In the Conjunction Analysis
 

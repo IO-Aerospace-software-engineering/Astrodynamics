@@ -104,20 +104,22 @@ public class TerrestrialSecondsTests
     [Fact]
     public void After_ATdbStart_IsTheLabelThePropagationGives_WithinHalfATickOfItsInstant()
     {
-        // A TDB start (#633): the TDB label of TT₀ + s the propagation gives its outputs and attitude record, not a TT time
-        // from the TDB label (ToTT, its offset rounded to the tick); within half a tick of TT₀ + s plus the resolution of
-        // the double, as the former form
+        // A TDB start (#633): the TDB label of TT₀ + s the propagation gives its attitude record, not a TT time from the TDB
+        // label (ToTT, its offset rounded to the tick); within half a tick of TT₀ + s plus the resolution of the double, as
+        // the former form. The solution has no output grid since #955: its states on a TT grid are those of a TT window
         const double halfTick = 5e-8;
+        const double tick = 1e-7;
         var start = new Time(new DateTime(2026, 10, 20, 6, 0, 0).AddTicks(3), TimeScale.TDB);
 
-        // The labels of a propagation about the Earth from that start, an output every 60 TT seconds for 12 h
+        // A propagation about the Earth from that start, read every 60 TT seconds for 12 h
         SpiceApi.Instance.LoadKernels(new DirectoryInfo(SuiteFixture.KernelsPath));
         var earth = new IO.Astrodynamics.Body.CelestialBody(399);
         var orbit = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(7000e3, 0.0, 0.0),
             new IO.Astrodynamics.Math.Vector3(0.0, 7546.0, 0.0), earth, start, IO.Astrodynamics.Frames.Frame.ICRF);
         var spacecraft = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-1633, "Labels633", 100.0, orbit);
-        var outputs = spacecraft.Propagate(new Window(start, TerrestrialSeconds.After(start, 43200.0)),
-            new IO.Astrodynamics.Propagator.PropagationOptions { OutputStep = TimeSpan.FromSeconds(60.0) }).StateVectors;
+        var solution = spacecraft.Propagate(new Window(start, TerrestrialSeconds.After(start, 43200.0)));
+        var tt0 = start.ToTT();
+        var outputs = solution.Sample(new Window(tt0, tt0.AddSeconds(43200.0)), TimeSpan.FromSeconds(60.0));
         Assert.Equal(721, outputs.Count);
 
         double worst = 0.0;
@@ -125,7 +127,8 @@ public class TerrestrialSecondsTests
         {
             double seconds = 60.0 * k;
             var after = TerrestrialSeconds.After(start, seconds);
-            Assert.True(after.EqualsExact(outputs[k].Epoch), $"{after} {outputs[k].Epoch}");
+            // The label of TT₀ + 60 k and the TT grid point, ToTT rounded to the tick: within a tick
+            Assert.InRange(TerrestrialSeconds.Between(after, outputs[k].Epoch), -tick - Bound, tick + Bound);
             worst = System.Math.Max(worst, System.Math.Abs(TerrestrialSeconds.Between(start, after) - seconds));
         }
 

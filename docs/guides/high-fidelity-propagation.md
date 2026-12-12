@@ -38,6 +38,11 @@ var options = new PropagationOptions
 var solution = spacecraft.Propagate(window, options);
 ```
 
+`OutputStep` is the step of the attitude record and of the SPK the spacecraft writes: the spacecraft reads the solution
+at the epoch asked, at the accuracy of the integrator whatever that step, and `solution.Sample(window, step)` gives a
+grid of states ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
+[The trajectory](../reference/spacecraft.md#the-trajectory)).
+
 ## Force Models
 
 The options support the following perturbations:

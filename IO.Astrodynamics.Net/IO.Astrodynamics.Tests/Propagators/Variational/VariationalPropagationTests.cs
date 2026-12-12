@@ -128,14 +128,10 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     private sealed class MinimalPropagator : PropagatorBase
     {
         internal MinimalPropagator(in TimeSystem.Window window, Spacecraft spacecraft, RK78Integrator integrator)
-            : base(window, spacecraft, integrator, TimeSpan.FromSeconds(600.0))
+            : base(window, spacecraft, integrator)
         {
             InitialState = spacecraft.InitialOrbitalParameters.ToStateVector();
             integrator.Initialize(InitialState);
-        }
-
-        protected override void StorePropagatedStates(StateVector[] outputStates)
-        {
         }
     }
 

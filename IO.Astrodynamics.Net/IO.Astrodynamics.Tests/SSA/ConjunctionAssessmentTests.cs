@@ -2517,13 +2517,9 @@ public partial class ConjunctionAssessmentTests
         double stepSeconds,
         Func<double, (Vector3 position, Vector3 velocity, Vector3 acceleration)> stateAtSeconds)
     {
-        var solution = new PropagationSolution();
+        // The observer and frame of its states, which the analysis reads (#955: the first output state before)
+        var solution = new PropagationSolution { Observer = observer, Frame = Frames.Frame.ICRF };
         var segment = new PropagationSegment(baseEpoch, (int)System.Math.Ceiling(durationSeconds / stepSeconds));
-        var outputStates = new List<StateVector>();
-
-        var (initialPosition, initialVelocity, _) = stateAtSeconds(0.0);
-        outputStates.Add(new StateVector(initialPosition, initialVelocity, observer, baseEpoch, Frames.Frame.ICRF));
-
         for (double t = 0.0; t < durationSeconds - 1e-12; t += stepSeconds)
         {
             double nextTime = System.Math.Min(t + stepSeconds, durationSeconds);
@@ -2538,17 +2534,9 @@ public partial class ConjunctionAssessmentTests
                 endVelocity,
                 startAcceleration,
                 endAcceleration));
-
-            outputStates.Add(new StateVector(
-                endPosition,
-                endVelocity,
-                observer,
-                baseEpoch.AddSeconds(nextTime),
-                Frames.Frame.ICRF));
         }
 
         solution.AddSegment(segment);
-        solution.SetOutputStates(outputStates.ToArray());
         return solution;
     }
 

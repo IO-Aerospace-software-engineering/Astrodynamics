@@ -354,16 +354,16 @@ A numerical propagation integrates over the seconds of the dynamical time of its
 - **about any other body**, SSB mode included (a star or a barycentre resolves to the Sun), the TDB seconds of the
   window, as before 11.0.0, bit for bit.
 
-The labels stay TDB: every segment base, stage epoch, event epoch and output epoch is a TDB `Time`, which the caches,
-SPICE and the stored states read as they did. About the Earth only the instant a label names changes. `PropagationSegment.DurationSeconds`,
+The labels stay TDB: every segment base, stage epoch, event epoch and grid epoch is a TDB `Time`, which the caches,
+SPICE and the solution read as they did. About the Earth only the instant a label names changes. `PropagationSegment.DurationSeconds`,
 `AcceptedStep.CumulativeTime` and `StepSizeSeconds`, the event time and the duration passed to `IIntegrator.IntegrateSegment`
 count the seconds of the time argument (TT about the Earth).
 
 The maneuver chain counts the same seconds (#547): about the Earth the thrust and maneuver windows of an impulse are
 counted in TT seconds from the time argument of its event, and the hold of an attitude in TT seconds from its
 activation; their ends, TDB labels, are the epochs of TT₀ + τ. About any other body they are TDB arithmetic on the
-labels, bit for bit as before 11.0.0. An activation at the end of a hold that ends on an output is then that output's
-epoch ([Attitudes](attitudes.md#the-attitude-timeline)).
+labels, bit for bit as before 11.0.0. An activation at the end of a hold that ends on a point of the grid of the
+attitude record is then that point's epoch ([Attitudes](attitudes.md#the-attitude-timeline)).
 
 ### The Length of a Window
 
@@ -378,18 +378,26 @@ tags, through IO's TDB − TT series for a TDB tag.
 
 ### The Outputs and the End
 
-- **Output grid**: uniform in TT, label i the TDB label of TT₀ + i·ΔT, each output the state at its label. The outputs
+A propagation computes no output state since 12.0.0
+([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet,
+2026-12-11): the spacecraft reads its solution at the epoch asked, and `PropagationSolution.Sample(window, step)` gives
+the states of a grid in the time scale of the start of its window, so a window given in TT gives the grid of the former
+outputs about the Earth, and one given in TDB drifts from it by up to 29 µs a day
+([Sampling a solution](propagators.md#sampling-a-solution)). The grid below is that of the outputs of 11.x, which is still
+the grid of the attitude record and of the SPK of the spacecraft, every `PropagationOptions.OutputStep`:
+
+- **Output grid**: uniform in TT, label i the TDB label of TT₀ + i·ΔT, each point the state at its label. The points
   of a UTC window fall on its UTC grid; after a leap second inside the window they sit one second off the UTC minute
   marks (the grid of a UTC day across 2016-12-31 reaches 86 400 s, one second before the end, where the window end
   takes the place of that grid point, below). Those of a TDB-tagged
-  window leave its TDB grid by the change of TDB − TT, up to 29 µs a day and 0.86 ms over 30 days: a read at a round
-  TDB epoch is then interpolated, and an exact-key lookup of a `Time` misses the output epochs. The TDB gaps between
+  window leave its TDB grid by the change of TDB − TT, up to 29 µs a day and 0.86 ms over 30 days: before 12.0.0 a read
+  at a round TDB epoch was then interpolated, and an exact-key lookup of a `Time` missed the output epochs. The TDB gaps between
   the labels vary by a tick: an SPK of type 8 (equal steps), which the native writer chose for equal TDB steps, would
   misplace them. `Spacecraft.WriteEphemeris` writes segments of type 9 (Lagrange, unequal steps) about every central
-  body, one per arc between impulses ([The stored states across an impulse](spacecraft.md#the-stored-states-across-an-impulse),
+  body, one per arc between impulses ([Impulses, arcs and tables](spacecraft.md#the-stored-states-across-an-impulse),
   #540); about any other body than the Earth the labels are those of before 11.0.0, bit for bit.
-- **End**: the propagation ends at the end of the window whatever the output step, and its last output is the state
-  there, labelled with the end of the window as the caller gave it: added after the grid, or in place of a grid point
+- **End**: the propagation ends at the end of the window whatever the output step, and the last point of the grid is the
+  state there, labelled with the end of the window as the caller gave it: added after the grid, or in place of a grid point
   within ΔT/10 of it, so a grid that misses the end by the drift between TT and the labels ends at the window too
   ([Propagation Loop](propagators.md#propagation-loop); before 11.0.0 a grid that rounded the window up ran up to
   ΔT/2 past it, and one that rounded it down stopped up to ΔT/2 before it).

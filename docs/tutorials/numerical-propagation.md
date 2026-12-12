@@ -36,7 +36,7 @@ var solution = spacecraft.Propagate(
     new PropagationOptions { ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } });
 ```
 
-This uses the adaptive RK7(8) integrator at its defaults (tolerances of 1e-9) with central body gravity, solar and lunar third-body perturbations. The output is sampled at 60-second intervals, the default `OutputStep`; `spacecraft.Propagate(window)` alone propagates about the central body only.
+This uses the adaptive RK7(8) integrator at its defaults (tolerances of 1e-9) with central body gravity, solar and lunar third-body perturbations. The spacecraft then reads the solution at any epoch of the window, exact to the integrator (`spacecraft.GetEphemeris`, or `solution.GetStateVector`), and `solution.Sample(window, step)` gives the states on a grid of your choice; `spacecraft.Propagate(window)` alone propagates about the central body only.
 
 ## Adaptive RK7(8) Integrator
 
@@ -89,7 +89,7 @@ var propagator = new CentralBodyPropagator(new Window(epoch, epoch.AddHours(2)),
 var solution = propagator.Propagate();
 ```
 
-The `OutputStep` setting controls the output interval. The integrator steps adaptively regardless of this value — dense output interpolation fills in the requested epochs, every `OutputStep` from the start of the window and the window end last.
+The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). The `OutputStep` setting is the step of the attitude record and of the SPK the spacecraft writes, every `OutputStep` from the start of the window and the window end last; since 12.0.0 it sets the accuracy of no read ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before, the spacecraft interpolated output states every `OutputStep`, kilometres off at 600 s in LEO).
 
 ## Force Models
 

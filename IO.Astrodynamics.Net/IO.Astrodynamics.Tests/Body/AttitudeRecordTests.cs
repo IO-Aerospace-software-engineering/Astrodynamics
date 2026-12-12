@@ -235,8 +235,12 @@ public class AttitudeRecordTests
     /// resolution of a <see cref="Time"/>, one tick of 100 ns, which is the limit.</summary>
     internal const double OccultationAgainstTwin = 1.0e-7;
 
-    /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s.</summary>
-    internal const double OccultationAgainstGfoclt = 8.0e-7;
+    /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s before
+    /// #955, when both read the outputs; since #955 the managed search reads the Velocity-Verlet solution, the cubic
+    /// Hermite of its steps of the output step, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
+    /// position: 1.92e-5 s on Linux x64, Windows x64 and macOS arm64 alike (CI run 48881200296, 2026-12-11); twice the worst, rounded
+    /// up.</summary>
+    internal const double OccultationAgainstGfoclt = 3.9e-5;
 
     /// <summary>The SLERP residual against the law at 1 s outputs. Worst 5.73e-7 rad (InstrumentTriad; Nadir
     /// 3.96e-7 rad).</summary>
@@ -612,6 +616,7 @@ public class AttitudeRecordTests
             }
         }
 
+        var arcs = sc.PropagatedArcs;
         foreach (var t in epochs)
         {
             bool lead = changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6);
@@ -641,8 +646,9 @@ public class AttitudeRecordTests
                 var managedState = sc.GetGeometricStateRelativeTo(t, run.Earth);
                 var spk = run.Kernel.GetGeometricStateRelativeTo(t, run.Earth);
                 var (position, velocity) = run.StateAt(t);
-                // The SPK against the managed reads: the agreement of the two interpolations of the stored states
-                m.PositionsAgainstSpk = System.Math.Max(m.PositionsAgainstSpk, (managedState.Position - spk.Position).Magnitude());
+                // The SPK against the read of its arcs: the agreement of the two interpolations of the states the SPK writes
+                // (the spacecraft reads its solution since #955)
+                m.PositionsAgainstSpk = System.Math.Max(m.PositionsAgainstSpk, (ArcLagrangeRead.At(arcs, t, run.Earth).Position - spk.Position).Magnitude());
                 // The managed reads against the solution of the propagation rotated to ICRF by pxform (#535), between the outputs
                 // where its dense output resolves them (RK7(8))
                 if (run.Integrator == "RK78")
@@ -665,8 +671,11 @@ public class AttitudeRecordTests
                     var inFrame = sc.GetEphemeris(t, body, sc.Frame, Aberration.None);
                     var spice = SpiceApi.Instance.ReadEphemeris(t, body.NaifId, sc.NaifId, run.Kernel.Frame, Aberration.None);
                     var inIcrf = sc.GetEphemeris(t, body, Frame.ICRF, Aberration.None);
-                    double positionDelta = (inFrame.Position - spice.Position).Magnitude();
-                    double velocityDelta = (inFrame.Velocity - spice.Velocity).Magnitude();
+                    // The read of the arcs the SPK writes, rotated into the spacecraft frame as the managed read is: the
+                    // states the SPK and the CK hold, against spkezr in that frame (#955: the managed read is the solution)
+                    var arcInFrame = ArcLagrangeRead.At(arcs, t, body).ToFrame(sc.Frame).ToStateVector();
+                    double positionDelta = (arcInFrame.Position - spice.Position).Magnitude();
+                    double velocityDelta = (arcInFrame.Velocity - spice.Velocity).Magnitude();
                     double term = (inFrame.Velocity - inIcrf.Velocity.Rotate(managed.Rotation.Conjugate())).Magnitude();
                     m.FramePositions[b] = System.Math.Max(m.FramePositions[b], positionDelta);
                     m.FrameVelocities[b] = System.Math.Max(m.FrameVelocities[b], velocityDelta);
@@ -1000,7 +1009,7 @@ public class AttitudeRecordTests
     internal const double TleVelocity = 6.7e-12;
 
     /// <summary>
-    /// <c>TlePropagator</c> (public): its SPK is written in J2000 (on the base, SPICE(INVALIDREFFRAME), TEME), and holds the
+    /// <c>TlePropagator</c> (public): the SPK of its samples, given as tables since #955, is written in J2000 (on the base, SPICE(INVALIDREFFRAME), TEME), and holds the
     /// states <c>Spacecraft.AddPropagatedStates</c> stored, the SGP4 states converted from TEME to ICRF by the library,
     /// read by <c>spkezr</c> at its records. The expected states take the same conversion: a check of the frame and of the
     /// content of the SPK, not of the conversion, which the TLE tests check. Its CK is left to its own issue, #546 (item
@@ -1013,7 +1022,10 @@ public class AttitudeRecordTests
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
         var start = new Time(2021, 1, 20, 12, 0, 0, TimeScale.TDB);
         var sc = new Spacecraft(-8441, "TLE8441", 1000.0, tle, 3000.0, new Clock("TLE8441_CLK", 65536));
-        new TlePropagator(new Window(start, start.AddSeconds(600.0)), sc, TimeSpan.FromSeconds(10.0)).Propagate();
+        var window = new Window(start, start.AddSeconds(600.0));
+        var solution = new TlePropagator(window, sc, TimeSpan.FromSeconds(10.0)).Propagate();
+        // TlePropagator stores nothing on the spacecraft (#955, C4): its samples given as tables, the SPK of a TLE spacecraft
+        sc.AddPropagatedStates(solution.Sample(window, TimeSpan.FromSeconds(10.0)).ToArray());
 
         string directory = "Data/User/AttitudeRecord537/TLE8441";
         Directory.CreateDirectory(directory);
@@ -1044,18 +1056,18 @@ public class AttitudeRecordTests
         }
     }
 
-    // Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02): the covariance relative to its
-    // largest element, 6.12e-16 / 6.12e-16 / 6.12e-16; the states in m and m/s, 2.44e-9 / 2.44e-9 / 2.44e-9 m (the two-body
-    // branch; 0 for the propagated states and the added states)
-    internal const double StoredCovariance = 1.3e-15;
+    // Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02): the states in m and m/s,
+    // 2.44e-9 / 2.44e-9 / 2.44e-9 m (the two-body branch; 0 for the propagated states and the added states)
     internal const double StoredState = 4.9e-9;
 
     /// <summary>
-    /// A spacecraft propagated from ECLIPJ2000 with a covariance (RK7(8), covariance propagation): the states it stores are
-    /// those of the solution rotated to ICRF by <c>pxform(ECLIPJ2000, J2000)</c>, their covariance R P Rᵀ (#535).
+    /// A spacecraft propagated from ECLIPJ2000 with a covariance (RK7(8), covariance propagation): the states of its SPK and
+    /// its reads, at the grid and between it, are those of the solution rotated to ICRF by <c>pxform(ECLIPJ2000, J2000)</c>
+    /// (#535), without a covariance (#955, C2, decided by S. Guillet, 2026-12-11: before, the stored states carried R P Rᵀ,
+    /// 6.12e-16 relative from it), which the solution gives.
     /// </summary>
     [Fact]
-    public void StoredStates_FromAnotherFrame_AreInIcrfWithTheirCovariance()
+    public void Reads_FromAnotherFrame_AreTheSolutionInIcrf_WithoutCovariance()
     {
         var start = new Time(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start);
@@ -1069,44 +1081,22 @@ public class AttitudeRecordTests
             new Clock("COV8451_CLK", 65536));
         var solution = sc.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = new IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions { Mode = IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance } });
         var q = SpiceApi.Instance.TransformFrame(start, f, Frame.ICRF).Rotation;
-        // R, the matrix of pxform(ECLIPJ2000, J2000), by the images of the axes
-        Vector3[] columns = [Vector3.VectorX.Rotate(q), Vector3.VectorY.Rotate(q), Vector3.VectorZ.Rotate(q)];
-        double R(int i, int j) => i switch { 0 => columns[j].X, 1 => columns[j].Y, _ => columns[j].Z };
-        double covariance = 0.0, state = 0.0;
+        double state = 0.0;
         var stored = sc.PropagatedStates;
         Assert.Equal(11, stored.Length);
-        foreach (var sv in stored)
+        var reads = stored.Concat(Enumerable.Range(0, 10).Select(i => sc.GetGeometricStateRelativeTo(start.AddSeconds(60.0 * i + 23.7), earth)));
+        foreach (var sv in reads)
         {
             Assert.Equal(Frame.ICRF, sv.Frame);
+            Assert.Null(sv.Covariance);
             var (position, velocity) = solution.InterpolateAt(sv.Epoch);
             state = System.Math.Max(state, (sv.Position - position.Rotate(q)).Magnitude());
             state = System.Math.Max(state, (sv.Velocity - velocity.Rotate(q)).Magnitude());
-            var pf = solution.GetCovariance(sv.Epoch);
-            Assert.True(sv.Covariance.HasValue);
-            double largest = 0.0, delta = 0.0;
-            for (int i = 0; i < 6; i++)
-            for (int j = 0; j < 6; j++)
-            {
-                // (R6 P R6ᵀ)ij, R6 = diag(R, R)
-                double expected = 0.0;
-                for (int k = 0; k < 6; k++)
-                for (int l = 0; l < 6; l++)
-                {
-                    double rik = i / 3 == k / 3 ? R(i % 3, k % 3) : 0.0;
-                    double rjl = j / 3 == l / 3 ? R(j % 3, l % 3) : 0.0;
-                    expected += rik * pf.Get(k, l) * rjl;
-                }
-
-                largest = System.Math.Max(largest, System.Math.Abs(expected));
-                delta = System.Math.Max(delta, System.Math.Abs(sv.Covariance.Value.Get(i, j) - expected));
-            }
-
-            covariance = System.Math.Max(covariance, delta / largest);
         }
 
-        _output.WriteLine($"MEASURE #535 stored states from ECLIPJ2000: state - solution in ICRF {state:E2}, covariance - R P Rᵀ {covariance:E2} (relative)");
+        Assert.NotNull(solution.GetStateVector(start.AddSeconds(123.4)).Covariance);
+        _output.WriteLine($"MEASURE #535 reads from ECLIPJ2000: state - solution in ICRF {state:E2}");
         Assert.True(state <= StoredState, $"{state:E3}");
-        Assert.True(covariance <= StoredCovariance, $"{covariance:E3}");
     }
 
     /// <summary>

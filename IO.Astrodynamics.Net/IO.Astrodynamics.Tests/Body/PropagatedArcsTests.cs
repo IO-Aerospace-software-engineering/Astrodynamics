@@ -146,19 +146,11 @@ public class PropagatedArcsTests
     internal const double VelocityBefore = 1.7e-6;
 
     /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the anchored reference
-    /// (<see cref="AnchoredVelocityBefore"/>: the state before the impulse moved back by 1 µs with the closed-form
-    /// acceleration of the Sun and the Earth), which resolves it better than the solution: until 11.0.0 <c>InterpolateAt</c>
-    /// carried there the noise of <c>ThirdBodyPerturbation</c> near the Earth (#576), 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on
-    /// Linux / Windows / macOS arm64 (CI run 41651463194); the figure against the solution is
-    /// <see cref="VelocityBeforeSsbRkSolution"/>. Worst 4.90e-12 / 3.75e-12 / 4.17e-12 m/s
-    /// on Linux / Windows / macOS arm64 (Apogee; CI run 41689602272; 4.897779e-12 at six digits on Linux). The
-    /// reference's own floor is a few 1e-12 m/s, the size of this figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
-    /// Linux x64. With RK7(8) at 1e-10 (#752): 3.75e-12 m/s on the three platforms (CI run 46982366452, 2026-12-02),
-    /// 1.82e-12 to 7.72e-12 m/s over the step sequences of the tolerance moved by 1 to 13 ulps (Linux x64); twice the
-    /// 9.1e-12 m/s of the 26 step sequences at 1e-9, the worst of the reference's floor measured, rounded up.</summary>
-    internal const double VelocityBeforeSsbRk = 1.9e-11;
-
-    /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the solution there: with the noise of
+    /// (<see cref="ArcRun.AnchoredVelocityBefore"/>), the read being the solution since #955 (decided by S. Guillet,
+    /// 2026-12-11; before, the Lagrange read of the stored states with the integrator's state at the event, 4.90e-12 m/s from
+    /// the reference on the three platforms, CI run 41689602272): the error of the solution there, which this bound took
+    /// against the solution when the managed read lay within 1e-11 m/s of the reference. 1.40e-8 m/s on Linux x64,
+    /// Windows x64 and macOS arm64 alike (Apogee, 10 s; CI run 48881200296, 2026-12-11). Its history against the solution: with the noise of
     /// #576 3.29e-8 / 3.83e-7 / 1.98e-6 m/s on Linux / Windows / macOS arm64 (CI run 41651463194, no assertion); with the
     /// direct difference near the Earth 5.412e-7 m/s on Linux x64, Windows x64 and macOS arm64 alike (Apogee, 10 s, CI run
     /// 44225490669), the error of the shortened step of <c>InterpolateAt</c> at the SSB tolerance of 1e-9 (the managed read
@@ -317,7 +309,7 @@ public class PropagatedArcsTests
                           $"SPK - managed {m.SpkAgainstManaged:E2} m, v at tc - 1 us managed {m.VelocityBeforeManaged:E3} SPK {m.VelocityBeforeSpk:E2} m/s, " +
                           $"v at tc managed {m.VelocityAtManaged:E2} SPK {m.VelocityAtSpk:E2} m/s, jump - dV {m.JumpAgainstDeltaV:E2} m/s, boundary positions {m.BoundaryPositions:E2} m, " +
                           $"at the outputs {m.AtOutputs:E2} m, twin {m.TwinStates:E2}, {m.Impulses} impulses, arcs [{string.Join(",", run.Spacecraft.PropagatedArcs.Select(a => a.Length))}], " +
-                          $"{m.NearReads} near and {m.FarReads} far reads, {m.FarDiffering} far reads differing from the former sort" +
+                          $"{m.NearReads} near and {m.FarReads} far reads, read - solution {m.ReadAgainstSolution:E2} m" +
                           (run.Ssb ? $", v at tc - 1 us against the anchored reference managed {m.VelocityBeforeManagedAnchored:E2} SPK {m.VelocityBeforeSpkAnchored:E2} m/s" : ""));
 
         // The arcs: one per interval between impulses, meeting at each impulse's epoch, the states before and after it there
@@ -342,8 +334,8 @@ public class PropagatedArcsTests
         _output.WriteLine($"MEASURE #915 the largest Lebesgue function of SPICE's windows {key.Replace('|', ' ')}: {lebesgue:F3}");
         Assert.True(lebesgue <= 17.0, $"{lebesgue:F3}");
         Assert.True(m.FarReads > 0, "no far read");
-        // Far from the impulses, the reads are those of the former sort of every stored state, to the bit
-        Assert.Equal(0, m.FarDiffering);
+        // The read of the spacecraft is its solution, to the bit, near the impulses and far from them (#955, C2)
+        Assert.Equal(0.0, m.ReadAgainstSolution);
         // At the states inside the arcs, the read is the stored state, the solution's rotated to ICRF by the rotation of the
         // same doubles; at an impulse, the state after it; on either side of it, the same position: measured 0 in every case
         Assert.Equal(0.0, m.AtOutputs);
@@ -356,8 +348,8 @@ public class PropagatedArcsTests
         var stored = run.Spacecraft.PropagatedStates;
         foreach (var tc in run.ImpulseEpochs)
         {
-            Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < PropagatedEphemeris.DropFraction * run.Step.TotalSeconds
-                                               && run.Solution.StateVectors.Any(o => o.Epoch == x.Epoch));
+            Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < SpkArcs.DropFraction * run.Step.TotalSeconds
+                                               && run.Solution.RecordGridStates().Any(o => o.Epoch == x.Epoch));
         }
 
         if (run.Maneuver.StartsWith("Timed"))
@@ -365,8 +357,8 @@ public class PropagatedArcsTests
             var output = run.Window.StartDate.AddSeconds(1980.0);
             double distance = System.Math.Abs((output - run.ImpulseEpochs[0]).TotalSeconds);
             // At a tenth of the step (1 s at 10 s outputs) the root of RK7(8) falls on either side of the threshold
-            if (System.Math.Abs(distance - PropagatedEphemeris.DropFraction * run.Step.TotalSeconds) > 1e-6)
-                Assert.Equal(distance >= PropagatedEphemeris.DropFraction * run.Step.TotalSeconds, stored.Any(x => x.Epoch == output));
+            if (System.Math.Abs(distance - SpkArcs.DropFraction * run.Step.TotalSeconds) > 1e-6)
+                Assert.Equal(distance >= SpkArcs.DropFraction * run.Step.TotalSeconds, stored.Any(x => x.Epoch == output));
         }
 
         bool chain = run.Maneuver == "Chain4";
@@ -403,8 +395,9 @@ public class PropagatedArcsTests
         Assert.True(m.SpkAgainstManaged <= spkLimit, $"SPK - managed {m.SpkAgainstManaged:E3} m");
         if (run.Ssb)
         {
-            // Against the anchored reference, and against the solution since the direct difference near the Earth (#576)
-            Assert.True(m.VelocityBeforeManagedAnchored <= (rk ? VelocityBeforeSsbRk : VelocityBeforeSsbVv), $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
+            // Against the anchored reference, and against the solution since the direct difference near the Earth (#576); the
+            // managed read is the solution since #955
+            Assert.True(m.VelocityBeforeManagedAnchored <= (rk ? VelocityBeforeSsbRkSolution : VelocityBeforeSsbVv), $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
             Assert.True(m.VelocityBeforeSpkAnchored <= VelocityBeforeSpkSsb, $"SPK v before - anchored {m.VelocityBeforeSpkAnchored:E3} m/s");
             Assert.True(m.VelocityBeforeManaged <= (rk ? VelocityBeforeSsbRkSolution : VelocityBefore), $"v before {m.VelocityBeforeManaged:E3} m/s");
             Assert.True(m.VelocityBeforeSpk <= VelocityBeforeSpk, $"SPK v before {m.VelocityBeforeSpk:E3} m/s");
@@ -559,7 +552,7 @@ public class PropagatedArcsTests
         public int Impulses { get; set; }
         public int NearReads { get; set; }
         public int FarReads { get; set; }
-        public int FarDiffering { get; set; }
+        public double ReadAgainstSolution { get; set; }
     }
 
     internal static Measures Measure(ArcRun run)
@@ -568,9 +561,11 @@ public class PropagatedArcsTests
         var sc = run.Spacecraft;
         var center = run.ReadCenter;
         var end = run.Window.EndDate;
-        // The former read: the Lagrange interpolation of the 8 nearest of every stored state, sorted by distance
-        var all = sc.PropagatedStates;
-        var stored = (CelestialItem)all[0].Observer;
+        var arcs = sc.PropagatedArcs;
+        var solution = sc.LastPropagation;
+        var stored = (CelestialItem)arcs[0][0].Observer;
+
+        StateVector ArcRead(Time t) => ArcLagrangeRead.At(arcs, t, center);
 
         void Read(Time t, bool near)
         {
@@ -580,7 +575,13 @@ public class PropagatedArcsTests
             var spk = run.Kernel.GetGeometricStateRelativeTo(t, center);
             double dm = (managed.Position - position).Magnitude();
             double ds = (spk.Position - position).Magnitude();
-            m.SpkAgainstManaged = System.Math.Max(m.SpkAgainstManaged, (spk.Position - managed.Position).Magnitude());
+            m.SpkAgainstManaged = System.Math.Max(m.SpkAgainstManaged, (spk.Position - ArcRead(t).Position).Magnitude());
+
+            // The read of the spacecraft is its solution, rotated to ICRF by the rotation of the run, bit for bit (#955, C2)
+            var (solutionPosition, _) = solution.InterpolateAt(t);
+            var expected = solution.ToIcrfRotation is { } q ? solutionPosition.Rotate(q) : solutionPosition;
+            m.ReadAgainstSolution = System.Math.Max(m.ReadAgainstSolution,
+                (sc.GetGeometricStateRelativeTo(t, stored).Position - expected).Magnitude());
             if (near)
             {
                 m.NearManaged = System.Math.Max(m.NearManaged, dm);
@@ -627,14 +628,10 @@ public class PropagatedArcsTests
             if (run.ImpulseEpochs.All(tc => System.Math.Abs((t - tc).TotalSeconds) > nearSpan))
             {
                 Read(t, false);
-                var former = IO.Astrodynamics.Math.Lagrange.Interpolate(all, t);
-                var read = sc.GetGeometricStateRelativeTo(t, stored);
-                if (former.Position != read.Position || former.Velocity != read.Velocity) m.FarDiffering++;
             }
         }
 
         // The states on either side of each impulse: the same position, the velocity jump the delta-V of the maneuver
-        var arcs = sc.PropagatedArcs;
         for (int k = 0; k < run.ImpulseEpochs.Length; k++)
         {
             var before = arcs[k][^1];

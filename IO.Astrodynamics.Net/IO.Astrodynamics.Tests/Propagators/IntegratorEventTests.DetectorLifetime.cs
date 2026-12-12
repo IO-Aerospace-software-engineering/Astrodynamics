@@ -148,7 +148,7 @@ public partial class IntegratorEventTests
         var (spacecraft, plan, earth) = TwoImpulses(-7961);
         var hooks = new CaptureHooks();
         var propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
         var solution = propagator.Propagate();
 
         Assert.Equal(2, solution.Maneuvers.Count);
@@ -168,7 +168,7 @@ public partial class IntegratorEventTests
         using var source = new CancellationTokenSource();
         var hooks = new CaptureHooks { After = call => { if (call == 1) source.Cancel(); } };
         var propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
 
         Assert.ThrowsAny<OperationCanceledException>(() => propagator.Propagate(source.Token));
         Assert.Single(hooks.Captured);
@@ -186,7 +186,7 @@ public partial class IntegratorEventTests
         var (spacecraft, plan, earth) = TwoImpulses(-7963);
         var hooks = new CaptureHooks { Before = call => { if (call == 2) throw new ArithmeticException("integrator failure"); } };
         var propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
 
         Assert.Throws<ArithmeticException>(() => propagator.Propagate());
         Assert.Equal(2, hooks.Captured.Count);
@@ -209,7 +209,7 @@ public partial class IntegratorEventTests
         spacecraft.SetManeuvers(maneuver);
         var hooks = new CaptureHooks();
         var propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
         var solution = propagator.Propagate();
 
         Assert.Empty(solution.Maneuvers);
@@ -228,7 +228,7 @@ public partial class IntegratorEventTests
 
     // The results of a run of TwoImpulses: every output state, then what the detectors changed
     private static string Results(PropagationSolution solution, Spacecraft spacecraft, ImpulseManeuver[] plan) =>
-        string.Join("; ", solution.StateVectors.Select(sv => $"{sv.Epoch.TimeSpanFromJ2000().Ticks} {sv.Position.X:R} " +
+        string.Join("; ", solution.RecordGridStates().Select(sv => $"{sv.Epoch.TimeSpanFromJ2000().Ticks} {sv.Position.X:R} " +
                                                               $"{sv.Position.Y:R} {sv.Position.Z:R} {sv.Velocity.X:R} {sv.Velocity.Y:R} {sv.Velocity.Z:R}")) +
         $" | maneuvers {solution.Maneuvers.Count} | " + Footprint(spacecraft, plan);
 
@@ -244,7 +244,7 @@ public partial class IntegratorEventTests
         // The reference: a fresh run
         var (freshSpacecraft, freshPlan, freshEarth) = TwoImpulses(-7966);
         var freshSolution = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), freshSpacecraft,
-            NewCapturing(wrapper, inner, freshEarth, new CaptureHooks()), TimeSpan.FromSeconds(10.0)).Propagate();
+            NewCapturing(wrapper, inner, freshEarth, new CaptureHooks())).Propagate();
         var fresh = Results(freshSolution, freshSpacecraft, freshPlan);
 
         var (spacecraft, plan, earth) = TwoImpulses(-7965);
@@ -260,7 +260,7 @@ public partial class IntegratorEventTests
             }
         };
         var propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
         var first = Results(propagator.Propagate(), spacecraft, plan);
         fromRun1 = hooks.Captured.ToList();
         Assert.Equal(2, fromRun1.Count);
@@ -303,7 +303,7 @@ public partial class IntegratorEventTests
             }
         };
         propagator = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft,
-            NewCapturing(wrapper, inner, earth, hooks), TimeSpan.FromSeconds(10.0));
+            NewCapturing(wrapper, inner, earth, hooks));
         var solution = propagator.Propagate();
 
         Assert.True(nested);

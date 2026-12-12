@@ -188,7 +188,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
     }
 
     [Fact]
-    public void Covariance_TheOutputStatesCarryP_AndTheTrajectoryIsUnchanged()
+    public void Covariance_TheStatesOfTheSolutionCarryP_TheSpacecraftNone_AndTheTrajectoryIsUnchanged()
     {
         // Arrange
         var spacecraft = Spacecraft();
@@ -196,17 +196,19 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var stored = spacecraft.PropagatedStates;
         var without = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
 
-        // Assert: the same states bit for bit, each with the covariance of its epoch; the spacecraft stores them
-        Assert.Equal(without.StateVectors.Count, withCovariance.StateVectors.Count);
-        Assert.Equal(withCovariance.StateVectors.Count, stored.Length);
-        for (int k = 0; k < without.StateVectors.Count; k++)
+        // Assert: the same states bit for bit, each with the covariance of its epoch; the states of the spacecraft's SPK
+        // are the same without it (#955, C2: before, it stored them with it)
+        Assert.Equal(without.RecordGridStates().Count, withCovariance.RecordGridStates().Count);
+        Assert.Equal(withCovariance.RecordGridStates().Count, stored.Length);
+        for (int k = 0; k < without.RecordGridStates().Count; k++)
         {
-            var state = withCovariance.StateVectors[k];
-            Assert.Equal(without.StateVectors[k].Position, state.Position);
-            Assert.Equal(without.StateVectors[k].Velocity, state.Velocity);
-            Assert.Null(without.StateVectors[k].Covariance);
+            var state = withCovariance.RecordGridStates()[k];
+            Assert.Equal(without.RecordGridStates()[k].Position, state.Position);
+            Assert.Equal(without.RecordGridStates()[k].Velocity, state.Velocity);
+            Assert.Null(without.RecordGridStates()[k].Covariance);
             Assert.Equal(withCovariance.GetCovariance(state.Epoch), state.Covariance!.Value);
-            Assert.Same(state, stored[k]);
+            Assert.Equal(state.Position, stored[k].Position);
+            Assert.Null(stored[k].Covariance);
 
             var sampled = withCovariance.GetStateVector(state.Epoch);
             Assert.Equal(state.Position, sampled.Position);
@@ -225,10 +227,10 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var without = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
-        Assert.Equal(10, withCovariance.StateVectors.Count);
-        Assert.Equal(without.StateVectors[^1].Position, withCovariance.StateVectors[^1].Position);
-        Assert.Equal(withCovariance.GetCovariance(withCovariance.StateVectors[^1].Epoch),
-            withCovariance.StateVectors[^1].Covariance!.Value);
+        Assert.Equal(10, withCovariance.RecordGridStates().Count);
+        Assert.Equal(without.RecordGridStates()[^1].Position, withCovariance.RecordGridStates()[^1].Position);
+        Assert.Equal(withCovariance.GetCovariance(withCovariance.RecordGridStates()[^1].Epoch),
+            withCovariance.RecordGridStates()[^1].Covariance!.Value);
     }
 
     [Fact]
@@ -241,7 +243,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         // Assert
         Assert.Equal(new[] { ForceParameter.ReflectivityCoefficient }, solution.SensitivityParameters);
         Assert.Empty(solution.ExtendedCovarianceParameters);
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
+        Assert.All(solution.RecordGridStates(), s => Assert.Null(s.Covariance));
         Assert.Null(solution.GetStateVector(Start.AddSeconds(100.0)).Covariance);
         Assert.Equal(CovariancePropagationMode.StateTransitionOnly, solution.CovariancePropagation.Mode);
         Assert.NotEqual(0.0, solution.GetParameterSensitivity(Start.AddHours(1.0)).Get(0, 0));
@@ -331,7 +333,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var spacecraft = Spacecraft();
         var forces = new ForceBase[] { new GravitationalAcceleration(_cases.Earth) };
         Assert.Throws<NotSupportedException>(() => new CentralBodyPropagator(Window, spacecraft,
-            new VVIntegrator(forces, Step, spacecraft.InitialOrbitalParameters.ToStateVector()), Step, vvOptions));
+            new VVIntegrator(forces, Step, spacecraft.InitialOrbitalParameters.ToStateVector()), vvOptions));
         Assert.Throws<NotSupportedException>(() =>
             new CentralBodyPropagator(Window, Spacecraft(), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, CovariancePropagation = vvOptions ?? CovariancePropagationOptions.None }));
         Assert.Throws<NotSupportedException>(() =>
@@ -374,7 +376,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var integrator = new RK78Integrator();
         integrator.AddForce(new GravitationalAcceleration(_cases.Earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, _cases.Earth));
-        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator, Step,
+        var propagator = new CentralBodyPropagator(Window, spacecraft, integrator,
             new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance });
 
         // Act
@@ -382,7 +384,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Equal(new[] { ForceParameter.DragCoefficient }, solution.SensitivityParameters);
-        Assert.All(solution.StateVectors, s => Assert.NotNull(s.Covariance));
+        Assert.All(solution.RecordGridStates(), s => Assert.NotNull(s.Covariance));
     }
 
     /// <summary>
@@ -399,7 +401,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
             var spacecraft = Spacecraft();
             var integrator = new RK78Integrator();
             integrator.AddForce(new GravitationalAcceleration(_cases.Earth));
-            return new CentralBodyPropagator(Window, spacecraft, integrator, Step, covariance).Propagate();
+            return new CentralBodyPropagator(Window, spacecraft, integrator, covariance).Propagate();
         }
 
         // Act
@@ -408,8 +410,8 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Equal(CovariancePropagationOptions.None, solution.CovariancePropagation); // None, not null (decision 56 of #668)
-        Assert.Equal(reference.StateVectors.Select(s => s.Position), solution.StateVectors.Select(s => s.Position));
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
+        Assert.Equal(reference.RecordGridStates().Select(s => s.Position), solution.RecordGridStates().Select(s => s.Position));
+        Assert.All(solution.RecordGridStates(), s => Assert.Null(s.Covariance));
     }
 
     [Fact]
@@ -428,7 +430,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Null(result.Results[0].Error);
-        Assert.All(result.Results[0].Solution.StateVectors, s => Assert.NotNull(s.Covariance));
+        Assert.All(result.Results[0].Solution.RecordGridStates(), s => Assert.NotNull(s.Covariance));
         Assert.Null(result.Results[1].Error);
         Assert.Equal(CovariancePropagationOptions.None, result.Results[1].Solution.CovariancePropagation); // None, not null (decision 56 of #668)
         Assert.IsType<NotSupportedException>(result.Results[2].Error);
@@ -453,7 +455,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.True(scenario.IsSimulated);
-        Assert.All(spacecraft.PropagatedStates, s => Assert.NotNull(s.Covariance));
+        Assert.All(spacecraft.LastPropagation.RecordGridStates(), s => Assert.NotNull(s.Covariance));
         Assert.Contains("'NOP0'", exception.Message);
         Assert.Contains("carry none", exception.Message);
     }
@@ -524,7 +526,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
             Assert.True(p.Get(i, i) > reference.Get(i, i));
         }
 
-        Assert.Equal(withoutError.StateVectors[^1].Position, withError.StateVectors[^1].Position);
+        Assert.Equal(withoutError.RecordGridStates()[^1].Position, withError.RecordGridStates()[^1].Position);
         Assert.Equal(0.01, error.ResolutionSigma);
         Assert.Equal(0.002, error.ShutoffSigma);
         Assert.Equal(0.005, error.AutopilotSigma);
@@ -563,9 +565,9 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         var integrator = (Integrator)withP0.Integrator;
         Assert.All(integrator.Forces, f => Assert.Equal(0, f.PartialsEvaluations));
         Assert.Equal(0, solution.Dynamics?.StageJacobianEvaluations ?? 0);
-        Assert.All(solution.StateVectors, s => Assert.Null(s.Covariance));
-        Assert.Equal(reference.StateVectors.Select(s => (s.Position, s.Velocity)),
-            solution.StateVectors.Select(s => (s.Position, s.Velocity)));
+        Assert.All(solution.RecordGridStates(), s => Assert.Null(s.Covariance));
+        Assert.Equal(reference.RecordGridStates().Select(s => (s.Position, s.Velocity)),
+            solution.RecordGridStates().Select(s => (s.Position, s.Velocity)));
         Assert.NotNull(withP0.Spacecraft.InitialOrbitalParameters.ToStateVector().Covariance);
     }
 

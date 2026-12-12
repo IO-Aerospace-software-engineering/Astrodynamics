@@ -20,8 +20,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
 {
     public class Spacecraft : CelestialItem, IOrientable<SpacecraftFrame>
     {
-        // The stored states, in arcs split at each impulse (#540)
-        private readonly PropagatedEphemeris _propagatedStates = new();
+        // The tables of states a caller gave (AddPropagatedStates), the trajectory of a spacecraft without a solution (#955)
+        private readonly PropagatedEphemeris _tables = new();
+
+        // The trajectory of the solution of the last numerical propagation, null without one (#955)
+        private volatile SolutionTrajectory _solutionTrajectory;
 
         public static readonly Vector3 Front = Vector3.VectorY;
         public static readonly Vector3 Back = Front.Inverse();
@@ -232,11 +235,6 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         public bool IsPropagated => _isPropagated;
 
-        // Whether the stored states are those of a numerical propagation, by any path: a TLE spacecraft then reads them, SGP4
-        // otherwise (#675).
-        // Set by SetPropagatedStates, cleared with the stored states; AddPropagatedStates (TlePropagator's samples
-        // included) leaves it
-        private bool _holdsPropagatedStates;
 
         /// <summary>
         /// A spacecraft propagated by the library from <paramref name="initialOrbitalParameters"/>. The NAIF id, the name, the
@@ -1316,7 +1314,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         /// <param name="outputFile">The CK to write.</param>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or its attitude record is empty: never
-        /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which records no attitude; the
+        /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which stores nothing on it; the
         /// message names <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, which gives it one (#546, decision 81 of
         /// #668, decided by S. Guillet, 2026-11-23).</exception>
         public void WriteOrientation(FileInfo outputFile)
@@ -1336,7 +1334,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Every check runs before anything is written, created or loaded: the content (stored states, an arc an SPK can
+        /// Every check runs before anything is written, created or loaded: the content (a trajectory, an arc an SPK can
         /// write, an attitude record), the names (the kernel variables SPICE reads, #676, and the portable file-name rule,
         /// #799(a)), the length of each path SPICE takes (#673), then, under the lock of SPICE, the load scope: the directory
         /// must not be, or lie inside, a loaded directory of <see cref="SpiceApi.GetLoadedKernels"/>, which would take the
@@ -1393,8 +1391,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// spacecraft). Remove a subdirectory left so by hand.
         /// </para>
         /// <para>
-        /// A spacecraft sampled by a <see cref="Propagator.TlePropagator"/> records no attitude: it is written once given
-        /// attitudes by <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, after the run, whose re-arm drops those
+        /// A spacecraft sampled by a <see cref="Propagator.TlePropagator"/> holds nothing (#955, C4): it is written once
+        /// given the states of that solution (<see cref="PropagationSolution.Sample"/>) by <see cref="AddPropagatedStates"/>
+        /// and attitudes by <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, after the run, whose re-arm drops those
         /// added before it (decision 81 of #668: refused by content, not by provenance). The centre of the SPK is not
         /// checked (decision 79: the managed SPK writer writes any centre, #655). The SPK is that of <see cref="WriteEphemeris"/>:
         /// a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same
@@ -1689,8 +1688,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// The bytes of the SPK of the stored states (<see cref="WriteEphemeris"/>), built and checked before any file is
-        /// written: <see cref="InvalidOperationException"/> for a kernel-backed spacecraft or one that stores no state;
+        /// The bytes of the SPK of the propagated trajectory (<see cref="WriteEphemeris"/>), built and checked before any file
+        /// is written: <see cref="InvalidOperationException"/> for a kernel-backed spacecraft or one without a trajectory;
         /// for an arc an SPK cannot hold (an arc of one state), <see cref="ArgumentException"/> as the writer's argument
         /// (<see cref="WriteEphemeris"/>, the export, decision 87 of #668) or, with <paramref name="asState"/>,
         /// <see cref="InvalidOperationException"/>, the state of the spacecraft (<see cref="WriteKernels"/>, decision 81).
@@ -1698,10 +1697,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         internal byte[] EphemerisKernelBytes(bool asState)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot write ephemeris for a kernel-backed spacecraft.");
-            var arcs = _propagatedStates.Arcs;
+            var arcs = PropagatedArcs;
             if (arcs.Count == 0)
                 throw new InvalidOperationException(
-                    $"Spacecraft {Name} has no stored state to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
+                    $"Spacecraft {Name} has no propagated trajectory to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
             try
             {
                 return Kernels.SpkWriter.BuildType9(NaifId, 1, SpkSegments(arcs));
@@ -1716,14 +1715,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// Propagate the spacecraft over <paramref name="window"/> with the settings of <paramref name="options"/> (R06 of
-        /// #668): by default RK7(8) at 1e-9, an output state every 60 s, the central body of the initial orbit alone with
-        /// its models, and the covariance of the initial orbital parameters propagated when it can be (Auto).
+        /// #668): by default RK7(8) at 1e-9, the central body of the initial orbit alone with its models, and the covariance
+        /// of the initial orbital parameters propagated when it can be (Auto). The spacecraft then reads the solution at the
+        /// epoch asked (#955); <see cref="PropagationSolution.Sample"/> gives a grid of its states.
         /// </summary>
         /// <remarks>
         /// A spacecraft whose initial orbit is a TLE or a TEME state starts from its SGP4 (or given) state at the window
         /// start, rotated once to ICRF (#675); its Earth is a point mass, which <see cref="PropagationOptions.Geopotential"/>
-        /// fills (R12 of #668: a body without a model counts as not given). The propagation replaces the stored states of
-        /// the spacecraft once the settings are checked, so that a rejected input leaves the previous propagation as it was
+        /// fills (R12 of #668: a body without a model counts as not given). The propagation replaces the trajectory of the
+        /// spacecraft once the settings are checked, so that a rejected input leaves the previous propagation as it was
         /// (#583). The resolved settings are on <see cref="PropagationSolution.Options"/>.
         /// </remarks>
         /// <param name="window">The propagation window.</param>
@@ -1782,28 +1782,39 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Computes the geometric state relative to a reference body.
-        /// Uses cached propagation states with Lagrange interpolation, chaining via SPICE if needed.
+        /// Computes the geometric state relative to a reference body: the trajectory of the spacecraft
+        /// (<see cref="Trajectory"/>), relative to its central body, chained through the data provider to
+        /// <paramref name="referenceBody"/>.
         /// </summary>
         /// <remarks>
-        /// A spacecraft that holds propagated states (<see cref="InterpolatedStatesWindow"/>) is read within them only: an
-        /// epoch before the first or after the last throws, where the 8-point polynomial was extrapolated before 11.0.0
-        /// without an error, 567 km off 6 min before the first state and 8 282 km 6 min after the last in LEO (#527, decided
-        /// by S. Guillet, 2026-11-17). The epoch a light-time correction reads, the observation epoch shifted by the light
-        /// time, may lie up to that light time outside them (see <see cref="CelestialItem.GetEphemeris(in IO.Astrodynamics.TimeSystem.Window, IO.Astrodynamics.Body.ILocalizable, IO.Astrodynamics.Frames.Frame, IO.Astrodynamics.Aberration, in System.TimeSpan)"/>), the observation
-        /// epoch itself being read within them.
+        /// <para>
+        /// A spacecraft propagated numerically reads the solution of its last propagation at <paramref name="epoch"/>, exact
+        /// to the integrator, whatever its integrator (#955, decided by S. Guillet, 2026-12-11: before 12.0.0 it interpolated
+        /// the output states of the run, one every <c>PropagationOptions.OutputStep</c>, which set the accuracy of every
+        /// read, #954); a spacecraft given states by <see cref="AddPropagatedStates"/> interpolates them; a TLE spacecraft
+        /// without either reads SGP4, and any other the two-body motion of its initial orbit.
+        /// </para>
+        /// <para>
+        /// A spacecraft that holds a trajectory is read within it only: an epoch before its start or after its end throws, as
+        /// a read past the coverage of SPICE (#527, decided by S. Guillet, 2026-11-17). The epoch a light-time correction
+        /// reads, the observation epoch shifted by the light time, may lie up to that light time outside it (see
+        /// <see cref="CelestialItem.GetEphemeris(in IO.Astrodynamics.TimeSystem.Window, IO.Astrodynamics.Body.ILocalizable, IO.Astrodynamics.Frames.Frame, IO.Astrodynamics.Aberration, in System.TimeSpan)"/>),
+        /// the dynamics of the propagation stepped beyond its ends there (#955, C7), the observation epoch itself being read
+        /// within it.
+        /// </para>
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The spacecraft holds propagated states and <paramref name="epoch"/>
-        /// lies outside them, as a read past the coverage of SPICE, or in a gap between the windows given to
-        /// <see cref="AddPropagatedStates"/> (#792), or beside an arc of one state.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft holds a trajectory and <paramref name="epoch"/> lies
+        /// outside it, as a read past the coverage of SPICE, or in a gap between the windows given to
+        /// <see cref="AddPropagatedStates"/> (#792), or beside an arc of one state; or a force of its propagation reads a
+        /// propagated spacecraft while its solution is evaluated (#955, C8).</exception>
         public override StateVector GetGeometricStateRelativeTo(in Time epoch, CelestialItem referenceBody)
         {
             return GetGeometricStateRelativeTo(epoch, referenceBody, 0.0);
         }
 
         /// <summary>
-        /// The geometric state relative to <paramref name="referenceBody"/>, the propagated states read up to
-        /// <paramref name="margin"/> seconds outside them: the light time of a corrected read (#527).
+        /// The geometric state relative to <paramref name="referenceBody"/>, the trajectory read up to
+        /// <paramref name="margin"/> seconds outside it: the light time of a corrected read (#527).
         /// </summary>
         internal StateVector GetGeometricStateRelativeTo(in Time epoch, CelestialItem referenceBody, double margin)
         {
@@ -1811,33 +1822,24 @@ namespace IO.Astrodynamics.Body.Spacecraft
             if (_isFromKernel)
                 return base.GetGeometricStateRelativeTo(epoch, referenceBody);
 
-            // TLE fallback: SGP4, unless a numerical propagation stored its states (#675)
-            if (InitialOrbitalParameters is Tle && !_holdsPropagatedStates)
+            // No trajectory: SGP4 for a TLE (#675), the two-body orbit otherwise, in ICRF as every reader assumes (#535)
+            var trajectory = Trajectory;
+            if (trajectory == null)
                 return InitialOrbitalParameters.ToStateVector(epoch)
                     .ToFrame(Frames.Frame.ICRF)
                     .RelativeTo(referenceBody, Aberration.None).ToStateVector();
 
-            // No stored state: the two-body orbit, in ICRF as every reader assumes (#535); a store of one state is read
-            // through the arcs, at its epoch only (decision 89 of #668, decided by S. Guillet, 2026-11-23)
-            if (_propagatedStates.Count == 0)
-                return InitialOrbitalParameters.ToStateVector(epoch)
-                    .ToFrame(Frames.Frame.ICRF)
-                    .RelativeTo(referenceBody, Aberration.None).ToStateVector();
-
-            // Interpolate the arc of the epoch (#540), within the propagated states (#527), never in a gap between added
-            // windows (#792)
-            var interpolated = _propagatedStates.InterpolateWithin(epoch, margin) ?? throw OutsidePropagatedStates(epoch, margin);
-            var cb = (CelestialItem)_propagatedStates.First.Observer;
-
+            // The trajectory at the epoch, within it (#527), never in a gap between added windows (#792)
+            var state = trajectory.StateWithin(epoch, margin) ?? throw OutsideTrajectory(trajectory, epoch, margin);
+            var cb = trajectory.CentralBody;
             if (cb.NaifId == referenceBody.NaifId)
-                return new StateVector(interpolated.Position, interpolated.Velocity,
-                    referenceBody, epoch, Frames.Frame.ICRF);
+                return new StateVector(state.Position, state.Velocity, referenceBody, epoch, Frames.Frame.ICRF);
 
             // Chain: spacecraft_CB + SPICE(CB, referenceBody)
             var cbFromRef = cb.GetGeometricStateRelativeTo(epoch, referenceBody);
             return new StateVector(
-                cbFromRef.Position + interpolated.Position,
-                cbFromRef.Velocity + interpolated.Velocity,
+                cbFromRef.Position + state.Position,
+                cbFromRef.Velocity + state.Velocity,
                 referenceBody, epoch, Frames.Frame.ICRF);
         }
 
@@ -1858,16 +1860,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
             }
 
             // Determine reference body
-            CelestialItem cb = (_propagatedStates.Count > 0)
-                ? (CelestialItem)_propagatedStates.First.Observer
-                : InitialOrbitalParameters?.Observer as CelestialItem ?? Barycenters.SolarSystemBarycenter;
+            var trajectory = Trajectory;
+            CelestialItem cb = trajectory?.CentralBody
+                ?? InitialOrbitalParameters?.Observer as CelestialItem ?? Barycenters.SolarSystemBarycenter;
 
-            // Short-circuit: observer IS the CB, no aberration, have cached states, the epoch within them (#527: outside,
-            // or in a gap between added windows (#792), the reference-body path throws for propagated states, and a TLE
-            // spacecraft sampled by TlePropagator reads SGP4)
-            if (aberration == Aberration.None && _propagatedStates.Count > 0
+            // Short-circuit: observer IS the CB, no aberration, a trajectory, the epoch within it (#527: outside, or in a gap
+            // between added windows (#792), the reference-body path throws)
+            if (aberration == Aberration.None && trajectory != null
                                               && cb.NaifId == observer.NaifId && cb.NaifId != 0
-                                              && _propagatedStates.InterpolateWithin(epoch, 0.0) is { } read)
+                                              && trajectory.StateWithin(epoch, 0.0) is { } read)
             {
                 return read.ToFrame(frame);
             }
@@ -1877,7 +1878,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Writes the stored states as an SPK: one segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
+        /// Writes the propagated trajectory as an SPK, the solution at the grid of the attitude record (every
+        /// <see cref="PropagationOptions.OutputStep"/>, the states of 11.x bit for bit, #955) or the states given by
+        /// <see cref="AddPropagatedStates"/>: one segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
         /// degree min(7, N - 1) for an arc of N states, in time order, so that at an impulse the later segment, the state
         /// after it, is the one SPICE reads (#540). The states are relative to the central body, its NAIF identifier the
         /// center of the segments, so SPICE chains the ephemerides; they are stored in ICRF whatever the frame of the initial
@@ -1888,15 +1891,14 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// no longer lists it (#706).
         /// </summary>
         /// <remarks>
-        /// The SPK holds positions and velocities only: the covariance of the propagated states, when the propagation
-        /// carried one (<see cref="CovariancePropagationMode.Covariance"/>), is not written. It is read from the
-        /// <see cref="PropagationSolution"/> (<see cref="PropagationSolution.GetCovariance"/>) or from the output states.
+        /// The SPK holds positions and velocities only: the covariance of the propagation, when it carried one
+        /// (<see cref="CovariancePropagationMode.Covariance"/>), is not written. It is read from the
+        /// <see cref="PropagationSolution"/> (<see cref="PropagationSolution.GetCovariance"/>).
         /// Before 11.0.0 the native writer wrote one segment of degree 15 across every impulse, of type 8 for equal steps.
         /// An impulse at the end of a propagation opens an arc of one state, the state after it (#575), touching the arc before
-        /// it, which a segment cannot hold: the SPK leaves it out, whether it is the last arc or a window added after a gap by
-        /// <see cref="AddPropagatedStates"/> follows it (decision 90 of #668, decided by S. Guillet, 2026-11-23), so that its run
-        /// of arcs ends with the arc before it, and SPICE reads the state before the impulse at its epoch, where
-        /// <c>GetEphemeris</c> reads the state after it.
+        /// it, which a segment cannot hold: the SPK leaves it out (decision 90 of #668, decided by S. Guillet, 2026-11-23),
+        /// so that its run of arcs ends with the arc before it, and SPICE reads the state before the impulse at its epoch,
+        /// where <c>GetEphemeris</c> reads the state after it.
         /// A state nearer the last state written than a twentieth (0.05) of the mean spacing of its 8-state index window
         /// (the stored arc's indices i - 4 to i + 3, shifted to stay inside it, the window SPICE's type-9 read takes around
         /// it on the stored arc, not on the written one), or of the same TDB second of the file as the last state written,
@@ -1912,7 +1914,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// below a twentieth of the window of the written states (8.0e-3 m for four states 0.6 s apart after the one at
         /// +1800 s, 7.1 m before). An arc of mixed steps may lose states at the edges of its dense part, where the 8
         /// states mix both steps. No output of a propagation is that near another: its SPK is unchanged, byte for byte.
-        /// The stored states stay as given.
+        /// The states given stay as given.
         /// An arc one of whose SPICE windows (the 8 states the type-9 read takes by index around an epoch) would amplify
         /// the errors of its states by more than <see cref="PropagatedEphemeris.StencilLebesgueBound"/>, the bound of the
         /// managed read (#861), is written as one segment per run of comparable steps, each covering its run and holding
@@ -2011,45 +2013,50 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Every stored state, in epoch order: those of the last propagation, with their covariance when it propagated the
-        /// covariance, both states of each impulse at its epoch (the state before first) and the states that fill a short
-        /// arc (#540), or the states added by <see cref="AddPropagatedStates"/>. For the tests.
+        /// The trajectory the spacecraft reads (#955, C2): the solution of its last numerical propagation, or the tables
+        /// <see cref="AddPropagatedStates"/> gave it, never both; null for a kernel-backed spacecraft, for one without either
+        /// (the two-body orbit), and for a TLE spacecraft without a solution, which reads SGP4 at every epoch, its tables
+        /// serving its SPK only (C4: before 12.0.0 the short-circuit of <c>GetEphemeris</c> from the Earth interpolated them
+        /// where every other read took SGP4).
         /// </summary>
-        internal StateVector[] PropagatedStates => _propagatedStates.All;
+        internal IPropagatedTrajectory Trajectory =>
+            _solutionTrajectory ?? (InitialOrbitalParameters is Tle ? null : WrittenTrajectory);
 
-        /// <summary>The stored states in arcs, split at each impulse of the last propagation (#540).</summary>
-        internal IReadOnlyList<StateVector[]> PropagatedArcs => _propagatedStates.Arcs;
+        // The trajectory the SPK of the spacecraft writes: the solution, or the tables, a TLE spacecraft's included (they
+        // give its kernels the states the caller chose, its reads staying SGP4, C4)
+        private IPropagatedTrajectory WrittenTrajectory =>
+            _isFromKernel ? null : (IPropagatedTrajectory)_solutionTrajectory ?? (_tables.Count > 0 ? _tables : null);
 
         /// <summary>
-        /// Replaces the stored states by the output states of a propagation, in ICRF, split at its impulses, the short arcs
-        /// filled by <paramref name="fill"/> (#540).
+        /// The states the SPK of the spacecraft writes, in epoch order: those of the grid of its last propagation, both
+        /// states of each impulse at its epoch (the state before first) and the states that fill a short arc (#540), or the
+        /// states added by <see cref="AddPropagatedStates"/>. For the tests.
         /// </summary>
-        internal void SetPropagatedStates(IReadOnlyList<StateVector> outputs, IReadOnlyList<ImpulseBoundary> impulses,
-            Func<Time, StateVector> fill)
-        {
-            if (_isFromKernel) throw new InvalidOperationException("Cannot add states to a kernel-backed spacecraft.");
-            _propagatedStates.Set(outputs, impulses, fill);
-            _holdsPropagatedStates = true;
-        }
+        internal StateVector[] PropagatedStates => PropagatedArcs.SelectMany(arc => arc).ToArray();
+
+        /// <summary>The arcs the SPK of the spacecraft writes, split at each impulse of the last propagation (#540).</summary>
+        internal IReadOnlyList<StateVector[]> PropagatedArcs =>
+            WrittenTrajectory?.KernelArcs() ?? Array.Empty<StateVector[]>();
 
         /// <summary>
         /// The smallest period of the orbit the library computes for this spacecraft about <paramref name="center"/> over a
         /// window, which infers and guards the step of the library's occultation search (decision 106 of #668, decided by
-        /// S. Guillet, 2026-11-25): for propagated states about that body, the osculating period at the window start and at
-        /// the start of each arc of the states inside it (each impulse opens one), an open orbit not counted; for a TLE that
-        /// no numerical propagation stored states for, about the Earth, the period of its mean motion; null otherwise (a
-        /// kernel-backed spacecraft, another centre, no closed orbit).
+        /// S. Guillet, 2026-11-25): for a trajectory about that body, the osculating period at the window start and at each
+        /// discontinuity of the trajectory inside it (an impulse of a propagation, the start of a window of the tables), an
+        /// open orbit not counted; for a TLE without a trajectory, about the Earth, the period of its mean motion; null
+        /// otherwise (a kernel-backed spacecraft, another centre, no closed orbit).
         /// </summary>
         internal TimeSpan? SmallestPeriodAbout(INaifObject center, in Window window)
         {
-            if (InterpolatedStatesWindow is not null)
+            var trajectory = Trajectory;
+            if (trajectory != null)
             {
-                var body = (CelestialItem)_propagatedStates.First.Observer;
+                var body = trajectory.CentralBody;
                 if (body.NaifId != center.NaifId) return null;
                 var start = window.StartDate;
                 var end = window.EndDate;
                 TimeSpan? smallest = null;
-                foreach (var epoch in _propagatedStates.Arcs.Select(a => a[0].Epoch).Where(e => e > start && e < end).Prepend(start))
+                foreach (var epoch in trajectory.Discontinuities.Where(e => e > start && e < end).Prepend(start))
                 {
                     var state = GetGeometricStateRelativeTo(epoch, body);
                     double a = state.SemiMajorAxis();
@@ -2070,40 +2077,22 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// The window of the propagated states that <see cref="GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/> interpolates, from the first
-        /// to the last, the gaps between the windows given to <see cref="AddPropagatedStates"/> included (#792); null when it
-        /// reads no such states: a kernel-backed spacecraft, a TLE that no numerical propagation
-        /// stored states for (unpropagated, or sampled by <see cref="TlePropagator"/>), or no stored state (the initial
-        /// orbital parameters are then propagated in two-body motion to the epoch). A store of one state is read through the
-        /// arcs, at its epoch only, its window of zero length (decision 89 of #668, decided by S. Guillet, 2026-11-23: before,
-        /// fewer than two states read the two-body orbit).
+        /// The coverage of the trajectory the spacecraft reads (<see cref="Trajectory"/>), from its first epoch to its last,
+        /// the gaps between the windows given to <see cref="AddPropagatedStates"/> included (#792); null without a
+        /// trajectory: a kernel-backed spacecraft, a TLE without a solution or tables (SGP4), or another spacecraft without
+        /// them (the two-body orbit). A store of one state is read at its epoch only, its window of zero length (decision 89
+        /// of #668).
         /// </summary>
-        internal Window? InterpolatedStatesWindow
-        {
-            get
-            {
-                if (_isFromKernel || (InitialOrbitalParameters is Tle && !_holdsPropagatedStates) || _propagatedStates.Count == 0)
-                {
-                    return null;
-                }
+        internal Window? TrajectoryCoverage => Trajectory?.Coverage;
 
-                return _propagatedStates.Span;
-            }
-        }
-
-        // The exception of a read outside the propagated states the spacecraft interpolates, widened by margin seconds (#527),
-        // or in a gap between them (#792)
-        private InvalidOperationException OutsidePropagatedStates(in Time epoch, double margin)
+        // The exception of a read outside the trajectory, widened by margin seconds (#527), or in a gap between tables (#792)
+        private InvalidOperationException OutsideTrajectory(IPropagatedTrajectory trajectory, in Time epoch, double margin)
         {
             return new InvalidOperationException(
-                $"The epoch {epoch.ToTdb()} lies outside the propagated states of {Name}, {DescribeStoredWindows()}" +
+                $"The epoch {epoch.ToTdb()} lies outside the propagated trajectory of {Name}, {trajectory.DescribeCoverage()}" +
                 (margin > 0.0 ? $" widened by the light time, {margin:R} s" : "") +
-                ": they would be extrapolated. Read the spacecraft within its propagation window, or propagate it over the epochs read.");
+                ": it would be extrapolated. Read the spacecraft within its propagation window, or propagate it over the epochs read.");
         }
-
-        // The windows of the stored states, as [start, end] in TDB, separated by commas
-        private string DescribeStoredWindows() =>
-            string.Join(", ", _propagatedStates.Windows.Select(w => $"[{w.StartDate.ToTdb()}, {w.EndDate.ToTdb()}]"));
 
         // The initial state of a kernel-backed spacecraft relative to its centre of motion, the Earth by default (#620); the
         // identifier and the clock checked before the read (#676)
@@ -2117,41 +2106,42 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Throws when a window leaves the propagated states that <see cref="GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/> interpolates,
-        /// which would be extrapolated (#527), or meets a gap between the windows given to <see cref="AddPropagatedStates"/>
-        /// (decision 86 of #668, #792, decided by S. Guillet, 2026-11-23): the window must lie within one run of arcs that
-        /// touch; nothing to check without such states (<see cref="InterpolatedStatesWindow"/>).
+        /// Throws when a window leaves the trajectory the spacecraft reads, which would be extrapolated (#527), or meets a gap
+        /// between the windows given to <see cref="AddPropagatedStates"/> (decision 86 of #668, #792, decided by S. Guillet,
+        /// 2026-11-23): the window must lie within the solution, or within one window of the tables; nothing to check without
+        /// a trajectory.
         /// </summary>
         /// <param name="window">The window read.</param>
         /// <param name="description">What the window is, for the message.</param>
-        /// <exception cref="InvalidOperationException">The window leaves the propagated states or meets a gap between them:
-        /// the state of the spacecraft (decisions 81 and 86 of #668: the field-of-view search since lot L6, the conjunction
-        /// analysis since lot L7, which threw <see cref="ArgumentException"/> before).</exception>
-        internal void CheckInterpolatedStatesCover(in Window window, string description)
+        /// <exception cref="InvalidOperationException">The window leaves the trajectory or meets a gap in it: the state of the
+        /// spacecraft (decisions 81 and 86 of #668: the field-of-view search since lot L6, the conjunction analysis since lot
+        /// L7, which threw <see cref="ArgumentException"/> before).</exception>
+        internal void CheckTrajectoryCovers(in Window window, string description)
         {
-            if (InterpolatedStatesWindow is null || _propagatedStates.Covers(window))
+            var trajectory = Trajectory;
+            if (trajectory == null || trajectory.Covers(window))
             {
                 return;
             }
 
-            var message =
-                $"The {description} [{window.StartDate.ToTdb()}, {window.EndDate.ToTdb()}] leaves the propagated states of {Name}, {DescribeStoredWindows()}: they would be extrapolated.";
-            throw new InvalidOperationException(message);
+            throw new InvalidOperationException(
+                $"The {description} [{window.StartDate.ToTdb()}, {window.EndDate.ToTdb()}] leaves the propagated trajectory of {Name}, {trajectory.DescribeCoverage()}: it would be extrapolated.");
         }
 
         /// <summary>
-        /// The solution of the last propagation, whose output states the spacecraft stores, when it was an RK7(8)
-        /// propagation; null before any propagation, after a reset and after a propagation by another integrator, which
-        /// leaves nothing to replay. The conjunction analysis reads the covariance at the TCA from it, or replays its
-        /// variational equations (step 10, E2). It keeps the accepted steps, the forces of the propagation and their
-        /// ephemeris cache alive until the next propagation (with <see cref="LastForceModel"/> 0.58 MB for one day in LEO
-        /// with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at 1e-9 as at 1e-11, its array of 1456 steps, 0.222 MB,
-        /// reserved from the 60 s initial step for up to 1456 steps, and 1.07 MB with an initial covariance propagated in the run, a covariance per
-        /// output state; measured by the protocol of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no
-        /// threshold, 0.579 MB and 1.069 MB on Linux x64, Windows x64 and macOS arm64 alike in CI run 46639683266; the
-        /// 1.11 MB that macOS arm64 read at 1e-11 in 11.0.0 was an artifact of the former protocol).
+        /// The solution of the last numerical propagation, which the spacecraft reads (<see cref="Trajectory"/>), whatever
+        /// its integrator (#955, C3: before 12.0.0 the solution of a Velocity-Verlet run was not kept); null before any
+        /// propagation, after a reset and after a run that ended without one. The conjunction analysis reads the covariance at
+        /// the TCA from an RK7(8) one, or replays its variational equations (step 10, E2). It keeps the accepted steps, the
+        /// forces of the propagation and their ephemeris cache alive until the next propagation (with
+        /// <see cref="LastForceModel"/> 0.58 MB for one day in LEO with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at
+        /// 1e-9 as at 1e-11, its array of 1456 steps, 0.222 MB, reserved from the 60 s initial step for up to 1456 steps, and
+        /// 1.07 MB with an initial covariance propagated in the run, a covariance per output state; measured by the protocol
+        /// of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no threshold, 0.579 MB and 1.069 MB on Linux
+        /// x64, Windows x64 and macOS arm64 alike in CI run 46639683266, before #955 removed the output states; a
+        /// Velocity-Verlet solution holds 160 B per step, 13.8 MB for a day at its default step of 1 s).
         /// </summary>
-        internal PropagationSolution LastPropagation { get; set; }
+        internal PropagationSolution LastPropagation => _solutionTrajectory?.Solution;
 
         /// <summary>
         /// The force model of the last propagation by RK7(8) or Velocity-Verlet (forces with their ephemeris cache,
@@ -2161,34 +2151,50 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// with a covariance propagated; 0.336 MB and 0.350 MB on Linux x64, Windows x64 and macOS arm64 by the protocol of
         /// #790 in CI run 46639683266, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>).
         /// </summary>
-        internal PropagationForceModel LastForceModel { get; set; }
+        internal PropagationForceModel LastForceModel => _solutionTrajectory?.Solution.ForceModel;
 
         /// <summary>
-        /// Adds the states of one window to the stored states: one window per call (decisions 42, 83 to 87 and 89 to 91 of
-        /// #668, #792, decided by S. Guillet, 2026-11-23). When the hull of their epochs, closed, meets no stored arc (touching counts as
-        /// meeting), they make a new arc, inserted in time order; otherwise the arcs it meets are merged where a gap separates
-        /// them, so a call over the gap between two windows joins them (arcs that touch at an impulse stay apart), and each
-        /// state joins the arc of its epoch among them (the later one at an impulse), replacing a stored state of that arc at
-        /// the same epoch. A gap inside the states of one call is not detected: give each window its own call. A read in a
-        /// gap between two windows throws as a read outside the stored states (<see cref="GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/>),
-        /// the light time of a corrected read allowed outside each arc, and a window argument that meets a gap is refused;
-        /// an arc of one state reads at its exact epoch only, and <see cref="WriteEphemeris"/> refuses it, a spacecraft that
-        /// stores one state only included (the two-body orbit of the initial orbital parameters reads only a spacecraft that
-        /// stores none). An epoch inside an arc is read by that arc; one in a gap within the light time of two arcs by the
-        /// nearer, the later one on a tie. Before 11.0.0
-        /// every state joined the arc of its epoch, so two windows made one arc read across the gap between them.
-        /// They are kept in ICRF, the frame of the readers (#535). Every propagation replaces every stored state, those
-        /// added before it included, on every path (11.0.0, #540: they were merged with the propagated ones before), and so
-        /// does a <see cref="TlePropagator"/> run, which re-arms the spacecraft and stores its samples alone (decision 38 of
-        /// #668, decided by S. Guillet, 2026-11-23: before 11.0.0 it added them to the stored states).
+        /// Publishes the solution of a numerical propagation, at the end of its run (#955): the spacecraft reads it, keeps its
+        /// force model and is <see cref="IsPropagated"/>.
+        /// </summary>
+        internal void PublishPropagation(PropagationSolution solution)
+        {
+            _solutionTrajectory = new SolutionTrajectory(solution);
+            _isPropagated = true;
+        }
+
+        /// <summary>
+        /// Adds the states of one window to the tables of a spacecraft without a solution: the ephemeris of a spacecraft the
+        /// caller gives (#955, C5, decided by S. Guillet, 2026-12-11), one window per call (decisions 42, 83 to 87, 89 and 91
+        /// of #668, #792, decided by S. Guillet, 2026-11-23). When the hull of their epochs, closed, meets no window of the
+        /// tables (touching counts as meeting), they make a new window, inserted in time order; otherwise the windows it
+        /// meets are merged, so a call over the gap between two windows joins them, replacing a state at the same epoch. A
+        /// gap inside the states of one call is not detected: give each window its own call. A read in a gap between two
+        /// windows throws as a read outside them (<see cref="GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/>),
+        /// the light time of a corrected read allowed outside each window, and a window argument that meets a gap is refused;
+        /// a window of one state reads at its exact epoch only, and <see cref="WriteEphemeris"/> refuses it. An epoch in a gap
+        /// within the light time of two windows is read by the nearer, the later one on a tie. They are kept in ICRF, the
+        /// frame of the readers (#535), and read by Lagrange interpolation (#742, #861). A numerical propagation replaces
+        /// them by its solution (the re-arm), and a <see cref="TlePropagator"/> run drops them (decision 38 of #668). A TLE
+        /// spacecraft reads SGP4 whatever its tables, which serve its SPK only (#955, C4).
         /// </summary>
         /// <param name="stateVectors">The states, relative to one central body.</param>
-        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or holds the solution of a numerical
+        /// propagation, which is its trajectory (#955, C5: before 12.0.0 the states were merged with the output states of the
+        /// run, decision 90 of #668).</exception>
         public void AddPropagatedStates(params StateVector[] stateVectors)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot add states to a kernel-backed spacecraft.");
             ArgumentNullException.ThrowIfNull(stateVectors);
-            _propagatedStates.Add(stateVectors.Select(sv => sv.Frame == Frames.Frame.ICRF ? sv : sv.ToFrame(Frames.Frame.ICRF).ToStateVector()).ToArray());
+            if (_solutionTrajectory != null)
+            {
+                throw new InvalidOperationException(
+                    $"{Name} holds the solution of its last propagation, which is its trajectory: states cannot be added to " +
+                    "it. Read the solution (GetEphemeris, PropagationSolution.Sample), or give the states to a spacecraft that " +
+                    "was not propagated.");
+            }
+
+            _tables.Add(stateVectors.Select(sv => sv.Frame == Frames.Frame.ICRF ? sv : sv.ToFrame(Frames.Frame.ICRF).ToStateVector()).ToArray());
         }
 
         internal override OrbitalParameters.OrbitalParameters GetGeometricStateFromICRF(in Time date)
@@ -2210,11 +2216,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <param name="epoch">The epoch of the state. If null, the epoch of the initial orbital parameters.</param>
         /// <param name="options">The blocks written besides the state, every one by default (<see cref="OpmExportOptions.Default"/>):
         /// the Keplerian elements, the spacecraft parameters (mass, drag, SRP) and the maneuvers ignited by the epoch (all
-        /// those executed for a spacecraft without propagated states); the three bools of this method before 11.0.0 (D1 of
+        /// those executed for a spacecraft without a propagated trajectory); the three bools of this method before 11.0.0 (D1 of
         /// #668, lot L7).</param>
         /// <returns>A new OPM instance representing this spacecraft's state.</returns>
-        /// <exception cref="InvalidOperationException">CosparId is not set; or the spacecraft holds propagated states and
-        /// the epoch, given or by default, lies outside them (#527).</exception>
+        /// <exception cref="InvalidOperationException">CosparId is not set; or the spacecraft holds a propagated trajectory
+        /// (its solution, or the states given to it) and the epoch, given or by default, lies outside it (#527).</exception>
         /// <remarks>
         /// <para>
         /// The mass of a propagated spacecraft at the epoch is its mass after the propagation plus the fuel of the impulses
@@ -2259,12 +2265,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 throw new InvalidOperationException("CosparId must be set to create an OPM. Use the spacecraft constructor's cosparId parameter.");
             }
 
-            // The state at the epoch (or the initial epoch): the propagated states when the spacecraft holds them (#658),
-            // relative to the observer and in the frame of the initial orbital parameters, within them (#527); the motion
-            // of the initial orbit otherwise
+            // The state at the epoch (or the initial epoch): the propagated trajectory when the spacecraft holds one (#658;
+            // its solution since #955), relative to the observer and in the frame of the initial orbital parameters, within
+            // it (#527); the motion of the initial orbit otherwise, SGP4 for a TLE
             var targetEpoch = epoch ?? InitialOrbitalParameters.Epoch;
             var initialState = InitialOrbitalParameters.ToStateVector(targetEpoch);
-            bool propagated = InterpolatedStatesWindow.HasValue;
+            bool propagated = Trajectory != null;
             var stateVector = initialState;
             if (propagated)
             {
@@ -2274,7 +2280,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             }
 
             // The impulses of the last propagation ignited by the epoch (#658, decided by S. Guillet, 2026-11-17), whose
-            // fuel the mass has spent; all of them for a spacecraft without propagated states, as before
+            // fuel the mass has spent; all of them for a spacecraft without a propagated trajectory, as before
             static bool IgnitedBy(Maneuver.Maneuver m, Time t) => m is Maneuver.ImpulseManeuver { ThrustWindow: { } thrust } && thrust.StartDate <= t;
             bool ExecutedBy(Maneuver.Maneuver m) => !propagated || IgnitedBy(m, targetEpoch);
             double laterFuel = propagated
@@ -2363,7 +2369,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Re-arms the spacecraft for a propagation (#583): the solution, the force model, the stored states and the attitude
+        /// Re-arms the spacecraft for a propagation (#583): the solution, the force model, the states given and the attitude
         /// record are dropped, whatever filled them and whatever <see cref="IsPropagated"/> says (decision 38 of #668,
         /// decided by S. Guillet, 2026-11-23: before 11.0.0 they were dropped only after a numerical propagation, so a first
         /// run kept the attitudes added by hand), <see cref="ExecutedManeuvers"/> cleared, the tanks refuelled, and
@@ -2372,13 +2378,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// in standby. <see cref="PropagatorBase.Propagate"/> calls it once its checks pass, on every path: before 11.0.0
         /// only <c>Spacecraft.Propagate</c> did, so a second run through the builder of 10.x or a
         /// <see cref="CentralBodyPropagator"/> built directly fired no burn and started with the fuel left by the first.
-        /// <see cref="TlePropagator"/> calls it too, once every sample is computed, before it stores them.
+        /// <see cref="TlePropagator"/> calls it too, once every sample is computed, and stores nothing (#955, C4).
         /// </summary>
         internal void ResetPropagation()
         {
-            LastPropagation = null;
-            LastForceModel = null;
-            DropStoredStatesAndAttitudes();
+            DropTrajectoryAndAttitudes();
 
             // A new list for the run, empty until it executes a maneuver (decision 58 of #668)
             Volatile.Write(ref _executedManeuvers, NoManeuver);
@@ -2392,26 +2396,17 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Drops the stored states and the attitude record, whatever filled them (a propagation, <see cref="AddPropagatedStates"/>,
+        /// Drops the trajectory (the solution, the states given) and the attitude record, whatever filled them (a propagation, <see cref="AddPropagatedStates"/>,
         /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>), and marks the spacecraft not propagated: the re-arm of
         /// every run (decision 38 of #668), and a run stopped after the re-arm (C2 of lot L4 of #668), so that a TLE
         /// spacecraft reads SGP4 again and any other its initial orbit.
         /// </summary>
-        internal void DropStoredStatesAndAttitudes()
+        internal void DropTrajectoryAndAttitudes()
         {
             _isPropagated = false;
-            _propagatedStates.Clear();
-            _holdsPropagatedStates = false;
-            Frame.ClearStateOrientations();
-        }
-
-        /// <summary>
-        /// Marks the spacecraft as propagated, at the end of a numerical propagation by any path (#583): the next
-        /// propagation then drops its stored states and attitude record.
-        /// </summary>
-        internal void MarkPropagated()
-        {
-            _isPropagated = true;
+            _solutionTrajectory = null;
+            _tables.Clear();
+            Frame.ClearRecord();
         }
     }
 }

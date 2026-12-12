@@ -106,19 +106,6 @@ public class ForceModelDefectTests
         }
     }
 
-    /// <summary>A propagator derived by a user, through the protected constructor of <see cref="PropagatorBase"/>.</summary>
-    private sealed class UserPropagator : PropagatorBase
-    {
-        internal UserPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT)
-            : base(window, spacecraft, integrator, deltaT)
-        {
-        }
-
-        protected override void StorePropagatedStates(StateVector[] outputStates)
-        {
-        }
-    }
-
     public static readonly string[] AllPaths =
     {
         "RK78 constructor", "RK78 covariance constructor", "VV constructor",
@@ -667,7 +654,7 @@ public class ForceModelDefectTests
         user.Initialize((StateVector)userSpacecraft.InitialOrbitalParameters);
 
         // Act
-        new CentralBodyPropagator(OneHour, userSpacecraft, user, Step).Propagate();
+        new CentralBodyPropagator(OneHour, userSpacecraft, user).Propagate();
 
         Run("RK78 constructor", builtSpacecraft, new CelestialItem[] { earth }, false, false);
 
@@ -686,8 +673,7 @@ public class ForceModelDefectTests
         foreach (var entry in new[]
                  {
                      "Propagate", "Propagate integrator", "Propagate covariance", "constructor",
-                     "covariance constructor", "IIntegrator constructor", "IIntegrator covariance constructor",
-                     "Scenario", "Scenario factory", "Scenario covariance", "Batch", "Monte Carlo", "PropagatorBase"
+                     "covariance constructor", "Scenario", "Scenario factory", "Scenario covariance", "Batch", "Monte Carlo"
                  })
         {
             foreach (long ticks in new[] { 0L, TimeSpan.FromSeconds(-60.0).Ticks, -1L })
@@ -711,14 +697,12 @@ public class ForceModelDefectTests
         spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = bodies });
         var before = spacecraft.PropagatedStates;
         var integratorOptions = NewRk78();
-        var integrator = new RK78Integrator(1e-10, 1e-10);
         var star = new Star(2, "star2", 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, Epoch), 0.1, 0.1, 0, 0, 0, 0, Epoch);
         // The options entry points refuse the step when their settings are built (R06 and R07 of #668): the Velocity-Verlet
         // step first, then the output step
         string expectedName = entry switch
         {
             "Propagate" or "Scenario" or "Batch" => "Step",
-            "IIntegrator constructor" or "IIntegrator covariance constructor" or "PropagatorBase" => "deltaT",
             _ => "OutputStep"
         };
 
@@ -740,8 +724,6 @@ public class ForceModelDefectTests
                 case "Propagate covariance": spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }); break;
                 case "constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate(); break;
                 case "covariance constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }).Propagate(); break;
-                case "IIntegrator constructor": new CentralBodyPropagator(window, spacecraft, integrator, step).Propagate(); break;
-                case "IIntegrator covariance constructor": new CentralBodyPropagator(window, spacecraft, integrator, step, Stm).Propagate(); break;
                 case "Scenario": NewScenario().Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step }); break;
                 case "Scenario factory": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None }); break;
                 case "Scenario covariance": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = Stm }); break;
@@ -763,12 +745,12 @@ public class ForceModelDefectTests
                         new Clock($"fmclk{-id}", 256));
                     MonteCarloPropagator.Propagate(new MonteCarloConfiguration
                     {
+                        StatisticsStep = TimeSpan.FromMinutes(1.0),
                         RunCount = 3, Seed = 1, TemplateSpacecraft = withCovariance, Window = window,
                         Propagation = new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies }
                     });
                     break;
                 }
-                case "PropagatorBase": _ = new UserPropagator(window, spacecraft, integrator, step); break;
             }
         }
 

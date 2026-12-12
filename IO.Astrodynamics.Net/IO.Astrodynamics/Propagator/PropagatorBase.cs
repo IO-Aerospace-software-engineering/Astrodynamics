@@ -32,7 +32,14 @@ public abstract class PropagatorBase : IPropagator
     public Window Window { get; }
     public Spacecraft Spacecraft { get; }
     public IIntegrator Integrator { get; }
-    public TimeSpan DeltaT { get; }
+
+    /// <summary>
+    /// The step of the grid the attitude record of a run is sampled at and the SPK of the spacecraft is written at
+    /// (<see cref="PropagationSolution.RecordEpochs"/>): <see cref="PropagationOptions.OutputStep"/> on the options path,
+    /// 60 s otherwise, the window length for the internal propagations of the conjunction analysis. #955 removes the output
+    /// states; the attitude and the kernels take a grid of their own in later steps of the same change.
+    /// </summary>
+    internal TimeSpan RecordStep { get; private protected set; } = TimeSpan.FromSeconds(60.0);
 
     /// <summary>
     /// The initial state of the propagation, about its central body in its inertial frame at the start of the window. A
@@ -49,8 +56,9 @@ public abstract class PropagatorBase : IPropagator
     // is not executed (#539)
     private double _propagationDuration;
 
-    // The impulses of the last propagation, in epoch order, their states on either side for the arcs of the stored states
-    private readonly List<ImpulseBoundary> _impulses = new();
+    // The impulses of the current run, in epoch order, their states on either side, a list of each run's own that its
+    // solution keeps for the arcs of the SPK (#540)
+    private List<ImpulseBoundary> _impulses = new();
 
     // The records of the maneuvers the current run executed, in execution order, a list of each run's own that its solution
     // keeps (decision 57 of #668)
@@ -81,16 +89,6 @@ public abstract class PropagatorBase : IPropagator
     // The maneuver detectors the current run built, a list of each run's own, disarmed when the run ends, completed,
     // stopped or thrown (decision 95 of #668, #802)
     private List<ManeuverEventDetector> _runDetectors = new();
-
-    /// <summary>
-    /// The impulses of the propagation, in epoch order, each with the state of the integrator at its event before the
-    /// maneuver executes and the state the maneuver gives, in the frame of the propagation, with their covariance in
-    /// covariance mode (#540). For <see cref="StorePropagatedStates"/>.
-    /// </summary>
-    private protected IReadOnlyList<ImpulseBoundary> Impulses => _impulses;
-
-    /// <summary>The solution of the propagation, during <see cref="StorePropagatedStates"/> only; null otherwise.</summary>
-    private protected PropagationSolution CurrentSolution { get; private set; }
 
     // Options of the variational equations, null when they are off (internal until the public API of step 8)
     private VariationalOptions _variationalOptions;
@@ -137,85 +135,59 @@ public abstract class PropagatorBase : IPropagator
     private readonly double _windowLength;
 
     /// <summary>
-    /// The span a propagation integrates (#626): its output count, its length in seconds of the time argument and the TDB
-    /// label of its end, the end of the window since 11.0.0 (choice 6 of #668; before, up to half an output step past it
-    /// when the step rounded the window up), and whether its last output is labelled with the end of the window (a grid
-    /// that does not reach the window end exactly, #741 and choice 6, or, in TT, one that misses its end by the drift
-    /// between TT and the labels).
+    /// The grid of the attitude record and of the SPK of a propagation over <paramref name="tdbWindow"/>, of
+    /// <paramref name="windowLength"/> seconds of <paramref name="timeArgument"/>, every <paramref name="step"/>: start +
+    /// i·step in the time argument inside the window, labelled TDB, then the window end, in place of the last grid point
+    /// when that lies within step/10 of the end (#741) or past it (choice 6 of #668), and in TT in place of a last point
+    /// that misses the end by the drift between TT and the labels. The epochs of the output states of 11.x, bit for bit,
+    /// kept by #955 for the attitude record and the kernels only (<see cref="PropagationSolution.RecordEpochs"/>).
     /// </summary>
-    internal readonly record struct PropagationSpan(uint OutputCount, double Duration, Time End, bool EndsAtWindowEnd)
+    internal static Time[] RecordGrid(PropagationTimeArgument timeArgument, double windowLength, in Window tdbWindow,
+        TimeSpan step)
     {
-        /// <summary>
-        /// The window of the caches of the forces: from the start of <paramref name="tdbWindow"/> to the later of its end
-        /// and the end of the span, so that they hold every epoch the propagation reads (#626: they ended with the window,
-        /// and past it the orientation of the central body was held at its last grid point and the bodies
-        /// extrapolated).
-        /// </summary>
-        internal Window CacheWindow(in Window tdbWindow) =>
-            new(tdbWindow.StartDate, End > tdbWindow.EndDate ? End : tdbWindow.EndDate);
+        double stepSeconds = step.TotalSeconds;
+        long gridCount = (long)System.Math.Round(windowLength / stepSeconds, MidpointRounding.AwayFromZero) + 1;
+        double gridDuration = (gridCount - 1) * stepSeconds;
+        long count;
+        bool lastAtWindowEnd;
+        if (timeArgument.EndsAtWindowEnd(windowLength, gridDuration) || gridDuration > windowLength)
+        {
+            count = gridCount;
+            lastAtWindowEnd = true;
+        }
+        else if (gridDuration == windowLength)
+        {
+            count = gridCount;
+            lastAtWindowEnd = false;
+        }
+        else
+        {
+            // The grid ends before the window (#741): the window end replaces its last point within step/10 of it, never
+            // the start, and is added otherwise
+            bool replaceLast = gridCount > 1 && (windowLength - gridDuration) * 10.0 < stepSeconds;
+            count = replaceLast ? gridCount : gridCount + 1;
+            lastAtWindowEnd = true;
+        }
+
+        if (count > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), step,
+                $"The step gives {count} epochs over the window, more than an array holds.");
+        }
+
+        var epochs = new Time[count];
+        for (int i = 0; i < count; i++)
+        {
+            epochs[i] = lastAtWindowEnd && i == count - 1
+                ? tdbWindow.EndDate
+                : timeArgument.OutputEpoch(tdbWindow.StartDate, i, step);
+        }
+
+        return epochs;
     }
 
     /// <summary>
-    /// The span of a propagation over <paramref name="tdbWindow"/>, of <paramref name="windowLength"/> seconds of
-    /// <paramref name="timeArgument"/>, with an output every <paramref name="deltaT"/>: start + i·ΔT inside the window,
-    /// then the window end, in place of the last grid point when that lies within ΔT/10 of the end (the rule of #598 and
-    /// #540, so that no two outputs are near-coincident), the propagation running to the window end. A grid that ends
-    /// before the window gained its end in #741 (decided by S. Guillet, 2026-11-18); a grid that rounds the window up,
-    /// round(L/ΔT)·ΔT past it, ends at the window end since 11.0.0 too (R11 of #668, structuring choice 6, decided by
-    /// S. Guillet, 2026-11-19: before, the propagation ran to that last output, up to ΔT/2 past the window, #626), the
-    /// rule of <see cref="TlePropagator"/>. In both cases the outputs are the floor(L/ΔT) + 1 grid
-    /// points inside the window, plus the window end unless it replaces the last of them, a grid point within ΔT/10 of it. Against a grid that rounds the window up, the last output moves in RK7(8), every other
-    /// output bit for bit; in Velocity-Verlet, or an integrator without dynamics, the outputs inside the last integration
-    /// step move too when the step does not divide ΔT (67 m at one output, step 100 s, about the Earth; decision 8 of lot
-    /// L4 of #668). In TT, a grid that
-    /// misses the end of the window by the drift between TT and the labels ends at the window, its last output labelled
-    /// with the end of the window.
-    /// </summary>
-    internal static PropagationSpan SpanOf(PropagationTimeArgument timeArgument, double windowLength,
-        in Window tdbWindow, TimeSpan deltaT)
-    {
-        double step = deltaT.TotalSeconds;
-        uint gridCount = (uint)System.Math.Round(windowLength / step, MidpointRounding.AwayFromZero) + 1;
-        double gridDuration = (gridCount - 1) * step;
-        if (timeArgument.EndsAtWindowEnd(windowLength, gridDuration))
-        {
-            return new PropagationSpan(gridCount, windowLength, tdbWindow.EndDate, true);
-        }
-
-        if (gridDuration == windowLength)
-        {
-            return new PropagationSpan(gridCount, gridDuration, timeArgument.EpochAt(tdbWindow.StartDate, gridDuration),
-                false);
-        }
-
-        if (gridDuration > windowLength)
-        {
-            // The grid rounds the window up (choice 6 of #668): its last point, at least ΔT/2 past the end of the
-            // window, becomes the window end, the points before it, at least ΔT/2 before the end, kept
-            return new PropagationSpan(gridCount, windowLength, tdbWindow.EndDate, true);
-        }
-
-        // The grid ends before the window (#741): the window end replaces its last point within ΔT/10 of it, never the
-        // start, and is added otherwise
-        bool replaceLast = gridCount > 1 && (windowLength - gridDuration) * 10.0 < step;
-        return new PropagationSpan(replaceLast ? gridCount : gridCount + 1, windowLength, tdbWindow.EndDate, true);
-    }
-
-    /// <summary>
-    /// The span of a propagation over <paramref name="window"/> as the caller tagged it, before a propagator exists: the
-    /// span <see cref="Span"/> of the propagator built from the same inputs.
-    /// </summary>
-    internal static PropagationSpan SpanOf(PropagationTimeArgument timeArgument, in Window window, TimeSpan deltaT)
-    {
-        var tdbWindow = new Window(window.StartDate.ToTdb(), window.EndDate.ToTdb());
-        return SpanOf(timeArgument, timeArgument.Length(window, tdbWindow), tdbWindow, deltaT);
-    }
-
-    /// <summary>The span this propagation integrates (#626).</summary>
-    private protected PropagationSpan Span => SpanOf(TimeArgument, _windowLength, Window, DeltaT);
-
-    /// <summary>
-    /// A propagator over TDB seconds, with output states every <paramref name="deltaT"/>.
+    /// A propagator over TDB seconds.
     /// </summary>
     /// <remarks>
     /// The subclass sets <see cref="InitialState"/> in its constructor: <see cref="Propagate"/> initializes
@@ -223,13 +195,15 @@ public abstract class PropagatorBase : IPropagator
     /// the caller (#782, decision 23 of lot L4 of #668, decided by S. Guillet, 2026-11-22). The integrator belongs to this
     /// propagator (decision 24): it is claimed once the checks of the window, the spacecraft and its maneuvers pass, before
     /// anything changes it, and the claim is never released, so a subclass constructor that throws after the base
-    /// constructor leaves it claimed, and the caller builds a new one (decision 27).
+    /// constructor leaves it claimed, and the caller builds a new one (decision 27). The propagation computes no output
+    /// state: the solution is the trajectory, read by <see cref="PropagationSolution.GetStateVector"/> and
+    /// <see cref="PropagationSolution.Sample"/>, and by the spacecraft, which the run publishes it to (#955, decided by S.
+    /// Guillet, 2026-12-11: the <c>deltaT</c> of this constructor and the abstract <c>StorePropagatedStates</c> are removed).
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="deltaT"/> is not positive.</exception>
     /// <exception cref="ArgumentException">The integrator was already given to a propagator, or to a propagator
     /// constructor that threw after claiming it, naming <c>integrator</c>.</exception>
-    protected PropagatorBase(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT)
-        : this(window, spacecraft, integrator, RequirePositiveStep(deltaT, nameof(deltaT)), PropagationTimeArgument.Tdb)
+    protected PropagatorBase(in Window window, Spacecraft spacecraft, IIntegrator integrator)
+        : this(window, spacecraft, integrator, PropagationTimeArgument.Tdb)
     {
     }
 
@@ -270,7 +244,7 @@ public abstract class PropagatorBase : IPropagator
     /// keeps the TDB labels of its ends (<see cref="Window"/>, the start of the propagation and the caches); its length is
     /// that of the time argument between the ends as the caller tagged them.
     /// </summary>
-    private protected PropagatorBase(in Window window, Spacecraft spacecraft, IIntegrator integrator, TimeSpan deltaT,
+    private protected PropagatorBase(in Window window, Spacecraft spacecraft, IIntegrator integrator,
         PropagationTimeArgument timeArgument)
     {
         RequireWindowLength(window);
@@ -295,7 +269,6 @@ public abstract class PropagatorBase : IPropagator
         _initialOrbit = spacecraft.InitialOrbitalParameters;
         OriginalObserver = spacecraft.InitialOrbitalParameters.Observer as CelestialItem;
         Window = new Window(window.StartDate.ToTdb(), window.EndDate.ToTdb());
-        DeltaT = deltaT;
         TimeArgument = timeArgument ?? throw new ArgumentNullException(nameof(timeArgument));
         _windowLength = TimeArgument.Length(window, Window);
 
@@ -685,7 +658,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     /// <remarks>
     /// Once its checks pass, the propagation re-arms the spacecraft, on every path (#583, decided by S. Guillet,
-    /// 2026-11-17): the solution, the stored states and the attitude record of the previous propagation are dropped,
+    /// 2026-11-17): the solution, the states given and the attitude record of the previous propagation are dropped,
     /// <see cref="Spacecraft.ExecutedManeuvers"/> is a new empty list, which each maneuver the run executes replaces by a
     /// new list that adds it (decision 58 of #668), the tanks are refuelled and the chain is reset and put back
     /// in standby, so that a spacecraft propagated again, through a <see cref="CentralBodyPropagator"/> built directly or
@@ -718,7 +691,7 @@ public abstract class PropagatorBase : IPropagator
     /// maneuver chain, the tanks and the coefficients of the spacecraft are read at each run.
     /// </para>
     /// <para>
-    /// The re-arm drops the stored states and the attitude record of the spacecraft whatever
+    /// The re-arm drops the trajectory (the solution, the states given) and the attitude record of the spacecraft whatever
     /// <see cref="Spacecraft.IsPropagated"/> says, those added by hand included (decision 38 of #668, decided by S.
     /// Guillet, 2026-11-23: before 11.0.0 a first run kept the attitudes added by
     /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, a quarter turn off a fresh run over half its window in
@@ -729,8 +702,8 @@ public abstract class PropagatorBase : IPropagator
     /// so that a token already cancelled changes nothing; then before each segment, and by <see cref="VVIntegrator"/>
     /// and <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
     /// integrator implemented outside the library is stopped between its segments only. It is not read after the last
-    /// segment, so the outputs, the attitude record and the stored states are written as one block. A run stopped leaves
-    /// the spacecraft re-armed and partial: no stored state and no attitude record, not
+    /// segment, so the attitude record and the solution are published as one block. A run stopped leaves
+    /// the spacecraft re-armed and partial: no trajectory and no attitude record, not
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
@@ -864,10 +837,10 @@ public abstract class PropagatorBase : IPropagator
             // decided by S. Guillet, 2026-11-30)
             WithdrawUnreachedAttitudes(ReachedTau);
 
-            // and leaves no stored state and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // and leaves no trajectory and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
             // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
             // the run called may have added before the end, and a run thrown while it stores its states
-            Spacecraft.DropStoredStatesAndAttitudes();
+            Spacecraft.DropTrajectoryAndAttitudes();
             throw;
         }
         finally
@@ -971,9 +944,10 @@ public abstract class PropagatorBase : IPropagator
     /// <param name="paramName">The parameter that carries the bodies: <c>options</c> for
     /// <see cref="PropagationOptions.ThirdBodies"/> and for the bodies of a scenario, <c>config</c> for a Monte Carlo
     /// campaign, <c>integrator</c> for the third-body forces of an integrator.</param>
-    /// <exception cref="ArgumentException">A third body has a GM that is NaN, ±Infinity or negative: the message names it,
-    /// its identifier, its GM and its <c>BODYnnn_GM</c>.</exception>
-    internal static void RequireThirdBodyGravitationalParameters(IEnumerable<CelestialItem> thirdBodies,
+    /// <exception cref="ArgumentException">A third body is a <see cref="Spacecraft"/> (#955, C8: a spacecraft reads its
+    /// propagated solution, which a force evaluated with another solution must not read), or has a GM that is NaN,
+    /// ±Infinity or negative: the message names it, its identifier, its GM and its <c>BODYnnn_GM</c>.</exception>
+    internal static void RequireThirdBodies(IEnumerable<CelestialItem> thirdBodies,
         int centralBodyId, string paramName)
     {
         if (thirdBodies == null)
@@ -983,6 +957,16 @@ public abstract class PropagatorBase : IPropagator
 
         foreach (var body in thirdBodies)
         {
+            // A spacecraft reads its propagated solution (#955): as a third body, the evaluations of one solution would
+            // read another's under its lock, or its own without end (C8, decided by S. Guillet, 2026-12-11)
+            if (body is Spacecraft spacecraft)
+            {
+                throw new ArgumentException(
+                    $"The third body {spacecraft.Name} ({spacecraft.NaifId}) is a spacecraft: a third body of a propagation " +
+                    "is a natural body, a barycentre or a star. A spacecraft reads its propagated trajectory, which a force " +
+                    "evaluated with another propagated solution must not read.", paramName);
+            }
+
             if (body == null || body.NaifId == centralBodyId || IsThirdBodyGravitationalParameter(body.GM))
             {
                 continue;
@@ -998,13 +982,13 @@ public abstract class PropagatorBase : IPropagator
     }
 
     /// <summary>
-    /// The check of <see cref="RequireThirdBodyGravitationalParameters(IEnumerable{CelestialItem}, int, string)"/> on the third-body forces of
+    /// The check of <see cref="RequireThirdBodies(IEnumerable{CelestialItem}, int, string)"/> on the third-body forces of
     /// <paramref name="integrator"/> (<see cref="ThirdBodyPerturbation"/>, their perturbing bodies), naming
     /// <c>integrator</c>: the constructor of <see cref="CentralBodyPropagator"/> that takes an integrator with its forces,
     /// and every run before its re-arm, whatever the subclass (#940). An integrator outside the library, whose forces the
     /// run cannot read, is not checked.
     /// </summary>
-    internal static void RequireThirdBodyGravitationalParameters(IIntegrator integrator)
+    internal static void RequireThirdBodies(IIntegrator integrator)
     {
         if (integrator is not Integrators.Integrator withForces)
         {
@@ -1013,7 +997,7 @@ public abstract class PropagatorBase : IPropagator
 
         foreach (var force in withForces.ForceList.OfType<ThirdBodyPerturbation>())
         {
-            RequireThirdBodyGravitationalParameters([force.PerturbingBody], force.CentralBody.NaifId, "integrator");
+            RequireThirdBodies([force.PerturbingBody], force.CentralBody.NaifId, "integrator");
         }
     }
 
@@ -1023,7 +1007,7 @@ public abstract class PropagatorBase : IPropagator
     /// <paramref name="durationSeconds"/>, in seconds of the time argument, into more steps than an array can store, with
     /// the variational equations it holds: the rule its <see cref="IIntegrator.IntegrateSegment"/> applies when the
     /// segment starts (internal <c>Integrator.RequireStorableFixedSegment</c>). The first segment of a propagation is the
-    /// longest, the whole of its span (<see cref="PropagationSpan.Duration"/>), each later one starting after it and
+    /// longest, the whole of its window, each later one starting after it and
     /// ending at the same end, so a propagation this check accepts for its span stores every segment (the constructors
     /// of <see cref="CentralBodyPropagator"/> check the TT seconds between the TDB labels of the window, within a tick of
     /// the span in TT, the same seconds in TDB). Nothing for an
@@ -1073,15 +1057,10 @@ public abstract class PropagatorBase : IPropagator
     private PropagationSolution PropagateWithOrientationCache(Frame cacheFrame, PropagationFrameOrientationCache cache,
         CancellationToken cancellationToken, ref bool reArmed)
     {
-        // 1. The length of the propagation, in seconds of the time argument: that of the window (choice 6 of #668). A
-        // grid that does not reach the window end exactly ends with it (#741, choice 6), and in TT a grid that misses the
-        // end of the window by the drift between TT and the labels ends at the window: the last output labelled with the
-        // end of the window as the caller gave it. The caches of the forces cover the same span (#626)
-        var span = Span;
-        uint outputCount = span.OutputCount;
-        double propagationDuration = span.Duration;
-        var propagationEnd = span.End;
-        bool endsAtWindowEnd = span.EndsAtWindowEnd;
+        // 1. The length of the propagation, in seconds of the time argument: that of the window, which it ends at
+        // (choice 6 of #668, #955: no output grid). The caches of the forces cover the same span (#626)
+        double propagationDuration = _windowLength;
+        var propagationEnd = Window.EndDate;
         _propagationDuration = propagationDuration;
 
         // 2. The leading attitudes of the chain on the attitude timeline, and the detector of its first impulse (#539),
@@ -1104,7 +1083,7 @@ public abstract class PropagatorBase : IPropagator
 
         // A third body whose GM is NaN, ±Infinity or negative, the bodies of the third-body forces of the integrator, as
         // the constructors of CentralBodyPropagator refuse them (#940), whatever the subclass; a GM of 0 is accepted
-        RequireThirdBodyGravitationalParameters(Integrator);
+        RequireThirdBodies(Integrator);
 
         // A force that divides by the total mass of a spacecraft of mass 0 at the start of the run (#813)
         RequireMassForTheForces();
@@ -1145,7 +1124,7 @@ public abstract class PropagatorBase : IPropagator
             }
         }
         _timeline = new AttitudeTimeline();
-        _impulses.Clear();
+        _impulses = new List<ImpulseBoundary>();
         _executed = new List<ExecutedManeuver>();
 
         var eventDetectors = BuildEventDetectors();
@@ -1164,7 +1143,10 @@ public abstract class PropagatorBase : IPropagator
         {
             dynamics = new PropagationDynamics(rk78.ForceList, InitialState.Observer, InitialState.Frame,
                 InitialState.Epoch, cacheFrame, cache, _variationalOptions, rk78.VariationalEquations,
-                _covarianceModel, DynamicsSyncRoot) { Integrator = rk78, TimeArgument = TimeArgument };
+                _covarianceModel, DynamicsSyncRoot)
+            {
+                Integrator = rk78, TimeArgument = TimeArgument, OwnerName = OwnerName
+            };
         }
 
         var variational = _variationalOptions != null ? rk78.VariationalEquations : null;
@@ -1188,7 +1170,7 @@ public abstract class PropagatorBase : IPropagator
 
         // 4. Segment loop. An impulse executed with no time left after it (located at the end of the propagation, which
         // Velocity-Verlet does when the crossing falls in its last step) opens a last segment of zero length, which holds
-        // the state after it, so that the solution, its outputs and the stored states end with it (#575)
+        // the state after it, so that the solution and its SPK end with it (#575)
         bool afterImpulse = false;
         while (true)
         {
@@ -1197,7 +1179,7 @@ public abstract class PropagatorBase : IPropagator
             if (lastAfterImpulse && !afterImpulse) break;
 
             // Before each segment, so between the segments of an integrator that does not read the token, and never after
-            // the last one: the outputs, the attitude record and the stored states are written as one block (decision 6
+            // the last one: the attitude record and the solution are published as one block (decision 6
             // of lot L4 of #668)
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1241,7 +1223,8 @@ public abstract class PropagatorBase : IPropagator
                 var eventEpoch = TimeArgument.EpochAt(currentEpoch, evt.EventTime);
                 double eventTau = segmentBaseTau + evt.EventTime;
 
-                // Create StateVector at event epoch
+                // The state at the event, the state before the maneuver for the arcs of the SPK (#540): the maneuver leaves
+                // the state it executes on unchanged (#588)
                 var eventState = new StateVector(evt.EventPosition, evt.EventVelocity,
                     InitialState.Observer, eventEpoch, InitialState.Frame);
 
@@ -1255,11 +1238,6 @@ public abstract class PropagatorBase : IPropagator
                     eventQ = new double[entryQ.Length];
                     dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ);
                 }
-
-                // The state before the maneuver, for the arcs of the stored states (#540); in covariance mode, with the
-                // covariance at the event. The maneuver leaves the state it executes on unchanged (#588)
-                var stateBefore = new StateVector(evt.EventPosition, evt.EventVelocity, InitialState.Observer, eventEpoch,
-                    InitialState.Frame, _covarianceModel != null ? CovarianceOf(eventY, eventQ) : null);
 
                 // Delegate to the event detector, the mass before it for the record of an impulse
                 var detector = eventDetectors[evt.DetectorIndex];
@@ -1312,14 +1290,12 @@ public abstract class PropagatorBase : IPropagator
                     result.Segment.EventTime = evt.EventTime;
                 }
 
-                // An executed impulse: its states on either side, the state after with the covariance the next segment starts
-                // from, the execution error of the burn included (#540)
+                // An executed impulse: its states on either side (#540)
                 if (restart && detector is ManeuverEventDetector)
                 {
                     var after = eventResult.ModifiedState;
-                    _impulses.Add(new ImpulseBoundary(eventEpoch, stateBefore,
-                        new StateVector(after.Position, after.Velocity, after.Observer, after.Epoch, after.Frame,
-                            _covarianceModel != null ? CovarianceOf(eventY, eventQ) : null)));
+                    _impulses.Add(new ImpulseBoundary(eventEpoch, eventState,
+                        new StateVector(after.Position, after.Velocity, after.Observer, after.Epoch, after.Frame)));
                 }
 
                 // Update event detectors for next segment
@@ -1348,14 +1324,12 @@ public abstract class PropagatorBase : IPropagator
         // the slack of the end of the chain, counts as executed whatever follows (#794)
         _reachedTau = propagationDuration;
 
-        // 5. Generate output StateVectors at DeltaT epochs; in RK7(8), from the dynamics of the propagation
-        if (endsAtWindowEnd)
-        {
-            solution.WindowEnd = Window.EndDate;
-        }
-
+        // 5. The solution, which the spacecraft reads (#955): no output state; the grid of the attitude record and of the
+        // SPK, the rotation of its reads to ICRF and the impulses of the arcs of the SPK
+        solution.WindowEnd = Window.EndDate;
         solution.Dynamics = dynamics;
-        solution.ForceModel = PropagationForceModel.TryCreate(Integrator, solution, InitialState, cache, DynamicsSyncRoot);
+        solution.ForceModel = PropagationForceModel.TryCreate(Integrator, solution, InitialState, cache, DynamicsSyncRoot,
+            OwnerName);
         solution.Observer = InitialState.Observer;
         solution.Frame = InitialState.Frame;
         // None when the run propagated neither Φ nor the covariance (decision 56 of #668)
@@ -1363,36 +1337,18 @@ public abstract class PropagatorBase : IPropagator
         solution.Options = ResolvedOptions;
         solution.CovarianceAbsence = CovarianceAbsence;
         solution.Maneuvers = _executed.AsReadOnly();
-        var outputStates = GenerateOutput(solution, outputCount, endsAtWindowEnd);
+        solution.Impulses = _impulses.AsReadOnly();
+        solution.RecordEpochs = Array.AsReadOnly(RecordGrid(TimeArgument, _windowLength, Window, RecordStep));
+        solution.ToIcrfRotation = InitialState.Frame == Frame.ICRF ? null : IcrfRotation(InitialState.Frame);
 
-        // 5b. The attitude record, from the timeline, on the solution (#539)
-        RecordAttitudeTimeline(solution, outputStates);
-
-        // 6. Add final orientation
+        // 6. The attitude record, from the timeline, on the solution (#539), and its final orientation
+        RecordAttitudeTimeline(solution);
         Spacecraft.Frame.RecordEnd(Window.EndDate);
 
-        // 7. Store propagated states, split at the impulses, the short arcs filled from the solution (#540)
-        CurrentSolution = solution;
-        try
-        {
-            StorePropagatedStates(outputStates);
-        }
-        finally
-        {
-            CurrentSolution = null;
-        }
-
-        // 8. Attach sampled output to solution
-        solution.SetOutputStates(outputStates);
-
-        // 9. In RK7(8), the spacecraft keeps it, for the conjunction analysis that reads its propagated states (step 10,
-        // E2); another integrator leaves nothing to replay, so its solution is not kept (H3 review of step 10, B2)
-        Spacecraft.LastPropagation = solution.Dynamics != null ? solution : null;
-
-        // With any integrator whose settings can be copied, the spacecraft keeps the force model of the propagation, without
-        // its steps, for the avoidance options of the conjunction assessment (#402)
-        Spacecraft.LastForceModel = solution.ForceModel;
-        Spacecraft.MarkPropagated();
+        // 7. The spacecraft reads the solution (#955), whatever the integrator (C3: a Velocity-Verlet solution was not kept
+        // before), and keeps the force model of the propagation, without its steps, for the avoidance options of the
+        // conjunction assessment (#402)
+        Spacecraft.PublishPropagation(solution);
 
         return solution;
     }
@@ -1402,7 +1358,9 @@ public abstract class PropagatorBase : IPropagator
     /// returns no step for a duration of zero (#575): the integrators of the library return it themselves. Its
     /// accelerations are those of the forces of an <see cref="Integrators.Integrator"/> at that state, and for a bare
     /// <see cref="IIntegrator"/>, whose forces the propagator cannot reach, the end acceleration of the segment before the
-    /// impulse; a step of zero length is never interpolated, so they are not read by the solution.
+    /// impulse, the acceleration the extrapolation beyond the end reads for an impulse at the end of such a propagation
+    /// (#955, C7: the same position, so the same gravitational acceleration; a drag or a pressure that depends on the
+    /// velocity differs by the change the impulse makes to it over the light time of the read).
     /// </summary>
     private AcceptedStep ZeroLengthStep(PropagationSolution solution, in Vector3 position, in Vector3 velocity,
         in Time epoch)
@@ -1420,15 +1378,6 @@ public abstract class PropagatorBase : IPropagator
         }
 
         return new AcceptedStep(0.0, 0.0, position, velocity, position, velocity, acceleration, acceleration);
-    }
-
-    // The covariance of the state from the cumulative Y and the carried Q, as the outputs of a propagation of the covariance
-    // take it (PropagationDynamics.StateAndCovarianceAt)
-    private Matrix CovarianceOf(double[] y, double[] q)
-    {
-        var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
-        _covarianceModel.Covariance(y, q, covariance);
-        return new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance);
     }
 
     /// <summary>
@@ -1665,41 +1614,6 @@ public abstract class PropagatorBase : IPropagator
         return detectors;
     }
 
-    /// <summary>
-    /// Generate output StateVectors at DeltaT intervals with <see cref="PropagationSolution.InterpolateAt"/>.
-    /// A grid that does not reach the window end exactly ends with it, whether it ends before the window (#741) or
-    /// rounds it up (choice 6 of #668; before 11.0.0 up to half a step past the window end)
-    /// (<see cref="SpanOf(PropagationTimeArgument, double, in Window, TimeSpan)"/>).
-    /// </summary>
-    /// <remarks>
-    /// The outputs are uniform in the time argument and labelled TDB (<see cref="PropagationTimeArgument.OutputEpoch"/>);
-    /// each state is the solution at its label, which in TT holds i·ΔT to the tick only. With
-    /// <paramref name="lastAtWindowEnd"/>, the last output is labelled with the end of the window.
-    /// </remarks>
-    private StateVector[] GenerateOutput(PropagationSolution solution, uint count, bool lastAtWindowEnd)
-    {
-        var output = new StateVector[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            var epoch = lastAtWindowEnd && i == count - 1
-                ? Window.EndDate
-                : TimeArgument.OutputEpoch(Window.StartDate, i, DeltaT);
-            if (_covarianceModel != null)
-            {
-                // The state and its covariance from one shortened step: the state is that of InterpolateAt
-                output[i] = solution.StateAndCovarianceAt(epoch);
-            }
-            else
-            {
-                var (pos, vel) = solution.InterpolateAt(epoch);
-                output[i] = new StateVector(pos, vel, InitialState.Observer, epoch, InitialState.Frame);
-            }
-        }
-
-        return output;
-    }
-
     // The rotation from the spacecraft frame to ICRF of an attitude law, computed on the state in ICRF
     private Quaternion Sample(Attitude law, StateVector state)
     {
@@ -1710,14 +1624,16 @@ public abstract class PropagatorBase : IPropagator
     /// <summary>
     /// The attitude record from the timeline (#539), on the solution: the identity of ICRF at the start, which an attitude
     /// activated there replaces; each activation at its epoch, a law executed on the state of the solution there
-    /// (<see cref="Attitude.TryExecute"/>), a resumed law sampled there; each law sampled at every output epoch of its
-    /// interval, and once more <see cref="SpacecraftFrame.DiscreteChangeLead"/> before each discrete change that follows
-    /// it (#529 part 3, #534). An identity is recorded like any rotation: no sentinel.
+    /// (<see cref="Attitude.TryExecute"/>), a resumed law sampled there; each law sampled at every epoch of the grid of the
+    /// record in its interval (<see cref="PropagationSolution.RecordEpochs"/>, the epochs of the former output states, bit
+    /// for bit their states), and once more <see cref="SpacecraftFrame.DiscreteChangeLead"/> before each discrete change
+    /// that follows it (#529 part 3, #534). An identity is recorded like any rotation: no sentinel.
     /// </summary>
-    private void RecordAttitudeTimeline(PropagationSolution solution, StateVector[] outputs)
+    private void RecordAttitudeTimeline(PropagationSolution solution)
     {
         var frame = Spacecraft.Frame;
         var activations = _timeline.Activations;
+        var grid = solution.RecordEpochs;
 
         // The attitude without an attitude maneuver: the identity of ICRF (#529, #535), as the frame of a spacecraft not
         // propagated
@@ -1736,8 +1652,7 @@ public abstract class PropagatorBase : IPropagator
 
             var law = activation.Law;
             if (!laws.Contains(law)) laws.Add(law);
-            var (position, velocity) = solution.InterpolateAt(activation.Epoch);
-            var state = new StateVector(position, velocity, InitialState.Observer, activation.Epoch, InitialState.Frame);
+            var state = StateOf(solution, activation.Epoch);
             if (activation.Resumed)
             {
                 frame.Record(new StateOrientation(Sample(law, state), Vector3.Zero, activation.Epoch, Frame.ICRF), law, true);
@@ -1749,12 +1664,13 @@ public abstract class PropagatorBase : IPropagator
                 frame.Record(so, law, true);
             }
 
-            // Its samples at the outputs of its interval, up to the next activation
+            // Its samples at the epochs of the grid in its interval, up to the next activation
             Time? next = i + 1 < activations.Count ? activations[i + 1].Epoch : null;
-            while (output < outputs.Length && outputs[output].Epoch <= activation.Epoch) output++;
-            for (int o = output; o < outputs.Length && (next == null || outputs[o].Epoch < next.Value); o++)
+            while (output < grid.Count && grid[output] <= activation.Epoch) output++;
+            for (int o = output; o < grid.Count && (next == null || grid[o] < next.Value); o++)
             {
-                frame.Record(new StateOrientation(Sample(law, outputs[o]), Vector3.Zero, outputs[o].Epoch, Frame.ICRF), law, false);
+                var sample = StateOf(solution, grid[o]);
+                frame.Record(new StateOrientation(Sample(law, sample), Vector3.Zero, grid[o], Frame.ICRF), law, false);
             }
         }
 
@@ -1762,6 +1678,13 @@ public abstract class PropagatorBase : IPropagator
         {
             RecordLeads(solution, law);
         }
+    }
+
+    // The state of the solution at an epoch, in the frame of the propagation
+    private StateVector StateOf(PropagationSolution solution, in Time epoch)
+    {
+        var (position, velocity) = solution.InterpolateAt(epoch);
+        return new StateVector(position, velocity, InitialState.Observer, epoch, InitialState.Frame);
     }
 
     /// <summary>
@@ -1781,41 +1704,33 @@ public abstract class PropagatorBase : IPropagator
             }
 
             var epoch = change.AddSeconds(-SpacecraftFrame.DiscreteChangeLead);
-            var (position, velocity) = solution.InterpolateAt(epoch);
-            var orientation = Sample(law, new StateVector(position, velocity, InitialState.Observer, epoch, InitialState.Frame));
+            var orientation = Sample(law, StateOf(solution, epoch));
             Spacecraft.Frame.RecordLead(new StateOrientation(orientation, Vector3.Zero, epoch, Frame.ICRF), law, change);
         }
     }
 
-    /// <summary>
-    /// Stores the output states of the propagation in its spacecraft. The impulses of the propagation, with the states on
-    /// either side of each (<see cref="Impulses"/>), and its solution (<see cref="CurrentSolution"/>) are available during
-    /// the call (#540).
-    /// </summary>
-    /// <param name="outputStates">The output states, in the frame of the propagation, in epoch order.</param>
-    protected abstract void StorePropagatedStates(StateVector[] outputStates);
-
     private Quaternion? _toIcrf;
+
+    // What the propagation propagates, for the message of the re-entrance guard of the evaluations of its solution (#955)
+    private string OwnerName => $"{Spacecraft.Name} (NAIF {Spacecraft.NaifId})";
+
+    // The rotation of the inertial frame of the propagation to ICRF, constant, read once at the start of the window, so
+    // that no static frame keeps an orientation per epoch
+    private Quaternion IcrfRotation(Frame frame) => _toIcrf ??= frame.ToFrame(Frame.ICRF, Window.StartDate).Rotation;
 
     /// <summary>
     /// A state of the propagation in ICRF: the frame of the propagation is inertial (<see cref="ValidateInertialFrame"/>),
-    /// its rotation to ICRF constant, read once, so that no static frame keeps an orientation per output epoch.
+    /// its rotation to ICRF constant, read once (<see cref="IcrfRotation"/>).
     /// </summary>
-    private protected StateVector ToIcrf(StateVector state)
+    private StateVector ToIcrf(StateVector state)
     {
         if (state.Frame == Frame.ICRF)
         {
             return state;
         }
 
-        var q = _toIcrf ??= state.Frame.ToFrame(Frame.ICRF, Window.StartDate).Rotation;
-        Matrix? covariance = null;
-        if (state.Covariance.HasValue)
-        {
-            covariance = Matrix.TransformCovarianceWithJacobian(state.Covariance.Value, Matrix.CreateStateTransformationJacobian(q, Vector3.Zero));
-        }
-
-        return new StateVector(state.Position.Rotate(q), state.Velocity.Rotate(q), state.Observer, state.Epoch, Frame.ICRF, covariance);
+        var q = IcrfRotation(state.Frame);
+        return new StateVector(state.Position.Rotate(q), state.Velocity.Rotate(q), state.Observer, state.Epoch, Frame.ICRF);
     }
 
     /// <summary>

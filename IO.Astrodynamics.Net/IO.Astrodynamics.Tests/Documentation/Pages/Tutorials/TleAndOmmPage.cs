@@ -119,7 +119,7 @@ internal static class TleAndOmmPage
         var sampled = new Spacecraft(-1002, "ISS-SGP4", 420000.0, tle, 450000.0, new Clock("issgp4", 65536));
         new TlePropagator(window, sampled, TimeSpan.FromSeconds(60.0)).Propagate();
 
-        var end = solution.StateVectors[^1];
+        var end = solution.GetStateVector(window.EndDate);
         var sgp4AtEnd = tle.ToStateVector(end.Epoch).ToFrame(Frame.ICRF);
         Console.WriteLine($"Numerical - SGP4 after 6 h: {(end.Position - sgp4AtEnd.Position).Magnitude():F0} m");
         #endregion

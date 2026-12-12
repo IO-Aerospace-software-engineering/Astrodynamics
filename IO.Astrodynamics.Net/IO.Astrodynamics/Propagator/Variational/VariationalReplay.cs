@@ -95,7 +95,7 @@ internal static class VariationalReplay
         var equations = new VariationalEquations(variationalOptions);
         var dynamics = new PropagationDynamics(forces, source.Observer, source.Frame, source.Epoch,
             source.OrientationCacheFrame, source.OrientationCache, variationalOptions, equations, covariance,
-            source.SyncRoot) { Integrator = source.Integrator, TimeArgument = timeArgument };
+            source.SyncRoot) { Integrator = source.Integrator, TimeArgument = timeArgument, OwnerName = source.OwnerName };
         var replayed = new PropagationSolution
         {
             TimeArgument = timeArgument,
@@ -183,7 +183,6 @@ internal static class VariationalReplay
             }
         }
 
-        replayed.SetOutputStates(Array.Empty<OrbitalParameters.StateVector>());
         return replayed;
     }
 

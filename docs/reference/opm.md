@@ -240,18 +240,19 @@ by S. Guillet, 2026-11-17). `OpmExportOptions` (`IncludeKeplerianElements`, `Inc
 of `ToOpm` before 11.0.0 (D1 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668),
 lot L7).
 
-- A spacecraft that holds propagated states (after `Propagate`, `Scenario.Simulate`, a
-  `CentralBodyPropagator` built directly, or `AddPropagatedStates`) writes the state read from them,
+- A spacecraft that holds a trajectory (the solution of a propagation by `Propagate`, `Scenario.Simulate` or a
+  `CentralBodyPropagator` built directly, or tables given by `AddPropagatedStates` to a spacecraft other than a TLE one;
+  [The trajectory](spacecraft.md#the-trajectory)) writes the state read from it,
   `GetEphemeris(epoch, observer, frame, Aberration.None)` with the observer and the frame of its initial orbital
   parameters (TEME for a TLE), with the mass and the impulses ignited by then: its mass after the propagation plus the
   fuel of the impulses ignited after the epoch, and the impulses ignited by the epoch. An impulse counts from its
   ignition, the start of its thrust window, the `MAN_EPOCH_IGNITION` written. The propagated state receives its ΔV at
   its event, the centroid of the acceleration of the burn, about half of the burn later (`ImpulseManeuver`, #335): at
   an epoch between the two (2.6 s for a 5.2 s burn) the state written is the state before the impulse, with the burn listed and its fuel spent; from the event on,
-  the state after it. An epoch outside the propagated states throws `InvalidOperationException`, as every read there
+  the state after it. An epoch outside the trajectory throws `InvalidOperationException`, as every read there
   ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)); so does the default epoch
   when the propagation started later.
-- A spacecraft without propagated states (never propagated, or a TLE spacecraft only sampled by `TlePropagator`) writes
+- A spacecraft without a trajectory (never propagated, or a TLE spacecraft only sampled by `TlePropagator`) writes
   `InitialOrbitalParameters.ToStateVector(epoch)`, the two-body motion of osculating elements (SGP4 for a TLE), with its
   mass now and the maneuvers its chain executed, none when it never ran, as before 11.0.0. About an observer whose GM is
   not finite and above 0 (a Lagrange point, a site, a body without `BODYnnn_GM`), that motion and the Keplerian

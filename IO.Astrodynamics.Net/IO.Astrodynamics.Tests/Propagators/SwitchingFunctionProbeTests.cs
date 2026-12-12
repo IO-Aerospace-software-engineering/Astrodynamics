@@ -141,12 +141,12 @@ public class SwitchingFunctionProbeTests
             }
         }
 
-        Assert.Equal(reference.StateVectors.Count, solution.StateVectors.Count);
-        for (int i = 0; i < solution.StateVectors.Count; i++)
+        Assert.Equal(reference.RecordGridStates().Count, solution.RecordGridStates().Count);
+        for (int i = 0; i < solution.RecordGridStates().Count; i++)
         {
-            Assert.True(reference.StateVectors[i].Epoch.EqualsExact(solution.StateVectors[i].Epoch));
-            AssertBits(reference.StateVectors[i].Position, solution.StateVectors[i].Position);
-            AssertBits(reference.StateVectors[i].Velocity, solution.StateVectors[i].Velocity);
+            Assert.True(reference.RecordGridStates()[i].Epoch.EqualsExact(solution.RecordGridStates()[i].Epoch));
+            AssertBits(reference.RecordGridStates()[i].Position, solution.RecordGridStates()[i].Position);
+            AssertBits(reference.RecordGridStates()[i].Velocity, solution.RecordGridStates()[i].Velocity);
         }
     }
 
@@ -168,8 +168,7 @@ public class SwitchingFunctionProbeTests
         integrator.AddForce(new ThirdBodyPerturbation(moon, earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, earth));
         integrator.AddForce(solarRadiation);
-        var solution = new CentralBodyPropagator(new Window(Start, Start.AddHours(3.0)), spacecraft, integrator,
-            TimeSpan.FromSeconds(60.0)).Propagate();
+        var solution = new CentralBodyPropagator(new Window(Start, Start.AddHours(3.0)), spacecraft, integrator).Propagate();
         return (solution, solarRadiation as EveryFunctionProbes);
     }
 

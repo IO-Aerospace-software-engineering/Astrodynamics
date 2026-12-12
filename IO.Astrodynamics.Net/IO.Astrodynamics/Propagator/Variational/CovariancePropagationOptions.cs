@@ -38,7 +38,7 @@ public enum CovariancePropagationMode
 /// <remarks>
 /// <para>
 /// Off unless given on the paths that take these options alone: a propagation without them computes no partial
-/// derivative, and an initial covariance is not propagated (the output states carry none). On the options entry points
+/// derivative, and an initial covariance is not propagated (the states of the solution carry none). On the options entry points
 /// (<see cref="PropagationOptions.CovariancePropagation"/>) a null value is Auto: the covariance of the initial orbital
 /// parameters is propagated when it can be (R06 of #668). See <c>docs/reference/covariance-propagation.md</c> for the equations,
 /// the modeling assumptions and the units.

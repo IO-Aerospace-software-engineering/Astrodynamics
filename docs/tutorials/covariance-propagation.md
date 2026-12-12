@@ -143,10 +143,11 @@ P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ + Q, in the inertial frame of the propagation:
 - **Consider parameters** (`ConsiderParameters`): the standard deviations of Cd and Cr, dimensionless. They are not
   estimated; their uncertainty widens P through Ψ. A consider parameter needs its force (drag for Cd, a radiation
   force for Cr). `GetExtendedCovariance` adds their rows and columns, in the order of `ExtendedCovarianceParameters`.
-- **Output states**: in covariance mode each state of `StateVectors` carries its P. Each one inside a step costs 13
-  evaluations of the forces and of their partial derivatives, so a fine output grid costs more than the propagation
-  itself ([Cost](../reference/covariance-propagation.md#cost)); when P is needed at a few epochs, take a coarse
-  output step and read `GetCovariance` there.
+- **States of the solution**: in covariance mode each state of `GetStateVector` and `Sample` carries its P; the
+  reads of the spacecraft (`GetEphemeris`) carry none ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955)). Each one inside a step costs 12 evaluations of the
+  forces and 13 of their partial derivatives, so a fine grid costs more than the propagation itself
+  ([Cost](../reference/covariance-propagation.md#cost)); since 12.0.0 a propagation computes no grid of states, so read
+  `GetCovariance` at the epochs you need.
 
 ## An impulsive maneuver with its execution error
 

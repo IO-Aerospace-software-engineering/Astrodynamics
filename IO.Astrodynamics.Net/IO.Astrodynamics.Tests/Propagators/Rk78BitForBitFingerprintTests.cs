@@ -80,7 +80,10 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["moon-central-body"] = new[] { "021B932D21678BD973ACBF4324621DA6CF2B6B765F7AE73A85AE1F120D5D407E" },
         ["degree-70-polar"] = new[] { "B0CA5B6933AE9C948109E9EB0B11229FEA2AE7B74CF6F072F44CB3EAC060CD76" },
         ["degree-70-field-at-the-pole"] = new[] { "E179E842BAB4425F6D0946C76CE33C6F2AB812C723CC7404747AD329C743500F" },
-        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "6B5AAA4033B734A6DD2173D7D34A35819B153F5648A0D6C8F8CE46086CA58AB0" },
+        // #955 (recaptured, an intended change): the ILocalizable analysis reads the spacecraft's solution instead of its
+        // output states, the encounter moved at the rounding level (miss 5.2e-10 m, Pc 3.1e-13 relative; the avoidance
+        // option's miss 5.4e-9 m, Pc 4.9e-11 relative; Linux x64, 2026-12-11)
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "09EBA01F2BE7046FCDB658C8FD7FF7AC373A12F38BA3F85A789A1317F4C4E13E" },
     };
 
     private readonly CdmPropagatedCovarianceCase _conjunction;
@@ -437,7 +440,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             }
         }
 
-        foreach (var state in solution.StateVectors)
+        foreach (var state in solution.RecordGridStates())
         {
             f.Add("output", state);
         }

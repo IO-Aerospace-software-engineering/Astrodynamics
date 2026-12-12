@@ -19,10 +19,11 @@ using Frame = IO.Astrodynamics.Frames.Frame;
 using Time = IO.Astrodynamics.TimeSystem.Time;
 
 /// <summary>
-/// The stored states in arcs (<see cref="PropagatedEphemeris"/>), the read over sorted states
-/// (<see cref="Lagrange.InterpolateSorted"/>) and the managed SPK writer (<see cref="IO.Astrodynamics.Kernels.SpkWriter"/>) on
-/// synthetic states (#540, #522): the rules of the arcs, the read of the former sort to the bit, and the writer against
-/// <c>spkezr</c> and, on Linux, against CSPICE's own <c>spkw09</c> and <c>dafus</c>.
+/// The arcs of the SPK of a propagation (<see cref="SpkArcs"/>, #540), the tables of states a caller gives
+/// (<see cref="PropagatedEphemeris"/>), the read over sorted states (<see cref="Lagrange.InterpolateSorted"/>) and the
+/// managed SPK writer (<see cref="IO.Astrodynamics.Kernels.SpkWriter"/>) on synthetic states (#540, #522): the rules of the
+/// arcs, the read of the former sort to the bit, and the writer against <c>spkezr</c> and, on Linux, against CSPICE's own
+/// <c>spkw09</c> and <c>dafus</c>. Since #955 the reads of a propagated spacecraft take its solution, not the arcs (C6).
 /// </summary>
 public class PropagatedEphemerisTests
 {
@@ -46,20 +47,19 @@ public class PropagatedEphemerisTests
     private static ImpulseBoundary Impulse(double t, double vyBefore, double vyAfter) => new(T0.AddSeconds(t), State(t, vyBefore), State(t, vyAfter));
 
     [Fact]
-    public void Empty_HasNoStateAndNoSpan()
+    public void Empty_HasNoStateAndNoCoverage()
     {
         var ephemeris = new PropagatedEphemeris();
         Assert.Equal(0, ephemeris.Count);
-        Assert.Null(ephemeris.First);
-        Assert.Null(ephemeris.Span);
-        Assert.Empty(ephemeris.All);
-        Assert.Empty(ephemeris.Arcs);
-        Assert.Throws<InvalidOperationException>(() => ephemeris.Interpolate(T0));
-        Assert.Throws<ArgumentNullException>(() => ephemeris.Set(null, Array.Empty<ImpulseBoundary>(), null));
-        Assert.Throws<ArgumentNullException>(() => ephemeris.Set(Array.Empty<StateVector>(), null, null));
+        Assert.Null(ephemeris.CentralBody);
+        Assert.Throws<InvalidOperationException>(() => ephemeris.Coverage);
+        Assert.Empty(ephemeris.KernelArcs().SelectMany(a => a));
+        Assert.Empty(ephemeris.KernelArcs());
+        Assert.Null(ephemeris.StateWithin(T0, 0.0));
+        Assert.Throws<ArgumentNullException>(() => SpkArcs.Build(null, Array.Empty<ImpulseBoundary>(), null));
+        Assert.Throws<ArgumentNullException>(() => SpkArcs.Build(Array.Empty<StateVector>(), null, null));
         Assert.Throws<ArgumentNullException>(() => ephemeris.Add(null));
-        ephemeris.Set(Array.Empty<StateVector>(), Array.Empty<ImpulseBoundary>(), null);
-        Assert.Equal(0, ephemeris.Count);
+        Assert.Empty(SpkArcs.Build(Array.Empty<StateVector>(), Array.Empty<ImpulseBoundary>(), null));
     }
 
     [Fact]
@@ -67,12 +67,16 @@ public class PropagatedEphemerisTests
     {
         // Three outputs, fewer than the minimum of an arc: kept as they are, as before 11.0.0
         var outputs = new[] { State(0.0), State(10.0), State(20.0) };
+        var arcs = SpkArcs.Build(outputs, Array.Empty<ImpulseBoundary>(), _ => throw new InvalidOperationException("filled"));
+        Assert.Single(arcs);
+        LabelAssert.Equal(outputs, arcs[0]);
+
+        // The same states as tables: one window, read at its states, bit for bit
         var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, Array.Empty<ImpulseBoundary>(), _ => throw new InvalidOperationException("filled"));
-        Assert.Single(ephemeris.Arcs);
-        LabelAssert.Equal(outputs, ephemeris.Arcs[0]);
-        LabelAssert.Equal(new Window(T0, T0.AddSeconds(20.0)), ephemeris.Span);
-        Assert.Same(outputs[0], ephemeris.First);
+        ephemeris.Add(outputs);
+        LabelAssert.Equal(new Window(T0, T0.AddSeconds(20.0)), ephemeris.Coverage);
+        Assert.Same(Earth, ephemeris.CentralBody);
+        Assert.Same(outputs[1], ephemeris.StateWithin(T0.AddSeconds(10.0), 0.0));
         ephemeris.Clear();
         Assert.Equal(0, ephemeris.Count);
     }
@@ -88,15 +92,13 @@ public class PropagatedEphemerisTests
         outputs = outputs.OrderBy(x => x.Epoch).ToList();
         var impulses = new[] { Impulse(50.0, 0.0, 1.0), Impulse(120.0000015, 1.0, 3.0), Impulse(200.0, 3.0, 6.0) };
         var filled = new List<Time>();
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, impulses, t =>
+        var arcs = SpkArcs.Build(outputs, impulses, t =>
         {
             filled.Add(t);
             return State((t - T0).TotalSeconds);
         });
 
-        var arcs = ephemeris.Arcs;
-        Assert.Equal(4, arcs.Count);
+        Assert.Equal(4, arcs.Length);
         // [0, 50): 5 outputs and the state before the first impulse
         Assert.Equal(new[] { 0.0, 10.0, 20.0, 30.0, 40.0, 50.0 }, arcs[0].Select(x => (x.Epoch - T0).TotalSeconds));
         Assert.Same(impulses[0].Before, arcs[0][^1]);
@@ -105,24 +107,12 @@ public class PropagatedEphemerisTests
         Assert.Equal(new[] { 60.0, 70.0, 80.0, 90.0, 100.0, 110.0 }, arcs[1].Skip(1).Take(6).Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Same(impulses[1].Before, arcs[1][^1]);
         // (120.0000015, 200]: the state after, the outputs 130 to 190, the state before the last impulse at the end; the arc
-        // after it, of zero length, is the state after that impulse alone (#575: it was not stored)
+        // after it, of zero length, is the state after that impulse alone (#575), which the SPK leaves out
         Assert.Same(impulses[1].After, arcs[2][0]);
         Assert.Same(impulses[2].Before, arcs[2][^1]);
         Assert.Equal(9, arcs[2].Length);
         Assert.Same(impulses[2].After, Assert.Single(arcs[3]));
         Assert.Empty(filled);
-        Assert.Equal(arcs.Sum(a => a.Length), ephemeris.Count);
-        Assert.Equal(ephemeris.Count, ephemeris.All.Length);
-
-        // The read at an impulse: the state after it; just before it: the earlier arc
-        Assert.Same(impulses[0].After, ephemeris.Interpolate(T0.AddSeconds(50.0)));
-        Assert.Equal(0.0, ephemeris.Interpolate(T0.AddSeconds(50.0 - 1e-3)).Velocity.Y);
-        Assert.Equal(1.0, ephemeris.Interpolate(T0.AddSeconds(50.0 + 1e-3)).Velocity.Y, 12);
-        Assert.Equal(3.0, ephemeris.Interpolate(T0.AddSeconds(120.0000015 + 1e-3)).Velocity.Y, 12);
-        // Before every arc, the first; at the impulse at the end and after it, the state after it (#575)
-        Assert.Equal(0.0, ephemeris.Interpolate(T0.AddSeconds(-5.0)).Velocity.Y);
-        Assert.Same(impulses[2].After, ephemeris.Interpolate(T0.AddSeconds(200.0)));
-        Assert.Equal(6.0, ephemeris.Interpolate(T0.AddSeconds(205.0)).Velocity.Y, 9);
     }
 
     [Fact]
@@ -131,37 +121,32 @@ public class PropagatedEphemerisTests
         var outputs = Enumerable.Range(0, 11).Select(i => State(60.0 * i)).ToArray();
         // An impulse 70 s in: the first arc holds 2 outputs and the state before it; two impulses at 400 s: no arc between
         var impulses = new[] { Impulse(70.0, 0.0, 1.0), Impulse(400.0, 1.0, 2.0), Impulse(400.0, 2.0, 3.0) };
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, impulses, t => State((t - T0).TotalSeconds));
-        var arcs = ephemeris.Arcs;
-        Assert.Equal(3, arcs.Count);
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[0].Length);
+        var arcs = SpkArcs.Build(outputs, impulses, t => State((t - T0).TotalSeconds));
+        Assert.Equal(3, arcs.Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arcs[0].Length);
         Assert.Same(outputs[0], arcs[0][0]);
         Assert.Same(impulses[0].Before, arcs[0][^1]);
         for (int i = 1; i < arcs[0].Length; i++) Assert.True(arcs[0][i].Epoch > arcs[0][i - 1].Epoch);
         Assert.Same(impulses[1].Before, arcs[1][^1]);
         Assert.Same(impulses[2].After, arcs[2][0]);
-        Assert.Same(impulses[2].After, ephemeris.Interpolate(T0.AddSeconds(400.0)));
 
         // Without a fill, a short arc keeps its states
-        ephemeris.Set(outputs, impulses, null);
-        Assert.Equal(3, ephemeris.Arcs[0].Length);
+        Assert.Equal(3, SpkArcs.Build(outputs, impulses, null)[0].Length);
 
         // Two impulses 1.5 µs apart are one epoch: no arc between them, the arc after them opening at the first (#579)
         var close = new[] { Impulse(400.0, 0.0, 1.0), Impulse(400.0000015, 1.0, 2.0) };
-        ephemeris.Set(outputs, close, t => State((t - T0).TotalSeconds));
-        Assert.Equal(2, ephemeris.Arcs.Count);
-        Assert.Same(close[0].Before, ephemeris.Arcs[0][^1]);
-        LabelAssert.Equal(close[0].Epoch, ephemeris.Arcs[1][0].Epoch);
+        arcs = SpkArcs.Build(outputs, close, t => State((t - T0).TotalSeconds));
+        Assert.Equal(2, arcs.Length);
+        Assert.Same(close[0].Before, arcs[0][^1]);
+        LabelAssert.Equal(close[0].Epoch, arcs[1][0].Epoch);
     }
 
     /// <summary>
-    /// Two impulses within 2 µs (<see cref="PropagatedEphemeris.SameEpochTolerance"/>) are one epoch (#579, decided by S.
+    /// Two impulses within 2 µs (<see cref="SpkArcs.SameEpochTolerance"/>) are one epoch of the SPK (#579, decided by S.
     /// Guillet, 2026-11-17): the arc after them opens at the first impulse with the state after both, the position of the
-    /// first impulse and its velocity plus the jump of the second, so that a read at the first impulse, between them and at
-    /// the second gives the state after both, as for two impulses at one event. Before, the arc after them opened at the
-    /// second impulse and the reads in [t1, t2) took the arc before both (vy 0). Impulses at 400 s (vy 0 to 1) and 400 s + d
-    /// (vy 1 to 2); the control, d = 2.1 and 3 µs, keeps the arc between them, the read at t1 the state after the first.
+    /// first impulse and its velocity plus the jump of the second. Impulses at 400 s (vy 0 to 1) and 400 s + d (vy 1 to 2);
+    /// the control, d = 2.1 and 3 µs, keeps the arc between them. Since #955 the group serves the SPK alone: the reads of the
+    /// spacecraft take its solution as it is (C6).
     /// </summary>
     [Theory]
     [InlineData(1.0e-7)]
@@ -174,68 +159,64 @@ public class PropagatedEphemerisTests
     {
         var outputs = Enumerable.Range(0, 101).Select(i => State(10.0 * i)).ToArray();
         var impulses = new[] { Impulse(400.0, 0.0, 1.0), Impulse(400.0 + d, 1.0, 2.0) };
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, impulses, t => State((t - T0).TotalSeconds));
+        var arcs = SpkArcs.Build(outputs, impulses, t => State((t - T0).TotalSeconds));
         var t1 = impulses[0].Epoch;
         var t2 = impulses[1].Epoch;
-        bool oneEpoch = (t2 - t1).TotalSeconds <= PropagatedEphemeris.SameEpochTolerance;
-        var atT1 = ephemeris.Interpolate(t1);
-        var between = ephemeris.Interpolate(t1.AddSeconds(0.5 * (t2 - t1).TotalSeconds));
-        var atT2 = ephemeris.Interpolate(t2);
-        _output.WriteLine($"MEASURE #579 d = {d:R} s: one epoch {oneEpoch}, arcs {ephemeris.Arcs.Count}, vy at t1 {atT1.Velocity.Y:R}, between {between.Velocity.Y:R}, " +
-                          $"at t2 {atT2.Velocity.Y:R}");
+        bool oneEpoch = (t2 - t1).TotalSeconds <= SpkArcs.SameEpochTolerance;
         if (oneEpoch)
         {
-            Assert.Equal(2, ephemeris.Arcs.Count);
-            Assert.Same(impulses[0].Before, ephemeris.Arcs[0][^1]);
+            Assert.Equal(2, arcs.Length);
+            Assert.Same(impulses[0].Before, arcs[0][^1]);
             // The state after both at t1: the position of the first impulse, its velocity after it plus the jump of the second
-            var opening = ephemeris.Arcs[1][0];
+            var opening = arcs[1][0];
             LabelAssert.Equal(t1, opening.Epoch);
             Assert.Equal(impulses[0].After.Position, opening.Position);
             Assert.Equal(impulses[0].After.Velocity + (impulses[1].After.Velocity - impulses[1].Before.Velocity), opening.Velocity);
-            Assert.Same(opening, atT1);
-            Assert.Equal(2.0, between.Velocity.Y, 4);
-            Assert.Equal(2.0, atT2.Velocity.Y, 4);
-            LabelAssert.Equal(new Window(T0, T0.AddSeconds(1000.0)), ephemeris.Span);
+            LabelAssert.Equal(T0.AddSeconds(1000.0), arcs[1][^1].Epoch);
         }
         else
         {
-            Assert.Equal(3, ephemeris.Arcs.Count);
-            Assert.Same(impulses[0].After, atT1);
-            Assert.Equal(1.0, between.Velocity.Y, 4);
-            Assert.Same(impulses[1].After, atT2);
+            Assert.Equal(3, arcs.Length);
+            Assert.Same(impulses[0].After, arcs[1][0]);
+            Assert.Same(impulses[1].Before, arcs[1][^1]);
+            Assert.Same(impulses[1].After, arcs[2][0]);
         }
     }
 
+    /// <summary>
+    /// The tables of a caller (decisions 83 and 84 of #668, #792): a window apart from every window makes its own, in time
+    /// order; a window that meets others merges them and takes their states, a state at the same epoch replaced.
+    /// </summary>
     [Fact]
-    public void Add_ToTheArcOfTheEpoch()
+    public void Add_MergesTheWindowsItMeets()
     {
         var ephemeris = new PropagatedEphemeris();
         // Without arcs: one arc, in epoch order, a state at the same epoch replaced
         ephemeris.Add(new[] { State(20.0), State(0.0), State(10.0) });
-        Assert.Single(ephemeris.Arcs);
-        Assert.Equal(new[] { 0.0, 10.0, 20.0 }, ephemeris.All.Select(x => (x.Epoch - T0).TotalSeconds));
+        Assert.Single(ephemeris.KernelArcs());
+        Assert.Equal(new[] { 0.0, 10.0, 20.0 }, ephemeris.KernelArcs().SelectMany(a => a).Select(x => (x.Epoch - T0).TotalSeconds));
         var replacement = State(10.0, 5.0);
         ephemeris.Add(new[] { replacement });
         Assert.Equal(3, ephemeris.Count);
-        Assert.Same(replacement, ephemeris.Arcs[0][1]);
+        Assert.Same(replacement, ephemeris.KernelArcs()[0][1]);
         ephemeris.Add(Array.Empty<StateVector>());
         Assert.Equal(3, ephemeris.Count);
 
-        // With arcs: the later one at an impulse, the first before them, the last after them
-        var outputs = Enumerable.Range(0, 21).Select(i => State(10.0 * i)).ToArray();
-        var impulses = new[] { Impulse(100.0, 0.0, 1.0) };
-        ephemeris.Set(outputs, impulses, null);
-        var at = State(100.0, 7.0);
-        ephemeris.Add(new[] { State(-5.0), State(55.0), at, State(155.0), State(250.0) });
-        var arcs = ephemeris.Arcs;
-        Assert.Equal(2, arcs.Count);
-        Assert.Equal(-5.0, (arcs[0][0].Epoch - T0).TotalSeconds);
-        Assert.Contains(arcs[0], x => x.Epoch == T0.AddSeconds(55.0));
-        Assert.Same(at, arcs[1][0]);
-        Assert.Contains(arcs[1], x => x.Epoch == T0.AddSeconds(155.0));
-        Assert.Equal(250.0, (arcs[1][^1].Epoch - T0).TotalSeconds);
-        Assert.Same(impulses[0].Before, arcs[0][^1]);
+        // A window apart, before: its own arc, first; one apart after: its own arc, last
+        ephemeris.Add(new[] { State(-100.0), State(-90.0) });
+        ephemeris.Add(new[] { State(100.0), State(110.0) });
+        Assert.Equal(3, ephemeris.KernelArcs().Count);
+        Assert.Equal(-100.0, (ephemeris.KernelArcs()[0][0].Epoch - T0).TotalSeconds);
+        Assert.Equal(110.0, (ephemeris.KernelArcs()[2][^1].Epoch - T0).TotalSeconds);
+        Assert.False(ephemeris.Covers(new Window(T0.AddSeconds(-95.0), T0.AddSeconds(5.0))));
+        Assert.Null(ephemeris.StateWithin(T0.AddSeconds(50.0), 0.0));
+
+        // A window over the two gaps: one arc
+        ephemeris.Add(new[] { State(-95.0), State(105.0) });
+        Assert.Single(ephemeris.KernelArcs());
+        Assert.Equal(new[] { -100.0, -95.0, -90.0, 0.0, 10.0, 20.0, 100.0, 105.0, 110.0 }, ephemeris.KernelArcs().SelectMany(a => a).Select(x => (x.Epoch - T0).TotalSeconds));
+        Assert.True(ephemeris.Covers(new Window(T0.AddSeconds(-95.0), T0.AddSeconds(105.0))));
+        Assert.Empty(ephemeris.Discontinuities);
     }
 
     /// <summary>
@@ -257,43 +238,35 @@ public class PropagatedEphemerisTests
 
         // 0.9 s after the output at 50 s (dropped, 0.09 step) and 1.1 s before the one at 100 s (kept, 0.11 step); 1.1 s after
         // the output at 150 s (kept) and 0.9 s before the one at 160 s (dropped)
-        var ephemeris = new PropagatedEphemeris();
         var impulses = new[] { Impulse(50.9, 0.0, 1.0), Impulse(98.9, 1.0, 2.0), Impulse(151.1, 2.0, 3.0), Impulse(159.1, 3.0, 4.0) };
-        ephemeris.Set(outputs, impulses, Fill);
-        var arcs = ephemeris.Arcs;
-        Assert.Equal(5, arcs.Count);
+        var arcs = SpkArcs.Build(outputs, impulses, Fill);
+        Assert.Equal(5, arcs.Length);
         Assert.Equal(new[] { 0.0, 10.0, 20.0, 30.0, 40.0, 50.9 }, arcs[0].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Equal(new[] { 50.9, 60.0, 70.0, 80.0, 90.0, 98.9 }, arcs[1].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Equal(new[] { 98.9, 100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 151.1 }, arcs[2].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         // Between 151.1 and 159.1 s: no output left, filled
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, arcs[3].Length);
+        Assert.Equal(SpkArcs.FilledArcStates, arcs[3].Length);
         Assert.Equal(new[] { 159.1, 170.0, 180.0, 190.0, 200.0 }, arcs[4].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
-        Assert.Equal(PropagatedEphemeris.FilledArcStates - 2, filled.Count);
+        Assert.Equal(SpkArcs.FilledArcStates - 2, filled.Count);
 
         // Impulses 1 µs after the start and 1 µs before the end: the first and the last output keep an arc of two states
         filled.Clear();
         var ends = new[] { Impulse(1e-6, 0.0, 1.0), Impulse(200.0 - 1e-6, 1.0, 2.0) };
-        ephemeris.Set(outputs, ends, Fill);
-        arcs = ephemeris.Arcs;
-        Assert.Equal(3, arcs.Count);
+        arcs = SpkArcs.Build(outputs, ends, Fill);
+        Assert.Equal(3, arcs.Length);
         LabelAssert.Equal(new[] { outputs[0], ends[0].Before }, arcs[0]);
         LabelAssert.Equal(new[] { ends[1].After, outputs[^1] }, arcs[2]);
-        LabelAssert.Equal(new Window(T0, T0.AddSeconds(200.0)), ephemeris.Span);
         Assert.Empty(filled);
-        Assert.Same(outputs[0], ephemeris.Interpolate(T0));
-        Assert.Same(outputs[^1], ephemeris.Interpolate(T0.AddSeconds(200.0)));
 
         // An impulse that the solution does not carry (no state after it): it closes the last arc, the outputs from its epoch
-        // on are not stored
+        // on are not written
         var uncarried = new ImpulseBoundary(T0.AddSeconds(195.0), State(195.0), null);
-        ephemeris.Set(outputs, new[] { uncarried }, Fill);
-        Assert.Single(ephemeris.Arcs);
-        Assert.Same(uncarried.Before, ephemeris.Arcs[0][^1]);
-        LabelAssert.Equal(new Window(T0, T0.AddSeconds(195.0)), ephemeris.Span);
+        arcs = SpkArcs.Build(outputs, new[] { uncarried }, Fill);
+        Assert.Single(arcs);
+        Assert.Same(uncarried.Before, arcs[0][^1]);
 
         // 20 µs from the end: filled, the states 1.3 µs apart
-        ephemeris.Set(outputs, new[] { Impulse(200.0 - 2e-5, 0.0, 1.0) }, Fill);
-        Assert.Equal(PropagatedEphemeris.FilledArcStates, ephemeris.Arcs[1].Length);
+        Assert.Equal(SpkArcs.FilledArcStates, SpkArcs.Build(outputs, new[] { Impulse(200.0 - 2e-5, 0.0, 1.0) }, Fill)[1].Length);
     }
 
     /// <summary>
@@ -309,12 +282,11 @@ public class PropagatedEphemerisTests
         StateVector At(double t, double vy = 0.0) => new(State(t, vy).Position, State(t, vy).Velocity, Earth, t2026.AddSeconds(t), Frame.ICRF);
         var outputs = Enumerable.Range(0, 11).Select(i => At(10.0 * i)).ToArray();
         var impulses = new[] { new ImpulseBoundary(t2026.AddSeconds(50.0), At(50.0), At(50.0, 1.0)), new ImpulseBoundary(t2026.AddSeconds(50.0000021), At(50.0000021, 1.0), At(50.0000021, 2.0)) };
-        var ephemeris = new PropagatedEphemeris();
-        ephemeris.Set(outputs, impulses, t => At((t - t2026).TotalSeconds));
-        Assert.Equal(3, ephemeris.Arcs.Count);
-        Assert.Equal(2, ephemeris.Arcs[1].Length);
+        var arcs = SpkArcs.Build(outputs, impulses, t => At((t - t2026).TotalSeconds));
+        Assert.Equal(3, arcs.Length);
+        Assert.Equal(2, arcs[1].Length);
         var file = new FileInfo(Path.Combine("Data/User/PropagatedArcs540", "short2026.bsp"));
-        SpiceApi.Instance.WriteEphemerisArcs(file, -5403, ephemeris.Arcs);
+        SpiceApi.Instance.WriteEphemerisArcs(file, -5403, arcs);
         Assert.True(file.Exists);
         file.Delete();
 

@@ -92,6 +92,7 @@ internal static class ThreadSafetyPage
         // Inputs: spacecraft (Spacecraft), window (Window)
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 100,
             Seed = 42,
             TemplateSpacecraft = spacecraft,   // its initial state carries the covariance that is sampled

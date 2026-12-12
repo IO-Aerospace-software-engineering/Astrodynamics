@@ -412,8 +412,14 @@ public class StoredStateBalanceTests
         foreach (double length in new[] { 606.0, 663.0, 3600.0 })
         {
             var window = new Window(Start, Start.AddSeconds(length));
+            // The samples of TlePropagator, which it stores nothing of since #955, given as tables
             var sampled = new Spacecraft(id--, $"BALANCETLE{length}", 1000.0, Iss);
-            new TlePropagator(window, sampled, step).Propagate();
+            var samples = new TlePropagator(window, sampled, step).Propagate();
+            var segment = samples.Segments[0];
+            sampled.AddPropagatedStates(segment.Steps
+                .Select(s => new StateVector(s.StartPosition, s.StartVelocity, samples.Observer, segment.BaseEpoch.AddSeconds(s.CumulativeTime), samples.Frame))
+                .Append(new StateVector(segment.Steps[^1].EndPosition, segment.Steps[^1].EndVelocity, samples.Observer, window.EndDate.ToTdb(), samples.Frame))
+                .ToArray());
             AssertUnchangedAtHalfTheBound(Assert.Single(sampled.PropagatedArcs), $"TlePropagator {length} s");
 
             var orbit = new KeplerianElements(6778137.0, 0.001, 0.9, 0.4, 1.1, 0.3, Earth, Start, Frame.ICRF).ToStateVector();

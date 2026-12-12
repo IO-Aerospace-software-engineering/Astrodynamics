@@ -29,7 +29,7 @@ state.
 | `ToStateVector(epoch)`, `ToStateVector(trueAnomaly)` | At the instant of the state's own epoch, in any time scale, the state itself, position, velocity and covariance unchanged, tagged as `epoch` is (#551). At any other instant, the two-body motion without a covariance: moving the covariance would take the state transition matrix, which this conversion does not compute; a covariance at another epoch is the one of a [covariance propagation](covariance-propagation.md). |
 | `Matrix.TransformCovariance(covariance, rotation)` | Pure rotation `diag(R, R)`, valid only between inertial frames. |
 | `WithRemediatedCovariance()` | The covariance made positive semi-definite by eigenvalue clipping when rounding made it indefinite, before a propagation ([below](#covariance-indefinite-from-rounding)) |
-| A propagation | Not propagated unless the covariance propagation is activated ([Covariance Propagation](covariance-propagation.md)): without it, the covariance stays on the initial orbital parameters, the propagated states carry none, and no partial derivative is evaluated. With it, in `CovariancePropagationMode.Covariance`, each output state carries its propagated covariance. |
+| A propagation | Not propagated unless the covariance propagation is activated ([Covariance Propagation](covariance-propagation.md)): without it, the covariance stays on the initial orbital parameters, the states of the solution carry none, and no partial derivative is evaluated. With it, in `CovariancePropagationMode.Covariance`, each state of the solution (`PropagationSolution.GetStateVector`, `PropagationSolution.Sample`) carries its propagated covariance; the reads of the propagated spacecraft carry none (#955). |
 
 ## Covariance Indefinite From Rounding
 

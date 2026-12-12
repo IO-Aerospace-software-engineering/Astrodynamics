@@ -107,9 +107,9 @@ before 11.0.0, of the avoidance options only).
 
 | Value | Description |
 |-------|-------------|
-| `Propagated` | Propagated numerically: a `PropagationSolution` given to the analysis or the states a numerical propagation stored; for an option, from the state after the burn with the force model of the protected participant's propagation (RK7(8) or Velocity-Verlet) |
-| `TwoBody` | The two-body orbit of the initial orbital parameters of a spacecraft without stored states; for an option, of the state after the burn, the participant having no numerical propagation (not propagated, TLE, SPICE kernel) |
-| `Sgp4` | SGP4 from the TLE of a spacecraft that no numerical propagation stored states for |
+| `Propagated` | Propagated numerically: a `PropagationSolution` given to the analysis, the solution of the spacecraft's last propagation, or the tables given to `AddPropagatedStates`; for an option, from the state after the burn with the force model of the protected participant's propagation (RK7(8) or Velocity-Verlet) |
+| `TwoBody` | The two-body orbit of the initial orbital parameters of a spacecraft without a trajectory; for an option, of the state after the burn, the participant having no numerical propagation (not propagated, TLE, SPICE kernel) |
+| `Sgp4` | SGP4 from the TLE of a spacecraft that no numerical propagation published a solution for |
 | `Kernel` | Read through the data provider: a kernel-backed spacecraft, or an object that is not a spacecraft |
 
 ## CloseApproachSearch

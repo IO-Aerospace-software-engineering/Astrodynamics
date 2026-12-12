@@ -178,7 +178,7 @@ public class SegmentBufferTests
     /// A fixed step whose segment holds more steps than an array can store is refused when the propagator is built, before
     /// the run re-arms the spacecraft, with an <see cref="ArgumentException"/> naming the options, the step and the
     /// duration: 1e-5 s over a day (8.64e9 steps, more than an <c>int</c>), and with Φ over 600 s (6e7 steps × 36 doubles
-    /// of Y). The states a former propagation stored are kept.
+    /// of Y). The solution of a former propagation is kept.
     /// </summary>
     [Theory]
     [InlineData(86400.0, null, "8640000000")]
@@ -189,7 +189,7 @@ public class SegmentBufferTests
         // Arrange: a spacecraft propagated once
         var spacecraft = NewSpacecraft(mode == "Covariance");
         spacecraft.Propagate(TenMinutes, new PropagationOptions { CovariancePropagation = CovariancePropagationOptions.None });
-        var stored = spacecraft.PropagatedStates.ToArray();
+        var stored = spacecraft.LastPropagation;
         var window = new Window(Start, Start.AddSeconds(seconds));
         var options = new PropagationOptions
         {
@@ -206,9 +206,7 @@ public class SegmentBufferTests
         Assert.Contains("fixed step of 1E-05 s", exception.Message);
         // The duration is the TT seconds of the window between its TDB labels, within a tick of its length
         Assert.Contains($"into {count} steps", exception.Message);
-        var kept = spacecraft.PropagatedStates.ToArray();
-        Assert.Equal(stored.Length, kept.Length);
-        Assert.True(stored.Zip(kept).All(pair => ReferenceEquals(pair.First, pair.Second)));
+        Assert.Same(stored, spacecraft.LastPropagation);
     }
 
     /// <summary>
@@ -220,8 +218,7 @@ public class SegmentBufferTests
         var spacecraft = NewSpacecraft(false);
         var integrator = new RK78Integrator(1e-5);
         var exception = Assert.Throws<ArgumentException>(() =>
-            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
-                TimeSpan.FromSeconds(60.0)));
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator));
         Assert.Equal("integrator", exception.ParamName);
     }
 
@@ -296,7 +293,7 @@ public class SegmentBufferTests
     /// A Velocity-Verlet step whose segment holds more steps than an array can store (#864): one tick over a day, 8.64e11
     /// steps, is refused when the propagator is built, by the options constructor and by <see cref="Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/>,
     /// before the run re-arms the spacecraft, with an <see cref="ArgumentException"/> naming the options, the step, the
-    /// duration and the count. The states a former propagation stored are kept.
+    /// duration and the count. The solution of a former propagation is kept.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -306,7 +303,7 @@ public class SegmentBufferTests
         // Arrange: a spacecraft propagated once
         var spacecraft = NewSpacecraft(false);
         spacecraft.Propagate(TenMinutes, new PropagationOptions { CovariancePropagation = CovariancePropagationOptions.None });
-        var stored = spacecraft.PropagatedStates.ToArray();
+        var stored = spacecraft.LastPropagation;
         var window = new Window(Start, Start.AddSeconds(86400.0));
         var options = new PropagationOptions
         {
@@ -335,9 +332,7 @@ public class SegmentBufferTests
         Assert.Contains(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"The step of 1E-07 s divides the segment of {duration:R} s into {System.Math.Ceiling(duration / 1e-7):R} steps; " +
             $"at most {Array.MaxLength} steps of a segment can be stored. Take a longer step."), exception.Message);
-        var kept = spacecraft.PropagatedStates.ToArray();
-        Assert.Equal(stored.Length, kept.Length);
-        Assert.True(stored.Zip(kept).All(pair => ReferenceEquals(pair.First, pair.Second)));
+        Assert.Same(stored, spacecraft.LastPropagation);
     }
 
     /// <summary>
@@ -349,8 +344,7 @@ public class SegmentBufferTests
         var spacecraft = NewSpacecraft(false);
         var integrator = new VVIntegrator(TimeSpan.FromTicks(1));
         var exception = Assert.Throws<ArgumentException>(() =>
-            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator,
-                TimeSpan.FromSeconds(60.0)));
+            new CentralBodyPropagator(new Window(Start, Start.AddDays(1.0)), spacecraft, integrator));
         Assert.Equal("integrator", exception.ParamName);
         Assert.Contains("Take a longer step.", exception.Message);
     }

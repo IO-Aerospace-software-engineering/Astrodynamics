@@ -1,6 +1,7 @@
 // Copyright 2024. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -125,8 +126,10 @@ public class TlePropagatorTests
         Assert.True(Fails(end.AddSeconds(1.0)));
         var spacecraft = new Spacecraft(-1003, "Decayed", 100.0, tle, 10000.0, new Clock("Decayed clock", 256));
         var step = TimeSpan.FromSeconds(60.0);
-        new TlePropagator(new Window(end.AddSeconds(-3600.0), end.AddSeconds(-1800.0)), spacecraft, step).Propagate();
-
+        // The samples of a first run given as tables (a TlePropagator stores nothing, #955), which a run that re-arms the
+        // spacecraft drops
+        var first = new Window(end.AddSeconds(-3600.0), end.AddSeconds(-1800.0));
+        spacecraft.AddPropagatedStates(new TlePropagator(first, spacecraft, step).Propagate().Sample(first, step).ToArray());
         var before = spacecraft.PropagatedStates;
         Assert.Equal(31, before.Length);
 
@@ -134,7 +137,7 @@ public class TlePropagatorTests
         var propagator = new TlePropagator(new Window(end.AddSeconds(-600.0), end), spacecraft, step);
         Assert.Throws<SpiceException>(() => propagator.Propagate());
 
-        // Assert: the rejected run adds no state; the spacecraft holds the states of the first run as they were
+        // Assert: the rejected run does not re-arm the spacecraft, which holds the states of the first run as they were
         var after = spacecraft.PropagatedStates;
         Assert.Equal(before.Length, after.Length);
         for (int i = 0; i < before.Length; i++)
@@ -158,9 +161,13 @@ public class TlePropagatorTests
         var end = start.AddDays(1.0);
         TlePropagator propagator = new TlePropagator(new Window(start, end), spc, TimeSpan.FromHours(1.0));
         var solution = propagator.Propagate();
-        LabelAssert.Equal(tle.ToStateVector(start), solution.StateVectors.First(x => x.Epoch == start));
-        LabelAssert.Equal(tle.ToStateVector(end), solution.StateVectors.First(x => x.Epoch == end));
+        LabelAssert.Equal(tle.ToStateVector(start), solution.GetStateVector(start));
+        LabelAssert.Equal(tle.ToStateVector(end), solution.GetStateVector(end));
     }
+
+    // The states of a run at its samples, the nodes of its solution
+    private static IReadOnlyList<StateVector> Samples(TlePropagator propagator, PropagationSolution solution) =>
+        propagator.SampleEpochs.Select(epoch => solution.GetStateVector(epoch)).ToArray();
 
     private static readonly Tle Iss = new("ISS",
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
@@ -188,14 +195,16 @@ public class TlePropagatorTests
         var end = start.AddSeconds(windowSeconds);
         var spacecraft = new Spacecraft(naifId, $"S{-naifId}", 100.0, Iss, 10000.0, new Clock($"c{-naifId}", 256));
         var step = TimeSpan.FromSeconds(stepSeconds);
-        var solution = new TlePropagator(new IO.Astrodynamics.TimeSystem.Window(start, end), spacecraft, step).Propagate();
+        var propagator = new TlePropagator(new IO.Astrodynamics.TimeSystem.Window(start, end), spacecraft, step);
+        var solution = propagator.Propagate();
+        var samples = Samples(propagator, solution);
 
         Assert.Equal(expectedCount, GridCount(windowSeconds, stepSeconds));
-        Assert.Equal(expectedCount, solution.StateVectors.Count);
+        Assert.Equal(expectedCount, samples.Count);
         for (int i = 0; i < expectedCount; i++)
         {
             var epoch = i == expectedCount - 1 ? end : start.Add(TimeSpan.FromTicks(step.Ticks * i));
-            var state = solution.StateVectors[i];
+            var state = samples[i];
             Assert.Equal(epoch, state.Epoch);
             var sgp4 = Iss.ToStateVector(epoch);
             Assert.Equal(sgp4.Position, state.Position);
@@ -211,11 +220,8 @@ public class TlePropagatorTests
         Assert.Equal(Iss.ToStateVector(end).Position, endPosition);
         Assert.Equal(Iss.ToStateVector(end).Velocity, endVelocity);
 
-        // The spacecraft stores them, in ICRF, the last at the window end
-        var stored = spacecraft.PropagatedStates;
-        Assert.Equal(expectedCount, stored.Length);
-        Assert.Equal(start, stored[0].Epoch);
-        Assert.Equal(end, stored[^1].Epoch);
+        // The spacecraft stores nothing (#955, C4: before, the samples in ICRF)
+        Assert.Empty(spacecraft.PropagatedArcs);
     }
 
     [Fact]
@@ -264,15 +270,16 @@ public class TlePropagatorTests
         var start = window.StartDate.ToTdb();
         var end = window.EndDate.ToTdb();
         var spacecraft = new Spacecraft(-1009, "S1009", 100.0, Iss, 10000.0, new Clock("c1009", 256));
-        var solution = new TlePropagator(window, spacecraft, TimeSpan.FromSeconds(60.0)).Propagate();
+        var propagator = new TlePropagator(window, spacecraft, TimeSpan.FromSeconds(60.0));
+        var samples = Samples(propagator, propagator.Propagate());
         _output.WriteLine($"MEASURE TlePropagatorTests.WindowGivenInUtc_EndsAtItsTdbEnd: TDB length − 3600 s = {(end - start).Ticks - 36000000000L} ticks");
-        Assert.Equal(61, solution.StateVectors.Count);
+        Assert.Equal(61, samples.Count);
         for (int i = 0; i < 60; i++)
         {
-            Assert.Equal(start.Add(TimeSpan.FromSeconds(60.0 * i)), solution.StateVectors[i].Epoch);
+            LabelAssert.Equal(start.Add(TimeSpan.FromSeconds(60.0 * i)), samples[i].Epoch);
         }
 
-        Assert.Equal(end, solution.StateVectors[^1].Epoch);
+        LabelAssert.Equal(end, samples[^1].Epoch);
     }
 
     [Fact]

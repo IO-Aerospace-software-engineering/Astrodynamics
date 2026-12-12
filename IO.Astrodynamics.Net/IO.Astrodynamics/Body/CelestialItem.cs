@@ -1112,7 +1112,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
             Spacecraft.Spacecraft sc => sc.InitialOrbitalParameters?.Observer as CelestialItem
                                         ?? Barycenters.SolarSystemBarycenter,
             Surface.Site site => site.CelestialBody,
-            // A catalogue object, the observer of its initial orbit, as a spacecraft without stored states (R19 of #668)
+            // A catalogue object, the observer of its initial orbit, as a spacecraft without a trajectory (R19 of #668)
             TrackedObject tracked => tracked.ReferenceBody,
             _ => Barycenters.SolarSystemBarycenter
         };
@@ -1206,7 +1206,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
             double shift = sign * lightTime;
             var corrected = ApparentPositionReader.Shift(epoch, shift);
             double residual = (epochSeconds + shift) - corrected.ToTdb().TimeSpanFromJ2000().TotalSeconds;
-            // A propagated spacecraft is read up to the light time outside its stored states (#527)
+            // A propagated spacecraft is read up to the light time outside its trajectory (#527; its dynamics stepped beyond the solution, #955)
             var targetState = targetRelativeToReference(corrected, shift);
             targetVelocity = targetState.Velocity;
             position = targetState.Position + targetState.Velocity * residual - observerCB.Position;

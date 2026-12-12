@@ -11,15 +11,16 @@ namespace IO.Astrodynamics.Ssa;
 public enum TrajectorySource
 {
     /// <summary>
-    /// Propagated numerically: a <see cref="Propagator.PropagationSolution"/> given to the analysis, the states a numerical
-    /// propagation stored (or <see cref="Body.Spacecraft.Spacecraft.AddPropagatedStates"/> added); for an avoidance option,
+    /// Propagated numerically: a <see cref="Propagator.PropagationSolution"/> given to the analysis, the solution of a
+    /// numerical propagation the spacecraft holds (or the states <see cref="Body.Spacecraft.Spacecraft.AddPropagatedStates"/>
+    /// gave it); for an avoidance option,
     /// propagated from the state after the burn with the force model of the protected participant's own propagation (its
     /// forces, integrator and step settings), in RK7(8) or by Velocity-Verlet.
     /// </summary>
     Propagated,
 
     /// <summary>
-    /// The two-body orbit of the initial orbital parameters of a spacecraft that holds no stored state; for an avoidance
+    /// The two-body orbit of the initial orbital parameters of a spacecraft that holds no trajectory (no solution, no states given); for an avoidance
     /// option, that of the state after the burn, the protected participant having no numerical propagation whose force
     /// model the option could follow (not propagated, TLE, SPICE kernel). For a participant given by Keplerian elements it
     /// is its own model; for a TLE or a kernel it leaves out the perturbations of that model.
@@ -27,8 +28,8 @@ public enum TrajectorySource
     TwoBody,
 
     /// <summary>
-    /// SGP4 from the TLE of a spacecraft that no numerical propagation stored states for (unpropagated, or sampled by
-    /// <see cref="Propagator.TlePropagator"/>).
+    /// SGP4 from the TLE of a spacecraft that holds no solution of a numerical propagation (unpropagated, or sampled by
+    /// <see cref="Propagator.TlePropagator"/>, which stores nothing on it, #955).
     /// </summary>
     Sgp4,
 

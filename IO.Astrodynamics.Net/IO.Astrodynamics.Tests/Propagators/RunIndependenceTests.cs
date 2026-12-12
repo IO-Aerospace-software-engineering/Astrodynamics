@@ -110,7 +110,7 @@ public class RunIndependenceTests
             integrator = rk;
         }
 
-        return new CentralBodyPropagator(window, spacecraft, integrator, Step);
+        return new CentralBodyPropagator(window, spacecraft, integrator);
     }
 
     // What a run leaves on a spacecraft, compared bit for bit
@@ -250,7 +250,7 @@ public class RunIndependenceTests
         var reference = Build(fresh, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        AssertSameStates(reference.StateVectors, run.StateVectors);
+        AssertSameStates(reference.RecordGridStates(), run.RecordGridStates());
     }
 
     [Fact]
@@ -267,8 +267,8 @@ public class RunIndependenceTests
         var solution = Build(spacecraft, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        Assert.Equal(orbit.Position, solution.StateVectors[0].Position);
-        Assert.Equal(orbit.Velocity, solution.StateVectors[0].Velocity);
+        Assert.Equal(orbit.Position, solution.RecordGridStates()[0].Position);
+        Assert.Equal(orbit.Velocity, solution.RecordGridStates()[0].Velocity);
     }
 
     [Fact]
@@ -386,11 +386,7 @@ public class RunIndependenceTests
 
     #endregion
 
-    #region TlePropagator: compute, then re-arm and store in one block (decisions 38 and 39)
-
-    // The samples of a TlePropagator run as the spacecraft stores them: SGP4 at each sample, rotated to ICRF
-    private static StateVector[] StoredSamples(PropagationSolution solution) => solution.StateVectors
-        .Select(sv => sv.ToFrame(Frames.Frame.ICRF).ToStateVector()).ToArray();
+    #region TlePropagator: compute, then re-arm, storing nothing (decisions 38 and 39; #955, C4)
 
     [Fact]
     public void ATLEPropagatorRunAfterANumericalRunWithABurn_ReArmsTheSpacecraft()
@@ -407,36 +403,42 @@ public class RunIndependenceTests
         spacecraft.SetManeuvers();
 
         // Act
-        var solution = new TlePropagator(new Window(tle.Epoch.AddHours(3.0), tle.Epoch.AddHours(4.0)), spacecraft, Step)
-            .Propagate();
+        _ = new TlePropagator(new Window(tle.Epoch.AddHours(3.0), tle.Epoch.AddHours(4.0)), spacecraft, Step).Propagate();
 
-        // Assert: the full re-arm, then the samples alone, in one arc
+        // Assert: the full re-arm, the numerical solution dropped, nothing stored (#955, C4: before, the samples in one
+        // arc), the trajectory SGP4's
         Assert.False(spacecraft.IsPropagated);
         Assert.Null(spacecraft.LastPropagation);
         Assert.Null(spacecraft.LastForceModel);
         Assert.Empty(spacecraft.ExecutedManeuvers);
         Assert.Equal(1000.0, spacecraft.FuelTanks.Single().Quantity);
         Assert.Empty(spacecraft.Frame.GetStateOrientationsToIcrf());
-        Assert.Equal(1, spacecraft.PropagatedArcs.Count);
-        AssertSameStates(StoredSamples(solution), spacecraft.PropagatedStates);
-        Assert.Null(spacecraft.InterpolatedStatesWindow);
+        Assert.Empty(spacecraft.PropagatedArcs);
+        Assert.Null(spacecraft.TrajectoryCoverage);
+        var epoch = tle.Epoch.AddHours(1.5).ToTdb();
+        var read = spacecraft.GetGeometricStateRelativeTo(epoch, (CelestialItem)tle.Observer);
+        var sgp4 = tle.ToStateVector(epoch).ToFrame(Frames.Frame.ICRF).ToStateVector();
+        Assert.Equal(sgp4.Position, read.Position);
+        Assert.Equal(sgp4.Velocity, read.Velocity);
     }
 
     [Fact]
-    public void ASecondTLEPropagatorRun_ReplacesTheStatesOfTheFirst()
+    public void TwoTLEPropagatorRuns_StoreNothingOnTheSpacecraft()
     {
-        // Arrange: before 11.0.0 the second run added its 61 samples to the 61 of the first, in one arc of 122 states
+        // Arrange: before 11.0.0 the second run added its 61 samples to the 61 of the first, in one arc of 122 states;
+        // from 11.0.0 to #955 the second run replaced them
         var tle = Iss();
         var spacecraft = NewSpacecraft(tle);
         new TlePropagator(new Window(tle.Epoch, tle.Epoch.AddHours(1.0)), spacecraft, Step).Propagate();
+        Assert.Empty(spacecraft.PropagatedArcs);
 
         // Act
-        var second = new TlePropagator(new Window(tle.Epoch.AddHours(3.0), tle.Epoch.AddHours(4.0)), spacecraft, Step)
-            .Propagate();
+        _ = new TlePropagator(new Window(tle.Epoch.AddHours(3.0), tle.Epoch.AddHours(4.0)), spacecraft, Step).Propagate();
 
         // Assert
-        Assert.Equal(1, spacecraft.PropagatedArcs.Count);
-        AssertSameStates(StoredSamples(second), spacecraft.PropagatedStates);
+        Assert.Empty(spacecraft.PropagatedArcs);
+        Assert.Null(spacecraft.LastPropagation);
+        Assert.False(spacecraft.IsPropagated);
     }
 
     [Fact]
@@ -475,20 +477,20 @@ public class RunIndependenceTests
         var first = propagator.Propagate();
         var second = propagator.Propagate();
 
-        // Assert: the same values, in states of their own
-        Assert.NotSame(first.StateVectors, second.StateVectors);
-        Assert.Equal(first.StateVectors.Count, second.StateVectors.Count);
-        for (int i = 0; i < first.StateVectors.Count; i++)
-        {
-            Assert.NotSame(first.StateVectors[i], second.StateVectors[i]);
-        }
+        // Assert: the same values, in segments and steps of their own, each sample SGP4's
+        Assert.NotSame(first.Segments[0], second.Segments[0]);
+        var firstSteps = first.Segments[0].Steps;
+        var secondSteps = second.Segments[0].Steps;
+        Assert.NotSame(firstSteps, secondSteps);
+        Assert.Equal(firstSteps, secondSteps);
 
-        AssertSameStates(first.StateVectors, second.StateVectors);
-        for (int i = 0; i < first.StateVectors.Count; i++)
+        foreach (var epoch in propagator.SampleEpochs)
         {
-            var sgp4 = tle.ToStateVector(first.StateVectors[i].Epoch);
-            Assert.Equal(sgp4.Position, first.StateVectors[i].Position);
-            Assert.Equal(sgp4.Velocity, first.StateVectors[i].Velocity);
+            var sgp4 = tle.ToStateVector(epoch);
+            var state = first.GetStateVector(epoch);
+            Assert.Equal(sgp4.Position, state.Position);
+            Assert.Equal(sgp4.Velocity, state.Velocity);
+            Assert.Equal(state.Position, second.GetStateVector(epoch).Position);
         }
     }
 
@@ -568,6 +570,7 @@ public class RunIndependenceTests
         AddPlan(template, Epoch);
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 2, Seed = 42, TemplateSpacecraft = template, Window = OneHour,
             Propagation = Options("VV"), BaseNaifId = NextId() - 100000
         };

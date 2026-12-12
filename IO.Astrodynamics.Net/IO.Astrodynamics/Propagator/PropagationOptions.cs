@@ -63,16 +63,19 @@ public sealed record PropagationOptions
     }
 
     /// <summary>
-    /// The step of the output states, 60 s by default: an output step only, the integrator choosing its own steps
-    /// (RK7(8)) or taking <see cref="VVIntegratorOptions.Step"/>.
+    /// The step of the attitude record and of the SPK of the propagated spacecraft, 60 s by default; the integrator
+    /// chooses its own steps (RK7(8)) or takes <see cref="VVIntegratorOptions.Step"/>. Since #955 (decided by S. Guillet,
+    /// 2026-12-11) a propagation computes no output state: the spacecraft reads its solution at the epoch asked, exact to the
+    /// integrator, and a grid of states is <see cref="PropagationSolution.Sample"/>, so this step no longer sets the
+    /// accuracy of its reads (#954).
     /// </summary>
     /// <remarks>
-    /// It is also the step of the attitude record: each attitude law is sampled at the outputs of its interval, and the
-    /// attitude between two samples is their spherical linear interpolation, as the CK the library writes interpolates
-    /// it (#537, #592). The residual against the law grows as the square of this step: on an inclined LEO 1.5e-3 to
-    /// 2.1e-3 rad at 60 s and 4.5e-5 rad at 10 s, and a nadir axis 2.0° off at 300 s, 7.3° at 600 s
-    /// (docs/reference/attitudes.md, "Frames and interpolation"). A shorter step lowers it; the integration
-    /// does not depend on it.
+    /// Each attitude law is sampled every step of its interval, and the attitude between two samples is their spherical
+    /// linear interpolation, as the CK the library writes interpolates it (#537, #592). The residual against the law grows
+    /// as the square of this step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s and 4.5e-5 rad at 10 s, and a nadir
+    /// axis 2.0° off at 300 s, 7.3° at 600 s (docs/reference/attitudes.md, "Frames and interpolation"). The SPK of the
+    /// spacecraft is written from the solution every step, split at its impulses (#540). The integration does not depend
+    /// on it.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public TimeSpan OutputStep

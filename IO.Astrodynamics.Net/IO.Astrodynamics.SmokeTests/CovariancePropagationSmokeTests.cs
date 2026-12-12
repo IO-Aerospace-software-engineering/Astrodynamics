@@ -86,6 +86,6 @@ public class CovariancePropagationSmokeTests
             }
         }
 
-        Assert.NotNull(solution.StateVectors[^1].Covariance);
+        Assert.NotNull(solution.GetStateVector(solution.Window.EndDate).Covariance);
     }
 }

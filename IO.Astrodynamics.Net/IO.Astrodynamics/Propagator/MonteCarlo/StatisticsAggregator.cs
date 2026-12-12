@@ -1,38 +1,46 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Propagator.MonteCarlo;
 
 internal static class StatisticsAggregator
 {
-    public static IReadOnlyList<EpochStatistics> Aggregate(IReadOnlyList<PropagationSolution> solutions)
+    /// <summary>
+    /// The statistics of the runs at each epoch of <paramref name="window"/> sampled every <paramref name="step"/>
+    /// (<c>window.Sample(step, includeEnd: true)</c>), each run read by its solution there (#955, C11, decided by S.
+    /// Guillet, 2026-12-11: before 12.0.0, at the output states of the runs, which had to be equal in number); the state of
+    /// <see cref="PropagationSolution.GetStateVector"/>, without its covariance, bit for bit the former output at the same
+    /// label.
+    /// </summary>
+    public static IReadOnlyList<EpochStatistics> Aggregate(IReadOnlyList<PropagationSolution> solutions, Window window,
+        TimeSpan step)
     {
         if (solutions == null || solutions.Count < 2)
             throw new ArgumentException("At least 2 solutions are required for statistics.", nameof(solutions));
 
-        int epochCount = solutions[0].StateVectors.Count;
-        for (int i = 1; i < solutions.Count; i++)
-        {
-            if (solutions[i].StateVectors.Count != epochCount)
-                throw new ArgumentException(
-                    $"All solutions must have the same number of state vectors. " +
-                    $"Solution 0 has {epochCount}, solution {i} has {solutions[i].StateVectors.Count}.");
-        }
-
+        var epochs = window.Sample(step, includeEnd: true).ToArray();
+        int epochCount = epochs.Length;
         int n = solutions.Count;
         var results = new EpochStatistics[epochCount];
+        var states = new (Vector3 Position, Vector3 Velocity)[n];
 
         for (int k = 0; k < epochCount; k++)
         {
-            var epoch = solutions[0].StateVectors[k].Epoch;
+            var epoch = epochs[k];
+            for (int i = 0; i < n; i++)
+            {
+                states[i] = solutions[i].InterpolateAt(epoch);
+            }
 
             // Compute means
             double mx = 0, my = 0, mz = 0, mvx = 0, mvy = 0, mvz = 0;
             for (int i = 0; i < n; i++)
             {
-                var sv = solutions[i].StateVectors[k];
+                var sv = states[i];
                 mx += sv.Position.X;
                 my += sv.Position.Y;
                 mz += sv.Position.Z;
@@ -54,7 +62,7 @@ internal static class StatisticsAggregator
 
             for (int i = 0; i < n; i++)
             {
-                var sv = solutions[i].StateVectors[k];
+                var sv = states[i];
                 double[] vals = { sv.Position.X, sv.Position.Y, sv.Position.Z, sv.Velocity.X, sv.Velocity.Y, sv.Velocity.Z };
                 double[] diff = new double[6];
 

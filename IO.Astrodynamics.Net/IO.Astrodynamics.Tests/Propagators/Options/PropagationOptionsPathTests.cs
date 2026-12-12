@@ -77,7 +77,7 @@ public class PropagationOptionsPathTests
         var solution = byDefault.Propagate(OneHour);
         var reference = expected.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
-        AssertSameStates(reference.StateVectors, solution.StateVectors);
+        AssertSameStates(reference.RecordGridStates(), solution.RecordGridStates());
         AssertSameStates(expected.PropagatedStates, byDefault.PropagatedStates);
     }
 
@@ -116,7 +116,7 @@ public class PropagationOptionsPathTests
         Assert.Equal(new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance },
             solution.Options.CovariancePropagation);
         Assert.Equal(expected.Options, solution.Options);
-        Assert.Equal(expected.StateVectors.Select(s => s.Covariance), solution.StateVectors.Select(s => s.Covariance));
+        Assert.Equal(expected.RecordGridStates().Select(s => s.Covariance), solution.RecordGridStates().Select(s => s.Covariance));
         AssertSameStates(explicitMode.PropagatedStates, auto.PropagatedStates);
         AssertSameStates(none.PropagatedStates, auto.PropagatedStates);
         Assert.Same(CovariancePropagationOptions.None, withoutCovariance.Options.CovariancePropagation);
@@ -193,7 +193,7 @@ public class PropagationOptionsPathTests
         var spacecraft = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
         var integrator = new RK78Integrator();
         integrator.AddForce(new Propagator.Forces.GravitationalAcceleration(PlanetsAndMoons.EarthBody));
-        var solution = new CentralBodyPropagator(OneHour, spacecraft, integrator, Output).Propagate();
+        var solution = new CentralBodyPropagator(OneHour, spacecraft, integrator).Propagate();
         Assert.Null(solution.Options);
     }
 

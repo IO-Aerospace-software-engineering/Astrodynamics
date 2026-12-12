@@ -597,7 +597,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     }
 
     [Fact]
-    public void Propagate_VelocityVerlet_KeepsTheForceModelWithoutTheSteps()
+    public void Propagate_VelocityVerlet_KeepsTheSolutionAndItsForceModel()
     {
         // Arrange
         var spacecraft = AvoidanceFallbackCase.WithEngine(-6830, _case.ProtectedStart, out _);
@@ -605,9 +605,10 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         // Act
         var solution = _case.Propagate(spacecraft, false);
 
-        // Assert: the force model is kept, the solution is not (#401, H3 B2); an RK7(8) propagation then keeps both, the
-        // force model with the lock of its dynamics
-        Assert.Null(spacecraft.LastPropagation);
+        // Assert: the force model is kept (#401, H3 B2), and the solution with it, the trajectory of the spacecraft (#955,
+        // C3: before, the solution was not kept); an RK7(8) propagation then keeps both, the force model with the lock of
+        // its dynamics
+        Assert.Same(solution, spacecraft.LastPropagation);
         Assert.Same(solution.ForceModel, spacecraft.LastForceModel);
         LabelAssert.Equal(AvoidanceFallbackCase.Start, spacecraft.LastForceModel.Start);
         LabelAssert.Equal(AvoidanceFallbackCase.PropagationWindow.EndDate, spacecraft.LastForceModel.End);

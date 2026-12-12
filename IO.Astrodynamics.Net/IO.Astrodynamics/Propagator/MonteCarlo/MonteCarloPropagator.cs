@@ -111,7 +111,7 @@ public static class MonteCarloPropagator
                 config.Seed);
         }
 
-        var epochStats = StatisticsAggregator.Aggregate(successful);
+        var epochStats = StatisticsAggregator.Aggregate(successful, config.Window, config.StatisticsStep);
 
         return new MonteCarloResult(
             epochStats,
@@ -187,9 +187,14 @@ public static class MonteCarloPropagator
         // lot L4 of #668): before, each run failed inside the batch and the campaign returned no statistics and no reason
         PropagatorBase.RequireWindowLength(config.Window);
 
+        // The grid of the statistics (#955, C11)
+        if (config.StatisticsStep <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(config), config.StatisticsStep,
+                $"The step of the statistics, {nameof(MonteCarloConfiguration.StatisticsStep)}, must be positive.");
+
         // A third body whose GM is NaN, +-Infinity or negative fails every run, refused before anything is sampled (#940),
         // after the window and before the mass of #813; a GM of 0 is accepted
-        PropagatorBase.RequireThirdBodyGravitationalParameters((config.Propagation ?? PropagationOptions.Default).ThirdBodies,
+        PropagatorBase.RequireThirdBodies((config.Propagation ?? PropagationOptions.Default).ThirdBodies,
             CentralBodyPropagator.CentralBodyId(config.TemplateSpacecraft), nameof(config));
 
         // The runs propagate a spacecraft of the template's mass at the start of its run: a mass of 0 with a force that

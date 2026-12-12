@@ -335,7 +335,7 @@ public class StageZeroAccelerationTests
     {
         lock (syncRoot)
         {
-            return new CentralBodyPropagator(window, spacecraft, integrator, window.Length, covariance, orientationCache,
+            return new CentralBodyPropagator(window, spacecraft, integrator, covariance, orientationCache,
                 syncRoot).Propagate();
         }
     }

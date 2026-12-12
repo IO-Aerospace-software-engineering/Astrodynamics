@@ -209,19 +209,26 @@ public sealed class WriteKernelsTests : IDisposable
     }
 
     [Fact]
-    public void WriteKernels_ATleSampledSpacecraft_IsRefused_ThenWrittenOnceGivenAttitudes()
+    public void WriteKernels_ATleSampledSpacecraft_IsRefused_ThenWrittenOnceGivenStatesAndAttitudes()
     {
-        // Decision 81 of #668 ([46]): by content; a TlePropagator run stores states and no attitude (#546)
+        // Decision 81 of #668 ([46]): by content; a TlePropagator run stores nothing on the spacecraft (#955, C4: before,
+        // states and no attitude, #546), whose kernels take the states and attitudes the caller gives
         var tle = new Tle("ISS",
             "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
         var spacecraft = new Spacecraft(-9303, "WK9303", 420000.0, tle);
         var start = tle.Epoch.ToTdb();
-        new TlePropagator(new Window(start, start.AddMinutes(10.0)), spacecraft, TimeSpan.FromSeconds(60.0)).Propagate();
+        var window = new Window(start, start.AddMinutes(10.0));
+        var solution = new TlePropagator(window, spacecraft, TimeSpan.FromSeconds(60.0)).Propagate();
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "tle"));
 
         var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target));
-        Assert.Contains("TlePropagator", exception.Message);
+        Assert.Contains("AddPropagatedStates", exception.Message);
+        Assert.False(target.Exists);
+
+        // The samples given as tables: still no attitude
+        spacecraft.AddPropagatedStates(solution.Sample(window, TimeSpan.FromSeconds(60.0)).ToArray());
+        exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target));
         Assert.Contains("AddStateOrientationToIcrf", exception.Message);
         Assert.False(target.Exists);
 
@@ -278,7 +285,7 @@ public sealed class WriteKernelsTests : IDisposable
 
         // No stored state
         var never = new Spacecraft(-9304, "WK9304", 1000.0, orbit);
-        AssertRefusedUnchanged(never, target, "no stored state");
+        AssertRefusedUnchanged(never, target, "no propagated trajectory");
 
         // An arc of one state, which WriteEphemeris refuses with ArgumentException (decisions 87 and 89)
         var lone = new Spacecraft(-9305, "WK9305", 1000.0, orbit);

@@ -94,7 +94,7 @@ public class DefaultIntegratorFiguresTests
             var stopwatch = Stopwatch.StartNew();
             var solution = NewSpacecraft(TutorialLeo(earth)).Propagate(window, Options(cases[i].Integrator));
             stopwatch.Stop();
-            errors[i] = (solution.StateVectors[^1].Position - kepler.Position).Magnitude();
+            errors[i] = (solution.RecordGridStates()[^1].Position - kepler.Position).Magnitude();
             _output.WriteLine($"MEASURE #668 L4 point-mass LEO day, {cases[i].Name}: {errors[i]:E6} m from Kepler, " +
                               $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms");
         }
@@ -145,7 +145,7 @@ public class DefaultIntegratorFiguresTests
             // Assert
             var burns = spacecraft.ExecutedManeuvers.OfType<ImpulseManeuver>().ToArray();
             Assert.Equal(2, burns.Length);
-            var final = solution.StateVectors[^1].ToKeplerianElements();
+            var final = solution.RecordGridStates()[^1].ToKeplerianElements();
             _output.WriteLine($"MEASURE #668 L4 Hohmann {name}: burn 1 thrust start {burns[0].ThrustWindow!.Value.StartDate}, " +
                               $"dv {burns[0].DeltaV.Magnitude():F6} m/s; burn 2 thrust start " +
                               $"{burns[1].ThrustWindow!.Value.StartDate}, dv {burns[1].DeltaV.Magnitude():F6} m/s; final e " +
@@ -246,9 +246,9 @@ public class DefaultIntegratorFiguresTests
             }
 
             // Assert
-            Assert.NotNull(withCovariance.StateVectors[^1].Covariance);
-            Assert.Null(without.StateVectors[^1].Covariance);
-            Assert.True(withCovariance.StateVectors.Select(s => s.Position).SequenceEqual(without.StateVectors.Select(s => s.Position)));
+            Assert.NotNull(withCovariance.RecordGridStates()[^1].Covariance);
+            Assert.Null(without.RecordGridStates()[^1].Covariance);
+            Assert.True(withCovariance.RecordGridStates().Select(s => s.Position).SequenceEqual(without.RecordGridStates().Select(s => s.Position)));
             _output.WriteLine($"MEASURE #668 L4 covariance Auto, {name}: {auto:F1} ms against {none:F1} ms with None, " +
                               $"{auto / none:F2} times");
         }
@@ -302,18 +302,23 @@ public class DefaultIntegratorFiguresTests
                 var spacecraft = NewSpacecraft(TutorialLeo(earth, initialCovariance));
                 steps = PropagateAndCountSteps(spacecraft, window, options);
 
-                // Act: the memory held with the last propagation, then without it
+                // Act: the memory held with the last propagation, then without its solution (its force model held), then
+                // without either (#955: the force model is the solution's)
+                bool covariancePropagated = spacecraft.LastPropagation.CovariancePropagation.Mode ==
+                                            IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance;
                 long held = RetainedBytes();
-                spacecraft.LastPropagation = null;
+                var forceModel = spacecraft.LastForceModel;
+                spacecraft.DropTrajectoryAndAttitudes();
                 long withoutSolution = RetainedBytes();
-                spacecraft.LastForceModel = null;
+                GC.KeepAlive(forceModel);
+                forceModel = null;
                 long released = RetainedBytes();
                 GC.KeepAlive(spacecraft);
                 solutions[repetition] = held - withoutSolution;
                 forceModels[repetition] = withoutSolution - released;
 
                 Assert.True(steps.Steps > 0);
-                Assert.Equal(initialCovariance.HasValue, spacecraft.PropagatedStates[^1].Covariance.HasValue);
+                Assert.Equal(initialCovariance.HasValue, covariancePropagated);
             }
 
             // Assert: the solution kept holds at least its arrays of accepted steps, on the median of the runs. The total is

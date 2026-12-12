@@ -134,11 +134,11 @@ public class OrientationCacheConcurrencyTests
 
     private static void AssertSameOutputs(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.StateVectors.Count, actual.StateVectors.Count);
-        for (int i = 0; i < expected.StateVectors.Count; i++)
+        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
+        for (int i = 0; i < expected.RecordGridStates().Count; i++)
         {
-            AssertSameBits(expected.StateVectors[i].Position, actual.StateVectors[i].Position);
-            AssertSameBits(expected.StateVectors[i].Velocity, actual.StateVectors[i].Velocity);
+            AssertSameBits(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
+            AssertSameBits(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
         }
     }
 

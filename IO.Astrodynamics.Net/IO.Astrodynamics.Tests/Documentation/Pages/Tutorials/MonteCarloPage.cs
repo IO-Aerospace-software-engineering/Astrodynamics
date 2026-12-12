@@ -77,6 +77,7 @@ internal static class MonteCarloPage
         // Inputs: spacecraft (Spacecraft)
         var config = new MonteCarloConfiguration
         {
+            StatisticsStep = TimeSpan.FromSeconds(60),
             RunCount = 100,
             Seed = 42,
             TemplateSpacecraft = spacecraft,

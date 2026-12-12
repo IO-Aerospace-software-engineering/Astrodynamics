@@ -534,7 +534,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             if (propagator != null)
             {
                 var solution = propagator.Propagate();
-                return (maneuver, solution.StateVectors[^1]);
+                return (maneuver, solution.RecordGridStates()[^1]);
             }
 
             spacecraft.Propagate(window, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
@@ -661,7 +661,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 var plane = new PlaneAlignmentManeuver(target, spacecraft.Engines.First(), start, TimeSpan.Zero);
                 spacecraft.SetManeuvers(plane);
                 var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Array.Empty<IO.Astrodynamics.Body.CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
-                return (plane, solution.StateVectors[^1]);
+                return (plane, solution.RecordGridStates()[^1]);
             }
 
             var (gcrfManeuver, gcrfEnd) = Run(-1566, Frames.Frame.GCRF);
