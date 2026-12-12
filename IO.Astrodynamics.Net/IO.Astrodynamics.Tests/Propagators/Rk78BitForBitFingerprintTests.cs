@@ -74,8 +74,12 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["ssb-near-the-earth-srp"] = new[] { "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6" },
         // #955, C9: the angular velocity of the CK nodes of its two laws, the central difference of the law over ±0.5 s,
         // where the record carried the rate of its interpolation (922 rates of 11354 values); the epochs and the rotations
-        // of the nodes, the steps, the outputs and the maneuvers bit for bit (compared line by line with a17d9b1)
-        ["maneuvers"] = new[] { "ECD0A9217F17D451F05EF6FAF7D2D3B9C63AE13A8220A90D60BC99A7E2456B3E" },
+        // of the nodes, the steps, the outputs and the maneuvers bit for bit (compared line by line with a17d9b1). #955, C10:
+        // the CK nodes inside the intervals of the two laws on the grid of the window, uniform in TDB, where the record grid
+        // was uniform in TT (455 of 928 node epochs 1 to 30 ticks apart over the 4 h, their rotations the law there, at
+        // most 4.2e-8 rad from the former ones); the activations, the states, the steps and the maneuvers bit for bit
+        // (compared value by value with 210e9d5)
+        ["maneuvers"] = new[] { "AB8DEEE6F4E5F01694949C3127DD4A673B5E93639DD27B1C201CFE4F2A649BC6" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
             "0EBEBCE12E7AA3E7AB06168C00DA3BBB28094E3A06F8683DE9A897A0E79F4599",
