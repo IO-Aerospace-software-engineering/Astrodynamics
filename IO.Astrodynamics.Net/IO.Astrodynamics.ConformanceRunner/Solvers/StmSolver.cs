@@ -39,7 +39,7 @@ public class StmSolver : ICategorySolver
         using var kernels = new CaseKernels(_conformanceTestsPath, InputParser.ParseKernels(caseInput.Inputs));
         var propagationCase = PropagationCase.Build(caseInput, _dataPath);
         var propagator = new CentralBodyPropagator(propagationCase.Window, propagationCase.Spacecraft,
-            PropagatorSolver.Options(propagationCase, propagationCase.OutputStep,
+            PropagatorSolver.Options(propagationCase,
                 new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly }));
         var solution = propagator.Propagate();
 

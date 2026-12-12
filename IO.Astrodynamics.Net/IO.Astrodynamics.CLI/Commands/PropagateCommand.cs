@@ -117,13 +117,12 @@ public class PropagateCommand
                     _ when centerId == PlanetsAndMoons.Mars.NaifId => new MarsStandardAtmosphere(),
                     _ => null
                 },
-                OutputStep = step,
                 AtmosphericDrag = drag,
                 SolarRadiationPressure = srp
             });
 
             var directory = new DirectoryInfo(output);
-            new CosmographiaExporter().ExportAsync(scenario, directory).GetAwaiter().GetResult();
+            new CosmographiaExporter().ExportAsync(scenario, directory, step).GetAwaiter().GetResult();
 
             CliContext.Out.WriteLine($"NAIF id : {SpacecraftId}");
             CliContext.Out.WriteLine($"Output : {directory.FullName}");

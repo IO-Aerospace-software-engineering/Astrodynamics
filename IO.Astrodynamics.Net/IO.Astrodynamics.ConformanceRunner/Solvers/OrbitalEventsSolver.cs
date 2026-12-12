@@ -29,9 +29,6 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// </remarks>
 public class OrbitalEventsSolver : ICategorySolver
 {
-    // The output step of the propagation, from which the searches interpolate the states (Lagrange, 8 points)
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(10.0);
-
     private readonly string _conformanceTestsPath;
     private readonly string _dataPath;
 
@@ -53,7 +50,7 @@ public class OrbitalEventsSolver : ICategorySolver
         var spacecraft = propagationCase.Spacecraft;
         var center = (CelestialBody)propagationCase.Bodies[0];
         var window = propagationCase.Window;
-        spacecraft.Propagate(window, PropagatorSolver.Options(propagationCase, OutputStep));
+        spacecraft.Propagate(window, PropagatorSolver.Options(propagationCase));
 
         var step = propagationCase.StepSize;
         var outputs = new Dictionary<string, object>();

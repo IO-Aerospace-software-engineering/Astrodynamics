@@ -40,9 +40,6 @@ public class EclipseSolver : ICategorySolver
     // of 17 s and antumbra of 22 s seen from a LEO (005, 006)
     private static readonly TimeSpan SearchStep = TimeSpan.FromSeconds(60.0);
 
-    // The output step of the propagation, from which the search interpolates the states (Lagrange, 8 points)
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(10.0);
-
     // The tolerance of RK7(8)
     private const double Tolerance = 1e-12;
 
@@ -185,7 +182,7 @@ public class EclipseSolver : ICategorySolver
         var centralBody = _trajectory.CentralBody(body, gm, epoch);
         var spacecraft = new Spacecraft(-999, "ConformanceTestSC", 100.0, TwoBodyTrajectory.KeplerianState(kep, body, centralBody, gm, epoch), 1000.0,
             new Clock("ConfClk", 65536));
-        TwoBodyTrajectory.Propagate(spacecraft, searchWindow, Tolerance, OutputStep);
+        TwoBodyTrajectory.Propagate(spacecraft, searchWindow, Tolerance);
         return spacecraft;
     }
 

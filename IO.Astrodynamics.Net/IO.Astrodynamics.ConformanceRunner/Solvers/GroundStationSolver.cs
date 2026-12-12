@@ -44,9 +44,6 @@ public class GroundStationSolver : ICategorySolver
     /// <summary>The array of the samples of a golden (spec.md section 14.1).</summary>
     public const string Samples = "samples";
 
-    // The output step of the two-body propagation, from which the searches interpolate the states (Lagrange, 8 points)
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(10.0);
-
     // The tolerance of RK7(8) (design of lot 4, section 7.1)
     private const double Tolerance = 1e-13;
 
@@ -216,7 +213,7 @@ public class GroundStationSolver : ICategorySolver
         var central = _trajectory.CentralBody(earth, TwoBodyTrajectory.Gm(inputs.GmKm3S2, earth), epoch);
         var state = PropagationCase.BuildStateVector(svo, central, epoch, Frame.ICRF);
         var spacecraft = new Spacecraft(-999, "StationTarget", 100.0, state, 1000.0, new Clock("ConfClk", 65536));
-        TwoBodyTrajectory.Propagate(spacecraft, window, Tolerance, OutputStep);
+        TwoBodyTrajectory.Propagate(spacecraft, window, Tolerance);
         return spacecraft;
     }
 }

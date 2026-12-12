@@ -53,13 +53,6 @@ internal abstract class PropagationTimeArgument
     private static readonly long J2000Ticks = Time.J2000Calendar.Ticks;
 
     /// <summary>
-    /// The relative drift between the time argument and the TDB labels below which the end of a window is taken as the
-    /// end of the output grid: three times the largest rate of TDB − TT, 3.36e-10 (measured on the series from 1972 to
-    /// 2100).
-    /// </summary>
-    internal const double DriftBound = 1e-9;
-
-    /// <summary>
     /// The time argument of a propagation about <paramref name="centralBody"/>, the central body the propagator resolves:
     /// TT about the Earth (NAIF 399), TDB about any other body. A star or a barycentre resolves to the Sun, so TDB.
     /// </summary>
@@ -161,22 +154,6 @@ internal abstract class PropagationTimeArgument
     /// </summary>
     internal abstract double Remaining(in Time start, double duration, in Time end, in Time current);
 
-    /// <summary>The label of output state <paramref name="index"/>: TDB, <c>start + index * step</c>; TT, the TDB label
-    /// of TT₀ + index × step, so that the outputs are uniform in TT (those of a UTC window fall on its UTC grid).</summary>
-    internal abstract Time OutputEpoch(in Time start, int index, TimeSpan step);
-
-    /// <summary>
-    /// Whether a grid of outputs spanning <paramref name="outputDuration"/> seconds misses the end of its window, of
-    /// <paramref name="length"/> seconds, by the drift alone, so that its last output is labelled with the end of the
-    /// window in place of its own: TDB, never; TT, when they differ by less than the drift between TT and the labels
-    /// (<see cref="DriftBound"/> × <paramref name="length"/>), so that a window of a whole number of output steps in its
-    /// own tags ends where the caller ended it. Whatever the time argument, a grid that ends before the window by more
-    /// than that gains the window end as its last output in <c>PropagatorBase.SpanOf</c>
-    /// (#741), its last output then labelled with the end of the window too, and so does one that overshoots it (choice 6
-    /// of #668; before 11.0.0 it ran to its last output, up to half an output step past the window).
-    /// </summary>
-    internal abstract bool EndsAtWindowEnd(double length, double outputDuration);
-
     /// <summary>
     /// A time t, in seconds of this time argument from <paramref name="baseEpoch"/> and within
     /// [<paramref name="tStart"/>, <paramref name="tEnd"/>], that <see cref="EpochAt"/> carries to
@@ -263,10 +240,6 @@ internal abstract class PropagationTimeArgument
 
         internal override double Remaining(in Time start, double duration, in Time end, in Time current) =>
             (end - current).TotalSeconds;
-
-        internal override Time OutputEpoch(in Time start, int index, TimeSpan step) => start + (index * step);
-
-        internal override bool EndsAtWindowEnd(double length, double outputDuration) => false;
     }
 
     private sealed class TerrestrialTime : PropagationTimeArgument
@@ -308,11 +281,5 @@ internal abstract class PropagationTimeArgument
 
         internal override double Remaining(in Time start, double duration, in Time end, in Time current) =>
             duration - SecondsBetween(start, current);
-
-        internal override Time OutputEpoch(in Time start, int index, TimeSpan step) =>
-            EpochAt(start, (index * step).TotalSeconds);
-
-        internal override bool EndsAtWindowEnd(double length, double outputDuration) =>
-            System.Math.Abs(outputDuration - length) <= DriftBound * length;
     }
 }

@@ -1,5 +1,6 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using IO.Astrodynamics.Frames;
@@ -45,6 +46,11 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
     }
 
     /// <inheritdoc />
+    public bool CoversKernelWindow(in Window window) =>
+        Solution.Covers(window.StartDate, PropagationSolution.EpochTick) &&
+        Solution.Covers(window.EndDate, PropagationSolution.EpochTick);
+
+    /// <inheritdoc />
     public StateVector StateWithin(in Time epoch, double margin)
     {
         return Solution.IcrfStateWithin(epoch, margin) is { } read
@@ -55,27 +61,33 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
     /// <inheritdoc />
     public IEnumerable<Time> Discontinuities => Solution.Impulses.Select(impulse => impulse.Epoch);
 
-    /// <summary>
-    /// The arcs of the SPK (#540), from the solution at the epochs of the grid of the run
-    /// (<see cref="PropagationSolution.RecordEpochs"/>, the former output states, bit for bit), split at each impulse
-    /// with the states on either side, the short arcs filled from the solution (<see cref="SpkArcs.Build"/>): the
-    /// SPK of 11.x, byte for byte, until the kernels take a window and a step of their own.
-    /// </summary>
-    public IReadOnlyList<StateVector[]> KernelArcs()
+    /// <inheritdoc />
+    /// <remarks>
+    /// The solution at each epoch of the grid of the caller (#955, C10, decided by S. Guillet, 2026-12-11), in the scale of
+    /// the start of <paramref name="window"/>, its end appended however close; each impulse of the window, its ends
+    /// included, splits the arcs with the state of the integrator before it and the state it gives, the #579 group of
+    /// impulses within 2 µs one epoch, the short arcs filled from the solution (<see cref="SpkArcs.Build"/>), so the step
+    /// need not fall on the maneuvers. Before 12.0.0 the grid was that of the output states, every
+    /// <c>PropagationOptions.OutputStep</c> from the start in the time argument, the end in place of a point within a tenth
+    /// of the step (#741).
+    /// </remarks>
+    public IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step)
     {
-        var grid = Solution.RecordEpochs;
-        var outputs = new StateVector[grid.Count];
-        for (int i = 0; i < outputs.Length; i++)
+        var grid = new List<StateVector>();
+        foreach (var epoch in window.Sample(step, includeEnd: true))
         {
-            outputs[i] = Read(grid[i]);
+            grid.Add(Read(epoch));
         }
 
         // An impulse at the end of the propagation is carried by a last segment of zero length (#575), which opens a last
         // arc of one state, the state after it; an impulse that no segment carries opens no arc
-        var impulses = Solution.Impulses.Select(impulse => new ImpulseBoundary(impulse.Epoch, Icrf(impulse.Before),
+        var start = window.StartDate;
+        var end = window.EndDate;
+        var impulses = Solution.Impulses.Where(impulse => impulse.Epoch >= start && impulse.Epoch <= end)
+            .Select(impulse => new ImpulseBoundary(impulse.Epoch, Icrf(impulse.Before),
                 Solution.Segments.Any(segment => segment.BaseEpoch == impulse.Epoch) ? Icrf(impulse.After) : null))
             .ToArray();
-        return SpkArcs.Build(outputs, impulses, impulses.Length == 0 ? null : Read);
+        return SpkArcs.Build(grid, impulses, impulses.Length == 0 ? null : Read);
     }
 
     /// <inheritdoc />

@@ -132,7 +132,13 @@ internal sealed class AttitudeTimeline
             return null;
         }
 
-        int index = IndexAt(epoch);
+        return OrientationOf(IndexAt(epoch), epoch, margin, withRate);
+    }
+
+    // The orientation of OrientationWithin by the interval of index, at an epoch at or after its start, or before it (the
+    // first interval, or an interval within the same-epoch tolerance after the start of the window of a CK)
+    private (Quaternion Rotation, Vector3 Rate) OrientationOf(int index, in Time epoch, double margin, bool withRate)
+    {
         var interval = _intervals[index];
         if (interval.Law == null)
         {
@@ -147,7 +153,7 @@ internal sealed class AttitudeTimeline
 
         // The difference inside the interval of the law: its start (the epoch, before the first) to the next start (the end
         // of the solution, or the epoch after it), so that no other attitude enters it
-        var start = index == 0 && epoch < interval.Start ? epoch : interval.Start;
+        var start = epoch < interval.Start ? epoch : interval.Start;
         var end = index + 1 < _intervals.Length ? _intervals[index + 1].Start : Later(_solution.Window.EndDate, epoch);
         var before = Later(start, epoch.AddSeconds(-RateHalfSpanSeconds));
         var after = Earlier(end, epoch.AddSeconds(RateHalfSpanSeconds));
@@ -162,57 +168,94 @@ internal sealed class AttitudeTimeline
     }
 
     /// <summary>
-    /// The nodes of the CK of the timeline, on the grid of the SPK (<see cref="PropagationSolution.RecordEpochs"/>, the
-    /// grid of the former attitude record, until the kernels take a window and a step of their own, #955 C10): each
-    /// interval at its start; a law at each epoch of the grid inside its interval, more than
-    /// <see cref="SpacecraftFrame.SameEpochTolerance"/> from its ends, and <see cref="SpacecraftFrame.DiscreteChangeLead"/>
+    /// The nodes of the CK of the timeline over <paramref name="window"/>, inside the solution to a tick, at
+    /// <paramref name="step"/> (#955, C10, decided by S. Guillet, 2026-12-11), on the grid
+    /// <c>window.Sample(step, includeEnd: true)</c>, a point within <see cref="SpacecraftFrame.SameEpochTolerance"/> before
+    /// the next left out: the interval in force at the start of the window (an interval that starts within
+    /// <see cref="SpacecraftFrame.SameEpochTolerance"/> after it, the later in such a chain, one epoch with it) at that
+    /// start; each later interval of the window at its start; a law at each epoch of the grid inside its interval, more
+    /// than <see cref="SpacecraftFrame.SameEpochTolerance"/> from its ends, and <see cref="SpacecraftFrame.DiscreteChangeLead"/>
     /// before the next interval when it follows its last node by <see cref="SpacecraftFrame.SameEpochTolerance"/> plus that
-    /// lead at least; the last rotation held at the end of the solution. Each node of a law carries its rotation and the
-    /// rate of <see cref="OrientationWithin"/>, the exact law (#955, C9), where the record carried samples and the rate of
-    /// their interpolation.
+    /// lead at least; the last rotation held at the end of the window. Each node of a law carries its rotation and the rate
+    /// of <see cref="OrientationWithin"/>, the exact law (#955, C9). Before 12.0.0 the grid was that of the output states of
+    /// the run (<c>PropagationOptions.OutputStep</c>, #741).
     /// </summary>
-    internal IReadOnlyList<SpacecraftFrame.AttitudeNode> CkNodes()
+    internal IReadOnlyList<SpacecraftFrame.AttitudeNode> CkNodes(in Window window, TimeSpan step)
     {
-        var grid = _solution.RecordEpochs;
-        var end = _solution.Window.EndDate;
-        var nodes = new List<SpacecraftFrame.AttitudeNode>(grid.Count + 2 * _intervals.Length);
+        var start = window.StartDate;
+        var end = window.EndDate;
+        var grid = Grid(window, step);
+        int first = IndexAt(start);
+        while (first + 1 < _intervals.Length && (_intervals[first + 1].Start - start).TotalSeconds < SpacecraftFrame.SameEpochTolerance)
+        {
+            first++;
+        }
+
+        var nodes = new List<SpacecraftFrame.AttitudeNode>(grid.Count + 2 * (_intervals.Length - first));
         int g = 0;
-        for (int i = 0; i < _intervals.Length; i++)
+        for (int i = first; i < _intervals.Length && (i == first || _intervals[i].Start <= end); i++)
         {
             var interval = _intervals[i];
-            Time? next = i + 1 < _intervals.Length ? _intervals[i + 1].Start : null;
-            nodes.Add(Node(interval.Start, false, false));
+            var opening = i == first ? start : interval.Start;
+            Time? next = i + 1 < _intervals.Length && _intervals[i + 1].Start <= end ? _intervals[i + 1].Start : null;
+            nodes.Add(Node(i, opening, false, false));
             if (interval.Law == null)
             {
                 continue;
             }
 
-            while (g < grid.Count && (grid[g] - interval.Start).TotalSeconds < SpacecraftFrame.SameEpochTolerance) g++;
+            while (g < grid.Count && (grid[g] - opening).TotalSeconds < SpacecraftFrame.SameEpochTolerance) g++;
             for (; g < grid.Count && (next == null || (next.Value - grid[g]).TotalSeconds >= SpacecraftFrame.SameEpochTolerance); g++)
             {
-                nodes.Add(Node(grid[g], true, false));
+                nodes.Add(Node(i, grid[g], true, false));
             }
 
-            if (next is { } change && change <= end &&
+            if (next is { } change &&
                 (change - nodes[^1].Epoch).TotalSeconds >= SpacecraftFrame.SameEpochTolerance + SpacecraftFrame.DiscreteChangeLead)
             {
-                nodes.Add(Node(change.AddSeconds(-SpacecraftFrame.DiscreteChangeLead), true, true));
+                nodes.Add(Node(i, change.AddSeconds(-SpacecraftFrame.DiscreteChangeLead), true, true));
             }
         }
 
         if ((end - nodes[^1].Epoch).TotalSeconds >= SpacecraftFrame.SameEpochTolerance)
         {
-            // A held rotation, the last interval's: a law's last node is the end of the grid, the end of the solution
+            // A held rotation, the last interval's: a law's last node is the end of the grid, the end of the window
             nodes.Add(new SpacecraftFrame.AttitudeNode(end, nodes[^1].Rotation, Vector3.Zero, false, false));
         }
 
         return nodes;
     }
 
-    // The node of the CK at an epoch of the solution: the rotation and the rate of the interval there
-    private SpacecraftFrame.AttitudeNode Node(in Time epoch, bool continues, bool isLead)
+    // The grid of a CK: window.Sample(step, includeEnd: true), a point within the same-epoch tolerance before the next left
+    // out, so that the end the grid appends however close keeps its place and the records of the CK stay apart
+    private static List<Time> Grid(in Window window, TimeSpan step)
     {
-        var (rotation, rate) = OrientationWithin(epoch, 0.0, true) ?? throw Outside(epoch);
+        var grid = new List<Time>();
+        foreach (var epoch in window.Sample(step, includeEnd: true))
+        {
+            if (grid.Count > 0 && (epoch - grid[^1]).TotalSeconds < SpacecraftFrame.SameEpochTolerance)
+            {
+                grid[^1] = epoch;
+            }
+            else
+            {
+                grid.Add(epoch);
+            }
+        }
+
+        return grid;
+    }
+
+    // The node of the CK at an epoch of the window: the rotation and the rate of the interval of index there, read within a
+    // tick of the solution, the window of a CK checked as the reads of a solution check it (PropagationSolution.Sample)
+    private SpacecraftFrame.AttitudeNode Node(int index, in Time epoch, bool continues, bool isLead)
+    {
+        if (!_solution.Within(epoch, PropagationSolution.EpochTick))
+        {
+            throw Outside(epoch);
+        }
+
+        var (rotation, rate) = OrientationOf(index, epoch, PropagationSolution.EpochTick, true);
         return new SpacecraftFrame.AttitudeNode(epoch, rotation, rate, continues, isLead);
     }
 

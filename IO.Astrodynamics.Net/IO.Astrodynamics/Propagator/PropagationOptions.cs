@@ -12,8 +12,8 @@ using IO.Astrodynamics.Propagator.Variational;
 namespace IO.Astrodynamics.Propagator;
 
 /// <summary>
-/// The settings of a numerical propagation (R06 of #668, D1): the integrator, the output step, the third bodies, the
-/// forces, the geopotential and atmosphere of the central body, and the propagation of the covariance. One record for
+/// The settings of a numerical propagation (R06 of #668, D1): the integrator, the third bodies, the forces,
+/// the geopotential and atmosphere of the central body, and the propagation of the covariance. One record for
 /// every options entry point: <see cref="Body.Spacecraft.Spacecraft.Propagate(TimeSystem.Window, PropagationOptions, System.Threading.CancellationToken)"/>,
 /// <see cref="CentralBodyPropagator(in TimeSystem.Window, Body.Spacecraft.Spacecraft, PropagationOptions)"/>,
 /// <see cref="Mission.Scenario.Simulate(PropagationOptions, System.Threading.CancellationToken)"/>, <see cref="PropagationTask"/> (with
@@ -42,17 +42,15 @@ namespace IO.Astrodynamics.Propagator;
 public sealed record PropagationOptions
 {
     private readonly IntegratorOptions _integrator = RK78IntegratorOptions.Default;
-    private readonly TimeSpan _outputStep = TimeSpan.FromSeconds(60);
     private readonly ValueList<CelestialItem> _thirdBodies;
 
-    /// <summary>The default settings, equal to <c>new()</c>: RK7(8) at 1e-9, outputs every 60 s, the central body alone,
+    /// <summary>The default settings, equal to <c>new()</c>: RK7(8) at 1e-9, the central body alone,
     /// no other force, the models of the central body and the covariance Auto.</summary>
     public static PropagationOptions Default { get; } = new();
 
     /// <summary>
     /// The integrator: <see cref="RK78IntegratorOptions.Default"/> by default (RK7(8) at 1e-9/1e-9, as
-    /// <c>new RK78Integrator()</c>), or <see cref="VVIntegratorOptions"/> for Velocity-Verlet, whose step is its own,
-    /// not <see cref="OutputStep"/>.
+    /// <c>new RK78Integrator()</c>), or <see cref="VVIntegratorOptions"/> for Velocity-Verlet.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public IntegratorOptions Integrator
@@ -60,30 +58,6 @@ public sealed record PropagationOptions
         get => _integrator;
         init => _integrator = value ?? throw new ArgumentNullException(nameof(Integrator),
             "The integrator cannot be null: RK78IntegratorOptions.Default is the default.");
-    }
-
-    /// <summary>
-    /// The step of the grid of the SPK and of the CK of the propagated spacecraft, 60 s by default; the integrator
-    /// chooses its own steps (RK7(8)) or takes <see cref="VVIntegratorOptions.Step"/>. Since #955 (decided by S. Guillet,
-    /// 2026-12-11) a propagation computes no output state: the spacecraft reads its solution at the epoch asked, exact to the
-    /// integrator, and a grid of states is <see cref="PropagationSolution.Sample"/>, so this step no longer sets the
-    /// accuracy of its reads (#954), nor of its attitude, the law on the solution (#955, C9).
-    /// </summary>
-    /// <remarks>
-    /// Each attitude law is sampled every step of its interval, and the attitude between two samples is their spherical
-    /// linear interpolation, as the CK the library writes interpolates it (#537, #592). The residual against the law grows
-    /// as the square of this step: on an inclined LEO 1.5e-3 to 2.1e-3 rad at 60 s and 4.5e-5 rad at 10 s, and a nadir
-    /// axis 2.0° off at 300 s, 7.3° at 600 s (docs/reference/attitudes.md, "Frames and interpolation"). The SPK of the
-    /// spacecraft is written from the solution every step, split at its impulses (#540). The integration does not depend
-    /// on it.
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
-    public TimeSpan OutputStep
-    {
-        get => _outputStep;
-        init => _outputStep = value > TimeSpan.Zero
-            ? value
-            : throw new ArgumentOutOfRangeException(nameof(OutputStep), value, "The output step must be positive.");
     }
 
     /// <summary>

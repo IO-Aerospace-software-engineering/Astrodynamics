@@ -1307,21 +1307,50 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Writes the attitude of the last propagation as a type-3 CK (<see cref="SpacecraftFrame"/>'s remarks): the
-        /// C-matrix, J2000 to the spacecraft frame, with the angular velocity of the spacecraft relative to J2000 in J2000,
-        /// at each node of the attitude (of a propagated spacecraft each activation, the law at each epoch of the grid of its
-        /// SPK and 1 µs before the discrete change that ends it, #955 C9; the attitudes added by hand otherwise), and the
-        /// earlier attitude repeated 1 µs before each other discrete change. The
-        /// spacecraft's clock kernel must be loaded.
+        /// Writes the attitudes added by hand (<see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>) as a type-3 CK
+        /// (<see cref="SpacecraftFrame"/>'s remarks): the C-matrix, J2000 to the spacecraft frame, at each attitude, each
+        /// held to the next with a zero angular velocity, the earlier attitude repeated 1 µs before each change. A
+        /// propagated spacecraft is written over a window at a step, <see cref="WriteOrientation(FileInfo, Window, TimeSpan)"/>
+        /// (#955, C10). The spacecraft's clock kernel must be loaded.
         /// </summary>
         /// <param name="outputFile">The CK to write.</param>
-        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no attitude: never
-        /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which stores nothing on it; the
-        /// message names <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, which gives it one (#546, decision 81 of
-        /// #668, decided by S. Guillet, 2026-11-23).</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed; it holds the solution of a
+        /// propagation; or it has no attitude added by hand: the message names
+        /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/> (#546, decision 81 of #668, decided by S. Guillet,
+        /// 2026-11-23).</exception>
         public void WriteOrientation(FileInfo outputFile)
         {
+            RequireTablesWriter("WriteOrientation(FileInfo, Window, TimeSpan)");
             Frame.WriteOrientation(outputFile, this);
+        }
+
+        /// <summary>
+        /// Writes the attitude of the spacecraft over <paramref name="window"/> as a type-3 CK, sampled every
+        /// <paramref name="step"/> (#955, C10, decided by S. Guillet, 2026-12-11; <see cref="SpacecraftFrame"/>'s remarks):
+        /// the C-matrix, J2000 to the spacecraft frame, with the angular velocity of the spacecraft relative to J2000 in
+        /// J2000. For a propagated spacecraft, the attitude timeline of its last propagation: the attitude in force at the
+        /// start of the window, each activation inside it, the exact law at each epoch of
+        /// <c>window.Sample(step, includeEnd: true)</c> inside the interval of a law, more than 2 µs from its ends, and
+        /// 1 µs before the discrete change that ends it, each with the rate of the law (the central difference over
+        /// ±0.5 s, #955 C9), the last rotation held at the end; the earlier attitude repeated 1 µs before each other
+        /// discrete change. For a spacecraft given attitudes by hand, the attitude in force at the start of the window,
+        /// each attitude inside it and the attitude held at its end. The CK interpolates the law between its nodes, so the
+        /// step sets the accuracy of the file alone (5.9e-5 rad at 10 s for an LVLH law in LEO). The spacecraft's clock
+        /// kernel must be loaded.
+        /// </summary>
+        /// <param name="outputFile">The CK to write.</param>
+        /// <param name="window">The window of the file, within the trajectory of the spacecraft when it has one.</param>
+        /// <param name="step">The step of its grid, positive.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, or gives more epochs
+        /// than an array holds (naming <c>step</c>); <paramref name="window"/> leaves the trajectory (naming
+        /// <c>window</c>).</exception>
+        /// <exception cref="ArgumentException"><paramref name="window"/> has a length of zero.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no attitude: never
+        /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which stores nothing on it, and
+        /// given none by hand (#546, decision 81 of #668).</exception>
+        public void WriteOrientation(FileInfo outputFile, Window window, TimeSpan step)
+        {
+            Frame.WriteOrientation(outputFile, this, window, step);
         }
 
         /// <summary>
@@ -1330,14 +1359,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// (<see cref="Spacecraft.Clock"/>), its frame kernel <c>&lt;name&gt;.tf</c> (<see cref="SpacecraftFrame.Write"/>), the
         /// frame and instrument kernels of each instrument <c>&lt;name&gt;_&lt;instrument&gt;.tf</c> and <c>.ti</c>
         /// (<see cref="Instrument.WriteFrame"/>, <see cref="Instrument.WriteKernel"/>, not to be confused with this method),
-        /// the SPK <c>&lt;name&gt;.bsp</c> (<see cref="WriteEphemeris"/>) and the CK <c>&lt;name&gt;.bc</c>
-        /// (<see cref="WriteOrientation"/>), each byte for byte what its writer writes, the names as the spacecraft and the
+        /// the SPK <c>&lt;name&gt;.bsp</c> (<see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>) and the CK <c>&lt;name&gt;.bc</c>
+        /// (<see cref="WriteOrientation(FileInfo, Window, TimeSpan)"/>), the SPK and the CK over <paramref name="window"/> at
+        /// <paramref name="step"/>, each byte for byte what its writer writes, the names as the spacecraft and the
         /// instruments hold them. <see cref="SpacecraftKernels.Dispose"/> unloads exactly what the call loaded.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Every check runs before anything is written, created or loaded: the content (a trajectory, an arc an SPK can
-        /// write, an attitude), the names (the kernel variables SPICE reads, #676, and the portable file-name rule,
+        /// Every check runs before anything is written, created or loaded: the window and the step, the content (a
+        /// trajectory, an arc an SPK can write, an attitude), the names (the kernel variables SPICE reads, #676, and the portable file-name rule,
         /// #799(a)), the length of each path SPICE takes (#673), then, under the lock of SPICE, the load scope: the directory
         /// must not be, or lie inside, a loaded directory of <see cref="SpiceApi.GetLoadedKernels"/>, which would take the
         /// files written in it, and SPICE must hold none of the files it writes, from a load of the library, a meta-kernel's
@@ -1396,20 +1426,26 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// A spacecraft sampled by a <see cref="Propagator.TlePropagator"/> holds nothing (#955, C4): it is written once
         /// given the states of that solution (<see cref="PropagationSolution.Sample"/>) by <see cref="AddPropagatedStates"/>
         /// and attitudes by <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, after the run, whose re-arm drops those
-        /// added before it (decision 81 of #668: refused by content, not by provenance). The centre of the SPK is not
-        /// checked (decision 79: the managed SPK writer writes any centre, #655). The SPK is that of <see cref="WriteEphemeris"/>:
-        /// a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same
-        /// TDB second of the file as the last written, is left out, the ends of each arc kept (#858, decided by S. Guillet,
-        /// 2026-12-05). The call is not made during a run on the
+        /// added before it (decision 81 of #668: refused by content, not by provenance); its tables are read at the grid of
+        /// the call. The centre of the SPK is not checked (decision 79: the managed SPK writer writes any centre, #655). The
+        /// SPK is that of <see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/> and the CK that of
+        /// <see cref="WriteOrientation(FileInfo, Window, TimeSpan)"/>. The call is not made during a run on the
         /// spacecraft (decisions 43 and 96 of #668: one run at a time per spacecraft).
         /// </para>
         /// </remarks>
         /// <param name="directory">The directory of the kernels, created when it does not exist.</param>
+        /// <param name="window">The window of the SPK and the CK, within the trajectory (#955, C10, decided by S. Guillet,
+        /// 2026-12-11: before 12.0.0 they covered the propagation at its output step,
+        /// <c>WriteKernels(DirectoryInfo)</c>).</param>
+        /// <param name="step">The step of their grid, positive, the one setting of their accuracy
+        /// (<see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>).</param>
         /// <returns>The written files, loaded until the handle is disposed.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="directory"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, or gives more epochs
+        /// than an array holds (naming <c>step</c>); <paramref name="window"/> leaves the trajectory (naming
+        /// <c>window</c>). Nothing is written, created or loaded.</exception>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed; it stores no state, or no arc an SPK
-        /// can write (an arc of one state, which <see cref="WriteEphemeris"/> refuses with <see cref="ArgumentException"/>,
-        /// decision 87 of #668); it has no attitude (#546); a name makes a kernel variable SPICE cannot read or is
+        /// can write (an arc of one state, decision 87 of #668); it has no attitude (#546); a name makes a kernel variable SPICE cannot read or is
         /// not a portable file name; the directory is, or lies inside, a loaded directory; SPICE holds a file the call
         /// would write; a loaded set of another call defines one of its body or frame names under another id (#825), or
         /// one of its body codes or frame ids under another name (#870); or a frame or instrument kernel of the directory
@@ -1420,9 +1456,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// its CK frame id (#916). Nothing is written, created or loaded.</exception>
         /// <exception cref="ArgumentException">A file, or a file of the subdirectory the call writes in first, would have
         /// a full path longer than the 255 characters (UTF-8 bytes) of a kernel name SPICE takes (parameter
-        /// <c>directory</c>, #673); nothing is written, created or loaded.</exception>
+        /// <c>directory</c>, #673); or <paramref name="window"/> has a length of zero (parameter <c>window</c>); nothing
+        /// is written, created or loaded.</exception>
         /// <exception cref="Exceptions.SpiceException">SPICE failed to write the CK or to load a file.</exception>
-        public SpacecraftKernels WriteKernels(DirectoryInfo directory)
+        public SpacecraftKernels WriteKernels(DirectoryInfo directory, Window window, TimeSpan step)
         {
             ArgumentNullException.ThrowIfNull(directory);
             if (_isFromKernel)
@@ -1430,8 +1467,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     $"Cannot write the kernels of the kernel-backed spacecraft {Name}: its kernels are those SPICE reads.");
 
             // The content, as its writers would refuse it, but as the state of the spacecraft (decision 81)
-            var ephemeris = EphemerisKernelBytes(asState: true);
-            var orientation = Frame.CkRecords();
+            var ephemeris = EphemerisKernelBytes(window, step, asState: true);
+            var orientation = Frame.CkRecords(window, step);
 
             // The names: the portable rule first, since a name that leaves its directory makes every path meaningless
             Kernels.PortableFileNames.Check(Name, $"the spacecraft '{Name}'");
@@ -1661,7 +1698,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// Writes the kernels of the spacecraft into the files given, from its SPK bytes and CK records computed and checked
-        /// before (<see cref="EphemerisKernelBytes"/>, <see cref="SpacecraftFrame.CkRecords"/>): the clock, the frame, each
+        /// before (<see cref="EphemerisKernelBytes(in Window, TimeSpan, bool)"/>, <see cref="SpacecraftFrame.CkRecords(in Window, TimeSpan)"/>): the clock, the frame, each
         /// instrument's frame and instrument kernels, the CK with the clock kernel loaded meanwhile (its epochs are clock
         /// ticks; the frame kernel changes none of its bytes), then the SPK. The sequence of <see cref="WriteKernels"/> and
         /// of the Cosmographia export, each file byte for byte what its writer writes.
@@ -1690,16 +1727,33 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// The bytes of the SPK of the propagated trajectory (<see cref="WriteEphemeris"/>), built and checked before any file
-        /// is written: <see cref="InvalidOperationException"/> for a kernel-backed spacecraft or one without a trajectory;
-        /// for an arc an SPK cannot hold (an arc of one state), <see cref="ArgumentException"/> as the writer's argument
-        /// (<see cref="WriteEphemeris"/>, the export, decision 87 of #668) or, with <paramref name="asState"/>,
-        /// <see cref="InvalidOperationException"/>, the state of the spacecraft (<see cref="WriteKernels"/>, decision 81).
+        /// The bytes of the SPK of the tables (<see cref="WriteEphemeris(FileInfo)"/>), built and checked before any file is
+        /// written: <see cref="InvalidOperationException"/> for a kernel-backed spacecraft or one without a trajectory; for an
+        /// arc an SPK cannot hold (an arc of one state), <see cref="ArgumentException"/> as the writer's argument (decision
+        /// 87 of #668).
         /// </summary>
         internal byte[] EphemerisKernelBytes(bool asState)
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot write ephemeris for a kernel-backed spacecraft.");
-            var arcs = PropagatedArcs;
+            return SpkBytes(PropagatedArcs, asState);
+        }
+
+        /// <summary>
+        /// The bytes of the SPK of the trajectory over <paramref name="window"/> at <paramref name="step"/>
+        /// (<see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>), built and checked before any file is written
+        /// (<see cref="CheckKernelGrid"/>); an arc an SPK cannot hold <see cref="ArgumentException"/> as the writer's
+        /// argument (the export) or, with <paramref name="asState"/>, <see cref="InvalidOperationException"/>, the state of
+        /// the spacecraft (<see cref="WriteKernels"/>, decision 81 of #668).
+        /// </summary>
+        internal byte[] EphemerisKernelBytes(in Window window, TimeSpan step, bool asState)
+        {
+            if (_isFromKernel) throw new InvalidOperationException("Cannot write ephemeris for a kernel-backed spacecraft.");
+            CheckKernelGrid(window, step, trajectoryRequired: true);
+            return SpkBytes(KernelArcs(window, step), asState);
+        }
+
+        private byte[] SpkBytes(IReadOnlyList<StateVector[]> arcs, bool asState)
+        {
             if (arcs.Count == 0)
                 throw new InvalidOperationException(
                     $"Spacecraft {Name} has no propagated trajectory to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
@@ -1880,9 +1934,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Writes the propagated trajectory as an SPK, the solution at the grid of the former output states (every
-        /// <see cref="PropagationOptions.OutputStep"/>, the states of 11.x bit for bit, #955) or the states given by
-        /// <see cref="AddPropagatedStates"/>: one segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
+        /// Writes the states given by <see cref="AddPropagatedStates"/> as an SPK, the tables as they are (#955, C10): a
+        /// propagated spacecraft is written over a window at a step,
+        /// <see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>. One segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
         /// degree min(7, N - 1) for an arc of N states, in time order, so that at an impulse the later segment, the state
         /// after it, is the one SPICE reads (#540). The states are relative to the central body, its NAIF identifier the
         /// center of the segments, so SPICE chains the ephemerides; they are stored in ICRF whatever the frame of the initial
@@ -1939,7 +1993,104 @@ namespace IO.Astrodynamics.Body.Spacecraft
         {
             if (_isFromKernel) throw new InvalidOperationException("Cannot write ephemeris for a kernel-backed spacecraft.");
             ArgumentNullException.ThrowIfNull(outputFile);
+            RequireTablesWriter("WriteEphemeris(FileInfo, Window, TimeSpan)");
             SpiceApi.Instance.WriteEphemerisBytes(outputFile, EphemerisKernelBytes(asState: false));
+        }
+
+        /// <summary>
+        /// Writes the trajectory of the spacecraft over <paramref name="window"/> as an SPK, sampled every
+        /// <paramref name="step"/> (#955, C10, decided by S. Guillet, 2026-12-11): the solution of its last propagation, or
+        /// the states given by <see cref="AddPropagatedStates"/>, read at the epochs of
+        /// <c>window.Sample(step, includeEnd: true)</c>, in the scale of the start of the window, the end appended however
+        /// close; at each impulse of the window the state before it and the state after it (the arcs of #540, the #579
+        /// group of impulses within 2 µs one epoch), so the step need not fall on the maneuvers; then the pipeline of
+        /// <see cref="WriteEphemeris(FileInfo)"/>: the nodes of #858, one type-9 segment of degree min(7, N - 1) per arc or
+        /// per run of comparable steps (#915, #933), the managed writer, in J2000 about the central body.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The step is the one setting that fixes the accuracy of the file, of the file alone: every read of the spacecraft
+        /// takes the solution, exact to the integrator. The error of the file against the solution grows as the eighth
+        /// power of the step above a floor of 0.4 to 1.3 mm, the resolution of the epochs of the file, double seconds from
+        /// J2000 (1.2e-7 s at 8e8 s, 0.9 mm at 7.6 km/s); measured on a day, read by SPICE every 7.3 s: in LEO 1.2 mm up to
+        /// 60 s, 3.0 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s; in GEO 0.5 mm up to 600 s; on a HEO of e = 0.74 1.3 mm up to
+        /// 30 s, 4.1 cm at 60 s, 6.5 m at 120 s (<c>docs/reference/spacecraft.md#the-step-of-the-kernels</c>). No step is
+        /// chosen by default. Before 12.0.0 the SPK was written at the output states of the propagation
+        /// (<c>PropagationOptions.OutputStep</c>, removed), so the files differ: the grid is in the scale of the window, not
+        /// in the time argument, and its end is appended however close.
+        /// </para>
+        /// <para>
+        /// The SPK holds positions and velocities only, not the covariance of the propagation
+        /// (<see cref="PropagationSolution.GetCovariance"/>). An impulse at the end of the window opens an arc of one state,
+        /// the state after it, which the SPK leaves out (decision 90 of #668), so SPICE reads the state before it there.
+        /// </para>
+        /// </remarks>
+        /// <param name="outputFile">The SPK to write.</param>
+        /// <param name="window">The window of the file, within the trajectory.</param>
+        /// <param name="step">The step of its grid, positive.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="outputFile"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, or gives more epochs
+        /// than an array holds (naming <c>step</c>); <paramref name="window"/> leaves the solution, one tick allowed at each
+        /// end, or meets a gap between the windows of the tables (naming <c>window</c>, the rule of the reads of a
+        /// solution, decision 81 of #668).</exception>
+        /// <exception cref="ArgumentException"><paramref name="window"/> has a length of zero: a segment holds two epochs at
+        /// least.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no trajectory: neither a
+        /// solution nor tables. Or SPICE failed to unload the file it replaces, which is kept.</exception>
+        public void WriteEphemeris(FileInfo outputFile, Window window, TimeSpan step)
+        {
+            if (_isFromKernel) throw new InvalidOperationException("Cannot write ephemeris for a kernel-backed spacecraft.");
+            ArgumentNullException.ThrowIfNull(outputFile);
+            SpiceApi.Instance.WriteEphemerisBytes(outputFile, EphemerisKernelBytes(window, step, asState: false));
+        }
+
+        // The overloads without a window write what the caller gave (tables, attitudes added by hand); a solution is
+        // written over a window at a step (#955, C10)
+        private void RequireTablesWriter(string overload)
+        {
+            if (_solutionTrajectory != null)
+            {
+                throw new InvalidOperationException(
+                    $"{Name} holds the solution of its last propagation, which has no grid of its own: write it over a window at a step, {overload} (#955).");
+            }
+        }
+
+        /// <summary>
+        /// Checks a window and a step of the kernels of the spacecraft (#955, C10), before anything is computed or written:
+        /// the step, the trajectory (when <paramref name="trajectoryRequired"/>), the length and the coverage of the
+        /// window.
+        /// </summary>
+        internal void CheckKernelGrid(in Window window, TimeSpan step, bool trajectoryRequired)
+        {
+            if (step <= TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(step), step, "The step of the kernels must be positive.");
+            }
+
+            if ((double)window.Length.Ticks / step.Ticks + 2.0 > Array.MaxLength)
+            {
+                throw new ArgumentOutOfRangeException(nameof(step), step,
+                    "The step gives more epochs over the window than an array holds. Take a longer step.");
+            }
+
+            var trajectory = WrittenTrajectory;
+            if (trajectory == null && trajectoryRequired)
+            {
+                throw new InvalidOperationException(
+                    $"Spacecraft {Name} has no propagated trajectory to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
+            }
+
+            if (window.Length == TimeSpan.Zero)
+            {
+                throw new ArgumentException(
+                    $"The window of the kernels of {Name} has a length of zero: a segment holds two epochs at least.", nameof(window));
+            }
+
+            if (trajectory != null && !trajectory.CoversKernelWindow(window))
+            {
+                throw new ArgumentOutOfRangeException(nameof(window), window,
+                    $"The window [{window.StartDate.ToTdb()}, {window.EndDate.ToTdb()}] leaves the propagated trajectory of {Name}, {trajectory.DescribeCoverage()}.");
+            }
         }
 
         // The segments an SPK holds: an impulse at the end of a propagation opens an arc of one state at the epoch where the
@@ -2030,15 +2181,23 @@ namespace IO.Astrodynamics.Body.Spacecraft
             _isFromKernel ? null : (IPropagatedTrajectory)_solutionTrajectory ?? (_tables.Count > 0 ? _tables : null);
 
         /// <summary>
-        /// The states the SPK of the spacecraft writes, in epoch order: those of the grid of its last propagation, both
-        /// states of each impulse at its epoch (the state before first) and the states that fill a short arc (#540), or the
-        /// states added by <see cref="AddPropagatedStates"/>. For the tests.
+        /// The states the SPK of a spacecraft of tables writes, in epoch order: the states added by
+        /// <see cref="AddPropagatedStates"/>; empty for a spacecraft that holds a solution. For the tests.
         /// </summary>
         internal StateVector[] PropagatedStates => PropagatedArcs.SelectMany(arc => arc).ToArray();
 
-        /// <summary>The arcs the SPK of the spacecraft writes, split at each impulse of the last propagation (#540).</summary>
+        /// <summary>The arcs of the tables, the windows given to <see cref="AddPropagatedStates"/>, which
+        /// <see cref="WriteEphemeris(FileInfo)"/> writes; empty for a spacecraft that holds a solution.</summary>
         internal IReadOnlyList<StateVector[]> PropagatedArcs =>
-            WrittenTrajectory?.KernelArcs() ?? Array.Empty<StateVector[]>();
+            _solutionTrajectory == null && !_isFromKernel && _tables.Count > 0 ? _tables.KernelArcs() : Array.Empty<StateVector[]>();
+
+        /// <summary>
+        /// The arcs the SPK of the spacecraft writes over <paramref name="window"/> at <paramref name="step"/>
+        /// (<see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>): the trajectory at the grid, split at each impulse of
+        /// the window (#540, #955 C10); the window checked by the caller.
+        /// </summary>
+        internal IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step) =>
+            WrittenTrajectory?.KernelArcs(window, step) ?? Array.Empty<StateVector[]>();
 
         /// <summary>
         /// The smallest period of the orbit the library computes for this spacecraft about <paramref name="center"/> over a
@@ -2175,7 +2334,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// gap inside the states of one call is not detected: give each window its own call. A read in a gap between two
         /// windows throws as a read outside them (<see cref="GetGeometricStateRelativeTo(in IO.Astrodynamics.TimeSystem.Time, IO.Astrodynamics.Body.CelestialItem)"/>),
         /// the light time of a corrected read allowed outside each window, and a window argument that meets a gap is refused;
-        /// a window of one state reads at its exact epoch only, and <see cref="WriteEphemeris"/> refuses it. An epoch in a gap
+        /// a window of one state reads at its exact epoch only, and <see cref="WriteEphemeris(FileInfo)"/> refuses it. An epoch in a gap
         /// within the light time of two windows is read by the nearer, the later one on a tie. They are kept in ICRF, the
         /// frame of the readers (#535), and read by Lagrange interpolation (#742, #861). A numerical propagation replaces
         /// them by its solution (the re-arm), and a <see cref="TlePropagator"/> run drops them (decision 38 of #668). A TLE

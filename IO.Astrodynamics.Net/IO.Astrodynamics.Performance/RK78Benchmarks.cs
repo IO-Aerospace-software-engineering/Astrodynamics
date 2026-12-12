@@ -25,6 +25,12 @@ namespace IO.Astrodynamics.Performance;
 /// The LEO and SSO scenarios use the orbits and force models of conformance cases 001 and 003; the GEO
 /// scenario uses the orbit of case 002 with a lighter geopotential (degree 10 instead of 70).
 /// </summary>
+/// <remarks>
+/// Each scenario is measured with three loads of reads (#955, C14, decided by S. Guillet, 2026-12-11; <see cref="Reads"/>):
+/// the propagation alone, the propagation then its states every 10 s (<see cref="PropagationSolution.Sample"/>, the load
+/// of the output states every 10 s that 11.x computed inside the run), and the propagation then one read at the end of
+/// the window. Before 12.0.0 the propagation computed its outputs every 10 s, so the 11.x figures compare with the second.
+/// </remarks>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser(true)]
 [SkewnessColumn]
@@ -54,6 +60,37 @@ public class RK78Benchmarks
     private CentralBodyPropagator _geoPropagator = null!;
     private CentralBodyPropagator _leoDragSrpPropagator = null!;
     private CentralBodyPropagator _leoNrlmsiseDragPropagator = null!;
+
+    /// <summary>The reads after the propagation.</summary>
+    public enum ReadLoad
+    {
+        /// <summary>None: the propagation alone.</summary>
+        None,
+
+        /// <summary>The states every 10 s over the window, <see cref="PropagationSolution.Sample"/>.</summary>
+        Sample10s,
+
+        /// <summary>One read at the end of the window, <see cref="PropagationSolution.GetStateVector"/>.</summary>
+        WindowEnd
+    }
+
+    /// <summary>The reads of each measurement after its propagation.</summary>
+    [Params(ReadLoad.None, ReadLoad.Sample10s, ReadLoad.WindowEnd)]
+    public ReadLoad Reads { get; set; }
+
+    private static readonly TimeSpan SampleStep = TimeSpan.FromSeconds(10.0);
+
+    // The propagation, then the reads of the measurement; the result returned, so that no read is elided
+    private object Run(CentralBodyPropagator propagator)
+    {
+        var solution = propagator.Propagate();
+        return Reads switch
+        {
+            ReadLoad.Sample10s => solution.Sample(propagator.Window, SampleStep),
+            ReadLoad.WindowEnd => solution.GetStateVector(propagator.Window.EndDate),
+            _ => solution
+        };
+    }
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -97,18 +134,18 @@ public class RK78Benchmarks
     /// LEO 1 orbit (~93 min) — EGM2008 degree-10, Moon + Sun (conformance case 001).
     /// </summary>
     [Benchmark(Description = "LEO 1 orbit EGM2008/10 Moon+Sun")]
-    public void LeoOneOrbit_EGM10_SunMoon()
+    public object LeoOneOrbit_EGM10_SunMoon()
     {
-        _leoPropagator.Propagate();
+        return Run(_leoPropagator);
     }
 
     /// <summary>
     /// SSO 1 orbit (~100 min) — EGM2008 degree-10, Moon + Sun (conformance case 003).
     /// </summary>
     [Benchmark(Description = "SSO 1 orbit EGM2008/10 Moon+Sun")]
-    public void SsoOneOrbit_EGM10_SunMoon()
+    public object SsoOneOrbit_EGM10_SunMoon()
     {
-        _ssoPropagator.Propagate();
+        return Run(_ssoPropagator);
     }
 
     /// <summary>
@@ -116,9 +153,9 @@ public class RK78Benchmarks
     /// is degree 70.
     /// </summary>
     [Benchmark(Description = "GEO 1 orbit EGM2008/10 all planets")]
-    public void GeoOneOrbit_EGM10_AllPlanets()
+    public object GeoOneOrbit_EGM10_AllPlanets()
     {
-        _geoPropagator.Propagate();
+        return Run(_geoPropagator);
     }
 
     /// <summary>
@@ -126,9 +163,9 @@ public class RK78Benchmarks
     /// Full force model; quantifies the extra cost of drag and SRP evaluations.
     /// </summary>
     [Benchmark(Description = "LEO 1 orbit EGM2008/10 Moon+Sun drag+SRP")]
-    public void LeoOneOrbit_EGM10_SunMoon_DragSrp()
+    public object LeoOneOrbit_EGM10_SunMoon_DragSrp()
     {
-        _leoDragSrpPropagator.Propagate();
+        return Run(_leoDragSrpPropagator);
     }
 
     /// <summary>
@@ -137,9 +174,9 @@ public class RK78Benchmarks
     /// (U.S. Standard Atmosphere 1976) does not show (#956).
     /// </summary>
     [Benchmark(Description = "LEO 1 orbit EGM2008/10 Moon+Sun NRLMSISE-00 drag")]
-    public void LeoOneOrbit_EGM10_SunMoon_NrlmsiseDrag()
+    public object LeoOneOrbit_EGM10_SunMoon_NrlmsiseDrag()
     {
-        _leoNrlmsiseDragPropagator.Propagate();
+        return Run(_leoNrlmsiseDragPropagator);
     }
 
     // -------------------------------------------------------------------------
@@ -160,7 +197,7 @@ public class RK78Benchmarks
             false, false));
     }
 
-    // RK7(8) at 1e-11, steps from 1 ms to 300 s, outputs every 10 s, without covariance
+    // RK7(8) at 1e-11, steps from 1 ms to 300 s, without covariance
     private static PropagationOptions Options(CelestialItem[] thirdBodies, bool atmosphericDrag,
         bool solarRadiationPressure) => new()
     {
@@ -169,7 +206,6 @@ public class RK78Benchmarks
             AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0),
             MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
         },
-        OutputStep = TimeSpan.FromSeconds(10.0),
         ThirdBodies = thirdBodies,
         AtmosphericDrag = atmosphericDrag,
         SolarRadiationPressure = solarRadiationPressure,

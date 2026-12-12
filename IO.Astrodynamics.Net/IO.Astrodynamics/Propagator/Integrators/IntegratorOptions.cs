@@ -196,8 +196,8 @@ public sealed record RK78IntegratorOptions : IntegratorOptions
 /// </summary>
 /// <remarks>
 /// Velocity-Verlet is second order: a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at
-/// 60 s (the error grows as the square of the step; R07 of #668). The step is the integration step only: the output step
-/// of a propagation is <see cref="PropagationOptions.OutputStep"/>.
+/// 60 s (the error grows as the square of the step; R07 of #668). The step is the integration step; the solution keeps
+/// every step, read by its cubic Hermite (#955), and a grid of states is <see cref="PropagationSolution.Sample"/>.
 /// </remarks>
 public sealed record VVIntegratorOptions : IntegratorOptions
 {

@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
@@ -21,7 +22,8 @@ namespace IO.Astrodynamics.Performance;
 /// A point-mass LEO propagation, built and run in each iteration, the LEO of <see cref="RK78Benchmarks"/> about an Earth
 /// without a geopotential, no third body, no drag: its forces read no orientation of the Earth, so since #595 its
 /// propagator reads none (before, it read the 60 s orientation grid of its window when it was built, 1445 frame reads
-/// for a day).
+/// for a day). The propagation is followed by its states every 60 s, <see cref="PropagationSolution.Sample"/>, the outputs
+/// at the default output step that 11.x computed inside the run (#955, C14).
 /// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser(true)]
@@ -46,9 +48,9 @@ public class PointMassBenchmarks
         _earth = new CelestialBody(PlanetsAndMoons.Earth);
     }
 
-    /// <summary>Builds the propagator and runs it.</summary>
+    /// <summary>Builds the propagator, runs it and samples its solution every 60 s.</summary>
     [Benchmark(Description = "LEO point mass, build and propagate")]
-    public void LeoPointMass()
+    public IReadOnlyList<StateVector> LeoPointMass()
     {
         var orbit = new StateVector(new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
             new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886), _earth, LeoEpoch, Frame.ICRF);
@@ -60,6 +62,7 @@ public class PointMassBenchmarks
                 : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10) },
             CovariancePropagation = CovariancePropagationOptions.None
         };
-        new CentralBodyPropagator(new Window(LeoEpoch, TimeSpan.FromHours(Hours)), spc, options).Propagate();
+        var window = new Window(LeoEpoch, TimeSpan.FromHours(Hours));
+        return new CentralBodyPropagator(window, spc, options).Propagate().Sample(window, TimeSpan.FromSeconds(60.0));
     }
 }

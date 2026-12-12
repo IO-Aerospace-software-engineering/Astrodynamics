@@ -63,7 +63,7 @@ public sealed class PropagationWindowOptions : ICommandParameterSet
     [Option("end", ValueName = "epoch", Description = "End of the propagation, in the same forms")]
     public string End { get; set; }
 
-    [Option("step", ValueName = "step", Description = "Output step: [d.]hh:mm:ss[.f], or a number and s, min, h or d")]
+    [Option("step", ValueName = "step", Description = "Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d")]
     [HasDefaultValue]
     public string Step { get; set; } = "60s";
 }

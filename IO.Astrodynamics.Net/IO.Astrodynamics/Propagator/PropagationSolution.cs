@@ -88,14 +88,6 @@ public sealed class PropagationSolution
     internal IReadOnlyList<ImpulseBoundary> Impulses { get; set; } = Array.Empty<ImpulseBoundary>();
 
     /// <summary>
-    /// The epochs the SPK and the CK of the spacecraft are written at, TDB labels in epoch order: every
-    /// <c>PropagationOptions.OutputStep</c> from the start in the time argument, then the end of the window (#741, choice 6
-    /// of #668). The grid of the former output states, which #955 keeps for the kernels until they take a window and a step
-    /// of their own; empty for a solution built otherwise.
-    /// </summary>
-    internal IReadOnlyList<Time> RecordEpochs { get; set; } = Array.Empty<Time>();
-
-    /// <summary>
     /// The attitude timeline of the run, frozen on its solution (#539, #955 C9): the attitude of the spacecraft at every
     /// epoch of the solution, its law evaluated on the state there; null for a solution of <see cref="TlePropagator"/> or
     /// one built by hand.
