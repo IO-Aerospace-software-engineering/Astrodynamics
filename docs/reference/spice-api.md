@@ -330,7 +330,7 @@ process (C++ `API.ReadOrientationProxyFollowsTheSegmentPriorityAfter*`, `SpiceAp
 record: every record carries the same frame (another frame throws `ArgumentException` before the native call, which
 ended the process before 11.0.0, #560), in increasing order of their encoded SCLK, and the spacecraft clock kernel
 is loaded. To write the attitude of a propagated spacecraft, use `Spacecraft.WriteOrientation`, which writes its
-attitude record in this convention, in J2000 ([Attitude and kernels](spacecraft.md#attitude-and-kernels)).
+attitude in this convention, in J2000 ([Attitude and kernels](spacecraft.md#attitude-and-kernels)).
 
 ### Two-body calls and element conversions
 

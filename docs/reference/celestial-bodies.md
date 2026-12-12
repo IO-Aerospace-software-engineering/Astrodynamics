@@ -178,25 +178,26 @@ frame's centre by the method of the correction (that of the target when the cent
 of the rotation scaled by 1 ∓ dlt_c/dt, as CSPICE's `zzcorsxf`. The centre of a SPICE frame is SPICE's (`frinfo_c`); that
 of the library's frames the site of a site frame, the spacecraft of a spacecraft frame, the Earth for TEME, CIRS and
 TIRS. The centre may be a third object, neither the observer nor the target: the site of a site frame (a site given by
-its coordinates included), the spacecraft of a spacecraft frame (a managed spacecraft with an attitude record or a
+its coordinates included), the spacecraft of a spacecraft frame (a managed spacecraft with an attitude or a
 spacecraft from a kernel), a site of the kernels, a body, or any other object, read from SPICE by its identifier (a frame
 given by name centred on a spacecraft), which throws `InvalidOperationException` where SPICE has no state of it, as
 `spkezr` does. Measured against `spkezr`, `spkcpo` and `spkcpt` (locus `CENTER`): 1.7e-5 m and 1.1e-8 m/s in ITRF93 and the
 topocentric frame of DSS-13, and in the frame of a site given by its coordinates centred on a third object; 2.4e-4 m in
-MOON_ME centred on the target, the resolution of SPICE's own MOON_ME rotation within a few ulps of its epoch; 1.7e-3 m
-in the frame of a spacecraft held as an attitude record of ITRF93, which the library reads at the 100 ns of the epoch of
-its centre where CSPICE reads the double of that epoch (6e-8 s apart at most in 2024). Before 11.0.0 the frame was evaluated at the epoch of the observation: the Moon from
+MOON_ME centred on the target, the resolution of SPICE's own MOON_ME rotation within a few ulps of its epoch; 1.7e-5 m
+in the frame of a spacecraft propagated with an attitude law that gives the rotation of ITRF93 (#955, C9: 1.7e-3 m
+before, when it was a record of that rotation read at the 100 ns of the epoch of its centre, where CSPICE reads the double
+of that epoch, 6e-8 s apart at most in 2024). Before 11.0.0 the frame was evaluated at the epoch of the observation: the Moon from
 DSS-13 with `LT` 620 m off in ITRF93 and 1.48 km in MOON_ME, a site given by its coordinates 38 km off in its own
 topocentric frame from the Moon. The CSPICE path (an observer and a target SPICE reads) is `spkezr`'s; in a frame only
 the library holds (TEME, CIRS, TIRS, an `ItrsFrame`, the frame of a site given by its coordinates, the frame of a
-managed spacecraft with an attitude record), it reads J2000 and rotates by the same rule
+managed spacecraft with an attitude), it reads J2000 and rotates by the same rule
 ([#739](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/739)): at t ∓ lt_c with the rate of
 lt_c, lt_c the light time of the frame's centre from the observer (both read from the solar system barycenter, the
 centre the frame's site or spacecraft, or the Earth from SPICE for TEME, CIRS, TIRS and an `ItrsFrame`), at the epoch for a geometric
 read and in a frame centred on the observer. Measured against `spkezr` in the frame of a site given by its coordinates
-(an SPK and a TK frame of the site) and in the frame of a spacecraft held as an attitude record of ITRF93, the Moon from
-the Earth and the Earth from the Moon: 3.3e-7 m and 7.6e-9 m/s, and 1.6e-3 m (the resolution of the record's epoch, as
-above); TEME, CIRS and TIRS 0 from the ICRF read rotated at the epoch of the Earth, the closed form that reproduces
+(an SPK and a TK frame of the site) and in the frame of a spacecraft oriented as ITRF93 by an attitude law, the Moon from
+the Earth and the Earth from the Moon: 3.3e-7 m and 7.6e-9 m/s, and 3.3e-7 m and 7.1e-7 m/s (the rate of the law, its
+central difference over ±0.5 s; 1.6e-3 m before #955, the resolution of the epoch of a record); TEME, CIRS and TIRS 0 from the ICRF read rotated at the epoch of the Earth, the closed form that reproduces
 `spkezr` in ITRF93 to 2.4e-7 m. Before 11.0.0 this path rotated at the epoch of the observation whatever the correction:
 the Earth from the Moon with `LT` 3.9e4 m off in TIRS and in those two frames, the Moon from the Earth 620 m in the frame
 of a site and 670 m in that of a spacecraft, 4.3 mm in TEME and 0.9 mm in CIRS.

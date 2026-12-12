@@ -67,6 +67,12 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// and the rounding of the encoded SCLK of its records.
 /// </para>
 /// <para>
+/// <b>The exact attitude</b> (#955, C9, decided by S. Guillet, 2026-12-11): the managed attitude is the law on the solution
+/// at every epoch, compared with the closed form of the law at every epoch read; with the CK at its nodes (the entries,
+/// <c>SpacecraftFrame.AttitudeNodes</c>) and over a discrete attitude, where the CK holds it; the CK between its nodes
+/// against the law, the SLERP residual of its grid. Before, the managed attitude was the SLERP of the samples the CK holds.
+/// </para>
+/// <para>
 /// <b>Limits.</b> Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02), rounded up at
 /// the second significant digit. The cases at the worst of each limit run in every CI job; the rest of the grid is in the
 /// Validation category (Linux).
@@ -74,32 +80,29 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// </remarks>
 public class AttitudeRecordTests
 {
-    // Twice the worst over Linux, Windows and macOS arm64 (CI run 41522747911, 2026-11-02, MEASURE lines), rounded up at
+    // The limits of the attitude against the CK, its rate, the instruments and the spacecraft frame are set by #955 (C9),
+    // their figures in their summaries; the others: twice the worst over Linux, Windows and macOS arm64 (CI run
+    // 41522747911, 2026-11-02, MEASURE lines), rounded up at
     // the second significant digit: the 162 cases of the grid on Linux, the 13 worst cases (WorstCases, run by
     // WorstCase_MatchesSpice in this class and AttitudeRecordGridPart1Tests to Part3Tests) on Windows and macOS arm64,
     // and the chains of NearEpochChain (managed - CK and its rate); every worst below is the same on the three,
-    // L / W / M equal to the printed digit, and the case of each worst is in WorstCases. The SLERP residual at
-    // 1 s outputs, in the Validation category, is twice the Linux worst; the occultation against its twin, measured 0 on
-    // the three, keeps its one tick. Where twice the printed worst falls on a rounding boundary, the Linux worst is read at
+    // L / W / M equal to the printed digit, and the case of each worst is in WorstCases. The occultation against its
+    // twin, measured 0 on the three, keeps its one tick. Where twice the printed worst falls on a rounding boundary, the Linux worst is read at
     // six digits from the same 162 cases with only the format of the MEASURE line changed (Linux x64, 2026-11-02, every
-    // row equal to CI Linux at the printed digits): FrameVelocity, FramePositionSunAfter2025, RateAgainstCkAfter2025
+    // row equal to CI Linux at the printed digits)
 
-    /// <summary>The managed rotation against the CK (<c>pxform</c>), off the leads, before 2025-01-19: the encoded SCLK's
-    /// spacing (2.4e-7 s) times the angular velocity. Worst 6.14e-10 rad (Prograde, VV, ICRF).</summary>
-    internal const double ManagedAgainstCk = 1.3e-9;
+    /// <summary>The managed rotation against the CK (<c>pxform</c>) at its nodes and over a discrete attitude, off the leads,
+    /// in 2024 and 2026: since #955 (C9) the CK holds the law there, which the managed attitude evaluates, the spacing of
+    /// the encoded SCLK no longer entering (6.14e-10 rad and 1.29e-9 rad from 2025-01-19 before, the SLERP of the same
+    /// samples read between them). Worst 1.03e-15 rad (Nadir, RK7(8), ECLIPJ2000, Scenario; provisional, Linux x64,
+    /// 2026-12-12).</summary>
+    internal const double ManagedAgainstCk = 2.1e-15;
 
-    /// <summary>The same from 2025-01-19, where the spacing of the encoded SCLK doubles (4.8e-7 s). Worst 1.29e-9 rad
-    /// (Prograde, RK7(8), ECLIPJ2000, 2026).</summary>
-    internal const double ManagedAgainstCkAfter2025 = 2.6e-9;
-
-    /// <summary>The managed angular velocity against <c>xf2rav(sxform(SC, J2000))</c> on the CK, off the leads, rad/s.
-    /// Worst 9.86e-13 rad/s (InstrumentTriad, RK7(8), B1950).</summary>
-    internal const double RateAgainstCk = 2.0e-12;
-
-    /// <summary>The same from 2025-01-19, rad/s. Worst 1.45e-12 rad/s (Prograde, RK7(8), ECLIPJ2000, 2026; 1.447735e-12
-    /// rad/s on Linux at six digits; Windows and macOS arm64 print 1.45e-12, which does not settle 2.9e-12 against
-    /// 3.0e-12).</summary>
-    internal const double RateAgainstCkAfter2025 = 2.9e-12;
+    /// <summary>The managed angular velocity against <c>xf2rav(sxform(SC, J2000))</c> on the CK at its nodes and over a
+    /// discrete attitude, off the leads, rad/s: the rate written with the node. Worst 2.27e-18 rad/s (InstrumentTriad, VV,
+    /// FK4; provisional, Linux x64, 2026-12-12; 9.86e-13 rad/s before #955, the rate of the interpolation read between the
+    /// nodes).</summary>
+    internal const double RateAgainstCk = 4.6e-18;
 
     /// <summary>The CK at the entries of a continuous law (its samples) against the closed form of the law on the solution
     /// of the propagation, about the Earth. Worst 1.26e-15 rad (InstrumentTriad, VV, ECLIPJ2000).</summary>
@@ -115,10 +118,10 @@ public class AttitudeRecordTests
     /// form, off the leads. Worst 4.83e-16 rad (ImpulseTriad, RK7(8), ICRF, Scenario).</summary>
     internal const double DiscreteLaw = 9.7e-16;
 
-    /// <summary>The boresight and the reference vector of an instrument in ICRF against <c>pxform(instrument, J2000)</c>,
-    /// before 2025-01-19 (the floor of the CK). Worst 6.13e-10 rad (Prograde, VV, ICRF); 1.29e-9 rad from 2025-01-19,
-    /// <see cref="ManagedAgainstCkAfter2025"/>.</summary>
-    internal const double InstrumentAgainstFrameKernel = 1.3e-9;
+    /// <summary>The boresight and the reference vector of an instrument in ICRF against <c>pxform(instrument, J2000)</c> at the
+    /// nodes of the CK and over a discrete attitude. Worst 1.21e-15 rad (LvlhAxes, VV, ECLIPJ2000, a TRIAD factory of #677;
+    /// provisional, Linux x64, 2026-12-12; 6.13e-10 rad and 1.29e-9 rad from 2025-01-19 before #955).</summary>
+    internal const double InstrumentAgainstFrameKernel = 2.5e-15;
 
     /// <summary>The managed positions against <c>spkezr</c> on the SPK, m: the agreement of the library's Lagrange
     /// interpolation with the SPK's, between the 10 s outputs, both of the same stored states (not an accuracy: the
@@ -152,10 +155,22 @@ public class AttitudeRecordTests
     /// (ImpulseTriad, RK7(8), ICRF, the row with an impulse of <c>WorstCases</c>, which run in every CI job).</summary>
     internal const double PositionAgainstSpkAcrossImpulses = 1.6e-3;
 
-    /// <summary>The managed angular velocity and the CK's against the rate of the law (a difference of its closed form over
-    /// 0.1 s), rad/s: the model of the CK (choice 8), the mean of the SLERP rates of the intervals at the samples and linear
-    /// between them, against the derivative. Worst 2.28e-5 rad/s (InstrumentTriad, RK7(8), B1950).</summary>
-    internal const double RateAgainstLaw = 4.6e-5;
+    /// <summary>The managed angular velocity against the rate of the law (a difference of its closed form over 0.1 s), rad/s:
+    /// the central difference of the law over ±0.5 s (#955, C9), one-sided within 0.5 s of an end of its interval, whose
+    /// first-order error, the angular acceleration of the law times a quarter of a second, is the worst. Worst 1.04e-6 rad/s
+    /// (InstrumentTriad, RK7(8), ICRF, SSB; provisional, Linux x64, 2026-12-12; 2.28e-5 rad/s before, the model of the
+    /// CK, the mean of the SLERP rates of the intervals at the samples, linear between them).</summary>
+    internal const double RateAgainstLaw = 2.1e-6;
+
+    /// <summary>The CK's angular velocity against the rate of the law, rad/s: the rates of the law at its nodes (#955, C9),
+    /// interpolated linearly between them by the CK. Worst 1.04e-6 rad/s (InstrumentTriad, RK7(8), ICRF, SSB; provisional,
+    /// Linux x64, 2026-12-12).</summary>
+    internal const double RateCkAgainstLaw = 2.1e-6;
+
+    /// <summary>The managed attitude against the closed form of its law at every epoch read, between the nodes of the CK
+    /// included (#955, C9: the law on the solution), rad, SSB mode included. Worst 7.20e-16 rad (InstrumentTriad, RK7(8),
+    /// B1950; 7.10e-16 rad in SSB mode, LvlhImpulseAxes, RK7(8), ECLIPJ2000; provisional, Linux x64, 2026-12-12).</summary>
+    internal const double ManagedAgainstLaw = 1.5e-15;
 
     /// <summary>The CK at the entries of a continuous law against its closed form in SSB mode: the solution is relative to
     /// the Sun, the reference state relative to the Earth is its difference with the Earth's of <c>spkezr</c>, two vectors
@@ -193,43 +208,34 @@ public class AttitudeRecordTests
     internal const double PositionAgainstSolutionSsb = 8.0e-4;
 
     /// <summary>The state of the spacecraft relative to the Earth in its own frame (<c>GetEphemeris</c>) against <c>spkezr</c>
-    /// in the spacecraft frame on the written kernels, m and m/s: the floor of the CK times the distance, and the SPK's
-    /// interpolation. Worst 3.93e-3 m and 1.00e-5 m/s (Prograde, RK7(8), B1950; 1.003777e-5 m/s on Linux at six digits,
-    /// twice 2.0076e-5 m/s); 8.84e-3 m and 2.12e-5 m/s from 2025-01-19 (Prograde, RK7(8), ECLIPJ2000, 2026). In SSB mode,
-    /// where the SPK is of type 9 since 11.0.0 (#540; 2.26e-2 m and 1.44e-3 m/s with the native writer's type 8), twice the
-    /// worst over Linux, Windows and macOS arm64 (CI run 41651463194, 2026-11-03): 2.34e-3 / 2.34e-3 / 2.35e-3 m (on Linux
-    /// Nadir and InstrumentTriad, Velocity-Verlet and RK7(8), GALACTIC; on Windows Nadir and InstrumentTriad, RK7(8),
-    /// GALACTIC, and InstrumentTriad, RK7(8), ICRF; on macOS arm64 InstrumentTriad, RK7(8), ICRF; twice 2.35e-3 falls on
-    /// 4.7e-3, the step above for its unprinted digits) and 5.85e-6 m/s on the three (InstrumentTriad, RK7(8), GALACTIC);
-    /// with an impulse 2.56e-3 m and 8.79e-7 m/s on Linux (ImpulseTriad, RK7(8), GALACTIC, the Validation category, Linux
-    /// only), 1.59e-3 m and 4.28e-7 m/s on Windows and macOS arm64 (ImpulseTriad, VV, GALACTIC). Since the attitude timeline
-    /// (#539) the TRIAD after the impulse is a law that turns, no longer held: its rotation enters the velocity in the
-    /// spacecraft frame, and the velocity with an impulse in SSB mode is twice the worst over the three platforms, 2.50e-6 /
-    /// 2.49e-6 / 2.49e-6 m/s (ImpulseTriad, VV, ICRF on Linux, GALACTIC on Windows and macOS arm64; CI run 42021804663):
-    /// twice 2.50e-6 falls on the boundary 5.0e-6, so the step above; its position is unchanged. Measured again with RK7(8)
-    /// at <see cref="SsbRk78Tolerance"/> = 1e-10 (#752; CI run 46982366452, 2026-12-02, the Validation rows on the three
-    /// platforms, and the step sequences of the tolerance moved by 1 to 13 ulps on Linux x64), which does not move them:
-    /// 2.37e-3 m and 5.84e-6 m/s without an impulse, the limits unchanged; with an impulse 3.13e-3 m and 4.03e-6 m/s on the
-    /// three platforms (ImpulseProgradeSunAxes, VV, ECLIPJ2000, a row of the TRIAD factories of #677, added after these
-    /// limits, which it held at more than half of them), twice which, rounded up, the limits with an impulse.</summary>
-    internal const double FramePosition = 7.9e-3;
+    /// in the spacecraft frame on the written kernels, m and m/s, at the nodes of the CK and over a discrete attitude, where
+    /// the CK holds the managed attitude (#955, C9): the agreement of the SPK with the states it writes
+    /// (<see cref="PositionAgainstSpk"/>), the floor of the CK no longer entering. Worst (provisional, Linux x64,
+    /// 2026-12-12, the TRIAD factories of #677 included) 5.25e-4 m and 6.11e-7 m/s (ImpulseTriad, VV, FK4, and other
+    /// rows alike); 4.57e-4 m and 5.27e-7 m/s from 2025-01-19 (NadirImpulseTriad, RK7(8), ECLIPJ2000, 2026); in SSB mode
+    /// 5.86e-5 m (LvlhAxes, VV, ECLIPJ2000) and 1.16e-7 m/s (Nadir, VV, GALACTIC) without an impulse, 1.77e-3 m and
+    /// 6.19e-7 m/s with one (LvlhImpulseAxes, RK7(8), ECLIPJ2000). Before #955 every read epoch, the floor of the CK's rotation times the
+    /// distance with the SPK's interpolation: 3.93e-3 m and 1.00e-5 m/s, 8.84e-3 m and 2.12e-5 m/s from 2025-01-19, 2.35e-3
+    /// m and 5.85e-6 m/s in SSB mode, 3.13e-3 m and 4.03e-6 m/s across an impulse in SSB mode.</summary>
+    internal const double FramePosition = 1.1e-3;
 
-    internal const double FrameVelocity = 2.1e-5;
-    internal const double FramePositionAfter2025 = 1.8e-2;
-    internal const double FrameVelocityAfter2025 = 4.3e-5;
-    internal const double FramePositionSsb = 4.8e-3;
-    internal const double FrameVelocitySsb = 1.2e-5;
-    internal const double FramePositionSsbAcrossImpulses = 6.3e-3;
-    internal const double FrameVelocitySsbAcrossImpulses = 8.1e-6;
+    internal const double FrameVelocity = 1.3e-6;
+    internal const double FramePositionAfter2025 = 9.2e-4;
+    internal const double FrameVelocityAfter2025 = 1.1e-6;
+    internal const double FramePositionSsb = 1.2e-4;
+    internal const double FrameVelocitySsb = 2.4e-7;
+    internal const double FramePositionSsbAcrossImpulses = 3.6e-3;
+    internal const double FrameVelocitySsbAcrossImpulses = 1.3e-6;
 
-    /// <summary>The same relative to the Sun, 1.5e11 m away: the floor of the CK's rotation times the distance. Worst 88.2 m
-    /// and 0.249 m/s (Prograde, RK7(8), B1950); 185 m and 0.527 m/s from 2025-01-19 (Prograde, RK7(8), ECLIPJ2000,
-    /// 2026; 185.4724 m on Linux at six digits, twice 370.94 m).</summary>
-    internal const double FramePositionSun = 1.8e2;
+    /// <summary>The same relative to the Sun, 1.5e11 m away, at the nodes of the CK: the SPK's agreement, the floor of the
+    /// CK's rotation times the distance no longer entering (#955, C9; 88.2 m and 0.249 m/s before, 185 m and 0.527 m/s from
+    /// 2025-01-19). Worst 1.77e-3 m (LvlhImpulseAxes, RK7(8), ECLIPJ2000, SSB) and 6.96e-7 m/s (Prograde, VV,
+    /// B1950); 3.86e-4 m and 6.22e-7 m/s from 2025-01-19 (provisional, Linux x64, 2026-12-12).</summary>
+    internal const double FramePositionSun = 3.6e-3;
 
-    internal const double FrameVelocitySun = 5.0e-1;
-    internal const double FramePositionSunAfter2025 = 3.8e2;
-    internal const double FrameVelocitySunAfter2025 = 1.1;
+    internal const double FrameVelocitySun = 1.4e-6;
+    internal const double FramePositionSunAfter2025 = 7.8e-4;
+    internal const double FrameVelocitySunAfter2025 = 1.3e-6;
 
     /// <summary>The managed occultation from GALACTIC against its ICRF twin, s: measured 0 on the three platforms, below the
     /// resolution of a <see cref="Time"/>, one tick of 100 ns, which is the limit.</summary>
@@ -242,12 +248,6 @@ public class AttitudeRecordTests
     /// up.</summary>
     internal const double OccultationAgainstGfoclt = 3.9e-5;
 
-    /// <summary>The SLERP residual against the law at 1 s outputs. Worst 5.73e-7 rad (InstrumentTriad; Nadir
-    /// 3.96e-7 rad).</summary>
-    internal const double SlerpResidualAtOneSecond = 1.2e-6;
-
-    /// <summary>The same at 60 s outputs. Worst 2.06e-3 rad (InstrumentTriad; Nadir 1.41e-3 rad).</summary>
-    internal const double SlerpResidualAtSixtySeconds = 4.2e-3;
 
     /// <summary>The tolerance of RK7(8) in SSB mode, 1e-10 since #752, where 1e-12 was proposed. Before the direct
     /// difference near the Earth (#576, #544) 1e-12 did not finish in minutes (2 093 091 steps for an hour of LEO; item 7
@@ -347,7 +347,17 @@ public class AttitudeRecordTests
         "InstrumentTriad|VV|ECLIPJ2000|SSB|2024", // positions against the SPK and in the spacecraft frame in SSB mode
         "InstrumentTriad|RK78|GALACTIC|SSB|2024", // positions against the solution in SSB mode
         "InstrumentTriad|RK78|ICRF|SSB|2024", // velocities in the spacecraft frame in SSB mode
-        "Prograde|RK78|ECLIPJ2000|Propagate|2026" // managed - CK, rate, instruments and the spacecraft frame from 2025-01-19
+        "Prograde|RK78|ECLIPJ2000|Propagate|2026", // managed - CK, rate, instruments and the spacecraft frame from 2025-01-19
+        // The worsts of the exact attitude (#955, C9; Linux x64, 2026-12-12): managed - CK at the nodes, the rate against
+        // the CK, the instruments, the spacecraft frame from the Earth and from the Sun, from 2025-01-19 and in SSB mode
+        "Nadir|RK78|ECLIPJ2000|Scenario|2024",
+        "InstrumentTriad|VV|FK4|Propagate|2024",
+        "InstrumentTriad|VV|GALACTIC|Scenario|2024",
+        "ImpulseTriad|VV|FK4|Propagate|2024",
+        "Prograde|VV|B1950|Propagate|2024",
+        "NadirImpulseTriad|RK78|ECLIPJ2000|Propagate|2026",
+        "Nadir|VV|GALACTIC|SSB|2024",
+        "ImpulseTriad|RK78|GALACTIC|SSB|2024"
     ];
 
     /// <summary>The parts of the cases: xUnit runs the tests of a class one after the other, so the cases are split over
@@ -427,7 +437,9 @@ public class AttitudeRecordTests
         "LvlhAxes|VV|ICRF|Propagate|2024", "LvlhAxes|RK78|ICRF|Propagate|2024", "ProgradeSunAxes|VV|ICRF|Propagate|2024",
         "ProgradeSunAxes|RK78|ICRF|Propagate|2024", "ImpulseLvlhAxes|VV|ICRF|Propagate|2024", "ImpulseLvlhAxes|RK78|ICRF|Propagate|2024",
         "ImpulseProgradeSunAxes|VV|ICRF|Propagate|2024", "ImpulseProgradeSunAxes|RK78|ICRF|Propagate|2024", "LvlhAxes|VV|ICRF|SSB|2024",
-        "ImpulseProgradeSunAxes|RK78|ICRF|Scenario|2024", "ProgradeSunAxes|VV|ECLIPJ2000|Propagate|2024", "LvlhImpulseAxes|RK78|ICRF|Propagate|2024"
+        "ImpulseProgradeSunAxes|RK78|ICRF|Scenario|2024", "ProgradeSunAxes|VV|ECLIPJ2000|Propagate|2024", "LvlhImpulseAxes|RK78|ICRF|Propagate|2024",
+        // The worsts of the exact attitude among the factories (#955, C9): the spacecraft frame in SSB mode, the instruments
+        "LvlhImpulseAxes|RK78|ECLIPJ2000|SSB|2024", "LvlhAxes|VV|ECLIPJ2000|SSB|2024", "LvlhAxes|VV|ECLIPJ2000|Propagate|2024"
     ];
 
     // The part of a factory-axes case, as the grid's (Parts): its index in FactoryAxesCases modulo Parts, so that its cases
@@ -511,7 +523,7 @@ public class AttitudeRecordTests
     internal static void CheckRun(PropagatedCase run, string tag, string label, string path, int year, ITestOutputHelper output)
     {
         var m = Measure(run);
-        output.WriteLine($"MEASURE {tag} {label}: managed - CK {m.ManagedAgainstCk:E2} rad (lead {m.ManagedAgainstCkLead:E2}), rate managed - CK {m.RateAgainstCk:E2} rad/s, " +
+        output.WriteLine($"MEASURE {tag} {label}: managed - CK {m.ManagedAgainstCk:E2} rad (lead {m.ManagedAgainstCkLead:E2}), managed - law {m.ManagedAgainstLaw:E2} rad, rate managed - CK {m.RateAgainstCk:E2} rad/s, " +
                           $"rate - law managed {m.RateAgainstLaw:E2} CK {m.RateCkAgainstLaw:E2} rad/s, discrete rate {m.DiscreteRate:E2} rad/s, " +
                           $"law at entries {m.LawAtEntries:E2}, between {m.LawBetweenEntries:E2}, discrete {m.DiscreteLaw:E2} rad, instruments {m.Instruments:E2} rad, " +
                           $"positions - SPK {m.PositionsAgainstSpk:E2} m, - solution {m.PositionsAgainstSolution:E2} m, at the outputs {m.StatesAtOutputs:E2} m {m.VelocitiesAtOutputs:E2} m/s, " +
@@ -521,15 +533,16 @@ public class AttitudeRecordTests
 
         bool after2025 = year >= 2026;
         bool ssb = path == "SSB";
-        Assert.True(m.ManagedAgainstCk <= (after2025 ? ManagedAgainstCkAfter2025 : ManagedAgainstCk), $"managed - CK {m.ManagedAgainstCk:E3} rad");
-        Assert.True(m.RateAgainstCk <= (after2025 ? RateAgainstCkAfter2025 : RateAgainstCk), $"rate managed - CK {m.RateAgainstCk:E3} rad/s");
+        Assert.True(m.ManagedAgainstCk <= ManagedAgainstCk, $"managed - CK {m.ManagedAgainstCk:E3} rad");
+        Assert.True(m.RateAgainstCk <= RateAgainstCk, $"rate managed - CK {m.RateAgainstCk:E3} rad/s");
         Assert.True(m.RateAgainstLaw <= RateAgainstLaw, $"rate managed - law {m.RateAgainstLaw:E3} rad/s");
-        Assert.True(m.RateCkAgainstLaw <= RateAgainstLaw, $"rate CK - law {m.RateCkAgainstLaw:E3} rad/s");
+        Assert.True(m.RateCkAgainstLaw <= RateCkAgainstLaw, $"rate CK - law {m.RateCkAgainstLaw:E3} rad/s");
+        Assert.True(m.ManagedAgainstLaw <= ManagedAgainstLaw, $"managed - law {m.ManagedAgainstLaw:E3} rad");
         Assert.Equal(0.0, m.DiscreteRate);
         Assert.True(m.LawAtEntries <= (ssb ? LawAtEntriesSsb : LawAtEntries), $"law at the entries {m.LawAtEntries:E3} rad");
         Assert.True(m.LawBetweenEntries <= LawBetweenEntries, $"law between the entries {m.LawBetweenEntries:E3} rad");
         Assert.True(m.DiscreteLaw <= (ssb ? DiscreteLawSsb : DiscreteLaw), $"discrete law {m.DiscreteLaw:E3} rad");
-        Assert.True(m.Instruments <= (after2025 ? ManagedAgainstCkAfter2025 : InstrumentAgainstFrameKernel), $"instruments {m.Instruments:E3} rad");
+        Assert.True(m.Instruments <= InstrumentAgainstFrameKernel, $"instruments {m.Instruments:E3} rad");
         bool impulse = run.Law.Contains("Impulse");
         Assert.True(m.PositionsAgainstSpk <= (ssb ? impulse ? PositionAgainstSpkSsbAcrossImpulses : PositionAgainstSpkSsb : impulse ? PositionAgainstSpkAcrossImpulses : PositionAgainstSpk),
             $"positions - SPK {m.PositionsAgainstSpk:E3} m");
@@ -563,6 +576,7 @@ public class AttitudeRecordTests
     {
         public double ManagedAgainstCk { get; set; }
         public double ManagedAgainstCkLead { get; set; }
+        public double ManagedAgainstLaw { get; set; }
         public double RateAgainstCk { get; set; }
         public double RateAgainstLaw { get; set; }
         public double RateCkAgainstLaw { get; set; }
@@ -622,23 +636,30 @@ public class AttitudeRecordTests
             bool lead = changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6);
             var managed = sc.Frame.GetStateOrientationToIcrf(t);
             var ck = run.Kernel.Frame.GetStateOrientationToIcrf(t);
-            double angle = RotationAngle(managed.Rotation, ck.Rotation);
+            var (law, continuous) = run.LawAt(t);
+            // The managed attitude is the law at every epoch (#955, C9); the CK interpolates the law between its nodes, the
+            // entries, and holds a discrete attitude: managed and CK are compared at the entries and over a discrete
+            // attitude, the CK between its nodes against the law (LawBetweenEntries)
+            bool ckIsTheLaw = entries.Contains(t) || (law != null && !continuous);
             if (lead)
             {
-                m.ManagedAgainstCkLead = System.Math.Max(m.ManagedAgainstCkLead, angle);
+                m.ManagedAgainstCkLead = System.Math.Max(m.ManagedAgainstCkLead, RotationAngle(managed.Rotation, ck.Rotation));
                 continue;
             }
 
-            m.ManagedAgainstCk = System.Math.Max(m.ManagedAgainstCk, angle);
-            // The agreement of the managed rate with the CK's (xf2rav of sxform on the CK the library wrote with that rate)
-            m.RateAgainstCk = System.Math.Max(m.RateAgainstCk, (managed.AngularVelocity - ck.AngularVelocity).Magnitude());
-
-            for (int i = 0; i < instrumentFrames.Length; i++)
+            if (ckIsTheLaw)
             {
-                var instrument = sc.Instruments.ElementAt(i);
-                var q = SpiceApi.Instance.TransformFrame(t, instrumentFrames[i], Frame.ICRF).Rotation;
-                m.Instruments = System.Math.Max(m.Instruments, Angle(instrument.GetBoresightInIcrfFrame(t), instrument.Boresight.Rotate(q)));
-                m.Instruments = System.Math.Max(m.Instruments, Angle(instrument.GetRefVectorInIcrfFrame(t), instrument.RefVector.Rotate(q)));
+                m.ManagedAgainstCk = System.Math.Max(m.ManagedAgainstCk, RotationAngle(managed.Rotation, ck.Rotation));
+                // The agreement of the managed rate with the CK's (xf2rav of sxform on the CK the library wrote with that rate)
+                m.RateAgainstCk = System.Math.Max(m.RateAgainstCk, (managed.AngularVelocity - ck.AngularVelocity).Magnitude());
+
+                for (int i = 0; i < instrumentFrames.Length; i++)
+                {
+                    var instrument = sc.Instruments.ElementAt(i);
+                    var q = SpiceApi.Instance.TransformFrame(t, instrumentFrames[i], Frame.ICRF).Rotation;
+                    m.Instruments = System.Math.Max(m.Instruments, Angle(instrument.GetBoresightInIcrfFrame(t), instrument.Boresight.Rotate(q)));
+                    m.Instruments = System.Math.Max(m.Instruments, Angle(instrument.GetRefVectorInIcrfFrame(t), instrument.RefVector.Rotate(q)));
+                }
             }
 
             if (positions)
@@ -663,9 +684,10 @@ public class AttitudeRecordTests
                 }
 
                 // The states in the spacecraft frame, from the Earth and from the Sun, against spkezr in the spacecraft frame on
-                // the written kernels: the velocity takes the rotation of the frame, v' = R v - (R w) x r'. From the Sun, 1.5e11 m
-                // away, the floor of the CK's rotation (managed - CK) gives tens of metres: its own limits
-                for (int b = 0; b < 2; b++)
+                // the written kernels, where the CK is the managed attitude: the velocity takes the rotation of the frame,
+                // v' = R v - (R w) x r'. From the Sun, 1.5e11 m away, the floor of the CK's rotation (managed - CK) gives tens of
+                // metres: its own limits
+                for (int b = 0; b < 2 && ckIsTheLaw; b++)
                 {
                     var body = b == 0 ? run.Earth : run.Sun;
                     var inFrame = sc.GetEphemeris(t, body, sc.Frame, Aberration.None);
@@ -683,7 +705,6 @@ public class AttitudeRecordTests
                 }
             }
 
-            var (law, continuous) = run.LawAt(t);
             if (law == null)
             {
                 continue;
@@ -691,6 +712,9 @@ public class AttitudeRecordTests
 
             m.LawChecks++;
             double fromLaw = RotationAngle(law, v => v.Rotate(ck.Rotation));
+            // The managed attitude against the closed form of the law, at every epoch (#955, C9: the record interpolated it
+            // between its samples before)
+            m.ManagedAgainstLaw = System.Math.Max(m.ManagedAgainstLaw, RotationAngle(law, v => v.Rotate(managed.Rotation)));
             if (!continuous)
             {
                 m.DiscreteLaw = System.Math.Max(m.DiscreteLaw, fromLaw);
@@ -709,7 +733,8 @@ public class AttitudeRecordTests
             }
 
             // The rate of the law (a difference of its closed form over 0.1 s), in the convention of the frames, against the
-            // managed rate and the CK's: the model of the CK (choice 8) against the derivative
+            // managed rate (the central difference of the law over ±0.5 s, #955 C9) and the CK's (those rates at its nodes,
+            // interpolated linearly between them)
             var lawRate = run.LawRateAt(t);
             m.RateAgainstLaw = System.Math.Max(m.RateAgainstLaw, (managed.AngularVelocity - lawRate).Magnitude());
             m.RateCkAgainstLaw = System.Math.Max(m.RateCkAgainstLaw, (ck.AngularVelocity - lawRate).Magnitude());
@@ -778,7 +803,8 @@ public class AttitudeRecordTests
                     if (k < 360) instrument.IsInFov(start.AddSeconds(k * 10.0 + 3.3), earth, Aberration.None);
                 }
 
-                instrument.GetBoresightInIcrfFrame(start.AddSeconds(Length + 100.0));
+                // The attitude covers the solution (#955, C9: the last sample was held before)
+                Assert.Throws<InvalidOperationException>(() => instrument.GetBoresightInIcrfFrame(start.AddSeconds(Length + 100.0)));
                 instrument.FindFieldOfViewWindows(new Window(start.AddSeconds(10.0), start.AddSeconds(Length - 10.0)), sun, new FieldOfViewSearchOptions { Step = TimeSpan.FromSeconds(60.0), TargetShape = ShapeType.Point, TargetFrame = Frame.ICRF }).ToArray();
             }
         };
@@ -1156,45 +1182,6 @@ public class AttitudeRecordTests
                           $"ICRF twin {toTwin:E2} s, gfoclt {toSpice:E2} s");
         Assert.True(toTwin <= OccultationAgainstTwin, $"twin {toTwin:E3} s");
         Assert.True(toSpice <= OccultationAgainstGfoclt, $"gfoclt {toSpice:E3} s");
-    }
-
-    /// <summary>
-    /// The residual of the SLERP between the samples of a continuous law, a property of the output step (choice 1), at 1 s
-    /// and 60 s outputs (10 s is the grid's): the managed attitude at the midpoints and quarter points of the samples
-    /// against the closed form of the law on the solution, RK7(8), the grid's orbit from ICRF.
-    /// </summary>
-    [Theory]
-    [InlineData("Nadir", 60.0, -8491)]
-    [InlineData("InstrumentTriad", 60.0, -8492)]
-    public void SlerpResidual_AtSixtySecondOutputs(string law, double step, int naifId) => SlerpResidual(law, step, naifId);
-
-    [Theory]
-    [Trait("Category", "Validation")]
-    [InlineData("Nadir", 1.0, -8493)]
-    [InlineData("InstrumentTriad", 1.0, -8494)]
-    public void SlerpResidual_AtOneSecondOutputs(string law, double step, int naifId) => SlerpResidual(law, step, naifId);
-
-    private void SlerpResidual(string law, double step, int naifId)
-    {
-        using var run = PropagatedCase.Run(naifId, law, "RK78", Frame.ICRF, "Propagate", 2024, new PropagatedCase.Hooks { Step = TimeSpan.FromSeconds(step) });
-        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
-        double worst = 0.0;
-        // Every interval at 60 s, one in ten at 1 s
-        int stride = step < 10.0 ? 10 : 1;
-        for (int i = 0; i + 1 < record.Length; i += stride)
-        {
-            foreach (var fraction in new[] { 0.25, 0.5, 0.75 })
-            {
-                var t = record[i].Epoch.AddSeconds((record[i + 1].Epoch - record[i].Epoch).TotalSeconds * fraction);
-                var (closedForm, continuous) = run.LawAt(t);
-                Assert.True(continuous);
-                worst = System.Math.Max(worst, RotationAngle(closedForm, v => v.Rotate(run.Spacecraft.Frame.GetStateOrientationToIcrf(t).Rotation)));
-            }
-        }
-
-        double limit = step < 10.0 ? SlerpResidualAtOneSecond : SlerpResidualAtSixtySeconds;
-        _output.WriteLine($"MEASURE #529 SLERP residual {law} at {step} s outputs: {worst:E2} rad");
-        Assert.True(worst <= limit, $"{worst:E3} rad");
     }
 
     /// <summary>The CK of a kernel-backed spacecraft cannot be written: its attitude is that of its kernels.</summary>

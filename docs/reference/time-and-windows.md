@@ -363,7 +363,7 @@ The maneuver chain counts the same seconds (#547): about the Earth the thrust an
 counted in TT seconds from the time argument of its event, and the hold of an attitude in TT seconds from its
 activation; their ends, TDB labels, are the epochs of TT₀ + τ. About any other body they are TDB arithmetic on the
 labels, bit for bit as before 11.0.0. An activation at the end of a hold that ends on a point of the grid of the
-attitude record is then that point's epoch ([Attitudes](attitudes.md#the-attitude-timeline)).
+kernels is then that point's epoch ([Attitudes](attitudes.md#the-attitude-timeline)).
 
 ### The Length of a Window
 
@@ -384,7 +384,7 @@ A propagation computes no output state since 12.0.0
 the states of a grid in the time scale of the start of its window, so a window given in TT gives the grid of the former
 outputs about the Earth, and one given in TDB drifts from it by up to 29 µs a day
 ([Sampling a solution](propagators.md#sampling-a-solution)). The grid below is that of the outputs of 11.x, which is still
-the grid of the attitude record and of the SPK of the spacecraft, every `PropagationOptions.OutputStep`:
+the grid of the SPK and of the CK of the spacecraft, every `PropagationOptions.OutputStep`:
 
 - **Output grid**: uniform in TT, label i the TDB label of TT₀ + i·ΔT, each point the state at its label. The points
   of a UTC window fall on its UTC grid; after a leap second inside the window they sit one second off the UTC minute

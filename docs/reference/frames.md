@@ -112,9 +112,9 @@ SPICE frame, or one of a `MemoryDataProvider`) or computed by the library (`Cirs
 frame of a site from coordinates; `GcrfFrame` keeps none), and reads again after a `LoadKernels`, `UnloadKernels` or
 `ClearKernels`. Before 11.0.0 each
 orientation read was kept for the life of the frame (16.5 MB after 100 000 reads of ITRF93, the static frames living for
-the whole process). The attitude record of a spacecraft, `AddStateOrientationToIcrf`, `GetStateOrientationsToIcrf`,
-`GetLatestStateOrientationToIcrf` and `ClearStateOrientations`, belongs to `SpacecraftFrame`
-([Spacecraft](spacecraft.md#attitude-and-kernels)); before 11.0.0 they were virtual members of `Frame`.
+the whole process). The attitudes added by hand to a spacecraft, `AddStateOrientationToIcrf` and `ClearStateOrientations`, belong to
+`SpacecraftFrame` ([Spacecraft](spacecraft.md#attitude-and-kernels)); before 11.0.0 they were virtual members of `Frame`,
+with `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf`, removed in 12.0.0 (#955, C9).
 
 ### Equality
 
@@ -276,7 +276,7 @@ J2000 and rotated by the frame at the epoch of the read, the numbers `ToFrame` g
 light-time corrected read at the epoch of the frame's centre seen from the observer, as `spkezr` rotates a non-inertial
 frame (#739, [Light time](celestial-bodies.md)). So
 are the frames only the library holds, the `SiteFrame` of a site built from coordinates and the `SpacecraftFrame` of a
-managed spacecraft whose attitude record holds an entry (#682; before 11.0.0 a read in them reached SPICE by name and threw
+managed spacecraft with an attitude, propagated or given attitudes by hand (#682; before 11.0.0 a read in them reached SPICE by name and threw
 SPICE(UNKNOWNFRAME)), whatever a loaded kernel defines under their names, and the `SiteFrame` of a site from the kernels
 whose frame id (1000000 + NaifId) no loaded kernel defines, the frame of its J2000 coordinates (third review of #690;
 before, a read in it threw SPICE(UNKNOWNFRAME)), decided at each read. The frame of a managed spacecraft whose record

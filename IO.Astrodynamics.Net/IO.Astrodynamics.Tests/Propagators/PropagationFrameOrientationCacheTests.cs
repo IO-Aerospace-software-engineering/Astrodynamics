@@ -530,9 +530,10 @@ public class PropagationFrameOrientationCacheTests
     }
 
     /// <summary>
-    /// A propagation whose forces read no orientation, and whose attitude does (toward a site of the Earth), reads the grid
-    /// at the attitude's first read: its attitude record is bit for bit that of the grid read when the propagator is built
-    /// (before #595), on both integrators.
+    /// A propagation whose forces read no orientation, and whose attitude does (toward a site of the Earth), reads no grid:
+    /// since #955 (C9) the attitude is the law evaluated after the run, outside the caches of the propagation, so it is bit
+    /// for bit the same whether the grid was read when the propagator was built or never, on both integrators (before, the
+    /// record sampled the law in the run, which read the grid at its first read, #595).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -571,7 +572,6 @@ public class PropagationFrameOrientationCacheTests
         onDemand.Propagate();
 
         // Assert
-        Assert.True(onDemand.FrameOrientationCache.IsBuilt);
         var expected = eagerSpacecraft.Frame.AttitudeNodes().ToArray();
         var actual = onDemandSpacecraft.Frame.AttitudeNodes().ToArray();
         Assert.True(expected.Length > 60);
@@ -581,6 +581,8 @@ public class PropagationFrameOrientationCacheTests
             Assert.Equal(expected[i].Rotation, actual[i].Rotation);
             Assert.Equal(expected[i].Rate, actual[i].Rate);
         }
+
+        Assert.False(onDemand.FrameOrientationCache.IsBuilt);
     }
 
     /// <summary>

@@ -59,8 +59,11 @@ public class FieldOfViewDynamicsTests
     // Variant_MatchesGftfov the same on the three (the TRIAD rows 1.0e-6 s, the nadir rows 4e-7 s); the variants of #537,
     // in the Validation category, at most 1.0e-6 s on Linux (ImpulseThenTriad@GALACTIC 791 EARTH Ellipsoid LTS; the nadir
     // rows 4e-7 s). The same row and figure as before #537 on the kernels of what the library read (CI run 41365060160,
-    // 2026-11-02); gftfov at 1e-6 s, the managed search at 1 µs, the times in ticks of 100 ns
-    private const double Limit = 2.4e-6;
+    // 2026-11-02); gftfov at 1e-6 s, the managed search at 1 µs, the times in ticks of 100 ns. Since #955 (C9) the managed
+    // search reads the exact law, the CK its nodes every second interpolated between them: the edges of the Sun in
+    // instrument 792 after the impulse 2.9e-6 s (ellipsoid) and 2.3e-6 s (point) from gftfov in the six frames, every other
+    // row at most 1.0e-6 s as before (Linux x64, 2026-12-12, provisional)
+    private const double Limit = 5.8e-6;
 
     private static readonly TimeSpan Step = TimeSpan.FromSeconds(60.0);
 

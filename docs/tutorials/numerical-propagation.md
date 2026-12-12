@@ -89,7 +89,7 @@ var propagator = new CentralBodyPropagator(new Window(epoch, epoch.AddHours(2)),
 var solution = propagator.Propagate();
 ```
 
-The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). The `OutputStep` setting is the step of the attitude record and of the SPK the spacecraft writes, every `OutputStep` from the start of the window and the window end last; since 12.0.0 it sets the accuracy of no read ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before, the spacecraft interpolated output states every `OutputStep`, kilometres off at 600 s in LEO).
+The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). The `OutputStep` setting is the grid of the SPK and the CK the spacecraft writes, every `OutputStep` from the start of the window and the window end last; since 12.0.0 it sets the accuracy of no read ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before, the spacecraft interpolated output states every `OutputStep`, kilometres off at 600 s in LEO).
 
 ## Force Models
 

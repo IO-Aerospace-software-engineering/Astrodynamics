@@ -159,8 +159,8 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
 built directly), starts the maneuver chain again from its
 head, the first maneuver of the plan `SetManeuvers` set: it refuels the tanks, swaps in an empty `ExecutedManeuvers`, each maneuver the run executes then swapping in a new list that adds it, so another thread reads the maneuvers executed so far and a list once read never changes (decision 58 of #668), drops the trajectory (the
-solution of the previous propagation, or the tables given by hand), the attitude record (whatever `IsPropagated` says, those added by hand
-included, decision 38 of #668), the windows of the
+solution of the previous propagation, or the tables given by hand), the attitudes added by hand (whatever `IsPropagated` says,
+decision 38 of #668), the windows of the
 maneuvers and the gates of the previous propagation (#573), and the spacecraft is then `IsPropagated`.
 `MonteCarloPropagator` runs no plan: it propagates spacecraft of the template's physical model, its total mass without
 tanks or engines ([The spacecraft of a run](propagators.md#the-spacecraft-of-a-run), #795), and throws `ArgumentException` (`config`) for a template with a maneuver plan (decision 41 of #668,
@@ -200,7 +200,7 @@ of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/iss
 |------|-----------|-------|
 | A body read at an epoch where it has no data | `InvalidOperationException` | `GetEphemeris` and `GetGeometricStateRelativeTo` of a propagated spacecraft before the start of its trajectory or after its end (the solution of its last propagation, or its tables), its light-time margin aside ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)), or in a gap between the windows given to `AddPropagatedStates`; a body read outside the coverage of the kernels (`SpiceException`, an `InvalidOperationException`) |
 | A solution read outside its window | `ArgumentOutOfRangeException` | `PropagationSolution.GetStateVector`, `PropagationSolution.Sample` and the getters of the covariance propagation outside `PropagationSolution.Window` ([Propagators](propagators.md)) |
-| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of an empty attitude record (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
+| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of a spacecraft without an attitude (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
 | A window argument that leaves a body's trajectory | `InvalidOperationException` | `GetEphemeris` over a window and the managed distance search (`FindDistanceWindows`) past a propagated spacecraft's trajectory; the managed field-of-view search (`Instrument.FindFieldOfViewWindows`) for a search window that leaves the trajectory of the instrument's spacecraft or of a spacecraft target, or meets a gap between them (decision 86; `ArgumentException` before lot L6); the `ILocalizable` overloads of `ConjunctionAssessment.Analyze`, `AnalyzeAll` and `Screen` for a window that leaves the trajectory of the protected or a secondary spacecraft, or meets a gap between its tables (decisions 81 and 86; `ArgumentException` naming `screeningWindow` before lot L7). A `PropagationSolution` given to the conjunction analysis that does not cover the window is an argument, and keeps `ArgumentException` naming it |
 
 Before 11.0.0 a write with nothing to write threw the `ArgumentException` of the SPK writer (`arcs`) or of
@@ -239,7 +239,7 @@ A managed spacecraft reads one trajectory, of two kinds, never both
   the output step set their accuracy without a warning
   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
   3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep`
-  now sets the attitude record and the grid of the SPK only. A Velocity-Verlet propagation keeps its solution since
+  now sets the grid of the SPK and the CK only. A Velocity-Verlet propagation keeps its solution since
   12.0.0 (it was not kept before), its reads at the epochs of the former outputs bit for bit those outputs.
 - **The tables** a caller gives a spacecraft without a solution by `AddPropagatedStates`, an ephemeris of its own, read
   by Lagrange interpolation ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); a TLE spacecraft reads
@@ -439,53 +439,46 @@ whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
 Linux x64. The SPK against it is the resolution of the ET doubles (1.2e-7 s) times the acceleration, 8.67 m/s².
 
-### The attitude record
+### The attitude
 
-`Spacecraft.Frame` holds the attitude record of a managed spacecraft: the rotation from the spacecraft frame to ICRF at
-each epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the spacecraft frame, its source, as
+`Spacecraft.Frame` gives the attitude of a managed spacecraft: the rotation from the spacecraft frame to ICRF at each
+epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the spacecraft frame, its source, as
 `GetStateOrientationToIcrf` returns it.
 
-- **What fills it.** The propagation only, from its attitude timeline ([Attitudes](attitudes.md#the-attitude-timeline)):
-  the identity of ICRF at the start, which an attitude activated there replaces; each activation at its epoch (an
-  attitude law executed on the state of the solution there, a law resumed after an impulse, the attitude of an impulse,
-  its front along ΔV, at the opening of its thrust window); the samples of each law at every epoch of its interval on
-  the grid of `PropagationOptions.OutputStep` (the grid of the output states before 12.0.0, the step of the attitude
-  record and of the SPK since #955); and the latest attitude at the end of the window. Every attitude is computed
-  on the state in ICRF ([Attitudes](attitudes.md#frames-and-interpolation)). `AddStateOrientationToIcrf` adds a discrete
-  attitude to the record of a spacecraft without a propagation solution, labelled with the spacecraft frame
-  (`ArgumentException` otherwise); it replaces an entry at the same epoch. On a spacecraft that holds the solution of a
-  propagation, whose record its attitude timeline fills, it throws `InvalidOperationException`, and so does
-  `ClearStateOrientations` ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
-  decided by S. Guillet, 2026-12-11).
-  A read never adds an entry, and reads before, during or after a propagation leave the record and the CK unchanged
-  ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523)).
-- **Between two samples of the same attitude law,** the attitude is the exact spherical linear interpolation of the two,
-  the interpolation of a type-3 CK
-  ([#529](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/529)).
-- **A discrete change** (an activation of the timeline, an added attitude): the earlier attitude holds until the
-  change. Before a change that follows a continuous law, the propagation samples the law once more, on the state of the solution 1 µs before the change, so that the law is interpolated up to it
-  ([#534](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/534)).
-- **The same epoch.** Two entries less than 2 µs apart are one epoch: an activation later in the maneuver chain
-  replaces an earlier one and keeps its own epoch, and a sample of the grid never replaces an activation. Since #547 the
-  holds count TT seconds about the Earth, as the grid, so an activation at the end of a hold ending on a grid point is
-  that point's epoch. A minimum epoch given as a TDB label falls off the TT grid by the change of TDB − TT from the
-  start to it (6.0e-7 s at S + 3 400 s in the tests, about 1.5e-5 s a day later): one epoch with the grid sample while
-  that stays under 2 µs, two entries beyond.
-- **Outside the record** the first or the last entry holds; a spacecraft never propagated has the identity of ICRF, which
-  `Frame.GetStateOrientationToIcrf` and getters such as `GetBoresightInIcrfFrame` return, but which the field-of-view
-  search does not take for an attitude: it throws ([Field-of-view search](#field-of-view-search), [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)). An
-  ephemeris read in the frame of a managed spacecraft is rotated by its record once the record holds an entry; with an
-  empty record the frame is read by name in SPICE, as before 11.0.0, which reads the frame kernel and the CK of that id
-  when they are loaded and throws SPICE(UNKNOWNFRAME) otherwise ([Frames](frames.md)).
-- **The angular velocity** is that of the CK: at each entry the mean of the rates of the interpolated intervals on either
-  side, linear between two samples of a law. Over a hold it is zero between discrete entries; after a sample of a law
-  that no lead follows (a lead whose change was replaced), it ramps linearly from the law's rate at that sample (about 1.1e-3 rad/s for a nadir attitude in LEO) to
-  zero 1 µs before the next entry, the CK's own model. It is returned in the convention of the frames
-  ([Frames](frames.md#angular-velocity)): ICRF relative to the spacecraft, in the spacecraft frame. The entries of
-  `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf` carry the rate that `GetStateOrientationToIcrf`
-  gives at their epochs; the rate an orientation given to `AddStateOrientationToIcrf` carries is not kept. A velocity
-  expressed in the spacecraft frame (`ToFrame`, `GetEphemeris`, `GetOrientation`) takes this rotation,
-  v' = R v − (R ω) × r': 7.7e3 m/s for the Earth's centre seen from a nadir-pointing LEO (it was 0 before 11.0.0).
+- **A propagated spacecraft** reads the attitude timeline of its last propagation, frozen on its solution
+  ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft),
+  [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), C9, decided by S. Guillet,
+  2026-12-11): the identity of ICRF before the first activation; the attitude of an impulse, its front along ΔV, from
+  the opening of its thrust window; an attitude law evaluated on the state of the solution at the epoch read, in ICRF,
+  about the centre and with the body axes of the run, exact to the solution, `law.ComputeStateOrientation(solution.GetStateVector(t))`
+  to the bit. Its coverage is the solution's: a read outside it throws `InvalidOperationException`, but within the light
+  time of a corrected read in the spacecraft frame. Before 12.0.0 the propagation sampled each law at the output epochs
+  into an attitude record, interpolated by SLERP between its samples (1.5e-3 to 2.1e-3 rad off the law at 60 s outputs on
+  an inclined LEO, up to π in roll near the singular direction of a single-vector law, #592), whose first or last
+  sample held outside it. A read changes nothing, and reads before, during or after a propagation leave the attitude and
+  the CK unchanged ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523)).
+- **Attitudes added by hand.** `AddStateOrientationToIcrf` adds a discrete attitude to a spacecraft without a
+  propagation solution, labelled with the spacecraft frame (`ArgumentException` otherwise): each holds until the next
+  one, the first before it, with a zero angular velocity, and one added within 2 µs of another replaces it.
+  `ClearStateOrientations` empties them. On a spacecraft that holds the solution of a propagation both throw
+  `InvalidOperationException`, and a propagation drops them (#955, C5, decided by S. Guillet, 2026-12-11).
+  `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf`, the lists of the sampled record, are removed
+  (#955, C9).
+- **Without either** (a spacecraft never propagated, or sampled by `TlePropagator`), the attitude is the identity of
+  ICRF, which `Frame.GetStateOrientationToIcrf` and getters such as `GetBoresightInIcrfFrame` return, but which the
+  field-of-view search does not take for an attitude: it throws ([Field-of-view search](#field-of-view-search),
+  [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)). An ephemeris read in the frame
+  of a managed spacecraft is rotated by its attitude once it has one; without one the frame is read by name in SPICE, as
+  before 11.0.0, which reads the frame kernel and the CK of that id when they are loaded and throws SPICE(UNKNOWNFRAME)
+  otherwise ([Frames](frames.md)).
+- **The angular velocity** of an attitude law is the central difference of the law over ±0.5 s inside the interval of
+  its activation, one-sided within 0.5 s of its ends, zero for a discrete attitude
+  ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft); before 12.0.0 the rate of the interpolation of the
+  record, the CK's model). It is returned in the convention of the frames ([Frames](frames.md#angular-velocity)): ICRF
+  relative to the spacecraft, in the spacecraft frame. A velocity expressed in the spacecraft frame (`ToFrame`,
+  `GetEphemeris`, `GetOrientation`) takes this rotation, v' = R v − (R ω) × r': 7.7e3 m/s for the Earth's centre seen
+  from a nadir-pointing LEO (it was 0 before 11.0.0). The rotation alone (the instruments, the field-of-view searches)
+  evaluates the law once, without its rate.
 
 A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at every call, and keeps nothing.
 
@@ -500,7 +493,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   leaving the files on disk; `IsLoaded` is true until then (a user's `UnloadKernels` of the files is not tracked). It
   checks everything before it writes, creates or loads anything, with `InvalidOperationException`: a kernel-backed
   spacecraft; no trajectory (a spacecraft never propagated, or sampled by `TlePropagator`, which stores nothing since
-  12.0.0), no arc an SPK can write (an arc of one state), or no attitude record (a spacecraft given tables by
+  12.0.0), no arc an SPK can write (an arc of one state), or no attitude (a spacecraft given tables by
   `AddPropagatedStates`: give it attitudes with `SpacecraftFrame.AddStateOrientationToIcrf`, and it is written); a name SPICE cannot read in a kernel variable or that is not a portable file name; a directory that is,
   or lies inside, a loaded directory (whose later load or unload would take the files), or a file it would write that
   SPICE holds, from `LoadKernels`, a live handle or a loaded meta-kernel, through a symbolic link too (decisions 80 and
@@ -693,14 +686,18 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree
   15 across every impulse, of type 8 for equal steps (SSB mode, other central bodies); `Star` and `Site` keep it.
-- **`WriteOrientation`** writes the record as a type-3 CK in J2000, one interval: at each entry the C-matrix, J2000 to
-  the spacecraft frame (the conjugate of the record's rotation, as `ckw03_c` takes it), with the angular velocity of the
-  spacecraft relative to J2000, in J2000; before each discrete change, the earlier attitude repeated 1 µs before it (the
-  law's sample there, when the propagation took one). The CK then gives the library's attitude everywhere but over that
-  microsecond, where it turns to the new attitude (up to 0.79 rad in the tests); a field-of-view edge moves by at most
-  that microsecond and the rounding of its encoded SCLK. The spacecraft clock kernel must be loaded.
-  `InvalidOperationException` for a kernel-backed spacecraft or one whose attitude record is empty: never propagated
-  numerically, or sampled by a `TlePropagator`, which records no attitude; its message names
+- **`WriteOrientation`** writes the attitude as a type-3 CK in J2000, one interval, at its nodes: for a propagated
+  spacecraft each activation of its timeline, each epoch of the grid of its SPK inside the interval of an attitude law
+  (`PropagationOptions.OutputStep`, until the kernels take a window and a step of their own, #955 C10) and the law 1 µs
+  before the discrete change that ends that interval, each the law itself (#955, C9); for a spacecraft given attitudes
+  by hand, each of them. At each node the C-matrix, J2000 to the spacecraft frame (the conjugate of the rotation, as
+  `ckw03_c` takes it), with the angular velocity of the spacecraft relative to J2000, in J2000 (the rate of the law,
+  zero for a discrete attitude); before each other discrete change, the earlier attitude repeated 1 µs before it. The CK
+  then gives the library's attitude at its nodes and over a discrete attitude, but over that microsecond, where it turns
+  to the new attitude (up to 0.79 rad in the tests), and between the nodes of a law the SLERP of the law, off it by a
+  residual that grows as the square of the step ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)). The
+  spacecraft clock kernel must be loaded. `InvalidOperationException` for a kernel-backed spacecraft or one without an
+  attitude: never propagated numerically, or sampled by a `TlePropagator`, which records no attitude; its message names
   `SpacecraftFrame.AddStateOrientationToIcrf`, which gives it one (#546).
 - **The frame kernels** (`SpacecraftFrame.Write`, `Instrument.WriteFrame`) put the upper-cased names in kernel
   variable names, `FRAME_<SPACECRAFT>_FRAME` and `FRAME_<SPACECRAFT>_<INSTRUMENT>`, which SPICE reads with the rules of
@@ -1025,8 +1022,8 @@ milliseconds about the Earth, which its trajectory allows, as for `GetEphemeris`
 [#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527), decided by S. Guillet,
 2026-11-17), and `InvalidOperationException` when the instrument's spacecraft
 has no attitude, when the observer is inside the ellipsoid of the target, or when the half-angles of a circle or an
-ellipse are too small for its cone at the target's distance ([Tiny half-angles](#field-of-view-search)). A managed spacecraft has no attitude while
-its attitude record is empty: never propagated and with no orientation added, built from a TLE and not propagated by
+ellipse are too small for its cone at the target's distance ([Tiny half-angles](#field-of-view-search)). A managed spacecraft has no attitude
+when it is never propagated and with no orientation added, built from a TLE and not propagated by
 `Spacecraft.Propagate` ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)), or propagated by
 `TlePropagator` ([#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)); its CK cannot be written either. Propagate it, or give it its attitude,
 `spacecraft.Frame.AddStateOrientationToIcrf(new StateOrientation(q, Vector3.Zero, epoch, spacecraft.Frame))`, held from

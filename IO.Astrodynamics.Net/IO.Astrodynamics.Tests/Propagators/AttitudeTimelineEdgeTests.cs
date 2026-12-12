@@ -234,7 +234,7 @@ public class AttitudeTimelineEdgeTests
 
     /// <summary>
     /// D: a leading nadir that is exactly the identity at S (−r̂ along the front, +Y) is recorded like any rotation (no
-    /// sentinel, choice 7): the record holds it at S and the nadir after; the CK the library writes is read by
+    /// sentinel, choice 7): the attitude is it at S and the nadir after; the CK the library writes is read by
     /// <c>pxform</c> from S on (before #539: not recorded, the first entry at S + 60 s, <c>pxform</c> failed before it).
     /// </summary>
     [Theory]
@@ -248,8 +248,11 @@ public class AttitudeTimelineEdgeTests
         LabelAssert.Equal(S, first.Epoch);
         Assert.True(AttitudeRecordTests.RotationAngle(v => v, v => v.Rotate(first.Rotation)) < 1e-15);
         AttitudeTimelineTests.AssertMeasures(run, m);
-        var reads = AssertCk(run, m, Enumerable.Range(0, 60).Select(i => S.AddSeconds(i)).ToArray());
-        Assert.Equal(60, reads);
+        // The CK from S on, at its nodes, where it holds the law (#955, C9: the attitude between them is the law, which the
+        // CK interpolates): S and every 60 s
+        var nodes = run.Spacecraft.Frame.AttitudeNodes().Select(x => x.Epoch).Where(t => t <= S.AddSeconds(240.0)).ToArray();
+        var reads = AssertCk(run, m, nodes);
+        Assert.Equal(5, reads);
     }
 
     /// <summary>
@@ -509,7 +512,8 @@ public class AttitudeTimelineEdgeTests
     // ---------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Writes the clock, frame and CK kernels of the run, loads them, reads the attitude by <c>pxform</c> through a
-    /// kernel-backed spacecraft every second and about each activation, off the leads, against the managed attitude.</summary>
+    /// kernel-backed spacecraft every second and about each activation, off the leads, against the managed attitude where
+    /// the CK holds it: at its nodes and over a discrete attitude (#955, C9).</summary>
     /// <returns>The number of reads.</returns>
     private int AssertCk(AttitudeTimelineTests.TimelineRun run, AttitudeTimelineTests.Measures m, Time[] epochs = null)
     {
@@ -555,12 +559,16 @@ public class AttitudeTimelineEdgeTests
                     .Where(t => t >= S && t <= run.Window.EndDate).ToArray();
                 double worst = 0.0;
                 int count = 0;
+                // The CK is the managed attitude at its nodes and over a discrete attitude, which does not turn; between
+                // the nodes of a law it interpolates the law the managed attitude evaluates (#955, C9)
+                var nodes = new HashSet<Time>(sc.Frame.AttitudeNodes().Select(x => x.Epoch));
                 foreach (var t in reads)
                 {
                     if (changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6 + TimelineRules.RuleBound)) continue;
-                    var managed = sc.Frame.GetStateOrientationToIcrf(t).Rotation;
+                    var orientation = sc.Frame.GetStateOrientationToIcrf(t);
+                    if (!nodes.Contains(t) && orientation.AngularVelocity != Vector3.Zero) continue;
                     var read = kernel.Frame.GetStateOrientationToIcrf(t).Rotation;
-                    worst = System.Math.Max(worst, AttitudeRecordTests.RotationAngle(managed, read));
+                    worst = System.Math.Max(worst, AttitudeRecordTests.RotationAngle(orientation.Rotation, read));
                     count++;
                 }
 

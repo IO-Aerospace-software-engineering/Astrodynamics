@@ -293,7 +293,7 @@ internal, and so is `Engine.Ignite` (decision 49): called as previews they chang
 executed it, and the re-arm of the next run clears it: `DeltaV`, `FuelBurned`, `ThrustWindow`, `ManeuverWindow`,
 `MinEpoch` (back to the minimum epoch the maneuver was given), the node of a `PlaneAlignmentManeuver`
 (`IsAscendingNode`, `EventCrossingDirection`) and the hold of a `PhasingManeuver`. `Attitude.StateOrientation` is
-removed: the attitude of a run is in the attitude record. A stopped run leaves the values it wrote up to the stop, but
+removed: the attitude of a run is that of the spacecraft, `spacecraft.Frame.GetStateOrientationToIcrf(epoch)`. A stopped run leaves the values it wrote up to the stop, but
 those of an attitude whose activation it did not reach ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794),
 [Cancellation](propagators.md#cancellation)).
 
