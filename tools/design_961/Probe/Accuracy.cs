@@ -110,7 +110,7 @@ internal static class Accuracy
         Console.WriteLine($"  shortened, |S - R|                 position {sR}   velocity {sRv}");
         Console.WriteLine($"  |D - S|                            position {dS}");
         if (contactSteps > 0)
-            Console.WriteLine($"  steps ending or starting at a shadow contact ({contactSteps}): D {dRc} | S {sRc}");
+            Console.WriteLine($"  steps at or across a shadow contact ({contactSteps}): D {dRc} | S {sRc}");
         if (dRlast.N > 0)
             Console.WriteLine($"  last step before an impulse: D {dRlast} | S {sRlast}; first step after: D {dRfirst} | S {sRfirst}");
     }
@@ -119,6 +119,7 @@ internal static class Accuracy
         in AcceptedStep step, double h)
     {
         if (switching.Length == 0) return false;
+        var signs = new System.Collections.Generic.List<double>();
         foreach (var (p, v, t) in new[] { (step.StartPosition, step.StartVelocity, step.CumulativeTime),
                      (step.EndPosition, step.EndVelocity, step.CumulativeTime + h) })
         {
@@ -129,10 +130,17 @@ internal static class Accuracy
                 Span<double> values = stackalloc double[f.SwitchingFunctionCount];
                 f.EvaluateSwitchingFunctions(sv, values);
                 foreach (var x in values)
+                {
                     if (System.Math.Abs(x) < 1e-7) return true;
+                    signs.Add(x);
+                }
             }
         }
 
+        // A contact inside the step (fixed step): a switching function of another sign at its end
+        int half = signs.Count / 2;
+        for (int i = 0; i < half; i++)
+            if (System.Math.Sign(signs[i]) != System.Math.Sign(signs[half + i])) return true;
         return false;
     }
 

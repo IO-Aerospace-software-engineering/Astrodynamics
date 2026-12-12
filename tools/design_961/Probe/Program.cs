@@ -23,10 +23,10 @@ internal static class Program
                 int substeps = args.Length > 1 ? int.Parse(args[1]) : 32;
                 string only = args.Length > 2 ? args[2] : null;
                 foreach (var tolerance in new[] { 1e-9, 1e-11 })
-                foreach (var name in Cases.Names)
+                foreach (var name in only != null ? new[] { only } : Cases.Names)
                 {
-                    if (only != null && name != only) continue;
                     Accuracy.Run(name, tolerance, substeps);
+                    if (name.EndsWith("fixed")) return 0;
                 }
 
                 break;
@@ -38,6 +38,9 @@ internal static class Program
                 break;
             case "compare":
                 Compare.Run();
+                break;
+            case "compare-benchmarks":
+                Compare.Benchmarks();
                 break;
             case "compare-conjunction":
                 Compare.Conjunction();

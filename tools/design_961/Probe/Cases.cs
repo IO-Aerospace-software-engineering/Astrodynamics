@@ -25,12 +25,15 @@ internal static class Cases
 
     internal static readonly string[] Names = { "LEO", "LEO drag+SRP", "GEO", "HEO e=0.74", "LEO impulse" };
 
+    /// <summary>The fixed step of the case "LEO drag+SRP fixed", whose steps can hold a shadow contact.</summary>
+    internal static readonly TimeSpan FixedStep = TimeSpan.FromSeconds(60.0);
+
     internal static Spacecraft Build(string name, out CelestialBody earth, out bool drag, out bool srp)
     {
         drag = false;
         srp = false;
         var geo = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10);
-        earth = name == "LEO drag+SRP"
+        earth = name.StartsWith("LEO drag+SRP")
             ? new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch, geo, new Nrlmsise00Model(SpaceWeather.Nominal))
             : new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch, geo);
         const double deg = System.Math.PI / 180.0;
@@ -39,7 +42,7 @@ internal static class Cases
         {
             "LEO" or "LEO impulse" => new KeplerianElements(re + 700e3, 0.001, 51.6 * deg, 30 * deg, 40 * deg, 10 * deg,
                 earth, Epoch, Frame.ICRF),
-            "LEO drag+SRP" => new KeplerianElements(re + 400e3, 0.001, 51.6 * deg, 30 * deg, 40 * deg, 10 * deg, earth,
+            "LEO drag+SRP" or "LEO drag+SRP fixed" => new KeplerianElements(re + 400e3, 0.001, 51.6 * deg, 30 * deg, 40 * deg, 10 * deg, earth,
                 Epoch, Frame.ICRF),
             "GEO" => new KeplerianElements(42164137.0, 0.0003, 0.1 * deg, 70 * deg, 20 * deg, 10 * deg, earth, Epoch,
                 Frame.ICRF),
@@ -47,7 +50,7 @@ internal static class Cases
                 Frame.ICRF),
             _ => throw new ArgumentException(name)
         };
-        if (name == "LEO drag+SRP")
+        if (name.StartsWith("LEO drag+SRP"))
         {
             drag = true;
             srp = true;
@@ -65,9 +68,12 @@ internal static class Cases
         return sc;
     }
 
-    internal static PropagationOptions Options(double tolerance, CelestialBody earth, bool drag, bool srp) => new()
+    internal static PropagationOptions Options(double tolerance, CelestialBody earth, bool drag, bool srp,
+        bool fixedStep = false) => new()
     {
-        Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
+        Integrator = fixedStep
+            ? new RK78IntegratorOptions { FixedStep = FixedStep }
+            : new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
         ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody },
         AtmosphericDrag = drag,
         SolarRadiationPressure = srp,
@@ -79,7 +85,7 @@ internal static class Cases
     {
         var sc = Build(name, out var earth, out var drag, out var srp);
         var window = new Window(Epoch, TimeSpan.FromHours(hours));
-        var solution = sc.Propagate(window, Options(tolerance, earth, drag, srp));
+        var solution = sc.Propagate(window, Options(tolerance, earth, drag, srp, name.EndsWith("fixed")));
         return (sc, solution, window);
     }
 }

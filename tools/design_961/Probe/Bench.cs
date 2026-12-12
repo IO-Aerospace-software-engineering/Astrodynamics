@@ -72,8 +72,11 @@ internal static class Bench
             int count = 0;
             Time($"M4 distance search {name}, 24 h, 60 s step (propagated once)", null, () =>
             {
-                // A fresh copy of the solution's extensions for each run: the first read of each step counts
-                foreach (var s in solution.Segments) s.Dense = null;
+                // Lazy: the extensions cleared before each run, so the first read of each step counts; eager: those
+                // the propagation computed
+                if (IO.Astrodynamics.Propagator.Integrators.RK78ContinuousExtension.Mode !=
+                    IO.Astrodynamics.Propagator.Integrators.DenseOutputMode.Eager)
+                    foreach (var s in solution.Segments) s.Dense = null;
                 count = earth.FindDistanceWindows(window, sc, RelationalOperator.GreaterThan, threshold,
                     new WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) }).Count;
             });

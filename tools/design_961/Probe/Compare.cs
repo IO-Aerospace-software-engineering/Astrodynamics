@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
+using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Performance;
 using IO.Astrodynamics.Propagator;
@@ -135,6 +136,78 @@ internal static class Compare
 
             RK78ContinuousExtension.Mode = DenseOutputMode.Off;
             Console.WriteLine($"{name,-60} " + string.Join(" | ", modes.Select(m => $"{m} {Cost.Median(times[m]),9:F2} ms")));
+        }
+    }
+
+    /// <summary>
+    /// RK78Benchmarks (each read load), the M4 search of #957 and CovariancePropagationBenchmarks, the modes interleaved
+    /// round by round in one process. In Eager mode the extensions are computed by the run, inside the timing; the M4
+    /// search times the search alone on a solution propagated once in the mode (its extensions cleared before each search
+    /// in Lazy mode).
+    /// </summary>
+    internal static void Benchmarks()
+    {
+        var modes = new[] { DenseOutputMode.Off, DenseOutputMode.Lazy, DenseOutputMode.Eager };
+        void Interleave(string name, Action<DenseOutputMode> setup, Action run, int rounds = 7, int warmups = 3)
+        {
+            var times = modes.ToDictionary(m => m, _ => new double[rounds]);
+            for (int r = 0; r < warmups + rounds; r++)
+            foreach (var mode in modes)
+            {
+                RK78ContinuousExtension.Mode = mode;
+                setup?.Invoke(mode);
+                var sw = Stopwatch.StartNew();
+                run();
+                if (r >= warmups) times[mode][r - warmups] = sw.Elapsed.TotalMilliseconds;
+            }
+
+            RK78ContinuousExtension.Mode = DenseOutputMode.Off;
+            double off = Cost.Median(times[DenseOutputMode.Off]);
+            Console.WriteLine($"{name,-58} " + string.Join(" | ",
+                modes.Select(m => $"{m} {Cost.Median(times[m]),9:F2} ms ({Cost.Median(times[m]) / off:F2})")));
+        }
+
+        foreach (var reads in Enum.GetValues<RK78Benchmarks.ReadLoad>())
+        {
+            var b = new RK78Benchmarks { Reads = reads };
+            b.GlobalSetup();
+            Interleave($"RK78 LEO 1 orbit EGM10 Moon+Sun, {reads}", _ => b.IterationSetup(), () => b.LeoOneOrbit_EGM10_SunMoon());
+            Interleave($"RK78 SSO 1 orbit EGM10 Moon+Sun, {reads}", _ => b.IterationSetup(), () => b.SsoOneOrbit_EGM10_SunMoon());
+            Interleave($"RK78 LEO 1 orbit drag+SRP, {reads}", _ => b.IterationSetup(), () => b.LeoOneOrbit_EGM10_SunMoon_DragSrp());
+            Interleave($"RK78 LEO 1 orbit NRLMSISE-00 drag, {reads}", _ => b.IterationSetup(),
+                () => b.LeoOneOrbit_EGM10_SunMoon_NrlmsiseDrag());
+            Interleave($"RK78 GEO 1 orbit all planets, {reads}", _ => b.IterationSetup(), () => b.GeoOneOrbit_EGM10_AllPlanets());
+        }
+
+        foreach (var (name, threshold) in new[] { ("LEO", 7078.0e3), ("LEO drag+SRP", 6778.0e3) })
+        {
+            var solutions = new Dictionary<DenseOutputMode, (IO.Astrodynamics.Body.Spacecraft.Spacecraft, PropagationSolution, Window)>();
+            foreach (var mode in modes)
+            {
+                RK78ContinuousExtension.Mode = mode;
+                solutions[mode] = Cases.Propagate(name, 1e-9);
+            }
+
+            IO.Astrodynamics.Body.Spacecraft.Spacecraft sc = null;
+            PropagationSolution solution = null;
+            Window window = default;
+            Interleave($"M4 distance search {name}, 24 h, 60 s step", mode =>
+            {
+                (sc, solution, window) = solutions[mode];
+                if (mode == DenseOutputMode.Lazy)
+                    foreach (var s in solution.Segments) s.Dense = null;
+            }, () => ((IO.Astrodynamics.Body.CelestialItem)sc.InitialOrbitalParameters.Observer).FindDistanceWindows(window,
+                sc, IO.Astrodynamics.RelationalOperator.GreaterThan, threshold,
+                new IO.Astrodynamics.WindowSearchOptions { Step = TimeSpan.FromSeconds(60.0) }));
+        }
+
+        foreach (var caseName in new[] { "R2", "R4" })
+        foreach (var mode in Enum.GetValues<VariationalMode>())
+        foreach (var sample in new[] { 3600, 60 })
+        {
+            var b = new CovariancePropagationBenchmarks { Case = caseName, Mode = mode, SampleStepSeconds = sample };
+            b.GlobalSetup();
+            Interleave($"Covariance {caseName} {mode} sample {sample} s", _ => b.IterationSetup(), () => b.Propagate(), 3, 1);
         }
     }
 }
