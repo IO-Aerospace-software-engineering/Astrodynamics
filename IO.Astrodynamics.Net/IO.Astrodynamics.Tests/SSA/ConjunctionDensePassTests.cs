@@ -204,10 +204,10 @@ public abstract class ConjunctionDensePassTestBase
     // 60 s, so the reference moves with the reads. The extension stays within the error of the step's own end, but its
     // error is a polynomial per step, C¹ at the boundaries; the shortened step's was the local error of a step shorter than
     // the accepted one, smooth across them. On the passes of a shallow zero of the range rate the move of the reads,
-    // over the slope of the range rate at the TCA, is the move of the TCA (the probe of PR #964, removed before the merge, Linux x64):
-    // SLOWX (default and 30 s steps, a slope of 1.1e-6 to 1.2e-6 m²/s²), the reads 2.0e-6 to 7.9e-6 m from the shortened
-    // step, which predicts the TCA 0.26 to 0.53 s apart, as the zeros of the two; the SPK 1.6e-7 to 7.2e-7 m from the
-    // reads, 1.2e-7 to 3.9e-7 m before. CWM90 (a slope of 0.045 to 0.075 m²/s²), the reads 8e-6 to 1.1e-5 m from the
+    // over the slope of the range rate at the TCA, is the move of the TCA (the probe of PR #964, removed before the
+    // merge, Linux x64): SLOWX (default and 30 s steps, a slope of 1.1e-6 to 1.2e-6 m²/s²), the reads 2.0e-6 to
+    // 7.9e-6 m from the shortened step, which predicts the TCA 0.26 to 0.53 s apart, as the zeros of the two; the SPK
+    // 1.6e-7 to 7.2e-7 m from the reads, 1.2e-7 to 3.9e-7 m before. CWM90 (a slope of 0.045 to 0.075 m²/s²), the reads 8e-6 to 1.1e-5 m from the
     // shortened step, the SPK 1.34e-6 m from the reads at t0 + 1526.28 s, 2.9e-7 m before, its range rate 2.57e-5 s off.
     // Measured by this test in the CI of #964 (run 49034608052, 2026-12-12), the same figures on Linux x64, Windows x64
     // and macOS arm64 but those noted, the worst over the three:
