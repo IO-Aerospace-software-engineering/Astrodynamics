@@ -32,6 +32,11 @@ public class PropagatedStatesSpanTests
 {
     private static readonly Time S = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(10.0);
+
+    // The states of the grid of the SPK over the trajectory, whose first and last are the states at its ends (#955, C10:
+    // before, the output states of the run, every 10 s)
+    private static StateVector[] Ends(Spacecraft spacecraft) =>
+        spacecraft.KernelArcs(spacecraft.TrajectoryCoverage!.Value, Output).SelectMany(arc => arc).ToArray();
     private const double OneTick = 1.0e-7;
 
     /// <summary>The light-time reads at the ends of the states against the same correction written in the test on the
@@ -83,7 +88,7 @@ public class PropagatedStatesSpanTests
         // Arrange
         var spacecraft = Propagated(naifId, integrator, frame, out var earth);
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, S);
-        var states = spacecraft.PropagatedStates;
+        var states = Ends(spacecraft);
         var (first, last) = (states[0], states[^1]);
 
         // Act, assert: the ends are the stored states
@@ -129,7 +134,7 @@ public class PropagatedStatesSpanTests
         var spacecraft = Propagated(naifId, integrator, "ICRF", out var earth);
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, S);
         var ssb = Barycenters.SolarSystemBarycenter;
-        var states = spacecraft.PropagatedStates;
+        var states = Ends(spacecraft);
         double worst = 0.0;
         foreach (var (end, aberration, sign) in new[] { (states[0], Aberration.LT, -1.0), (states[0], Aberration.CN, -1.0), (states[^1], Aberration.XLT, 1.0), (states[^1], Aberration.XCN, 1.0) })
         {
@@ -176,7 +181,7 @@ public class PropagatedStatesSpanTests
         // Arrange
         var (observer, target, earth) = Pair(naifId, integrator);
         var ssb = Barycenters.SolarSystemBarycenter;
-        var states = target.PropagatedStates;
+        var states = Ends(target);
         double worst = 0.0;
         foreach (var (end, aberration, sign) in new[] { (states[0], Aberration.LT, -1.0), (states[0], Aberration.CN, -1.0), (states[^1], Aberration.XLT, 1.0), (states[^1], Aberration.XCN, 1.0) })
         {

@@ -305,9 +305,9 @@ public class StoredStateStencilTests
         Assert.True(index >= 0, key);
         using var run = PropagatedArcsTests.ArcRun.Run(-(7500 + index), key, false);
         int reads = 0;
-        foreach (var arc in run.Spacecraft.PropagatedArcs) reads += AssertUnchanged(arc, key);
-        Assert.True(run.Spacecraft.PropagatedArcs.Count >= 2, key);
-        _output.WriteLine($"{key}: {run.Spacecraft.PropagatedArcs.Count} arcs, {reads} reads");
+        foreach (var arc in run.Arcs) reads += AssertUnchanged(arc, key);
+        Assert.True(run.Arcs.Count >= 2, key);
+        _output.WriteLine($"{key}: {run.Arcs.Count} arcs, {reads} reads");
     }
 
     /// <summary>
@@ -327,17 +327,17 @@ public class StoredStateStencilTests
             // The samples of TlePropagator, which it stores nothing of since #955, given as tables
             var propagator = new TlePropagator(window, sampled, step);
             var samples = propagator.Propagate();
-            sampled.AddPropagatedStates(propagator.SampleEpochs.Select(epoch => samples.GetStateVector(epoch)).ToArray());
+            sampled.AddPropagatedStates(samples.Sample(window, step).ToArray());
             AssertUnchanged(Assert.Single(sampled.PropagatedArcs), $"TlePropagator {length} s");
 
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
             var orbit = new KeplerianElements(6778137.0, 0.001, 0.9, 0.4, 1.1, 0.3, earth, Start, Frame.ICRF).ToStateVector();
             var propagated = new Spacecraft(id--, $"STENCILRK{length}", 1000.0, orbit);
             propagated.Propagate(window, new PropagationOptions { ThirdBodies = [earth] });
-            AssertUnchanged(Assert.Single(propagated.PropagatedArcs), $"RK7(8) {length} s");
+            AssertUnchanged(Assert.Single(propagated.KernelArcs(window, step)), $"RK7(8) {length} s");
             var vv = new Spacecraft(id--, $"STENCILVV{length}", 1000.0, orbit);
             vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = [earth] });
-            AssertUnchanged(Assert.Single(vv.PropagatedArcs), $"Velocity-Verlet {length} s");
+            AssertUnchanged(Assert.Single(vv.KernelArcs(window, step)), $"Velocity-Verlet {length} s");
         }
 
         // Two windows apart, then a third over the gap with a step of 15 s, which merges them into one arc: 60 s states beside

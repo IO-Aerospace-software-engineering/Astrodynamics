@@ -24,7 +24,7 @@ namespace IO.Astrodynamics.Tests.Body;
 /// <summary>
 /// <see cref="Spacecraft.WriteKernels"/>, lot L5c of #668 (R14, decisions 79, 80 and 81 of #668, decided by S. Guillet,
 /// 2026-11-23, and decision 102, 2026-11-25): the clock, the frame, the instrument frames and kernels, the SPK and the CK
-/// of a spacecraft written into one directory, byte for byte the files of the manual sequence of the writers, then loaded
+/// of a spacecraft written into one directory, the SPK and the CK over a window at a step (#955, C10), byte for byte the files of the manual sequence of the writers, then loaded
 /// each by its own path, and <see cref="SpacecraftKernels.Dispose"/> unloading exactly what the call loaded; the refusals
 /// before anything is written, created or loaded (content, names, a target inside a loaded directory, a file SPICE holds,
 /// from a load of the library, a meta-kernel or a symbolic link). The references are the manual sequence of the writers
@@ -35,6 +35,11 @@ public sealed class WriteKernelsTests : IDisposable
 {
     private static readonly TimeSystem.Time Start = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly TimeSystem.Time Min = new(DateTime.MinValue, TimeScale.TDB);
+
+    // The window of the propagations of Propagated, and the step of their kernels (#955, C10: before, the output step of
+    // the propagation, 10 s)
+    internal static readonly Window PropagationWindow = new(Start, Start.AddHours(1.0));
+    internal static readonly TimeSpan KernelStep = TimeSpan.FromSeconds(10.0);
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("write-kernels-");
     private readonly ITestOutputHelper _output;
 
@@ -93,7 +98,7 @@ public sealed class WriteKernelsTests : IDisposable
             new ApogeeHeightManeuver(7200000.0, engine, Start.AddSeconds(100.0), TimeSpan.Zero, earth),
             new TriadAttitude(Spacecraft.Front, new CelestialAttitudeTarget(earth), Spacecraft.Up, new CelestialAttitudeTarget(sun), Start.AddSeconds(100.0),
                 TimeSpan.Zero));
-        var window = new Window(Start, Start.AddHours(1.0));
+        var window = PropagationWindow;
         IntegratorOptions options = integrator == "RK78"
             ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
             : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
@@ -116,11 +121,11 @@ public sealed class WriteKernelsTests : IDisposable
             instrument.WriteKernel(File($"{spacecraft.Name}_{instrument.Name}.ti"));
         }
 
-        spacecraft.WriteEphemeris(File(spacecraft.Name + ".bsp"));
+        spacecraft.WriteEphemeris(File(spacecraft.Name + ".bsp"), PropagationWindow, KernelStep);
         SpiceApi.Instance.LoadKernels(clock);
         try
         {
-            spacecraft.WriteOrientation(File(spacecraft.Name + ".bc"));
+            spacecraft.WriteOrientation(File(spacecraft.Name + ".bc"), PropagationWindow, KernelStep);
         }
         finally
         {
@@ -153,7 +158,7 @@ public sealed class WriteKernelsTests : IDisposable
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "set"));
 
         // Act
-        var kernels = spacecraft.WriteKernels(target);
+        var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
         try
         {
             // Assert: the layout, the files byte for byte those of the writers, and nothing else in the directory (the
@@ -192,7 +197,7 @@ public sealed class WriteKernelsTests : IDisposable
             }
 
             // Nodes of a law on the grid, away from the leads before a discrete change
-            var nodes = spacecraft.Frame.AttitudeNodes().Where(x => x.Continues && !x.IsLead).ToArray();
+            var nodes = spacecraft.Frame.AttitudeNodes(PropagationWindow, KernelStep).Where(x => x.Continues && !x.IsLead).ToArray();
             foreach (var epoch in new[] { nodes[0].Epoch, nodes[nodes.Length / 2].Epoch, nodes[^1].Epoch })
             {
                 var q = spacecraft.GetOrientation(Frames.Frame.ICRF, epoch).Rotation;
@@ -230,20 +235,20 @@ public sealed class WriteKernelsTests : IDisposable
         var solution = new TlePropagator(window, spacecraft, TimeSpan.FromSeconds(60.0)).Propagate();
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "tle"));
 
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target));
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, window, TimeSpan.FromSeconds(60.0)));
         Assert.Contains("AddPropagatedStates", exception.Message);
         Assert.False(target.Exists);
 
         // The samples given as tables: still no attitude
         spacecraft.AddPropagatedStates(solution.Sample(window, TimeSpan.FromSeconds(60.0)).ToArray());
-        exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target));
+        exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, window, TimeSpan.FromSeconds(60.0)));
         Assert.Contains("AddStateOrientationToIcrf", exception.Message);
         Assert.False(target.Exists);
 
         // Attitudes given after the run (its re-arm drops those added before it)
         spacecraft.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, start, spacecraft.Frame));
         spacecraft.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, start.AddMinutes(10.0), spacecraft.Frame));
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, window, TimeSpan.FromSeconds(60.0));
         Assert.True(kernels.IsLoaded);
         Assert.Empty(kernels.Instruments);
         Assert.Equal(4, target.GetFiles().Length);
@@ -261,14 +266,17 @@ public sealed class WriteKernelsTests : IDisposable
             Loaded().Where(x => x.StartsWith(_root.FullName, StringComparison.Ordinal)).ToArray());
     }
 
-    private void AssertRefusedUnchanged(Spacecraft spacecraft, DirectoryInfo target, string expected)
+    private void AssertRefusedUnchanged(Spacecraft spacecraft, DirectoryInfo target, string expected) =>
+        AssertRefusedUnchanged(spacecraft, target, expected, PropagationWindow);
+
+    private void AssertRefusedUnchanged(Spacecraft spacecraft, DirectoryInfo target, string expected, Window window)
     {
         var before = Snapshot(target);
         SpacecraftKernels written = null;
         InvalidOperationException exception;
         try
         {
-            exception = Assert.Throws<InvalidOperationException>(() => written = spacecraft.WriteKernels(target));
+            exception = Assert.Throws<InvalidOperationException>(() => written = spacecraft.WriteKernels(target, window, KernelStep));
         }
         finally
         {
@@ -295,18 +303,27 @@ public sealed class WriteKernelsTests : IDisposable
         var never = new Spacecraft(-9304, "WK9304", 1000.0, orbit);
         AssertRefusedUnchanged(never, target, "no propagated trajectory");
 
-        // An arc of one state, which WriteEphemeris refuses with ArgumentException (decisions 87 and 89)
-        var lone = new Spacecraft(-9305, "WK9305", 1000.0, orbit);
-        lone.AddPropagatedStates([orbit]);
-        AssertRefusedUnchanged(lone, target, "WK9305");
-
-        // States without an attitude record (#546)
+        // States without an attitude record (#546), over the window of their tables
+        var tables = new Window(Start, Start.AddSeconds(120.0));
         var states = new Spacecraft(-9306, "WK9306", 1000.0, orbit);
         states.AddPropagatedStates([orbit, orbit.AtEpoch(Start.AddSeconds(60.0)).ToStateVector(), orbit.AtEpoch(Start.AddSeconds(120.0)).ToStateVector()]);
-        AssertRefusedUnchanged(states, target, "AddStateOrientationToIcrf");
+        AssertRefusedUnchanged(states, target, "AddStateOrientationToIcrf", tables);
+
+        // A state alone, whose arc of one state no SPK segment holds (decisions 87 and 89): no window of the kernels lies
+        // within it but one of zero length, and the window and the step are checked before the content (#955, C10), so a
+        // window beyond it is out of range and a window of zero length an argument of no length, nothing written
+        var lone = new Spacecraft(-9305, "WK9305", 1000.0, orbit);
+        lone.AddPropagatedStates([orbit]);
+        lone.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, Start, lone.Frame));
+        var before = Snapshot(target);
+        Assert.Equal("window", Assert.Throws<ArgumentOutOfRangeException>(() => lone.WriteKernels(target, tables, KernelStep)).ParamName);
+        Assert.Equal("window", Assert.Throws<ArgumentException>(() => lone.WriteKernels(target, new Window(Start, Start), KernelStep)).ParamName);
+        var after = Snapshot(target);
+        Assert.Equal(before.Exists, after.Exists);
+        Assert.Equal(before.Files, after.Files);
 
         // Null
-        Assert.Throws<ArgumentNullException>(() => never.WriteKernels(null));
+        Assert.Throws<ArgumentNullException>(() => never.WriteKernels(null, PropagationWindow, KernelStep));
     }
 
     [Fact]
@@ -323,7 +340,7 @@ public sealed class WriteKernelsTests : IDisposable
         // A path SPICE cannot take (#673): ArgumentException naming the directory, nothing created
         var deep = new DirectoryInfo(Path.Combine(_root.FullName, new string('d', 120), new string('e', 120)));
         var spacecraft = Propagated(-9309, "VV");
-        var exception = Assert.Throws<ArgumentException>(() => spacecraft.WriteKernels(deep));
+        var exception = Assert.Throws<ArgumentException>(() => spacecraft.WriteKernels(deep, PropagationWindow, KernelStep));
         Assert.Equal("directory", exception.ParamName);
         Assert.False(deep.Exists);
         Assert.False(deep.Parent!.Exists);
@@ -347,7 +364,7 @@ public sealed class WriteKernelsTests : IDisposable
         }
 
         // A sibling whose name extends it is another directory
-        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(loaded.FullName + "2"));
+        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(loaded.FullName + "2"), PropagationWindow, KernelStep);
         Assert.True(kernels.IsLoaded);
     }
 
@@ -387,7 +404,7 @@ public sealed class WriteKernelsTests : IDisposable
         Assert.Equal(bytes, File.ReadAllBytes(frame.FullName));
 
         // Once unloaded, it is replaced
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
         Assert.Contains(frame.FullName, Loaded());
     }
 
@@ -430,11 +447,11 @@ public sealed class WriteKernelsTests : IDisposable
         var second = Propagated(-9314, "VV");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
 
-        var a = first.WriteKernels(target);
+        var a = first.WriteKernels(target, PropagationWindow, KernelStep);
         SpacecraftKernels b = null;
         try
         {
-            b = second.WriteKernels(target);
+            b = second.WriteKernels(target, PropagationWindow, KernelStep);
 
             // The second call over the first's files, while the first handle lives, is refused (a file SPICE holds)
             AssertRefusedUnchanged(first, target, first.Name + ".tsc");
@@ -468,7 +485,7 @@ public sealed class WriteKernelsTests : IDisposable
         var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
         var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
 
-        var a = first.WriteKernels(firstTarget);
+        var a = first.WriteKernels(firstTarget, PropagationWindow, KernelStep);
         try
         {
             AssertRefusedUnchanged(second, secondTarget, "WK9316_CAM");
@@ -476,7 +493,7 @@ public sealed class WriteKernelsTests : IDisposable
             InvalidOperationException exception;
             try
             {
-                exception = Assert.Throws<InvalidOperationException>(() => written = second.WriteKernels(secondTarget));
+                exception = Assert.Throws<InvalidOperationException>(() => written = second.WriteKernels(secondTarget, PropagationWindow, KernelStep));
             }
             finally
             {
@@ -488,7 +505,7 @@ public sealed class WriteKernelsTests : IDisposable
             Assert.False(secondTarget.Exists);
 
             // The first spacecraft written again elsewhere defines its names with the same ids: written
-            using (first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first-again"))))
+            using (first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first-again")), PropagationWindow, KernelStep))
             {
             }
         }
@@ -497,7 +514,7 @@ public sealed class WriteKernelsTests : IDisposable
             a.Dispose();
         }
 
-        using var b = second.WriteKernels(secondTarget);
+        using var b = second.WriteKernels(secondTarget, PropagationWindow, KernelStep);
         Assert.Contains(b.Frame.FullName, Loaded());
     }
 
@@ -510,11 +527,11 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var first = Propagated(-9318, "VV");
         var second = Propagated(-9319, "VV", "WK9318_SPEC");
-        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")));
+        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")), PropagationWindow, KernelStep);
         var spec = a.Instruments.Single(x => x.Instrument.Name == "SPEC");
         SpiceApi.Instance.UnloadKernels(spec.Frame);
 
-        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")));
+        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")), PropagationWindow, KernelStep);
 
         Assert.Contains(b.Frame.FullName, Loaded());
     }
@@ -546,16 +563,16 @@ public sealed class WriteKernelsTests : IDisposable
                 "the frame WK9405_X_Y relative to WK9405_X_FRAME")
         };
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
-        first.WriteKernels(target).Dispose();
+        first.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var firstFile = File.ReadAllBytes(Path.Combine(target.FullName, file));
 
         AssertRefusedUnchanged(second, target, file);
         Assert.Equal(firstFile, File.ReadAllBytes(Path.Combine(target.FullName, file)));
-        var exception = Assert.Throws<InvalidOperationException>(() => second.WriteKernels(target).Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() => second.WriteKernels(target, PropagationWindow, KernelStep).Dispose());
         Assert.Contains("another object", exception.Message);
         Assert.Contains(expected, exception.Message);
 
-        using var written = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "own")));
+        using var written = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "own")), PropagationWindow, KernelStep);
         Assert.Contains(written.Frame.FullName, Loaded());
     }
 
@@ -569,10 +586,10 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var first = Propagated(-9409, "VV", null, ("A", -9409100), ("B", -9409101));
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "renumbered"));
-        first.WriteKernels(target).Dispose();
+        first.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var again = Propagated(-9409, "VV", null, ("B", -9409100), ("A", -9409101));
 
-        using var kernels = again.WriteKernels(target);
+        using var kernels = again.WriteKernels(target, PropagationWindow, KernelStep);
 
         var a = kernels.Instruments.Single(x => x.Instrument.Name == "A");
         Assert.Matches(@"FRAME_WK9409_A\s+= -9409101", File.ReadAllText(a.Frame.FullName));
@@ -590,7 +607,7 @@ public sealed class WriteKernelsTests : IDisposable
         File.WriteAllText(Path.Combine(target.FullName, "WK9408.tf"), "Notes, no kernel.\n");
         File.WriteAllText(Path.Combine(target.FullName, "WK9408_CAM.ti"), "KPL/IK\n\\begindata\n\\begintext\n");
 
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
 
         Assert.Contains("FRAME_WK9408_FRAME", File.ReadAllText(kernels.Frame.FullName));
         Assert.Contains(kernels.Frame.FullName, Loaded());
@@ -620,11 +637,11 @@ public sealed class WriteKernelsTests : IDisposable
         var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
         var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
 
-        var kernels = a.WriteKernels(firstTarget);
+        var kernels = a.WriteKernels(firstTarget, PropagationWindow, KernelStep);
         try
         {
             AssertRefusedUnchanged(b, secondTarget, code);
-            var exception = Assert.Throws<InvalidOperationException>(() => b.WriteKernels(secondTarget).Dispose());
+            var exception = Assert.Throws<InvalidOperationException>(() => b.WriteKernels(secondTarget, PropagationWindow, KernelStep).Dispose());
             Assert.Contains(first, exception.Message);
             Assert.Contains(second, exception.Message);
             Assert.Contains("give one of them another id", exception.Message);
@@ -635,7 +652,7 @@ public sealed class WriteKernelsTests : IDisposable
             kernels.Dispose();
         }
 
-        using var written = b.WriteKernels(secondTarget);
+        using var written = b.WriteKernels(secondTarget, PropagationWindow, KernelStep);
         Assert.Contains(written.Frame.FullName, Loaded());
     }
 
@@ -647,8 +664,8 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var first = Propagated(-9421, "VV", null, ("X", -9421500));
         var second = Propagated(-9422, "VV", null, ("Y", -9422500));
-        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")));
-        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")));
+        using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")), PropagationWindow, KernelStep);
+        using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")), PropagationWindow, KernelStep);
         var loaded = Loaded();
         Assert.Contains(a.Frame.FullName, loaded);
         Assert.Contains(b.Frame.FullName, loaded);
@@ -670,14 +687,14 @@ public sealed class WriteKernelsTests : IDisposable
         var cam = new Vector3(0.3, 0.5, 0.2);
         var spec = new Vector3(-0.7, 1.1, 2.3);
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "stale"));
-        PropagatedWith(-9440, "WK9440", ("CAM", cam)).WriteKernels(target).Dispose();
+        PropagatedWith(-9440, "WK9440", ("CAM", cam)).WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var spacecraft = PropagatedWith(-9440, "WK9440", ("SPEC", spec));
         Assert.Equal(-9440001, spacecraft.Instruments.Single().NaifId);
         var staleFrame = Path.Combine(target.FullName, "WK9440_CAM.tf");
         var staleKernel = Path.Combine(target.FullName, "WK9440_CAM.ti");
 
         AssertRefusedUnchanged(spacecraft, target, "Remove " + staleFrame);
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose());
         Assert.Contains("the instrument 'SPEC' of the spacecraft 'WK9440'", exception.Message);
         Assert.Contains("frame id -9440001 (as WK9440_CAM and WK9440_SPEC)", exception.Message);
         Assert.Contains("body code -9440001 (as WK9440_CAM and WK9440_SPEC)", exception.Message);
@@ -686,7 +703,7 @@ public sealed class WriteKernelsTests : IDisposable
 
         File.Delete(staleFrame);
         File.Delete(staleKernel);
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
 
         SpiceApi.Instance.LoadKernels(target);
         try
@@ -716,12 +733,12 @@ public sealed class WriteKernelsTests : IDisposable
     public void WriteKernels_BesideTheInstrumentKernelAloneOfAnInstrumentWhoseIdItReuses_IsRefused()
     {
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "stale-ti"));
-        PropagatedWith(-9441, "WK9441", ("CAM", Vector3.Zero)).WriteKernels(target).Dispose();
+        PropagatedWith(-9441, "WK9441", ("CAM", Vector3.Zero)).WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         File.Delete(Path.Combine(target.FullName, "WK9441_CAM.tf"));
         var spacecraft = PropagatedWith(-9441, "WK9441", ("SPEC", Vector3.Zero));
 
         AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(target.FullName, "WK9441_CAM.ti"));
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose());
         Assert.Contains("the instrument 'SPEC' of the spacecraft 'WK9441' both define the instrument INS-9441001", exception.Message);
         Assert.Contains("(of field-of-view frame WK9441_CAM and WK9441_SPEC)", exception.Message);
     }
@@ -735,11 +752,11 @@ public sealed class WriteKernelsTests : IDisposable
     public void WriteKernels_RenamedWithTheSameNaifId_IntoTheDirectoryOfItsEarlierName_IsRefused()
     {
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "renamed"));
-        PropagatedWith(-9442, "WK9442", ("CAM", Vector3.Zero)).WriteKernels(target).Dispose();
+        PropagatedWith(-9442, "WK9442", ("CAM", Vector3.Zero)).WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var spacecraft = PropagatedWith(-9442, "WK9442B", ("CAM", Vector3.Zero));
 
         AssertRefusedUnchanged(spacecraft, target, "Remove " + Path.Combine(target.FullName, "WK9442.tf"));
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose());
         Assert.Contains("the spacecraft 'WK9442B' both define the body code -9442 (as WK9442 and WK9442B)", exception.Message);
         Assert.Contains("the frame of the spacecraft 'WK9442B' both define the frame id -9442000 (as WK9442_FRAME and WK9442B_FRAME)", exception.Message);
         Assert.Contains("an earlier name of the spacecraft", exception.Message);
@@ -756,7 +773,7 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "renumbered"));
         var old = new DirectoryInfo(Path.Combine(target.FullName, "old"));
-        PropagatedWith(-9449, "WK9449").WriteKernels(old).Dispose();
+        PropagatedWith(-9449, "WK9449").WriteKernels(old, PropagationWindow, KernelStep).Dispose();
         var stale = new FileInfo(Path.Combine(old.FullName, "WK9449.tf"));
         SpiceApi.Instance.LoadKernels(stale);
         try
@@ -772,7 +789,7 @@ public sealed class WriteKernelsTests : IDisposable
         var spacecraft = PropagatedWith(-9450, "WK9449");
 
         AssertRefusedUnchanged(spacecraft, target, "Remove " + stale.FullName);
-        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose());
         Assert.Contains("body name WK9449 (as -9449 and -9450)", exception.Message);
         Assert.Contains("frame name WK9449_FRAME (as -9449000 and -9450000)", exception.Message);
     }
@@ -787,7 +804,7 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var spacecraft = PropagatedWith(-9443, "WK9443", ("CAM", Vector3.Zero));
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "no-header"));
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var notes = new FileInfo(Path.Combine(target.CreateSubdirectory("notes").FullName, "notes.txt"));
         File.WriteAllText(notes.FullName, "Notes\n\\begindata\nNAIF_BODY_NAME += 'OTHER9443'\nNAIF_BODY_CODE += -9443\n\\begintext\n");
         SpiceApi.Instance.LoadKernels(notes);
@@ -806,9 +823,9 @@ public sealed class WriteKernelsTests : IDisposable
         // Removed, an SPK of another body copied beside the kernels is not read as text, and covers no id of the set (#916)
         notes.Delete();
         var other = new DirectoryInfo(Path.Combine(_root.FullName, "no-header-other"));
-        PropagatedWith(-9454, "WK9454").WriteKernels(other).Dispose();
+        PropagatedWith(-9454, "WK9454").WriteKernels(other, PropagationWindow, KernelStep).Dispose();
         File.Copy(Path.Combine(other.FullName, "WK9454.bsp"), Path.Combine(target.FullName, "notes", "copy.bsp"));
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
     }
 
     /// <summary>
@@ -823,27 +840,27 @@ public sealed class WriteKernelsTests : IDisposable
     public void WriteKernels_BesideKernelsThatDefineNoNameOrCodeOtherwise_IsWritten()
     {
         var shared = new DirectoryInfo(Path.Combine(_root.FullName, "disjoint"));
-        Propagated(-9444, "VV").WriteKernels(shared).Dispose();
+        Propagated(-9444, "VV").WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
         var second = Propagated(-9445, "VV");
-        second.WriteKernels(shared).Dispose();
-        second.WriteKernels(shared).Dispose();
+        second.WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
+        second.WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
 
         var removed = new DirectoryInfo(Path.Combine(_root.FullName, "removed"));
-        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero), ("B", Vector3.Zero)).WriteKernels(removed).Dispose();
-        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero)).WriteKernels(removed).Dispose();
+        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero), ("B", Vector3.Zero)).WriteKernels(removed, PropagationWindow, KernelStep).Dispose();
+        PropagatedWith(-9446, "WK9446", ("A", Vector3.Zero)).WriteKernels(removed, PropagationWindow, KernelStep).Dispose();
         Assert.True(File.Exists(Path.Combine(removed.FullName, "WK9446_B.tf")));
         Assert.True(File.Exists(Path.Combine(removed.FullName, "WK9446_B.ti")));
 
         var copied = new DirectoryInfo(Path.Combine(_root.FullName, "copied"));
         var spacecraft = Propagated(-9447, "VV");
-        spacecraft.WriteKernels(copied).Dispose();
+        spacecraft.WriteKernels(copied, PropagationWindow, KernelStep).Dispose();
         var archive = copied.CreateSubdirectory("archive");
         foreach (var file in copied.GetFiles().Where(x => x.Extension is ".tf" or ".ti"))
         {
             file.CopyTo(Path.Combine(archive.FullName, file.Name));
         }
 
-        using var kernels = spacecraft.WriteKernels(copied);
+        using var kernels = spacecraft.WriteKernels(copied, PropagationWindow, KernelStep);
         Assert.Contains(kernels.Frame.FullName, Loaded());
     }
 
@@ -866,7 +883,7 @@ public sealed class WriteKernelsTests : IDisposable
         string name = $"WK{-naifId}";
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "earlier-name" + extension.TrimStart('.')));
         var reference = new DirectoryInfo(Path.Combine(_root.FullName, "earlier-name-reference" + extension.TrimStart('.')));
-        PropagatedWith(naifId, name).WriteKernels(target).Dispose();
+        PropagatedWith(naifId, name).WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         reference.Create();
         foreach (var file in target.GetFiles())
         {
@@ -918,7 +935,7 @@ public sealed class WriteKernelsTests : IDisposable
 
         var spacecraft = PropagatedWith(naifId, name + "B");
         AssertRefusedUnchanged(spacecraft, target, "Remove " + stale.FullName);
-        var message = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose()).Message;
+        var message = Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose()).Message;
         Assert.Contains("a load of the directory would read " + stale.FullName, message);
         Assert.Contains(extension switch
         {
@@ -929,7 +946,7 @@ public sealed class WriteKernelsTests : IDisposable
         Assert.Contains("an earlier name of the spacecraft", message);
 
         stale.Delete();
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
         Assert.Contains(kernels.Ephemeris.FullName, Loaded());
     }
 
@@ -947,7 +964,7 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var spacecraft = PropagatedWith(-9455, "WK9455", ("CAM", Vector3.Zero));
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "copy-of-set"));
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var archive = target.CreateSubdirectory("archive");
         foreach (var file in target.GetFiles())
         {
@@ -966,7 +983,7 @@ public sealed class WriteKernelsTests : IDisposable
         AssertRefusedUnchanged(spacecraft, target, $"{big}, whose segments cover an id of the set: the kernel {big} is an SPK of segments of the body -9455");
         File.Delete(big);
 
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
         Assert.Contains(kernels.Frame.FullName, Loaded());
         Assert.True(File.Exists(Path.Combine(archive.FullName, "WK9455_CAM.ti")));
     }
@@ -983,14 +1000,14 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var spacecraft = PropagatedWith(-9456, "WK9456");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "corrupt"));
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var spk = File.ReadAllBytes(Path.Combine(target.FullName, "WK9456.bsp"));
 
         var corrupt = Path.Combine(target.FullName, "corrupt.bsp");
         File.WriteAllBytes(corrupt, spk[..700]);
         Assert.ThrowsAny<InvalidOperationException>(() => SpiceApi.Instance.LoadKernels(new FileInfo(corrupt)));
         Assert.DoesNotContain(corrupt, Loaded());
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
 
         var truncated = new FileInfo(Path.Combine(_root.FullName, "truncated.bsp"));
         File.WriteAllBytes(truncated.FullName, spk[..(3 * 1024)]);
@@ -1027,7 +1044,7 @@ public sealed class WriteKernelsTests : IDisposable
         var link = Directory.CreateSymbolicLink(Path.Combine(target.FullName, "linked"), elsewhere.FullName);
 
         AssertRefusedUnchanged(spacecraft, target, "frame id -9448000 (as OTHER9448 and WK9448_FRAME)");
-        Assert.Contains(Path.Combine(link.FullName, "other.tf"), Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target).Dispose()).Message);
+        Assert.Contains(Path.Combine(link.FullName, "other.tf"), Assert.Throws<InvalidOperationException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose()).Message);
 
         link.Delete();
         var fileLink = File.CreateSymbolicLink(Path.Combine(target.FullName, "linked.tf"), other.FullName);
@@ -1035,7 +1052,7 @@ public sealed class WriteKernelsTests : IDisposable
 
         fileLink.Delete();
         Directory.CreateSymbolicLink(Path.Combine(target.FullName, "loop"), target.FullName);
-        using var kernels = spacecraft.WriteKernels(target);
+        using var kernels = spacecraft.WriteKernels(target, PropagationWindow, KernelStep);
         Assert.Contains(kernels.Frame.FullName, Loaded());
     }
 
@@ -1044,17 +1061,22 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var spacecraft = Propagated(-9315, "VV");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "again"));
-        spacecraft.WriteKernels(target).Dispose();
+        spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var before = File.ReadAllBytes(Path.Combine(target.FullName, spacecraft.Name + ".bsp"));
 
         // Another propagation, over 5 min: SPICE reads its states, not the first file's
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
-        spacecraft.Propagate(new Window(Start, Start.AddMinutes(5.0)), new PropagationOptions
+        var fiveMinutes = new Window(Start, Start.AddMinutes(5.0));
+        spacecraft.Propagate(fiveMinutes, new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, 
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
             ThirdBodies = [earth, new CelestialBody(Stars.Sun)]
         });
-        using var kernels = spacecraft.WriteKernels(target);
+
+        // The window of the first file now leaves the trajectory (#955, C10): out of range, nothing written
+        Assert.Equal("window", Assert.Throws<ArgumentOutOfRangeException>(() => spacecraft.WriteKernels(target, PropagationWindow, KernelStep)).ParamName);
+        Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(target.FullName, spacecraft.Name + ".bsp"))));
+        using var kernels = spacecraft.WriteKernels(target, fiveMinutes, KernelStep);
         Assert.False(before.AsSpan().SequenceEqual(ReadShared(kernels.Ephemeris.FullName)));
         var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
         var epoch = Start.AddSeconds(155.0);
@@ -1073,7 +1095,7 @@ public sealed class WriteKernelsTests : IDisposable
         var parent = Directory.CreateDirectory(Path.Combine(_root.FullName, "parent"));
         var user = new FileInfo(Path.Combine(parent.FullName, "user.tk"));
         File.WriteAllText(user.FullName, "KPL/PCK\n\\begindata\nIOA_WK_PARENT = 1\n\\begintext\n");
-        var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(parent.FullName, "set")));
+        var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(parent.FullName, "set")), PropagationWindow, KernelStep);
         try
         {
             SpiceApi.Instance.LoadKernels(parent);
@@ -1102,7 +1124,7 @@ public sealed class WriteKernelsTests : IDisposable
     public void WriteKernels_OfAKernelBackedSpacecraft_IsRefused()
     {
         var spacecraft = Propagated(-9318, "VV");
-        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "source")));
+        using var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "source")), PropagationWindow, KernelStep);
         var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
 
         AssertRefusedUnchanged(twin, new DirectoryInfo(Path.Combine(_root.FullName, "twin")), "kernel-backed");
@@ -1143,7 +1165,7 @@ public sealed class WriteKernelsDeletedDirectoryTests : IDisposable
         // #673: the unloads of one pass repair each other's failures on the deleted text kernels
         var spacecraft = WriteKernelsTests.Propagated(-9317, "VV");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "deleted"));
-        var kernels = spacecraft.WriteKernels(target);
+        var kernels = spacecraft.WriteKernels(target, WriteKernelsTests.PropagationWindow, WriteKernelsTests.KernelStep);
         var files = kernels.Files.ToArray();
         try
         {

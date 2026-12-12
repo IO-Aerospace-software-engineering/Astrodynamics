@@ -399,19 +399,19 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 Assert.Contains("ToFrame(Frame.ICRF)", refused.Message);
                 Assert.Empty(spacecraft.Maneuvers);
                 Assert.Null(rejected.ThrustWindow);
-                Assert.Empty(spacecraft.PropagatedStates);
+                Assert.Null(spacecraft.LastPropagation);
                 return;
             }
 
             spacecraft.SetManeuvers(plan);
             Window? leadingThrust = null, rejectedThrust = null;
-            StateVector[] previousStates = null;
+            PropagationSolution previousSolution = null;
             if (previous)
             {
                 spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
                 leadingThrust = leading.ThrustWindow;
                 rejectedThrust = rejected.ThrustWindow;
-                previousStates = spacecraft.PropagatedStates.ToArray();
+                previousSolution = spacecraft.LastPropagation;
                 spacecraft.SetInitialOrbitalParameters(orbit);
             }
 
@@ -429,13 +429,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             LabelAssert.Equal(rejectedThrust, rejected.ThrustWindow);
             if (previous)
             {
-                LabelAssert.Equal(previousStates, spacecraft.PropagatedStates.ToArray());
+                Assert.Same(previousSolution, spacecraft.LastPropagation);
             }
             else
             {
                 Assert.Null(rejected.ThrustWindow);
                 Assert.Null(rejected.ManeuverWindow);
-                Assert.Empty(spacecraft.PropagatedStates);
+                Assert.Null(spacecraft.LastPropagation);
             }
         }
 
@@ -534,11 +534,11 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             if (propagator != null)
             {
                 var solution = propagator.Propagate();
-                return (maneuver, solution.RecordGridStates()[^1]);
+                return (maneuver, solution.GetStateVector(solution.Window.EndDate));
             }
 
-            spacecraft.Propagate(window, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-            return (maneuver, spacecraft.PropagatedStates.Last());
+            var propagated = spacecraft.Propagate(window, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            return (maneuver, propagated.GetStateVector(propagated.Window.EndDate));
         }
 
         // The run with a target in another frame than the propagation's, which share their axes, burns bit for bit the run
@@ -661,7 +661,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 var plane = new PlaneAlignmentManeuver(target, spacecraft.Engines.First(), start, TimeSpan.Zero);
                 spacecraft.SetManeuvers(plane);
                 var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<IO.Astrodynamics.Body.CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
-                return (plane, solution.RecordGridStates()[^1]);
+                return (plane, solution.GetStateVector(solution.Window.EndDate));
             }
 
             var (gcrfManeuver, gcrfEnd) = Run(-1566, Frames.Frame.GCRF);
@@ -697,12 +697,12 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             spacecraft.SetManeuvers(maneuver);
 
             // Act
-            spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            var solution = spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
             // Assert: the closed form, and the final plane that of the target
             double expected = 2.0 * System.Math.Sqrt(earth.GM / 7000000.0) * System.Math.Sin(1.0 * IO.Astrodynamics.Constants.Deg2Rad);
             double deltaVError = System.Math.Abs(maneuver.DeltaV.Magnitude() - expected);
-            var final = spacecraft.PropagatedStates.Last().ToFrame(Frames.Frame.ICRF).ToStateVector();
+            var final = solution.GetStateVector(solution.Window.EndDate).ToFrame(Frames.Frame.ICRF).ToStateVector();
             var h = final.SpecificAngularMomentum();
             var hTarget = targetIcrf.ToStateVector().SpecificAngularMomentum();
             double angle = System.Math.Atan2(h.Cross(hTarget).Magnitude(), h.Dot(hTarget));

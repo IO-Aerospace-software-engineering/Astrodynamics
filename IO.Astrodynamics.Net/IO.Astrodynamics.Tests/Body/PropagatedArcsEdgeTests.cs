@@ -153,9 +153,9 @@ public class PropagatedArcsEdgeTests
         var window = new Window(Start, Start.AddSeconds(length));
         var outputStep = TimeSpan.FromSeconds(step);
         var solution = sc.Propagate(window, new PropagationOptions { Integrator = integrator == "VVd" ? new VVIntegratorOptions { Step = outputStep } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        var arcs = sc.PropagatedArcs;
+        var arcs = sc.KernelArcs(window, outputStep);
         var spk = NewSpk(sc.Name.ToLowerInvariant());
-        sc.WriteEphemeris(spk);
+        sc.WriteEphemeris(spk, window, outputStep);
         SpiceApi.Instance.LoadKernels(spk);
         try
         {
@@ -190,7 +190,7 @@ public class PropagatedArcsEdgeTests
                 // Just before the end: the later arc, filled
                 Assert.Equal(2, arcs.Count);
                 Assert.Equal(SpkArcs.FilledArcStates, arcs[1].Length);
-                // The last state of the filled arc is the last output, the solution at the end
+                // The last state of the filled arc is the state of the grid at the end, the solution there
                 Assert.Equal(0.0, managedVelocity);
                 Assert.Equal(0.0, managedPosition);
             }
@@ -229,9 +229,10 @@ public class PropagatedArcsEdgeTests
         var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         Assert.Equal(2, solution.Segments.Count);
         var tc = solution.Segments[1].BaseEpoch;
-        var arcs = spacecraft.PropagatedArcs;
+        var step = TimeSpan.FromSeconds(10.0);
+        var arcs = spacecraft.KernelArcs(window, step);
         Assert.Equal(2, arcs.Count);
-        // The arc of the boundary: the output there and the impulse's state, unfilled
+        // The arc of the boundary: the state of the grid there and the impulse's state, unfilled
         var boundary = target < 1.0 ? arcs[0] : arcs[1];
         Assert.Equal(2, boundary.Length);
         LabelAssert.Equal(target < 1.0 ? window.StartDate : tc, boundary[0].Epoch);
@@ -239,7 +240,7 @@ public class PropagatedArcsEdgeTests
         LabelAssert.Equal(window, spacecraft.TrajectoryCoverage);
 
         var spk = NewSpk(spacecraft.Name.ToLowerInvariant());
-        spacecraft.WriteEphemeris(spk);
+        spacecraft.WriteEphemeris(spk, window, step);
         SpiceApi.Instance.LoadKernels(spk);
         try
         {
@@ -295,13 +296,15 @@ public class PropagatedArcsEdgeTests
         spacecraft.SetManeuvers(first,
             lvlh,
             second);
-        var solution = spacecraft.Propagate(new Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var window = new Window(Start, Start.AddHours(2.0));
+        var step = TimeSpan.FromSeconds(10.0);
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var events = solution.Segments.Skip(1).Select(x => x.BaseEpoch).ToArray();
         Assert.Equal(2, events.Length);
         LabelAssert.Equal(events[0], events[1]);
         Assert.True(first.ThrustWindow.HasValue && second.ThrustWindow.HasValue);
         var tc = events[0];
-        var arcs = spacecraft.PropagatedArcs;
+        var arcs = spacecraft.KernelArcs(window, step);
         Assert.Equal(2, arcs.Count);
         LabelAssert.Equal(tc, arcs[0][^1].Epoch);
         LabelAssert.Equal(tc, arcs[1][0].Epoch);
@@ -309,7 +312,7 @@ public class PropagatedArcsEdgeTests
         double jump = (arcs[1][0].Velocity - arcs[0][^1].Velocity - first.DeltaV - second.DeltaV).Magnitude();
 
         var spk = NewSpk("pe5594");
-        spacecraft.WriteEphemeris(spk);
+        spacecraft.WriteEphemeris(spk, window, step);
         SpiceApi.Instance.LoadKernels(spk);
         try
         {
@@ -371,7 +374,9 @@ public class PropagatedArcsEdgeTests
         var trim = new TimedImpulse(earth, Start, engine, target, 1.0e-5);
         var burn = new TimedImpulse(earth, Start, engine, target.AddSeconds(d), 50.0);
         spacecraft.SetManeuvers(trim, burn);
-        var solution = spacecraft.Propagate(new Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var window = new Window(Start, Start.AddHours(2.0));
+        var step = TimeSpan.FromSeconds(10.0);
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var events = solution.Segments.Skip(1).Select(x => x.BaseEpoch).ToArray();
         Assert.Equal(2, events.Length);
         var (t1, t2) = (events[0], events[1]);
@@ -394,7 +399,7 @@ public class PropagatedArcsEdgeTests
 
         var epochs = new[] { t1, t1.AddSeconds(0.5 * separation), t2 };
         var spk = NewSpk(spacecraft.Name.ToLowerInvariant());
-        spacecraft.WriteEphemeris(spk);
+        spacecraft.WriteEphemeris(spk, window, step);
         SpiceApi.Instance.LoadKernels(spk);
         try
         {
@@ -415,9 +420,9 @@ public class PropagatedArcsEdgeTests
                 spkV = System.Math.Max(spkV, (fromSpk.Velocity - v).Magnitude());
             }
 
-            _output.WriteLine($"MEASURE #579 d = {d:R} s: impulses {separation:E3} s apart at S + {(t1 - Start).TotalSeconds:R} s, arcs [{string.Join(",", spacecraft.PropagatedArcs.Select(a => a.Length))}], " +
+            _output.WriteLine($"MEASURE #579 d = {d:R} s: impulses {separation:E3} s apart at S + {(t1 - Start).TotalSeconds:R} s, arcs [{string.Join(",", spacecraft.KernelArcs(window, step).Select(a => a.Length))}], " +
                               $"SPK - {(oneEpoch ? "the state after both" : "the solution")} {spkR:E3} m {spkV:E3} m/s");
-            Assert.Equal(oneEpoch ? 2 : 3, spacecraft.PropagatedArcs.Count);
+            Assert.Equal(oneEpoch ? 2 : 3, spacecraft.KernelArcs(window, step).Count);
             Assert.True(spkR <= PropagatedArcsTests.SpkAgainstManaged, $"SPK {spkR:E3} m");
             Assert.True(spkV <= CloseImpulsesSpkVelocity, $"SPK {spkV:E3} m/s");
         }
@@ -513,7 +518,7 @@ public class PropagatedArcsEdgeTests
             jump = System.Math.Max(jump, System.Math.Abs(delta - le[3 * i + j]));
         }
 
-        // The reads of the spacecraft, at the impulse and between the outputs: no covariance
+        // The reads of the spacecraft, at the impulse and on either side of it: no covariance
         var reads = new[] { tc, tc.AddSeconds(-0.5 * step), tc.AddSeconds(0.5 * step), Start, window.EndDate }
             .Select(t => spacecraft.GetEphemeris(t, earth, Frame.ICRF, Aberration.None)).ToArray();
 
@@ -523,10 +528,11 @@ public class PropagatedArcsEdgeTests
     }
 
     /// <summary>
-    /// A short arc, an impulse within the first two outputs (an ungated combined maneuver from 90 s before its apogee, which
-    /// fires there, S + 90 s, 60 s outputs; choice 13 of the design of #569): the first arc
+    /// A short arc, an impulse within the first two states of the grid of the SPK (an ungated combined maneuver from 90 s
+    /// before its apogee, which fires there, S + 90 s, the SPK at 60 s; choice 13 of the design of #569): the first arc
     /// takes 16 states evenly spaced, its ends the state at the start and the state before the impulse, its others the
-    /// solution's (<see cref="PropagationSolution.GetStateVector"/>), to the bit; the outputs within it are not stored.
+    /// solution's (<see cref="PropagationSolution.GetStateVector"/>), to the bit; the states of the grid within it are not
+    /// written.
     /// </summary>
     [Theory]
     [InlineData("RK78", -5521)]
@@ -541,8 +547,9 @@ public class PropagatedArcsEdgeTests
         spacecraft.AddEngine(engine);
         spacecraft.SetManeuvers(new CombinedManeuver(7078137.0, 45.0 * IO.Astrodynamics.Constants.Deg2Rad, engine, Start, TimeSpan.Zero, earth));
         var step = TimeSpan.FromSeconds(60.0);
-        var solution = spacecraft.Propagate(new Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = step }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        var arc = spacecraft.PropagatedArcs[0];
+        var window = new Window(Start, Start.AddHours(2.0));
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = step }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var arc = spacecraft.KernelArcs(window, step)[0];
         var tc = solution.Segments[1].BaseEpoch;
         Assert.Equal(SpkArcs.FilledArcStates, arc.Length);
         LabelAssert.Equal(Start, arc[0].Epoch);
@@ -556,7 +563,7 @@ public class PropagatedArcsEdgeTests
             Assert.Equal(expected.Velocity, arc[i].Velocity);
         }
 
-        _output.WriteLine($"MEASURE #540 filled arc {integrator}: tc = S + {span:F7} s, arcs [{string.Join(",", spacecraft.PropagatedArcs.Select(a => a.Length))}]");
+        _output.WriteLine($"MEASURE #540 filled arc {integrator}: tc = S + {span:F7} s, arcs [{string.Join(",", spacecraft.KernelArcs(window, step).Select(a => a.Length))}]");
     }
 
     /// <summary>
@@ -568,19 +575,27 @@ public class PropagatedArcsEdgeTests
     /// segment, carries the label of the impulse; Velocity-Verlet integrates its step to the tick of that label (#572), so
     /// the closing state is at its label and the read is the output to the interpolation (on 2026-11-10 the label was up
     /// to half a tick off the end of the segment, 0.46, 0.08 and 0.03 tick here, the read 3.96e-4 m off at 8.6 km/s, #638;
-    /// the label offset measured 0 on 1 995 events of both integrators, 2026-12-02).
+    /// the label offset measured 0 on 1 995 events of both integrators, 2026-12-02). The grid is that of a TT window, whose
+    /// steps are those of Velocity-Verlet about the Earth (#955, C10): its labels are TT labels, rounded to their tick, where
+    /// the outputs of 11.x carried the TDB labels of the time argument, so that on the chain of four a grid point the TDB
+    /// label put at tc lies a tick before it (at 10 s 1, 0 and 3 at tc, one tick after and one tick before with the TDB
+    /// labels, 0, 0 and 4 now; at 60 s 4, 0, 0 and 3, 0, 1), every point within a tick of its impulse as before.
     /// </summary>
     [Theory]
     [InlineData("Apogee|VVd|10|Propagate|ICRF|Earth", 1, 0, 0)]
-    [InlineData("Chain4|VVd|10|Propagate|ICRF|Earth", 1, 0, 3)]
-    [InlineData("Chain4|VVd|60|Propagate|ICRF|Earth", 4, 0, 0)]
+    [InlineData("Chain4|VVd|10|Propagate|ICRF|Earth", 0, 0, 4)]
+    [InlineData("Chain4|VVd|60|Propagate|ICRF|Earth", 3, 0, 1)]
     public void VelocityVerletOutputAtTheImpulse_IsNotStored(string key, int expectedAtTc, int expectedTickAfter, int expectedTickBefore)
     {
         using var run = PropagatedArcsTests.ArcRun.Run(-(5530 + Array.IndexOf(PropagatedArcsTests.AllCases, key)), key, writeKernel: false);
-        var stored = run.Spacecraft.PropagatedStates;
+        // The grid of the SPK in TT, the time argument about the Earth, whose steps Velocity-Verlet takes from the start: the
+        // instants of the outputs of 11.x (#955, C10)
+        var ttWindow = new Window(run.Window.StartDate.ToTT(), run.Window.EndDate.ToTT());
+        var stored = run.Spacecraft.KernelArcs(ttWindow, run.Step).SelectMany(arc => arc).ToArray();
+        var grid = run.Solution.Sample(ttWindow, run.Step);
         int atImpulses = 0;
         double worst = 0.0, worstBefore = 0.0;
-        foreach (var output in run.Solution.RecordGridStates())
+        foreach (var output in grid)
         {
             var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= SpkArcs.SameEpochTolerance);
             if (tc == default) continue;
@@ -595,9 +610,9 @@ public class PropagatedArcsEdgeTests
                 worst = System.Math.Max(worst, error);
         }
 
-        int atTc = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Contains(o.Epoch));
-        int tickAfter = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
-        int tickBefore = run.Solution.RecordGridStates().Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
+        int atTc = grid.Count(o => run.ImpulseEpochs.Contains(o.Epoch));
+        int tickAfter = grid.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
+        int tickBefore = grid.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
         _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:E3} m");
         Assert.True(atImpulses > 0);
         Assert.Equal(expectedAtTc, atTc);
@@ -622,7 +637,7 @@ public class PropagatedArcsEdgeTests
         var window = new Window(Start, Start.AddHours(2.0));
         var step = TimeSpan.FromSeconds(10.0);
         var sourceSolution = source.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        var outputs = sourceSolution.RecordGridStates().Take(200).ToArray();
+        var outputs = sourceSolution.Sample(window, step).Take(200).ToArray();
 
         // Without a propagation: one arc, the former read
         var added = new Spacecraft(-5542, "PE5542", 1000.0, Leo(earth), 3000.0, new Clock("PE5542_CLK", 65536));
@@ -663,10 +678,11 @@ public class PropagatedArcsEdgeTests
         var (propagated, _) = Apogee(-5543, Leo(earth), earth);
         propagated.AddPropagatedStates(new StateVector(Leo(earth).Position, Leo(earth).Velocity, earth, Start.AddSeconds(3.3), Frame.ICRF));
         var solution = propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-        Assert.DoesNotContain(propagated.PropagatedStates, x => x.Epoch == Start.AddSeconds(3.3));
-        var arcs = propagated.PropagatedArcs;
+        Assert.Empty(propagated.PropagatedStates);
+        var arcs = propagated.KernelArcs(window, step);
+        Assert.DoesNotContain(arcs.SelectMany(arc => arc), x => x.Epoch == Start.AddSeconds(3.3));
         Assert.Throws<InvalidOperationException>(() => propagated.AddPropagatedStates(solution.GetStateVector(Start.AddSeconds(3.3))));
-        Assert.Equal(arcs.Select(a => a.Length), propagated.PropagatedArcs.Select(a => a.Length));
+        Assert.Equal(arcs.Select(a => a.Length), propagated.KernelArcs(window, step).Select(a => a.Length));
         LabelAssert.Equal(solution.Window, propagated.TrajectoryCoverage!.Value);
     }
 
@@ -690,7 +706,7 @@ public class PropagatedArcsEdgeTests
         var solution = sc.LastPropagation;
         var tc = solution.Segments[1].BaseEpoch;
         var directory = new DirectoryInfo("CosmographiaExport540");
-        await new CosmographiaExporter().ExportAsync(scenario, directory);
+        await new CosmographiaExporter().ExportAsync(scenario, directory, TimeSpan.FromSeconds(10.0));
         var spk = directory.GetFiles($"{sc.Name}.spk", SearchOption.AllDirectories).Single();
         SpiceApi.Instance.LoadKernels(spk);
         try

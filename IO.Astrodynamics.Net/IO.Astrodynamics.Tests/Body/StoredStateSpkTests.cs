@@ -336,19 +336,21 @@ public sealed class StoredStateSpkTests : IDisposable
         int index = Array.IndexOf(PropagatedArcsTests.AllCases, key);
         Assert.True(index >= 0, key);
         using var run = PropagatedArcsTests.ArcRun.Run(-(858200 + index), key, false);
-        var arcs = run.Spacecraft.PropagatedArcs;
+        var arcs = run.Arcs;
         Assert.True(arcs.Count >= 2, key);
         foreach (var arc in arcs) Assert.Same(arc, Spacecraft.SpkNodes(arc));
         var stored = arcs.Where((arc, k) => !(k > 0 && arc.Length == 1 && arc[0].Epoch == arcs[k - 1][^1].Epoch)).ToArray();
         var file = new FileInfo(Path.Combine(_root.FullName, $"run{index}.bsp"));
-        run.Spacecraft.WriteEphemeris(file);
+        run.Spacecraft.WriteEphemeris(file, run.Window, run.Step);
         Assert.Equal(SpkWriter.BuildType9(run.Spacecraft.NaifId, 1, stored), ReadShared(file.FullName));
         file.Delete();
     }
 
     /// <summary>
-    /// <see cref="Spacecraft.WriteKernels"/> writes the SPK of <see cref="Spacecraft.WriteEphemeris"/>, the state 11 ticks
-    /// after the last left out, and SPICE reads it within the thresholds, position and velocity, through the loaded set.
+    /// <see cref="Spacecraft.WriteKernels"/> over the window of the tables at their step, whose grid reads the tables at
+    /// their states and appends the end, the state 11 ticks after the last (#955, C10), writes the SPK of
+    /// <see cref="Spacecraft.WriteEphemeris(FileInfo)"/>, that state left out, and SPICE reads it within the thresholds,
+    /// position and velocity, through the loaded set.
     /// </summary>
     [Fact]
     public void WriteKernels_LeavesTheNearStateOut()
@@ -364,7 +366,7 @@ public sealed class StoredStateSpkTests : IDisposable
         Assert.Equal(61, Segment(expected).Count);
 
         double position = 0.0, velocity = 0.0;
-        using (var kernels = sc.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "kernels"))))
+        using (var kernels = sc.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "kernels")), new Window(Start, extra.Epoch), TimeSpan.FromSeconds(60.0)))
         {
             Assert.Equal(expected, ReadShared(kernels.Ephemeris.FullName));
             foreach (var epoch in Around(3600.0, extra))
@@ -382,10 +384,10 @@ public sealed class StoredStateSpkTests : IDisposable
     }
 
     /// <summary>
-    /// The Cosmographia export writes the SPK of <see cref="Spacecraft.WriteEphemeris"/>: a simulated spacecraft whose
-    /// trajectory is replaced by tables, its solution sampled every 60 s and one more state 11 ticks after the last, which
-    /// the export leaves out. A spacecraft that holds a solution refuses tables (#955, C5), so the solution is dropped by
-    /// the internal re-arm first, its attitude record given back as it was.
+    /// The Cosmographia export writes the SPK of <see cref="Spacecraft.WriteEphemeris(FileInfo, Window, TimeSpan)"/> over the
+    /// window of the scenario at its step (#955, C10): a simulated spacecraft whose grid, at a step of 60 s less one tick, puts
+    /// its last point 10 ticks before the end of the window, which the grid appends however close: the export leaves that
+    /// point out, the end in its place (#858).
     /// </summary>
     [Fact]
     public async Task Export_LeavesTheNearStateOut()
@@ -399,27 +401,20 @@ public sealed class StoredStateSpkTests : IDisposable
             new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, Time.J2000Tdb, Frame.ICRF), 2000.0, new Clock("CLK858", 65536));
         scenario.AddSpacecraft(sc);
         scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
-        var states = sc.LastPropagation.Sample(window, TimeSpan.FromSeconds(60.0));
-        var attitudes = sc.Frame.AttitudeNodes().ToArray();
-        sc.DropTrajectoryAndAttitudes();
-        var last = states[^1];
-        sc.AddPropagatedStates([.. states, new StateVector(last.Position + last.Velocity * 1.1e-6, last.Velocity, last.Observer, last.Epoch.Add(TimeSpan.FromTicks(11)), last.Frame)]);
-        foreach (var attitude in attitudes)
-        {
-            sc.Frame.AddStateOrientationToIcrf(new StateOrientation(attitude.Rotation, Vector3.Zero, attitude.Epoch, sc.Frame));
-        }
+        var step = TimeSpan.FromSeconds(60.0) - TimeSpan.FromTicks(1);
 
-        var arc = Assert.Single(sc.PropagatedArcs);
+        var arc = Assert.Single(sc.KernelArcs(window, step));
         Assert.Equal(12, arc.Length);
+        Assert.Equal(10, (arc[^1].Epoch - arc[^2].Epoch).Ticks);
 
         var file = new FileInfo(Path.Combine(_root.FullName, "sc858.bsp"));
-        sc.WriteEphemeris(file);
+        sc.WriteEphemeris(file, window, step);
         var expected = ReadShared(file.FullName);
         file.Delete();
         Assert.Equal(11, Segment(expected).Count);
 
         var output = Directory.CreateDirectory(Path.Combine(_root.FullName, "export"));
-        await new CosmographiaExporter().ExportAsync(scenario, output);
+        await new CosmographiaExporter().ExportAsync(scenario, output, step);
         var exported = Directory.EnumerateFiles(Path.Combine(output.FullName, "Spk858_Export", "Spacecrafts", "SC858", "Ephemeris")).Single();
         Assert.Equal(expected, ReadShared(exported));
     }
