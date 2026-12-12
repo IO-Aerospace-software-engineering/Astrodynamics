@@ -72,10 +72,10 @@ public sealed class SpacecraftKernels : IDisposable
     /// <summary>The frame kernel of the spacecraft frame, <c>&lt;spacecraft&gt;.tf</c> (<see cref="SpacecraftFrame.Write"/>).</summary>
     public FileInfo Frame { get; }
 
-    /// <summary>The SPK of the propagated trajectory, <c>&lt;spacecraft&gt;.bsp</c> (<see cref="Spacecraft.WriteEphemeris"/>).</summary>
+    /// <summary>The SPK of the propagated trajectory, <c>&lt;spacecraft&gt;.bsp</c> (<see cref="Spacecraft.WriteEphemeris(FileInfo, TimeSystem.Window, System.TimeSpan)"/>).</summary>
     public FileInfo Ephemeris { get; }
 
-    /// <summary>The CK of the attitude, <c>&lt;spacecraft&gt;.bc</c> (<see cref="Spacecraft.WriteOrientation"/>).</summary>
+    /// <summary>The CK of the attitude, <c>&lt;spacecraft&gt;.bc</c> (<see cref="Spacecraft.WriteOrientation(FileInfo, TimeSystem.Window, System.TimeSpan)"/>).</summary>
     public FileInfo Orientation { get; }
 
     /// <summary>The frame and instrument kernels of each instrument, in the order of <see cref="Spacecraft.Instruments"/>.</summary>

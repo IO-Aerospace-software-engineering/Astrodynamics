@@ -96,7 +96,6 @@ public class ExecutedManeuverRecordTests
     private static PropagationOptions Options(Case c, string integrator = "RK") => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output,
         ThirdBodies = c.Frame == "SSB" ? [c.Earth, new CelestialBody(Stars.Sun, Frames.Frame.ICRF, S)] : [c.Earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };

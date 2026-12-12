@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Linq;
 using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -80,7 +81,12 @@ public class SolutionWindowTests
         Assert.Equal(Frames.Frame.TEME, solution.Frame);
 
         // At each sample, SGP4 itself, bit for bit, in TEME about the Earth
-        foreach (var epoch in propagator.SampleEpochs)
+        // The samples, the nodes of its solution: the start of each of its steps (its cumulative time, the ticks from the
+        // start), then the window end (#598)
+        var nodes = solution.Segments.Single().Steps
+            .Select(step => solution.Segments[0].BaseEpoch.Add(TimeSpan.FromTicks((long)System.Math.Round(step.CumulativeTime * TimeSpan.TicksPerSecond))))
+            .Append(propagator.Window.EndDate).ToArray();
+        foreach (var epoch in nodes)
         {
             var read = solution.GetStateVector(epoch);
             var sgp4 = tle.ToStateVector(epoch);
@@ -120,7 +126,6 @@ public class SolutionWindowTests
             Integrator = kind == "VV"
                 ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
                 : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-            OutputStep = Step,
             ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
             CovariancePropagation = CovariancePropagationOptions.None
         };
@@ -165,7 +170,8 @@ public class SolutionWindowTests
     [InlineData("RK", "SSB", TimeScale.TDB)]
     public void TheWindowOfANumericalSolution_IsTheWindowInTdb_ToOneTick(string kind, string orbit, TimeScale scale)
     {
-        // Arrange: a window the output step does not divide, so that the propagation ends at the window end
+        // Arrange: a window 60 s does not divide (the output step that, before #955, decided whether the propagation ended
+        // at the window end)
         var start = new TimeSystem.Time(2021, 1, 1, 12, 0, 0, scale);
         var window = new Window(start, start.AddSeconds(orbit == "SSB" ? 86430.0 : 7230.0));
 

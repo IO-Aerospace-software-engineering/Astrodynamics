@@ -74,7 +74,6 @@ public class SpacecraftKernelsTests
         spacecraft.Propagate(new Window(Start, End), new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            OutputStep = TimeSpan.FromSeconds(10.0),
             ThirdBodies = [earth, sun, moon]
         });
 
@@ -91,8 +90,9 @@ public class SpacecraftKernelsTests
         // The CK writer encodes its epochs with the clock kernel
         SpiceApi.Instance.LoadKernels(new FileInfo(stem + ".tsc"));
         spacecraft.Frame.Write(new FileInfo(stem + ".tf"));
-        spacecraft.WriteEphemeris(new FileInfo(stem + ".bsp"));
-        spacecraft.WriteOrientation(new FileInfo(stem + ".bc"));
+        // The SPK and the CK every 10 s over the propagation (#955, C10: the output step before 12.0.0)
+        spacecraft.WriteEphemeris(new FileInfo(stem + ".bsp"), new Window(Start, End), TimeSpan.FromSeconds(10.0));
+        spacecraft.WriteOrientation(new FileInfo(stem + ".bc"), new Window(Start, End), TimeSpan.FromSeconds(10.0));
         // Loaded for the references read before a command (the commands load the directory again)
         SpiceApi.Instance.LoadKernels(new DirectoryInfo(directory));
         _kernels = directory;

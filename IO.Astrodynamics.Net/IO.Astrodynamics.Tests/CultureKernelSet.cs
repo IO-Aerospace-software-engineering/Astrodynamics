@@ -59,8 +59,8 @@ internal static class CultureKernelSet
 
     /// <summary>
     /// Simulates the spacecraft and the site of <see cref="Build"/>, with a second site of the same id named
-    /// <c>&lt;site&gt;_J</c> on Jupiter, for an hour from 2021-01-01 TDB (Velocity-Verlet at 10 s, outputs every 10 s) and
-    /// exports the scenario to Cosmographia into <paramref name="directory"/>. The Jupiter site gives the catalog a body
+    /// <c>&lt;site&gt;_J</c> on Jupiter, for an hour from 2021-01-01 TDB (Velocity-Verlet at 10 s) and
+    /// exports the scenario to Cosmographia, its kernels every 10 s, into <paramref name="directory"/>. The Jupiter site gives the catalog a body
     /// whose name holds an I (<c>jupiter-features.json</c>, #798).
     /// </summary>
     internal static async Task ExportAsync(Spacecraft spacecraft, Site site, DirectoryInfo directory)
@@ -74,9 +74,9 @@ internal static class CultureKernelSet
         scenario.AddSite(new Site(site.Id, site.Name + "_J", jupiter, new Planetodetic(1.0, 0.2, 0.0)));
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = System.TimeSpan.FromSeconds(10.0) }, OutputStep = System.TimeSpan.FromSeconds(10.0)
+            Integrator = new VVIntegratorOptions { Step = System.TimeSpan.FromSeconds(10.0) }
         });
-        await new CosmographiaExporter().ExportAsync(scenario, directory);
+        await new CosmographiaExporter().ExportAsync(scenario, directory, System.TimeSpan.FromSeconds(10.0));
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ internal static class CultureKernelSet
         var window = new TimeSystem.Window(start, start.AddMinutes(10.0));
         var options = new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(60.0)
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
         };
         Spacecraft NewSpacecraft(int id, string name, params string[] instruments)
         {
@@ -125,7 +125,7 @@ internal static class CultureKernelSet
             scenario.Simulate(options);
             try
             {
-                await new CosmographiaExporter().ExportAsync(scenario, output);
+                await new CosmographiaExporter().ExportAsync(scenario, output, TimeSpan.FromSeconds(60.0));
                 return "ACCEPTED";
             }
             catch (InvalidOperationException exception)
@@ -151,11 +151,11 @@ internal static class CultureKernelSet
         var other = NewSpacecraft(-1828, "CI825_DI");
         loaded.Propagate(window, options);
         other.Propagate(window, options);
-        using (loaded.WriteKernels(output.CreateSubdirectory("loaded")))
+        using (loaded.WriteKernels(output.CreateSubdirectory("loaded"), window, TimeSpan.FromSeconds(60.0)))
         {
             try
             {
-                using (other.WriteKernels(output.CreateSubdirectory("other")))
+                using (other.WriteKernels(output.CreateSubdirectory("other"), window, TimeSpan.FromSeconds(60.0)))
                 {
                 }
 

@@ -102,7 +102,7 @@ namespace IO.Astrodynamics.Tests.Body
             scenario.AddSpacecraft(spacecraft);
 
             //Execute scenario
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
             // The reference: SPICE gftfov on the kernels that the library writes from the same propagation, the SPK of
             // the spacecraft, its clock, frame and orientation, and the frame and the kernel of the instrument; written
@@ -176,10 +176,12 @@ namespace IO.Astrodynamics.Tests.Body
                     Load(file);
                 }
 
-                spacecraft.WriteEphemeris(files[4]);
+                // The SPK and the CK every second over the propagation (#955, C10: its output step before 12.0.0)
+                var kernelWindow = FieldOfViewKernels.KernelWindow(spacecraft);
+                spacecraft.WriteEphemeris(files[4], kernelWindow, TimeSpan.FromSeconds(1.0));
                 Load(files[4]);
 
-                spacecraft.WriteOrientation(files[5]);
+                spacecraft.WriteOrientation(files[5], kernelWindow, TimeSpan.FromSeconds(1.0));
                 Load(files[5]);
 
                 return SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(searchWindow, spacecraft.NaifId,

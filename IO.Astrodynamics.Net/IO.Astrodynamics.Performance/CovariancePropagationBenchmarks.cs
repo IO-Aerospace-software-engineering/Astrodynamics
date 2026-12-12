@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using BenchmarkDotNet.Attributes;
@@ -39,8 +40,9 @@ public enum VariationalMode
 /// The cost of the covariance propagation (G1 of the specification of phase 2, feature 1): RK7(8) at 1e-11 over one day
 /// on R2 (LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag) and R4 (GEO, EGM2008 70×70, Sun, Moon, the barycentres
 /// of Mercury to Neptune, SRP), the reference cases of the tests (<c>ReferenceCases</c>), without the variational
-/// equations, with the state transition matrix only and with the covariance, outputs every hour and every minute.
-/// Informative: no threshold.
+/// equations, with the state transition matrix only and with the covariance, then the states of the solution every hour
+/// and every minute, <see cref="PropagationSolution.Sample"/>, with their covariance in covariance mode (#955, C14: before
+/// 12.0.0 the run computed them as its outputs, <c>OutputStepSeconds</c>). Informative: no threshold.
 /// </summary>
 /// <remarks>
 /// One cold propagation per iteration, the propagator built outside the measurement. The spacecraft of the reference
@@ -68,7 +70,10 @@ public class CovariancePropagationBenchmarks
     [Params(VariationalMode.None, VariationalMode.StateTransitionOnly, VariationalMode.Covariance)]
     public VariationalMode Mode { get; set; }
 
-    [Params(3600, 60)] public int OutputStepSeconds { get; set; }
+    /// <summary>The step of the grid of states read after the propagation, s.</summary>
+    [Params(3600, 60)] public int SampleStepSeconds { get; set; }
+
+    private Window _window;
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -116,10 +121,10 @@ public class CovariancePropagationBenchmarks
                     ? _drag ? new ConsiderParameters(dragCoefficientSigma: 0.1) : new ConsiderParameters(reflectivityCoefficientSigma: 0.1)
                     : null
             };
-        _propagator = new CentralBodyPropagator(new Window(Epoch, Epoch.AddDays(1.0)), spacecraft, new PropagationOptions
+        _window = new Window(Epoch, Epoch.AddDays(1.0));
+        _propagator = new CentralBodyPropagator(_window, spacecraft, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = Tolerance, RelativeTolerance = Tolerance },
-            OutputStep = TimeSpan.FromSeconds(OutputStepSeconds),
             ThirdBodies = _bodies,
             AtmosphericDrag = _drag,
             SolarRadiationPressure = _srp,
@@ -128,7 +133,8 @@ public class CovariancePropagationBenchmarks
     }
 
     [Benchmark(Description = "RK7(8) one day")]
-    public PropagationSolution Propagate() => _propagator.Propagate();
+    public IReadOnlyList<StateVector> Propagate() =>
+        _propagator.Propagate().Sample(_window, TimeSpan.FromSeconds(SampleStepSeconds));
 
     /// <summary>The spacecraft of the reference cases: 100 kg, 10 m², Cd 2.2, Cr 1.5.</summary>
     internal static Spacecraft NewSpacecraft(int naifId, StateVector start) =>
@@ -204,7 +210,6 @@ public class ConjunctionCovarianceBenchmarks
                     AbsoluteTolerance = CovariancePropagationBenchmarks.Tolerance,
                     RelativeTolerance = CovariancePropagationBenchmarks.Tolerance
                 },
-                OutputStep = TimeSpan.FromSeconds(60.0),
                 ThirdBodies = bodies,
                 AtmosphericDrag = true,
                 CovariancePropagation = CovariancePropagationOptions.None
@@ -331,7 +336,6 @@ public class AvoidanceWithoutPropagatedCovarianceBenchmarks
                     RelativeTolerance = CovariancePropagationBenchmarks.Tolerance
                 }
                 : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-            OutputStep = TimeSpan.FromSeconds(rk78 ? 60.0 : 1.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None

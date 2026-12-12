@@ -58,7 +58,7 @@ public class MonteCarloPropagatorTests
             Seed = seed,
             TemplateSpacecraft = template,
             Window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(1)),
-            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = [new CelestialBody(PlanetsAndMoons.Earth), Stars.SunBody, PlanetsAndMoons.MoonBody] },
+            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = [new CelestialBody(PlanetsAndMoons.Earth), Stars.SunBody, PlanetsAndMoons.MoonBody] },
         };
     }
 
@@ -201,7 +201,7 @@ public class MonteCarloPropagatorTests
             Seed = 42,
             TemplateSpacecraft = null,
             Window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(1)),
-            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = Array.Empty<CelestialItem>() },
+            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = Array.Empty<CelestialItem>() },
         };
 
         Assert.Throws<ArgumentNullException>(() => MonteCarloPropagator.Propagate(config));
@@ -226,7 +226,7 @@ public class MonteCarloPropagatorTests
             Seed = 42,
             TemplateSpacecraft = sc,
             Window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(1)),
-            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = [earth] },
+            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = [earth] },
         };
 
         Assert.Throws<ArgumentException>(() => MonteCarloPropagator.Propagate(config));
@@ -246,7 +246,7 @@ public class MonteCarloPropagatorTests
             Window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddMinutes(10)),
             Propagation = new PropagationOptions
             {
-                Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60),
+                Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, 
                 ThirdBodies =
                 [
                     new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
@@ -289,7 +289,7 @@ public class MonteCarloPropagatorTests
             Seed = 675,
             TemplateSpacecraft = new Spacecraft(-1675, "TemeTemplate", 100.0, nominal, 10000.0, new Clock("clk675", 256)),
             Window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddMinutes(10)),
-            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = [new CelestialBody(PlanetsAndMoons.Earth)] },
+            Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = [new CelestialBody(PlanetsAndMoons.Earth)] },
             BaseNaifId = -1680
         };
         var samples = StateSampler.Sample(nominal, 3, 675);
@@ -306,9 +306,10 @@ public class MonteCarloPropagatorTests
             var solution = runs.Results[k].Solution;
             var rotated = samples[k].ToFrame(Frames.Frame.ICRF).ToStateVector();
             Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-            Assert.Equal(Frames.Frame.ICRF, solution.RecordGridStates()[0].Frame);
-            Assert.Equal(rotated.Position, solution.RecordGridStates()[0].Position);
-            Assert.Equal(rotated.Velocity, solution.RecordGridStates()[0].Velocity);
+            var start = solution.GetStateVector(solution.Window.StartDate);
+            Assert.Equal(Frames.Frame.ICRF, start.Frame);
+            Assert.Equal(rotated.Position, start.Position);
+            Assert.Equal(rotated.Velocity, start.Velocity);
         }
 
         Assert.Equal(3, campaign.SuccessCount);

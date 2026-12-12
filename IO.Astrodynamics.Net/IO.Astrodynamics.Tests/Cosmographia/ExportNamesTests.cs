@@ -34,6 +34,9 @@ namespace IO.Astrodynamics.Tests.Cosmographia;
 /// </summary>
 public class ExportNamesTests
 {
+    // The step of the SPK and the CK of the export (#955, C10), the output step the scenario was simulated at before 12.0.0
+    private static readonly TimeSpan ExportStep = TimeSpan.FromSeconds(60.0);
+
     private const string Mission = "Names823";
     private const string ScenarioName = "Export";
     private static readonly TimeSystem.Time Start = TimeSystem.Time.J2000Tdb.AddYears(21);
@@ -71,7 +74,7 @@ public class ExportNamesTests
         new(id, name, 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, Start), 0.1, 0.1, 0, 0, 0, 0, Start);
 
     private static void Simulate(Scenario scenario) =>
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }});
 
     private static string[] Entries(DirectoryInfo directory) =>
         Directory.EnumerateFileSystemEntries(directory.FullName, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
@@ -90,7 +93,7 @@ public class ExportNamesTests
             var scratchRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "scratch"));
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output));
+                () => new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output, ExportStep));
 
             Assert.Equal(before, Entries(output));
             Assert.Equal("previous export", File.ReadAllText(Path.Combine(previous.FullName, "marker.txt")));
@@ -108,7 +111,7 @@ public class ExportNamesTests
     private static async Task<string> ExportedAsync(Scenario scenario, DirectoryInfo root)
     {
         var output = Directory.CreateDirectory(Path.Combine(root.FullName, "output"));
-        await new CosmographiaExporter().ExportAsync(scenario, output);
+        await new CosmographiaExporter().ExportAsync(scenario, output, ExportStep);
         return Path.Combine(output.FullName, $"{Mission}_{ScenarioName}");
     }
 

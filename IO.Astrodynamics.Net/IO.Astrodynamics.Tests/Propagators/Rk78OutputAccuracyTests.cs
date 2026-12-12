@@ -20,9 +20,10 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.Tests.Propagators;
 
 /// <summary>
-/// The states of an RK7(8) propagation between its accepted steps (#363): output states, states at any epoch, event
-/// location and restart after a maneuver, against independent references (the two-body solution in universal variables,
-/// a propagation that stops at the epoch).
+/// The states of an RK7(8) propagation between its accepted steps (#363): states on a grid
+/// (<see cref="PropagationSolution.Sample"/>, the output states before #955), states at any epoch, event location and
+/// restart after a maneuver, against independent references (the two-body solution in universal variables, a
+/// propagation that stops at the epoch).
 /// </summary>
 public class Rk78OutputAccuracyTests
 {
@@ -48,9 +49,10 @@ public class Rk78OutputAccuracyTests
     };
 
     /// <summary>
-    /// The case of #363: 400 km LEO, point-mass Earth, 3 h, outputs every 10 s, against the exact two-body solution.
-    /// The output states used to come from a cubic Hermite interpolation, off by up to 101 m at the default tolerance.
-    /// An output is now a shortened step from the start of its accepted step, so its error is the error carried by the
+    /// The case of #363: 400 km LEO, point-mass Earth, 3 h, the states every 10 s of TT (the instants of the former output
+    /// states, <see cref="PropagationSolution.Sample"/> over a TT window), against the exact two-body solution. The output
+    /// states used to come from a cubic Hermite interpolation, off by up to 101 m at the default tolerance. A state is
+    /// now a shortened step from the start of its accepted step, so its error is the error carried by the
     /// start of the step plus the local error of a step shorter than the accepted one: it stays at the level of the
     /// errors at the step ends. Measured worst errors, step ends then outputs: 1.477e-2 m and 1.670e-5 m/s for both at
     /// 1e-9; 1.443e-4 m and 1.619e-7 m/s for both at 1e-11; 8.288e-7 m and 8.272e-7 m, 9.440e-10 m/s and 9.525e-10 m/s
@@ -65,19 +67,20 @@ public class Rk78OutputAccuracyTests
         double mu = _pointMassEarth.GM;
 
         // Act
-        var solution = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(3.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { _pointMassEarth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(3.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { _pointMassEarth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var grid = solution.Sample(new TimeSystem.Window(Start.ToTT(), Start.AddHours(3.0).ToTT()), TimeSpan.FromSeconds(10.0));
 
         // Assert
         var segment = solution.Segments.Single();
         double stepEndError = segment.Steps.Max(step =>
             PositionError(mu, initial, step.CumulativeTime + step.StepSizeSeconds, step.EndPosition));
-        double outputError = solution.RecordGridStates().Max(state =>
+        double outputError = grid.Max(state =>
             PositionError(mu, initial, Elapsed(state.Epoch), state.Position));
         double stepEndVelocityError = segment.Steps.Max(step =>
             VelocityError(mu, initial, step.CumulativeTime + step.StepSizeSeconds, step.EndVelocity));
-        double outputVelocityError = solution.RecordGridStates().Max(state =>
+        double outputVelocityError = grid.Max(state =>
             VelocityError(mu, initial, Elapsed(state.Epoch), state.Velocity));
-        double hermiteError = solution.RecordGridStates().Max(state =>
+        double hermiteError = grid.Max(state =>
         {
             double t = Elapsed(state.Epoch);
             return PositionError(mu, initial, t, segment.InterpolateAt(t).position);
@@ -106,7 +109,7 @@ public class Rk78OutputAccuracyTests
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, earth);
-        var full = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        var full = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         var segment = full.Segments.Single();
         var te = Start.AddSeconds(3000.25);
         double t = (te - Start).TotalSeconds;
@@ -115,7 +118,7 @@ public class Rk78OutputAccuracyTests
 
         // Act
         var (position, velocity) = full.InterpolateAt(te);
-        var stopped = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, te), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(t), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        var stopped = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, te), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         var last = stopped.Segments.Single().Steps[^1];
@@ -123,7 +126,7 @@ public class Rk78OutputAccuracyTests
         _output.WriteLine($"cubic Hermite against the propagation stopping at te: {(hermitePosition - last.EndPosition).Magnitude():E3} m");
         AssertSameBits(last.EndPosition, position, "position");
         AssertSameBits(last.EndVelocity, velocity, "velocity");
-        AssertSameBits(last.EndPosition, stopped.RecordGridStates()[^1].Position, "last output of the stopped propagation");
+        AssertSameBits(last.EndPosition, stopped.GetStateVector(stopped.Window.EndDate).Position, "end of the stopped propagation");
     }
 
     /// <summary>
@@ -187,7 +190,7 @@ public class Rk78OutputAccuracyTests
 
         // Act
         var solution = spacecraft.PropagateWithVariational(new TimeSystem.Window(Start, end),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _pointMassEarth } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _pointMassEarth } },
             new VariationalOptions(ForceParameters.None));
 
         // Assert: the event at the perigee, half a period after the apogee
@@ -226,7 +229,7 @@ public class Rk78OutputAccuracyTests
         AssertSameBits(rkVelocity + maneuver.DeltaV, restartVelocity, "velocity after the maneuver");
 
         // After the maneuver: the Keplerian solution from the state at the event, plus ΔV
-        var final = solution.RecordGridStates()[^1];
+        var final = solution.GetStateVector(solution.Window.EndDate);
         var (keplerFinal, _) = KeplerianStm.Propagate(mu, Position(keplerAtEvent),
             Velocity(keplerAtEvent) + maneuver.DeltaV, PropagationTimeArgument.Tt.SecondsBetween(after.BaseEpoch, final.Epoch));
         double finalError = (final.Position - Position(keplerFinal)).Magnitude();
@@ -249,7 +252,7 @@ public class Rk78OutputAccuracyTests
         double mu = _pointMassEarth.GM;
 
         // Act
-        var solution = spacecraft.Propagate(new TimeSystem.Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _pointMassEarth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new TimeSystem.Window(Start, Start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }, ThirdBodies = new CelestialItem[] { _pointMassEarth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: measured −5.28e-9 s from the Keplerian perigee with the TT time argument of #501 (Linux, 2026-11-01;
         // 6.57e-8 s before), a draw within the tick of the label of the event, held to twice that tick (2e-7 s), and the
@@ -307,7 +310,7 @@ public class Rk78OutputAccuracyTests
     {
         // Arrange
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, _pointMassEarth);
-        var solution = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(1.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, OutputStep = TimeSpan.FromSeconds(7.0), ThirdBodies = new CelestialItem[] { _pointMassEarth } });
+        var solution = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(1.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = new CelestialItem[] { _pointMassEarth } });
         var epoch = Start.AddSeconds(1234.5);
 
         // Act

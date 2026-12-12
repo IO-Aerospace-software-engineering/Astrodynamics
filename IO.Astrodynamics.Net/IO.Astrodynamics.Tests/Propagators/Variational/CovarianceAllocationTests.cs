@@ -15,7 +15,7 @@ using Matrix = IO.Astrodynamics.Math.Matrix;
 namespace IO.Astrodynamics.Tests.Propagators.Variational;
 
 /// <summary>
-/// The allocations of a propagation without activation and of an output state with its covariance, the two tests of
+/// The allocations of a propagation without activation and of a state read with its covariance, the two tests of
 /// <see cref="CovariancePropagationApiTests"/> that count the bytes their thread allocates
 /// (<c>GC.GetAllocatedBytesForCurrentThread</c>). The class runs alone, after the test classes that run in parallel
 /// (<see cref="CovarianceAllocationCollection"/>; #778, #791): each <c>LoadKernels</c> or <c>UnloadKernels</c> of
@@ -93,10 +93,10 @@ public class CovarianceAllocationTests : IClassFixture<PartialsTestCases>
     }
 
     [Fact]
-    public void Covariance_AnOutputStateAllocatesItsResultsOnly()
+    public void Covariance_AStateReadAllocatesItsResultsOnly()
     {
         // Arrange: a state inside a step, and the same evaluations without the covariance, warmed up
-        var solution = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Full });
+        var solution = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Full });
         var epoch = Start.AddSeconds(1234.5);
         solution.StateAndCovarianceAt(epoch);
         solution.InterpolateAt(epoch);

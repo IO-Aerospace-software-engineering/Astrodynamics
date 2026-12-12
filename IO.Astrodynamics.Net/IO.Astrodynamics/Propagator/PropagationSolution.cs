@@ -88,14 +88,6 @@ public sealed class PropagationSolution
     internal IReadOnlyList<ImpulseBoundary> Impulses { get; set; } = Array.Empty<ImpulseBoundary>();
 
     /// <summary>
-    /// The epochs the SPK and the CK of the spacecraft are written at, TDB labels in epoch order: every
-    /// <c>PropagationOptions.OutputStep</c> from the start in the time argument, then the end of the window (#741, choice 6
-    /// of #668). The grid of the former output states, which #955 keeps for the kernels until they take a window and a step
-    /// of their own; empty for a solution built otherwise.
-    /// </summary>
-    internal IReadOnlyList<Time> RecordEpochs { get; set; } = Array.Empty<Time>();
-
-    /// <summary>
     /// The attitude timeline of the run, frozen on its solution (#539, #955 C9): the attitude of the spacecraft at every
     /// epoch of the solution, its law evaluated on the state there; null for a solution of <see cref="TlePropagator"/> or
     /// one built by hand.
@@ -322,7 +314,7 @@ public sealed class PropagationSolution
     /// </para>
     /// <para>
     /// Internal since 11.0.0 (decision 54 of #668, decided by S. Guillet, 2026-11-23): the library's readers that rely on
-    /// its clamp (the attitude samples, the grid of the SPK, the conjunction analysis); the public reader is
+    /// its clamp (the reads of the spacecraft, the SPK, the conjunction analysis); the public reader is
     /// <see cref="GetStateVector"/>, which names the frame and the observer and throws outside <see cref="Window"/>.
     /// </para>
     /// </remarks>
@@ -714,15 +706,15 @@ public sealed class PropagationSolution
     // The cumulative Y at an epoch, in a buffer of its size
     private double[] EvaluateY(in Time epoch, out int columns)
     {
-        var segment = VariationalSegmentAt(epoch, out double t);
-        if (Dynamics.Options == null)
+        CheckWithin(epoch);
+        if (Dynamics?.Options == null)
             throw new InvalidOperationException(
                 "The solution holds no variational data: the propagation did not integrate the variational equations.");
 
         columns = Dynamics.ColumnCount;
         var y = new double[VariationalEquations.StateDimension * columns];
         var q = new double[Dynamics.CarriedCovarianceLength];
-        Dynamics.Evaluate(segment, t, y, q);
+        EvaluateVariational(epoch, y, q);
         return y;
     }
 

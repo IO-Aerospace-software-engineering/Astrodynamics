@@ -77,7 +77,7 @@ public class SegmentBufferTests
     {
         return NewSpacecraft(mode == "Covariance").Propagate(window, new PropagationOptions
         {
-            Integrator = integrator, OutputStep = TimeSpan.FromSeconds(60.0), CovariancePropagation = Variational(mode)
+            Integrator = integrator, CovariancePropagation = Variational(mode)
         });
     }
 
@@ -194,7 +194,7 @@ public class SegmentBufferTests
         var options = new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(1e-5) },
-            OutputStep = TimeSpan.FromSeconds(60.0), CovariancePropagation = Variational(mode)
+            CovariancePropagation = Variational(mode)
         };
 
         // Act
@@ -308,7 +308,7 @@ public class SegmentBufferTests
         var options = new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromTicks(1) },
-            OutputStep = TimeSpan.FromSeconds(60.0), CovariancePropagation = CovariancePropagationOptions.None
+            CovariancePropagation = CovariancePropagationOptions.None
         };
 
         // Act

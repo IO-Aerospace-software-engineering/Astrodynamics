@@ -2544,7 +2544,7 @@ public class SpiceApi
     /// <remarks>
     ///     The rotation of a spacecraft's attitude in the frames' convention, spacecraft to reference, is its conjugate,
     ///     which <c>GetStateOrientationToIcrf</c> of the frame of a kernel-backed spacecraft returns. On a CK written by
-    ///     <see cref="Body.Spacecraft.Spacecraft.WriteOrientation"/> before 11.0.0, which holds the inverse of the
+    ///     <see cref="Body.Spacecraft.Spacecraft.WriteOrientation(FileInfo)"/> before 11.0.0, which holds the inverse of the
     ///     attitude (#529), this method returns that inverse.
     ///     Each record is the read of its epoch alone, in a buffer of the epochs read, whatever their number (#563: before
     ///     11.0.0 the proxy stepped its epoch by epoch += step, so that the epochs drifted from start + i·step and the last
@@ -2822,7 +2822,7 @@ public class SpiceApi
     /// <remarks>
     /// The records are enumerated once, before the SPICE lock, so that nothing of the caller's sequence runs under it
     /// (#661: before, under the lock, which a sequence that first read a static body class could deadlock, #623).
-    /// <see cref="Body.Spacecraft.Spacecraft.WriteOrientation"/> writes the attitude of a propagated spacecraft in this
+    /// <see cref="Body.Spacecraft.Spacecraft.WriteOrientation(FileInfo, TimeSystem.Window, TimeSpan)"/> writes the attitude of a propagated spacecraft in this
     /// convention, the conjugate of its rotation, in J2000. The native writer unloads the file it replaces and, once
     /// written, the file itself; like every native load and unload (<see cref="UnloadKernels(FileSystemInfo)"/>), it first closes and
     /// unloads every SPK, CK, binary PCK and EK whose file was deleted since its load (#668, second round). Before, the

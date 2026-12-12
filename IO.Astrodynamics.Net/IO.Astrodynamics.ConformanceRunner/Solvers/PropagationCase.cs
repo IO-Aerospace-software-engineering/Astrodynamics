@@ -32,14 +32,6 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IReadOnlyList<CelestialItem> Bodies,
     bool Drag, bool SolarRadiationPressure, TimeSpan StepSize)
 {
-    /// <summary>
-    /// The output step of the propagation: the length of the window, so that no output falls inside it. The solvers
-    /// read only the end of the window, and since #363 each RK7(8) output inside a step costs a shortened step (13
-    /// force evaluations): <see cref="StepSize"/>, 1 s in the suite, made the GEO 70x70 case 41 times slower (#426).
-    /// The accepted steps do not depend on the outputs, so the results are the same, bit for bit.
-    /// </summary>
-    public TimeSpan OutputStep => Window.Length;
-
     /// <summary>The atmosphere model of the suite's drag (spec.md section 12.1).</summary>
     public const string DragModel = "NRLMSISE-00";
 

@@ -60,7 +60,7 @@ public class OccultationStepInferenceTests
 
         spacecraft.Propagate(Day, new PropagationOptions
         {
-            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0),
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, 
             ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
         });
         return spacecraft;

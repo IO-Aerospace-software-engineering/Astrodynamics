@@ -83,7 +83,6 @@ public class CovariancePropagationTutorialSmokeTests
         var stm = spacecraft.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -111,7 +110,6 @@ public class CovariancePropagationTutorialSmokeTests
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -152,7 +150,6 @@ public class CovariancePropagationTutorialSmokeTests
         var withBurn = maneuvering.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -188,7 +185,6 @@ public class CovariancePropagationTutorialSmokeTests
         var fromRemediated = remediated.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -202,7 +198,6 @@ public class CovariancePropagationTutorialSmokeTests
         Assert.Throws<InvalidOperationException>(() => rejected.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance }
         }));
@@ -241,7 +236,6 @@ public class CovariancePropagationTutorialSmokeTests
             craft.Propagate(propagation, new PropagationOptions
             {
                 Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
-                OutputStep = TimeSpan.FromSeconds(60.0),
                 ThirdBodies = new CelestialItem[] { earth },
                 CovariancePropagation = CovariancePropagationOptions.None
             });

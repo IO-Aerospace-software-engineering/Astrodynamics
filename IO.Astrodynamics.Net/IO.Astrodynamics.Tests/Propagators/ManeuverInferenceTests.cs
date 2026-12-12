@@ -36,8 +36,8 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// preview reads the given values (IC-1 of the gap analysis of L5b).
 /// </summary>
 /// <remarks>
-/// The case: a 7 000 km orbit, e = 0.01, i = 0.5 rad, about a point-mass Earth from 2024-03-01 12:00 TDB, over 2 h with
-/// outputs every 60 s; in SSB mode the same orbit about the solar system barycentre, with the Earth and the Sun as third
+/// The case: a 7 000 km orbit, e = 0.01, i = 0.5 rad, about a point-mass Earth from 2024-03-01 12:00 TDB, over 2 h; in SSB
+/// mode the same orbit about the solar system barycentre, with the Earth and the Sun as third
 /// bodies. 1 000 kg dry, a tank of 1 000 kg, an engine of Isp 300 s at 10 kg/s.
 /// </remarks>
 public class ManeuverInferenceTests
@@ -52,7 +52,6 @@ public class ManeuverInferenceTests
 
     private static readonly Time S = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly Window TwoHours = new(S, S.AddHours(2.0));
-    private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private static int _nextId = -899000;
     private static int NextId() => Interlocked.Decrement(ref _nextId);
 
@@ -84,7 +83,6 @@ public class ManeuverInferenceTests
     private static PropagationOptions Options(CelestialBody earth, string integrator, bool ssb = false) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output,
         ThirdBodies = ssb ? [earth, new CelestialBody(Stars.Sun, Frame.ICRF, S)] : [earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -148,7 +146,7 @@ public class ManeuverInferenceTests
 
     // The largest angle between the axes two rotations give (the sign of a quaternion is free)
     // Measured by the CI of #820 at 5d97c750 (2026-11-25), identical on Linux x64, Windows x64 and macOS arm64, each threshold twice the worst rounded up at the second digit:
-    // - the front along the velocity of a plan of attitudes only, read on the attitude record at an output epoch,
+    // - the front along the velocity of a plan of attitudes only, read on the attitude every 60 s,
     //   3.004e-11 rad (RK7(8)) and 3.005e-11 rad (Velocity-Verlet);
     // - the SSB pointing, the boresight to the Moon, 2.058e-16 rad on both integrators;
     // - the SSB user attitude, the front to the position from the Earth, 1.684e-16 rad (RK7(8)), 6.603e-17 rad

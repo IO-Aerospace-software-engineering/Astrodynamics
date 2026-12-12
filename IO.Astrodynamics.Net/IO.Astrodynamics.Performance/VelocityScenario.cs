@@ -62,7 +62,6 @@ public class VelocityScenario
             new Propagator.PropagationOptions
             {
                 Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-                OutputStep = TimeSpan.FromSeconds(1.0),
                 ThirdBodies = new[] { _moon, _earth, _sun },
                 AtmosphericDrag = true,
                 SolarRadiationPressure = true
@@ -109,9 +108,10 @@ public class VelocityScenario
     }
 
     [Benchmark(Description = "SpacecraftPropagator per orbit (GeoPotentials // Moon and sun perturbation // Atmospheric drag // Solar radiation) ")]
-    public void Propagator()
+    public IReadOnlyList<StateVector> Propagator()
     {
-        _spacecraftPropagator.Propagate();
+        // The states every 1 s, the outputs 11.x computed inside the run (#955, C14)
+        return _spacecraftPropagator.Propagate().Sample(_spacecraftPropagator.Window, TimeSpan.FromSeconds(1.0));
     }
 
     // [Benchmark(Description = "IO Vector", Baseline = true)]

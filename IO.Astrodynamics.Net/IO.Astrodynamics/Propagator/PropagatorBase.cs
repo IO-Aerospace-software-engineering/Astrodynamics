@@ -34,14 +34,6 @@ public abstract class PropagatorBase : IPropagator
     public IIntegrator Integrator { get; }
 
     /// <summary>
-    /// The step of the grid the SPK and the CK of the spacecraft are written at (<see cref="PropagationSolution.RecordEpochs"/>):
-    /// <see cref="PropagationOptions.OutputStep"/> on the options path, 60 s otherwise, the window length for the internal
-    /// propagations of the conjunction analysis. #955 removes the output states and the sampled attitude record; the kernels
-    /// take a grid of their own in the last step of the same change.
-    /// </summary>
-    internal TimeSpan RecordStep { get; private protected set; } = TimeSpan.FromSeconds(60.0);
-
-    /// <summary>
     /// The initial state of the propagation, about its central body in its inertial frame at the start of the window. A
     /// subclass sets it in its constructor, before <see cref="Propagate"/>: the base initializes the integrator with it at
     /// the start of every run (#782, decision 23 of lot L4 of #668).
@@ -133,58 +125,6 @@ public abstract class PropagatorBase : IPropagator
 
     // The length of the window in seconds of the time argument, between its ends as the caller tagged them
     private readonly double _windowLength;
-
-    /// <summary>
-    /// The grid of the SPK and the CK of a propagation over <paramref name="tdbWindow"/>, of
-    /// <paramref name="windowLength"/> seconds of <paramref name="timeArgument"/>, every <paramref name="step"/>: start +
-    /// i·step in the time argument inside the window, labelled TDB, then the window end, in place of the last grid point
-    /// when that lies within step/10 of the end (#741) or past it (choice 6 of #668), and in TT in place of a last point
-    /// that misses the end by the drift between TT and the labels. The epochs of the output states of 11.x, bit for bit,
-    /// kept by #955 for the kernels only (<see cref="PropagationSolution.RecordEpochs"/>).
-    /// </summary>
-    internal static Time[] RecordGrid(PropagationTimeArgument timeArgument, double windowLength, in Window tdbWindow,
-        TimeSpan step)
-    {
-        double stepSeconds = step.TotalSeconds;
-        long gridCount = (long)System.Math.Round(windowLength / stepSeconds, MidpointRounding.AwayFromZero) + 1;
-        double gridDuration = (gridCount - 1) * stepSeconds;
-        long count;
-        bool lastAtWindowEnd;
-        if (timeArgument.EndsAtWindowEnd(windowLength, gridDuration) || gridDuration > windowLength)
-        {
-            count = gridCount;
-            lastAtWindowEnd = true;
-        }
-        else if (gridDuration == windowLength)
-        {
-            count = gridCount;
-            lastAtWindowEnd = false;
-        }
-        else
-        {
-            // The grid ends before the window (#741): the window end replaces its last point within step/10 of it, never
-            // the start, and is added otherwise
-            bool replaceLast = gridCount > 1 && (windowLength - gridDuration) * 10.0 < stepSeconds;
-            count = replaceLast ? gridCount : gridCount + 1;
-            lastAtWindowEnd = true;
-        }
-
-        if (count > Array.MaxLength)
-        {
-            throw new ArgumentOutOfRangeException(nameof(step), step,
-                $"The step gives {count} epochs over the window, more than an array holds.");
-        }
-
-        var epochs = new Time[count];
-        for (int i = 0; i < count; i++)
-        {
-            epochs[i] = lastAtWindowEnd && i == count - 1
-                ? tdbWindow.EndDate
-                : timeArgument.OutputEpoch(tdbWindow.StartDate, i, step);
-        }
-
-        return epochs;
-    }
 
     /// <summary>
     /// A propagator over TDB seconds.
@@ -1324,8 +1264,8 @@ public abstract class PropagatorBase : IPropagator
         // the slack of the end of the chain, counts as executed whatever follows (#794)
         _reachedTau = propagationDuration;
 
-        // 5. The solution, which the spacecraft reads (#955): no output state; the grid of the SPK and the CK, the rotation of
-        // its reads to ICRF and the impulses of the arcs of the SPK
+        // 5. The solution, which the spacecraft reads (#955): no output state; the rotation of its reads to ICRF and the
+        // impulses of the arcs of the SPK
         solution.WindowEnd = Window.EndDate;
         solution.Dynamics = dynamics;
         solution.ForceModel = PropagationForceModel.TryCreate(Integrator, solution, InitialState, cache, DynamicsSyncRoot,
@@ -1338,7 +1278,6 @@ public abstract class PropagatorBase : IPropagator
         solution.CovarianceAbsence = CovarianceAbsence;
         solution.Maneuvers = _executed.AsReadOnly();
         solution.Impulses = _impulses.AsReadOnly();
-        solution.RecordEpochs = Array.AsReadOnly(RecordGrid(TimeArgument, _windowLength, Window, RecordStep));
         // The rotation of the inertial frame of the propagation to ICRF (ValidateInertialFrame), constant, read once at the
         // start of the window, so that no static frame keeps an orientation per epoch
         solution.ToIcrfRotation = InitialState.Frame == Frame.ICRF

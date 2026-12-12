@@ -100,7 +100,6 @@ internal static class NumericalPropagationPage
         var options = new PropagationOptions
         {
             Integrator = integrator,
-            OutputStep = TimeSpan.FromSeconds(10.0),
             ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
         };
 
@@ -137,7 +136,6 @@ internal static class NumericalPropagationPage
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
             Integrator = integrator,
-            OutputStep = TimeSpan.FromSeconds(10.0),
             ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
             AtmosphericDrag = true,
             SolarRadiationPressure = true
@@ -160,7 +158,6 @@ internal static class NumericalPropagationPage
         var solution = spacecraft.Propagate(new Window(epoch, epoch.AddHours(2)), new PropagationOptions
         {
             Integrator = integrator,
-            OutputStep = TimeSpan.FromSeconds(10),
             ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
             AlbedoRadiationPressure = true,
             ThermalRadiationPressure = true

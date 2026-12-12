@@ -160,7 +160,7 @@ internal static class ConjunctionAssessmentPage
         #region docs/tutorials/conjunction-assessment.md:6
         // Inputs: step (TimeSpan), protectedSpacecraft and secondarySpacecraft (Spacecraft), window (Window),
         //   perturbingBodies (CelestialItem[])
-        var options = new PropagationOptions { OutputStep = step, ThirdBodies = perturbingBodies };
+        var options = new PropagationOptions { ThirdBodies = perturbingBodies };
         var protectedTrajectory = protectedSpacecraft.Propagate(window, options);
         var secondaryTrajectory = secondarySpacecraft.Propagate(window, options);
 
@@ -180,7 +180,6 @@ internal static class ConjunctionAssessmentPage
         var options = new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = step,
             ThirdBodies = perturbingBodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,

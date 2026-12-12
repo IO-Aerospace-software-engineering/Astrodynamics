@@ -14,7 +14,8 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// opens it, the states of the grid strictly inside it and the state before the impulse that closes it, both at the
 /// impulse's epoch. A state of the grid closer to an impulse than <see cref="DropFraction"/> of its distance to the next
 /// one away from it is dropped, the impulse's state kept: two nodes that close make the interpolation ill-conditioned. The
-/// first and the last state of the grid, the ends of the window, are always kept. An arc bounded by an impulse and holding
+/// first and the last state of the grid, the ends of the window, are kept, but where an impulse falls on an end: there the
+/// state the impulse gives (the start) or the state before it (the end) takes its place. An arc bounded by an impulse and holding
 /// fewer than <see cref="MinimumArcStates"/> states takes <see cref="FilledArcStates"/> states of the solution, evenly
 /// spaced over it, its two ends kept, when they can be <see cref="MinimumFillSpacing"/> apart. An arc of zero length (two
 /// impulses at one event), or between two impulses and not longer than <see cref="SameEpochTolerance"/>, is not written;

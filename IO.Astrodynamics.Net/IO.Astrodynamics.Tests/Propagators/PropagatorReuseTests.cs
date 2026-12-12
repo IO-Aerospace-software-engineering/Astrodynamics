@@ -43,8 +43,9 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <para>
 /// <b>The reference.</b> A spacecraft built identically and never propagated, run once by a propagator built identically:
 /// the state an instance keeps between two runs is the defect, so the instance that keeps nothing is the reference.
-/// Compared bit for bit, never with a tolerance: the outputs (position, velocity, epoch, covariance), the steps of every
-/// segment (start, size, end state), the stored states arc by arc, the attitude record as rotation angles (exactly zero),
+/// Compared bit for bit, never with a tolerance: the states every 60 s (<see cref="PropagationSolution.Sample"/>: position,
+/// velocity, epoch, covariance), the steps of every segment (start, size, end state), the states the SPK writes at 60 s arc
+/// by arc, the nodes of the CK at 60 s as rotation angles (exactly zero),
 /// the executed maneuvers (their windows to the tick, ΔV, fuel burned), the fuel left, and Φ and P at the window end.
 /// </para>
 /// <para>
@@ -141,7 +142,7 @@ public class PropagatorReuseTests
                 var s = Leo();
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = [Earth],
+                    Integrator = Rk78, ThirdBodies = [Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, TwoHours, false, false);
             }
@@ -152,7 +153,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(ThreeHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies,
+                    Integrator = Rk78, ThirdBodies = bodies,
                     Geopotential = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
                     AtmosphericDrag = true, SolarRadiationPressure = true,
                     CovariancePropagation = CovariancePropagationOptions.None
@@ -163,7 +164,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies, CovariancePropagation = Covariance
+                    Integrator = Rk78, ThirdBodies = bodies, CovariancePropagation = Covariance
                 }), s, TwoHours, true, true);
             }
             case "CovarianceAuto":
@@ -171,7 +172,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies
+                    Integrator = Rk78, ThirdBodies = bodies
                 }), s, TwoHours, true, true);
             }
             case "CovarianceNoiseConsiderStepControl":
@@ -179,7 +180,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies, AtmosphericDrag = true,
+                    Integrator = Rk78, ThirdBodies = bodies, AtmosphericDrag = true,
                     SolarRadiationPressure = true,
                     CovariancePropagation = new CovariancePropagationOptions
                     {
@@ -198,7 +199,7 @@ public class PropagatorReuseTests
                 return new Case(new CentralBodyPropagator(window, s, new PropagationOptions
                 {
                     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
-                    OutputStep = TimeSpan.FromMinutes(30.0), ThirdBodies = [Stars.SunBody, Earth],
+                    ThirdBodies = [Stars.SunBody, Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, window, false, false);
             }
@@ -219,7 +220,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = [Earth]
+                    Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = [Earth]
                 }), s, TwoHours, false, false);
             }
             case "FixedRk78":
@@ -227,7 +228,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = new RK78IntegratorOptions { FixedStep = Step }, OutputStep = Step, ThirdBodies = [Earth],
+                    Integrator = new RK78IntegratorOptions { FixedStep = Step }, ThirdBodies = [Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, TwoHours, false, false);
             }
@@ -256,10 +257,10 @@ public class PropagatorReuseTests
     private static Snapshot Take(PropagationSolution solution, Spacecraft spacecraft, Window window, bool stm, bool cov) =>
         new()
         {
-            Outputs = solution.RecordGridStates().ToArray(),
+            Outputs = solution.Sample(window, Step).ToArray(),
             Steps = solution.Segments.Select(segment => segment.Steps.ToArray()).ToArray(),
-            Arcs = spacecraft.PropagatedArcs.Select(arc => arc.ToArray()).ToArray(),
-            Attitudes = spacecraft.Frame.AttitudeNodes().ToArray(),
+            Arcs = spacecraft.KernelArcs(window, Step).Select(arc => arc.ToArray()).ToArray(),
+            Attitudes = spacecraft.Frame.AttitudeNodes(window, Step).ToArray(),
             Maneuvers = spacecraft.ExecutedManeuvers.Select(m => (m.GetType(), m.ManeuverWindow, m.ThrustWindow,
                 (m as ImpulseManeuver)?.DeltaV, m.FuelBurned)).ToArray(),
             FuelLeft = spacecraft.FuelTanks.Sum(tank => tank.Quantity),

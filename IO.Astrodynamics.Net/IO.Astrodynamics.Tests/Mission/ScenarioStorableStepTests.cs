@@ -90,7 +90,7 @@ public class ScenarioStorableStepTests
         foreach (var spacecraft in spacecrafts)
         {
             Assert.False(spacecraft.IsPropagated);
-            Assert.Empty(spacecraft.PropagatedStates);
+            Assert.Null(spacecraft.LastPropagation);
         }
     }
 
@@ -374,7 +374,7 @@ public class ScenarioStorableStepTests
 
     /// <summary>
     /// A scenario simulated once and refused for its step keeps its simulation: <see cref="Scenario.IsSimulated"/> stays
-    /// true and the stored states of its spacecraft are those of the first simulation, where the refusal set it false
+    /// true and the solution of its spacecraft is that of the first simulation (#955), where the refusal set it false
     /// before.
     /// </summary>
     [Fact]
@@ -387,7 +387,8 @@ public class ScenarioStorableStepTests
         var spacecraft = NewSpacecraft();
         scenario.AddSpacecraft(spacecraft);
         scenario.Simulate(new PropagationOptions());
-        var stored = spacecraft.PropagatedStates.ToArray();
+        var first = spacecraft.LastPropagation;
+        Assert.NotNull(first);
         Assert.True(scenario.IsSimulated);
 
         // Act
@@ -399,12 +400,12 @@ public class ScenarioStorableStepTests
         Assert.True(scenario.IsSimulated);
         Assert.True(star.IsPropagated);
         Assert.True(spacecraft.IsPropagated);
-        Assert.Equal(stored, spacecraft.PropagatedStates);
+        Assert.Same(first, spacecraft.LastPropagation);
     }
 
     /// <summary>
-    /// A valid scenario is unchanged: each spacecraft's stored states are bit for bit those of its own run with the same
-    /// options, under Velocity-Verlet, the fixed-step and the adaptive RK7(8), with and without a propagated covariance.
+    /// A valid scenario is unchanged: each spacecraft's solution is bit for bit that of its own run with the same options,
+    /// read every 60 s over the window (<see cref="PropagationSolution.Sample"/>, #955), under Velocity-Verlet, the fixed-step and the adaptive RK7(8), with and without a propagated covariance.
     /// </summary>
     [Theory]
     [InlineData("VV", false)]
@@ -439,10 +440,11 @@ public class ScenarioStorableStepTests
         Assert.True(scenario.IsSimulated);
         Assert.True(star.IsPropagated);
         Assert.Equal(covariance && kind != "VV", solution.CovariancePropagation.IsActive);
-        var states = spacecraft.PropagatedStates;
-        var expected = twin.PropagatedStates;
-        Assert.Equal(expected.Length, states.Length);
-        for (int i = 0; i < states.Length; i++)
+        var states = spacecraft.LastPropagation.Sample(TenMinutes, TimeSpan.FromSeconds(60.0));
+        var expected = solution.Sample(TenMinutes, TimeSpan.FromSeconds(60.0));
+        Assert.Equal(11, states.Count);
+        Assert.Equal(expected.Count, states.Count);
+        for (int i = 0; i < states.Count; i++)
         {
             Assert.True(expected[i].Epoch.EqualsExact(states[i].Epoch));
             Assert.Equal(expected[i].Position, states[i].Position);

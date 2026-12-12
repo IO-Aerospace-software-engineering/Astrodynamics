@@ -20,7 +20,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// 1 + q put a noise of about 1e-6 m/s² on the Earth's attraction, so RK7(8)'s step control followed the noise (tens of
 /// thousands of steps for an hour), its step sequence changed with the last bits of its inputs, it did not finish at
 /// 1e-12, and a start from ECLIPJ2000 or GALACTIC ended decimetres from its ICRF twin. The case of #544: a = 6 778 km,
-/// e = 0.001, i = 51.6°, 2024-03-01 12:00 TDB, 1 h, outputs every 10 s. With the direct difference the steps still met
+/// e = 0.001, i = 51.6°, 2024-03-01 12:00 TDB, 1 h. With the direct difference the steps still met
 /// a floor below 1e-10 (49, 523 and 5 210 steps at 1e-10, 1e-11 and 1e-12): the forces read the Earth at the stage epochs
 /// rounded to the tick (100 ns) and the caches interpolated in TDB seconds from J2000 as a double (ulp 1.2e-7 s),
 /// millimetres of the Earth's motion about the Sun between the stages of a step. Since #389 they read it at the exact
@@ -89,10 +89,10 @@ public class SsbModeThirdBodyTests
 
         // Act
         var first = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5761)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         double nudged = System.Math.BitIncrement(tolerance);
         var second = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5762)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = nudged, RelativeTolerance = nudged }, OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = nudged, RelativeTolerance = nudged }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         int steps = Steps(first);
@@ -127,7 +127,7 @@ public class SsbModeThirdBodyTests
     {
         // Act
         var solution = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5771)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Output, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         int steps = Steps(solution);
@@ -156,8 +156,8 @@ public class SsbModeThirdBodyTests
         if (integrator == "RK") id -= 10;
 
         PropagationSolution Propagate(Frames.Frame f, int naifId) => integrator == "VV"
-            ? NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, OutputStep = Output, ThirdBodies = Bodies() })
-            : NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = Output, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
+            ? NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = Bodies() })
+            : NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act
         var twin = Propagate(frame, id);

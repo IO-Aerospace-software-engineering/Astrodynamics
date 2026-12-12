@@ -326,13 +326,15 @@ public class SpiceApiSmokeTests
             Time.Create(676561646.0, TimeScale.TDB));
 
         // CSPICE reads the spacecraft and its instrument from kernels (#776): its states and attitude from a propagation
-        // over the search window, then its clock, frames, instrument kernel, SPK and CK written and loaded, unloaded after
-        spacecraft.Propagate(new Window(parkingOrbit.Epoch, searchWindow.EndDate));
+        // over the search window, then its clock, frames, instrument kernel, SPK and CK (every 60 s over the propagation)
+        // written and loaded, unloaded after
+        var propagation = new Window(parkingOrbit.Epoch, searchWindow.EndDate);
+        spacecraft.Propagate(propagation);
         var directory = new DirectoryInfo("SmokeTest_FovKernels");
         Window[] results;
         try
         {
-            using (spacecraft.WriteKernels(directory))
+            using (spacecraft.WriteKernels(directory, propagation, TimeSpan.FromSeconds(60.0)))
             {
                 results = SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(
                     searchWindow, spacecraft.NaifId, spacecraft.Instruments.First().NaifId,

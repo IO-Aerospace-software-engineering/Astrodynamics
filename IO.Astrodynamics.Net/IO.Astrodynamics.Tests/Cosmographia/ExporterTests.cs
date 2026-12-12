@@ -21,6 +21,9 @@ namespace IO.Astrodynamics.Tests.Cosmographia;
 
 public class ExporterTests
 {
+    // The step of the SPK and the CK of the export (#955, C10), the output step the scenario was simulated at before 12.0.0
+    private static readonly TimeSpan ExportStep = TimeSpan.FromSeconds(1.0);
+
     private readonly ITestOutputHelper _testOutputHelper;
 
     public ExporterTests(ITestOutputHelper testOutputHelper)
@@ -40,10 +43,10 @@ public class ExporterTests
         Spacecraft spacecraft = new Spacecraft(-333, "spc1", 1000.0, new KeplerianElements(6800000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 2000.0,
             new Clock("clockspc1", 256));
         scenario.AddSpacecraft(spacecraft);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         CosmographiaExporter exporter = new CosmographiaExporter();
-        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     [Fact]
@@ -59,10 +62,10 @@ public class ExporterTests
         scenario.AddSpacecraft(spacecraft);
         scenario.AddCelestialItem(TestHelpers.MoonAtJ2000);
 
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         CosmographiaExporter exporter = new CosmographiaExporter();
-        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     [Fact]
@@ -79,10 +82,10 @@ public class ExporterTests
         var b = a.RelativeTo(TestHelpers.Sun, Aberration.None);
         scenario.AddSpacecraft(spacecraft);
 
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         CosmographiaExporter exporter = new CosmographiaExporter();
-        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     [Fact]
@@ -128,11 +131,11 @@ public class ExporterTests
 
         //Todo fix why state orientation during maneuver returns Nan
         //Run the simulation
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         //Export scenario to Cosmographia
         CosmographiaExporter exporter = new CosmographiaExporter();
-        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     [Fact]
@@ -159,10 +162,10 @@ public class ExporterTests
         scenario.AddSpacecraft(spacecraft);
         var initialManeuver = new InstrumentPointingToAttitude(spacecraft.Instruments.First(), new CelestialAttitudeTarget(site, Aberration.LT), scenario.Window.StartDate.AddHours(7.25), TimeSpan.FromHours(0.5));
         spacecraft.SetManeuvers(initialManeuver);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         CosmographiaExporter exporter = new CosmographiaExporter();
-        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await exporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     [Fact]
@@ -235,9 +238,9 @@ public class ExporterTests
                 TimeSpan.Zero,
                 TestHelpers.EarthAtJ2000));
         scenario.AddSpacecraft(spacecraft2);
-        var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         CosmographiaExporter cosmographiaExporter = new CosmographiaExporter();
-        await cosmographiaExporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"));
+        await cosmographiaExporter.ExportAsync(scenario, new DirectoryInfo("CosmographiaExport"), ExportStep);
     }
 
     /// <summary>
@@ -260,7 +263,7 @@ public class ExporterTests
             new Clock("EXP8674_CLK", 65536));
         scenario.AddSpacecraft(spacecraft);
         scenario.AddStar(new Astrodynamics.Body.Star(674, "star674", 1E+30, "spec", 2, 0.3792, Astrodynamics.Coordinates.Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0, start));
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         return scenario;
     }
 
@@ -290,13 +293,13 @@ public class ExporterTests
             await File.WriteAllTextAsync(marker, "previous export");
 
             // Act and assert: nothing deleted, nothing written
-            var exception = await Assert.ThrowsAsync<ArgumentException>(() => new CosmographiaExporter().ExportAsync(scenario, tooLong));
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => new CosmographiaExporter().ExportAsync(scenario, tooLong, ExportStep));
             Assert.Equal("outputDirectory", exception.ParamName);
             Assert.Equal([marker], Directory.EnumerateFileSystemEntries(existing.FullName, "*", SearchOption.AllDirectories));
 
             // Act: one character shorter
             var atLimit = new DirectoryInfo(Output(255));
-            await new CosmographiaExporter().ExportAsync(scenario, atLimit);
+            await new CosmographiaExporter().ExportAsync(scenario, atLimit, ExportStep);
 
             // Assert: every kernel of spice.json loads, the longest at 255 characters
             var exported = Path.Combine(atLimit.FullName, "PathLimit_Export673");
@@ -353,7 +356,7 @@ public class ExporterTests
 
             // Act
             var exporter = new CosmographiaExporter { ScratchRoot = scratchRoot };
-            var exception = await Assert.ThrowsAsync<ArgumentException>(() => exporter.ExportAsync(scenario, output));
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => exporter.ExportAsync(scenario, output, ExportStep));
 
             // Assert: the path named is under the scratch root; nothing deleted, nothing left in the scratch root
             Assert.Null(exception.ParamName);

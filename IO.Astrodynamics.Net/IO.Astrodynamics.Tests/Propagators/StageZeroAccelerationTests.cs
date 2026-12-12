@@ -138,7 +138,7 @@ public class StageZeroAccelerationTests
             Integrator = fixedStep
                 ? new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) }
                 : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
-            OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth },
+            ThirdBodies = new CelestialItem[] { earth },
             CovariancePropagation = CovariancePropagationOptions.None
         };
         var probe = new Spacecraft(fixedStep ? -9566 : -9565, "SZA_PROBE", 1000.0,
@@ -350,7 +350,6 @@ public class StageZeroAccelerationTests
                 AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0),
                 MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
             },
-        OutputStep = TimeSpan.FromSeconds(60.0),
         ThirdBodies = thirdBodies,
         AtmosphericDrag = drag,
         SolarRadiationPressure = srp,

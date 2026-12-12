@@ -29,6 +29,9 @@ namespace IO.Astrodynamics.Tests.Cosmographia;
 /// </summary>
 public class ExportCheckTests
 {
+    // The step of the SPK and the CK of the export (#955, C10), the output step the scenario was simulated at before 12.0.0
+    private static readonly TimeSpan ExportStep = TimeSpan.FromSeconds(60.0);
+
     // NAIF ids no other test uses: the spacecraft -8799, its instrument -8799001, the site 799 of the Earth, the star 799
     private const int SpacecraftId = -8799;
     private const string Mission = "Check799";
@@ -55,7 +58,7 @@ public class ExportCheckTests
         scenario.AddSpacecraft(spacecraft);
         scenario.AddSite(new Site(799, siteName, earth, new Planetodetic(0.4, -0.6, 120.0)));
         scenario.AddStar(new Star(799, starName, 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0, start));
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         return scenario;
     }
 
@@ -88,7 +91,7 @@ public class ExportCheckTests
             var (output, before) = OutputWithPreviousExport(root);
             var scratchRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "scratch"));
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output));
+                () => new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output, ExportStep));
 
             Assert.Equal(before, Entries(output));
             Assert.Equal("previous export", File.ReadAllText(Path.Combine(output.FullName, $"{Mission}_{ScenarioName}", "marker.txt")));
@@ -177,7 +180,7 @@ public class ExportCheckTests
         {
             var (output, _) = OutputWithPreviousExport(root);
             var scratchRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "scratch"));
-            await new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output);
+            await new CosmographiaExporter { ScratchRoot = scratchRoot }.ExportAsync(scenario, output, ExportStep);
 
             var export = Path.Combine(output.FullName, $"{Mission}_{ScenarioName}");
             Assert.False(File.Exists(Path.Combine(export, "marker.txt")));
@@ -208,7 +211,7 @@ public class ExportCheckTests
 
     /// <summary>
     /// The kernels of a spacecraft in the export are byte for byte those of the manual sequence of its writers, the sequence
-    /// <see cref="Spacecraft.WriteKernels"/> shares with the export (R14 of #668: the export loads the clock kernel alone
+    /// <see cref="Spacecraft.WriteKernels"/> shares with the export, over the window of the scenario at the step of the export (R14 of #668: the export loads the clock kernel alone
     /// while it writes the CK, the frame kernel too before, which changed no byte).
     /// </summary>
     [Fact]
@@ -221,7 +224,7 @@ public class ExportCheckTests
         try
         {
             var output = Directory.CreateDirectory(Path.Combine(root.FullName, "output"));
-            await new CosmographiaExporter().ExportAsync(scenario, output);
+            await new CosmographiaExporter().ExportAsync(scenario, output, ExportStep);
             var exported = Path.Combine(output.FullName, $"{Mission}_{ScenarioName}", "Spacecrafts", spacecraft.Name);
 
             var manual = Directory.CreateDirectory(Path.Combine(root.FullName, "manual"));
@@ -230,11 +233,11 @@ public class ExportCheckTests
             spacecraft.Frame.Write(File("sc.tf"));
             instrument.WriteFrame(File("cam.tf"));
             instrument.WriteKernel(File("cam.ti"));
-            spacecraft.WriteEphemeris(File("sc.spk"));
+            spacecraft.WriteEphemeris(File("sc.spk"), scenario.Window, ExportStep);
             SpiceApi.Instance.LoadKernels(File("sc.tsc"));
             try
             {
-                spacecraft.WriteOrientation(File("sc.ck"));
+                spacecraft.WriteOrientation(File("sc.ck"), scenario.Window, ExportStep);
             }
             finally
             {
@@ -277,7 +280,7 @@ public class ExportCheckTests
         try
         {
             var output = Directory.CreateDirectory(Path.Combine(root.FullName, "output"));
-            await new CosmographiaExporter().ExportAsync(scenario, output);
+            await new CosmographiaExporter().ExportAsync(scenario, output, ExportStep);
             var export = new DirectoryInfo(Path.Combine(output.FullName, $"{Mission}_{ScenarioName}"));
             var clock = new FileInfo(Path.Combine(export.FullName, "Spacecrafts", "SC799", "Clocks", "SC799.tsc"));
             FileSystemInfo loaded = held switch
@@ -290,7 +293,7 @@ public class ExportCheckTests
             SpiceApi.Instance.LoadKernels(loaded);
             try
             {
-                var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new CosmographiaExporter().ExportAsync(scenario, output));
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new CosmographiaExporter().ExportAsync(scenario, output, ExportStep));
 
                 Assert.Contains(held == "meta-kernel" ? clock.FullName : loaded.FullName, exception.Message);
                 Assert.Equal(before, Entries(output));
@@ -302,7 +305,7 @@ public class ExportCheckTests
             }
 
             // Once unloaded, the export replaces it
-            await new CosmographiaExporter().ExportAsync(scenario, output);
+            await new CosmographiaExporter().ExportAsync(scenario, output, ExportStep);
             AssertNothingLoadedUnder(root);
         }
         finally
@@ -329,14 +332,14 @@ public class ExportCheckTests
             SpiceApi.Instance.LoadKernels(root);
             try
             {
-                await new CosmographiaExporter().ExportAsync(scenario, output);
+                await new CosmographiaExporter().ExportAsync(scenario, output, ExportStep);
 
                 Assert.True(File.Exists(Path.Combine(output.FullName, $"{Mission}_{ScenarioName}", "spice.json")));
                 Assert.Equal([root.FullName],
                     SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName).Where(x => x.StartsWith(root.FullName, StringComparison.Ordinal)));
 
                 var before = Entries(output);
-                var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new CosmographiaExporter().ExportAsync(scenario, output));
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => new CosmographiaExporter().ExportAsync(scenario, output, ExportStep));
                 Assert.Contains(root.FullName, exception.Message);
                 Assert.Equal(before, Entries(output));
             }

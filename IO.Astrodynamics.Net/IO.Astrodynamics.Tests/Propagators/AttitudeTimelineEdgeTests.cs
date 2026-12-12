@@ -77,16 +77,16 @@ public class AttitudeTimelineEdgeTests
     }
 
     // The epochs of the library's discrete changes: the second record of each pair of CK records 1 µs apart
-    private static Time[] DiscreteChanges(Spacecraft spacecraft)
+    private static Time[] DiscreteChanges(AttitudeTimelineTests.TimelineRun run)
     {
-        var records = spacecraft.Frame.CkRecords();
+        var records = run.Spacecraft.Frame.CkRecords(run.Window, run.KernelGridStep);
         return records.Skip(1).Where((x, i) => (x.Epoch - records[i].Epoch).TotalSeconds <= 1.5e-6).Select(x => x.Epoch).ToArray();
     }
 
     // The epochs of the record strictly increase, and the activations of the rules never decrease
     private static void AssertMonotone(AttitudeTimelineTests.TimelineRun run, AttitudeTimelineTests.Measures m)
     {
-        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = run.Nodes();
         Assert.True(record.Zip(record.Skip(1), (x, y) => y.Epoch > x.Epoch).All(x => x), "the record is not monotone");
         var activations = m.Expected.Activations;
         Assert.True(activations.Zip(activations.Skip(1), (x, y) => y.Epoch >= x.Epoch).All(x => x), "the activations decrease");
@@ -146,7 +146,7 @@ public class AttitudeTimelineEdgeTests
         Assert.True(impulses[1].ThrustWindow!.Value.StartDate < impulses[0].ManeuverWindow!.Value.EndDate, "no clip: the second thrust window opens after the first window");
         // The library's change to the second impulse's attitude: the first discrete change after the first one's
         var first = impulses[0].ThrustWindow!.Value.StartDate;
-        var change = DiscreteChanges(run.Spacecraft).First(c => (c - first).TotalSeconds > 1e-3);
+        var change = DiscreteChanges(run).First(c => (c - first).TotalSeconds > 1e-3);
         var clip = key.StartsWith("ClipLastLaw") ? impulses[0].ManeuverWindow!.Value.EndDate : impulses[1].ThrustWindow.Value.StartDate;
         double fromClip = (change - clip).TotalSeconds;
         double fromThrust = (change - impulses[1].ThrustWindow.Value.StartDate).TotalSeconds;
@@ -244,13 +244,13 @@ public class AttitudeTimelineEdgeTests
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
         var m = Verified(key, run);
-        var first = run.Spacecraft.Frame.AttitudeNodes().First();
+        var first = run.Nodes().First();
         LabelAssert.Equal(S, first.Epoch);
         Assert.True(AttitudeRecordTests.RotationAngle(v => v, v => v.Rotate(first.Rotation)) < 1e-15);
         AttitudeTimelineTests.AssertMeasures(run, m);
         // The CK from S on, at its nodes, where it holds the law (#955, C9: the attitude between them is the law, which the
         // CK interpolates): S and every 60 s
-        var nodes = run.Spacecraft.Frame.AttitudeNodes().Select(x => x.Epoch).Where(t => t <= S.AddSeconds(240.0)).ToArray();
+        var nodes = run.Nodes().Select(x => x.Epoch).Where(t => t <= S.AddSeconds(240.0)).ToArray();
         var reads = AssertCk(run, m, nodes);
         Assert.Equal(5, reads);
     }
@@ -291,14 +291,14 @@ public class AttitudeTimelineEdgeTests
             case "MinPast":
                 Assert.Empty(run.Burns);
                 Assert.Empty(run.Spacecraft.ExecutedManeuvers);
-                Assert.Single(run.Spacecraft.Frame.AttitudeNodes(), x => x.Epoch < run.Window.EndDate);
+                Assert.Single(run.Nodes(), x => x.Epoch < run.Window.EndDate);
                 break;
             case "Npast":
                 Assert.DoesNotContain(m.Expected.Activations, a => a.Kind == "resumed");
                 break;
         }
 
-        LabelAssert.Equal(run.Window.EndDate, run.Spacecraft.Frame.AttitudeNodes().Last().Epoch);
+        LabelAssert.Equal(run.Window.EndDate, run.Nodes().Last().Epoch);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -334,8 +334,8 @@ public class AttitudeTimelineEdgeTests
         Assert.Contains(run.Chain[0], executed);
 
         // ToOpm: the impulses
-        // At the last stored state, by which every impulse executed: an OPM carries the maneuvers executed by its epoch (#658)
-        var opm = run.Spacecraft.ToOpm(epoch: run.Spacecraft.PropagatedStates[^1].Epoch, options: new OpmExportOptions { IncludeKeplerianElements = false }).Data.Maneuvers.ToArray();
+        // At the end of the window, by which every impulse executed: an OPM carries the maneuvers executed by its epoch (#658)
+        var opm = run.Spacecraft.ToOpm(epoch: run.Window.EndDate, options: new OpmExportOptions { IncludeKeplerianElements = false }).Data.Maneuvers.ToArray();
         var impulses = executed.OfType<ImpulseManeuver>().ToArray();
         Assert.Equal(impulses.Length, opm.Length);
         double mass = 2000.0;
@@ -449,7 +449,7 @@ public class AttitudeTimelineEdgeTests
             var minimum = S.AddSeconds(300.0 + k * 1.3e-8 + 7e-8);
             var (spacecraft, prograde, nadir) = ProgradeThenNadir(earth, S, minimum, 0.0, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
             IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-            spacecraft.Propagate(new Window(S, S.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            spacecraft.Propagate(new Window(S, S.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             // The epoch of its TT seconds from S, the nearest tick: the minimum epoch itself (#625)
             if (PropagationTimeArgument.Tt.EpochAt(S, PropagationTimeArgument.Tt.SecondsBetween(S, minimum)) != minimum) off++;
             LabelAssert.Equal(minimum, prograde.ThrustWindow!.Value.StartDate);
@@ -488,7 +488,7 @@ public class AttitudeTimelineEdgeTests
         var orbit = new KeplerianElements((ra + rp) / 2.0, (ra - rp) / (ra + rp), 0.9, 0.3, 1.1, System.Math.PI, body, start, Frame.ICRF);
         var (spacecraft, prograde, nadir) = ProgradeThenNadir(body, start, minimum, 60.0, orbit);
         IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-        var solution = spacecraft.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [body], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, ThirdBodies = [body], CovariancePropagation = CovariancePropagationOptions.None });
 
         var activation = prograde.ThrustWindow!.Value.StartDate;
         var end = prograde.ManeuverWindow!.Value.EndDate;
@@ -536,7 +536,7 @@ public class AttitudeTimelineEdgeTests
         var spk = NewFile(stem + ".bsp");
         sc.Clock.Write(clock);
         sc.Frame.Write(frame);
-        sc.WriteEphemeris(spk);
+        sc.WriteEphemeris(spk, run.Window, run.KernelGridStep);
         // Each kernel unloaded in the finally once loaded, so that a failed load leaves none of the others (#944)
         var loaded = new List<FileInfo>();
         try
@@ -547,7 +547,7 @@ public class AttitudeTimelineEdgeTests
                 loaded.Add(file);
             }
 
-            sc.WriteOrientation(ck);
+            sc.WriteOrientation(ck, run.Window, run.KernelGridStep);
             SpiceApi.Instance.LoadKernels(ck);
             try
             {
@@ -561,7 +561,7 @@ public class AttitudeTimelineEdgeTests
                 int count = 0;
                 // The CK is the managed attitude at its nodes and over a discrete attitude, which does not turn; between
                 // the nodes of a law it interpolates the law the managed attitude evaluates (#955, C9)
-                var nodes = new HashSet<Time>(sc.Frame.AttitudeNodes().Select(x => x.Epoch));
+                var nodes = new HashSet<Time>(run.Nodes().Select(x => x.Epoch));
                 foreach (var t in reads)
                 {
                     if (changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6 + TimelineRules.RuleBound)) continue;

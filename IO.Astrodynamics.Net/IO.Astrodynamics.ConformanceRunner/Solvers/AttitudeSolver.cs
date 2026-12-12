@@ -81,7 +81,7 @@ public class AttitudeSolver : ICategorySolver
             : new Spacecraft(-999, "AttitudeTarget", 100.0, state, 1000.0, new Clock("ConfClk", 65536));
         spacecraft.SetManeuvers(Law(inputs, central, window.StartDate));
 
-        TwoBodyTrajectory.Propagate(spacecraft, window, Tolerance, TimeSpan.FromSeconds(inputs.SampleStepS));
+        TwoBodyTrajectory.Propagate(spacecraft, window, Tolerance);
 
         var record = (SpacecraftFrame)spacecraft.Frame;
         string array = front.HasValue ? Directions : Quaternions;

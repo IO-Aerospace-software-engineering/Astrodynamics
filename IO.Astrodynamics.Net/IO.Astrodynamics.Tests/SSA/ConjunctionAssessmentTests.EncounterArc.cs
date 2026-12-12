@@ -195,7 +195,7 @@ public partial class ConjunctionAssessmentTests
         var (protectedSpacecraft, secondary, window) = LongEncounter(-3323);
         var options = new PropagationOptions
         {
-            Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(10.0),
+            Integrator = RK78IntegratorOptions.Default, 
             ThirdBodies = new CelestialItem[] { CreateEarth() }, CovariancePropagation = CovariancePropagationOptions.None
         };
         var protectedTrajectory = protectedSpacecraft.Propagate(window, options);

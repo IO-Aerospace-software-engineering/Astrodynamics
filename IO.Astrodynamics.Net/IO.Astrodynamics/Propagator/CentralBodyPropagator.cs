@@ -60,7 +60,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet.</exception>
     /// <exception cref="ArgumentException">A fixed RK7(8) step (#768) or a Velocity-Verlet step (#864) divides the window
     /// into more steps than an array can store (with the variational equations, more than their doubles per step allow),
-    /// or the output step more epochs than an array can hold, naming <paramref name="options"/>, before any run.</exception>
+    /// naming <paramref name="options"/>, before any run.</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options = null)
         : this(window, spacecraft, PlanOptions(window, spacecraft, options, null, null))
     {
@@ -90,18 +90,8 @@ public class CentralBodyPropagator : PropagatorBase
     private CentralBodyPropagator(in Window window, Spacecraft spacecraft, OptionsPlan plan)
         : this(window, spacecraft, plan.Integrator, plan.Forces)
     {
-        RecordStep = plan.OutputStep;
         EnableCovariancePropagation(plan.CovariancePropagation);
         RequireStorableSteps("options");
-        // The grid of the SPK and the CK, which the run builds at its end (review of #955: refused there,
-        // after the integration)
-        if (window.Length.TotalSeconds / plan.OutputStep.TotalSeconds + 2.0 > Array.MaxLength)
-        {
-            throw new ArgumentException(
-                $"The output step of {plan.OutputStep.TotalSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s gives more epochs over the window than an array holds: the grid of the SPK and the CK. Take a longer output step.",
-                "options");
-        }
-
         ResolvedOptions = plan.Resolved;
         CovarianceAbsence = plan.CovarianceAbsence;
     }
@@ -111,7 +101,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// options to enable (null for none), why the covariance is not propagated under Auto, and the settings reported on
     /// the solution.
     /// </summary>
-    private sealed record OptionsPlan(Integrator Integrator, TimeSpan OutputStep, ForceModelPlan Forces,
+    private sealed record OptionsPlan(Integrator Integrator, ForceModelPlan Forces,
         CovariancePropagationOptions CovariancePropagation, string CovarianceAbsence, PropagationOptions Resolved);
 
     /// <summary>
@@ -152,7 +142,7 @@ public class CentralBodyPropagator : PropagatorBase
             Atmosphere = atmosphere,
             CovariancePropagation = covariance ?? CovariancePropagationOptions.None
         };
-        return new OptionsPlan(integrator, options.OutputStep, new ForceModelPlan(bodies, forces, caches), covariance, absence,
+        return new OptionsPlan(integrator, new ForceModelPlan(bodies, forces, caches), covariance, absence,
             resolved);
     }
 
@@ -428,14 +418,13 @@ public class CentralBodyPropagator : PropagatorBase
     /// #402, in RK7(8) or by Velocity-Verlet).
     /// The solution evaluates those forces under <paramref name="syncRoot"/>, the lock of that propagation. The integrator
     /// is claimed as by the public constructors, and stays claimed when a later check rejects the constructor (decision 27
-    /// of lot L4 of #668). Its CK holds the nodes of the ends of the window alone.
+    /// of lot L4 of #668).
     /// </summary>
     internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator,
         CovariancePropagationOptions covariancePropagation, PropagationFrameOrientationCache orientationCache,
         object syncRoot)
         : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
     {
-        RecordStep = window.Length;
         _orientationCache = orientationCache;
         DynamicsSyncRoot = syncRoot ?? throw new ArgumentNullException(nameof(syncRoot));
         integrator.Initialize(InitialState);

@@ -1076,8 +1076,8 @@ public class NearParabolicBandTests
 
         // Act (before: ArgumentException from the constructor of the propagator)
         var propagator = rk78
-            ? new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies });
+            ? new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
+            : new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
         var first = propagator.Propagate().Segments[0].Steps[0];
 
         // Assert: the state of the elements at the start

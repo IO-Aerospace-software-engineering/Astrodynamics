@@ -323,7 +323,6 @@ internal static class MemoryProviderChild
             new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earth, T0, Frame.ICRF));
         var options = new PropagationOptions
         {
-            OutputStep = TimeSpan.FromSeconds(60.0),
             CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
         };
 
@@ -409,7 +408,6 @@ internal static class MemoryProviderChild
             var window = new Window(T0, T0.AddSeconds(1800.0));
             var options = new PropagationOptions
             {
-                OutputStep = TimeSpan.FromSeconds(60.0),
                 CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
             };
             try
@@ -502,7 +500,6 @@ internal static class MemoryProviderChild
                 var options = new PropagationOptions
                 {
                     Integrator = integratorOptions,
-                    OutputStep = TimeSpan.FromSeconds(60.0),
                     CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
                 };
                 var withMoon = options with { ThirdBodies = [moon] };
@@ -593,7 +590,6 @@ internal static class MemoryProviderChild
                 var options = new PropagationOptions
                 {
                     Integrator = integratorOptions,
-                    OutputStep = TimeSpan.FromSeconds(60.0),
                     CovariancePropagation = IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions.None
                 };
                 foreach (var (mode, initial) in new (string, Func<StateVector>)[]

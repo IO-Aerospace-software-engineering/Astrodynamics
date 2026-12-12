@@ -51,22 +51,17 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    computes no state on a grid, `PropagationSolution.Sample` gives one on request. Before 12.0.0 the propagation
    computed output states every `OutputStep` with the dense output of the solution, the states `GetStateVector` returns
    at their epochs, and every read of the spacecraft interpolated them, at an accuracy that output step set
-   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954)). The SPK the spacecraft writes, and the nodes of the laws in its CK, are on the grid of `OutputStep` (60 s on the constructor that takes an
-   integrator; since 12.0.0 the attitude itself is the law on the solution at every epoch, [Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)): the window start plus i·ΔT inside the window,
-   then the window end, in place of the last grid point when that lies within ΔT/10 of the end, the floor(L/ΔT) + 1 grid
-   points of a window of length L, plus the window end unless it takes the place of the last of them. The propagation runs
-   to the window end on every path (`TlePropagator` included, one rule), so that the reads of the spacecraft, its
-   attitude and its kernels cover the whole window and nothing is read past it: a window of 3 610 s at 60 s holds 62
-   grid points, to 3 600 s then 3 610 s, one of 3 603 s 61, the last at 3 603 s, one of 3 590 s 61, to 3 540 s then
-   3 590 s. This grid is that of the output states before 12.0.0: a grid that ended before the window gained its end in
-   11.0.0
+   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954)); `PropagationOptions.OutputStep`
+   is removed since 12.0.0, and the SPK and the CK of the spacecraft take a window and a step of their own
+   ([The step of the kernels](spacecraft.md#the-step-of-the-kernels), #955 C10). The propagation runs to the window
+   end on every path (`TlePropagator` included, one rule), so that the reads of the spacecraft, its attitude and its
+   kernels cover the whole window and nothing is read past it: before 12.0.0 a grid of outputs that ended before the
+   window gained its end in 11.0.0
    ([#741](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/741), decided by S. Guillet,
    2026-11-18; before, the outputs stopped up to ΔT/2 before the window end, where a read of the spacecraft throws,
    #527), and so did a grid that rounds the window up (R11 of #668, structuring choice 6, decided by S. Guillet,
-   2026-11-19; before, the propagation ran to its last output, up to ΔT/2 past the window end, #626). Against the former
-   grid (decision 8 of lot L4 of #668): in RK7(8) only the last output moves; in Velocity-Verlet the outputs inside the
-   last integration step move too when the integration step does not divide ΔT, the last step now ending at the window
-   end (67.48 m at the output of 3 540 s of a 3 590 s window, Velocity-Verlet at 100 s about the Earth, 60 s outputs).
+   2026-11-19; before, the propagation ran to its last output, up to ΔT/2 past the window end, #626); in Velocity-Verlet
+   the last integration step ends at the window end when the integration step does not divide the window.
    A window of zero length throws `ArgumentException` (`window`) at the start of the call, on every path that builds a
    numerical propagation, in `Scenario.Simulate` before its stars, whatever the scenario holds (a scenario of stars alone
    included, its stars not propagated and `IsSimulated` unchanged), in `MonteCarloPropagator.Propagate` before anything
@@ -161,7 +156,6 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
 | Property | Default | Description |
 |----------|---------|-------------|
 | `Integrator` | `RK78IntegratorOptions.Default` | The integrator: `RK78IntegratorOptions` (RK7(8), the tolerances of 1e-9 of `new RK78Integrator()`, `FixedStep` for the fixed-step mode) or `VVIntegratorOptions` (Velocity-Verlet, `Step` 1 s); see [Integrators](integrators.md#integrator-options). Null throws |
-| `OutputStep` | 60 s | The grid of the SPK the spacecraft writes and of the nodes of the laws in its CK (before 12.0.0 the step of the attitude record, each law sampled every step and interpolated between, #592; the attitude is the law on the solution since, #955 C9); the integrator takes its own steps, and no read depends on it since 12.0.0 (#955: before, the step of the output states that every read of the spacecraft interpolated) |
 | `ThirdBodies` | null | The bodies other than the central body: none on `Spacecraft.Propagate`, `CentralBodyPropagator`, `PropagationTask` and `MonteCarloConfiguration.Propagation`; the bodies of the scenario on `Scenario.Simulate`, where a list that differs from them throws. Held as a copy, compared by value |
 | `AtmosphericDrag`, `SolarRadiationPressure` | false | The forces of the flags of the constructors |
 | `AlbedoRadiationPressure`, `ThermalRadiationPressure` | false | The albedo and thermal radiation pressure of the central body, which needs the coefficients of its `CelestialBody` constructor: a coefficient of 0, the value of every predefined body, throws `ArgumentException`. Another body's goes through the constructor that takes an integrator with its forces |
@@ -173,10 +167,9 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
     With `CovariancePropagation` null (Auto), a covariance that the initial orbital parameters carry at the window start
     is propagated under RK7(8), with the options `new CovariancePropagationOptions { Mode =
     CovariancePropagationMode.Covariance }` exactly, so the run costs what asking for the covariance always cost, not a
-    new cost: over a LEO day at the RK7(8) defaults, 1.4 to 1.5 times the run without covariance about a point-mass
-    Earth, 7.4 to 8.7 times with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode
-    (`DefaultIntegratorFiguresTests.CovarianceAuto_Cost`, best of five, measured alone in the CI of #789 at aefd6c2b on
-    Linux x64, Windows x64 and macOS arm64, no threshold; decision 30 of lot L4), the trajectory unchanged bit for bit. Pass `CovariancePropagation = CovariancePropagationOptions.None` to
+    new cost: over a LEO day at the RK7(8) defaults, 1.5 to 1.8 times the run without covariance about a point-mass
+    Earth, 5.2 times with EGM2008 10×10 and drag, 1.2 times in SSB mode
+    (`DefaultIntegratorFiguresTests.CovarianceAuto_Cost`, best of five, measured alone in CI run 48975625243 of #955 on Linux x64, Windows x64 and macOS arm64, no threshold; 1.4 to 1.5, 7.4 to 8.7 and 1.4 to 1.5 times in the CI of #789 at aefd6c2b, before #956 and #955; decision 30 of lot L4), the trajectory unchanged bit for bit. Pass `CovariancePropagation = CovariancePropagationOptions.None` to
     propagate the state alone ([Covariance Propagation](covariance-propagation.md#activation); decision 17 of lot L4 of
     #668, decided by S. Guillet, 2026-11-22).
 
@@ -184,8 +177,7 @@ The options entry points are `Spacecraft.Propagate(window, options)`, `CentralBo
 options)`, `Scenario.Simulate(options)` (synchronous, the spacecraft in turn), `PropagationTask(spacecraft, window,
 options)` with `BatchPropagator.Propagate`, and `MonteCarloConfiguration.Propagation`; no async overload takes them
 (resolution C2 of the design). Each default equals its explicit settings (`IntegratorDefaultsTests`): on every entry
-point a run without settings is the run of `new RK78Integrator()` about the central body alone, its SPK and CK
-every 60 s, and
+point a run without settings is the run of `new RK78Integrator()` about the central body alone, and
 `VVIntegratorOptions.Default` is `new VVIntegrator(TimeSpan.FromSeconds(1))`.
 
 The members that took the settings as arguments were removed in 11.0.0 (R07 of #668, section 7 of the re-baseline: no
@@ -193,9 +185,9 @@ forwarder): the flag overloads of `Spacecraft.Propagate`, `PropagateAsync`, the 
 `CentralBodyPropagator`, the three `Scenario.SimulateAsync`, the `CentralBodyPropagatorBuilder`, the flags constructor of
 `PropagationTask` and the factories of `MonteCarloConfiguration`. Their runs are those of the options naming the same
 integrator, bodies and flags, bit for bit (lot L4, step 1). The members without an integrator stepped Velocity-Verlet
-at the output step: pass `new VVIntegratorOptions { Step = step }` with `OutputStep = step` to keep their results bit for
-bit (1 442 of 1 442 states over a LEO day at 60 s with the Moon, the Sun, drag, SRP and a burn, on every path, read by
-`PropagationSolution.Sample(window, step)` since 12.0.0), or keep
+at the output step: pass `new VVIntegratorOptions { Step = step }` and read the states at that step with
+`PropagationSolution.Sample(window, step)` (a TT window about the Earth) to keep their results bit for bit (1 442 of
+1 442 states over a LEO day at 60 s with the Moon, the Sun, drag, SRP and a burn, on every path), or keep
 the default RK7(8): the tutorial's point-mass LEO day ends 974 km from the Keplerian closed form with Velocity-Verlet at
 60 s, 1.36 m with RK7(8) at 1e-9.
 
@@ -249,8 +241,8 @@ builds a new one (decision 27 of lot L4 of #668, decided by S. Guillet, 2026-11-
 integrator with it at every run; the base class publishes the solution of a run to the spacecraft, so a subclass
 implements nothing to store it (the protected abstract `StorePropagatedStates` and the `deltaT` parameter of the
 protected constructor `PropagatorBase(window, spacecraft, integrator)` were removed in 12.0.0, #955). A step of zero or
-less throws `ArgumentOutOfRangeException`: `OutputStep` (or the integrator's `Step`) where the options are built
-(#674), the step of the integrator on the constructors that take one.
+less throws `ArgumentOutOfRangeException`: the integrator's `Step` where the options are built (#674), the step of the
+integrator on the constructors that take one.
 
 A constructor changes nothing on the spacecraft. `Propagate` re-arms it once its checks pass, on every path, as
 `Spacecraft.Propagate` does: the tanks refuelled, an empty `ExecutedManeuvers` swapped in, each maneuver the run
@@ -343,11 +335,11 @@ of zero or less throws `ArgumentOutOfRangeException` (`step`), and a window that
 each end) `ArgumentOutOfRangeException` (`window`), the rule of the reads of a solution (decision 81 of #668)
 ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11).
 
-It replaces `StateVectors`, the output states every `OutputStep` from the start, removed in 12.0.0: at the same epochs
-the states are the same, bit for bit. About the Earth the output states were uniform in TT (the time argument of the
+It replaces `StateVectors`, the output states every `OutputStep` from the start, both removed in 12.0.0: at the same
+epochs the states are the same, bit for bit. About the Earth the output states were uniform in TT (the time argument of the
 propagation, [The time argument of a propagation](time-and-windows.md#the-time-argument-of-a-propagation)), so a window given in TT gives that grid; a window given in TDB
 drifts from it by up to 29 µs a day. To read the states of a propagation about the Earth on the grid of its former
-outputs, pass its window with both ends converted by `ToTT()` and its `OutputStep`.
+outputs, pass its window with both ends converted by `ToTT()` and the former output step (60 s by default).
 
 
 #### The executed maneuvers
@@ -497,7 +489,7 @@ records, or threw `NullReferenceException` at the burn).
 | `TemplateSpacecraft` | `Spacecraft` | Nominal spacecraft with 6x6 covariance. Each run propagates a spacecraft of its physical model ([The spacecraft of a run](#the-spacecraft-of-a-run)), without tanks or engines, so a template with a maneuver plan throws `ArgumentException` (`config`) (decision 41 of #668) |
 | `Window` | `Window` | Propagation time window |
 | `StatisticsStep` | `TimeSpan` | Required: the step of the statistics, taken at `Window.Sample(StatisticsStep, includeEnd: true)`, each run read by its solution (`GetStateVector`), at the instants of the output states of 11.x to the tick (uniform in TT about the Earth, so a window in TT gives that grid, read at its exact ticks, 0.4 mm at most from the former TDB labels in LEO); zero or less throws `ArgumentOutOfRangeException` (`config`) from `MonteCarloPropagator.Propagate` (#955) |
-| `Propagation` | `PropagationOptions` | The settings of every run ([Propagation Options](#propagation-options)); null for `PropagationOptions.Default`; its `OutputStep` takes no part in the statistics. The runs share their bodies, a geopotential included (11.0.0: `CelestialBodiesFactory`, `DeltaT`, `IncludeAtmosphericDrag`, `IncludeSolarRadiationPressure` and `IntegratorFactory` removed, R07 of #668) |
+| `Propagation` | `PropagationOptions` | The settings of every run ([Propagation Options](#propagation-options)); null for `PropagationOptions.Default`. The runs share their bodies, a geopotential included (11.0.0: `CelestialBodiesFactory`, `DeltaT`, `IncludeAtmosphericDrag`, `IncludeSolarRadiationPressure` and `IntegratorFactory` removed, R07 of #668) |
 | `BaseNaifId` | `int` | Base NAIF ID (default -100000) |
 | `BatchOptions` | `BatchOptions` | The parallelism of the runs; null for `BatchOptions.Default` (the token and the progress are parameters of `MonteCarloPropagator.Propagate` since 11.0.0) |
 

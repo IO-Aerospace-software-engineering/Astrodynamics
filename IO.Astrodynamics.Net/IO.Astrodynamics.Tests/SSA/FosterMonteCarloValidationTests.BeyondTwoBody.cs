@@ -193,7 +193,6 @@ public partial class FosterMonteCarloValidationTests
         var options = new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-            OutputStep = TimeSpan.FromSeconds(3600.0),
             ThirdBodies = Array.Empty<CelestialItem>(),
             AtmosphericDrag = true,
             Geopotential = IO.Astrodynamics.Body.GeopotentialModelParameters.Egm2008(8),
@@ -215,9 +214,9 @@ public partial class FosterMonteCarloValidationTests
         var secondaryStart = ConjunctionCovarianceCase.WithRtnCovariance(secondaryOrbit, sigma);
         var protectedCraft = NewCraft(protectedStart, 2.2);
         var secondaryCraft = NewCraft(secondaryStart, 2.2);
-        // The stored states the analysis reads, every 60 s
-        protectedCraft.Propagate(window, options with { OutputStep = TimeSpan.FromSeconds(60.0) });
-        secondaryCraft.Propagate(window, options with { OutputStep = TimeSpan.FromSeconds(60.0) });
+        // The solutions the analysis reads (#955)
+        protectedCraft.Propagate(window, options);
+        secondaryCraft.Propagate(window, options);
         var covariance = cdSigma > 0.0
             ? new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance, ConsiderParameters = new ConsiderParameters(dragCoefficientSigma: cdSigma) }
             : new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance };
@@ -291,7 +290,6 @@ public partial class FosterMonteCarloValidationTests
     private static PropagationOptions TwoBodyOptions(CovariancePropagationOptions covariance) => new()
     {
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
-        OutputStep = TimeSpan.FromSeconds(600.0),
         ThirdBodies = Array.Empty<CelestialItem>(),
         CovariancePropagation = covariance
     };

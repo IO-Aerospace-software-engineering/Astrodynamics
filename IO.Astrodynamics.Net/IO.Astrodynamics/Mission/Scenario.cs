@@ -140,8 +140,8 @@ namespace IO.Astrodynamics.Mission
         /// Propagate this scenario with the settings of <paramref name="options"/> (R06 of #668): each spacecraft, in
         /// turn, as <see cref="Body.Spacecraft.Spacecraft.Propagate(Window, PropagationOptions, System.Threading.CancellationToken)"/> does, with the bodies of
         /// the scenario (<see cref="AddCelestialItem"/>) as its third bodies when
-        /// <see cref="PropagationOptions.ThirdBodies"/> is null; each star at a step of the window length / 1000, between
-        /// <see cref="PropagationOptions.OutputStep"/> and 60 s.
+        /// <see cref="PropagationOptions.ThirdBodies"/> is null; each star at a step of the window length / 1000, at most
+        /// 60 s (#955, C10: at least the output step before 12.0.0), the step of its SPK, its reads its closed form.
         /// </summary>
         /// <remarks>
         /// <see cref="PropagationOptions.ThirdBodies"/> and the bodies of the scenario are one setting (section A of the
@@ -263,7 +263,7 @@ namespace IO.Astrodynamics.Mission
                 foreach (var star in _stars)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    star.Propagate(Window, StarStep(options.OutputStep));
+                    star.Propagate(Window, StarStep());
                 }
 
                 // The summary of each spacecraft from the records of its solution, in scenario order (decision 59 of #668)
@@ -305,20 +305,14 @@ namespace IO.Astrodynamics.Mission
             }
         }
 
-        // The step of a star: the window length / 1000, at least the output step and at most 60 s
-        private TimeSpan StarStep(TimeSpan outputStep)
+        // The step of a star: the window length / 1000, at most 60 s and at least one tick (#955, C10: a star's reads are its
+        // closed form, the step reaches its SPK only)
+        private TimeSpan StarStep()
         {
             var starStepSize = Window.Length / 1000.0;
-            if (starStepSize < outputStep)
-            {
-                starStepSize = outputStep;
-            }
-            else if (starStepSize > TimeSpan.FromMinutes(1.0))
-            {
-                starStepSize = TimeSpan.FromMinutes(1.0);
-            }
-
-            return starStepSize;
+            // One tick at least: a window of less than 500 ticks would round the step to zero
+            if (starStepSize < TimeSpan.FromTicks(1)) return TimeSpan.FromTicks(1);
+            return starStepSize > TimeSpan.FromMinutes(1.0) ? TimeSpan.FromMinutes(1.0) : starStepSize;
         }
 
         

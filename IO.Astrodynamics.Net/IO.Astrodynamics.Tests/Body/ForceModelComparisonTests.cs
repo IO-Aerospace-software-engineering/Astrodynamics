@@ -173,7 +173,7 @@ public class ForceModelComparisonTests
 
         // Act
         var exception = Assert.Throws<ArgumentException>(() =>
-            spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = moons }));
+            spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = moons }));
 
         // Assert
         Assert.Equal("celestialBodies", exception.ParamName);

@@ -55,10 +55,10 @@ namespace DocumentationPageSamples.Guides;
 internal static class HighFidelityPropagationPage
 {
     // docs/guides/high-fidelity-propagation.md, "Full Force Model Assembly"
-    internal static void Block01(Window window, StateVector orbit, TimeSpan outputStep)
+    internal static void Block01(Window window, StateVector orbit)
     {
         #region docs/guides/high-fidelity-propagation.md:1
-        // Inputs: window (Window), orbit (StateVector), outputStep (TimeSpan)
+        // Inputs: window (Window), orbit (StateVector)
         // Central body with geopotential, atmosphere, albedo, and thermal properties
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
@@ -78,7 +78,6 @@ internal static class HighFidelityPropagationPage
                 RelativeTolerance = 1e-10,
                 InitialStep = TimeSpan.FromSeconds(30.0)
             },
-            OutputStep = outputStep,
             ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -132,7 +131,6 @@ internal static class HighFidelityPropagationPage
         var summary = scenario.Simulate(new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromMinutes(5) },
-            OutputStep = TimeSpan.FromMinutes(5)
         });
 
         // Compare the propagated Moon with the Moon of the ephemeris (DE440)

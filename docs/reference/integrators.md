@@ -276,8 +276,8 @@ abstract property does not compile (CS0117).
 steps are exact (60 s, 10 ticks, 86400 s), and an entry point that takes no integrator runs RK7(8) at these tolerances
 (a point-mass LEO day 1.36 m from Kepler; structuring choice 5 of #668, decided by S. Guillet, 2026-11-19). A step given
 through `TimeSpan.FromSeconds` may be a tick short of its decimal value; the exact factories avoid it.
-`VVIntegratorOptions.Step` is 1 s by default, the integration step only (`PropagationOptions.OutputStep` is the grid of
-the SPK and the CK): a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
+`VVIntegratorOptions.Step` is 1 s by default, the integration step (the solution keeps every step, read by its cubic
+Hermite; a grid of states is `PropagationSolution.Sample`, #955): a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
 These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (decision 12 of lot L4 of #668: 974.02 km,
 27.12 km, 271.24 m and 1.364 m on Linux x64, Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on
 Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System
@@ -312,8 +312,8 @@ The members that took an integrator instance, a factory or no integrator at all 
 the flag overloads of `Spacecraft.Propagate`, the flag constructors of `CentralBodyPropagator`, the builder,
 `Scenario.SimulateAsync`, `PropagationTask.IntegratorFactory`, `MonteCarloConfiguration.IntegratorFactory`): with no
 integrator they stepped Velocity-Verlet at the output step, 974 km from Kepler after a LEO day at 60 s; `new
-VVIntegratorOptions { Step = step }` with `OutputStep = step` keeps their results bit for bit (read by
-`PropagationSolution.Sample` every step since 12.0.0). The step of
+VVIntegratorOptions { Step = step }` keeps their results bit for bit, read by `PropagationSolution.Sample` every step
+(a TT window about the Earth). The step of
 `VVIntegrator` and every step of the options must be positive (`ArgumentOutOfRangeException` otherwise).
 
 ```csharp
@@ -321,7 +321,6 @@ VVIntegratorOptions { Step = step }` with `OutputStep = step` keeps their result
 var summary = scenario.Simulate(new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(10.0)
 });
 ```
 
@@ -346,8 +345,11 @@ and the same day `main` (`7d42418`) took 38.6, 18.6, 7.9 and 17.7 ms, and the ot
 to 41.8 ms (LEO with NRLMSISE-00 drag); before #956, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-04,
 `2530886`: 20.3, 10.0, 5.0 and 12.0 ms; first measured with this job at `68fa7a5e` on 2026-12-01 in
 [#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876): 20.5, 10.0, 5.0 and 11.9 ms). The step of
-`VVIntegrator` is also the output step of the benchmark; RK7(8) outputs every 10 s here (before 12.0.0, which computes
-no output state, #955). The Velocity-Verlet figures of
+`VVIntegrator` was also the output step of the benchmark, and RK7(8) output every 10 s: the figures above are those of
+11.x, whose propagation computed its outputs. Since 12.0.0 (#955, C14) a propagation computes none: `RK78Benchmarks`
+measures each scenario three times, the propagation alone, then its states every 10 s (`Sample`, the former load) and
+then one read at the window end, and `VVBenchmarks` the propagation then `Sample` at its step; the figures of 12.0.0 are
+measured on the machine of the figures above, at 11.4.0, after #956 and after #955, before the release. The Velocity-Verlet figures of
 2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
 promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
 ([#346](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/346)). Measured again on 2026-12-03

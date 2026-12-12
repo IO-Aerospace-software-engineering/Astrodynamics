@@ -26,7 +26,8 @@ namespace IO.Astrodynamics.Tests.Body;
 /// The kernels a propagated spacecraft gives CSPICE (choice 9 (b) of #515): its clock, its frame, the frames and kernels of
 /// its instruments, its SPK and its CK, and the SPKs of its spacecraft and site targets, written by the library before
 /// any search (a search adds orientations to the spacecraft's frame, #523), then loaded, and unloaded by the caller in
-/// <c>finally</c> or <c>Dispose</c> (#944).
+/// <c>finally</c> or <c>Dispose</c> (#944). The SPK and the CK of a propagated spacecraft or target cover its solution at
+/// the step given (#955, C10: before 12.0.0, at the output step of its propagation).
 /// </summary>
 internal static class FieldOfViewKernels
 {
@@ -34,7 +35,7 @@ internal static class FieldOfViewKernels
     /// <returns>The kernels loaded, in the order of their loads, for <see cref="Unload"/>; on an exception, those loaded so far
     /// are unloaded before it propagates.</returns>
     internal static IReadOnlyList<FileInfo> WriteAndLoad(string directory, Spacecraft spacecraft, IEnumerable<Spacecraft> spacecraftTargets, IEnumerable<Site> siteTargets,
-        Window siteWindow, Action<FileInfo> writeEphemeris = null, IEnumerable<StateOrientation> orientations = null)
+        Window siteWindow, TimeSpan kernelStep, Action<FileInfo> writeEphemeris = null, IEnumerable<StateOrientation> orientations = null)
     {
         // Relative paths, as the kernels of the other tests: the native writers take a bounded file name
         Directory.CreateDirectory(directory);
@@ -78,7 +79,7 @@ internal static class FieldOfViewKernels
             }
 
             var spk = File(stem + ".bsp");
-            (writeEphemeris ?? spacecraft.WriteEphemeris)(spk);
+            (writeEphemeris ?? (file => spacecraft.WriteEphemeris(file, KernelWindow(spacecraft), kernelStep)))(spk);
             Load(spk);
             var ck = File(stem + ".bc");
             if (orientations != null)
@@ -87,14 +88,14 @@ internal static class FieldOfViewKernels
             }
             else
             {
-                spacecraft.WriteOrientation(ck);
+                spacecraft.WriteOrientation(ck, KernelWindow(spacecraft), kernelStep);
             }
 
             Load(ck);
             foreach (var target in spacecraftTargets)
             {
                 var targetSpk = File(target.Name.ToLowerInvariant() + ".bsp");
-                target.WriteEphemeris(targetSpk);
+                target.WriteEphemeris(targetSpk, KernelWindow(target), kernelStep);
                 Load(targetSpk);
             }
 
@@ -112,6 +113,19 @@ internal static class FieldOfViewKernels
         }
 
         return loaded;
+    }
+
+    /// <summary>
+    /// The window of the kernels of a propagated spacecraft: its solution, in the scale of the time argument of its
+    /// propagation (TT about the Earth, TDB otherwise), so that the grid of its kernels is that of the former output
+    /// states, uniform in that argument (#501).
+    /// </summary>
+    internal static Window KernelWindow(Spacecraft spacecraft)
+    {
+        var coverage = spacecraft.TrajectoryCoverage!.Value;
+        return spacecraft.LastPropagation?.TimeArgument == IO.Astrodynamics.Propagator.PropagationTimeArgument.Tt
+            ? new Window(coverage.StartDate.ToTT(), coverage.EndDate.ToTT())
+            : coverage;
     }
 
     /// <summary>Unloads <paramref name="kernels"/>, the last loaded first.</summary>
@@ -190,12 +204,12 @@ public sealed class PropagatedFieldOfViewCase : IDisposable
             new Vector3(7546.0 * System.Math.Sin(0.6), 7546.0 * System.Math.Cos(-0.6), 0.0), Earth, Start, Frames.Frame.ICRF);
         PropagatedTarget = new Spacecraft(TargetId, "FOV5152", 1000.0, targetOrbit, 3000.0, new Clock("FOV5152_CLK", 65536));
         scenario.AddSpacecraft(PropagatedTarget);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         // Loaded for the tests of the class, unloaded by Dispose (#944), and here if the star's SPK fails, which xUnit
         // does not follow with Dispose
         var loaded = new List<FileInfo>(FieldOfViewKernels.WriteAndLoad(KernelDirectory, Propagated, [PropagatedTarget], [CoordinateSite],
-            new Window(Start.AddSeconds(-600.0), End.AddSeconds(600.0))));
+            new Window(Start.AddSeconds(-600.0), End.AddSeconds(600.0)), TimeSpan.FromSeconds(1.0)));
         try
         {
             var starSpk = new FileInfo(Path.Combine(KernelDirectory, "fovstar515.bsp"));
@@ -560,6 +574,12 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     /// ill-conditioned: gftfov moved by 1.2e-6 s, the managed search on the propagated spacecraft by 3.7e-5 s, the same
     /// search on its kernels by 9.4e-4 s, the two managed results (the same code on states a fraction of a millimetre
     /// apart) 9.6e-4 s from each other (7.1e-5 s before). The rows past their limits take twice the new figure.
+    /// Measured again with #955 (C10, CI run 48975625243, the same on the three platforms): the kernels are written over the
+    /// solution in the scale of the time argument, TT, so the nodes of the SPK are TT ticks where they were the TDB ticks of
+    /// the former output labels, 2692 of 6449 nodes one double of ET (1.2e-7 s) apart, each the state at its own epoch
+    /// (0.76 mm at most, the velocity times that tick); gftfov on the new kernels does not move at 1e-7 s, the managed
+    /// search on them moves at the grazing end of 802 ELLIPSOID LT from 2.2e-6 s to 6.70e-6 s (the same search on an SPK at
+    /// a 60 s step, millimetres off, moves its start by 9e-6 s and leaves its end), so that row takes twice the new figure.
     /// </summary>
     [Theory]
     [InlineData("801 399 POINT NONE", 0, PropagatedLimit, KernelLimit)]
@@ -567,7 +587,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     [InlineData("801 399 ELLIPSOID LT", 1, 4.4e-4, 2.4e-3)]
     [InlineData("801 399 ELLIPSOID LT+S", 0, PropagatedLimit, KernelLimit)]
     [InlineData("802 399 ELLIPSOID NONE", 2, PropagatedLimit, KernelLimit)]
-    [InlineData("802 399 ELLIPSOID LT", 1, 1.4e-5, 6.0e-6)]
+    [InlineData("802 399 ELLIPSOID LT", 1, 1.4e-5, 1.4e-5)]
     [InlineData("802 399 ELLIPSOID LT+S", 2, 1.8e-4, 3.5e-4)]
     [InlineData("802 399 POINT LT", 0, PropagatedLimit, KernelLimit)]
     public void Grazing_MatchesGftfov(string key, int count, double propagatedLimit, double kernelLimit)
@@ -909,8 +929,9 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         var tleStart = tle.Epoch.ToTdb();
         var tlePropagator = new IO.Astrodynamics.Propagator.TlePropagator(new Window(tleStart, tleStart.AddSeconds(6.0 * 3600.0)), byTlePropagator,
             TimeSpan.FromMinutes(10.0));
-        tlePropagator.Propagate();
-        Assert.Equal(37, tlePropagator.SampleEpochs.Count);
+        // 37 samples, every 10 min and the end, the nodes of its 36 steps
+        var tleSolution = tlePropagator.Propagate();
+        Assert.Equal(36, tleSolution.Segments.Sum(segment => segment.Steps.Count));
         foreach (var (spacecraft, start) in new[] { (Unpropagated(-6821, epoch), epoch), (fromTle, tleStart), (byTlePropagator, tleStart) })
         {
             var window = new Window(start, start.AddSeconds(6.0 * 3600.0));
@@ -1013,8 +1034,8 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     /// kernel-backed; circles, ellipses and rectangles), equal the same searches run one after the other on other fresh
     /// spacecraft, to the tick; the CK of a propagated one is still written after its search (the search reads nothing
     /// before the search window, #523). The spacecraft searched one after the other are then read from 12 threads
-    /// (orientations and <c>IsInFov</c> at epochs off the output grid) and searched again in parallel: the windows equal
-    /// their first ones to the tick and the attitude records are unchanged, since a read stores nothing (#523; the rule
+    /// (orientations and <c>IsInFov</c> at epochs off the grid of their kernels) and searched again in parallel: the windows equal
+    /// their first ones to the tick and the nodes of their CKs are unchanged, since a read stores nothing (#523; the rule
     /// docs/guides/thread-safety.md states, corrected by #668: it said a spacecraft's frame stored every orientation read).
     /// </summary>
     [Fact]
@@ -1058,7 +1079,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
                 number = 795;
             }
 
-            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies });
+            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies });
             var inst = spacecraft.Instruments.First(x => x.NaifId == id * 1000 - number);
             return (spacecraft, () => inst.FindFieldOfViewWindows(window, target, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LtS, TargetShape = targetShape, TargetFrame = itrf }).ToArray());
         }
@@ -1080,9 +1101,12 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
 
         Assert.True(sequential.Sum(x => x.Count) > 6);
 
-        // The same instances, read from 12 threads at epochs off the output grid, then searched again in parallel: a read
-        // stores nothing (#523), so the windows and the records of the propagated ones do not move
-        var records = first.Select(x => x.spacecraft.Frame.AttitudeNodes().ToArray()).ToArray();
+        // The same instances, read from 12 threads at epochs off the grid of their kernels, then searched again in parallel:
+        // a read stores nothing (#523), so the windows and the nodes of the CK of the propagated ones do not move
+        static SpacecraftFrame.AttitudeNode[] Nodes(Spacecraft spacecraft) => spacecraft.TrajectoryCoverage is { } coverage
+            ? spacecraft.Frame.AttitudeNodes(coverage, TimeSpan.FromSeconds(1.0)).ToArray()
+            : spacecraft.Frame.AttitudeNodes().ToArray();
+        var records = first.Select(x => Nodes(x.spacecraft)).ToArray();
         Assert.All(records.Take(6), r => Assert.NotEmpty(r));
         Parallel.For(0, 12, new ParallelOptions { MaxDegreeOfParallelism = 12 }, i =>
         {
@@ -1108,7 +1132,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
                 Assert.Equal(sequential[i][k].EndDate.TimeSpanFromJ2000().Ticks, again[i][k].EndDate.TimeSpanFromJ2000().Ticks);
             }
 
-            Assert.Equal(records[i], first[i].spacecraft.Frame.AttitudeNodes().ToArray());
+            Assert.Equal(records[i], Nodes(first[i].spacecraft));
         }
 
         // The CK is written in the ticks of the spacecraft's clock, whose kernel is loaded first
@@ -1120,7 +1144,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         {
             var ck = new FileInfo("Data/User/FieldOfViewSearch515/concurrent.bc");
             File.Delete(ck.FullName);
-            fresh[0].spacecraft.WriteOrientation(new FileInfo(ck.FullName));
+            fresh[0].spacecraft.WriteOrientation(new FileInfo(ck.FullName), fresh[0].spacecraft.TrajectoryCoverage!.Value, TimeSpan.FromSeconds(1.0));
             Assert.True(new FileInfo(ck.FullName).Exists);
         }
         finally

@@ -247,8 +247,9 @@ public class PropagatedArcsTests
     };
 
     // Every case of the grid, in a fixed order: its index gives the NAIF identifier of its spacecraft. A key is
-    // maneuver|integrator|output step|path|frame|variant; VV is Velocity-Verlet at 1 s, VVd at the output step (the
-    // default integrator of Spacecraft.Propagate, #540's configuration)
+    // maneuver|integrator|step|path|frame|variant, the step that of the SPK (WriteEphemeris over the window at that step,
+    // #955 C10; the output step of the run before 12.0.0); VV is Velocity-Verlet at 1 s, VVd at that step (#540's
+    // configuration)
     internal static readonly string[] AllCases = BuildCases();
 
     private static string[] BuildCases()
@@ -308,12 +309,12 @@ public class PropagatedArcsTests
         _output.WriteLine($"MEASURE #540 arcs {key.Replace('|', ' ')}: near managed {m.NearManaged:E3} m SPK {m.NearSpk:E2} m, far managed {m.FarManaged:E2} m SPK {m.FarSpk:E2} m, " +
                           $"SPK - managed {m.SpkAgainstManaged:E2} m, v at tc - 1 us managed {m.VelocityBeforeManaged:E3} SPK {m.VelocityBeforeSpk:E2} m/s, " +
                           $"v at tc managed {m.VelocityAtManaged:E2} SPK {m.VelocityAtSpk:E2} m/s, jump - dV {m.JumpAgainstDeltaV:E2} m/s, boundary positions {m.BoundaryPositions:E2} m, " +
-                          $"at the outputs {m.AtOutputs:E2} m, twin {m.TwinStates:E2}, {m.Impulses} impulses, arcs [{string.Join(",", run.Spacecraft.PropagatedArcs.Select(a => a.Length))}], " +
+                          $"at the outputs {m.AtOutputs:E2} m, twin {m.TwinStates:E2}, {m.Impulses} impulses, arcs [{string.Join(",", run.Arcs.Select(a => a.Length))}], " +
                           $"{m.NearReads} near and {m.FarReads} far reads, read - solution {m.ReadAgainstSolution:E2} m" +
                           (run.Ssb ? $", v at tc - 1 us against the anchored reference managed {m.VelocityBeforeManagedAnchored:E2} SPK {m.VelocityBeforeSpkAnchored:E2} m/s" : ""));
 
         // The arcs: one per interval between impulses, meeting at each impulse's epoch, the states before and after it there
-        var arcs = run.Spacecraft.PropagatedArcs;
+        var arcs = run.Arcs;
         Assert.Equal(run.ImpulseEpochs.Length + 1, arcs.Count);
         for (int k = 0; k < run.ImpulseEpochs.Length; k++)
         {
@@ -343,13 +344,14 @@ public class PropagatedArcsTests
         Assert.Equal(0.0, m.BoundaryPositions);
         // The Velocity-Verlet path of the scenario stores the states of its twin, to the bit
         Assert.Equal(0.0, m.TwinStates);
-        // No stored output closer to an impulse than a tenth of the output step (review of PR 1 of #554, ARC-1); the output
-        // near a timed impulse is stored beyond it
-        var stored = run.Spacecraft.PropagatedStates;
+        // No state of the grid of the SPK closer to an impulse than a tenth of its step (review of PR 1 of #554, ARC-1); the
+        // state of the grid near a timed impulse is written beyond it
+        var stored = arcs.SelectMany(arc => arc).ToArray();
+        var grid = run.Window.Sample(run.Step, includeEnd: true).ToArray();
         foreach (var tc in run.ImpulseEpochs)
         {
             Assert.DoesNotContain(stored, x => x.Epoch != tc && System.Math.Abs((x.Epoch - tc).TotalSeconds) < SpkArcs.DropFraction * run.Step.TotalSeconds
-                                               && run.Solution.RecordGridStates().Any(o => o.Epoch == x.Epoch));
+                                               && grid.Any(o => o == x.Epoch));
         }
 
         if (run.Maneuver.StartsWith("Timed"))
@@ -489,7 +491,7 @@ public class PropagatedArcsTests
     public void Spk_LayoutByDafus_AndTheFileOfSpkw09(string key)
     {
         using var run = ArcRun.Run(-(5400 + Array.IndexOf(AllCases, key)), key);
-        var arcs = run.Spacecraft.PropagatedArcs;
+        var arcs = run.Arcs;
         var segments = CspiceDirect.ReadSegments(run.SpkFile.FullName);
         Assert.Equal(arcs.Count, segments.Count);
         var reference = new List<(int Center, int Degree, double[] Epochs, double[] States, string Name)>();
@@ -561,7 +563,7 @@ public class PropagatedArcsTests
         var sc = run.Spacecraft;
         var center = run.ReadCenter;
         var end = run.Window.EndDate;
-        var arcs = sc.PropagatedArcs;
+        var arcs = run.Arcs;
         var solution = sc.LastPropagation;
         var stored = (CelestialItem)arcs[0][0].Observer;
 
@@ -672,6 +674,12 @@ public class PropagatedArcsTests
         public double TwinStates { get; private init; }
         public FileInfo SpkFile { get; private set; }
 
+        private IReadOnlyList<StateVector[]> _arcs;
+
+        /// <summary>The arcs the SPK of the run writes over its window at its step (#955, C10: before, those of the output
+        /// states of the run, every output step), split at each impulse (#540).</summary>
+        public IReadOnlyList<StateVector[]> Arcs => _arcs ??= Spacecraft.KernelArcs(Window, Step);
+
         private static readonly Time Min = new(DateTime.MinValue, TimeScale.TDB);
 
         internal static ArcRun Run(int naifId, string key, bool writeKernel = true)
@@ -780,17 +788,17 @@ public class PropagatedArcsTests
                 var scenario = new Scenario("S" + runName, new IO.Astrodynamics.Mission.Mission("m" + runName), window);
                 foreach (var body in bodies) scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(sc);
-                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None });
+                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None });
                 solution = sc.LastPropagation;
                 if (solution == null)
                 {
                     // The Velocity-Verlet path keeps no solution: that of a twin propagated by Spacecraft.Propagate with the
                     // scenario's bodies, in its order, whose stored states are compared with the scenario's
                     var (twin, twinChain) = Build(naifId - 100000, runName + "T");
-                    solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
+                    solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
                     reference = twinChain;
-                    var a = sc.PropagatedStates;
-                    var b = twin.PropagatedStates;
+                    var a = sc.KernelArcs(window, step).SelectMany(arc => arc).ToArray();
+                    var b = twin.KernelArcs(window, step).SelectMany(arc => arc).ToArray();
                     twinStates = a.Length == b.Length
                         ? a.Zip(b, (x, y) => x.Epoch == y.Epoch ? (x.Position - y.Position).Magnitude() + (x.Velocity - y.Velocity).Magnitude() : double.PositiveInfinity).Max()
                         : double.PositiveInfinity;
@@ -798,7 +806,7 @@ public class PropagatedArcsTests
             }
             else
             {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                solution = sc.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
             }
 
             var run = new ArcRun
@@ -869,7 +877,7 @@ public class PropagatedArcsTests
             string directory = $"Data/User/PropagatedArcs540";
             Directory.CreateDirectory(directory);
             SpkFile = new FileInfo(Path.Combine(directory, Spacecraft.Name.ToLowerInvariant() + ".bsp"));
-            Spacecraft.WriteEphemeris(SpkFile);
+            Spacecraft.WriteEphemeris(SpkFile, Window, Step);
             SpiceApi.Instance.LoadKernels(SpkFile);
             Kernel = new Spacecraft(Spacecraft.NaifId, Spacecraft.Name, Window.StartDate, 1000.0, 3000.0, new Clock(Spacecraft.Name + "K_CLK", 65536));
         }
@@ -900,7 +908,7 @@ public class PropagatedArcsTests
         /// <summary>
         /// The velocity relative to the Earth in ICRF at <paramref name="t"/>, just before the k-th impulse, in SSB mode, by the
         /// anchored reference (decision of S. Guillet, 2026-11-03, for #568): the state before the impulse
-        /// (<c>PropagatedArcs[k][^1]</c>, the integrator's state at the event, tied to the solution by the velocity at tc,
+        /// (<c>Arcs[k][^1]</c>, the integrator's state at the event, tied to the solution by the velocity at tc,
         /// 0, and the jump against the delta-V) moved by dt = SecondsBetween(base, t) - SecondsBetween(base, tc) with the
         /// closed-form acceleration of the model, the Sun and the Earth as point masses with the kernel GMs,
         /// a = -GM_S r/|r|³ - GM_E (ρ/|ρ|³ + d/|d|³), ρ = r - d, d the Earth from the Sun at tc by <c>spkezr</c>; then less the
@@ -916,7 +924,7 @@ public class PropagatedArcsTests
         /// </summary>
         internal Vector3 AnchoredVelocityBefore(int k, Time t)
         {
-            var before = Spacecraft.PropagatedArcs[k][^1];
+            var before = Arcs[k][^1];
             var tc = ImpulseEpochs[k];
             LabelAssert.Equal(tc, before.Epoch);
             Assert.Equal(Stars.Sun.NaifId, before.Observer.NaifId);

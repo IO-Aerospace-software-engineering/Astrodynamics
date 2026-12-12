@@ -157,8 +157,25 @@ internal sealed class PropagatedEphemeris : IPropagatedTrajectory
     /// <inheritdoc />
     public IEnumerable<Time> Discontinuities => _snapshot.Arcs.Skip(1).Select(arc => arc[0].Epoch);
 
+    /// <summary>The arcs of the tables, the windows given to <see cref="Spacecraft.AddPropagatedStates"/>, which the SPK
+    /// of a spacecraft of tables writes as they are (<see cref="Spacecraft.WriteEphemeris(System.IO.FileInfo)"/>).</summary>
+    internal IReadOnlyList<StateVector[]> KernelArcs() => _snapshot.Arcs;
+
     /// <inheritdoc />
-    public IReadOnlyList<StateVector[]> KernelArcs() => _snapshot.Arcs;
+    public bool CoversKernelWindow(in Window window) => Covers(window);
+
+    /// <inheritdoc />
+    /// <remarks>The tables read at each epoch of the grid, one arc: a window covered holds no gap, so no discontinuity.</remarks>
+    public IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step)
+    {
+        var states = new List<StateVector>();
+        foreach (var epoch in window.Sample(step, includeEnd: true))
+        {
+            states.Add(StateWithin(epoch, 0.0) ?? throw new InvalidOperationException($"No state is stored at {epoch.ToTdb()}."));
+        }
+
+        return [states.ToArray()];
+    }
 
     /// <inheritdoc />
     public string DescribeCoverage() =>

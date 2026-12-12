@@ -95,7 +95,7 @@ public class ManeuverSolver : ICategorySolver
         spacecraft.SetManeuvers(maneuvers.ToArray());
 
         var solution = spacecraft.Propagate(propagationCase.Window,
-            PropagatorSolver.Options(propagationCase, propagationCase.OutputStep));
+            PropagatorSolver.Options(propagationCase));
 
         var outputs = new Dictionary<string, object>();
         double mass = initialMass;

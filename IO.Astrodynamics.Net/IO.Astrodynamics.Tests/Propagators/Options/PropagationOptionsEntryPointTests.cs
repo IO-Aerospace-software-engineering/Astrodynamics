@@ -29,7 +29,6 @@ public class PropagationOptionsEntryPointTests
 {
     private static readonly TimeSystem.Time Start = new(2021, 1, 1, 0, 0, 0, TimeScale.TDB);
     private static readonly Window OneHour = new(Start, Start + TimeSpan.FromHours(1));
-    private static readonly TimeSpan Output = TimeSpan.FromSeconds(60);
 
     public PropagationOptionsEntryPointTests()
     {
@@ -59,7 +58,7 @@ public class PropagationOptionsEntryPointTests
         NewScenario(viaList, PlanetsAndMoons.EarthBody, Stars.SunBody).Simulate(PropagationOptions.Default with
             { ThirdBodies = new CelestialItem[] { Stars.SunBody } });
         NewScenario(viaScenario, PlanetsAndMoons.EarthBody, Stars.SunBody).Simulate();
-        PropagationOptionsPathTests.AssertSameStates(viaScenario.PropagatedStates, viaList.PropagatedStates);
+        PropagationOptionsPathTests.AssertSameStates(PropagationOptionsPathTests.TrajectoryStates(viaScenario), PropagationOptionsPathTests.TrajectoryStates(viaList));
     }
 
     [Fact]
@@ -82,7 +81,7 @@ public class PropagationOptionsEntryPointTests
         var options = PropagationOptions.Default with { ThirdBodies = new CelestialItem[] { Stars.SunBody } };
         NewScenario(viaScenario).Simulate(options);
         viaSpacecraft.Propagate(OneHour, options);
-        PropagationOptionsPathTests.AssertSameStates(viaSpacecraft.PropagatedStates, viaScenario.PropagatedStates);
+        PropagationOptionsPathTests.AssertSameStates(PropagationOptionsPathTests.TrajectoryStates(viaSpacecraft), PropagationOptionsPathTests.TrajectoryStates(viaScenario));
     }
 
     [Fact]
@@ -98,7 +97,7 @@ public class PropagationOptionsEntryPointTests
         Assert.All(result.Results, r => Assert.True(r.Succeeded, r.Error?.ToString()));
         foreach (var task in tasks)
         {
-            PropagationOptionsPathTests.AssertSameStates(reference.PropagatedStates, task.Spacecraft.PropagatedStates);
+            PropagationOptionsPathTests.AssertSameStates(PropagationOptionsPathTests.TrajectoryStates(reference), PropagationOptionsPathTests.TrajectoryStates(task.Spacecraft));
         }
     }
 

@@ -77,18 +77,17 @@ internal sealed class TwoBodyTrajectory
 
     /// <summary>
     /// A spacecraft at <paramref name="initialState"/>, propagated over <paramref name="window"/> about the central
-    /// body of the state alone, its states stored every <paramref name="outputStep"/>.
+    /// body of the state alone, read from its solution (#955).
     /// </summary>
     /// <param name="spacecraft">The spacecraft, built at the initial state about the central body.</param>
     /// <param name="window">The window, from the epoch of the state.</param>
     /// <param name="tolerance">The tolerance of RK7(8).</param>
-    /// <param name="outputStep">The step of the stored states.</param>
-    public static void Propagate(Spacecraft spacecraft, Window window, double tolerance, TimeSpan outputStep)
+    public static void Propagate(Spacecraft spacecraft, Window window, double tolerance)
     {
         var central = (CelestialBody)spacecraft.InitialOrbitalParameters.Observer;
         spacecraft.Propagate(window, new PropagationOptions
         {
-            Integrator = Integrator(tolerance), OutputStep = outputStep, ThirdBodies = [central],
+            Integrator = Integrator(tolerance), ThirdBodies = [central],
             CovariancePropagation = CovariancePropagationOptions.None
         });
     }

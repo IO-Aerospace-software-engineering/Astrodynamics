@@ -132,16 +132,17 @@ tolerances, or Velocity-Verlet at its own step:
 var summary = scenario.Simulate(new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(10.0)
 });
 ```
 
-Each spacecraft's propagation builds its own integrator from the options, so one value serves them all. `OutputStep`
-is the grid of the SPK and the CK of each spacecraft only: since 12.0.0 a spacecraft reads the solution
-of its propagation at the epoch asked, exact to the integrator, and its attitude is its law on that solution, whatever this step ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
-[The trajectory](../reference/spacecraft.md#the-trajectory)). See [Integrators](../reference/integrators.md#choosing-the-integrator).
+Each spacecraft's propagation builds its own integrator from the options, so one value serves them all. Since 12.0.0 a
+spacecraft reads the solution of its propagation at the epoch asked, exact to the integrator, and its attitude is its
+law on that solution; its SPK and CK take a window and a step of their own, and `PropagationOptions.OutputStep` is
+removed ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
+[The trajectory](../reference/spacecraft.md#the-trajectory),
+[The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels)). See [Integrators](../reference/integrators.md#choosing-the-integrator).
 (The asynchronous `SimulateAsync` of 10.x, which stepped Velocity-Verlet at the output step, was removed in 11.0.0:
-`new VVIntegratorOptions { Step = step }` with `OutputStep = step` keeps its results bit for bit.)
+`new VVIntegratorOptions { Step = step }` keeps its results bit for bit, read every step by `PropagationSolution.Sample`.)
 
 ### Multiple scenarios
 
@@ -158,7 +159,7 @@ var backupScenario = new Scenario("Backup", mission, backupWindow);
 backupScenario.AddSpacecraft(spacecraftBackup);
 
 // Simulate each independently
-var options = new PropagationOptions { OutputStep = TimeSpan.FromSeconds(10) };
+var options = new PropagationOptions { };
 var nominalResult = nominalScenario.Simulate(options);
 var backupResult = backupScenario.Simulate(options);
 ```
@@ -197,7 +198,7 @@ spacecraft.SetManeuvers(maneuver1,
 var scenario = new Scenario("Rendezvous", mission, window);
 scenario.AddCelestialItem(earth);
 scenario.AddSpacecraft(spacecraft);
-var result = scenario.Simulate(new PropagationOptions { OutputStep = TimeSpan.FromSeconds(1) });
+var result = scenario.Simulate(new PropagationOptions { });
 ```
 
 Each maneuver in the chain fires at the correct orbital location determined by

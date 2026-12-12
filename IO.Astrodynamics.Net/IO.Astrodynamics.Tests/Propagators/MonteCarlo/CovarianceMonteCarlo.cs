@@ -104,7 +104,7 @@ internal static class CovarianceMonteCarlo
         var consider = dragCoefficientSigma.HasValue || reflectivityCoefficientSigma.HasValue
             ? new ConsiderParameters(dragCoefficientSigma, reflectivityCoefficientSigma)
             : null;
-        var nominal = ReferenceCase.NewSpacecraft(naifId - 1, start).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = Tolerance, RelativeTolerance = Tolerance }, OutputStep = config.Propagation.OutputStep, ThirdBodies = referenceCase.NewBodies(), AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance, ConsiderParameters = consider } });
+        var nominal = ReferenceCase.NewSpacecraft(naifId - 1, start).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = Tolerance, RelativeTolerance = Tolerance }, ThirdBodies = referenceCase.NewBodies(), AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance, ConsiderParameters = consider } });
 
         // The runs, in batches, keeping their states at the epochs
         var states = SampledStates(config, start, dragCoefficientSigma, reflectivityCoefficientSigma, epochs);
@@ -126,7 +126,7 @@ internal static class CovarianceMonteCarlo
             Propagation = new PropagationOptions
             {
                 Integrator = new RK78IntegratorOptions { AbsoluteTolerance = Tolerance, RelativeTolerance = Tolerance },
-                OutputStep = TimeSpan.FromHours(6.0), ThirdBodies = referenceCase.NewBodies(),
+                ThirdBodies = referenceCase.NewBodies(),
                 AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure,
                 CovariancePropagation = CovariancePropagationOptions.None
             }

@@ -186,7 +186,7 @@ public sealed class Lot2CaseTests : IDisposable
 
         // Act
         var propagator = new CentralBodyPropagator(propagationCase.Window, propagationCase.Spacecraft,
-            PropagatorSolver.Options(propagationCase, propagationCase.OutputStep));
+            PropagatorSolver.Options(propagationCase));
         var srp = ((Integrator)propagator.Integrator).Forces.OfType<SolarRadiationPressure>().Single();
         var occulters = (CelestialBody[])typeof(SolarRadiationPressure)
             .GetField("_occultingBodies", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(srp);

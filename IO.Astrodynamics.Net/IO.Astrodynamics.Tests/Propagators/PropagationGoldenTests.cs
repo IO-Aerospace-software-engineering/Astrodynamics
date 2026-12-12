@@ -22,7 +22,9 @@ using Xunit;
 
 namespace IO.Astrodynamics.Tests.Propagators;
 
-/// <summary>
+/// Bit-for-bit golden of three RK7(8) propagations: every accepted step and the state at every epoch of the former output
+/// states (<see cref="FormerOutputGrid"/>: since PR 3 of #955 a propagation computes no output, and the golden reads the
+/// solution there, bit for bit the outputs it was captured from).
 /// Bit-for-bit golden of three RK7(8) propagations: every accepted step and every output state.
 /// </summary>
 /// <remarks>
@@ -129,7 +131,7 @@ public class PropagationGoldenTests
         var fileName = caseName + ".json";
 
         // Act
-        var actual = GoldenRecord.From(Propagate(caseName));
+        var actual = GoldenRecord.From(Propagate(caseName), OutputStep(caseName));
 
         // Assert
         var captureDirectory = Environment.GetEnvironmentVariable(CaptureVariable);
@@ -164,8 +166,13 @@ public class PropagationGoldenTests
         Assert.All(solution.Segments, segment => Assert.NotNull(segment.Variational));
         var expected = JsonSerializer.Deserialize<GoldenRecord>(
             File.ReadAllText(Path.Combine(GoldenDirectory, caseName + ".json")));
-        AssertBitIdentical(expected!, GoldenRecord.From(solution));
+        AssertBitIdentical(expected!, GoldenRecord.From(solution, OutputStep(caseName)));
     }
+
+    // The output step the golden of a case was captured at, 11.x's (PropagationOptions.OutputStep, removed by PR 3 of
+    // #955): its states are read at the epochs of the former outputs (FormerOutputGrid), so the golden keeps them
+    private static TimeSpan OutputStep(string caseName) =>
+        caseName == "rk78_geo_moon_sun" ? TimeSpan.FromSeconds(600.0) : TimeSpan.FromSeconds(60.0);
 
     private static PropagationSolution Propagate(string caseName, VariationalOptions options = null)
     {
@@ -191,7 +198,7 @@ public class PropagationGoldenTests
             null, 1.5);
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddHours(3.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon }, AtmosphericDrag = true, SolarRadiationPressure = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon }, AtmosphericDrag = true, SolarRadiationPressure = true },
             options);
     }
 
@@ -207,7 +214,7 @@ public class PropagationGoldenTests
         var spacecraft = new Spacecraft(-1952, "GOLDEN2", 2000.0, orbit, 5000.0, new Clock("golden2", 65536));
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddDays(1.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { earth, moon, sun } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon, sun } },
             options);
     }
 
@@ -229,7 +236,7 @@ public class PropagationGoldenTests
         spacecraft.SetManeuvers(new ApogeeHeightManeuver(8378137.0, engine, Start, TimeSpan.Zero, earth));
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddHours(4.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon, sun } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon, sun } },
             options);
     }
 
@@ -270,12 +277,13 @@ public class PropagationGoldenTests
 
     /// <summary>
     /// Every accepted step (cumulative time, step size, start and end position, velocity and acceleration) and every
-    /// output state (TDB seconds from J2000, position, velocity) of a solution. The default JSON serialization of a
-    /// double round-trips exactly.
+    /// state at the epochs of the former output states (TDB seconds from J2000, position, velocity; the output states of
+    /// 11.x, bit for bit, read by <see cref="PropagationSolution.GetStateVector"/> at <see cref="FormerOutputGrid"/>) of a
+    /// solution. The default JSON serialization of a double round-trips exactly.
     /// </summary>
     private sealed record GoldenRecord(List<GoldenSegment> Segments, List<double[]> States)
     {
-        public static GoldenRecord From(PropagationSolution solution)
+        public static GoldenRecord From(PropagationSolution solution, TimeSpan outputStep)
         {
             var segments = solution.Segments.Select(segment => new GoldenSegment(
                 segment.BaseEpoch.TimeSpanFromJ2000().TotalSeconds,
@@ -289,7 +297,7 @@ public class PropagationGoldenTests
                     step.StartAcceleration.X, step.StartAcceleration.Y, step.StartAcceleration.Z,
                     step.EndAcceleration.X, step.EndAcceleration.Y, step.EndAcceleration.Z
                 }).ToList())).ToList();
-            var states = solution.RecordGridStates().Select(state => new[]
+            var states = FormerOutputGrid.States(solution, solution.Window, outputStep).Select(state => new[]
             {
                 state.Epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds,
                 state.Position.X, state.Position.Y, state.Position.Z,

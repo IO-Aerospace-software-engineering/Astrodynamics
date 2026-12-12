@@ -41,10 +41,10 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// <see cref="SameEpochTolerance"/> are one epoch, the later added replacing the earlier.
 /// </para>
 /// <para>
-/// <see cref="Spacecraft.WriteOrientation"/> writes the attitude as SPICE defines a CK: the C-matrix, ICRF to the
-/// spacecraft frame (the conjugate of the rotation, #529 part 1), in J2000; for a propagated spacecraft at each activation,
-/// at each epoch of the grid of its SPK inside the interval of a law and <see cref="DiscreteChangeLead"/> before the
-/// discrete change that ends it, with the rate of the law; the earlier attitude repeated <see cref="DiscreteChangeLead"/>
+/// <see cref="Spacecraft.WriteOrientation(FileInfo, Window, TimeSpan)"/> writes the attitude as SPICE defines a CK: the C-matrix, ICRF to the
+/// spacecraft frame (the conjugate of the rotation, #529 part 1), in J2000, over the window of the call; for a propagated
+/// spacecraft at the start of the window, at each activation, at each epoch of the grid of the call inside the interval of
+/// a law and <see cref="DiscreteChangeLead"/> before the discrete change that ends it, with the rate of the law; the earlier attitude repeated <see cref="DiscreteChangeLead"/>
 /// before each other discrete change, so that the CK's interpolation of its single interval holds a discrete attitude up
 /// to its change.
 /// </para>
@@ -308,11 +308,10 @@ public class SpacecraftFrame : Frame
         Kernels.TextKernelNames.Check("FRAME_" + Name.ToUpperInvariant(), $"the spacecraft '{Spacecraft.Name}'");
 
     /// <summary>
-    /// The records of the CK of the attitude (<see cref="SpacecraftFrame"/>'s remarks): the nodes of the attitude timeline
-    /// of a propagated spacecraft (<see cref="AttitudeTimeline.CkNodes"/>), or the attitudes added by hand, as the C-matrix
-    /// (ICRF to the spacecraft frame) in J2000 with the angular velocity of the spacecraft relative to J2000 in J2000 (the
-    /// convention of <c>ckw03_c</c>), the earlier attitude repeated <see cref="DiscreteChangeLead"/> before each discrete
-    /// change it does not lead.
+    /// The records of the CK of the attitudes added by hand (<see cref="Spacecraft.WriteOrientation(FileInfo)"/>), as the
+    /// C-matrix (ICRF to the spacecraft frame) in J2000 with the angular velocity of the spacecraft relative to J2000 in
+    /// J2000 (the convention of <c>ckw03_c</c>), zero, the earlier attitude repeated <see cref="DiscreteChangeLead"/> before
+    /// each change.
     /// </summary>
     internal StateOrientation[] CkRecords()
     {
@@ -320,25 +319,84 @@ public class SpacecraftFrame : Frame
             throw new InvalidOperationException("Cannot write the orientation of a kernel-backed spacecraft.");
         var nodes = AttitudeNodes();
         if (nodes.Count == 0)
-            throw new InvalidOperationException(
-                $"Spacecraft {Spacecraft.Name} has no attitude to write: it has not been propagated numerically, and a TlePropagator run records no attitude; propagate it, or give it attitudes with SpacecraftFrame.AddStateOrientationToIcrf.");
+            throw new InvalidOperationException(NoAttitude());
         return CkRecordsOf(nodes);
     }
 
     /// <summary>
-    /// The nodes of the attitude of a managed spacecraft that its CK writes (<see cref="CkRecords"/>), in epoch order: those
-    /// of the attitude timeline of its last propagation (<see cref="AttitudeTimeline.CkNodes"/>), or its attitudes added by
-    /// hand, discrete; empty without either.
+    /// The records of the CK of the attitude over <paramref name="window"/> at <paramref name="step"/>
+    /// (<see cref="Spacecraft.WriteOrientation(FileInfo, Window, TimeSpan)"/>, #955 C10): the nodes of
+    /// <see cref="AttitudeNodes(in Window, TimeSpan)"/> as <see cref="CkRecords()"/> writes them, the window and the step
+    /// checked first (<see cref="Spacecraft.CheckKernelGrid"/>).
+    /// </summary>
+    internal StateOrientation[] CkRecords(in Window window, TimeSpan step)
+    {
+        if (Spacecraft.IsSpiceBacked)
+            throw new InvalidOperationException("Cannot write the orientation of a kernel-backed spacecraft.");
+        Spacecraft.CheckKernelGrid(window, step, trajectoryRequired: false);
+        if (!HasAttitude)
+            throw new InvalidOperationException(NoAttitude());
+        return CkRecordsOf(AttitudeNodes(window, step));
+    }
+
+    private string NoAttitude() =>
+        $"Spacecraft {Spacecraft.Name} has no attitude to write: it has not been propagated numerically, and a TlePropagator run records no attitude; propagate it, or give it attitudes with SpacecraftFrame.AddStateOrientationToIcrf.";
+
+    /// <summary>
+    /// The attitudes added by hand to a managed spacecraft without a solution, discrete, in epoch order, the nodes of
+    /// <see cref="CkRecords()"/>; empty for a propagated spacecraft, whose CK is written over a window at a step
+    /// (<see cref="AttitudeNodes(in Window, TimeSpan)"/>).
     /// </summary>
     internal IReadOnlyList<AttitudeNode> AttitudeNodes()
     {
-        if (Timeline is { } timeline)
-            return timeline.CkNodes();
+        if (Timeline != null)
+            return Array.Empty<AttitudeNode>();
 
         lock (_recordLock)
         {
             return _record.Select(entry => new AttitudeNode(entry.Epoch, entry.Rotation, Vector3.Zero, false, false)).ToArray();
         }
+    }
+
+    /// <summary>
+    /// The nodes of the CK of the attitude over <paramref name="window"/> at <paramref name="step"/>, in epoch order (#955,
+    /// C10): those of the attitude timeline of the last propagation (<see cref="AttitudeTimeline.CkNodes"/>), or the
+    /// attitudes added by hand, discrete: the one in force at the start of the window (the first before the first), each
+    /// one inside it, and the one in force at its end, attitudes within <see cref="SameEpochTolerance"/> of an end of the
+    /// window one epoch with that end.
+    /// </summary>
+    internal IReadOnlyList<AttitudeNode> AttitudeNodes(in Window window, TimeSpan step)
+    {
+        if (Timeline is { } timeline)
+            return timeline.CkNodes(window, step);
+
+        lock (_recordLock)
+        {
+            var nodes = new List<AttitudeNode>();
+            if (_record.Count == 0)
+                return nodes;
+
+            var start = window.StartDate;
+            var end = window.EndDate;
+            nodes.Add(new AttitudeNode(start, InForce(start.AddSeconds(SameEpochTolerance)).Rotation, Vector3.Zero, false, false));
+            foreach (var entry in _record)
+            {
+                if ((entry.Epoch - start).TotalSeconds >= SameEpochTolerance && (end - entry.Epoch).TotalSeconds >= SameEpochTolerance)
+                    nodes.Add(new AttitudeNode(entry.Epoch, entry.Rotation, Vector3.Zero, false, false));
+            }
+
+            nodes.Add(new AttitudeNode(end, InForce(end).Rotation, Vector3.Zero, false, false));
+            return nodes;
+        }
+    }
+
+    // The attitude added by hand in force at an epoch, the first before the first; under the record lock, the record not
+    // empty
+    private StateOrientation InForce(in Time epoch)
+    {
+        // The first entry after the epoch; the one before it is in force
+        int index = LowerBound(epoch, strict: true);
+        return _record[System.Math.Max(0, index - 1)];
     }
 
     // The records of the CK of nodes: each node, the earlier node repeated DiscreteChangeLead before a discrete change of
@@ -362,13 +420,22 @@ public class SpacecraftFrame : Frame
     }
 
     /// <summary>
-    /// Writes the attitude of a managed spacecraft as a type-3 CK (<see cref="CkRecords"/>). The spacecraft clock
+    /// Writes the attitude of a managed spacecraft as a type-3 CK (<see cref="CkRecords()"/>). The spacecraft clock
     /// kernel must be loaded. Internal since 11.0.0 (#799(d), decision 78 of #668, decided by S. Guillet, 2026-11-23): its
-    /// one caller is <see cref="Spacecraft.WriteOrientation"/>; public, it labelled the attitude of one spacecraft with the
+    /// one caller is <see cref="Spacecraft.WriteOrientation(FileInfo)"/>; public, it labelled the attitude of one spacecraft with the
     /// id of another.
     /// </summary>
     internal void WriteOrientation(FileInfo outputFile, Spacecraft spacecraft)
     {
         SpiceApi.Instance.WriteOrientation(outputFile, spacecraft.NaifId, CkRecords());
+    }
+
+    /// <summary>
+    /// Writes the attitude of a managed spacecraft over a window at a step as a type-3 CK
+    /// (<see cref="CkRecords(in Window, TimeSpan)"/>), for <see cref="Spacecraft.WriteOrientation(FileInfo, Window, TimeSpan)"/>.
+    /// </summary>
+    internal void WriteOrientation(FileInfo outputFile, Spacecraft spacecraft, in Window window, TimeSpan step)
+    {
+        SpiceApi.Instance.WriteOrientation(outputFile, spacecraft.NaifId, CkRecords(window, step));
     }
 }

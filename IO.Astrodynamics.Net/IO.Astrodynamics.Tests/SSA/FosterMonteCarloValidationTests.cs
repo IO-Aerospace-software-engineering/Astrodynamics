@@ -83,7 +83,7 @@ public partial class FosterMonteCarloValidationTests : IClassFixture<Conjunction
         var window = new TimeSystem.Window(start, tca.AddHours(1.0));
         foreach (var craft in new[] { protectedCraft, secondaryCraft })
         {
-            craft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
+            craft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
         }
 
         // Act: Foster with the propagated covariance; the Monte Carlo at its TCA

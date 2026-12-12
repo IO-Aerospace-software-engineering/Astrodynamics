@@ -69,7 +69,7 @@ public class SpacecraftToOpmTests
         var burn = new ApogeeHeightManeuver(ra + 500000.0, engine, S, TimeSpan.Zero, earth);
         spacecraft.SetManeuvers(burn);
         IntegratorOptions instance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-        var solution = spacecraft.Propagate(new Window(S, S.AddSeconds(6000.0)), new PropagationOptions { Integrator = instance, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(S, S.AddSeconds(6000.0)), new PropagationOptions { Integrator = instance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         return (spacecraft, burn, solution);
     }
 
@@ -205,7 +205,7 @@ public class SpacecraftToOpmTests
         var sgp4 = tle.ToStateVector(end);
 
         var propagated = new Spacecraft(-6585, "OPM6585", 1000.0, tle, 3000.0, new Clock("OPM6585_CLK", 65536), cosparId: "1998-067A");
-        propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var opm = propagated.ToOpm(epoch: end);
         var read = propagated.GetEphemeris(end, earth, Frame.TEME, Aberration.None);
         var written = new Vector3(opm.Data.StateVector.X, opm.Data.StateVector.Y, opm.Data.StateVector.Z) * 1000.0;
@@ -263,7 +263,7 @@ public class SpacecraftToOpmTests
         spacecraft.SetManeuvers(burn);
         IntegratorOptions options = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
 
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = options, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = options, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         // One impulse, in a propagation in ICRF
         Assert.Equal(Frame.ICRF, solution.Frame);

@@ -28,9 +28,11 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.Tests.Propagators;
 
 /// <summary>
-/// The fingerprints of RK7(8) runs, bit for bit: a SHA-256 of the bits of every output state, every accepted step, every
-/// step the integrator computed (accepted, rejected or cut at a contact), every executed maneuver, the attitude record, the
-/// reads of the solution at epochs off the output grid (state, Φ, Ψ, P), and the results of a conjunction analysis.
+/// The fingerprints of RK7(8) runs, bit for bit: a SHA-256 of the bits of the state at every epoch of the former output
+/// grid (<see cref="FormerOutputGrid"/>: since PR 3 of #955 a propagation computes no output, and the fingerprint reads the
+/// solution where the outputs it was captured from were), every accepted step, every step the integrator computed
+/// (accepted, rejected or cut at a contact), every executed maneuver, the nodes of the CK at the former output step, the
+/// reads of the solution at epochs off that grid (state, Φ, Ψ, P), and the results of a conjunction analysis.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -72,8 +74,12 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["ssb-near-the-earth-srp"] = new[] { "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6" },
         // #955, C9: the angular velocity of the CK nodes of its two laws, the central difference of the law over ±0.5 s,
         // where the record carried the rate of its interpolation (922 rates of 11354 values); the epochs and the rotations
-        // of the nodes, the steps, the outputs and the maneuvers bit for bit (compared line by line with a17d9b1)
-        ["maneuvers"] = new[] { "ECD0A9217F17D451F05EF6FAF7D2D3B9C63AE13A8220A90D60BC99A7E2456B3E" },
+        // of the nodes, the steps, the outputs and the maneuvers bit for bit (compared line by line with a17d9b1). #955, C10:
+        // the CK nodes inside the intervals of the two laws on the grid of the window, uniform in TDB, where the record grid
+        // was uniform in TT (455 of 928 node epochs 1 to 30 ticks apart over the 4 h, their rotations the law there, at
+        // most 4.2e-8 rad from the former ones); the activations, the states, the steps and the maneuvers bit for bit
+        // (compared value by value with 210e9d5)
+        ["maneuvers"] = new[] { "AB8DEEE6F4E5F01694949C3127DD4A673B5E93639DD27B1C201CFE4F2A649BC6" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
             "0EBEBCE12E7AA3E7AB06168C00DA3BBB28094E3A06F8683DE9A897A0E79F4599",
@@ -141,10 +147,15 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         }
     }
 
+    // The settings of a run and the output step of 11.x its fingerprint was captured at: the states and the CK nodes of the
+    // fingerprint are read at the epochs of that grid (FormerOutputGrid, AttitudeNodes(window, step)) since PR 3 of #955
+    // removed the output states
+    private sealed record RunSettings(PropagationOptions Options, TimeSpan OutputStep);
+
     // RK7(8) at a tolerance, steps from 1 ms to 300 s, or a fixed step of 30 s
-    private static PropagationOptions Options(double tolerance, IReadOnlyList<CelestialItem> thirdBodies,
+    private static RunSettings Options(double tolerance, IReadOnlyList<CelestialItem> thirdBodies,
         TimeSpan outputStep, bool drag = false, bool srp = false, bool fixedStep = false,
-        CovariancePropagationOptions covariance = null) => new()
+        CovariancePropagationOptions covariance = null) => new(new PropagationOptions
     {
         Integrator = fixedStep
             ? new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }
@@ -153,12 +164,11 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
                 AbsoluteTolerance = tolerance, RelativeTolerance = tolerance, InitialStep = TimeSpan.FromSeconds(60.0),
                 MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
             },
-        OutputStep = outputStep,
         ThirdBodies = thirdBodies,
         AtmosphericDrag = drag,
         SolarRadiationPressure = srp,
         CovariancePropagation = covariance ?? CovariancePropagationOptions.None
-    };
+    }, outputStep);
 
     // The four scenarios of RK78Benchmarks
     private static void Leo(BitFingerprint f, double tolerance, bool fixedStep)
@@ -295,14 +305,13 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1102, "FP_VV", 100.0, orbit, 10000.0, new Clock("FP_VV_CLK", 256),
             sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
-        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, new PropagationOptions
+        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, new RunSettings(new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) },
-            OutputStep = TimeSpan.FromSeconds(30.0),
             ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody },
             AtmosphericDrag = true, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None
-        });
+        }, TimeSpan.FromSeconds(30.0)));
     }
 
     // A low lunar orbit: the Moon the central body, the Earth and the Sun third bodies, SRP shadowed by the Moon
@@ -410,10 +419,11 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         f.Add(label + ".flags", (long)state.QualityFlags);
     }
 
-    // The run, its steps, its outputs, its maneuvers, its attitude record and its reads off the output grid
-    private static void RunAndRecord(BitFingerprint f, Window window, Spacecraft spacecraft, PropagationOptions options)
+    // The run, its steps, its states at the former output epochs, its maneuvers, the nodes of its CK at that step and its
+    // reads off that grid
+    private static void RunAndRecord(BitFingerprint f, Window window, Spacecraft spacecraft, RunSettings settings)
     {
-        var propagator = new CentralBodyPropagator(window, spacecraft, options);
+        var propagator = new CentralBodyPropagator(window, spacecraft, settings.Options);
         if (propagator.Integrator is RK78Integrator rk78)
         {
             rk78.StepAttemptObserver = (baseEpoch, t, h, err) =>
@@ -443,7 +453,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             }
         }
 
-        foreach (var state in solution.RecordGridStates())
+        foreach (var state in FormerOutputGrid.States(solution, window, settings.OutputStep))
         {
             f.Add("output", state);
         }
@@ -460,7 +470,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
 
         if (spacecraft.Frame is SpacecraftFrame frame)
         {
-            foreach (var orientation in frame.AttitudeNodes())
+            foreach (var orientation in frame.AttitudeNodes(solution.Window, settings.OutputStep))
             {
                 f.Add("attitude.epoch", orientation.Epoch);
                 f.Add("attitude.w", orientation.Rotation.W);

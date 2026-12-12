@@ -174,8 +174,8 @@ state, which is the form every other API expects. See [TLE & OMM](tutorials/tle-
 
 === "Velocity-Verlet"
 
-    The fixed-step symplectic integrator, its own step set apart from the output step (the grid of the SPK
-    and the CK; the solution is read at any epoch, its cubic Hermite between the steps):
+    The fixed-step symplectic integrator, its own step; the solution is read at any epoch, its cubic Hermite between
+    the steps:
 
     ```csharp
     using IO.Astrodynamics.Propagator;
@@ -187,7 +187,6 @@ state, which is the form every other API expects. See [TLE & OMM](tutorials/tle-
     var solution = spacecraft.Propagate(window, new PropagationOptions
     {
         Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-        OutputStep = TimeSpan.FromSeconds(60.0),
         ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
     });
 

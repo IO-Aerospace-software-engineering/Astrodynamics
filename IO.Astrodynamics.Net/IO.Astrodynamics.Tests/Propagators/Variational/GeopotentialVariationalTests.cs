@@ -162,12 +162,12 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
         var start = Leo(earth);
         var window = new TimeSystem.Window(Start, Start.AddHours(6.0));
         var solution = PartialsTestCases.Spacecraft(start).PropagateWithVariational(window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = bodies },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies },
             new VariationalOptions());
         var epochs = Enumerable.Range(1, 6).Select(h => Start.AddHours(h)).ToArray();
 
         // Act
-        var expected = WholePropagationDifferences.Phi(state => new CentralBodyPropagator(window, PartialsTestCases.Spacecraft(state), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-14, RelativeTolerance = 1e-14 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate(), start, 10.0, 1e-2, epochs);
+        var expected = WholePropagationDifferences.Phi(state => new CentralBodyPropagator(window, PartialsTestCases.Spacecraft(state), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-14, RelativeTolerance = 1e-14 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate(), start, 10.0, 1e-2, epochs);
         var errors = epochs.Select((t, k) =>
             StmMeasures.BlockErrors(StmMeasures.Phi(StmMeasures.Y(solution, t)), expected[k])).ToArray();
 
@@ -189,7 +189,7 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
     private CentralBodyPropagator Propagator(CelestialBody earth)
     {
         var state = Leo(earth);
-        return new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(1.0)), PartialsTestCases.Spacecraft(state), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        return new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(1.0)), PartialsTestCases.Spacecraft(state), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
     }
 
     private static GravitationalAcceleration Gravity(RK78Integrator integrator) =>
@@ -201,7 +201,7 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start);
         var sun = new CelestialBody(Stars.Sun);
         return PartialsTestCases.Spacecraft(start).PropagateWithVariational(new TimeSystem.Window(Start, end),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { earth, moon, sun } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { earth, moon, sun } },
             options);
     }
 
@@ -209,7 +209,7 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
         VariationalOptions options)
     {
         return PartialsTestCases.Spacecraft(start).PropagateWithVariational(new TimeSystem.Window(Start, end),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }, ThirdBodies = new CelestialItem[] { earth } },
             options);
     }
 }

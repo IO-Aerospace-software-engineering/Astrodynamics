@@ -54,7 +54,7 @@ public class PropagationOptionsForceTests
 
     private static PropagationOptions Options(double tolerance, params CelestialItem[] thirdBodies) => new()
     {
-        Integrator = Rk78(tolerance), OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = thirdBodies,
+        Integrator = Rk78(tolerance), ThirdBodies = thirdBodies,
         CovariancePropagation = CovariancePropagationOptions.None
     };
 
@@ -103,9 +103,9 @@ public class PropagationOptionsForceTests
         var withoutDrag = Build(false, false);
 
         // Act
-        var unlistedStates = unlisted.Propagate().RecordGridStates();
-        var listedStates = listed.Propagate().RecordGridStates();
-        var withoutDragStates = withoutDrag.Propagate().RecordGridStates();
+        var unlistedStates = unlisted.Propagate().Sample(window, TimeSpan.FromSeconds(60.0));
+        var listedStates = listed.Propagate().Sample(window, TimeSpan.FromSeconds(60.0));
+        var withoutDragStates = withoutDrag.Propagate().Sample(window, TimeSpan.FromSeconds(60.0));
 
         // Assert: the drag force is there, the propagation is the one with the Earth listed, and drag acts
         Assert.Single(((Integrator)unlisted.Integrator).Forces.OfType<AtmosphericDrag>());
@@ -124,7 +124,7 @@ public class PropagationOptionsForceTests
         {
             var bodies = listEarth ? new CelestialItem[] { earth, Stars.SunBody } : new CelestialItem[] { Stars.SunBody };
             return new CentralBodyPropagator(window, CreateSpacecraft(earth),
-                Options(1e-12, bodies) with { SolarRadiationPressure = true }).Propagate().RecordGridStates()[^1];
+                Options(1e-12, bodies) with { SolarRadiationPressure = true }).Propagate().GetStateVector(window.EndDate);
         }
 
         // Act
@@ -241,7 +241,7 @@ public class PropagationOptionsForceTests
             var spc = CreateSpacecraft(earth);
             new CentralBodyPropagator(window, spc,
                 Options(1e-10, bodies) with { AtmosphericDrag = true, SolarRadiationPressure = true }).Propagate();
-            return spc.PropagatedStates[^1];
+            return spc.GetEphemeris(window.EndDate, earth, Frames.Frame.ICRF, Aberration.None);
         }
 
         // Act

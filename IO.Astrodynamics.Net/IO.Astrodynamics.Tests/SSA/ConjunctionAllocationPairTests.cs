@@ -50,7 +50,6 @@ public sealed class ConjunctionAllocationPair
         var options = new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(60.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None

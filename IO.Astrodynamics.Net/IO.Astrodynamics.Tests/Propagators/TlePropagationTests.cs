@@ -46,7 +46,14 @@ public class TlePropagationTests
     private static readonly string[] Paths =
         { "Propagate", "VVIntegrator", "RK78Integrator", "Scenario", "BatchPropagator", "Constructor" };
 
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(60.0);
+    // The step of the grids the runs are compared on (PropagationSolution.Sample), of the SPK their spacecraft write and of
+    // the Velocity-Verlet paths
+    private static readonly TimeSpan GridStep = TimeSpan.FromSeconds(60.0);
+
+    // The states the SPK of a propagated spacecraft writes over a window every GridStep (#955, C10: before, its stored
+    // states, the outputs of the run)
+    private static StateVector[] KernelStates(Spacecraft spacecraft, in Window window) =>
+        spacecraft.KernelArcs(window, GridStep).SelectMany(arc => arc).ToArray();
 
     // Twice the worst of TleStart_PointMass_FollowsKepler over Linux x64, Windows and macOS arm64 (CI run 47500512305, 2026-12-05), rounded up
     // at the second significant digit: position 8.975e-7, 8.839e-7 and 8.975e-7 m; velocity 1.147e-9, 1.122e-9 and 1.147e-9 m/s. Before
@@ -113,11 +120,11 @@ public class TlePropagationTests
         switch (path)
         {
             case "Propagate":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = OutputStep }, OutputStep = OutputStep, ThirdBodies = bodies, SolarRadiationPressure = srp });
+                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, ThirdBodies = bodies, SolarRadiationPressure = srp });
             case "VVIntegrator":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = OutputStep, ThirdBodies = bodies, SolarRadiationPressure = srp });
+                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, SolarRadiationPressure = srp });
             case "RK78Integrator":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
+                return spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
             case "Scenario":
             {
                 var scenario = new IO.Astrodynamics.Mission.Scenario($"TleScn{-spacecraft.NaifId}",
@@ -128,21 +135,21 @@ public class TlePropagationTests
                 }
 
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = OutputStep }, OutputStep = OutputStep, SolarRadiationPressure = srp });
+                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, SolarRadiationPressure = srp });
                 return null;
             }
             case "BatchPropagator":
             {
                 var result = BatchPropagator.Propagate(new[]
                 {
-                    new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None })
+                    new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None })
                 });
                 Assert.True(result.AllSucceeded, result.Failed.FirstOrDefault()?.Error?.ToString());
                 return result.Results[0].Solution;
             }
             case "Constructor":
             {
-                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
+                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
                 return propagator.Propagate();
             }
             default:
@@ -179,16 +186,16 @@ public class TlePropagationTests
         var solution = Run(path, fromTle, window, bodies, thirdBodiesAndSrp);
         var twinSolution = Run(path, twin, window, bodies, thirdBodiesAndSrp);
 
-        // Assert: the solution in ICRF, bit for bit the twin's; the stored states too, and no maneuver
+        // Assert: the solution in ICRF, bit for bit the twin's; the states its SPK writes too, and no maneuver
         if (solution != null)
         {
             Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-            Assert.All(solution.RecordGridStates(), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
-            AssertSameStates(twinSolution.RecordGridStates(), solution.RecordGridStates());
+            Assert.All(solution.Sample(window, GridStep), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
+            AssertSameStates(twinSolution.Sample(window, GridStep), solution.Sample(window, GridStep));
         }
 
-        Assert.Equal(61, fromTle.PropagatedStates.Length);
-        AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
+        Assert.Equal(61, KernelStates(fromTle, window).Length);
+        AssertSameStates(KernelStates(twin, window), KernelStates(fromTle, window));
         Assert.Equal(twin.ExecutedManeuvers.Count, fromTle.ExecutedManeuvers.Count);
     }
 
@@ -212,19 +219,18 @@ public class TlePropagationTests
         var solution = Run(path, fromTle, window, Array.Empty<CelestialItem>(), false);
         var twinSolution = Run(path, twin, window, Array.Empty<CelestialItem>(), false);
 
-        // Assert: the first state is SGP4 at the window start bit for bit, every state the twin's
-        var first = solution?.RecordGridStates()[0] ?? fromTle.PropagatedStates[0];
+        // Assert: the first state, at the TDB start of the window where the integration starts, is SGP4 at the window
+        // start bit for bit, every state the twin's
+        var first = fromTle.LastPropagation.GetStateVector(t0);
         LabelAssert.Equal(t0, first.Epoch);
         Assert.Equal(sgp4.Position, first.Position);
         Assert.Equal(sgp4.Velocity, first.Velocity);
-        Assert.Equal(sgp4.Position, fromTle.PropagatedStates[0].Position);
-        Assert.Equal(sgp4.Velocity, fromTle.PropagatedStates[0].Velocity);
         if (solution != null)
         {
-            AssertSameStates(twinSolution.RecordGridStates(), solution.RecordGridStates());
+            AssertSameStates(twinSolution.Sample(window, GridStep), solution.Sample(window, GridStep));
         }
 
-        AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
+        AssertSameStates(KernelStates(twin, window), KernelStates(fromTle, window));
     }
 
     [Theory]
@@ -280,10 +286,10 @@ public class TlePropagationTests
             var spacecraft = NewSpacecraft(id, start);
             return variant switch
             {
-                "Covariance" => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } }),
-                "Ssb" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-9, RelativeTolerance = 1e-9 }, OutputStep = OutputStep, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }),
-                "DragVV" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = OutputStep, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true }),
-                _ => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None })
+                "Covariance" => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } }),
+                "Ssb" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-9, RelativeTolerance = 1e-9 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }),
+                "DragVV" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true }),
+                _ => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None })
             };
         }
 
@@ -295,8 +301,8 @@ public class TlePropagationTests
 
         // Assert: in ICRF, bit for bit the twin's
         Assert.Equal(Frames.Frame.ICRF, solution.Frame);
-        Assert.All(solution.RecordGridStates(), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
-        AssertSameStates(twin.RecordGridStates(), solution.RecordGridStates());
+        Assert.All(solution.Sample(window, GridStep), s => Assert.Equal(Frames.Frame.ICRF, s.Frame));
+        AssertSameStates(twin.Sample(window, GridStep), solution.Sample(window, GridStep));
         var end = window.EndDate.ToTdb();
         if (variant == "Covariance")
         {
@@ -309,7 +315,7 @@ public class TlePropagationTests
         {
             // Drag on the Earth of the state, which carries NRLMSISE-00: not dropped
             var withoutDrag = Propagate(teme, baseId - 2, withDrag: false);
-            double moved = (withoutDrag.RecordGridStates()[^1].Position - solution.RecordGridStates()[^1].Position).Magnitude();
+            double moved = (withoutDrag.GetStateVector(window.EndDate).Position - solution.GetStateVector(window.EndDate).Position).Magnitude();
             _output.WriteLine($"MEASURE TlePropagationTests.TemeStart_EqualsItsIcrfTwin {variant}: drag moves the end by {moved:E3} m");
             Assert.True(moved > 1.0, $"{moved:E3} m");
         }
@@ -326,14 +332,14 @@ public class TlePropagationTests
         Assert.Equal(Frames.Frame.TEME, mean.InitialOrbitalParameters.Frame);
 
         // Act, assert: the exception of the inertial-frame check, as before
-        var e = Assert.Throws<ArgumentException>(() => mean.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = OutputStep }, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>() }));
+        var e = Assert.Throws<ArgumentException>(() => mean.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, ThirdBodies = Array.Empty<CelestialItem>() }));
         Assert.Contains("must be defined in inertial frame", e.Message);
 
         // A TEME target chained on a TLE spacecraft: rejected by SetManeuvers, which receives it (decision 46 of #668; when
         // the propagator was built before), the previous run left as it was
         var (spacecraft, engine) = WithEngine(-6982, tle);
-        spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
-        var before = spacecraft.PropagatedStates;
+        spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        var before = KernelStates(spacecraft, window);
         var temeTarget = new KeplerianElements(6800000.0, 0.0, 55.0 * IO.Astrodynamics.Constants.Deg2Rad, 6.0, 0.0, 0.0,
             tle.Observer, window.StartDate.ToTdb(), Frames.Frame.TEME);
         var icrfTarget = temeTarget.ToFrame(Frames.Frame.ICRF);
@@ -343,7 +349,7 @@ public class TlePropagationTests
         Assert.Contains("ToFrame(Frame.ICRF)", chained.Message);
         Assert.Equal("maneuvers", chained.ParamName);
         Assert.Empty(spacecraft.Maneuvers);
-        AssertSameStates(before, spacecraft.PropagatedStates);
+        AssertSameStates(before, KernelStates(spacecraft, window));
     }
 
     [Fact]
@@ -357,12 +363,14 @@ public class TlePropagationTests
         var kepler = new KeplerClosedForm(((CelestialBody)tle.Observer).GM, start.Position, start.Velocity, 0.0);
 
         // Act
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
-        // Assert: every output against the two-body motion over the TT seconds from the TDB start of the window, where the
-        // integration starts (the UTC start of the window is 7 ns off its TDB label, 5.3e-5 m)
+        // Assert: every state at the epochs of the former outputs (every 60 s of TT from the TDB start of the window, where
+        // the integration starts; FormerOutputGrid) against the two-body motion over the TT seconds from there (the UTC
+        // start of the window is 7 ns off its TDB label, 5.3e-5 m: a grid of the UTC window reads the solution 7 ns before
+        // the state the reference starts from)
         double dr = 0.0, dv = 0.0;
-        foreach (var state in solution.RecordGridStates())
+        foreach (var state in FormerOutputGrid.States(solution, window, GridStep))
         {
             var (position, velocity) = kepler.StateAt(PropagationTimeArgument.Tt.SecondsBetween(start.Epoch, state.Epoch));
             dr = System.Math.Max(dr, (state.Position - position).Magnitude());
@@ -389,10 +397,10 @@ public class TlePropagationTests
         Assert.True(spacecraft.IsPropagated);
         var earth = (CelestialItem)tle.Observer;
 
-        // Act, assert: its reads are its stored states, 50 km and more from SGP4 at the end (53.7 km measured): the geometric
-        // state, which the reads from any other body and the searches go through (GetEphemeris from the Earth without
-        // aberration reads the stored states directly, whatever the initial orbit), and the window it interpolates
-        var stored = spacecraft.PropagatedStates;
+        // Act, assert: its reads are its solution, 50 km and more from SGP4 at the end (53.7 km measured), here at the
+        // states its SPK writes every 60 s: the geometric state, which the reads from any other body and the searches go
+        // through, and GetEphemeris from the Earth without aberration, whatever the initial orbit; its coverage the window
+        var stored = KernelStates(spacecraft, window);
         foreach (var state in stored)
         {
             var geometric = spacecraft.GetGeometricStateRelativeTo(state.Epoch, earth);
@@ -403,13 +411,13 @@ public class TlePropagationTests
             Assert.Equal(state.Velocity, read.Velocity);
         }
 
-        LabelAssert.Equal(new Window(stored[0].Epoch, stored[^1].Epoch), spacecraft.TrajectoryCoverage);
+        LabelAssert.Equal(new Window(window.StartDate.ToTdb(), window.EndDate.ToTdb()), spacecraft.TrajectoryCoverage);
         var last = stored[^1];
         double fromSgp4 = (tle.ToStateVector(last.Epoch).ToFrame(Frames.Frame.ICRF).ToStateVector().Position - last.Position).Magnitude();
         _output.WriteLine($"MEASURE TlePropagationTests.PropagatedTleSpacecraft_ReadsItsStates {path}: {fromSgp4 / 1000.0:F3} km from SGP4 at 1 h");
         Assert.True(fromSgp4 > 50000.0, $"{fromSgp4:F1} m");
 
-        // The SPK the library writes, read by CSPICE (spkezr), against the stored states
+        // The SPK the library writes over the window every 60 s, read by CSPICE (spkezr), against the solution there
         var directory = Directory.CreateDirectory($"Data/User/TlePropagation675/{path}");
         var file = new FileInfo(Path.Combine(directory.FullName, $"{-id}.spk"));
         if (file.Exists)
@@ -417,7 +425,7 @@ public class TlePropagationTests
             file.Delete();
         }
 
-        spacecraft.WriteEphemeris(file);
+        spacecraft.WriteEphemeris(file, window, GridStep);
         double worst = 0.0;
         SpiceApi.Instance.LoadKernels(file);
         try
@@ -433,7 +441,7 @@ public class TlePropagationTests
             SpiceApi.Instance.UnloadKernels(file);
         }
 
-        _output.WriteLine($"MEASURE TlePropagationTests.PropagatedTleSpacecraft_ReadsItsStates {path}: SPK against the stored states {worst:E3} m");
+        _output.WriteLine($"MEASURE TlePropagationTests.PropagatedTleSpacecraft_ReadsItsStates {path}: SPK against the solution {worst:E3} m");
         Assert.InRange(worst, 0.0, PropagatedArcsTests.SpkAgainstManaged);
 
         // The conjunction on its states: a window past them throws (#527)
@@ -451,8 +459,8 @@ public class TlePropagationTests
         var window = new Window(tle.Epoch, tle.Epoch.AddHours(3.0));
         var fromTle = NewSpacecraft(-7031, tle);
         var twin = NewSpacecraft(-7032, Twin(tle, window));
-        fromTle.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
-        twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        fromTle.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
         var tca = tle.Epoch.AddHours(2.0);
         var earth = (CelestialItem)tle.Observer;
         var secondaryState = AvoidanceFallbackCase.SecondaryNear(fromTle.GetEphemeris(tca, earth, Frames.Frame.ICRF, Aberration.None));
@@ -490,7 +498,7 @@ public class TlePropagationTests
         var window = OneHour(tle);
         var unpropagated = NewSpacecraft(-7041, tle);
         var sampled = NewSpacecraft(-7042, tle);
-        new TlePropagator(window, sampled, OutputStep).Propagate();
+        new TlePropagator(window, sampled, GridStep).Propagate();
 
         // Act, assert: the geometric state is SGP4 in ICRF at any epoch, between the samples too, and the window of
         // interpolated states is none (#527's check skipped); the ephemeris of the unpropagated one from its Earth too
@@ -512,9 +520,8 @@ public class TlePropagationTests
             Assert.Equal(sgp4.Velocity, ephemeris.Velocity);
         }
 
-        // The ephemeris of the sampled one from its Earth without aberration reads its stored states directly, as before
-        // #675: the SGP4 samples bit for bit, their Lagrange interpolation between them (SGP4 at the exact instant the
-        // reference)
+        // The ephemeris of the sampled one from its Earth without aberration reads SGP4 too, at the samples and between
+        // them (#955, C4: before, it interpolated the samples a TlePropagator stored)
         double worst = 0.0;
         for (int i = 0; i < 60; i++)
         {
@@ -555,17 +562,17 @@ public class TlePropagationTests
         // frame"; since lot L5b the constructor checks no frame, the plan and the run do, decision 65 of #668)
         var (fromTle, maneuver) = Build(-7051, tle);
         var (twin, twinManeuver) = Build(-7052, Twin(tle, window));
-        var solution = fromTle.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
-        var twinSolution = twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = fromTle.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        var twinSolution = twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: executed, its ΔV, epoch and the final state bit for bit the twin's
         Assert.NotNull(maneuver.ThrustWindow);
         Assert.Single(fromTle.ExecutedManeuvers);
         LabelAssert.Equal(twinManeuver.ThrustWindow, maneuver.ThrustWindow);
         Assert.Equal(twinManeuver.DeltaV, maneuver.DeltaV);
-        Assert.Equal(twinSolution.RecordGridStates()[^1].Position, solution.RecordGridStates()[^1].Position);
-        Assert.Equal(twinSolution.RecordGridStates()[^1].Velocity, solution.RecordGridStates()[^1].Velocity);
-        AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
+        Assert.Equal(twinSolution.GetStateVector(window.EndDate).Position, solution.GetStateVector(window.EndDate).Position);
+        Assert.Equal(twinSolution.GetStateVector(window.EndDate).Velocity, solution.GetStateVector(window.EndDate).Velocity);
+        AssertSameStates(KernelStates(twin, window), KernelStates(fromTle, window));
 
         // A TEME target: constructs, as before, and is rejected by SetManeuvers (decision 46 of #668; when the propagation
         // was built before), naming the fix
@@ -589,6 +596,6 @@ public class TlePropagationTests
         late.SetInitialOrbitalParameters(Target(Frames.Frame.ECLIPJ2000));
         late.SetManeuvers(early);
         late.SetInitialOrbitalParameters(tle);
-        Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(window, late, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = OutputStep, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None }));
+        Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(window, late, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None }));
     }
 }

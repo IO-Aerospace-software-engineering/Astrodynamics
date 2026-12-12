@@ -121,7 +121,7 @@ public class ForceModelDefectTests
     }
 
     /// <summary>
-    /// Propagates <paramref name="spacecraft"/> by <paramref name="path"/> and returns its last stored state; a batch task
+    /// Propagates <paramref name="spacecraft"/> by <paramref name="path"/> and returns the state it reads at the end of the window; a batch task
     /// that failed rethrows its error.
     /// </summary>
     private static StateVector Run(string path, Spacecraft spacecraft, CelestialItem[] bodies, bool drag, bool srp,
@@ -133,30 +133,30 @@ public class ForceModelDefectTests
         {
             case "RK78 constructor":
             {
-                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
+                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
                 p.Propagate();
                 break;
             }
             case "RK78 covariance constructor":
             {
-                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm });
+                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm });
                 p.Propagate();
                 break;
             }
             case "VV constructor":
             {
-                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp });
+                var p = new CentralBodyPropagator(w, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp });
                 p.Propagate();
                 break;
             }
             case "Propagate":
-                spacecraft.Propagate(w, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp });
+                spacecraft.Propagate(w, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp });
                 break;
             case "Propagate RK78":
-                spacecraft.Propagate(w, new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
+                spacecraft.Propagate(w, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
                 break;
             case "Propagate RK78 covariance":
-                spacecraft.Propagate(w, new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm });
+                spacecraft.Propagate(w, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm });
                 break;
             case "Scenario":
             case "Scenario RK78":
@@ -167,9 +167,9 @@ public class ForceModelDefectTests
                 foreach (var body in bodies ?? Array.Empty<CelestialItem>()) scenario.AddCelestialItem(body);
                 scenario.Simulate(path switch
                 {
-                    "Scenario" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, OutputStep = dt, AtmosphericDrag = drag, SolarRadiationPressure = srp },
-                    "Scenario RK78" => new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None },
-                    _ => new PropagationOptions { Integrator = NewRk78(), OutputStep = dt, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm }
+                    "Scenario" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = dt }, AtmosphericDrag = drag, SolarRadiationPressure = srp },
+                    "Scenario RK78" => new PropagationOptions { Integrator = NewRk78(), AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None },
+                    _ => new PropagationOptions { Integrator = NewRk78(), AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = Stm }
                 });
                 break;
             }
@@ -178,7 +178,7 @@ public class ForceModelDefectTests
             {
                 var result = BatchPropagator.Propagate(new[]
                 {
-                    new PropagationTask(spacecraft, w, new PropagationOptions { Integrator = path == "Batch" ? new VVIntegratorOptions { Step = dt } : NewRk78(), OutputStep = dt, ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None })
+                    new PropagationTask(spacecraft, w, new PropagationOptions { Integrator = path == "Batch" ? new VVIntegratorOptions { Step = dt } : NewRk78(), ThirdBodies = bodies, AtmosphericDrag = drag, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None })
                 });
                 if (!result.Results[0].Succeeded) throw result.Results[0].Error;
                 break;
@@ -187,8 +187,23 @@ public class ForceModelDefectTests
                 throw new ArgumentOutOfRangeException(nameof(path), path, null);
         }
 
-        return spacecraft.PropagatedStates[^1];
+        return EndState(spacecraft);
     }
+
+    // The state the spacecraft reads at the end of its trajectory, in ICRF about its central body: bit for bit the last
+    // stored state of 11.x (#955: the trajectory is the solution); null without a trajectory
+    private static StateVector EndState(Spacecraft spacecraft)
+    {
+        var trajectory = spacecraft.Trajectory;
+        return trajectory?.StateWithin(trajectory.Coverage.EndDate, 0.0);
+    }
+
+    // The states of the trajectory of the spacecraft every Step over its coverage, the grid of its SPK (#955, C10); empty
+    // without a trajectory
+    private static StateVector[] TrajectoryStates(Spacecraft spacecraft) =>
+        spacecraft.TrajectoryCoverage is { } coverage
+            ? spacecraft.KernelArcs(coverage, Step).SelectMany(arc => arc).ToArray()
+            : Array.Empty<StateVector>();
 
     private static void AssertSameState(StateVector expected, StateVector actual, string label)
     {
@@ -256,10 +271,10 @@ public class ForceModelDefectTests
         var expected = serial.Select(sc => Run("Propagate RK78", sc, bodies, true, false)).ToArray();
         var watch = Stopwatch.StartNew();
         var result = BatchPropagator.Propagate(parallel
-            .Select(sc => new PropagationTask(sc, OneHour, new PropagationOptions { Integrator = NewRk78(), OutputStep = Step, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None })).ToArray(), options);
+            .Select(sc => new PropagationTask(sc, OneHour, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None })).ToArray(), options);
         double defaultMs = watch.Elapsed.TotalMilliseconds;
         watch.Restart();
-        var reference = BatchPropagator.Propagate(configured.Select((sc, i) => new PropagationTask(sc, OneHour, new PropagationOptions { Integrator = NewRk78(), OutputStep = Step, ThirdBodies = new CelestialItem[] { ownModels[i], Stars.SunBody, PlanetsAndMoons.MoonBody }, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None })).ToArray(), options);
+        var reference = BatchPropagator.Propagate(configured.Select((sc, i) => new PropagationTask(sc, OneHour, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = new CelestialItem[] { ownModels[i], Stars.SunBody, PlanetsAndMoons.MoonBody }, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None })).ToArray(), options);
         double ownMs = watch.Elapsed.TotalMilliseconds;
 
         // Assert
@@ -269,8 +284,8 @@ public class ForceModelDefectTests
         Assert.True(reference.AllSucceeded);
         for (int i = 0; i < 4; i++)
         {
-            AssertSameState(expected[i], parallel[i].PropagatedStates[^1], $"task {i}");
-            AssertSameState(configured[i].PropagatedStates[^1], parallel[i].PropagatedStates[^1], $"own model {i}");
+            AssertSameState(expected[i], EndState(parallel[i]), $"task {i}");
+            AssertSameState(EndState(configured[i]), EndState(parallel[i]), $"own model {i}");
         }
     }
 
@@ -285,8 +300,8 @@ public class ForceModelDefectTests
     {
         // Arrange: a Moon-centred spacecraft propagated once, without drag
         var spacecraft = NewMoonSpacecraft();
-        spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody } });
-        var before = spacecraft.PropagatedStates;
+        spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody } });
+        var before = TrajectoryStates(spacecraft);
         int maneuvers = spacecraft.ExecutedManeuvers.Count;
         var atmosphericEarth = EarthWith(new EarthStandardAtmosphere());
 
@@ -302,7 +317,7 @@ public class ForceModelDefectTests
             // Assert
             _output.WriteLine(exception.Message);
             Assert.Contains("MOON", exception.Message);
-            AssertSameStates(before, spacecraft.PropagatedStates, path);
+            AssertSameStates(before, TrajectoryStates(spacecraft), path);
             Assert.Equal(maneuvers, spacecraft.ExecutedManeuvers.Count);
         }
     }
@@ -401,7 +416,7 @@ public class ForceModelDefectTests
         double effect = (dragged.Position - free.Position).Magnitude();
         _output.WriteLine($"SSB mode, drag over 20 min {effect:E3} m; {exception.Message}");
         Assert.True(effect > 0.1, $"{effect:E3} m");
-        Assert.Empty(moonOnly.PropagatedStates);
+        Assert.Null(moonOnly.LastPropagation);
     }
 
     [Fact]
@@ -411,7 +426,7 @@ public class ForceModelDefectTests
         var spacecraft = NewSpacecraft(PlanetsAndMoons.EarthBody);
 
         // Act
-        var solution = spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = NewRk78(), OutputStep = Step, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.EarthBody }, AtmosphericDrag = true, CovariancePropagation = Stm });
+        var solution = spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = NewRk78(), ThirdBodies = new CelestialItem[] { PlanetsAndMoons.EarthBody }, AtmosphericDrag = true, CovariancePropagation = Stm });
 
         // Assert: the keyword names the model the force used (CCSDS 508.0-B-1, ATMOSPHERIC_MODEL)
         Assert.Equal("NRLMSISE-00", CdmForceModel.From(solution.Dynamics).AtmosphericModel);
@@ -534,8 +549,8 @@ public class ForceModelDefectTests
     {
         // Arrange: the orbit on EarthBody, propagated once; a listed Earth with another model
         var spacecraft = NewSpacecraft(PlanetsAndMoons.EarthBody);
-        spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.EarthBody } });
-        var before = spacecraft.PropagatedStates;
+        spacecraft.Propagate(OneHour, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.EarthBody } });
+        var before = TrajectoryStates(spacecraft);
         var flags = NrlmsiseFlags.CreateStandard();
         flags.Switches[9] = 0;
         CelestialItem[] bodies = twin switch
@@ -563,7 +578,7 @@ public class ForceModelDefectTests
             "GM" => "GM",
             _ => "atmospheric model"
         }, exception.Message);
-        AssertSameStates(before, spacecraft.PropagatedStates, path);
+        AssertSameStates(before, TrajectoryStates(spacecraft), path);
     }
 
     [Fact]
@@ -660,7 +675,7 @@ public class ForceModelDefectTests
 
         // Assert
         Assert.Single(user.Forces);
-        AssertSameState(builtSpacecraft.PropagatedStates[^1], userSpacecraft.PropagatedStates[^1], "user force list");
+        AssertSameState(EndState(builtSpacecraft), EndState(userSpacecraft), "user force list");
     }
 
     #endregion
@@ -672,8 +687,7 @@ public class ForceModelDefectTests
         var data = new TheoryData<string, long>();
         foreach (var entry in new[]
                  {
-                     "Propagate", "Propagate integrator", "Propagate covariance", "constructor",
-                     "covariance constructor", "Scenario", "Scenario factory", "Scenario covariance", "Batch", "Monte Carlo"
+                     "Propagate", "constructor", "Scenario", "Batch", "Monte Carlo"
                  })
         {
             foreach (long ticks in new[] { 0L, TimeSpan.FromSeconds(-60.0).Ticks, -1L })
@@ -694,17 +708,12 @@ public class ForceModelDefectTests
         var bodies = new CelestialItem[] { PlanetsAndMoons.EarthBody };
         var window = new Window(Epoch, Epoch.AddMinutes(30.0));
         var spacecraft = NewSpacecraft(PlanetsAndMoons.EarthBody);
-        spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = bodies });
-        var before = spacecraft.PropagatedStates;
-        var integratorOptions = NewRk78();
+        spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies });
+        var before = TrajectoryStates(spacecraft);
         var star = new Star(2, "star2", 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, Epoch), 0.1, 0.1, 0, 0, 0, 0, Epoch);
         // The options entry points refuse the step when their settings are built (R06 and R07 of #668): the Velocity-Verlet
-        // step first, then the output step
-        string expectedName = entry switch
-        {
-            "Propagate" or "Scenario" or "Batch" => "Step",
-            _ => "OutputStep"
-        };
+        // step, the one step of a propagation since #955 removed the output step (whose refusals were tested here before)
+        const string expectedName = "Step";
 
         Scenario NewScenario()
         {
@@ -719,17 +728,12 @@ public class ForceModelDefectTests
         {
             switch (entry)
             {
-                case "Propagate": spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies }); break;
-                case "Propagate integrator": spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }); break;
-                case "Propagate covariance": spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }); break;
-                case "constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate(); break;
-                case "covariance constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = Stm }).Propagate(); break;
-                case "Scenario": NewScenario().Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step }); break;
-                case "Scenario factory": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None }); break;
-                case "Scenario covariance": NewScenario().Simulate(new PropagationOptions { Integrator = NewRk78(), OutputStep = step, CovariancePropagation = Stm }); break;
+                case "Propagate": spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies }); break;
+                case "constructor": new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies }).Propagate(); break;
+                case "Scenario": NewScenario().Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step } }); break;
                 case "Batch":
                 {
-                    var result = BatchPropagator.Propagate(new[] { new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies }) });
+                    var result = BatchPropagator.Propagate(new[] { new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies }) });
                     Assert.False(result.Results[0].Succeeded, "the task with a step <= 0 succeeded");
                     throw result.Results[0].Error;
                 }
@@ -747,7 +751,7 @@ public class ForceModelDefectTests
                     {
                         StatisticsStep = TimeSpan.FromMinutes(1.0),
                         RunCount = 3, Seed = 1, TemplateSpacecraft = withCovariance, Window = window,
-                        Propagation = new PropagationOptions { Integrator = integratorOptions, OutputStep = step, ThirdBodies = bodies }
+                        Propagation = new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies }
                     });
                     break;
                 }
@@ -760,7 +764,7 @@ public class ForceModelDefectTests
         // Assert: the step named as the caller passed it, before anything changed
         _output.WriteLine($"{entry}: {exception.Message}");
         Assert.Equal(expectedName, exception.ParamName);
-        AssertSameStates(before, spacecraft.PropagatedStates, entry);
+        AssertSameStates(before, TrajectoryStates(spacecraft), entry);
         var starStates = (System.Collections.ICollection)typeof(Star)
             .GetField("_propagatedStates", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(star);
         Assert.Empty(starStates!);
@@ -800,7 +804,7 @@ public class ForceModelDefectTests
         Assert.Contains("ELARA (507)", error.Message);
         Assert.Contains("BODY507_GM", error.Message);
         Assert.Contains("gm_de440.tpc", error.Message);
-        Assert.Empty(spacecraft.PropagatedStates);
+        Assert.Null(spacecraft.LastPropagation);
     }
 
     #endregion

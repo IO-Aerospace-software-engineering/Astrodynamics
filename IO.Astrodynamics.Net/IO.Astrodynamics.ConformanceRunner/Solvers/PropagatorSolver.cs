@@ -48,15 +48,14 @@ public class PropagatorSolver : ICategorySolver
     internal static RK78IntegratorOptions Integrator { get; } = TwoBodyTrajectory.Integrator(Tolerance);
 
     /// <summary>
-    /// The settings of a propagation of <paramref name="propagationCase"/>: <see cref="Integrator"/>, the outputs every
-    /// <paramref name="outputStep"/>, the case's bodies and forces, and the covariance propagation given (none when
-    /// null, the propagations of the runner before the options of #668).
+    /// The settings of a propagation of <paramref name="propagationCase"/>: <see cref="Integrator"/>, the case's bodies and
+    /// forces, and the covariance propagation given (none when null, the propagations of the runner before the options of
+    /// #668).
     /// </summary>
-    internal static PropagationOptions Options(PropagationCase propagationCase, TimeSpan outputStep,
+    internal static PropagationOptions Options(PropagationCase propagationCase,
         CovariancePropagationOptions covariancePropagation = null) => new()
     {
         Integrator = Integrator,
-        OutputStep = outputStep,
         ThirdBodies = propagationCase.Bodies,
         AtmosphericDrag = propagationCase.Drag,
         SolarRadiationPressure = propagationCase.SolarRadiationPressure,
@@ -70,7 +69,7 @@ public class PropagatorSolver : ICategorySolver
 
         // Propagate
         var propagator = new CentralBodyPropagator(propagationCase.Window, propagationCase.Spacecraft,
-            Options(propagationCase, propagationCase.OutputStep));
+            Options(propagationCase));
 
         var res = propagator.Propagate();
 

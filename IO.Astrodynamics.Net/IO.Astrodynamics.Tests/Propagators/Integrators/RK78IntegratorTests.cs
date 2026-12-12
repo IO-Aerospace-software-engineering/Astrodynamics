@@ -273,7 +273,7 @@ public class RK78IntegratorTests
         var run1 = RunOnce();
         var run2 = RunOnce();
 
-        // Compare at each 10s output point
+        // Compare every 10 s
         for (int i = 0; i <= 100; i++)
         {
             double t = i * 10.0;
@@ -294,9 +294,9 @@ public class RK78IntegratorTests
     #region Edge Cases
 
     [Fact]
-    public void HandlesSmallOutputStep()
+    public void HandlesASegmentShorterThanTheInitialStep()
     {
-        // Output step smaller than default adaptive step: integrator should handle gracefully
+        // A segment shorter than the initial adaptive step: the integrator should handle it gracefully
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         double mu = earth.GM;
         double r0 = 7000000.0;
@@ -310,7 +310,7 @@ public class RK78IntegratorTests
 
         var integrator = new RK78Integrator(
             absoluteTolerance: 1e-10, relativeTolerance: 1e-10,
-            initialStepSizeSeconds: 100.0); // initial step much larger than output
+            initialStepSizeSeconds: 100.0); // initial step much longer than the segment
         integrator.AddForce(new GravitationalAcceleration(earth));
         integrator.Initialize(initialState);
 
@@ -325,9 +325,9 @@ public class RK78IntegratorTests
     }
 
     [Fact]
-    public void HandlesLargeOutputStep()
+    public void HandlesASegmentLongerThanTheInitialStep()
     {
-        // Output step much larger than adaptive step: many sub-steps
+        // A segment much longer than the adaptive step: many sub-steps
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         double mu = earth.GM;
         double r0 = 7000000.0;
@@ -476,13 +476,13 @@ public class RK78IntegratorTests
 
         IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0) };
 
-        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
         var res=propagator.Propagate();
 
-        Assert.True(res.RecordGridStates().Count > 0);
-        var firstState = res.RecordGridStates().First()
+        Assert.NotEmpty(res.Segments);
+        var firstState = res.GetStateVector(res.Window.StartDate)
             .RelativeTo(earth, Aberration.None) as StateVector;
-        var lastState = res.RecordGridStates().Last()
+        var lastState = res.GetStateVector(res.Window.EndDate)
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.Equal(6800000.0, firstState!.Position.Magnitude());
@@ -510,13 +510,13 @@ public class RK78IntegratorTests
 
         IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0) };
 
-        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None });
         var res=propagator.Propagate();
 
-        Assert.True(res.RecordGridStates().Count > 0);
-        var firstState = res.RecordGridStates().First()
+        Assert.NotEmpty(res.Segments);
+        var firstState = res.GetStateVector(res.Window.StartDate)
             .RelativeTo(earth, Aberration.None) as StateVector;
-        var lastState = res.RecordGridStates().Last()
+        var lastState = res.GetStateVector(res.Window.EndDate)
             .RelativeTo(earth, Aberration.None) as StateVector;
 
         Assert.Equal(6800000.0, firstState!.Position.Magnitude());
@@ -550,7 +550,6 @@ public class RK78IntegratorTests
             {
                 AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0)
             },
-            OutputStep = TimeSpan.FromSeconds(30.0),
             ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody },
             AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None
         };
@@ -560,13 +559,13 @@ public class RK78IntegratorTests
 
         var res=propagator.Propagate();
 
-        Assert.True(res.RecordGridStates().Count > 0);
+        Assert.NotEmpty(res.Segments);
 
         Assert.Contains(integrator.Forces, f => f is GravitationalAcceleration);
         Assert.Contains(integrator.Forces, f => f is AtmosphericDrag);
         Assert.Contains(integrator.Forces, f => f is SolarRadiationPressure);
 
-        var lastState = res.RecordGridStates().Last()
+        var lastState = res.GetStateVector(res.Window.EndDate)
             .RelativeTo(earth, Aberration.None) as StateVector;
         double rFinal = lastState!.Position.Magnitude();
         Assert.True(rFinal > 6000000.0 && rFinal < 8000000.0,
@@ -602,7 +601,7 @@ public class RK78IntegratorTests
 
         IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(300.0) };
 
-        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, CovariancePropagation = CovariancePropagationOptions.None });
 
         var res = propagator.Propagate();
 
@@ -652,7 +651,7 @@ public class RK78IntegratorTests
 
         IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(300.0) };
 
-        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter }, CovariancePropagation = CovariancePropagationOptions.None });
 
         var res= propagator.Propagate();
 
@@ -700,7 +699,7 @@ public class RK78IntegratorTests
 
         IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(300.0) };
 
-        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = integrator, ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }, CovariancePropagation = CovariancePropagationOptions.None });
 
         var res=propagator.Propagate();
 

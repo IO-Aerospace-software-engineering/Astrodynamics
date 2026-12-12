@@ -30,14 +30,13 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// instrument primary or secondary.
 /// </summary>
 /// <remarks>
-/// The case: a 7 000 km orbit, e = 0.01, i = 0.9 rad, about a point-mass Earth from 2024-01-01 00:00 TDB, a window of 2 h
-/// with outputs every 60 s. Each spacecraft holds a tank, an engine and two circular instruments, boresights +Z and +X.
+/// The case: a 7 000 km orbit, e = 0.01, i = 0.9 rad, about a point-mass Earth from 2024-01-01 00:00 TDB, a window of 2 h.
+/// Each spacecraft holds a tank, an engine and two circular instruments, boresights +Z and +X.
 /// </remarks>
 public class ForeignInstrumentTests
 {
     private static readonly Time Epoch = new(2024, 1, 1, 0, 0, 0, TimeScale.TDB);
     private static readonly Window Window = new(Epoch, Epoch.AddSeconds(7200.0));
-    private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private static readonly TimeSpan Hold = TimeSpan.FromMinutes(10.0);
     private static int _nextId = -797000;
 
@@ -83,7 +82,7 @@ public class ForeignInstrumentTests
     private static PropagationOptions Options(CelestialBody earth, string integrator) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : RK78IntegratorOptions.Default,
-        OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
     [Theory]

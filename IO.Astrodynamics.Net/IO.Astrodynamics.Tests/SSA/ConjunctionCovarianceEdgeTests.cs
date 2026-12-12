@@ -57,7 +57,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
         var model = new CovarianceModel(Enumerable.Range(0, 36).Select(i => i % 7 == 0 ? 1.0 : 0.0).ToArray(),
             new VariationalOptions(ForceParameters.DragCoefficient, PropagateCovariance: true,
                 ConsiderParameters: new ConsiderParameters(0.1)));
-        var propagator = new CentralBodyPropagator(ConjunctionCovarianceCase.PropagationWindow, ConjunctionCovarianceCase.NewSpacecraft(-6901, _case.ProtectedStart), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(ConjunctionCovarianceCase.PropagationWindow, ConjunctionCovarianceCase.NewSpacecraft(-6901, _case.ProtectedStart), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act, assert: 6 × 1 values, finite; a propagator without the covariance has no consider covariance to set
         Assert.Throws<ArgumentException>(() => model.SetInitialCrossCovariance(new double[5]));
@@ -321,7 +321,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
 
         // The Velocity-Verlet solution is kept too, the trajectory of the spacecraft (#955, C3: before, none was kept), and
         // the RK7(8) one is released
-        var verlet = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { _case.Earth } });
+        var verlet = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _case.Earth } });
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -403,7 +403,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
         var twinVv = ConjunctionCovarianceCase.NewSpacecraft(-6945, icrf);
         foreach (var spacecraft in new[] { temeVv, twinVv })
         {
-            spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _case.Earth } });
+            spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { _case.Earth } });
         }
 
         var held = ConjunctionAssessment.Analyze(temeVv, secondary, ConjunctionCovarianceCase.AnalysisWindow);
@@ -504,7 +504,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
     {
         // Arrange: the eclipsing case and its apogee raise, two segments
         var spacecraft = _cases.EclipsingSpacecraft(-6931, CovariancePropagationTests.WithCovariance(_cases.Eclipsing.InitialState));
-        var solution = spacecraft.Propagate(_cases.Eclipsing.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = _cases.Eclipsing.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Covariance });
+        var solution = spacecraft.Propagate(_cases.Eclipsing.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = _cases.Eclipsing.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Covariance });
 
         // Act, assert
         Assert.Equal(2, solution.Segments.Count);

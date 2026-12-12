@@ -35,7 +35,11 @@ public class CosmographiaExporter
 
     /// <summary>
     /// Exports the simulated scenario to <c>&lt;outputDirectory&gt;/&lt;Mission&gt;_&lt;Scenario&gt;</c>, which it replaces:
-    /// its kernels under <c>Spacecrafts</c>, <c>Sites</c> and <c>Stars</c>, and the Cosmographia catalog files.
+    /// its kernels under <c>Spacecrafts</c>, <c>Sites</c> and <c>Stars</c>, and the Cosmographia catalog files. The SPK and
+    /// the CK of each spacecraft cover the window of the scenario at <paramref name="step"/>
+    /// (<see cref="Spacecraft.WriteEphemeris(FileInfo, Window, TimeSpan)"/>,
+    /// <see cref="Spacecraft.WriteOrientation(FileInfo, Window, TimeSpan)"/>; #955, C10, decided by S. Guillet, 2026-12-11:
+    /// before 12.0.0 they were written at the output step of the simulation).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -58,6 +62,10 @@ public class CosmographiaExporter
     /// </remarks>
     /// <param name="scenario">The simulated scenario.</param>
     /// <param name="outputDirectory">The directory of the export.</param>
+    /// <param name="step">The step of the SPK and the CK of each spacecraft, positive, the one setting of their accuracy
+    /// (the table of <see cref="Spacecraft.WriteEphemeris(FileInfo, Window, TimeSpan)"/>).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, or gives more epochs over
+    /// the window than an array holds; nothing is deleted or written.</exception>
     /// <exception cref="InvalidOperationException">The scenario has not been simulated. Or a name is not a portable file
     /// name (none of <c>/ \ : * ? " &lt; &gt; |</c> nor a control character, not <c>.</c> or <c>..</c>, no trailing dot or
     /// space, not a reserved device name of Windows such as CON, NUL or COM1): a spacecraft, instrument, site or star name,
@@ -86,11 +94,17 @@ public class CosmographiaExporter
     /// directory, 31 characters plus the mission and scenario names and twice the spacecraft name. Nothing is deleted or
     /// written (#673). A writer whose argument is at fault keeps its <see cref="ArgumentException"/> (the window of a site
     /// shorter than its ephemeris needs, an arc of one state given), nothing deleted either.</exception>
-    public async Task ExportAsync(Scenario scenario, DirectoryInfo outputDirectory)
+    public async Task ExportAsync(Scenario scenario, DirectoryInfo outputDirectory, TimeSpan step)
     {
         if (!scenario.IsSimulated)
         {
             throw new InvalidOperationException("The scenario has not yet been simulated. Call the Simulate method on the scenario before calling the cosmographia exporter.");
+        }
+
+        if (step <= TimeSpan.Zero || (double)scenario.Window.Length.Ticks / step.Ticks + 2.0 > Array.MaxLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), step,
+                "The step of the kernels must be positive, and give no more epochs over the window of the scenario than an array holds.");
         }
 
         // The names first: a name that leaves its directory would make every path below meaningless (#799(a), #822)
@@ -117,7 +131,7 @@ public class CosmographiaExporter
                 Kernels.KernelPath.EnsureLoadable(Path.Combine(scratch.FullName, kernel), null);
             }
 
-            ExportRawData(scenario, scratch);
+            ExportRawData(scenario, scratch, step);
 
             await ExportSpiceKernelsAsync(scenario, scratch);
 
@@ -530,7 +544,7 @@ public class CosmographiaExporter
 
     // Writes the kernels under kernelsTemp, whose kernel paths ExportAsync checked; the clock kernel of each spacecraft is
     // loaded while its CK is written, and unloaded after, whether the writing succeeded
-    private static void ExportRawData(Scenario scenario, DirectoryInfo kernelsTemp)
+    private static void ExportRawData(Scenario scenario, DirectoryInfo kernelsTemp, TimeSpan step)
     {
         FileInfo Kernel(string relativePath) => new(Path.Combine(kernelsTemp.FullName, relativePath));
         var spacecraftFolder = kernelsTemp.CreateSubdirectory("Spacecrafts");
@@ -547,8 +561,8 @@ public class CosmographiaExporter
 
             // The sequence of Spacecraft.WriteKernels in the layout of the export (R14 of #668): the content first, as the
             // writers would refuse it, then the files, the clock kernel loaded while the CK is written and unloaded after
-            var orientation = spacecraft.Frame.CkRecords();
-            var ephemeris = spacecraft.EphemerisKernelBytes(asState: false);
+            var orientation = spacecraft.Frame.CkRecords(scenario.Window, step);
+            var ephemeris = spacecraft.EphemerisKernelBytes(scenario.Window, step, asState: false);
             spacecraft.WriteKernelSet(new SpacecraftKernels(Kernel(ClockPath(spacecraft)), Kernel(FramePath(spacecraft)),
                 Kernel(EphemerisPath(spacecraft)), Kernel(OrientationPath(spacecraft)),
                 spacecraft.Instruments.Select(x => new InstrumentKernelFiles(x, Kernel(InstrumentFramePath(spacecraft, x)),

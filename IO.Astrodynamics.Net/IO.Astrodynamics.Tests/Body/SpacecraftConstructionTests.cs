@@ -147,12 +147,12 @@ public class SpacecraftConstructionTests
         var options = new PropagationOptions
         {
             Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], AtmosphericDrag = true, SolarRadiationPressure = true,
+            ThirdBodies = [earth], AtmosphericDrag = true, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None
         };
 
-        var a = byDefault.Propagate(window, options).RecordGridStates();
-        var b = explicitValues.Propagate(window, options).RecordGridStates();
+        var a = byDefault.Propagate(window, options).Sample(window, TimeSpan.FromSeconds(60.0));
+        var b = explicitValues.Propagate(window, options).Sample(window, TimeSpan.FromSeconds(60.0));
 
         Assert.Equal(b.Count, a.Count);
         Assert.True(a.Zip(b).All(p => p.First.Position == p.Second.Position && p.First.Velocity == p.Second.Velocity));

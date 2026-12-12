@@ -58,7 +58,6 @@ public class CovariancePropagationSmokeTests
         var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(60),
             ThirdBodies = new CelestialItem[] { moon, sun },
             AtmosphericDrag = true,
             CovariancePropagation = new CovariancePropagationOptions

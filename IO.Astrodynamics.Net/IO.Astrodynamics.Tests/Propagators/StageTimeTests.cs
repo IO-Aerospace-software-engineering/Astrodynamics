@@ -136,7 +136,6 @@ public class StageTimeTests
                 .Propagate(window, new PropagationOptions
                 {
                     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-                    OutputStep = TimeSpan.FromSeconds(600.0),
                     ThirdBodies = new CelestialItem[] { new CelestialBody(399), new CelestialBody(301), new CelestialBody(10) },
                     CovariancePropagation = covariance
                 });

@@ -355,7 +355,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         // search window (no state read past it, #527); RK7(8) at 1e-12 within its integration error, Velocity-Verlet the count
         var leo = ManagedLeo;
         IntegratorOptions integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-        leo.Propagate(LeoWindow, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [Earth], CovariancePropagation = CovariancePropagationOptions.None });
+        leo.Propagate(LeoWindow, new PropagationOptions { Integrator = integrator, ThirdBodies = [Earth], CovariancePropagation = CovariancePropagationOptions.None });
         var step = TimeSpan.FromMinutes(10.0);
         if (rk78)
         {

@@ -37,8 +37,8 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// </remarks>
 public class ConjunctionSolver : ICategorySolver
 {
-    // The output step of the propagations; the analysis reads their dense output
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(60.0);
+    // The step_size_s of the cases of the objects, informative (spec.md 13.1): the analysis reads the solutions
+    private static readonly TimeSpan StepSize = TimeSpan.FromSeconds(60.0);
 
     // The NAIF id of object 1 of a propagated case; object 2 takes the next lower
     private const int NaifId = -1501;
@@ -176,7 +176,7 @@ public class ConjunctionSolver : ICategorySolver
         var spacecraft = propagationCase.Spacecraft;
 
         var solution = spacecraft.Propagate(new Window(propagationCase.Window.StartDate, window.EndDate),
-            PropagatorSolver.Options(propagationCase, OutputStep));
+            PropagatorSolver.Options(propagationCase));
         return (spacecraft, solution);
     }
 
@@ -197,7 +197,7 @@ public class ConjunctionSolver : ICategorySolver
                 ["velocity_km_s"] = o.VelocityKmS.Cast<object>().ToList()
             },
             ["propagation_window"] = new Dictionary<object, object> { ["start"] = inputs.Epoch, ["end"] = inputs.AnalysisWindow.End },
-            ["step_size_s"] = OutputStep.TotalSeconds
+            ["step_size_s"] = StepSize.TotalSeconds
         };
         foreach (var key in PropagationKeys)
         {

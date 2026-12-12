@@ -36,11 +36,10 @@ public class PropagationOptionsRecordTests
     }
 
     [Fact]
-    public void PropagationOptionsDefault_IsRk78AtItsDefaults_60sOutputs_NoForce_ModelsOfTheBody_CovarianceAuto()
+    public void PropagationOptionsDefault_IsRk78AtItsDefaults_NoForce_ModelsOfTheBody_CovarianceAuto()
     {
         var options = PropagationOptions.Default;
         Assert.Same(RK78IntegratorOptions.Default, options.Integrator);
-        Assert.Equal(TimeSpan.FromSeconds(60), options.OutputStep);
         Assert.Null(options.ThirdBodies);
         Assert.False(options.AtmosphericDrag);
         Assert.False(options.SolarRadiationPressure);
@@ -99,8 +98,6 @@ public class PropagationOptionsRecordTests
 
     public static IEnumerable<object[]> InvalidSettings()
     {
-        yield return new object[] { "OutputStep", (Action)(() => _ = PropagationOptions.Default with { OutputStep = TimeSpan.Zero }) };
-        yield return new object[] { "OutputStep", (Action)(() => _ = new PropagationOptions { OutputStep = TimeSpan.FromSeconds(-1) }) };
         yield return new object[] { "AbsoluteTolerance", (Action)(() => _ = RK78IntegratorOptions.Default with { AbsoluteTolerance = double.NaN }) };
         yield return new object[] { "AbsoluteTolerance", (Action)(() => _ = new RK78IntegratorOptions { AbsoluteTolerance = 0.0 }) };
         yield return new object[] { "RelativeTolerance", (Action)(() => _ = new RK78IntegratorOptions { RelativeTolerance = -1e-9 }) };

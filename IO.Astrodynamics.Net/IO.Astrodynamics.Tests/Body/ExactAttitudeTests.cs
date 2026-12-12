@@ -262,7 +262,7 @@ public class ExactAttitudeTests
         var law = executed ? (Attitude)last : lead;
         var atTheEnd = sc.Frame.GetStateOrientationToIcrf(window.EndDate).Rotation;
         Assert.Equal(0.0, Angle(atTheEnd, law.ComputeStateOrientation(solution.GetStateVector(window.EndDate)).Rotation));
-        var records = sc.Frame.CkRecords();
+        var records = sc.Frame.CkRecords(window, TimeSpan.FromSeconds(60.0));
         Assert.True(records.Zip(records.Skip(1), (a, b) => b.Epoch > a.Epoch).All(x => x), "the CK records are not increasing");
         LabelAssert.Equal(window.EndDate, records[^1].Epoch);
     }

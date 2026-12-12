@@ -386,13 +386,13 @@ public class OccultationSearchValidationTests
     private const double GmatPenumbraDuration = 18.7118606991;
     private const double GmatUmbraDuration = 2063.9981917;
 
-    private static Spacecraft PropagatedEclipse001(int naifId, TimeSpan outputStep)
+    private static Spacecraft PropagatedEclipse001(int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Eclipse001Window.StartDate);
         var orbit = new KeplerianElements(7000000.0, 0.001, 28.5 * IO.Astrodynamics.Constants.Deg2Rad, 45.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, earth,
             Eclipse001Window.StartDate, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(naifId, "Eclipse001", 100.0, orbit, 1000.0, new Clock("Eclipse001Clk", 65536));
-        spacecraft.Propagate(Eclipse001Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12, InitialStep = TimeSpan.FromSeconds(60.0) }, OutputStep = outputStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(Eclipse001Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12, InitialStep = TimeSpan.FromSeconds(60.0) }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         return spacecraft;
     }
 
@@ -402,7 +402,7 @@ public class OccultationSearchValidationTests
         // The public path of a propagated spacecraft: two-body with the kernel GM, searched in IAU_EARTH as decided.
         // gfoclt's trajectory and GMAT's take GMAT's GM, 1.5e-8 of it larger: the eclipses drift by 0.75e-8 of the time
         // from the epoch of the elements, 3.2e-4 s after 12 h; GMAT's epochs are rounded to the millisecond
-        var spacecraft = PropagatedEclipse001(-470101, TimeSpan.FromSeconds(10.0));
+        var spacecraft = PropagatedEclipse001(-470101);
         var kernelSpacecraft = new Spacecraft(-470001, "eclipse_001", epoch: Eclipse001Window.StartDate);
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var sun = new CelestialBody(Stars.Sun);
@@ -448,7 +448,7 @@ public class OccultationSearchValidationTests
         // so each gives, to the tick, what it gives alone
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var sun = new CelestialBody(Stars.Sun);
-        var spacecraft = Enumerable.Range(0, 4).Select(i => (ILocalizable)PropagatedEclipse001(-470110 - i, TimeSpan.FromSeconds(10.0)))
+        var spacecraft = Enumerable.Range(0, 4).Select(i => (ILocalizable)PropagatedEclipse001(-470110 - i))
             .Concat([new Spacecraft(-470001, "eclipse_001", epoch: Eclipse001Window.StartDate), new Spacecraft(-470003, "leo_grazing", epoch: LeoGrazingWindow.StartDate)])
             .ToArray();
         var windows = spacecraft.Select(s => s.NaifId == -470003 ? LeoGrazingWindow : Eclipse001Window).ToArray();

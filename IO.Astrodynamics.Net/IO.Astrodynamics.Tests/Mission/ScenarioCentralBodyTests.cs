@@ -55,7 +55,7 @@ public class ScenarioCentralBodyTests
         foreach (var spacecraft in spacecrafts)
         {
             Assert.False(spacecraft.IsPropagated);
-            Assert.Empty(spacecraft.PropagatedStates);
+            Assert.Null(spacecraft.LastPropagation);
         }
     }
 

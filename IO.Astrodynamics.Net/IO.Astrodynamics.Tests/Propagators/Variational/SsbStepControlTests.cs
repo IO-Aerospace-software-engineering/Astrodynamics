@@ -60,7 +60,7 @@ public class SsbStepControlTests
             .Propagate(Window, new PropagationOptions
             {
                 Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
-                OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = Bodies(),
+                ThirdBodies = Bodies(),
                 CovariancePropagation = new CovariancePropagationOptions
                 {
                     Mode = CovariancePropagationMode.StateTransitionOnly, IncludeInStepControl = inStepControl

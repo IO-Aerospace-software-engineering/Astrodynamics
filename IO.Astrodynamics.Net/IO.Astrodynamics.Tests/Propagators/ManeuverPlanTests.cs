@@ -45,7 +45,6 @@ public class ManeuverPlanTests
     }
 
     private static readonly Time S = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
-    private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private static int _nextId = -845000;
     private static int NextId() => Interlocked.Decrement(ref _nextId);
 
@@ -66,7 +65,7 @@ public class ManeuverPlanTests
     private static PropagationOptions Options(CelestialBody earth, string integrator = "RK") => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -362,7 +361,7 @@ public class ManeuverPlanTests
                 var scenario = new Scenario("PLAN", new IO.Astrodynamics.Mission.Mission("PLAN"), window);
                 scenario.AddCelestialItem(earth);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = Output });
+                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } });
             }),
             _ => BatchPropagator.Propagate([new PropagationTask(spacecraft, window, Options(earth, integrator))]).Results.Single().Error
         };
@@ -435,7 +434,7 @@ public class ManeuverPlanTests
             var referenceBurn = (ImpulseManeuver)referencePlan[1];
             Assert.Equal(referenceBurn.DeltaV, burn.DeltaV);
             LabelAssert.Equal(referenceBurn.ThrustWindow, burn.ThrustWindow);
-            Assert.Equal(referenceSolution.RecordGridStates()[^1].Position, spacecraft.GetGeometricStateRelativeTo(window.EndDate, earth).Position);
+            Assert.Equal(referenceSolution.GetStateVector(referenceSolution.Window.EndDate).Position, spacecraft.GetGeometricStateRelativeTo(window.EndDate, earth).Position);
         }
     }
 

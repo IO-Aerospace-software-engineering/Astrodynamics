@@ -277,7 +277,6 @@ namespace ClaudeMdSamples
             var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions
             {
                 Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-                OutputStep = TimeSpan.FromSeconds(1.0),
                 ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody]
             });
             #endregion

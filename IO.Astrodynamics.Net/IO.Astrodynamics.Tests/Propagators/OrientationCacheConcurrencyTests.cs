@@ -55,7 +55,7 @@ public class OrientationCacheConcurrencyTests
         VariationalOptions options = null)
     {
         return LeoSpacecraft(earth, epoch, naifId).PropagateWithVariational(new TimeSystem.Window(epoch, epoch + Duration),
-            new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, AtmosphericDrag = true },
+            new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { earth }, AtmosphericDrag = true },
             options);
     }
 
@@ -132,13 +132,17 @@ public class OrientationCacheConcurrencyTests
         }
     }
 
-    private static void AssertSameOutputs(PropagationSolution expected, PropagationSolution actual)
+    // The states of two solutions every 60 s over their window (PropagationSolution.Sample), bit for bit
+    private static void AssertSameGrid(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
-        for (int i = 0; i < expected.RecordGridStates().Count; i++)
+        var step = TimeSpan.FromSeconds(60.0);
+        var expectedGrid = expected.Sample(expected.Window, step);
+        var actualGrid = actual.Sample(actual.Window, step);
+        Assert.Equal(expectedGrid.Count, actualGrid.Count);
+        for (int i = 0; i < expectedGrid.Count; i++)
         {
-            AssertSameBits(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
-            AssertSameBits(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
+            AssertSameBits(expectedGrid[i].Position, actualGrid[i].Position);
+            AssertSameBits(expectedGrid[i].Velocity, actualGrid[i].Velocity);
         }
     }
 
@@ -216,8 +220,8 @@ public class OrientationCacheConcurrencyTests
             () => PropagateLeo(earth, EpochB, -1978));
 
         // Assert
-        AssertSameOutputs(sequentialA, concurrentA);
-        AssertSameOutputs(sequentialB, concurrentB);
+        AssertSameGrid(sequentialA, concurrentA);
+        AssertSameGrid(sequentialB, concurrentB);
         AssertNoCacheLeftOn(earth);
     }
 
@@ -229,18 +233,18 @@ public class OrientationCacheConcurrencyTests
         var bodies = new CelestialItem[] { earth };
         var windowA = new TimeSystem.Window(EpochA, EpochA + Duration);
         var windowB = new TimeSystem.Window(EpochB, EpochB + Duration);
-        var aloneA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1979), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
-        var aloneB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1980), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
+        var aloneA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1979), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
+        var aloneB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1980), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
 
         // Act: both built, then both propagated (Velocity-Verlet, the default)
-        var propagatorA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1981), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies, AtmosphericDrag = true });
-        var propagatorB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1982), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies, AtmosphericDrag = true });
+        var propagatorA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1981), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+        var propagatorB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1982), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
         var builtFirstA = propagatorA.Propagate();
         var builtFirstB = propagatorB.Propagate();
 
         // Assert
-        AssertSameOutputs(aloneA, builtFirstA);
-        AssertSameOutputs(aloneB, builtFirstB);
+        AssertSameGrid(aloneA, builtFirstA);
+        AssertSameGrid(aloneB, builtFirstB);
         AssertNoCacheLeftOn(earth);
     }
 
@@ -253,15 +257,15 @@ public class OrientationCacheConcurrencyTests
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
         var bodies = new CelestialItem[] { earth };
         var window = new TimeSystem.Window(EpochB, EpochB.AddHours(3.0));
-        var alone = LeoSpacecraft(earth, EpochB, -1983).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        var alone = LeoSpacecraft(earth, EpochB, -1983).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act
-        _ = new CentralBodyPropagator(new TimeSystem.Window(EpochA, EpochA.AddHours(1.0)), LeoSpacecraft(earth, EpochA, -1984), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        _ = new CentralBodyPropagator(new TimeSystem.Window(EpochA, EpochA.AddHours(1.0)), LeoSpacecraft(earth, EpochA, -1984), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
-        var afterUnused = LeoSpacecraft(earth, EpochB, -1985).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        var afterUnused = LeoSpacecraft(earth, EpochB, -1985).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
-        AssertSameOutputs(alone, afterUnused);
+        AssertSameGrid(alone, afterUnused);
         Assert.Null(earth.Frame.OrientationCache);
     }
 }

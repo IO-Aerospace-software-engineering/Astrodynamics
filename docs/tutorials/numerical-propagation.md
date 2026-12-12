@@ -81,7 +81,6 @@ Tighter tolerances produce more accurate results at the cost of smaller (more nu
 var options = new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10.0),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
 };
 
@@ -89,7 +88,7 @@ var propagator = new CentralBodyPropagator(new Window(epoch, epoch.AddHours(2)),
 var solution = propagator.Propagate();
 ```
 
-The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). The `OutputStep` setting is the grid of the SPK and the CK the spacecraft writes, every `OutputStep` from the start of the window and the window end last; since 12.0.0 it sets the accuracy of no read ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before, the spacecraft interpolated output states every `OutputStep`, kilometres off at 600 s in LEO).
+The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). Its SPK and CK take a window and a step of their own, `WriteEphemeris(file, window, step)` and `WriteKernels(directory, window, step)`, the step setting the accuracy of the files alone ([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels); [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before 12.0.0 the spacecraft interpolated output states every `PropagationOptions.OutputStep`, removed, kilometres off at 600 s in LEO).
 
 ## Force Models
 
@@ -128,7 +127,6 @@ Enable drag and SRP in the options:
 var solution = spacecraft.Propagate(window, new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10.0),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
     AtmosphericDrag = true,
     SolarRadiationPressure = true
@@ -160,7 +158,6 @@ var spacecraft = new Spacecraft(-1002, "RadiationSat", 100.0, orbit, 10000.0, ne
 var solution = spacecraft.Propagate(new Window(epoch, epoch.AddHours(2)), new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
     AlbedoRadiationPressure = true,
     ThermalRadiationPressure = true

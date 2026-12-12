@@ -1,5 +1,6 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
+using System;
 using System.Collections.Generic;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
@@ -46,8 +47,20 @@ internal interface IPropagatedTrajectory
     /// </summary>
     IEnumerable<Time> Discontinuities { get; }
 
-    /// <summary>The arcs the SPK of the spacecraft writes, in time order, each in epoch order, in ICRF (#540).</summary>
-    IReadOnlyList<StateVector[]> KernelArcs();
+    /// <summary>
+    /// Whether the kernels of the spacecraft can be written over <paramref name="window"/>
+    /// (<see cref="KernelArcs(in Window, TimeSpan)"/>): within the solution as <c>PropagationSolution.Sample</c> reads it,
+    /// one tick allowed at each end, or within one window of the tables.
+    /// </summary>
+    bool CoversKernelWindow(in Window window);
+
+    /// <summary>
+    /// The arcs the SPK of the spacecraft writes over <paramref name="window"/>, which the trajectory covers
+    /// (<see cref="CoversKernelWindow"/>), in time order, each in epoch order, in ICRF: the trajectory at the epochs of
+    /// <c>window.Sample(step, includeEnd: true)</c>, split at each impulse of the window with the states before and after
+    /// it (#540, #955 C10).
+    /// </summary>
+    IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step);
 
     /// <summary>The windows of the trajectory, as [start, end] in TDB separated by commas, for the messages.</summary>
     string DescribeCoverage();

@@ -110,7 +110,7 @@ public class StandardAtmosphereBoundaryTests
         var options = includeInStepControl ? new CovariancePropagationOptions { IncludeInStepControl = true } : null;
 
         // Act
-        var solution = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
 
         // Assert: the trajectory goes below the lowest boundary of the model (7 km for Mars, 11 km for the Earth), so it
         // crosses every boundary, and the propagation reaches the end of its window
@@ -165,8 +165,8 @@ public class StandardAtmosphereBoundaryTests
         {
             case "Velocity-Verlet":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates();
-                state = epoch => states.First(s => s.Epoch >= epoch);
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                state = states.GetStateVector;
                 break;
             }
             case "scenario":
@@ -175,7 +175,7 @@ public class StandardAtmosphereBoundaryTests
                     Window);
                 scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), AtmosphericDrag = true });
+                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, AtmosphericDrag = true });
                 state = epoch => spacecraft.GetEphemeris(epoch, body, Frames.Frame.ICRF, Aberration.None);
                 break;
             }
@@ -183,13 +183,13 @@ public class StandardAtmosphereBoundaryTests
             {
                 var solution = path switch
                 {
-                    "RK7(8)" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None }),
-                    "RK7(8), state transition matrix" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }),
-                    "RK7(8), IncludeInStepControl" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } }),
-                    "constructor" => new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } }).Propagate(),
+                    "RK7(8)" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None }),
+                    "RK7(8), state transition matrix" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }),
+                    "RK7(8), IncludeInStepControl" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } }),
+                    "constructor" => new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } }).Propagate(),
                     _ => BatchPropagator.Propagate(new[]
                     {
-                        new PropagationTask(spacecraft, Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } })
+                        new PropagationTask(spacecraft, Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None with { IncludeInStepControl = true } })
                     }).Results[0].Solution
                 };
                 state = solution.GetStateVector;
@@ -252,7 +252,7 @@ public class StandardAtmosphereBoundaryTests
 
             try
             {
-                var solution = NewSpacecraft(body, 8e3, 1.0, -4330).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13, InitialStep = TimeSpan.FromSeconds(initialStep) }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+                var solution = NewSpacecraft(body, 8e3, 1.0, -4330).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13, InitialStep = TimeSpan.FromSeconds(initialStep) }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
                 if (!WindowEndAssert.Reaches(Window, solution))
                 {
                     failures.Add($"k = {k}: ends at {solution.End}, " +
@@ -319,8 +319,8 @@ public class StandardAtmosphereBoundaryTests
         {
             case "Velocity-Verlet":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates();
-                state = epoch => states.First(s => s.Epoch >= epoch);
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                state = states.GetStateVector;
                 break;
             }
             case "scenario":
@@ -328,7 +328,7 @@ public class StandardAtmosphereBoundaryTests
                 var scenario = new Scenario("boundary468", new IO.Astrodynamics.Mission.Mission("boundary468"), Window);
                 scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = Integrator(), OutputStep = TimeSpan.FromSeconds(1.0), AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+                scenario.Simulate(new PropagationOptions { Integrator = Integrator(), AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
                 state = epoch => spacecraft.GetEphemeris(epoch, body, Frames.Frame.ICRF, Aberration.None);
                 break;
             }
@@ -336,20 +336,20 @@ public class StandardAtmosphereBoundaryTests
             {
                 solution = path switch
                 {
-                    "RK7(8)" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None }),
-                    "RK7(8), state transition matrix" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = new CovariancePropagationOptions() }),
-                    "RK7(8), IncludeInStepControl" or "IncludeInStepControl, ECLIPJ2000" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }),
+                    "RK7(8)" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None }),
+                    "RK7(8), state transition matrix" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = new CovariancePropagationOptions() }),
+                    "RK7(8), IncludeInStepControl" or "IncludeInStepControl, ECLIPJ2000" => spacecraft.Propagate(Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }),
                     "covariance, IncludeInStepControl" => NewFromTheState(
                         Propagators.Variational.CovariancePropagationTests.WithCovariance(start)).Propagate(Window,
                         new PropagationOptions
                         {
-                            Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true,
+                            Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true,
                             CovariancePropagation = options with { Mode = CovariancePropagationMode.Covariance }
                         }),
-                    "constructor" => new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }).Propagate(),
+                    "constructor" => new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None }).Propagate(),
                     _ => SolutionOf(BatchPropagator.Propagate(new[]
                     {
-                        new PropagationTask(spacecraft, Window, new PropagationOptions { Integrator = Integrator(), OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None })
+                        new PropagationTask(spacecraft, Window, new PropagationOptions { Integrator = Integrator(), ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None })
                     }).Results[0])
                 };
                 state = solution.GetStateVector;
@@ -386,7 +386,7 @@ public class StandardAtmosphereBoundaryTests
         var start = StateThatStoppedAtTheMinimumStep(body);
         PropagationSolution Propagate(CovariancePropagationOptions options) =>
             new Spacecraft(-4351, "BOUNDARY4351", 1000.0, start, 1000.0, new Clock("boundary4351", 65536), 1.0, 2.2,
-                null, 1.0).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+                null, 1.0).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
 
         // Act
         var stateAlone = Propagate(null);

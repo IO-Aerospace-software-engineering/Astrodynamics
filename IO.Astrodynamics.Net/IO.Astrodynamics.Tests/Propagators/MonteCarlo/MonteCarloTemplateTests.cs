@@ -88,7 +88,6 @@ public class MonteCarloTemplateTests
             Integrator = integrator == "RK"
                 ? RK78IntegratorOptions.Default
                 : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            OutputStep = TimeSpan.FromSeconds(60.0),
             ThirdBodies = [Stars.SunBody, PlanetsAndMoons.MoonBody],
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -105,14 +104,18 @@ public class MonteCarloTemplateTests
         return run;
     }
 
+    // The two solutions every 60 s over the window (PropagationSolution.Sample, #955), bit for bit
     private static void AssertSameStates(PropagationSolution expected, PropagationSolution actual)
     {
-        Assert.Equal(expected.RecordGridStates().Count, actual.RecordGridStates().Count);
-        for (int i = 0; i < expected.RecordGridStates().Count; i++)
+        var step = TimeSpan.FromSeconds(60.0);
+        var expectedStates = expected.Sample(expected.Window, step);
+        var actualStates = actual.Sample(expected.Window, step);
+        Assert.Equal(expectedStates.Count, actualStates.Count);
+        for (int i = 0; i < expectedStates.Count; i++)
         {
-            LabelAssert.Equal(expected.RecordGridStates()[i].Epoch, actual.RecordGridStates()[i].Epoch);
-            Assert.Equal(expected.RecordGridStates()[i].Position, actual.RecordGridStates()[i].Position);
-            Assert.Equal(expected.RecordGridStates()[i].Velocity, actual.RecordGridStates()[i].Velocity);
+            LabelAssert.Equal(expectedStates[i].Epoch, actualStates[i].Epoch);
+            Assert.Equal(expectedStates[i].Position, actualStates[i].Position);
+            Assert.Equal(expectedStates[i].Velocity, actualStates[i].Velocity);
         }
     }
 
@@ -132,7 +135,7 @@ public class MonteCarloTemplateTests
         var run = RunFromTheNominalState(config);
         var template = config.TemplateSpacecraft.Propagate(ThreeHours, config.Propagation);
 
-        // Assert: every output, bit for bit
+        // Assert: every state every 60 s, bit for bit
         AssertSameStates(template, run.Solution);
     }
 

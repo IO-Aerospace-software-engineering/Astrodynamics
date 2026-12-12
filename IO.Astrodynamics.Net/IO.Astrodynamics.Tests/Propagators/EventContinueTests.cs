@@ -58,7 +58,7 @@ public class EventContinueTests
         var window = new TimeSystem.Window(Start, Start.AddHours(12.0));
 
         // Act: bounded, so that a regression fails instead of hanging
-        var propagation = Task.Run(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None }));
+        var propagation = Task.Run(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None }));
         Assert.True(propagation.Wait(TimeSpan.FromMinutes(2)), "The propagation did not end.");
         var solution = propagation.Result;
 
@@ -76,7 +76,7 @@ public class EventContinueTests
 
         Assert.Null(maneuver.ThrustWindow);
         Assert.Same(maneuver, spacecraft.StandbyManeuver);
-        LabelAssert.Equal(window.EndDate, solution.RecordGridStates()[^1].Epoch);
+        LabelAssert.Equal(window.EndDate, solution.GetStateVector(solution.Window.EndDate).Epoch);
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public class EventContinueTests
         armed.SetManeuvers(armedManeuver);
 
         // Act
-        var skipped = skipping.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
-        var reference = armed.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var skipped = skipping.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var reference = armed.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         double thirdApogee = ApogeesWithin(window)[2];
@@ -118,8 +118,8 @@ public class EventContinueTests
         double deltaV = (DeltaVAt(skipped, reference) - (burn >
             reference.Segments[^1].BaseEpoch ? armedManeuver.DeltaV : skippingManeuver.DeltaV)).Magnitude();
         double ownBurns = (skippingManeuver.DeltaV - armedManeuver.DeltaV).Magnitude();
-        double position = (skipped.RecordGridStates()[^1].Position - reference.RecordGridStates()[^1].Position).Magnitude();
-        double velocity = (skipped.RecordGridStates()[^1].Velocity - reference.RecordGridStates()[^1].Velocity).Magnitude();
+        double position = (skipped.GetStateVector(skipped.Window.EndDate).Position - reference.GetStateVector(reference.Window.EndDate).Position).Magnitude();
+        double velocity = (skipped.GetStateVector(skipped.Window.EndDate).Velocity - reference.GetStateVector(reference.Window.EndDate).Velocity).Magnitude();
         _output.WriteLine($"ΔV {deltaV:E3} m/s apart at the same instant, {ownBurns:E3} m/s at their own burns; final " +
                           $"states {position:E3} m and {velocity:E3} m/s apart");
         Assert.True(deltaV < DeltaVTolerance, $"ΔV {deltaV:E3} m/s apart");
@@ -142,10 +142,10 @@ public class EventContinueTests
 
         // Act
         var skipped = skipping.PropagateWithVariational(window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth } },
             new VariationalOptions());
         var reference = free.PropagateWithVariational(window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth } },
             new VariationalOptions());
         skipped.EvaluateVariational(window.EndDate, phi, Array.Empty<double>());
         reference.EvaluateVariational(window.EndDate, expected, Array.Empty<double>());

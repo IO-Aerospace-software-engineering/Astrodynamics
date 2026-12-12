@@ -66,7 +66,7 @@ public class RunResultsSurfaceTests
         CovariancePropagationOptions covariance = null) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = covariance ?? CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = covariance ?? CovariancePropagationOptions.None
     };
 
     // ---------------------------------------------------------------------------------------------------------------------

@@ -249,8 +249,8 @@ public class ComponentConstructionTests
         var (described, describedManeuver) = Build(true);
         var window = new Window(S, TimeSpan.FromHours(3.0));
 
-        var a = bare.Propagate(window, Options(earth, integrator)).RecordGridStates();
-        var b = described.Propagate(window, Options(earth, integrator)).RecordGridStates();
+        var a = bare.Propagate(window, Options(earth, integrator)).Sample(window, TimeSpan.FromSeconds(60.0));
+        var b = described.Propagate(window, Options(earth, integrator)).Sample(window, TimeSpan.FromSeconds(60.0));
 
         Assert.True(bareManeuver.FuelBurned > 0.0);
         Assert.Equal(describedManeuver.FuelBurned, bareManeuver.FuelBurned);
@@ -261,6 +261,6 @@ public class ComponentConstructionTests
     private static PropagationOptions Options(CelestialBody earth, string integrator) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 }

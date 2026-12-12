@@ -125,15 +125,15 @@ public class GeopotentialModelParametersReuseTests
             start.SignalAndWait();
             var earth = Earth(shared);
             var spacecraft = NewSpacecraft(-7301 - i, earth);
-            spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
-            return spacecraft.PropagatedStates[^1];
+            spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
+            return spacecraft.GetGeometricStateRelativeTo(window.EndDate, earth);
         }, TaskCreationOptions.LongRunning)).ToArray();
         Task.WaitAll(tasks);
 
         var freshEarth = Earth(new GeopotentialModelParameters(ModelPath, 10));
         var reference = NewSpacecraft(-7310, freshEarth);
-        reference.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { freshEarth }, CovariancePropagation = CovariancePropagationOptions.None });
-        var expected = reference.PropagatedStates[^1];
+        reference.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = new CelestialItem[] { freshEarth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var expected = reference.GetGeometricStateRelativeTo(window.EndDate, freshEarth);
 
         // Assert
         foreach (var task in tasks)

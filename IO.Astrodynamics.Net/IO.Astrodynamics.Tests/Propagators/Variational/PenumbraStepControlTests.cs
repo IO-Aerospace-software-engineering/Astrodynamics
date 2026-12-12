@@ -106,7 +106,6 @@ public class PenumbraStepControlTests : IClassFixture<ReferenceCases>
         const double tolerance = 1e-13;
         var stateTransition = new CovariancePropagationOptions { IncludeInStepControl = true };
         var covariance = stateTransition with { Mode = CovariancePropagationMode.Covariance };
-        var deltaT = TimeSpan.FromSeconds(3600.0);
         Spacecraft New(int naifId) => ReferenceCase.NewSpacecraft(naifId, r3.InitialState);
         Spacecraft WithP0(int naifId) =>
             ReferenceCase.NewSpacecraft(naifId, CovariancePropagationTests.WithCovariance(r3.InitialState));
@@ -115,13 +114,13 @@ public class PenumbraStepControlTests : IClassFixture<ReferenceCases>
         var reference = r3.Propagate(-1425, tolerance, new VariationalOptions(r3.Parameters, IncludeInStepControl: true));
         var solutions = new (string Path, PropagationSolution Solution)[]
         {
-            ("builder, state transition only", new CentralBodyPropagator(r3.Window, New(-1426), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = deltaT, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
-            ("builder, covariance", new CentralBodyPropagator(r3.Window, WithP0(-1427), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = deltaT, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = covariance ?? CovariancePropagationOptions.None }).Propagate()),
-            ("constructor", new CentralBodyPropagator(r3.Window, New(-1428), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = deltaT, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
-            ("spacecraft", New(-1429).Propagate(r3.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = deltaT, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })),
+            ("builder, state transition only", new CentralBodyPropagator(r3.Window, New(-1426), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
+            ("builder, covariance", new CentralBodyPropagator(r3.Window, WithP0(-1427), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = covariance ?? CovariancePropagationOptions.None }).Propagate()),
+            ("constructor", new CentralBodyPropagator(r3.Window, New(-1428), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
+            ("spacecraft", New(-1429).Propagate(r3.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })),
             ("batch", BatchPropagator.Propagate(new[]
             {
-                new PropagationTask(New(-1430), r3.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = deltaT, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })
+                new PropagationTask(New(-1430), r3.Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = r3.Bodies, SolarRadiationPressure = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })
             }).Results[0].Solution)
         };
 

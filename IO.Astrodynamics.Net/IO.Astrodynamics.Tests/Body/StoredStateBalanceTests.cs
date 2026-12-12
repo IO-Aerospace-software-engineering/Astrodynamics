@@ -399,11 +399,12 @@ public class StoredStateBalanceTests
         Assert.True(index >= 0, key);
         using var run = PropagatedArcsTests.ArcRun.Run(-(86200 + index), key, false);
         int reads = 0;
-        foreach (var arc in run.Spacecraft.PropagatedArcs) reads += AssertUnchangedAtHalfTheBound(arc, key);
-        _output.WriteLine($"{key}: {run.Spacecraft.PropagatedArcs.Count} arcs, {reads} reads");
+        foreach (var arc in run.Arcs) reads += AssertUnchangedAtHalfTheBound(arc, key);
+        _output.WriteLine($"{key}: {run.Arcs.Count} arcs, {reads} reads");
     }
 
-    /// <summary>The samples of <c>TlePropagator</c> and the outputs of RK7(8) and Velocity-Verlet, as above.</summary>
+    /// <summary>The samples of <c>TlePropagator</c> and the arcs of the SPK of RK7(8) and Velocity-Verlet every 60 s, as
+    /// above.</summary>
     [Fact]
     public void SamplesAndOutputs_Unchanged()
     {
@@ -424,11 +425,11 @@ public class StoredStateBalanceTests
 
             var orbit = new KeplerianElements(6778137.0, 0.001, 0.9, 0.4, 1.1, 0.3, Earth, Start, Frame.ICRF).ToStateVector();
             var propagated = new Spacecraft(id--, $"BALANCERK{length}", 1000.0, orbit);
-            propagated.Propagate(window, new PropagationOptions { OutputStep = step, ThirdBodies = [Earth] });
-            AssertUnchangedAtHalfTheBound(Assert.Single(propagated.PropagatedArcs), $"RK7(8) {length} s");
+            propagated.Propagate(window, new PropagationOptions { ThirdBodies = [Earth] });
+            AssertUnchangedAtHalfTheBound(Assert.Single(propagated.KernelArcs(window, step)), $"RK7(8) {length} s");
             var vv = new Spacecraft(id--, $"BALANCEVV{length}", 1000.0, orbit);
-            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, OutputStep = step, ThirdBodies = [Earth] });
-            AssertUnchangedAtHalfTheBound(Assert.Single(vv.PropagatedArcs), $"Velocity-Verlet {length} s");
+            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = [Earth] });
+            AssertUnchangedAtHalfTheBound(Assert.Single(vv.KernelArcs(window, step)), $"Velocity-Verlet {length} s");
         }
     }
 

@@ -245,7 +245,7 @@ public partial class SpiceApiTest
 
         //Execute scenario
         var root = Constants.OutputPath.CreateSubdirectory(scenario.Mission.Name).CreateSubdirectory(scenario.Name).CreateSubdirectory("Spacecrafts");
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         var ckFile = new FileInfo(root + "/OrientationTestFile.ck");
         var clckFile = new FileInfo(root + "/ClckTestFile.tsc");
         // The SPK of the same propagation: the reference of the attitude is the nadir of its positions (spkezr)
@@ -260,10 +260,11 @@ public partial class SpiceApiTest
             SpiceApi.Instance.LoadKernels(clckFile);
             loaded.Add(clckFile);
 
-            spacecraft.WriteOrientation(ckFile);
+            // The kernels of the window, every 1 s (#955, C10: before, the output step of the simulation)
+            spacecraft.WriteOrientation(ckFile, window, TimeSpan.FromSeconds(1.0));
             SpiceApi.Instance.LoadKernels(ckFile);
             loaded.Add(ckFile);
-            spacecraft.WriteEphemeris(spkFile);
+            spacecraft.WriteEphemeris(spkFile, window, TimeSpan.FromSeconds(1.0));
             SpiceApi.Instance.LoadKernels(spkFile);
             loaded.Add(spkFile);
             //Read spacecraft orientation
@@ -274,7 +275,7 @@ public partial class SpiceApiTest
         // The CK holds the C-matrix, J2000 to the spacecraft frame (#529): the inverse of the nadir attitude, the minimal
         // rotation taking the front (+Y) to -r, r the position of spkezr on the SPK of the same propagation (choice 14 of
         // the design of #537), compared as a rotation angle. ckgpav's angular velocity is that of the spacecraft relative to
-        // J2000 in J2000: the rotation of the positions, from spkezr 1 s before and after (the output step), about their
+        // J2000 in J2000: the rotation of the positions, from spkezr 1 s before and after (the step of the kernels), about their
         // normal. Not the closed form pi/2 + n t of the circular orbit: Velocity-Verlet turns its positions at
         // n (1 + (n h)^2 / 6), 2.4e-10 rad/s faster than v / r (the review of the design)
             Vector3 Position(TimeSystem.Time t) => SpiceApi.Instance.ReadEphemeris(t, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None).Position;

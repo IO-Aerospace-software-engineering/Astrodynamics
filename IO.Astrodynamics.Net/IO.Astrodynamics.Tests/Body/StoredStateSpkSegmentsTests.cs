@@ -505,7 +505,10 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
     }
 
     /// <summary>
-    /// <see cref="Spacecraft.WriteKernels"/> writes the SPK of <see cref="Spacecraft.WriteEphemeris"/> for a split arc.
+    /// <see cref="Spacecraft.WriteKernels"/> writes the SPK of <see cref="Spacecraft.WriteEphemeris(FileInfo, Window, TimeSpan)"/>
+    /// over its window at its step: the tables read at the grid (#955, C10), its nodes and its segments
+    /// (<see cref="Spacecraft.SpkNodes"/>, <see cref="SpkSegmentation"/>); the tables as they are, the split arc, are
+    /// <see cref="Spacecraft.WriteEphemeris(FileInfo)"/>'s.
     /// </summary>
     [Fact]
     public void WriteKernels_WritesTheSegments()
@@ -513,12 +516,14 @@ public sealed class StoredStateSpkSegmentsTests : IDisposable
         var sc = Storing(-915130, Case("0.1 s").Select(Sgp4).ToArray());
         sc.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, Start, sc.Frame));
         sc.Frame.AddStateOrientationToIcrf(new StateOrientation(Quaternion.Identity, Vector3.Zero, Start.AddSeconds(7200.0), sc.Frame));
+        var window = new Window(Start, Start.AddSeconds(7200.0));
+        var step = TimeSpan.FromSeconds(60.0);
         var file = new FileInfo(Path.Combine(_root.FullName, "kernels.bsp"));
-        sc.WriteEphemeris(file);
+        sc.WriteEphemeris(file, window, step);
         var expected = File.ReadAllBytes(file.FullName);
         file.Delete();
-        Assert.Equal(SpkWriter.BuildType9(sc.NaifId, 1, SpkSegmentation.Split(Spacecraft.SpkNodes(Assert.Single(sc.PropagatedArcs)), Bound)), expected);
-        using var kernels = sc.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "kernels")));
+        Assert.Equal(SpkWriter.BuildType9(sc.NaifId, 1, SpkSegmentation.Split(Spacecraft.SpkNodes(Assert.Single(sc.KernelArcs(window, step))), Bound)), expected);
+        using var kernels = sc.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "kernels")), window, step);
         using var stream = new FileStream(kernels.Ephemeris.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var memory = new MemoryStream();
         stream.CopyTo(memory);

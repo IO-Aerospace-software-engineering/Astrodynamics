@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
@@ -18,9 +19,10 @@ using IO.Astrodynamics.Propagator.Integrators;
 namespace IO.Astrodynamics.Performance;
 
 /// <summary>
-/// Benchmarks for the fixed-step Velocity-Verlet integrator (the default of CentralBodyPropagator) on the LEO
-/// scenario of <see cref="RK78Benchmarks"/>: one orbit of conformance case 001, EGM2008 degree 10, Moon and Sun.
-/// The step is also the output cadence. Compare with RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon.
+/// Benchmarks for the fixed-step Velocity-Verlet integrator on the LEO scenario of <see cref="RK78Benchmarks"/>: one orbit
+/// of conformance case 001, EGM2008 degree 10, Moon and Sun. The propagation is followed by its states at every step,
+/// <see cref="PropagationSolution.Sample"/> (#955, C14: before 12.0.0 the run computed them as its outputs, the output step
+/// equal to the integration step). Compare with RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon.
 /// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser(true)]
@@ -56,7 +58,6 @@ public class VVBenchmarks
         _leoPropagator = new CentralBodyPropagator(window, spc, new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(StepSeconds) },
-            OutputStep = TimeSpan.FromSeconds(StepSeconds),
             ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody }
         });
     }
@@ -65,8 +66,8 @@ public class VVBenchmarks
     /// LEO 1 orbit (~93 min) — EGM2008 degree-10, Moon + Sun, Velocity-Verlet at the given step.
     /// </summary>
     [Benchmark(Description = "LEO 1 orbit EGM2008/10 Moon+Sun, Velocity-Verlet")]
-    public void LeoOneOrbit_EGM10_SunMoon()
+    public IReadOnlyList<StateVector> LeoOneOrbit_EGM10_SunMoon()
     {
-        _leoPropagator.Propagate();
+        return _leoPropagator.Propagate().Sample(_leoPropagator.Window, TimeSpan.FromSeconds(StepSeconds));
     }
 }

@@ -167,13 +167,13 @@ public class IntegratorInitializationTests
         explicitPropagator.Propagate();
 
         // Assert
-        Assert.Equal(explicitSpacecraft.PropagatedStates.Length, implicitSpacecraft.PropagatedStates.Length);
-        for (int i = 0; i < implicitSpacecraft.PropagatedStates.Length; i++)
+        var explicitStates = States(explicitSpacecraft);
+        var implicitStates = States(implicitSpacecraft);
+        Assert.Equal(explicitStates.Length, implicitStates.Length);
+        for (int i = 0; i < implicitStates.Length; i++)
         {
-            AssertSameBits(explicitSpacecraft.PropagatedStates[i].Position, implicitSpacecraft.PropagatedStates[i].Position,
-                $"state {i}");
-            AssertSameBits(explicitSpacecraft.PropagatedStates[i].Velocity, implicitSpacecraft.PropagatedStates[i].Velocity,
-                $"velocity {i}");
+            AssertSameBits(explicitStates[i].Position, implicitStates[i].Position, $"state {i}");
+            AssertSameBits(explicitStates[i].Velocity, implicitStates[i].Velocity, $"velocity {i}");
         }
     }
 
@@ -189,12 +189,16 @@ public class IntegratorInitializationTests
         // Act
         new CentralBodyPropagator(window, given, NewIntegrator("RK78", earth)).Propagate();
 
-        new CentralBodyPropagator(window, built, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = Step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
+        new CentralBodyPropagator(window, built, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
 
         // Assert
-        Assert.Equal(built.PropagatedStates.Length, given.PropagatedStates.Length);
-        AssertSameBits(built.PropagatedStates[^1].Position, given.PropagatedStates[^1].Position, "last state");
+        Assert.Equal(States(built).Length, States(given).Length);
+        AssertSameBits(States(built)[^1].Position, States(given)[^1].Position, "last state");
     }
+
+    // The states of the trajectory of a propagated spacecraft every 60 s over its solution, the grid of its SPK (#955, C10)
+    private static StateVector[] States(Spacecraft spacecraft) =>
+        spacecraft.KernelArcs(spacecraft.TrajectoryCoverage!.Value, TimeSpan.FromSeconds(60.0)).SelectMany(arc => arc).ToArray();
 
     /// <summary>A bare implementation of <see cref="IIntegrator"/> that records the calls of Initialize.</summary>
     private sealed class RecordingIntegrator : IIntegrator
@@ -245,7 +249,7 @@ public class IntegratorInitializationTests
             LabelAssert.Equal(window.StartDate.ToTdb(), state.Epoch);
         }
 
-        Assert.NotEmpty(spacecraft.PropagatedStates);
+        Assert.NotNull(spacecraft.LastPropagation);
     }
 
     [Fact]
@@ -339,11 +343,12 @@ public class IntegratorInitializationTests
 
         // Assert: the impulse fired, and every state is the same
         Assert.Single(implicitSpacecraft.ExecutedManeuvers);
-        Assert.Equal(explicitSpacecraft.PropagatedStates.Length, implicitSpacecraft.PropagatedStates.Length);
-        for (int i = 0; i < implicitSpacecraft.PropagatedStates.Length; i++)
+        var explicitStates = States(explicitSpacecraft);
+        var implicitStates = States(implicitSpacecraft);
+        Assert.Equal(explicitStates.Length, implicitStates.Length);
+        for (int i = 0; i < implicitStates.Length; i++)
         {
-            AssertSameBits(explicitSpacecraft.PropagatedStates[i].Position, implicitSpacecraft.PropagatedStates[i].Position,
-                $"state {i}");
+            AssertSameBits(explicitStates[i].Position, implicitStates[i].Position, $"state {i}");
         }
     }
 
@@ -375,7 +380,6 @@ public class IntegratorInitializationTests
                     Integrator = kind == "RK78"
                         ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }
                         : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-                    OutputStep = Step,
                     Geopotential = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), leo);
@@ -397,7 +401,7 @@ public class IntegratorInitializationTests
         }
 
         var reference = New();
-        var expected = reference.Propagator.Propagate().RecordGridStates();
+        var expected = reference.Propagator.Propagate().Sample(reference.Propagator.Window, TimeSpan.FromSeconds(60.0));
         var (propagator, spacecraft) = New();
         var callerState = state == "ECLIPJ2000"
             ? ((StateVector)spacecraft.InitialOrbitalParameters).ToFrame(Frames.Frame.ECLIPJ2000)
@@ -405,7 +409,7 @@ public class IntegratorInitializationTests
 
         // Act
         propagator.Integrator.Initialize(callerState);
-        var actual = propagator.Propagate().RecordGridStates();
+        var actual = propagator.Propagate().Sample(propagator.Window, TimeSpan.FromSeconds(60.0));
 
         // Assert
         Assert.Equal(expected.Count, actual.Count);

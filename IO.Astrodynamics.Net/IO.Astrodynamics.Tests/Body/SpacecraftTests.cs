@@ -131,7 +131,7 @@ namespace IO.Astrodynamics.Tests.Body
             var root = Constants.OutputPath.CreateSubdirectory(scenario.Mission.Name).CreateSubdirectory(scenario.Name);
 
             //Execute scenario
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
             var orientation = spacecraft.GetOrientation(Frames.Frame.ICRF, start);
             Vector3.VectorY.Rotate(orientation.Rotation);
@@ -957,7 +957,7 @@ namespace IO.Astrodynamics.Tests.Body
             spc.AddEngine(engine);
             var maneuver = new ApogeeHeightManeuver(7300e3, engine, epoch, TimeSpan.Zero, earth);
             spc.SetManeuvers(maneuver);
-            spc.Propagate(new Window(epoch, epoch.AddSeconds(7200.0)), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            spc.Propagate(new Window(epoch, epoch.AddSeconds(7200.0)), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
             // Assert: m0 (1 − exp(−Δv / (Isp g0))), g0 = 9.80665 m/s², m0 = 1 000 + 3 000 kg
             Assert.Same(engine, spc.Engines.Single());

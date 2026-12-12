@@ -26,10 +26,9 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <summary>
 /// Independent runs, lot L5a of #668 (R08, decisions 37 to 41, decided by S. Guillet, 2026-11-23): a propagator keeps
 /// the initial orbit it was built from and refuses to run once the spacecraft holds another (#783); the re-arm drops the
-/// stored states and the attitude record whatever <see cref="Spacecraft.IsPropagated"/> says, so a first run after states
-/// and attitudes added by hand is a fresh run; <see cref="TlePropagator"/> computes every sample first, then re-arms the
-/// spacecraft and stores its samples in one block, replacing the stored states, a stop or an SGP4 failure changing
-/// nothing; its runs share no array (#785); it refuses a spacecraft with a maneuver plan, and so does
+/// solution, the tables and the attitudes added by hand whatever <see cref="Spacecraft.IsPropagated"/> says, so a first run
+/// after states and attitudes added by hand is a fresh run; <see cref="TlePropagator"/> computes every sample first, then
+/// re-arms the spacecraft, storing nothing on it (#955, C4), a stop or an SGP4 failure changing nothing; its runs share no array (#785); it refuses a spacecraft with a maneuver plan, and so does
 /// <see cref="MonteCarloPropagator"/> for its template.
 /// </summary>
 /// <remarks>
@@ -83,7 +82,6 @@ public class RunIndependenceTests
         Integrator = kind == "VV"
             ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
             : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-        OutputStep = Step,
         ThirdBodies = [Earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -117,9 +115,22 @@ public class RunIndependenceTests
     private sealed record Left(StateVector[] States, int Arcs, SpacecraftFrame.AttitudeNode[] Attitudes, bool Propagated,
         PropagationSolution LastPropagation, Maneuver.Maneuver[] Executed, double Fuel);
 
-    private static Left Take(Spacecraft spacecraft) => new(spacecraft.PropagatedStates.ToArray(),
-        spacecraft.PropagatedArcs.Count, spacecraft.Frame.AttitudeNodes().ToArray(), spacecraft.IsPropagated,
-        spacecraft.LastPropagation, spacecraft.ExecutedManeuvers.ToArray(), spacecraft.FuelTanks.Sum(t => t.Quantity));
+    private static Left Take(Spacecraft spacecraft) => new(States(spacecraft), Arcs(spacecraft).Count,
+        Attitudes(spacecraft), spacecraft.IsPropagated, spacecraft.LastPropagation, spacecraft.ExecutedManeuvers.ToArray(),
+        spacecraft.FuelTanks.Sum(t => t.Quantity));
+
+    // The arcs and the CK nodes a spacecraft writes: over the window of its solution every Step (#955, C10), or its tables
+    // and its attitudes added by hand
+    private static IReadOnlyList<StateVector[]> Arcs(Spacecraft spacecraft) => spacecraft.LastPropagation is { } solution
+        ? spacecraft.KernelArcs(solution.Window, Step)
+        : spacecraft.PropagatedArcs;
+
+    private static StateVector[] States(Spacecraft spacecraft) => Arcs(spacecraft).SelectMany(arc => arc).ToArray();
+
+    private static SpacecraftFrame.AttitudeNode[] Attitudes(Spacecraft spacecraft) =>
+        (spacecraft.LastPropagation is { } solution
+            ? spacecraft.Frame.AttitudeNodes(solution.Window, Step)
+            : spacecraft.Frame.AttitudeNodes()).ToArray();
 
     private static void AssertSameStates(IReadOnlyList<StateVector> expected, IReadOnlyList<StateVector> actual)
     {
@@ -225,7 +236,7 @@ public class RunIndependenceTests
 
         var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions
         {
-            OutputStep = Step, ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
+            ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
             CovariancePropagation = CovariancePropagationOptions.None
         });
         spacecraft.SetInitialOrbitalParameters(again());
@@ -250,7 +261,7 @@ public class RunIndependenceTests
         var reference = Build(fresh, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        AssertSameStates(reference.RecordGridStates(), run.RecordGridStates());
+        AssertSameStates(reference.Sample(OneHour, Step), run.Sample(OneHour, Step));
     }
 
     [Fact]
@@ -267,8 +278,8 @@ public class RunIndependenceTests
         var solution = Build(spacecraft, "RK", "Options", OneHour).Propagate();
 
         // Assert
-        Assert.Equal(orbit.Position, solution.RecordGridStates()[0].Position);
-        Assert.Equal(orbit.Velocity, solution.RecordGridStates()[0].Velocity);
+        Assert.Equal(orbit.Position, solution.GetStateVector(solution.Window.StartDate).Position);
+        Assert.Equal(orbit.Velocity, solution.GetStateVector(solution.Window.StartDate).Velocity);
     }
 
     [Fact]
@@ -357,9 +368,8 @@ public class RunIndependenceTests
         Run(spacecraft, kind, path, OneHour);
 
         // Assert
-        AssertSameStates(reference.PropagatedStates, spacecraft.PropagatedStates);
-        AssertSameAttitudes(reference.Frame.AttitudeNodes().ToArray(),
-            spacecraft.Frame.AttitudeNodes().ToArray());
+        AssertSameStates(States(reference), States(spacecraft));
+        AssertSameAttitudes(Attitudes(reference), Attitudes(spacecraft));
     }
 
     [Fact]
@@ -379,9 +389,8 @@ public class RunIndependenceTests
         spacecraft.Propagate(window, Options("RK"));
 
         // Assert
-        AssertSameStates(reference.PropagatedStates, spacecraft.PropagatedStates);
-        AssertSameAttitudes(reference.Frame.AttitudeNodes().ToArray(),
-            spacecraft.Frame.AttitudeNodes().ToArray());
+        AssertSameStates(States(reference), States(spacecraft));
+        AssertSameAttitudes(Attitudes(reference), Attitudes(spacecraft));
     }
 
     #endregion
@@ -398,7 +407,7 @@ public class RunIndependenceTests
         spacecraft.Propagate(new Window(tle.Epoch, tle.Epoch.AddHours(2.0)), Options("RK"));
         Assert.Single(spacecraft.ExecutedManeuvers);
         Assert.True(spacecraft.FuelTanks.Single().Quantity < 1000.0);
-        Assert.NotEmpty(spacecraft.Frame.AttitudeNodes());
+        Assert.NotEmpty(Attitudes(spacecraft));
         Assert.True(spacecraft.IsPropagated);
         spacecraft.SetManeuvers();
 
@@ -412,7 +421,7 @@ public class RunIndependenceTests
         Assert.Null(spacecraft.LastForceModel);
         Assert.Empty(spacecraft.ExecutedManeuvers);
         Assert.Equal(1000.0, spacecraft.FuelTanks.Single().Quantity);
-        Assert.Empty(spacecraft.Frame.AttitudeNodes());
+        Assert.Empty(Attitudes(spacecraft));
         Assert.Empty(spacecraft.PropagatedArcs);
         Assert.Null(spacecraft.TrajectoryCoverage);
         var epoch = tle.Epoch.AddHours(1.5).ToTdb();
@@ -484,7 +493,12 @@ public class RunIndependenceTests
         Assert.NotSame(firstSteps, secondSteps);
         Assert.Equal(firstSteps, secondSteps);
 
-        foreach (var epoch in propagator.SampleEpochs)
+        // The samples, the nodes of its solution: the start of each of its steps (its cumulative time, the ticks from the
+        // start), then the window end (#598)
+        var nodes = first.Segments.Single().Steps
+            .Select(step => first.Segments[0].BaseEpoch.Add(TimeSpan.FromTicks((long)System.Math.Round(step.CumulativeTime * TimeSpan.TicksPerSecond))))
+            .Append(propagator.Window.EndDate).ToArray();
+        foreach (var epoch in nodes)
         {
             var sgp4 = tle.ToStateVector(epoch);
             var state = first.GetStateVector(epoch);

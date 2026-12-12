@@ -73,6 +73,13 @@ public class PropagateCommand
             CliOrbit.Kind(orbit);
             var propagationWindow = CliValues.Window(window.Begin, window.End);
             var step = CliValues.Step(window.Step, "--step");
+            // The grid of the kernels is checked before the propagation, which the export would otherwise refuse after it
+            if ((double)propagationWindow.Length.Ticks / step.Ticks + 2.0 > Array.MaxLength)
+            {
+                throw new CliInputException(
+                    $"--step: the step of the kernels gives more epochs over the window than an array holds; '{window.Step}' was given.");
+            }
+
             if (string.IsNullOrWhiteSpace(output))
             {
                 throw new CliInputException("--output: a directory is required.");
@@ -117,13 +124,12 @@ public class PropagateCommand
                     _ when centerId == PlanetsAndMoons.Mars.NaifId => new MarsStandardAtmosphere(),
                     _ => null
                 },
-                OutputStep = step,
                 AtmosphericDrag = drag,
                 SolarRadiationPressure = srp
             });
 
             var directory = new DirectoryInfo(output);
-            new CosmographiaExporter().ExportAsync(scenario, directory).GetAwaiter().GetResult();
+            new CosmographiaExporter().ExportAsync(scenario, directory, step).GetAwaiter().GetResult();
 
             CliContext.Out.WriteLine($"NAIF id : {SpacecraftId}");
             CliContext.Out.WriteLine($"Output : {directory.FullName}");
