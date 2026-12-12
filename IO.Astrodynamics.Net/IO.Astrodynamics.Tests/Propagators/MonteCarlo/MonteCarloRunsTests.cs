@@ -111,7 +111,7 @@ public class MonteCarloRunsTests : IClassFixture<ReferenceCases>
         var campaign = MonteCarloPropagator.Propagate(config);
         var runs = MonteCarloPropagator.PropagateRuns(config, start, StateSampler.Sample(start, 5000, Seed)[..200], 0);
 
-        // Assert: at each output epoch, the sample covariance of the public product is that of the runs
+        // Assert: at each epoch of the statistics, the sample covariance of the public product is that of the runs
         Assert.Equal(200, campaign.SuccessCount);
         for (int k = 0; k < campaign.EpochStatistics.Count; k++)
         {

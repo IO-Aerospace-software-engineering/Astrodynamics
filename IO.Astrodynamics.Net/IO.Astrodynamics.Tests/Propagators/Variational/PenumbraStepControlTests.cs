@@ -106,7 +106,6 @@ public class PenumbraStepControlTests : IClassFixture<ReferenceCases>
         const double tolerance = 1e-13;
         var stateTransition = new CovariancePropagationOptions { IncludeInStepControl = true };
         var covariance = stateTransition with { Mode = CovariancePropagationMode.Covariance };
-        var deltaT = TimeSpan.FromSeconds(3600.0);
         Spacecraft New(int naifId) => ReferenceCase.NewSpacecraft(naifId, r3.InitialState);
         Spacecraft WithP0(int naifId) =>
             ReferenceCase.NewSpacecraft(naifId, CovariancePropagationTests.WithCovariance(r3.InitialState));

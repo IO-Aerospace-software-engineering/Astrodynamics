@@ -318,8 +318,7 @@ public class CovarianceRemediationTests : IClassFixture<PartialsTestCases>
         }
 
         Assert.True(Distance(withItsForces, expectedWithItsForces) < 1e-10, $"{Distance(withItsForces, expectedWithItsForces):E2}");
-        var last = spacecraft.LastPropagation.RecordGridStates()[^1];
-        LabelAssert.Equal(end, last.Epoch);
+        var last = spacecraft.LastPropagation.GetStateVector(end);
         Assert.True(Distance(last.Covariance.Value, expected) < 1e-10, $"{Distance(last.Covariance.Value, expected):E2}");
         Assert.Equal(6, stateTransitionOnly.GetStateTransitionMatrix(end).Rows);
     }

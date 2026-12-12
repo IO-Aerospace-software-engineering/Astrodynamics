@@ -252,7 +252,7 @@ public class CovariancePropagationTests : IClassFixture<PartialsTestCases>, ICla
             stmOnly.EvaluateCovariance(Start.AddMinutes(30.0), new double[36])).Message);
         Assert.Contains("did not propagate the covariance", Assert.Throws<InvalidOperationException>(() =>
             plain.EvaluateCovariance(Start.AddMinutes(30.0), new double[36])).Message);
-        Assert.Null(plain.RecordGridStates()[3].Covariance);
+        Assert.Null(plain.GetStateVector(Start.AddMinutes(30.0)).Covariance);
     }
 
     [Fact]

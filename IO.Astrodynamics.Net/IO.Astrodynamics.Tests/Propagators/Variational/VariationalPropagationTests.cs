@@ -231,7 +231,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         double t = (te - Start).TotalSeconds;
         var step = segment.Steps[segment.FindStepIndex(t)];
         Assert.InRange(t - step.CumulativeTime, 1.0, step.StepSizeSeconds - 1.0);
-        var stopped = PropagateLeo(te, FullOptions, true, TimeSpan.FromSeconds(t));
+        var stopped = PropagateLeo(te, FullOptions, true);
 
         // Act
         var y = new double[48];
@@ -259,7 +259,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         var t1 = Start.AddHours(1.0);
         var t2 = Start.AddHours(2.0);
         var whole = PropagateLeo(t2, options, false, tolerance: 1e-13);
-        var first = PropagateLeo(t1, options, false, TimeSpan.FromHours(1.0), 1e-13);
+        var first = PropagateLeo(t1, options, false, 1e-13);
         var lastStep = first.Segments.Single().Steps[^1];
         var middle = new StateVector(lastStep.EndPosition, lastStep.EndVelocity, _cases.Earth, t1, Frames.Frame.ICRF);
         var second = PartialsTestCases.Spacecraft(middle).PropagateWithVariational(new TimeSystem.Window(t1, t2),
@@ -591,7 +591,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     private static double Norm(double[] v) => System.Math.Sqrt(v.Sum(x => x * x));
 
     private PropagationSolution PropagateLeo(TimeSystem.Time end, VariationalOptions options, bool dragAndSrp,
-        TimeSpan? outputStep = null, double tolerance = 1e-9)
+        double tolerance = 1e-9)
     {
         return PartialsTestCases.Spacecraft(Leo).PropagateWithVariational(new TimeSystem.Window(Start, end),
             new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = Bodies, AtmosphericDrag = dragAndSrp, SolarRadiationPressure = dragAndSrp },
