@@ -42,9 +42,9 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// </para>
 /// <para>
 /// <see cref="Spacecraft.WriteOrientation(FileInfo, Window, TimeSpan)"/> writes the attitude as SPICE defines a CK: the C-matrix, ICRF to the
-/// spacecraft frame (the conjugate of the rotation, #529 part 1), in J2000; for a propagated spacecraft at each activation,
-/// at each epoch of the grid of its SPK inside the interval of a law and <see cref="DiscreteChangeLead"/> before the
-/// discrete change that ends it, with the rate of the law; the earlier attitude repeated <see cref="DiscreteChangeLead"/>
+/// spacecraft frame (the conjugate of the rotation, #529 part 1), in J2000, over the window of the call; for a propagated
+/// spacecraft at the start of the window, at each activation, at each epoch of the grid of the call inside the interval of
+/// a law and <see cref="DiscreteChangeLead"/> before the discrete change that ends it, with the rate of the law; the earlier attitude repeated <see cref="DiscreteChangeLead"/>
 /// before each other discrete change, so that the CK's interpolation of its single interval holds a discrete attitude up
 /// to its change.
 /// </para>
