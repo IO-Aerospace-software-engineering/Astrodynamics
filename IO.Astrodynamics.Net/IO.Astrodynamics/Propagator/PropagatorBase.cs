@@ -1347,8 +1347,11 @@ public abstract class PropagatorBase : IPropagator
 
         // 6. The attitude timeline (#539), frozen on the solution, which the spacecraft reads: each law evaluated on the state
         // of the solution at the epoch read (#955, C9)
+        // The propagator keeps no reference to it: the force model, which the spacecraft keeps without the solution, holds
+        // the propagator's lock, and the timeline holds the solution (#790's memory of the last propagation)
         _timeline.Freeze(solution, Spacecraft);
         solution.Attitude = _timeline;
+        _timeline = null;
 
         // 7. The spacecraft reads the solution (#955), whatever the integrator (C3: a Velocity-Verlet solution was not kept
         // before), and keeps the force model of the propagation, without its steps, for the avoidance options of the
