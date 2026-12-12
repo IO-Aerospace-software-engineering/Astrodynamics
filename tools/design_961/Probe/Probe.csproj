@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Design probe of #961, removed before the merge. The assembly takes the name of the conformance runner, which the
+       library lists in InternalsVisibleTo, so that it reads the internals of the solution without changing the library. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>IO.Astrodynamics.ConformanceRunner</AssemblyName>
+    <RootNamespace>Design961</RootNamespace>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../IO.Astrodynamics.Net/IO.Astrodynamics/IO.Astrodynamics.csproj" />
+    <ProjectReference Include="../../../IO.Astrodynamics.Net/IO.Astrodynamics.Performance/IO.Astrodynamics.Performance.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../../IO.Astrodynamics.Net/IO.Astrodynamics.Performance/Data/**/*" LinkBase="Data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

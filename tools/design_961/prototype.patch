@@ -1,0 +1,398 @@
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ContinuousExtension.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ContinuousExtension.cs
+new file mode 100644
+index 0000000..aafebc8
+--- /dev/null
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ContinuousExtension.cs
+@@ -0,0 +1,135 @@
++// Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
++// PROTOTYPE of the design of #961, applied locally from tools/design_961/prototype.patch for the measurements; not merged.
++
++using System;
++using Vector3 = IO.Astrodynamics.Math.Vector3;
++
++namespace IO.Astrodynamics.Propagator.Integrators;
++
++/// <summary>When the continuous extension is computed: never (the shortened step of #955), at the first read of a step,
++/// or in the run.</summary>
++internal enum DenseOutputMode { Off, Lazy, Eager }
++
++/// <summary>
++/// P. Stone's order-8 continuous extension of RK8(7)13M (Prince &amp; Dormand 1981): 8 stages beyond the 13 of the step,
++/// the first f(t + h, y1), 7 more at the nodes <see cref="C"/>, the DOPRI form of 8 columns as rklib carries it.
++/// </summary>
++internal static class RK78ContinuousExtension
++{
++    internal static DenseOutputMode Mode =
++        (Environment.GetEnvironmentVariable("IO_ASTRODYNAMICS_DENSE") ?? "off").ToLowerInvariant() switch
++        {
++            "lazy" => DenseOutputMode.Lazy,
++            "eager" => DenseOutputMode.Eager,
++            _ => DenseOutputMode.Off
++        };
++
++    /// <summary>PROTOTYPE: 8 for Stone's extension, 7 for the order-7 extension on its first three extra stages.</summary>
++    internal static readonly int Order = Environment.GetEnvironmentVariable("IO_ASTRODYNAMICS_DENSE_ORDER") == "7" ? 7 : 8;
++
++    /// <summary>The stages beyond the 13 of the step that the extension evaluates, f(t + h, y1) included.</summary>
++    internal static int ExtraStages => Order == 7 ? 4 : 8;
++
++    /// <summary>The weights of the order.</summary>
++    internal static double[][] Weights => Order == 7 ? D7 : D;
++
++    // Order 7 on stages 1 to 17 (tools/design_961/order7_extension.py), not published
++    internal static readonly double[][] D7 =
++    {
++        new[] { 0.041747491141530244, 0.9582525088584698, -0.9165050177169395, -10.424191739679378, 18.83623228388808, 25.72692075560053, -56.795856613129985, -5.763125165547692 },
++        new[] { -3.423494441871179e-20, 5.759592505048392e-20, -9.103254995346489e-20, 3.488446064173577e-15, 6.933404193081215e-14, -1.3975911921964186e-13, -2.7840351665045124e-13, 4.664493647237032e-13 },
++        new[] { -3.181047227519483e-20, 5.790713888492441e-20, -8.898443453311066e-20, 3.3296226782781134e-14, 6.010186159812719e-14, -5.610426357941327e-13, -6.276547364815463e-13, 2.1027938418748366e-12 },
++        new[] { -2.6400298238552966e-20, 5.559174468527086e-20, -8.118526068128263e-20, 4.374833956268284e-13, -3.0907135731020497e-12, 8.662780492616206e-13, 1.0085224226535634e-11, -5.142762162827222e-12 },
++        new[] { 3.03556041131589e-20, -2.324160922408559e-21, 3.486385186518683e-20, 2.5962153798809337e-16, -2.079040897808228e-14, 1.527238313739918e-14, 2.752029147458748e-14, -1.1162651443559294e-15 },
++        new[] { -0.05545232861123931, 0.05545232861123931, -0.11090465722247862, -6.93532938762359, -18.54774113673775, 113.42005903323533, 97.28360332355476, -365.3995069879314 },
++        new[] { 0.2393128072011801, -0.2393128072011801, 0.4786256144023602, -4.711524453053522, 55.12432700895716, -7.94769061982071, -190.01709447163904, 33.99386336723123 },
++        new[] { 0.703510669403443, -0.703510669403443, 1.407021338806886, 8.562140807294753, 97.65573183432495, -248.91715046923028, -429.6426602638111, 833.6040528844029 },
++        new[] { -0.7597596138144609, 0.7597596138144609, -1.5195192276289218, -10.339443113048278, -74.51358557901331, 250.11531025754326, 361.80914437035113, -844.6382992500468 },
++        new[] { 0.6605630309222863, -0.6605630309222863, 1.3211260618445726, 2.888328319393992, 32.22482632447001, -102.5661482286664, -176.95281761186993, 370.04601184658515 },
++        new[] { 0.15818748251012332, -0.15818748251012332, 0.31637496502024665, -0.6932490937830262, -12.804631248666036, 15.541247662392486, 34.14081155689339, -37.22830183794118 },
++        new[] { -0.2381095387528628, 0.2381095387528628, -0.4762190775057256, 2.1616081999471746, 28.50808039661589, -47.93783176649953, -87.87569203126705, 133.5375528267441 },
++        new[] { 0.25, -0.25, 0.5, -1.79781225106458, -29.275031052996415, 43.43552513800367, 88.04018231362177, -118.1522476834942 },
++        new[] { 8.472039472230026e-19, -8.70648553973209e-19, -1.0, 0.6647533639335541, 8.803610007945306, -3.6324947066519675, -16.689555353820758, 3.724429659960155e-13 },
++        new[] { 2.8097355176430135e-20, 1.3568968936960567e-21, 2.857883525757196e-20, -6.912902948483258, -17.471466716504207, 89.17468537513035, -32.2954318873978, 2.6295756305867174e-12 },
++        new[] { 7.187329334274357e-20, -5.1682007326229096e-20, 1.2521238598719743e-19, 9.442747463757634, -30.360797909531613, -78.46588486398348, 210.48318364404392, -2.9450521217299897e-12 },
++        new[] { -3.2728571229839824e-20, 5.816279943076642e-20, -9.017254056652226e-20, 18.09487483240805, -58.17955421274909, -47.946547567053436, 198.51218302446145, 3.615344518130075e-13 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++    };
++
++    /// <summary>Count of the force evaluations of the extensions computed, for the probe.</summary>
++    internal static long Evaluations;
++
++    internal static readonly double[] C = { 0.3110177634953864, 0.39, 0.075, 0.41, 0.4, 0.3, 0.67 };
++    // A[s - 14][j]: stage s (15..21, 1-based) on stage j (1-based) at index j - 1
++    internal static readonly double[][] A =
++    {
++        new[] { 0.04435331117999705, 0.0, 0.0, 0.0, 0.0, 0.04364686831550275, 0.22146129090962013, 0.02408257402439058, -0.031803131381183, 0.008864429685322726, 0.0009993963109955243, 0.012008059994602286, 0.0, -0.012595035543861663, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.04460675166606287, 0.0, 0.0, 0.0, 0.0, -0.010017179522769428, 0.2180133337532844, 0.13164355150766796, -0.10540774971877716, 0.03481381867357951, -0.0007424646830363418, 0.008834418216, 0.0, -0.008750783908552131, 0.07700630401654032, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.039930206956539066, 0.0, 0.0, 0.0, 0.0, 0.3107501798295948, 0.08046434929536454, -0.61575264230166, 0.3903010728140841, -0.14220854115094056, 0.011780224817534673, 0.026896801493058075, 0.0, -0.031690982798409234, -0.31451012605823003, 0.31903945710306464, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.014505570475436647, 0.0, 0.0, 0.0, 0.0, 0.03144536140911055, 0.037157832486576906, -0.02359517157110258, 0.03920705621082224, -0.010986221654584792, -0.0008096822446841332, -0.0021632697016132573, 0.0, 0.0026545216164602196, 0.2511562219208545, -0.06498542101960181, 0.1364132020723255, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.014463366184715927, 0.0, 0.0, 0.0, 0.0, 0.031047511939223258, 0.036619088053982195, -0.023394789584668278, 0.03879150732565195, -0.010908593973825246, -0.0008025266815048055, -0.0021352319456286973, 0.0, 0.002622796236389625, 0.25344422748036266, -0.076435110004781, 0.1366877549700824, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.014548209279902127, 0.0, 0.0, 0.0, 0.0, 0.03295833574477986, 0.03908142787627776, -0.02453625117065832, 0.04093420165107695, -0.011393391166973682, -0.0008425286304615995, -0.002268675533978018, 0.0, 0.0027782586367627324, 0.20011383815886763, -0.12713532379850168, 0.13576189895290622, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.06617091212153454, 0.0, 0.0, 0.0, 0.0, 0.179928244057691, 0.36249500453189515, 0.07936089314877401, 0.04850720370946593, 0.0711840038900111, 0.002113188147405873, -0.01383686274944341, 0.0, 0.012582261009188475, -0.1802109810437444, 0.14335847395475979, -0.10165234077753807, 0.0, 0.0, 0.0, 0.0 },
++    };
++    // D[i][m]: stage i (1-based at index i - 1), column m of the DOPRI form
++    internal static readonly double[][] D =
++    {
++        new[] { 0.041747491141530244, 0.9582525088584698, -0.9165050177169395, -10.675105472417018, 5.691786028593493, 43.91912066338726, -10.179135793795925, -63.12660810334738 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
++        new[] { -0.05545232861123931, 0.05545232861123931, -0.11090465722247862, 0.3449518777036079, 4.338661596866256, -6.463813607794334, -11.767369728721981, 16.181830167331743 },
++        new[] { 0.2393128072011801, -0.2393128072011801, 0.4786256144023602, -1.4886913547186316, -18.724142200072947, 27.895553143514395, 50.78384179134132, -69.83510521525696 },
++        new[] { 0.703510669403443, -0.703510669403443, 1.407021338806886, -4.376323456073096, -55.04358068937323, 82.00488513293557, 149.28985603127762, -205.29507882352496 },
++        new[] { -0.7597596138144609, 0.7597596138144609, -1.5195192276289218, 4.726230835607267, 59.44457053222149, -88.56155644708328, -161.2262731721192, 221.70937355823318 },
++        new[] { 0.6605630309222863, -0.6605630309222863, 1.3211260618445726, -4.109159408898925, -51.68330215065515, 76.99868364438589, 140.1760685016981, -192.76230681205024 },
++        new[] { 0.15818748251012332, -0.15818748251012332, 0.31637496502024665, -0.9840356660876781, -12.376792330638358, 18.439160764556604, 33.568483772836125, -46.16150557936629 },
++        new[] { -0.2381095387528628, 0.2381095387528628, -0.4762190775057256, 1.4812061918585018, 18.629996927220024, -27.755293876413273, -50.52849985947183, 69.48397324002676 },
++        new[] { 0.25, -0.25, 0.5, -1.5551730934600085, -19.560321926620038, 29.14130826277069, 53.05173841850585, -72.95379009589483 },
++        new[] { 0.0, 0.0, -1.0, 1.248095493190467, 8.96275986462856, -11.240052308346433, -19.510654770789166, 24.201088372450542 },
++        new[] { 0.0, 0.0, 0.0, -115.23812078485449, -0.008161678854828193, 704.3462141070518, 10.248401587757034, -1226.3011655564526 },
++        new[] { 0.0, 0.0, 0.0, 107.22274164686388, 0.0075939938736915786, -655.3554642403782, -9.535574758190636, 1141.005876876367 },
++        new[] { 0.0, 0.0, 0.0, 17.745214990888602, 0.0012567954508379189, -108.46042014762511, -1.5781243936391418, 188.83488968900758 },
++        new[] { 0.0, 0.0, 0.0, -249.91537329235084, -208.5560865731488, 3393.4770352097225, 1656.538945060444, -10766.176119682365 },
++        new[] { 0.0, 0.0, 0.0, 191.29335703853977, 221.32585577526663, -3216.3231900996625, -1676.0479589693239, 10749.788320068612 },
++        new[] { 0.0, 0.0, 0.0, 60.984244396808606, 12.765992865627755, -184.86962094099965, -21.60892130174864, -8.453163096986788 },
++        new[] { 0.0, 0.0, 0.0, 3.2959400573999846, 34.783913169614614, -77.192549260022, -131.67482241605944, 239.85949099321564 },
++    };
++
++    /// <summary>
++    /// The state at θ in [0, 1] of the step: y0 + θ(r1 + θ1(r2 + θ(r3 + θ1(r4 + θ(r5 + θ1(r6 + θ(r7 + θ1 r8))))))).
++    /// </summary>
++    internal static (Vector3 Position, Vector3 Velocity) Evaluate(in AcceptedStep step, RK78DenseStep dense,
++        double theta)
++    {
++        double t1 = 1.0 - theta;
++        var r1p = step.EndPosition - step.StartPosition;
++        var r1v = step.EndVelocity - step.StartVelocity;
++        var r2p = step.StartVelocity * step.StepSizeSeconds - r1p;
++        var r2v = step.StartAcceleration * step.StepSizeSeconds - r1v;
++        var p = dense.Position;
++        var v = dense.Velocity;
++        // p[0..5] = r3..r8
++        var accP = p[4] + p[5] * t1;
++        var accV = v[4] + v[5] * t1;
++        accP = p[3] + accP * theta; accV = v[3] + accV * theta;
++        accP = p[2] + accP * t1; accV = v[2] + accV * t1;
++        accP = p[1] + accP * theta; accV = v[1] + accV * theta;
++        accP = p[0] + accP * t1; accV = v[0] + accV * t1;
++        accP = r2p + accP * theta; accV = r2v + accV * theta;
++        accP = r1p + accP * t1; accV = r1v + accV * t1;
++        return (step.StartPosition + accP * theta, step.StartVelocity + accV * theta);
++    }
++}
++
++/// <summary>The coefficients r3 to r8 of the DOPRI form of one step, position and velocity; r1 and r2 come from the
++/// accepted step.</summary>
++internal sealed class RK78DenseStep
++{
++    internal readonly Vector3[] Position = new Vector3[6];
++    internal readonly Vector3[] Velocity = new Vector3[6];
++}
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
+index 41d306c..4f8ed92 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
+@@ -389,6 +389,7 @@ public sealed class RK78Integrator : Integrator
+         // Before the capacity check, as Velocity-Verlet since #864: a segment refused has accepted no step, so a run that
+         // throws there has reached the base of the segment, not the end of the previous segment's last step (#924)
+         AcceptedSeconds = 0.0;
++        _fsalValid = false;
+         int estimatedSteps = InitialStepCapacity(AdaptiveMode, durationSeconds, _currentH,
+             _variationalSegmentPending ? VariationalDoublesPerStep : 0);
+         var segment = new PropagationSegment(baseEpoch, estimatedSteps);
+@@ -501,6 +502,7 @@ public sealed class RK78Integrator : Integrator
+                 // Store accepted step
+                 segment.AddStep(new AcceptedStep(t, h, pos, vel, posNew, velNew, _stepper.StartAcceleration,
+                     _stepper.EndAcceleration));
++                ExtendAccepted(segment, pos, vel, posNew, velNew, baseEpoch, t, h);
+                 if (variational != null)
+                 {
+                     if (!_variationalInStepControl)
+@@ -570,6 +572,7 @@ public sealed class RK78Integrator : Integrator
+                 // Fixed step — always accepted
+                 segment.AddStep(new AcceptedStep(t, h, pos, vel, posNew, velNew, _stepper.StartAcceleration,
+                     _stepper.EndAcceleration));
++                ExtendAccepted(segment, pos, vel, posNew, velNew, baseEpoch, t, h);
+                 if (variational != null)
+                 {
+                     AdvanceVariational(h);
+@@ -944,8 +947,17 @@ public sealed class RK78Integrator : Integrator
+     internal (Vector3 posNew, Vector3 velNew, double err) ComputeRK78Step(
+         in Vector3 pos0, in Vector3 vel0, in Time baseEpoch, double tOffset, double h)
+     {
+-        _stepper.Step(pos0, vel0, baseEpoch, tOffset, h, out var posNew, out var velNew, out var errPos,
+-            out var errVel);
++        Vector3 posNew, velNew, errPos, errVel;
++        if (_fsalValid && tOffset == _fsalT && baseEpoch.EqualsExact(_fsalBase) && pos0.Equals(_fsalPos) &&
++            vel0.Equals(_fsalVel))
++        {
++            _stepper.StepFromStartAcceleration(pos0, vel0, _fsalAcceleration, baseEpoch, tOffset, h, out posNew,
++                out velNew, out errPos, out errVel);
++        }
++        else
++        {
++            _stepper.Step(pos0, vel0, baseEpoch, tOffset, h, out posNew, out velNew, out errPos, out errVel);
++        }
+ 
+         // The error of an adaptive step: relative to the dominant body where a third body dominates (#904), the
+         // per-component norm otherwise, bit for bit main's; a fixed step or a step of zero length controls nothing
+@@ -971,6 +983,29 @@ public sealed class RK78Integrator : Integrator
+         return (posNew, velNew, err);
+     }
+ 
++    // PROTOTYPE #961: the eager continuous extension of the step just accepted, its f(y1) kept as the first stage of the
++    // next step (bit for bit the evaluation that step would make)
++    private bool _fsalValid;
++    private double _fsalT;
++    private Time _fsalBase;
++    private Vector3 _fsalPos, _fsalVel, _fsalAcceleration;
++
++    private void ExtendAccepted(PropagationSegment segment, in Vector3 pos, in Vector3 vel, in Vector3 posNew,
++        in Vector3 velNew, in Time baseEpoch, double t, double h)
++    {
++        if (RK78ContinuousExtension.Mode != DenseOutputMode.Eager || h == 0.0) return;
++        segment.Dense ??= new List<RK78DenseStep>();
++        while (segment.Dense.Count < segment.Steps.Count - 1) segment.Dense.Add(null);
++        var dense = new RK78DenseStep();
++        _fsalAcceleration = _stepper.ExtendStep(pos, vel, posNew, velNew, null, baseEpoch, t, h, dense);
++        segment.Dense.Add(dense);
++        _fsalT = t + h;
++        _fsalBase = baseEpoch;
++        _fsalPos = posNew;
++        _fsalVel = velNew;
++        _fsalValid = true;
++    }
++
+     /// <summary>
+     /// Called with every step the integrator computes, accepted, rejected or cut at a contact (#445): the base epoch of
+     /// its segment, its start in seconds from it, its size and its error norm. Null by default; a test reads the step
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs
+index 2613942..f570417 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs
+@@ -34,6 +34,10 @@ internal sealed class RK78Stepper
+     private readonly Vector3[] _kPos = new Vector3[RK78ButcherTableau.Stages]; // velocity at stage s (dr/dt)
+     private readonly Vector3[] _kVel = new Vector3[RK78ButcherTableau.Stages]; // acceleration at stage s (dv/dt)
+     private StateVector[] _stageStates;
++    // PROTOTYPE #961: stages 14 to 21 of the continuous extension
++    private readonly Vector3[] _xPos = new Vector3[8];
++    private readonly Vector3[] _xVel = new Vector3[8];
++    private StateVector[] _extraStates;
+ 
+     /// <summary>
+     /// Create a stepper that sums the accelerations of <paramref name="forces"/>, in their order.
+@@ -79,6 +83,97 @@ internal sealed class RK78Stepper
+         {
+             _stageStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
+         }
++
++        _extraStates = new StateVector[8];
++        for (int i = 0; i < 8; i++)
++        {
++            _extraStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
++        }
++    }
++
++    /// <summary>
++    /// PROTOTYPE #961: the coefficients r3 to r8 of the continuous extension of the step the stepper last computed in
++    /// full (its 13 stages in place), from (pos0, vel0) to (pos1, vel1) in h seconds; the acceleration at the end f(y1) is
++    /// given (the start acceleration of the next step) or evaluated.
++    /// </summary>
++    internal Vector3 ExtendStep(in Vector3 pos0, in Vector3 vel0, in Vector3 pos1, in Vector3 vel1, Vector3? endAcceleration,
++        in Time baseEpoch, double tOffset, double h, RK78DenseStep dense)
++    {
++        var aX = RK78ContinuousExtension.A;
++        var cX = RK78ContinuousExtension.C;
++        var d = RK78ContinuousExtension.Weights;
++        int extra = RK78ContinuousExtension.ExtraStages;
++        // Stage 14: f(t + h, y1)
++        _xPos[0] = vel1;
++        if (endAcceleration is { } end)
++        {
++            _xVel[0] = end;
++        }
++        else
++        {
++            var label14 = TimeArgument.StageEpochAt(baseEpoch, tOffset + h, out var exact14);
++            Integrator.UpdateStageState(_extraStates[0], pos1, vel1, label14, exact14);
++            _xVel[0] = ComputeAcceleration(_extraStates[0]);
++            System.Threading.Interlocked.Increment(ref RK78ContinuousExtension.Evaluations);
++        }
++
++        // Stages 15 to 21
++        for (int s = 1; s < extra; s++)
++        {
++            var row = aX[s - 1];
++            var rS = pos0;
++            var vS = vel0;
++            for (int j = 0; j < 13; j++)
++            {
++                double coefficient = row[j];
++                if (coefficient != 0.0)
++                {
++                    double hA = h * coefficient;
++                    rS += _kPos[j] * hA;
++                    vS += _kVel[j] * hA;
++                }
++            }
++
++            for (int j = 13; j < 13 + s; j++)
++            {
++                double coefficient = row[j];
++                if (coefficient != 0.0)
++                {
++                    double hA = h * coefficient;
++                    rS += _xPos[j - 13] * hA;
++                    vS += _xVel[j - 13] * hA;
++                }
++            }
++
++            var label = TimeArgument.StageEpochAt(baseEpoch, tOffset + cX[s - 1] * h, out var exact);
++            Integrator.UpdateStageState(_extraStates[s], rS, vS, label, exact);
++            _xPos[s] = vS;
++            _xVel[s] = ComputeAcceleration(_extraStates[s]);
++            System.Threading.Interlocked.Increment(ref RK78ContinuousExtension.Evaluations);
++        }
++
++        // r3 = r1 - r2 - h f1 = 2 (y1 - y0) - h f0 - h f1
++        dense.Position[0] = (pos1 - pos0) * 2.0 - vel0 * h - _xPos[0] * h;
++        dense.Velocity[0] = (vel1 - vel0) * 2.0 - _kVel[0] * h - _xVel[0] * h;
++        for (int m = 3; m < 8; m++)
++        {
++            var p = Vector3.Zero;
++            var v = Vector3.Zero;
++            for (int i = 0; i < 13 + extra; i++)
++            {
++                double coefficient = d[i][m];
++                if (coefficient == 0.0) continue;
++                var kp = i < 13 ? _kPos[i] : _xPos[i - 13];
++                var kv = i < 13 ? _kVel[i] : _xVel[i - 13];
++                p += kp * coefficient;
++                v += kv * coefficient;
++            }
++
++            dense.Position[m - 2] = p * h;
++            dense.Velocity[m - 2] = v * h;
++        }
++
++        return _xVel[0];
+     }
+ 
+     /// <summary>
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
+index c9f9a4a..ed9f84a 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
+@@ -117,6 +117,9 @@ public sealed class PropagationSegment
+         _steps.Add(step);
+     }
+ 
++    /// <summary>PROTOTYPE #961: the continuous extension of each step, null until computed.</summary>
++    internal System.Collections.Generic.List<IO.Astrodynamics.Propagator.Integrators.RK78DenseStep> Dense { get; set; }
++
+     /// <summary>
+     /// Replace the last accepted step: the step of an event that Velocity-Verlet integrates again to the label of the
+     /// event (#572).
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
+index 3d78ea9..8d2ecd4 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
+@@ -325,10 +325,47 @@ internal sealed class PropagationDynamics
+         using (SolutionEvaluationGuard.Enter(OwnerName))
+         lock (_lock)
+         {
++            if (RK78ContinuousExtension.Mode != DenseOutputMode.Off)
++            {
++                var dense = DenseStep(segment, k);
++                return RK78ContinuousExtension.Evaluate(step, dense, (t - step.CumulativeTime) / step.StepSizeSeconds);
++            }
++
+             return StateInsideStep(segment, k, t - step.CumulativeTime);
+         }
+     }
+ 
++    // PROTOTYPE #961: the continuous extension of step k, computed at its first read (lazy) or taken from the run (eager);
++    // under the lock
++    internal RK78DenseStep DenseStep(PropagationSegment segment, int k)
++    {
++        var list = segment.Dense;
++        if (list == null)
++        {
++            list = new List<RK78DenseStep>(segment.Steps.Count);
++            segment.Dense = list;
++        }
++
++        while (list.Count < segment.Steps.Count) list.Add(null);
++        var dense = list[k];
++        if (dense != null) return dense;
++
++        var step = segment.Steps[k];
++        var context = ContextOf(segment);
++        dense = new RK78DenseStep();
++        using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
++        {
++            Step(segment, context, k, step.StepSizeSeconds);
++            System.Threading.Interlocked.Add(ref RK78ContinuousExtension.Evaluations, 12);
++            Vector3? end = k + 1 < segment.Steps.Count ? segment.Steps[k + 1].StartAcceleration : null;
++            _stepper.ExtendStep(step.StartPosition, step.StartVelocity, step.EndPosition, step.EndVelocity, end,
++                segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds, dense);
++        }
++
++        list[k] = dense;
++        return dense;
++    }
++
+     private VariationalSegmentData VariationalData(PropagationSegment segment)
+     {
+         ArgumentNullException.ThrowIfNull(segment);
