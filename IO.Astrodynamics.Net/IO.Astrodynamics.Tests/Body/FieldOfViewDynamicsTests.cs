@@ -25,7 +25,7 @@ namespace IO.Astrodynamics.Tests.Body;
 /// (<c>Spacecraft.WriteEphemeris</c> and <c>WriteOrientation</c>), what a user gives CSPICE or another tool: RK7(8), an
 /// impulsive maneuver followed by a TRIAD attitude inside the window (a discrete attitude), a nadir attitude (a continuous
 /// one), SSB mode, the six inertial initial frames, the path of <c>Scenario.Simulate</c>, a TLE, and a TLE propagated
-/// by RK7(8) from its SGP4 state at the start, rotated once to ICRF (#675), which reads its stored states.
+/// by RK7(8) from its SGP4 state at the start, rotated once to ICRF (#675), which reads its solution.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -188,7 +188,7 @@ public class FieldOfViewDynamicsTests
             case "TLEPropagated":
             {
                 // Propagated by RK7(8) about the point-mass Earth of the TLE, with the Moon and the Sun (#675): the spacecraft
-                // reads its stored states, about 50 km from SGP4 at the end
+                // reads its solution, about 50 km from SGP4 at the end
                 var tle = new Tle("ISS", "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
                     "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
                 var spacecraft = new Spacecraft(-5179, "FOV5179", 1000.0, tle, 3000.0, new Clock("FOV5179_CLK", 65536));
@@ -303,11 +303,11 @@ public class FieldOfViewDynamicsTests
                 orientations.Add(new StateOrientation(Quaternion.Identity, Vector3.Zero, epoch, Frames.Frame.ICRF));
             }
 
-            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window, file => SpiceApi.Instance.WriteEphemeris(file, spacecraft.NaifId, states.ToArray()), orientations);
+            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window, TimeSpan.FromSeconds(10.0), file => SpiceApi.Instance.WriteEphemeris(file, spacecraft.NaifId, states.ToArray()), orientations);
         }
         else
         {
-            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window);
+            loaded = FieldOfViewKernels.WriteAndLoad(directory, spacecraft, [], [], window, TimeSpan.FromSeconds(1.0));
         }
 
         try

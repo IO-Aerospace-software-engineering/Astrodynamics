@@ -233,6 +233,8 @@ public class KernelBackedSpacecraftTests
 
             Assert.Throws<InvalidOperationException>(() =>
                 sc.WriteEphemeris(new FileInfo("dummy.spk")));
+            Assert.Throws<InvalidOperationException>(() =>
+                sc.WriteEphemeris(new FileInfo("dummy.spk"), new Window(TimeSystem.Time.J2000Tdb, TimeSpan.FromHours(1.0)), TimeSpan.FromSeconds(60.0)));
         }
         finally
         {
@@ -417,9 +419,11 @@ public class KernelBackedSpacecraftTests
             var instrument = Spacecraft.Instruments.Single();
             instrument.WriteFrame(InstrumentFrame);
             instrument.WriteKernel(InstrumentKernel);
-            Spacecraft.WriteEphemeris(Ephemeris);
+            // The SPK and the CK every 60 s over the propagation (#955, C10: its output step before 12.0.0)
+            var kernelWindow = new Window(KSatEpoch, KSatEpoch.AddSeconds(7200.0));
+            Spacecraft.WriteEphemeris(Ephemeris, kernelWindow, TimeSpan.FromSeconds(60.0));
             Load(Clock);
-            Spacecraft.WriteOrientation(Orientation);
+            Spacecraft.WriteOrientation(Orientation, kernelWindow, TimeSpan.FromSeconds(60.0));
         }
 
         public void Load(FileInfo kernel)

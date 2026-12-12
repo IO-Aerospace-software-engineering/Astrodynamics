@@ -211,7 +211,7 @@ namespace IO.Astrodynamics.Tests.Body
             try
             {
                 // Act
-                spacecraft.WriteOrientation(ck);
+                spacecraft.WriteOrientation(ck, new Window(epoch, epoch.AddSeconds(3600.0)), TimeSpan.FromSeconds(60.0));
                 fk.Refresh();
                 ck.Refresh();
                 Assert.True(fk.Exists && ck.Exists);

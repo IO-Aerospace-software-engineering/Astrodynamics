@@ -56,7 +56,8 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// </para>
 /// <para>
 /// <b>The case</b> of the prototype probe: an inclined LEO (a = 6 778 137 m, e = 0.001, i = 51.6°) from 2024-03-01 12:00
-/// TDB, one hour, 10 s outputs, the Earth, the Moon and the Sun; Velocity-Verlet at the output step or RK7(8) at 1e-12;
+/// TDB, one hour, its SPK and CK every 10 s (the output step before #955, C10, their window in the time argument of
+/// the propagation), the Earth, the Moon and the Sun; Velocity-Verlet at that step or RK7(8) at 1e-12;
 /// the six inertial initial frames F; the paths of <c>Spacecraft.Propagate</c> and <c>Scenario.Simulate</c>; SSB mode;
 /// an epoch after 2025-01-19, where the spacing of the encoded SCLK doubles. Each spacecraft carries three instruments,
 /// their Euler angles (0.3, 0.5, 0.2), (0, π/2, 0) and (-0.7, 1.1, 2.3).
@@ -245,7 +246,7 @@ public class AttitudeRecordTests
 
     /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s before
     /// #955, when both read the outputs; since #955 the managed search reads the Velocity-Verlet solution, the cubic
-    /// Hermite of its steps of the output step, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
+    /// Hermite of its steps of 10 s, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
     /// position: 1.92e-5 s on Linux x64, Windows x64 and macOS arm64 alike (CI run 48881200296, 2026-12-11); twice the worst, rounded
     /// up.</summary>
     internal const double OccultationAgainstGfoclt = 3.9e-5;
@@ -608,9 +609,9 @@ public class AttitudeRecordTests
     internal static Measures Measure(PropagatedCase run)
     {
         var sc = run.Spacecraft;
-        var record = sc.Frame.AttitudeNodes().ToArray();
+        var record = sc.Frame.AttitudeNodes(run.KernelWindow, run.KernelStep).ToArray();
         var entries = new HashSet<Time>(record.Select(x => x.Epoch));
-        var outputs = new HashSet<Time>(sc.PropagatedStates.Select(x => x.Epoch));
+        var outputs = new HashSet<Time>(sc.KernelArcs(run.KernelWindow, run.KernelStep).SelectMany(arc => arc).Select(x => x.Epoch));
         var changes = run.DiscreteChanges();
         var epochs = run.ReadEpochs(record);
         var m = new Measures { Entries = record.Length, Reads = epochs.Count, TwinStates = run.TwinStates };
@@ -632,7 +633,7 @@ public class AttitudeRecordTests
             }
         }
 
-        var arcs = sc.PropagatedArcs;
+        var arcs = sc.KernelArcs(run.KernelWindow, run.KernelStep);
         foreach (var t in epochs)
         {
             bool lead = changes.Any(c => (t - c).TotalSeconds >= -1.5e-6 && (t - c).TotalSeconds <= 0.3e-6);
@@ -742,7 +743,7 @@ public class AttitudeRecordTests
             m.RateCkAgainstLaw = System.Math.Max(m.RateCkAgainstLaw, (ck.AngularVelocity - lawRate).Magnitude());
         }
 
-        m.RecordUnchanged = record.SequenceEqual(sc.Frame.AttitudeNodes());
+        m.RecordUnchanged = record.SequenceEqual(sc.Frame.AttitudeNodes(run.KernelWindow, run.KernelStep));
         return m;
     }
 
@@ -814,8 +815,8 @@ public class AttitudeRecordTests
         using var twin = PropagatedCase.Run(naifId - 1, "Nadir", "VV", FrameOf(frame), "Propagate", 2024);
         _output.WriteLine($"{frame}: {during} reads during the propagation");
 
-        var a = read.Spacecraft.Frame.AttitudeNodes().ToArray();
-        var b = twin.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var a = read.Spacecraft.Frame.AttitudeNodes(read.KernelWindow, read.KernelStep).ToArray();
+        var b = twin.Spacecraft.Frame.AttitudeNodes(twin.KernelWindow, twin.KernelStep).ToArray();
         Assert.Equal(b.Length, a.Length);
         for (int i = 0; i < a.Length; i++)
         {
@@ -845,7 +846,7 @@ public class AttitudeRecordTests
     internal const double PartialStepLaw = 2.5e-4;
 
     /// <summary>
-    /// The partial step before a discrete change off the output grid (RK7(8), 60 s outputs, nadir then an impulse at about
+    /// The partial step before a discrete change off the grid of the kernels (RK7(8), a 60 s grid, nadir then an impulse at about
     /// S + 2 739.5 s): the attitude follows the nadir law up to the change, the law's sample 1 µs before it (choice 1), in
     /// the managed path and in the CK, no longer the last output sample held. The change is the opening of the impulse's
     /// thrust window (#539), at the epoch of the rules (<see cref="TimelineRules"/>, compared on Linux).
@@ -863,7 +864,7 @@ public class AttitudeRecordTests
             Assert.True(rule <= TimelineRules.RuleBound, $"change - rule {rule:E3} s");
         }
 
-        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes(run.KernelWindow, run.KernelStep).ToArray();
         // The entry before the lead: the last output sample of the law before the change
         var lead = record.Single(x => x.Epoch == change.AddSeconds(-1e-6));
         var lastSample = record.Last(x => x.Epoch < lead.Epoch);
@@ -930,13 +931,14 @@ public class AttitudeRecordTests
         };
         // The impulse of the chain needs the orbit below circular: the grid's impulse orbit
         using var run = PropagatedCase.Run(naifId, "Custom", "VV", Frame.ICRF, "Propagate", 2024, hooks);
-        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes(run.KernelWindow, run.KernelStep).ToArray();
         var gaps = record.Zip(record.Skip(1), (x, y) => (y.Epoch - x.Epoch).TotalSeconds).ToArray();
         double smallest = gaps.Min();
         var activation = run.Start.AddSeconds(3400.0);
         double nearest = record.Min(x => System.Math.Abs((x.Epoch - activation).TotalSeconds));
-        // The output sample the activation replaced: an output epoch (a stored state) within 2 µs of it, not in the record
-        var output = run.Spacecraft.PropagatedStates.Select(x => x.Epoch).OrderBy(x => System.Math.Abs((x - activation).TotalSeconds)).First();
+        // The grid sample the activation replaced: an epoch of the grid of the kernels (a state of the SPK) within 2 µs of
+        // it, not in the record
+        var output = run.Spacecraft.KernelArcs(run.KernelWindow, run.KernelStep).SelectMany(arc => arc).Select(x => x.Epoch).OrderBy(x => System.Math.Abs((x - activation).TotalSeconds)).First();
         double outputGap = System.Math.Abs((output - activation).TotalSeconds);
         // The rules: the TRIAD from the end of the impulse's maneuver window, tc − f dt + dt in TT seconds, to its hold
         // in TT seconds later; the prograde at its minimum epoch
@@ -1111,7 +1113,8 @@ public class AttitudeRecordTests
         var solution = sc.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = new IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions { Mode = IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance } });
         var q = SpiceApi.Instance.TransformFrame(start, f, Frame.ICRF).Rotation;
         double state = 0.0;
-        var stored = sc.PropagatedStates;
+        // The states of its SPK every 60 s (#955, C10: the output states before 12.0.0)
+        var stored = sc.KernelArcs(new Window(start, start.AddSeconds(600.0)), TimeSpan.FromSeconds(60.0)).SelectMany(arc => arc).ToArray();
         Assert.Equal(11, stored.Length);
         var reads = stored.Concat(Enumerable.Range(0, 10).Select(i => sc.GetGeometricStateRelativeTo(start.AddSeconds(60.0 * i + 23.7), earth)));
         foreach (var sv in reads)
@@ -1194,6 +1197,7 @@ public class AttitudeRecordTests
         using var run = PropagatedCase.Run(-8471, "Nadir", "VV", Frame.ICRF, "Propagate", 2024);
         var file = new FileInfo("Data/User/AttitudeRecord537/kernelbacked.bc");
         Assert.Throws<InvalidOperationException>(() => run.Kernel.WriteOrientation(file));
+        Assert.Throws<InvalidOperationException>(() => run.Kernel.WriteOrientation(file, run.KernelWindow, run.KernelStep));
     }
 
     #endregion
@@ -1321,7 +1325,13 @@ public class AttitudeRecordTests
         public CelestialBody Sun { get; private init; }
         public CelestialBody Moon { get; private init; }
         public ImpulseManeuver Impulse { get; private init; }
-        public TimeSpan OutputStep { get; private init; }
+        /// <summary>The step of the SPK and the CK the case writes (#955, C10: the output step of its propagation before
+        /// 12.0.0).</summary>
+        public TimeSpan KernelStep { get; private init; }
+
+        /// <summary>The window of the SPK and the CK the case writes, the propagation window in the scale of the time argument
+        /// of the propagation (TT about the Earth, TDB in SSB mode), so that its grid is that of the former output states.</summary>
+        public Window KernelWindow { get; private init; }
 
         /// <summary>The worst difference between the states the scenario's Velocity-Verlet path stored and those of its twin,
         /// whose solution is the reference (0 on the other paths), m and m/s.</summary>
@@ -1354,7 +1364,7 @@ public class AttitudeRecordTests
             bool ssb = path == "SSB";
 
             // An inclined LEO; just below circular for the impulses, so that the apogee-raising impulse fires at perigee inside
-            // the window, at about S + 2 740 s (off the output grid in RK7(8))
+            // the window, at about S + 2 740 s (off the grid of the kernels in RK7(8))
             var leo = new KeplerianElements(6778137.0, 0.001, 51.6 * IO.Astrodynamics.Constants.Deg2Rad, 0.4, 1.1, 0.3, earth, start, Frame.ICRF).ToStateVector();
             var orbit = law.Contains("Impulse") || law == "Custom" ? new StateVector(leo.Position, leo.Velocity * 0.993, earth, start, Frame.ICRF) : leo;
             if (ssb)
@@ -1494,13 +1504,14 @@ public class AttitudeRecordTests
                 else
                 {
                     scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
-                    // The Velocity-Verlet path keeps no solution: that of a twin propagated by Spacecraft.Propagate with the
-                    // scenario's bodies, in its order, whose stored states are compared with the scenario's
+                    // The reference is the solution of a twin propagated by Spacecraft.Propagate with the scenario's bodies,
+                    // in its order, whose states every step are compared with those of the scenario's solution (kept by the
+                    // Velocity-Verlet path since #955, C3)
                     var twin = Build(naifId - 100000, name + "T");
                     solution = twin.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = scenario.CelestialBodies.ToArray() });
-                    var a = sc.PropagatedStates;
-                    var b = twin.PropagatedStates;
-                    twinStates = a.Length == b.Length ? a.Zip(b, (x, y) => x.Epoch == y.Epoch ? (x.Position - y.Position).Magnitude() + (x.Velocity - y.Velocity).Magnitude() : double.PositiveInfinity).Max() : double.PositiveInfinity;
+                    var a = sc.LastPropagation.Sample(window, step);
+                    var b = solution.Sample(window, step);
+                    twinStates = a.Count == b.Count ? a.Zip(b, (x, y) => x.Epoch == y.Epoch ? (x.Position - y.Position).Magnitude() + (x.Velocity - y.Velocity).Magnitude() : double.PositiveInfinity).Max() : double.PositiveInfinity;
                 }
             }
             else if (integrator == "RK78")
@@ -1519,7 +1530,8 @@ public class AttitudeRecordTests
             var run = new PropagatedCase
             {
                 Law = law, Integrator = integrator, Spacecraft = sc, Solution = solution, InitialFrame = frame, Ssb = ssb, Start = start, Earth = earth, Sun = sun,
-                Moon = moon, Impulse = impulse, TwinStates = twinStates
+                Moon = moon, Impulse = impulse, TwinStates = twinStates, KernelStep = step,
+                KernelWindow = ssb ? window : new Window(window.StartDate.ToTT(), window.EndDate.ToTT())
             };
             if (hooks.WriteKernels)
             {
@@ -1571,10 +1583,10 @@ public class AttitudeRecordTests
                 }
 
                 var spk = NewFile(directory, stem + ".bsp");
-                sc.WriteEphemeris(spk);
+                sc.WriteEphemeris(spk, KernelWindow, KernelStep);
                 Load(spk);
                 var ck = NewFile(directory, stem + ".bc");
-                sc.WriteOrientation(ck);
+                sc.WriteOrientation(ck, KernelWindow, KernelStep);
                 Load(ck);
                 Kernel = new Spacecraft(sc.NaifId, sc.Name, Start, 1000.0, 3000.0, new Clock(sc.Name + "_CLK", 65536));
             }
@@ -1588,7 +1600,7 @@ public class AttitudeRecordTests
         /// <summary>The epochs of the discrete changes: the second record of each pair of CK records 1 µs apart.</summary>
         internal Time[] DiscreteChanges()
         {
-            var records = Spacecraft.Frame.CkRecords();
+            var records = Spacecraft.Frame.CkRecords(KernelWindow, KernelStep);
             var changes = new List<Time>();
             for (int i = 1; i < records.Length; i++)
             {
@@ -1605,11 +1617,17 @@ public class AttitudeRecordTests
         /// +0.5 µs, +1 ms, and the entry itself.</summary>
         internal List<Time> ReadEpochs(IReadOnlyList<SpacecraftFrame.AttitudeNode> record)
         {
-            var end = Start.AddSeconds(Length);
+            // In the scale of the window of the kernels, the labels of the entries: a set of instants keeps the first of two
+            // labels of one tick of TAI, which may lie a fraction of a tick from the other
+            var start = KernelWindow.StartDate;
+            var end = KernelWindow.EndDate;
             var epochs = new SortedSet<Time>();
+            // The window of the kernels about the Earth is in TT, whose hour from the TDB start ends a fraction of a
+            // microsecond past the TDB end: the reads stop at the end
             for (double s = 0.0; s <= Length; s += 2.5)
             {
-                epochs.Add(Start.AddSeconds(s));
+                var t = start.AddSeconds(s);
+                epochs.Add(t <= end ? t : end);
             }
 
             foreach (var entry in record)
@@ -1617,7 +1635,7 @@ public class AttitudeRecordTests
                 foreach (var offset in new[] { -1e-3, -2e-6, -0.5e-6, 0.0, 0.5e-6, 1e-3 })
                 {
                     var t = entry.Epoch.AddSeconds(offset);
-                    if (t >= Start && t <= end)
+                    if (t >= start && t <= end)
                     {
                         epochs.Add(t);
                     }
