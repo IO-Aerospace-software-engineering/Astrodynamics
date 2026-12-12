@@ -301,7 +301,11 @@ run, any number of times, from any thread, so it must be a function of its state
 (decision 50 of #668). It is evaluated with no lock held: the state is read from the solution, whose lock is released
 before the law runs, so a law whose target is another propagated spacecraft never holds two locks of propagators
 ([Thread safety](../guides/thread-safety.md#the-lock-order)). A law that reads the orientation of a body (a site target)
-reads it from the data provider, outside the orientation cache of the run.
+reads it from the data provider, outside the orientation cache of the run. Since the law runs at each read, not in the
+run, a law that throws (a `TriadAttitude` whose reference directions become collinear, a target outside its kernels)
+fails the reads of the attitude at those epochs (`GetStateOrientationToIcrf`, the instruments, the field-of-view
+searches, a state in the spacecraft frame, the CK), not the propagation, and a law that reads the kernels reads them at
+each read: keep them loaded while the attitude is read. Before 12.0.0 the record was computed in the run, which threw.
 
 **Its angular velocity** is the central difference of the law over ±0.5 s inside the interval of its activation,
 one-sided within 0.5 s of an end of that interval (an activation, a change, an end of the solution), zero for a discrete

@@ -1,5 +1,6 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
+using System;
 using System.Collections.Generic;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
@@ -81,7 +82,8 @@ internal sealed class AttitudeTimeline
     /// Freezes the timeline on the solution of its run: the identity of ICRF from the start of the solution, then each
     /// activation, a chain of activations each within <see cref="SpacecraftFrame.SameEpochTolerance"/> of the one before
     /// it one interval from the first of them, in force as the last (the activation later in the chain holds, as the
-    /// attitude record kept it).
+    /// attitude record kept it). An activation the run accepted within the slack of the end of the chain, one tick past the
+    /// end of the solution, starts at that end, where the solution has a state.
     /// </summary>
     internal void Freeze(PropagationSolution solution, Spacecraft spacecraft)
     {
@@ -92,10 +94,12 @@ internal sealed class AttitudeTimeline
             new(solution.Window.StartDate, null, null, Quaternion.Identity)
         };
         var lastMember = intervals[0].Start;
+        var end = solution.Window.EndDate;
         foreach (var activation in _activations)
         {
-            var interval = new Interval(activation.Epoch, activation.Law, activation.Center, activation.Rotation);
-            if ((activation.Epoch - lastMember).TotalSeconds < SpacecraftFrame.SameEpochTolerance)
+            var epoch = Earlier(activation.Epoch, end);
+            var interval = new Interval(epoch, activation.Law, activation.Center, activation.Rotation);
+            if ((epoch - lastMember).TotalSeconds < SpacecraftFrame.SameEpochTolerance)
             {
                 intervals[^1] = interval with { Start = intervals[^1].Start };
             }
@@ -104,7 +108,7 @@ internal sealed class AttitudeTimeline
                 intervals.Add(interval);
             }
 
-            lastMember = activation.Epoch;
+            lastMember = epoch;
         }
 
         _intervals = intervals.ToArray();
@@ -208,7 +212,7 @@ internal sealed class AttitudeTimeline
     // The node of the CK at an epoch of the solution: the rotation and the rate of the interval there
     private SpacecraftFrame.AttitudeNode Node(in Time epoch, bool continues, bool isLead)
     {
-        var (rotation, rate) = OrientationWithin(epoch, 0.0, true)!.Value;
+        var (rotation, rate) = OrientationWithin(epoch, 0.0, true) ?? throw Outside(epoch);
         return new SpacecraftFrame.AttitudeNode(epoch, rotation, rate, continues, isLead);
     }
 
@@ -216,7 +220,7 @@ internal sealed class AttitudeTimeline
     // centre of the law, with the body axes of the spacecraft of the run
     private Quaternion LawAt(in Interval interval, in Time epoch, double margin)
     {
-        var (position, velocity) = _solution.IcrfStateWithin(epoch, margin)!.Value;
+        var (position, velocity) = _solution.IcrfStateWithin(epoch, margin) ?? throw Outside(epoch);
         var local = new StateVector(position, velocity, _solution.Observer, epoch, Frame.ICRF)
             .RelativeTo(interval.Center, Aberration.None).ToStateVector();
         using (Maneuver.Maneuver.UseBodyAxesOf(_spacecraft))
@@ -224,6 +228,10 @@ internal sealed class AttitudeTimeline
             return interval.Law.ComputeOrientation(local);
         }
     }
+
+    // An epoch outside the states of the solution, which no interval of the frozen timeline reaches
+    private InvalidOperationException Outside(in Time epoch) =>
+        new($"The attitude of {_spacecraft.Name} at {epoch.ToTdb()} lies outside the solution of its propagation, [{_solution.Window.StartDate.ToTdb()}, {_solution.Window.EndDate.ToTdb()}].");
 
     // The index of the last interval that starts at or before the epoch, the first for an epoch before it
     private int IndexAt(in Time epoch)

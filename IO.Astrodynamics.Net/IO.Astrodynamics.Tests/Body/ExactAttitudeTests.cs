@@ -229,4 +229,41 @@ public class ExactAttitudeTests
         Assert.Equal(0.0, Angle(read, attitude.ComputeStateOrientation(state).Rotation));
         Assert.NotNull(solution);
     }
+
+    /// <summary>
+    /// An attitude activated at the end of the window, or one tick past it within the slack of the end of the chain, which
+    /// the run executes: its interval starts at the end of the solution (review of #955 C9: an interval past the end made the
+    /// rate of the last half second and the CK read a state outside the solution). The attitude is read up to the end, the
+    /// last law in force there, and the CK is written.
+    /// </summary>
+    [Theory]
+    [InlineData(0L, -9591)]
+    [InlineData(1L, -9592)]
+    public void AnAttitudeActivatedAtTheEnd_IsReadAndWritten(long ticksPastTheEnd, int naifId)
+    {
+        var earth = PlanetsAndMoons.EarthBody;
+        var orbit = new KeplerianElements(Leo.A, Leo.E, 0.9, 0.5, 0.7, 0.1, earth, Start, Frames.Frame.ICRF);
+        var sc = new Spacecraft(naifId, "EXACT" + (-naifId), 1000.0, orbit);
+        var window = new Window(Start, Start.AddSeconds(600.0));
+        var lead = new NadirAttitude(Start, TimeSpan.FromSeconds(60.0), earth);
+        var last = new ProgradeAttitude(window.EndDate.Add(TimeSpan.FromTicks(ticksPastTheEnd)), TimeSpan.Zero, earth);
+        sc.SetManeuvers(lead, last);
+        var solution = sc.Propagate(window, new PropagationOptions { ThirdBodies = [] });
+        bool executed = sc.ExecutedManeuvers.Contains(last);
+        _output.WriteLine($"MEASURE #955 C9 activation {ticksPastTheEnd} tick past the end: executed {executed}");
+
+        for (int k = 0; k <= 10; k++)
+        {
+            var t = window.EndDate.AddSeconds(-0.1 * k);
+            var read = sc.Frame.GetStateOrientationToIcrf(t);
+            Assert.True(double.IsFinite(read.AngularVelocity.Magnitude()));
+        }
+
+        var law = executed ? (Attitude)last : lead;
+        var atTheEnd = sc.Frame.GetStateOrientationToIcrf(window.EndDate).Rotation;
+        Assert.Equal(0.0, Angle(atTheEnd, law.ComputeStateOrientation(solution.GetStateVector(window.EndDate)).Rotation));
+        var records = sc.Frame.CkRecords();
+        Assert.True(records.Zip(records.Skip(1), (a, b) => b.Epoch > a.Epoch).All(x => x), "the CK records are not increasing");
+        LabelAssert.Equal(window.EndDate, records[^1].Epoch);
+    }
 }
