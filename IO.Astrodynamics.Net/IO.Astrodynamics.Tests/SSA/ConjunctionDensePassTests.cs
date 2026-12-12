@@ -199,11 +199,23 @@ public abstract class ConjunctionDensePassTestBase
     //                                         3.224e-3 s  2.278e-6 m    3.219e-3 s  2.280e-6 m    6.5e-3 s  4.6e-6 m
     // twice the worst of the two, rounded up to two digits: the states of mixed or 600 s steps against the degree-7
     // interpolation of their 60 s outputs in the SPK
+    // #961 (the reads inside an RK7(8) step are the continuous extension of the step, decided by S. Guillet, 2026-12-12):
+    // the search reads the extension, and CSPICE the SPK of the solution, the degree-7 interpolation of its reads every
+    // 60 s, so the reference moves with the reads. The extension stays within the error of the step's own end, but its
+    // error is a polynomial per step, C¹ at the boundaries; the shortened step's was the local error of a step shorter than
+    // the accepted one, smooth across them. On the passes of a shallow zero of the range rate the move of the reads,
+    // over the slope of the range rate at the TCA, is the move of the TCA (tools/design_961/Point7, Linux x64): SLOWX
+    // (default and 30 s steps, a slope of 1.1e-6 to 1.2e-6 m²/s²), the reads 2.0e-6 to 7.9e-6 m from the shortened
+    // step, which predicts the TCA 0.26 to 0.53 s apart, as the zeros of the two; the SPK 1.6e-7 to 7.2e-7 m from the
+    // reads, 1.2e-7 to 3.9e-7 m before. CWM90 (a slope of 0.045 to 0.075 m²/s²), the reads 8e-6 to 1.1e-5 m from the
+    // shortened step, the SPK 1.34e-6 m from the reads at t0 + 1526.28 s, 2.9e-7 m before, its range rate 2.57e-5 s off.
+    // Measured by this test on Linux x64 (2026-12-12), SLOWX 7.724e-2 s 5.102e-7 m, CWM90 2.577e-5 s 2.175e-6 m; their
+    // bounds below provisional, twice Linux x64, until the CI of the three platforms records the whole table again
     protected static (double Tca, double Miss) SlowPassBounds(CrossingEncounterCase crossing) => crossing switch
     {
         SlowPassEncounterCase => (3.0e-7, 6.3e-10),
         DefaultStepSlowPassEncounterCase => (5.9e-5, 2.3e-6),
-        MixedStepSlowPassEncounterCase => (1.1e-1, 4.2e-7),
+        MixedStepSlowPassEncounterCase => (1.1e-1, 1.1e-6),
         CwPassDefaultStepCase => (1.3e-6, 9.7e-8),
         CwPass60StepCase => (1.5e-6, 9.6e-8),
         CwPass1500DefaultStepCase => (6.6e-6, 1.9e-7),
@@ -211,7 +223,7 @@ public abstract class ConjunctionDensePassTestBase
         CwPassFoldDefaultStepCase => (4.2e-3, 2.0e-6),
         CwPassFoldStep60Case => (6.7e-5, 7.8e-8),
         CwPassMixedStep1500Case => (7.1e-5, 1.7e-6),
-        CwPassMixedStep1490Case => (1.3e-5, 1.4e-6),
+        CwPassMixedStep1490Case => (5.2e-5, 4.4e-6),
         CwPassMixedStep1495Case => (1.4e-4, 4.0e-6),
         CwPassStep600Case => (6.3e-5, 2.6e-5),
         CwPass1500Step600Case => (2.1e-4, 4.2e-5),

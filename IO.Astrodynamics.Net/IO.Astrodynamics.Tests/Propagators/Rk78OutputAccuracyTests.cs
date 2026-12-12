@@ -42,7 +42,7 @@ public class Rk78OutputAccuracyTests
     public static TheoryData<double, double> Tolerances => new()
     {
         // Tolerance, and the bound on the worst output error relative to the worst error at the step ends, in position and
-        // in velocity (see below). Measured ratios: position 1.000, 1.000, 0.998; velocity 1.000, 1.000, 1.009
+        // in velocity (see below). Measured ratios (#961): position 1.000, 1.000, 1.013; velocity 1.000, 1.000, 1.008
         { 1e-9, 1.5 },
         { 1e-11, 1.5 },
         { 1e-13, 1.5 }
@@ -52,11 +52,12 @@ public class Rk78OutputAccuracyTests
     /// The case of #363: 400 km LEO, point-mass Earth, 3 h, the states every 10 s of TT (the instants of the former output
     /// states, <see cref="PropagationSolution.Sample"/> over a TT window), against the exact two-body solution. The output
     /// states used to come from a cubic Hermite interpolation, off by up to 101 m at the default tolerance. A state is
-    /// now a shortened step from the start of its accepted step, so its error is the error carried by the
-    /// start of the step plus the local error of a step shorter than the accepted one: it stays at the level of the
-    /// errors at the step ends. Measured worst errors, step ends then outputs: 1.477e-2 m and 1.670e-5 m/s for both at
-    /// 1e-9; 1.443e-4 m and 1.619e-7 m/s for both at 1e-11; 8.288e-7 m and 8.272e-7 m, 9.440e-10 m/s and 9.525e-10 m/s
-    /// at 1e-13. The cubic Hermite interpolation was off by 100.7 m, 18.5 m and 1.81 m.
+    /// the continuous extension of order 8 of its accepted step (#961; a shortened step from its start between #363 and
+    /// #961), so its error is the error carried by the start of the step plus the error of the extension, within that of
+    /// the step's own end: it stays at the level of the errors at the step ends. Measured worst errors (Linux x64,
+    /// 2026-12-12), step ends then outputs: 1.480e-2 m and 1.672e-5 m/s for both at 1e-9; 1.436e-4 m and 1.611e-7 m/s for
+    /// both at 1e-11; 1.188e-6 m and 1.204e-6 m, 1.338e-9 m/s and 1.349e-9 m/s at 1e-13. The cubic Hermite interpolation
+    /// is off by 101.1 m, 18.2 m and 1.79 m.
     /// </summary>
     [Theory]
     [MemberData(nameof(Tolerances))]

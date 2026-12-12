@@ -10,6 +10,7 @@ using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Maneuver;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Forces;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.SolarSystemObjects;
@@ -44,6 +45,15 @@ public class RK78ContinuousExtensionTests
     // (provisional: twice Linux x64)
     private const double OrderConditionBound = OrderConditionBoundProvisional;
     private const double OrderConditionBoundProvisional = 2e-13;
+
+    // The ends of the weights in double, the same doubles on every platform: B(1) − b, measured 0 (exact), and B′ at 0
+    // and 1, twice the measure (6.9e-17)
+    private const double WeightEndBound = 0.0;
+    private const double WeightDerivativeEndBound = 1.4e-16;
+
+    // A read 1 µs before an impulse against the state at it carried back, twice the worst over the three platforms
+    // (provisional: twice Linux x64), m
+    private const double EventGapBound = 1e-5;
 
     /// <summary>
     /// The 200 conditions of the rooted trees up to order 8, Σᵢ bᵢ(θ) Φᵢ(t) = θ^ρ(t)/γ(t), at five values of θ, with the
@@ -88,13 +98,20 @@ public class RK78ContinuousExtensionTests
         var b1 = Weights(1.0);
         var bPrime0 = Derivative(0.0);
         var bPrime1 = Derivative(1.0);
+        double worstB = 0.0, worstPrime = 0.0;
         for (int i = 0; i < RK78ContinuousExtension.Stages; i++)
         {
             double b = i < RK78ButcherTableau.Stages ? RK78ButcherTableau.B[i] : 0.0;
-            Assert.InRange(System.Math.Abs(b1[i] - b), 0.0, 1e-15);
-            Assert.InRange(System.Math.Abs(bPrime0[i] - (i == 0 ? 1.0 : 0.0)), 0.0, 1e-10);
-            Assert.InRange(System.Math.Abs(bPrime1[i] - (i == RK78ButcherTableau.Stages ? 1.0 : 0.0)), 0.0, 1e-10);
+            worstB = System.Math.Max(worstB, System.Math.Abs(b1[i] - b));
+            worstPrime = System.Math.Max(worstPrime, System.Math.Max(
+                System.Math.Abs(bPrime0[i] - (i == 0 ? 1.0 : 0.0)),
+                System.Math.Abs(bPrime1[i] - (i == RK78ButcherTableau.Stages ? 1.0 : 0.0))));
         }
+
+        // The rounding of the nearest doubles of the coefficients, up to 1.1e4, through the nesting
+        _output.WriteLine($"MEASURE #961 ends of the weights: B(1) − b {worstB:E3}, B′(0) and B′(1) {worstPrime:E3}");
+        Assert.InRange(worstB, 0.0, WeightEndBound);
+        Assert.InRange(worstPrime, 0.0, WeightDerivativeEndBound);
 
         var (_, c) = ExtendedTableau();
         for (int m = 1; m < 8; m++)
@@ -204,8 +221,10 @@ public class RK78ContinuousExtensionTests
             AssertSameBits(step.EndPosition, atEnd, $"position at the end of step {k}");
             AssertSameBits(step.EndVelocity, atEndVelocity, $"velocity at the end of step {k}");
 
-            var (inside, _) = dynamics.StateAt(segment, step.CumulativeTime + 0.37 * step.StepSizeSeconds);
-            var (extension, _) = RK78ContinuousExtension.Evaluate(step, segment.ExtensionAt(k), 0.37);
+            double t = step.CumulativeTime + 0.37 * step.StepSizeSeconds;
+            var (inside, _) = dynamics.StateAt(segment, t);
+            var (extension, _) = RK78ContinuousExtension.Evaluate(step, segment.ExtensionAt(k),
+                (t - step.CumulativeTime) / step.StepSizeSeconds);
             AssertSameBits(extension, inside, $"the extension of step {k}");
 
             // The polynomial of step k at θ = 1 and that of step k + 1 at θ = 0, against the stored state between them
@@ -287,8 +306,19 @@ public class RK78ContinuousExtensionTests
             AssertSameBits(inOrder[i].Velocity, parallel[i].Velocity, $"velocity at {epochs[i]}");
         }
 
-        Assert.Equal(first.Segments.Sum(s => s.Steps.Count(x => x.StepSizeSeconds > 0.0)),
-            first.Segments.Sum(s => s.ExtendedStepCount));
+        // Every step read inside is extended once, whichever solution, order or thread read it
+        foreach (var solution in new[] { first, second })
+        {
+            foreach (var segment in solution.Segments)
+            {
+                foreach (var step in segment.Steps)
+                {
+                    solution.Dynamics.StateAt(segment, step.CumulativeTime + 0.5 * step.StepSizeSeconds);
+                }
+
+                Assert.Equal(segment.Steps.Count, segment.ExtendedStepCount);
+            }
+        }
 
         // A propagation after reads, and one without, bit for bit
         var third = Propagate("LEO drag+SRP", 1e-9, 3.0);
@@ -323,11 +353,12 @@ public class RK78ContinuousExtensionTests
         double jump = (after.Steps[0].StartVelocity - eventVelocity - maneuver.DeltaV).Magnitude();
         Assert.InRange(jump, 0.0, 1e-12 * maneuver.DeltaV.Magnitude() + 1e-12);
 
-        // Just before the event, the extension of its step: within the error of the integrator of the state at the event
+        // Just before the event, the extension of its step: the state at the event carried back 1 µs (its velocity times
+        // 1 µs; the acceleration term a δt²/2 is 4e-12 m), within the error of the integrator
         var (justBefore, _) = solution.Dynamics.StateAt(before, before.EventTime!.Value - 1e-6);
-        double gap = (justBefore - eventPosition).Magnitude();
+        double gap = (justBefore - (eventPosition - 1e-6 * eventVelocity)).Magnitude();
         _output.WriteLine($"MEASURE #961 event: the extension 1 µs before the event against the state at it {gap:E3} m");
-        Assert.InRange(gap, 0.0, 1e-5);
+        Assert.InRange(gap, 0.0, EventGapBound);
     }
 
     // ---- Helpers ----
@@ -464,12 +495,25 @@ public class RK78ContinuousExtensionTests
         return w;
     }
 
+    // The derivatives b′ᵢ(θ) of the weights, by the product rule through the nesting of Weights
     private static double[] Derivative(double theta)
     {
-        const double h = 1e-6;
-        var plus = Weights(theta + h);
-        var minus = Weights(theta - h);
-        return plus.Select((p, i) => (p - minus[i]) / (2.0 * h)).ToArray();
+        double rest = 1.0 - theta;
+        var w = new double[RK78ContinuousExtension.Stages];
+        for (int i = 0; i < w.Length; i++)
+        {
+            var d = RK78ContinuousExtension.D[i];
+            double x = d[6] + rest * d[7], dx = -d[7];
+            (x, dx) = (d[5] + theta * x, x + theta * dx);
+            (x, dx) = (d[4] + rest * x, -x + rest * dx);
+            (x, dx) = (d[3] + theta * x, x + theta * dx);
+            (x, dx) = (d[2] + rest * x, -x + rest * dx);
+            (x, dx) = (d[1] + theta * x, x + theta * dx);
+            (x, dx) = (d[0] + rest * x, -x + rest * dx);
+            w[i] = x + theta * dx;
+        }
+
+        return w;
     }
 
     // Rooted trees as the sorted lists of their subtrees, up to `maxOrder`

@@ -319,11 +319,18 @@ public class SolutionTrajectoryTests
         }
         else
         {
-            // The state of the margin at the epoch the transmission reaches the spacecraft, less the Moon at the end
-            double lightTime = transmitted.Position.Magnitude() / IO.Astrodynamics.Constants.SpeedOfLight;
-            var target = spacecraft.GetGeometricStateRelativeTo(OneHour.EndDate.AddSeconds(lightTime), earth, 2.0);
+            // The state of the margin at the epoch the transmission reaches the spacecraft, less the Moon at the end, both
+            // from the solar system barycentre (the Earth moves 38 km in the 1.28 s of the light time); XLT is one
+            // iteration, its light time that of the geometric range at the end
             var moonFromEarth = moon.GetGeometricStateRelativeTo(OneHour.EndDate, earth);
-            xltDifference = (transmitted.Position - (target.Position - moonFromEarth.Position)).Magnitude();
+            double lightTime = (spacecraft.GetGeometricStateRelativeTo(OneHour.EndDate, earth).Position -
+                                moonFromEarth.Position).Magnitude() / IO.Astrodynamics.Constants.SpeedOfLight;
+            var arrival = OneHour.EndDate.AddSeconds(lightTime);
+            var target = spacecraft.GetGeometricStateRelativeTo(arrival, earth, 2.0);
+            var ssb = Barycenters.SolarSystemBarycenter;
+            var earthMotion = earth.GetGeometricStateRelativeTo(arrival, ssb).Position -
+                              earth.GetGeometricStateRelativeTo(OneHour.EndDate, ssb).Position;
+            xltDifference = (transmitted.Position - (target.Position + earthMotion - moonFromEarth.Position)).Magnitude();
         }
 
         _output.WriteLine($"MEASURE #955 C7 {integrator}: XLT read from the Moon at the end {xltDifference:E3} m");
