@@ -141,7 +141,7 @@ public class PropagatorReuseTests
                 var s = Leo();
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = [Earth],
+                    Integrator = Rk78, ThirdBodies = [Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, TwoHours, false, false);
             }
@@ -152,7 +152,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(ThreeHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies,
+                    Integrator = Rk78, ThirdBodies = bodies,
                     Geopotential = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
                     AtmosphericDrag = true, SolarRadiationPressure = true,
                     CovariancePropagation = CovariancePropagationOptions.None
@@ -163,7 +163,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies, CovariancePropagation = Covariance
+                    Integrator = Rk78, ThirdBodies = bodies, CovariancePropagation = Covariance
                 }), s, TwoHours, true, true);
             }
             case "CovarianceAuto":
@@ -171,7 +171,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies
+                    Integrator = Rk78, ThirdBodies = bodies
                 }), s, TwoHours, true, true);
             }
             case "CovarianceNoiseConsiderStepControl":
@@ -179,7 +179,7 @@ public class PropagatorReuseTests
                 var s = Leo(covariance: true);
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = Rk78, OutputStep = Step, ThirdBodies = bodies, AtmosphericDrag = true,
+                    Integrator = Rk78, ThirdBodies = bodies, AtmosphericDrag = true,
                     SolarRadiationPressure = true,
                     CovariancePropagation = new CovariancePropagationOptions
                     {
@@ -198,7 +198,7 @@ public class PropagatorReuseTests
                 return new Case(new CentralBodyPropagator(window, s, new PropagationOptions
                 {
                     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
-                    OutputStep = TimeSpan.FromMinutes(30.0), ThirdBodies = [Stars.SunBody, Earth],
+                    ThirdBodies = [Stars.SunBody, Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, window, false, false);
             }
@@ -219,7 +219,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = new VVIntegratorOptions { Step = Step }, OutputStep = Step, ThirdBodies = [Earth]
+                    Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = [Earth]
                 }), s, TwoHours, false, false);
             }
             case "FixedRk78":
@@ -227,7 +227,7 @@ public class PropagatorReuseTests
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = new RK78IntegratorOptions { FixedStep = Step }, OutputStep = Step, ThirdBodies = [Earth],
+                    Integrator = new RK78IntegratorOptions { FixedStep = Step }, ThirdBodies = [Earth],
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, TwoHours, false, false);
             }

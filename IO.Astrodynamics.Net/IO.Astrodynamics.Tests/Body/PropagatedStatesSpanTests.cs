@@ -63,7 +63,7 @@ public class PropagatedStatesSpanTests
         var initial = frame == "ICRF" ? icrf : icrf.ToFrame(Frame.ECLIPJ2000).ToStateVector();
         var spacecraft = new Spacecraft(naifId, $"SPAN{-naifId}", 1000.0, initial, 3000.0, new Clock($"SPAN{-naifId}_CLK", 65536));
         IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-        spacecraft.Propagate(new Window(S, S.AddHours(2.0)), new PropagationOptions { Integrator = integratorInstance, OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(new Window(S, S.AddHours(2.0)), new PropagationOptions { Integrator = integratorInstance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         return spacecraft;
     }
 
@@ -273,7 +273,7 @@ public class PropagatedStatesSpanTests
         foreach (var spacecraft in new[] { observer, target })
         {
             IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-            spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorInstance, OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorInstance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         }
 
         return (observer, target, earth);

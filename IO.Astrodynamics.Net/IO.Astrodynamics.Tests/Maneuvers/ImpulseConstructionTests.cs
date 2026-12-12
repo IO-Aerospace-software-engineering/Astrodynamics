@@ -181,7 +181,7 @@ public class ImpulseConstructionTests
         var options = new PropagationOptions
         {
             Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+            ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
         };
         var propagator = new CentralBodyPropagator(window, spacecraft, options);
         spacecraft.SetManeuvers(new ApogeeHeightManeuver(1000e3));

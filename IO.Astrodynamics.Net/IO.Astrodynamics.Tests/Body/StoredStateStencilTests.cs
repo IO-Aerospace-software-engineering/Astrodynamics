@@ -333,10 +333,10 @@ public class StoredStateStencilTests
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
             var orbit = new KeplerianElements(6778137.0, 0.001, 0.9, 0.4, 1.1, 0.3, earth, Start, Frame.ICRF).ToStateVector();
             var propagated = new Spacecraft(id--, $"STENCILRK{length}", 1000.0, orbit);
-            propagated.Propagate(window, new PropagationOptions { OutputStep = step, ThirdBodies = [earth] });
+            propagated.Propagate(window, new PropagationOptions { ThirdBodies = [earth] });
             AssertUnchanged(Assert.Single(propagated.PropagatedArcs), $"RK7(8) {length} s");
             var vv = new Spacecraft(id--, $"STENCILVV{length}", 1000.0, orbit);
-            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, OutputStep = step, ThirdBodies = [earth] });
+            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = [earth] });
             AssertUnchanged(Assert.Single(vv.PropagatedArcs), $"Velocity-Verlet {length} s");
         }
 

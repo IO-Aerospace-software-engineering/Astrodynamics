@@ -328,15 +328,15 @@ public class AttitudeTimelineTests
             switch (path)
             {
                 case "Propagate":
-                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                     break;
                 case "Default":
                     Assert.Equal("VV1", integrator);
-                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies });
+                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies });
                     break;
                 case "PropagateCov":
                 case "PropagateCovStep":
-                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None });
                     break;
                 case "Scenario":
                 case "ScenarioDefault":
@@ -348,9 +348,9 @@ public class AttitudeTimelineTests
                     scenario.AddSpacecraft(spacecraft);
                     summary = scenario.Simulate(path switch
                     {
-                        "ScenarioDefault" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step },
-                        "Scenario" => new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None },
-                        _ => new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, CovariancePropagation = options ?? CovariancePropagationOptions.None }
+                        "ScenarioDefault" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }},
+                        "Scenario" => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None },
+                        _ => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = options ?? CovariancePropagationOptions.None }
                     }).SpacecraftSummaries.Single();
                     solution = spacecraft.LastPropagation;
                     break;
@@ -359,7 +359,7 @@ public class AttitudeTimelineTests
                 case "BatchCov":
                 case "BatchCovStep":
                 {
-                    var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+                    var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None });
                     var result = BatchPropagator.Propagate([task]).Results[0];
                     Assert.Null(result.Error);
                     solution = result.Solution;
@@ -367,7 +367,7 @@ public class AttitudeTimelineTests
                 }
                 case "Direct":
                 {
-                    var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                    var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                     solution = propagator.Propagate();
                     break;
                 }
@@ -380,7 +380,7 @@ public class AttitudeTimelineTests
                 // The scenario's Velocity-Verlet path keeps no solution: a twin through Spacecraft.Propagate, whose stored
                 // states are the scenario's to the bit
                 var (twin, _, _, _) = Build(naifId - 100000, letter, orbit, center);
-                solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 Assert.Equal(twin.PropagatedStates.Select(x => (x.Epoch.DateTime, x.Epoch.Scale, x.Position, x.Velocity)), spacecraft.PropagatedStates.Select(x => (x.Epoch.DateTime, x.Epoch.Scale, x.Position, x.Velocity)));
             }
 
@@ -388,7 +388,7 @@ public class AttitudeTimelineTests
             var burns = solution.Segments.Skip(1).Select(x => x.BaseEpoch).ToList();
             return new TimelineRun
             {
-                Key = key, Letter = letter, Integrator = integrator, Path = path, FrameName = frameName, OutputStep = output, Frame = frame,
+                Key = key, Letter = letter, Integrator = integrator, Path = path, FrameName = frameName, Frame = frame,
                 Center = center, Spacecraft = spacecraft, Window = window, Solution = solution, Chain = chain, Given = given, Kinds = kinds,
                 Burns = burns, InitialIcrf = orbitIcrf, Summary = summary
             };

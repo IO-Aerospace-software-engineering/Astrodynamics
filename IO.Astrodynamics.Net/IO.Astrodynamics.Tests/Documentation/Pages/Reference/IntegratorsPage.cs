@@ -93,7 +93,6 @@ internal static class IntegratorsPage
         var summary = scenario.Simulate(new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(10.0)
         });
         #endregion
     }

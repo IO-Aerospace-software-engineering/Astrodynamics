@@ -71,7 +71,7 @@ public class ShadowContactStepBoundaryTests
 
         return spacecraft.Propagate(Window, new PropagationOptions
         {
-            Integrator = integrator, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies,
+            Integrator = integrator, ThirdBodies = bodies,
             AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None
         });
     }
@@ -170,7 +170,7 @@ public class ShadowContactStepBoundaryTests
         var solution = spacecraft.Propagate(Window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-            OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = bodies, SolarRadiationPressure = true,
+            ThirdBodies = bodies, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None
         });
 
@@ -235,7 +235,7 @@ public class ShadowContactStepBoundaryTests
         var solution = spacecraft.Propagate(Window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) },
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies, AtmosphericDrag = true,
+            ThirdBodies = bodies, AtmosphericDrag = true,
             SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None
         });
 

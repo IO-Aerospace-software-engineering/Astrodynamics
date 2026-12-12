@@ -65,7 +65,7 @@ public class ManeuverPreviewTests
     private static PropagationOptions Options(CelestialBody earth, string integrator = "VV") => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
     // The library impulses, each built twice on the engine, at a state where each has a delta-V

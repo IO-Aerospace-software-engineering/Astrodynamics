@@ -379,7 +379,7 @@ public class GmatReferenceTests : IClassFixture<ReferenceCases>
     {
         var spacecraft = ReferenceCase.NewSpacecraft(NaifId - 2, start);
         return spacecraft.PropagateWithVariational(referenceCase.Window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
             new VariationalOptions(ForceParameters.None, noise, PropagateCovariance: true));
     }
 

@@ -62,7 +62,7 @@ public class DragPropagationTests
             sectionalArea: 10.0);
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
-        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
         var solution = propagator.Propagate();
 
         double initialSma = orbit.SemiMajorAxis();
@@ -92,7 +92,7 @@ public class DragPropagationTests
             sectionalArea: 10.0);
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
-        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
         var solution = propagator.Propagate();
 
         double initialSma = orbit.SemiMajorAxis();
@@ -130,8 +130,8 @@ public class DragPropagationTests
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
 
-        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
-        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
 
         var solution1 = prop1.Propagate();
         var solution2 = prop2.Propagate();
@@ -175,8 +175,8 @@ public class DragPropagationTests
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
 
-        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
-        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
 
         var solution1 = prop1.Propagate();
         var solution2 = prop2.Propagate();
@@ -220,8 +220,8 @@ public class DragPropagationTests
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
 
-        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earthDragOn, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
-        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earthDragOff, PlanetsAndMoons.MoonBody, Stars.SunBody } });
+        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { earthDragOn, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { earthDragOff, PlanetsAndMoons.MoonBody, Stars.SunBody } });
 
         var solution1 = prop1.Propagate();
         var solution2 = prop2.Propagate();
@@ -253,7 +253,7 @@ public class DragPropagationTests
             sectionalArea: 20.0);
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2));
-        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
         var solution = propagator.Propagate();
 
         double initialSma = orbit.SemiMajorAxis();
@@ -300,8 +300,8 @@ public class DragPropagationTests
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(12));
 
-        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earthSolarMin, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
-        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earthSolarMax, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earthSolarMin, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earthSolarMax, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
 
         var solution1 = prop1.Propagate();
         var solution2 = prop2.Propagate();
@@ -345,8 +345,8 @@ public class DragPropagationTests
 
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1));
 
-        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
-        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody } });
+        var prop1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth1, PlanetsAndMoons.MoonBody, Stars.SunBody }, AtmosphericDrag = true });
+        var prop2 = new Propagator.CentralBodyPropagator(window, spc2, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth2, PlanetsAndMoons.MoonBody, Stars.SunBody } });
 
         var solution1 = prop1.Propagate();
         var solution2 = prop2.Propagate();

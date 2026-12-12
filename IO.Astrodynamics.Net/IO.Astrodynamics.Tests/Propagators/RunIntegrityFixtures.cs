@@ -52,7 +52,6 @@ internal static class RunIntegrityFixtures
     internal static PropagationOptions RunOptions(string kind, IAtmosphericModel atmosphere = null) => new()
     {
         Integrator = Integrator(kind),
-        OutputStep = Output,
         AtmosphericDrag = true,
         Atmosphere = atmosphere ?? new HoldingAtmosphere(null),
         CovariancePropagation = CovariancePropagationOptions.None
@@ -98,7 +97,6 @@ internal static class RunIntegrityFixtures
         PropagationOptions Options(string kind) => new()
         {
             Integrator = Integrator(kind),
-            OutputStep = Output,
             ThirdBodies = [earth],
             AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None

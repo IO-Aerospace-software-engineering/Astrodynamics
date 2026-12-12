@@ -1108,7 +1108,7 @@ public class AttitudeRecordTests
         for (int i = 0; i < 6; i++) p0[i * 7] = sigma[i] * sigma[i];
         var sc = new Spacecraft(-8451, "COV8451", 1000.0, new StateVector(inF.Position, inF.Velocity, earth, start, f, new Matrix(6, 6, p0)), 3000.0,
             new Clock("COV8451_CLK", 65536));
-        var solution = sc.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = new IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions { Mode = IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance } });
+        var solution = sc.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = new IO.Astrodynamics.Propagator.Variational.CovariancePropagationOptions { Mode = IO.Astrodynamics.Propagator.Variational.CovariancePropagationMode.Covariance } });
         var q = SpiceApi.Instance.TransformFrame(start, f, Frame.ICRF).Rotation;
         double state = 0.0;
         var stored = sc.PropagatedStates;
@@ -1487,17 +1487,17 @@ public class AttitudeRecordTests
                 scenario.AddSpacecraft(sc);
                 if (integrator == "RK78")
                 {
-                    scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None });
+                    scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, CovariancePropagation = CovariancePropagationOptions.None });
                     // The solution the RK7(8) propagation keeps
                     solution = sc.LastPropagation;
                 }
                 else
                 {
-                    scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step });
+                    scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
                     // The Velocity-Verlet path keeps no solution: that of a twin propagated by Spacecraft.Propagate with the
                     // scenario's bodies, in its order, whose stored states are compared with the scenario's
                     var twin = Build(naifId - 100000, name + "T");
-                    solution = twin.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = scenario.CelestialBodies.ToArray() });
+                    solution = twin.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = scenario.CelestialBodies.ToArray() });
                     var a = sc.PropagatedStates;
                     var b = twin.PropagatedStates;
                     twinStates = a.Length == b.Length ? a.Zip(b, (x, y) => x.Epoch == y.Epoch ? (x.Position - y.Position).Magnitude() + (x.Velocity - y.Velocity).Magnitude() : double.PositiveInfinity).Max() : double.PositiveInfinity;
@@ -1505,11 +1505,11 @@ public class AttitudeRecordTests
             }
             else if (integrator == "RK78")
             {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                solution = sc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
             }
             else
             {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies });
+                solution = sc.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies });
             }
 
             cancel.Cancel();
@@ -1519,7 +1519,7 @@ public class AttitudeRecordTests
             var run = new PropagatedCase
             {
                 Law = law, Integrator = integrator, Spacecraft = sc, Solution = solution, InitialFrame = frame, Ssb = ssb, Start = start, Earth = earth, Sun = sun,
-                Moon = moon, Impulse = impulse, OutputStep = step, TwinStates = twinStates
+                Moon = moon, Impulse = impulse, TwinStates = twinStates
             };
             if (hooks.WriteKernels)
             {

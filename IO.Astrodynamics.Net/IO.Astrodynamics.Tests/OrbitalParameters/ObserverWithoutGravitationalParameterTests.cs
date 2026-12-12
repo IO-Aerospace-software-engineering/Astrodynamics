@@ -281,7 +281,7 @@ public class ObserverWithoutGravitationalParameterTests
         var window = new Window(Epoch, Epoch.AddHours(2.0));
         var options = new PropagationOptions
         {
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+            ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
         };
 
         // A first run with a valid plan, which the refused run must leave as it was

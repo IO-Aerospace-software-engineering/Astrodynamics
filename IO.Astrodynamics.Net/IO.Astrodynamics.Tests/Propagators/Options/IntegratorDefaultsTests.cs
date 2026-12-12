@@ -149,7 +149,7 @@ public class IntegratorDefaultsTests
                     MinStep = TimeSpan.FromTicks(10), MaxStep = TimeSpan.FromDays(1.0), SafetyFactor = 0.9,
                     MinFactor = 0.2, MaxFactor = 5.0
                 },
-                OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>()
+                ThirdBodies = Array.Empty<CelestialItem>()
             }
         });
 

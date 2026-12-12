@@ -80,8 +80,8 @@ public class PropagationToTheWindowEndTests
         var central = (CelestialItem)spacecraft.InitialOrbitalParameters.Observer;
         var outputStep = TimeSpan.FromSeconds(step);
         return integrator == "RK"
-            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = outputStep, ThirdBodies = new[] { central }, CovariancePropagation = CovariancePropagationOptions.None })
-            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = outputStep }, OutputStep = outputStep, ThirdBodies = new[] { central } });
+            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new[] { central }, CovariancePropagation = CovariancePropagationOptions.None })
+            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = outputStep }, ThirdBodies = new[] { central } });
     }
 
     /// <summary>

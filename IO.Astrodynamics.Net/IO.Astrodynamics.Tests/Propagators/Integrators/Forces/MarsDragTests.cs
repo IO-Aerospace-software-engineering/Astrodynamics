@@ -86,8 +86,8 @@ public class MarsDragTests
         var bodies = new CelestialItem[] { body };
 
         // Act
-        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates().Last();
-        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies }).RecordGridStates().Last();
+        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).RecordGridStates().Last();
+        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies }).RecordGridStates().Last();
 
         // Assert
         double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();
@@ -117,12 +117,12 @@ public class MarsDragTests
         // Act: the same path without drag as the reference
         StateVector Final(Spacecraft s, bool drag) => path switch
         {
-            "Velocity-Verlet" => s.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = bodies, AtmosphericDrag = drag }).RecordGridStates().Last(),
-            "RK7(8)" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
+            "Velocity-Verlet" => s.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies, AtmosphericDrag = drag }).RecordGridStates().Last(),
+            "RK7(8)" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
                 .GetStateVector(window.EndDate),
-            "RK7(8), state transition matrix" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options ?? CovariancePropagationOptions.None }).GetStateVector(window.EndDate),
-            "RK7(8), IncludeInStepControl" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options with { IncludeInStepControl = true } }).GetStateVector(window.EndDate),
-            "constructor" => new CentralBodyPropagator(window, s, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
+            "RK7(8), state transition matrix" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options ?? CovariancePropagationOptions.None }).GetStateVector(window.EndDate),
+            "RK7(8), IncludeInStepControl" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options with { IncludeInStepControl = true } }).GetStateVector(window.EndDate),
+            "constructor" => new CentralBodyPropagator(window, s, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
                 .Propagate().GetStateVector(window.EndDate),
             _ => null
         };
@@ -153,7 +153,7 @@ public class MarsDragTests
             window);
         scenario.AddCelestialItem(body);
         scenario.AddSpacecraft(spacecraft);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), AtmosphericDrag = drag });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, AtmosphericDrag = drag });
         return spacecraft.GetEphemeris(window.EndDate, body, Frames.Frame.ICRF, Aberration.None);
     }
 
@@ -181,7 +181,7 @@ public class MarsDragTests
         var options = new CovariancePropagationOptions { IncludeInStepControl = true };
 
         // Act
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
 
         // Assert: the trajectory crosses the base of the layer, and the propagation reaches the end of its window
         var drag = new AtmosphericDrag(spacecraft, body);
@@ -220,7 +220,7 @@ public class MarsDragTests
         var options = new CovariancePropagationOptions { IncludeInStepControl = true };
 
         // Act
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, CovariancePropagation = options });
 
         // Assert: the trajectory goes below the base and above the end of the transition, and the propagation reaches
         // the end of its window
@@ -259,7 +259,7 @@ public class MarsDragTests
             0.01, 2.2, null, 1.0);
         PropagationOptions Options(bool drag) => new()
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0),
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, 
             ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = drag
         };
 

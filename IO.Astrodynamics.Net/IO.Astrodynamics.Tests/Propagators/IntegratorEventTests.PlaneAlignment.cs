@@ -57,7 +57,7 @@ public partial class IntegratorEventTests
         var target = new KeplerianElements(MinimumEpochGateTests.A0, MinimumEpochGateTests.E0, 0.55, 0.3, System.Math.PI, System.Math.PI, earth, S, Frame.ICRF);
         var maneuver = new PlaneAlignmentManeuver(target, engine, S.Add(TimeSpan.FromSeconds(-gateBefore)), TimeSpan.Zero);
         spacecraft.SetManeuvers(maneuver);
-        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(4000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(4000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         // The closed form from the start: the first node at or after it, and its ΔV
         var k = new KeplerClosedForm(earth.GM, r0, v0, 0.0);

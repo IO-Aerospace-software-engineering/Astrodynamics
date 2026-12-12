@@ -101,7 +101,6 @@ internal static class CovariancePropagationPage
         var settings = new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true
@@ -132,7 +131,6 @@ internal static class CovariancePropagationPage
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -171,7 +169,6 @@ internal static class CovariancePropagationPage
         var withBurn = maneuvering.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
@@ -203,7 +200,6 @@ internal static class CovariancePropagationPage
         var fromRemediated = remediated.Propagate(window, new PropagationOptions
         {
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-            OutputStep = TimeSpan.FromSeconds(600.0),
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             SolarRadiationPressure = true,

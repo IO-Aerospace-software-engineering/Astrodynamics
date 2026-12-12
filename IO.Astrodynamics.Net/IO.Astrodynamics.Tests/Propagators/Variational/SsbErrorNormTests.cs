@@ -81,7 +81,7 @@ public class SsbErrorNormTests
         return new Spacecraft(id, "SSBEN" + -id, 1000.0, orbit, 3000.0, new Clock("ssben" + -id, 65536))
             .Propagate(new Window(epoch, epoch.AddSeconds(3600.0)), new PropagationOptions
             {
-                Integrator = integrator, OutputStep = TimeSpan.FromSeconds(600.0),
+                Integrator = integrator, 
                 ThirdBodies = new CelestialItem[] { new CelestialBody(399), new CelestialBody(301), new CelestialBody(10) },
                 CovariancePropagation = phi
                     ? new CovariancePropagationOptions

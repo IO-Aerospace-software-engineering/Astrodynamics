@@ -75,7 +75,7 @@ public class PropagationOptionsPathTests
         var expected = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody));
 
         var solution = byDefault.Propagate(OneHour);
-        var reference = expected.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        var reference = expected.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
         AssertSameStates(reference.RecordGridStates(), solution.RecordGridStates());
         AssertSameStates(expected.PropagatedStates, byDefault.PropagatedStates);
@@ -174,7 +174,6 @@ public class PropagationOptionsPathTests
         var resolved = solution.Options;
 
         Assert.Same(options.Integrator, resolved.Integrator);
-        Assert.Equal(options.OutputStep, resolved.OutputStep);
         Assert.Equal(new CelestialItem[] { Stars.SunBody }, resolved.ThirdBodies);
         Assert.True(resolved.AtmosphericDrag);
         Assert.Null(resolved.Geopotential);

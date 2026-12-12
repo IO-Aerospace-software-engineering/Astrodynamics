@@ -190,7 +190,7 @@ public sealed class PropagatedFieldOfViewCase : IDisposable
             new Vector3(7546.0 * System.Math.Sin(0.6), 7546.0 * System.Math.Cos(-0.6), 0.0), Earth, Start, Frames.Frame.ICRF);
         PropagatedTarget = new Spacecraft(TargetId, "FOV5152", 1000.0, targetOrbit, 3000.0, new Clock("FOV5152_CLK", 65536));
         scenario.AddSpacecraft(PropagatedTarget);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
         // Loaded for the tests of the class, unloaded by Dispose (#944), and here if the star's SPK fails, which xUnit
         // does not follow with Dispose
@@ -1058,7 +1058,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
                 number = 795;
             }
 
-            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = bodies });
+            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies });
             var inst = spacecraft.Instruments.First(x => x.NaifId == id * 1000 - number);
             return (spacecraft, () => inst.FindFieldOfViewWindows(window, target, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LtS, TargetShape = targetShape, TargetFrame = itrf }).ToArray());
         }

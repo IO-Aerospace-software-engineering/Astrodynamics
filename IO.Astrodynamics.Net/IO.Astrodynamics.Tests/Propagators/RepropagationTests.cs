@@ -307,20 +307,20 @@ public class RepropagationTests
         {
             case "Propagate":
                 Assert.Null(covariance);
-                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 break;
             case "PropagateOptions":
-                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 break;
             case "Default":
                 // The default Velocity-Verlet integrator, at the step of the output
                 Assert.Equal("VV1", integrator);
-                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }, OutputStep = VvStep, ThirdBodies = env.Bodies });
+                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }, ThirdBodies = env.Bodies });
                 break;
             case "Direct":
             {
                 // A CentralBodyPropagator built directly, the covariance by its constructor (#583)
-                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 solution = propagator.Propagate();
                 break;
             }
@@ -329,14 +329,14 @@ public class RepropagationTests
                 // One CentralBodyPropagator built at the first run of the spacecraft and run again by each later run on
                 // the same window (#782)
                 Assert.Null(covariance);
-                sc.Propagator ??= new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                sc.Propagator ??= new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 Assert.Equal(window, sc.Propagator.Window);
                 solution = sc.Propagator.Propagate();
                 break;
             }
             case "Batch":
             {
-                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 var result = BatchPropagator.Propagate([task]).Results[0];
                 Assert.Null(result.Error);
                 solution = result.Solution;
@@ -367,9 +367,9 @@ public class RepropagationTests
             : null;
         var summary = overload switch
         {
-            "Default" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }, OutputStep = VvStep })),
-            "Factory" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, CovariancePropagation = CovariancePropagationOptions.None })),
-            _ => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), OutputStep = Output, CovariancePropagation = covariance ?? CovariancePropagationOptions.None }))
+            "Default" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }})),
+            "Factory" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), CovariancePropagation = CovariancePropagationOptions.None })),
+            _ => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), CovariancePropagation = covariance ?? CovariancePropagationOptions.None }))
         };
         if (overload == "Default") Assert.Equal("VV1", integrator);
         var s = summary.GetAwaiter().GetResult();
@@ -1118,8 +1118,8 @@ public class RepropagationTests
         // Act
         Exception error = rejection switch
         {
-            "CovarianceWithoutP0" => Assert.Throws<InvalidOperationException>(() => reused.Spacecraft.Propagate(Win(S), new PropagationOptions { Integrator = env.NewIntegrator("RK"), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })),
-            "ProcessNoiseWithoutCovariance" => Assert.Throws<ArgumentException>(() => reused.Spacecraft.Propagate(Win(S), new PropagationOptions { Integrator = env.NewIntegrator("RK"), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = new CovariancePropagationOptions { ProcessNoise = new RtnProcessNoise(1e-12, 1e-12, 1e-12) } })),
+            "CovarianceWithoutP0" => Assert.Throws<InvalidOperationException>(() => reused.Spacecraft.Propagate(Win(S), new PropagationOptions { Integrator = env.NewIntegrator("RK"), ThirdBodies = env.Bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })),
+            "ProcessNoiseWithoutCovariance" => Assert.Throws<ArgumentException>(() => reused.Spacecraft.Propagate(Win(S), new PropagationOptions { Integrator = env.NewIntegrator("RK"), ThirdBodies = env.Bodies, CovariancePropagation = new CovariancePropagationOptions { ProcessNoise = new RtnProcessNoise(1e-12, 1e-12, 1e-12) } })),
             _ => RejectNonInertial(reused, env, s2)
         };
 
@@ -1142,7 +1142,7 @@ public class RepropagationTests
     {
         var sv = env.PerigeeAt(epoch).ToStateVector();
         sc.Spacecraft.SetInitialOrbitalParameters(new StateVector(sv.Position, sv.Velocity, env.Center, epoch, new Frame("ITRF93")));
-        return Assert.Throws<ArgumentException>(() => sc.Spacecraft.Propagate(Win(epoch), new PropagationOptions { Integrator = env.NewIntegrator("RK"), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None }));
+        return Assert.Throws<ArgumentException>(() => sc.Spacecraft.Propagate(Win(epoch), new PropagationOptions { Integrator = env.NewIntegrator("RK"), ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None }));
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -1232,11 +1232,11 @@ public class RepropagationTests
         {
             case "BuiltNotRun":
             {
-                var unused = new CentralBodyPropagator(Win(S), reused.Spacecraft, new PropagationOptions { Integrator = env.NewIntegrator("RK"), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                var unused = new CentralBodyPropagator(Win(S), reused.Spacecraft, new PropagationOptions { Integrator = env.NewIntegrator("RK"), ThirdBodies = env.Bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 break;
             }
             default:
-                Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Win(S), reused.Spacecraft, new PropagationOptions { Integrator = env.NewIntegrator("RK"), OutputStep = Output, ThirdBodies = env.Bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None }));
+                Assert.Throws<InvalidOperationException>(() => new CentralBodyPropagator(Win(S), reused.Spacecraft, new PropagationOptions { Integrator = env.NewIntegrator("RK"), ThirdBodies = env.Bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None }));
                 break;
         }
 

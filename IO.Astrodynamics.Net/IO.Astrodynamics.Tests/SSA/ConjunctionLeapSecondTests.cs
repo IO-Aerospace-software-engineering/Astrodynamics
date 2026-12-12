@@ -86,7 +86,7 @@ public class ConjunctionLeapSecondTests
         var secondarySpacecraft = Spacecraft(-1994, "LSDS", (StateVector)s.AtEpoch(window.StartDate.ToTdb()).ToStateVector());
         var options = new PropagationOptions
         {
-            Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _earth },
+            Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { _earth },
             CovariancePropagation = CovariancePropagationOptions.None
         };
         var protectedTrajectory = protectedSpacecraft.Propagate(window, options);

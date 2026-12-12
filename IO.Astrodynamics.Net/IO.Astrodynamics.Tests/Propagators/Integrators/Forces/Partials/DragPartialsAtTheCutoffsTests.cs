@@ -304,7 +304,7 @@ public class DragPartialsAtTheCutoffsTests : IClassFixture<PartialsTestCases>
 
         // Act
         var solution = spacecraft.PropagateWithVariational(window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-14, RelativeTolerance = 1e-14 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { _cases.Earth }, AtmosphericDrag = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-14, RelativeTolerance = 1e-14 }, ThirdBodies = new CelestialItem[] { _cases.Earth }, AtmosphericDrag = true },
             new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true));
 
         // Assert: the propagation reaches the end of its window, across the cutoffs

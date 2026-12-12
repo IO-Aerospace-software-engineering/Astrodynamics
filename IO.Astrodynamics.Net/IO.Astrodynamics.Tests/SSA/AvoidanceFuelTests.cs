@@ -301,7 +301,6 @@ public class AvoidanceFuelTests
             craft.Propagate(PropagationWindow, new PropagationOptions
             {
                 Integrator = path == VelocityVerlet ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : RK78IntegratorOptions.Default,
-                OutputStep = TimeSpan.FromSeconds(60.0),
                 ThirdBodies = bodies,
                 CovariancePropagation = path == Rk78Covariance ? PropagatedCovariance : CovariancePropagationOptions.None
             });
@@ -315,7 +314,7 @@ public class AvoidanceFuelTests
         {
             secondary.Propagate(PropagationWindow, new PropagationOptions
             {
-                Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies,
+                Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies,
                 CovariancePropagation = CovariancePropagationOptions.None
             });
         }

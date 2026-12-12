@@ -156,7 +156,6 @@ internal static class GetStartedPage
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            OutputStep = TimeSpan.FromSeconds(60.0),
             ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
         });
 

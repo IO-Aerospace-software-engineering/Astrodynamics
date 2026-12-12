@@ -120,7 +120,6 @@ public class SolutionWindowTests
             Integrator = kind == "VV"
                 ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
                 : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-            OutputStep = Step,
             ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
             CovariancePropagation = CovariancePropagationOptions.None
         };

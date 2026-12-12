@@ -61,7 +61,7 @@ public class ShadowPassageOneDayTests
                 AbsoluteTolerance = tolerance, RelativeTolerance = tolerance,
                 InitialStep = TimeSpan.FromTicks((long)System.Math.Round(initialStep * TimeSpan.TicksPerSecond))
             },
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon },
+            ThirdBodies = new CelestialItem[] { earth, moon },
             SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None
         });
     }

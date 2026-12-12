@@ -83,7 +83,7 @@ public class ForeignInstrumentTests
     private static PropagationOptions Options(CelestialBody earth, string integrator) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : RK78IntegratorOptions.Default,
-        OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
     [Theory]

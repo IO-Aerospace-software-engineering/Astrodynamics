@@ -74,7 +74,6 @@ public class SpacecraftKernelsTests
         spacecraft.Propagate(new Window(Start, End), new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            OutputStep = TimeSpan.FromSeconds(10.0),
             ThirdBodies = [earth, sun, moon]
         });
 

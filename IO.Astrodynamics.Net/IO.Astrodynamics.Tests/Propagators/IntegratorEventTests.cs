@@ -200,7 +200,7 @@ public partial class IntegratorEventTests
         var root = MinimumEpochGateTests.GateAtTt(1100.0);
         var impulse = new TimeLikeImpulse(earth, S, engine, root, sign);
         spacecraft.SetManeuvers(impulse);
-        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         _output.WriteLine($"MEASURE #580 time-like impulse {integratorName} {sign:+0;-0}: {solution.Segments.Count} segments" +
                           (solution.Segments.Count > 1 ? $", burn at TT {MinimumEpochGateTests.Tt(solution.Segments[1].BaseEpoch):R} s" : ""));
@@ -234,7 +234,7 @@ public partial class IntegratorEventTests
         var gate = S.Add(TimeSpan.FromSeconds(-gateBefore));
         var maneuver = new PerigeeHeightManeuver(6878137.0, engine, gate, TimeSpan.Zero, earth);
         spacecraft.SetManeuvers(maneuver);
-        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         Assert.True(solution.Segments.Count >= 2, $"{solution.Segments.Count} segments: no burn in the window");
         double burn = MinimumEpochGateTests.Tt(solution.Segments[1].BaseEpoch);

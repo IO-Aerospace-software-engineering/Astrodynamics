@@ -278,7 +278,7 @@ public class StructuralPropertiesTests : IClassFixture<ReferenceCases>
     {
         var start = referenceCase.InitialState;
         return PartialsTestCases.Spacecraft(start).PropagateWithVariational(new TimeSystem.Window(start.Epoch, start.Epoch + referenceCase.Duration),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
             new VariationalOptions());
     }
 

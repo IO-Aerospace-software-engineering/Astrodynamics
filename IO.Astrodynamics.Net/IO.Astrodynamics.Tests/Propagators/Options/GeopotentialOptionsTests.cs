@@ -100,7 +100,7 @@ public class GeopotentialOptionsTests
         var reference = NewSpacecraft(earth);
 
         var solution = viaOptions.Propagate(OneHour);
-        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
         PropagationOptionsPathTests.AssertSameStates(reference.PropagatedStates, viaOptions.PropagatedStates);
         Assert.Equal(GeopotentialModelParameters.Egm2008(10), solution.Options.Geopotential);
@@ -114,7 +114,7 @@ public class GeopotentialOptionsTests
 
         var solution = viaOption.Propagate(OneHour, PropagationOptions.Default with
             { Geopotential = GeopotentialModelParameters.Egm2008(10) });
-        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
         PropagationOptionsPathTests.AssertSameStates(reference.PropagatedStates, viaOption.PropagatedStates);
         Assert.Equal(GeopotentialModelParameters.Egm2008(10), solution.Options.Geopotential);
@@ -152,7 +152,7 @@ public class GeopotentialOptionsTests
         var viaOptions = NewSpacecraft(PlanetsAndMoons.EarthBody);
         var reference = NewSpacecraft(PlanetsAndMoons.EarthBody);
         var solution = viaOptions.Propagate(OneHour);
-        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        reference.Propagate(OneHour, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
         PropagationOptionsPathTests.AssertSameStates(reference.PropagatedStates, viaOptions.PropagatedStates);
         Assert.Null(solution.Options.Geopotential);
     }
@@ -173,7 +173,7 @@ public class GeopotentialOptionsTests
         var fromTle = PropagationOptionsPathTests.NewSpacecraft(tle);
 
         fromTle.Propagate(window, PropagationOptions.Default with { Geopotential = GeopotentialModelParameters.Egm2008(10) });
-        twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+        twin.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
 
         PropagationOptionsPathTests.AssertSameStates(twin.PropagatedStates, fromTle.PropagatedStates);
     }

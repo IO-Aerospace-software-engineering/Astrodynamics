@@ -606,24 +606,24 @@ public class MinimumEpochGateTests
                 var scenario = new Scenario($"SGT{-naifId}", new IO.Astrodynamics.Mission.Mission($"mGT{-naifId}"), window);
                 foreach (var body in bodies) scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), OutputStep = output, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 solution = spacecraft.LastPropagation;
             }
             else if (path.StartsWith("CovConstructor"))
             {
-                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = output, ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 solution = propagator.Propagate();
             }
             else if (path.StartsWith("CovTask"))
             {
-                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = output, ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 var result = BatchPropagator.Propagate([task]).Results[0];
                 Assert.Null(result.Error);
                 solution = result.Solution;
             }
             else
             {
-                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = output, ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
+                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
             }
 
             var executed = chain.Where(x => x.ThrustWindow.HasValue).ToArray();
@@ -992,7 +992,7 @@ public class MinimumEpochGateTests
             "RKf60" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) },
             _ => new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
         };
-        var solution = spacecraft.Propagate(new Window(S, S.AddSeconds(4.0 * 3600.0)), new PropagationOptions { Integrator = propagator, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [center], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(S, S.AddSeconds(4.0 * 3600.0)), new PropagationOptions { Integrator = propagator, ThirdBodies = [center], CovariancePropagation = CovariancePropagationOptions.None });
         double perigee = ClosedFormOf(center, orbit).T / 2.0;
         var step = solution.Segments[0].Steps.First(x => x.CumulativeTime + x.StepSizeSeconds >= perigee);
         var start = PropagationTimeArgument.Tt.EpochAt(S, step.CumulativeTime);

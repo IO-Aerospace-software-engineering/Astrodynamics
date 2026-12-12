@@ -147,7 +147,7 @@ public class SpacecraftConstructionTests
         var options = new PropagationOptions
         {
             Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-            OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], AtmosphericDrag = true, SolarRadiationPressure = true,
+            ThirdBodies = [earth], AtmosphericDrag = true, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None
         };
 

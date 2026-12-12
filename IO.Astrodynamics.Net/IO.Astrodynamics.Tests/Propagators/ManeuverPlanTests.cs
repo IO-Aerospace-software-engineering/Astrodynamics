@@ -66,7 +66,7 @@ public class ManeuverPlanTests
     private static PropagationOptions Options(CelestialBody earth, string integrator = "RK") => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
+        ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -362,7 +362,7 @@ public class ManeuverPlanTests
                 var scenario = new Scenario("PLAN", new IO.Astrodynamics.Mission.Mission("PLAN"), window);
                 scenario.AddCelestialItem(earth);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = Output });
+                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }});
             }),
             _ => BatchPropagator.Propagate([new PropagationTask(spacecraft, window, Options(earth, integrator))]).Results.Single().Error
         };

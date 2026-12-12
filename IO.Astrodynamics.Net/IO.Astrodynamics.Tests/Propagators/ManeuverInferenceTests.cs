@@ -84,7 +84,6 @@ public class ManeuverInferenceTests
     private static PropagationOptions Options(CelestialBody earth, string integrator, bool ssb = false) => new()
     {
         Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
-        OutputStep = Output,
         ThirdBodies = ssb ? [earth, new CelestialBody(Stars.Sun, Frame.ICRF, S)] : [earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };

@@ -129,7 +129,7 @@ public class GcrfPropagationTests
             }
 
             IntegratorOptions integrator = variant == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-            var solution = spacecraft.Propagate(Window, new PropagationOptions { Integrator = integrator, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies(earth), AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
+            var solution = spacecraft.Propagate(Window, new PropagationOptions { Integrator = integrator, ThirdBodies = Bodies(earth), AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
             return (solution, spacecraft);
         }
 
@@ -192,7 +192,7 @@ public class GcrfPropagationTests
         {
             var earth = Earth();
             var spacecraft = new Spacecraft(id, $"GCRFC{-id}", 1000.0, State(earth, frame, p0), 3000.0, new Clock($"gcrfc{-id}", 65536), 10.0);
-            return new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies(earth), AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None })
+            return new CentralBodyPropagator(Window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies(earth), AtmosphericDrag = true, CovariancePropagation = options ?? CovariancePropagationOptions.None })
                 .Propagate();
         }
 

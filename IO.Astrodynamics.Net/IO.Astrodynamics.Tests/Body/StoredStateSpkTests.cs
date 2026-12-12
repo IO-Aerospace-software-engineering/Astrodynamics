@@ -398,7 +398,7 @@ public sealed class StoredStateSpkTests : IDisposable
         var sc = new Spacecraft(-858110, "SC858", 1000.0,
             new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, Time.J2000Tdb, Frame.ICRF), 2000.0, new Clock("CLK858", 65536));
         scenario.AddSpacecraft(sc);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         var states = sc.LastPropagation.Sample(window, TimeSpan.FromSeconds(60.0));
         var attitudes = sc.Frame.AttitudeNodes().ToArray();
         sc.DropTrajectoryAndAttitudes();

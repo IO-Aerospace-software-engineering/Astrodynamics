@@ -83,7 +83,6 @@ public class RunIndependenceTests
         Integrator = kind == "VV"
             ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
             : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
-        OutputStep = Step,
         ThirdBodies = [Earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -225,7 +224,7 @@ public class RunIndependenceTests
 
         var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions
         {
-            OutputStep = Step, ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
+            ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
             CovariancePropagation = CovariancePropagationOptions.None
         });
         spacecraft.SetInitialOrbitalParameters(again());

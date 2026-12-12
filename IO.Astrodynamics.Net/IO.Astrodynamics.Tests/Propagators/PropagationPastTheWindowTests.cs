@@ -74,8 +74,8 @@ public class PropagationPastTheWindowTests
             var spacecraft = NewSpacecraft(earth, naifId);
             var window = new Window(Start, Start.AddSeconds(length));
             return integrator == "RK"
-                ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(outputStep), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-                : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(step) }, OutputStep = TimeSpan.FromSeconds(outputStep), ThirdBodies = bodies });
+                ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
+                : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(step) }, ThirdBodies = bodies });
         }
 
         int id = integrator == "RK" ? (length < 10000.0 ? -6261 : -6263) : -6265;

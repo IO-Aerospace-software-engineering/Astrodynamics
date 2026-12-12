@@ -193,7 +193,7 @@ public class PropagationSolutionTimeFrameTests
             Diagonal(100.0, 1e-4));
         var spacecraft = ReferenceCase.NewSpacecraft(body == "Earth" ? -1509 : -1510, initial);
         var window = new Window(start, start.AddHours(1.0));
-        var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromMinutes(10.0), ThirdBodies = new CelestialItem[] { centralBody }, CovariancePropagation = new CovariancePropagationOptions() });
+        var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { centralBody }, CovariancePropagation = new CovariancePropagationOptions() });
         var solution = propagator.Propagate();
 
         // Act
@@ -240,9 +240,9 @@ public class PropagationSolutionTimeFrameTests
         var window = new Window(start, start.AddHours(1.0));
         var bodies = new CelestialItem[] { centralBody };
         var spacecraft = ReferenceCase.NewSpacecraft(body == "Earth" ? -1511 : -1512, initial);
-        var covariancePropagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromMinutes(10.0), ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } });
+        var covariancePropagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } });
         var replayedCraft = ReferenceCase.NewSpacecraft(body == "Earth" ? -1513 : -1514, initial);
-        var transitionPropagator = new CentralBodyPropagator(window, replayedCraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromMinutes(10.0), ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions() });
+        var transitionPropagator = new CentralBodyPropagator(window, replayedCraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions() });
 
         // Act
         var solution = covariancePropagator.Propagate();
@@ -279,9 +279,9 @@ public class PropagationSolutionTimeFrameTests
         var bodies = new CelestialItem[] { centralBody };
         var propagator = rk78
             ? withCovariance
-                ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })
-                : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = bodies });
+                ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })
+                : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
+            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
         return propagator.Propagate();
     }
 

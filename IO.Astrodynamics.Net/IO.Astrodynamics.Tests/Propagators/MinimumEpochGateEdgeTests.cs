@@ -283,7 +283,7 @@ public class MinimumEpochGateEdgeTests
 
         PropagationSolution Propagate(Spacecraft spacecraft)
         {
-            var task = Task.Run(() => spacecraft.Propagate(new Window(S, S.AddSeconds(200.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }));
+            var task = Task.Run(() => spacecraft.Propagate(new Window(S, S.AddSeconds(200.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }));
             Assert.True(task.Wait(TimeSpan.FromSeconds(60.0)), "the propagation did not end");
             return task.Result;
         }
@@ -462,7 +462,7 @@ public class MinimumEpochGateEdgeTests
         var impulse = new PerigeeHeightManeuver(6878137.0, engine, gate, TimeSpan.Zero, earth);
         protectedCraft.SetManeuvers(impulse);
         var window = new Window(S, S.AddHours(3.0));
-        var solution = protectedCraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = protectedCraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         // The closed form: the apogee at or after the gate, the perigee raise along the velocity there
         double tA = k.NextApsis(MinimumEpochGateTests.Tt(gate), true);
@@ -534,11 +534,11 @@ public class MinimumEpochGateEdgeTests
             return spacecraft;
         }
 
-        var one = Build(perigeeRaise ? -7851 : -7861, start, true).Propagate(new Window(S, end), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
-        var toGate = Build(perigeeRaise ? -7852 : -7862, start, false).Propagate(new Window(S, gate), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
+        var one = Build(perigeeRaise ? -7851 : -7861, start, true).Propagate(new Window(S, end), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
+        var toGate = Build(perigeeRaise ? -7852 : -7862, start, false).Propagate(new Window(S, gate), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
         var (position, velocity) = toGate.InterpolateAt(gate);
         var two = Build(perigeeRaise ? -7853 : -7863, new StateVector(position, velocity, toGate.Observer, gate, Frame.ICRF), true)
-            .Propagate(new Window(gate, end), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(new Window(gate, end), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = [earth, sun], CovariancePropagation = CovariancePropagationOptions.None });
 
         Assert.Equal(2, one.Segments.Count);
         Assert.Equal(2, two.Segments.Count);

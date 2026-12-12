@@ -408,7 +408,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             StateVector[] previousStates = null;
             if (previous)
             {
-                spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+                spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
                 leadingThrust = leading.ThrustWindow;
                 rejectedThrust = rejected.ThrustWindow;
                 previousStates = spacecraft.PropagatedStates.ToArray();
@@ -417,7 +417,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
             // Act
             var exception = Assert.Throws<ArgumentException>(() =>
-                spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }));
+                spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }));
 
             // Assert: the frames and the fix named; nothing ran
             Assert.Equal("spacecraft", exception.ParamName);
@@ -456,7 +456,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             // built before its tank is on the spacecraft (no check at construction)
             var earth = TestHelpers.EarthAtJ2000;
             var spacecraft = PlaneChangeSpacecraft(integrator == "VV" ? -6855 : -6856, CircularOrbit(earth, 30.0));
-            var propagator = new Propagator.CentralBodyPropagator(PlaneChangeWindow, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            var propagator = new Propagator.CentralBodyPropagator(PlaneChangeWindow, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             var tank = new FuelTank("ft685", 1000.0, 900.0, "ftA", "sn6855");
             var engine = new Engine("eng685", 450, 50, tank, "engmk1", "sn6855");
             var rejected = CreateAt(nameof(PlaneAlignmentManeuver), CircularOrbit(earth, 32.0).ToFrame(Frames.Frame.ECLIPJ2000), engine);
@@ -517,7 +517,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 spacecraft = PlaneChangeSpacecraft(id, orbit);
                 if (order != "tank after")
                 {
-                    propagator = new Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+                    propagator = new Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
                 }
 
                 spacecraft.AddFuelTank(tank);
@@ -537,7 +537,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 return (maneuver, solution.RecordGridStates()[^1]);
             }
 
-            spacecraft.Propagate(window, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            spacecraft.Propagate(window, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             return (maneuver, spacecraft.PropagatedStates.Last());
         }
 
@@ -660,7 +660,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                     0.0, 0.0, tle.Observer, start, frame);
                 var plane = new PlaneAlignmentManeuver(target, spacecraft.Engines.First(), start, TimeSpan.Zero);
                 spacecraft.SetManeuvers(plane);
-                var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Array.Empty<IO.Astrodynamics.Body.CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
+                var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<IO.Astrodynamics.Body.CelestialItem>(), CovariancePropagation = CovariancePropagationOptions.None });
                 return (plane, solution.RecordGridStates()[^1]);
             }
 
@@ -697,7 +697,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             spacecraft.SetManeuvers(maneuver);
 
             // Act
-            spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = PlaneChangeStep, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            spacecraft.Propagate(PlaneChangeWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
             // Assert: the closed form, and the final plane that of the target
             double expected = 2.0 * System.Math.Sqrt(earth.GM / 7000000.0) * System.Math.Sin(1.0 * IO.Astrodynamics.Constants.Deg2Rad);

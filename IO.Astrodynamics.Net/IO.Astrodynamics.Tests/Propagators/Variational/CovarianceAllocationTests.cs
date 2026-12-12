@@ -96,7 +96,7 @@ public class CovarianceAllocationTests : IClassFixture<PartialsTestCases>
     public void Covariance_AnOutputStateAllocatesItsResultsOnly()
     {
         // Arrange: a state inside a step, and the same evaluations without the covariance, warmed up
-        var solution = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Step, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Full });
+        var solution = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = Full });
         var epoch = Start.AddSeconds(1234.5);
         solution.StateAndCovarianceAt(epoch);
         solution.InterpolateAt(epoch);

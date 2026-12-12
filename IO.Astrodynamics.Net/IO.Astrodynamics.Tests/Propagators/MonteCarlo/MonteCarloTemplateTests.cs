@@ -88,7 +88,6 @@ public class MonteCarloTemplateTests
             Integrator = integrator == "RK"
                 ? RK78IntegratorOptions.Default
                 : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            OutputStep = TimeSpan.FromSeconds(60.0),
             ThirdBodies = [Stars.SunBody, PlanetsAndMoons.MoonBody],
             AtmosphericDrag = true,
             SolarRadiationPressure = true,

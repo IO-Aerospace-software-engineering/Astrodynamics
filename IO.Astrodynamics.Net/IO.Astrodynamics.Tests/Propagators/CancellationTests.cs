@@ -93,7 +93,6 @@ public class CancellationTests
     private static PropagationOptions Options(string kind, IAtmosphericModel atmosphere = null) => new()
     {
         Integrator = Integrator(kind),
-        OutputStep = Output,
         AtmosphericDrag = true,
         Atmosphere = atmosphere ?? new CancellingAtmosphere(null, Epoch),
         CovariancePropagation = CovariancePropagationOptions.None
@@ -510,7 +509,7 @@ public class CancellationTests
         var spacecraft = new Spacecraft(id, $"CX{-id}", 100.0, state, 10000.0, new Clock($"cxclk{-id}", 65536), 10.0, 2.2);
         var options = new PropagationOptions
         {
-            OutputStep = Output, ThirdBodies = [earth], AtmosphericDrag = true,
+            ThirdBodies = [earth], AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None
         };
 

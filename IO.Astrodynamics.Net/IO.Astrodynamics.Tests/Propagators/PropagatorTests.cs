@@ -42,7 +42,7 @@ public class PropagatorTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var orbit = new KeplerianElements(42164000.0, 0, 0, 0, 0, 0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = System.Array.Empty<CelestialItem>() });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = System.Array.Empty<CelestialItem>() });
         var solution = propagator.Propagate();
         var energy = solution.RecordGridStates()
             .Select(x => x.RelativeTo(earth, Aberration.None).ToStateVector().SpecificOrbitalEnergy())
@@ -59,7 +59,7 @@ public class PropagatorTests
         Clock clk = new Clock("My clock", 256);
         var orbit = new StateVector(new Vector3(6800000.0, 0, 0), new Vector3(0, 7500.0, 0), new CelestialBody(PlanetsAndMoons.Earth), TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
         var solution = propagator.Propagate();
         var orbitalParams = solution.RecordGridStates().First().RelativeTo(PlanetsAndMoons.EarthBody, Aberration.None) as StateVector;
         Assert.Equal(orbit, orbitalParams, TestHelpers.StateVectorComparer);
@@ -71,7 +71,7 @@ public class PropagatorTests
         Clock clk = new Clock("My clock", 256);
         var orbit = new KeplerianElements(150000000000.0, 0, 0, 0, 0, 0, Barycenters.SolarSystemBarycenter, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(5)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) }, OutputStep = TimeSpan.FromSeconds(2.0), ThirdBodies = [Barycenters.SolarSystemBarycenter] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(5)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) }, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
 
         var solution = propagator.Propagate();
         var state = solution.RecordGridStates()[0];
@@ -98,7 +98,7 @@ public class PropagatorTests
         var window = new Window(windowStart, windowEnd);
         var deltaT = TimeSpan.FromSeconds(stepSeconds);
 
-        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, OutputStep = deltaT, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
+        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
 
         var solution = propagator.Propagate();
 
@@ -145,7 +145,7 @@ public class PropagatorTests
         var endEpoch = utcEpoch.AddHours(2);
         var propWindow = new Window(utcEpoch, endEpoch);
 
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 
@@ -174,7 +174,7 @@ public class PropagatorTests
         var deltaT = TimeSpan.FromSeconds(1.0);
         CelestialItem[] bodies = [PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody, Stars.SunBody];
 
-        var propagator1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, OutputStep = deltaT, ThirdBodies = bodies });
+        var propagator1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, ThirdBodies = bodies });
 
         var initialState = spc2.InitialOrbitalParameters.AtEpoch(window.StartDate.ToTdb()).ToStateVector()
             .RelativeTo(earth, Aberration.None).ToStateVector();
@@ -215,7 +215,7 @@ public class PropagatorTests
             earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
 
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 
@@ -256,7 +256,7 @@ public class PropagatorTests
 
         var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
 
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 
@@ -303,7 +303,7 @@ public class PropagatorTests
 
         var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
 
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [ PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter ] });
+        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [ PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter ] });
 
         var solution = propagator.Propagate();
 
@@ -352,7 +352,7 @@ public class PropagatorTests
 
         var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
 
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 

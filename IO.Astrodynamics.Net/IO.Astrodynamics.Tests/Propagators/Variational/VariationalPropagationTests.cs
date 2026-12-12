@@ -55,7 +55,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         var spacecraft = PartialsTestCases.Spacecraft(Leo);
 
         // Act
-        var solution = spacecraft.Propagate(new TimeSystem.Window(Start, Start.AddHours(1.0)), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new TimeSystem.Window(Start, Start.AddHours(1.0)), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         Assert.NotNull(solution.Dynamics);
@@ -75,7 +75,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     public void WithVelocityVerlet_TheSolutionKeepsNoDynamics()
     {
         // Act
-        var solution = PartialsTestCases.Spacecraft(Leo).Propagate(new TimeSystem.Window(Start, Start.AddHours(0.5)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies });
+        var solution = PartialsTestCases.Spacecraft(Leo).Propagate(new TimeSystem.Window(Start, Start.AddHours(0.5)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = Bodies });
 
         // Assert: no dynamics; the segments carry their mass and coefficients, for the force model the solution keeps for
         // the avoidance options (#402)
@@ -263,7 +263,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         var lastStep = first.Segments.Single().Steps[^1];
         var middle = new StateVector(lastStep.EndPosition, lastStep.EndVelocity, _cases.Earth, t1, Frames.Frame.ICRF);
         var second = PartialsTestCases.Spacecraft(middle).PropagateWithVariational(new TimeSystem.Window(t1, t2),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = Bodies },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = Bodies },
             options);
 
         // Act
@@ -290,7 +290,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
 
         // Act
         var solution = spacecraft.PropagateWithVariational(new TimeSystem.Window(Start, Start.AddHours(2.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies, AtmosphericDrag = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = Bodies, AtmosphericDrag = true },
             FullOptions);
 
         // Assert: two segments, the burn recorded at the start of the second
@@ -342,7 +342,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         var (spacecraft, _) = ManeuverCase();
         var t2 = Start.AddHours(2.0);
         var whole = spacecraft.PropagateWithVariational(new TimeSystem.Window(Start, t2),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies, AtmosphericDrag = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = Bodies, AtmosphericDrag = true },
             options);
         Assert.Equal(2, whole.Segments.Count);
         var after = whole.Segments[1];
@@ -355,7 +355,7 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         // that rounding changed the step sequence from the second step on, so the two Ψ composed to 5.8e-9 only (Φ to
         // 1.3e-13): the integration error of Ψ, which is not in the step control (A2), not its partials. From the exact
         // state, the steps are the same, and the test checks the composition itself.
-        var propagator = new CentralBodyPropagator(new TimeSystem.Window(te, t2), independent, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(new TimeSystem.Window(te, t2), independent, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None });
         propagator.EnableVariationalEquations(options);
         var second = propagator.Propagate();
         AssertSameBits(postBurn.Position, second.Segments[0].Steps[0].StartPosition, "start position");
@@ -594,14 +594,14 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         TimeSpan? outputStep = null, double tolerance = 1e-9)
     {
         return PartialsTestCases.Spacecraft(Leo).PropagateWithVariational(new TimeSystem.Window(Start, end),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = outputStep ?? TimeSpan.FromSeconds(600.0), ThirdBodies = Bodies, AtmosphericDrag = dragAndSrp, SolarRadiationPressure = dragAndSrp },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = Bodies, AtmosphericDrag = dragAndSrp, SolarRadiationPressure = dragAndSrp },
             options);
     }
 
     private PropagationSolution PropagateTwoBody(StateVector start, TimeSystem.Time end, VariationalOptions options)
     {
         return PartialsTestCases.Spacecraft(start).PropagateWithVariational(new TimeSystem.Window(Start, end),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { _cases.Earth } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { _cases.Earth } },
             options);
     }
 

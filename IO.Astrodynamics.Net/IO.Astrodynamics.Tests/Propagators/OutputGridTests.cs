@@ -83,7 +83,7 @@ public class OutputGridTests
 
     private static PropagationOptions Options(string integrator, double outputStep) => new()
     {
-        Integrator = Integrator(integrator), OutputStep = TimeSpan.FromSeconds(outputStep)
+        Integrator = Integrator(integrator)
     };
 
     /// <summary>
@@ -273,7 +273,7 @@ public class OutputGridTests
         IntegratorOptions settings = integrator == "RK"
             ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
             : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(vvStep) };
-        var options = new PropagationOptions { Integrator = settings, OutputStep = TimeSpan.FromSeconds(60.0) };
+        var options = new PropagationOptions { Integrator = settings};
         var window = new Window(Start, Start.AddSeconds(3590.0));
         var formerGrid = new Window(Start, Start.AddSeconds(3600.0));
 

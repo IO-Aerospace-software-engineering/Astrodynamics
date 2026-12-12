@@ -60,7 +60,7 @@ public class CovarianceValidationTests : IClassFixture<ReferenceCases>
         var spacecraft = new Spacecraft(-1966, "COVARIANCE", 100.0, start, 1000.0, new Clock("covariance", 65536), 10.0,
             2.2, null, 1.5);
         var solution = spacecraft.PropagateWithVariational(new TimeSystem.Window(start.Epoch, start.Epoch + referenceCase.Duration),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromHours(1.0), ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = referenceCase.Bodies, AtmosphericDrag = referenceCase.AtmosphericDrag, SolarRadiationPressure = referenceCase.SolarRadiationPressure },
             options);
         int columns = 6 + (parameters == ForceParameters.None ? 0 : 1);
         int dimension = 6 + (options.ConsiderParameters == null ? 0 : 1);

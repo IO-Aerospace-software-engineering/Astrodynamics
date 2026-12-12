@@ -61,7 +61,6 @@ public class MassDependentForcesTests
     private static PropagationOptions Options(string kind, string force) => new()
     {
         Integrator = IntegratorOptions(kind),
-        OutputStep = Output,
         AtmosphericDrag = force == "drag",
         SolarRadiationPressure = force == "srp",
         AlbedoRadiationPressure = force == "albedo",

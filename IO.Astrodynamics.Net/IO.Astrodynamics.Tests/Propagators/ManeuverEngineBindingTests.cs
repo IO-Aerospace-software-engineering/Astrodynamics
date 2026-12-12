@@ -97,13 +97,13 @@ public class ManeuverEngineBindingTests
         switch (path)
         {
             case "Propagate":
-                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator(), OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }));
+                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }));
             case "PropagateDefault":
-                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, OutputStep = Output, ThirdBodies = bodies }));
+                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies }));
             case "Constructor":
                 return Record.Exception(() =>
                 {
-                    var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integrator(), OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                    var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = integrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                     propagator.Propagate();
                 });
             case "Scenario":
@@ -113,13 +113,13 @@ public class ManeuverEngineBindingTests
                 scenario.AddCelestialItem(earth);
                 scenario.AddSpacecraft(spacecraft);
                 return Record.Exception(() => scenario.Simulate(path == "Scenario"
-                    ? new PropagationOptions { Integrator = integrator(), OutputStep = Output, CovariancePropagation = CovariancePropagationOptions.None }
-                    : new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, OutputStep = Output }));
+                    ? new PropagationOptions { Integrator = integrator(), CovariancePropagation = CovariancePropagationOptions.None }
+                    : new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }}));
             }
             case "Batch":
             case "BatchDefault":
             {
-                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = path == "Batch" ? integrator() : new VVIntegratorOptions { Step = Output }, OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = path == "Batch" ? integrator() : new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 var result = BatchPropagator.Propagate([task]).Results.Single();
                 Assert.False(result.Succeeded);
                 Assert.Null(result.Solution);
@@ -212,7 +212,7 @@ public class ManeuverEngineBindingTests
 
         var spacecraft = NewSpacecraft(earth, out var ownEngine, orbit: orbit);
         spacecraft.SetManeuvers(new ApogeeHeightManeuver(7300e3, ownEngine, epoch, TimeSpan.Zero, earth));
-        spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator(), OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator(), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         Assert.Single(spacecraft.ExecutedManeuvers);
 
         var other = NewSpacecraft(earth, out var otherEngine);
@@ -263,7 +263,7 @@ public class ManeuverEngineBindingTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var spacecraft = NewSpacecraft(earth, out var ownEngine);
         spacecraft.SetManeuvers(new ApogeeHeightManeuver(7300e3, ownEngine, Epoch, TimeSpan.Zero, earth));
-        spacecraft.Propagate(Window, new PropagationOptions { Integrator = integrator(), OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(Window, new PropagationOptions { Integrator = integrator(), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         Assert.Single(spacecraft.ExecutedManeuvers);
 
         var other = NewSpacecraft(earth, out var otherEngine);
@@ -382,7 +382,7 @@ public class ManeuverEngineBindingTests
         // Added, the same engine is accepted and fires
         spacecraft.AddEngine(engine);
         spacecraft.SetManeuvers(maneuver);
-        spacecraft.Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         Assert.Same(maneuver, Assert.Single(spacecraft.ExecutedManeuvers));
         Assert.True(maneuver.FuelBurned > 0.0);
     }
@@ -432,7 +432,7 @@ public class ManeuverEngineBindingTests
         double m0 = spacecraft.DryOperatingMass + Fuel;
 
         // Act
-        spacecraft.Propagate(Window, new PropagationOptions { Integrator = IntegratorOf(integratorName)(), OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(Window, new PropagationOptions { Integrator = IntegratorOf(integratorName)(), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: Tsiolkovsky's closed form, m0 (1 − exp(−Δv / (Isp g0))), g0 = 9.80665 m/s²
         double dv = maneuver.DeltaV.Magnitude();
@@ -455,7 +455,7 @@ public class ManeuverEngineBindingTests
         spacecraft.SetManeuvers(new ProgradeAttitude(Epoch, TimeSpan.FromMinutes(30.0), earth));
 
         // Act
-        spacecraft.Propagate(Window, new PropagationOptions { Integrator = IntegratorOf(integratorName)(), OutputStep = Output, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        spacecraft.Propagate(Window, new PropagationOptions { Integrator = IntegratorOf(integratorName)(), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the front of the record along the unit velocity at the outputs
         double worst = 0.0;

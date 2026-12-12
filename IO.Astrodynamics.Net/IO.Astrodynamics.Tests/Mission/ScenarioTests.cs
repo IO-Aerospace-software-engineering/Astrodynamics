@@ -90,7 +90,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddSite(site);
 
             //Propagate site
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
             var res = site.GetEphemeris(window, TestHelpers.EarthAtJ2000, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromHours(1));
             var orbitalParametersEnumerable = res as Astrodynamics.OrbitalParameters.OrbitalParameters[] ?? res.ToArray();
             Assert.Equal(new Vector3(4054782.9682010966, -4799280.7492771307, 1100392.3676426695), orbitalParametersEnumerable.ElementAt(0).ToStateVector().Position,
@@ -170,7 +170,7 @@ namespace IO.Astrodynamics.Tests.Mission
 
             scenario.AddSpacecraft(spacecraft);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
             // Read maneuver results. Each thrust window opens f dt before its impulse, f the lead of the centroid of the
             // burn's acceleration, about 0.504 here (#335): 1.32, 2.90, 1.58 and 1.50 s later than with the fixed 0.666 before
@@ -263,7 +263,7 @@ namespace IO.Astrodynamics.Tests.Mission
 
             scenario.AddSpacecraft(spacecraft);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
             // Read maneuver results
             Assert.Equal(TimeSystem.Time.Parse("2024-07-30T13:49:39.1833013 TDB"), progradeAttitude.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
@@ -392,7 +392,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddSpacecraft(spacecraft);
 
             {
-                var summary1 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+                var summary1 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
                 // Read maneuver results
                 // The windows of PropagateSpacecraft, the burn's acceleration centred on each impulse (#335)
@@ -450,7 +450,7 @@ namespace IO.Astrodynamics.Tests.Mission
 
                 Assert.Equal(2281.5771732185044, summary1.SpacecraftSummaries.First().FuelConsumption, 2);
             }
-            var summary2 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            var summary2 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
             // Read maneuver results
             Astrodynamics.Maneuver.Maneuver maneuver2 = spacecraft.Maneuvers[0];
             Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
@@ -536,7 +536,7 @@ namespace IO.Astrodynamics.Tests.Mission
             spacecraft.AddCircularInstrument("CAM601", 80.0 * IO.Astrodynamics.Constants.Deg2Rad, Vector3.VectorZ, Vector3.VectorX, Vector3.VectorX, naifId: -1785601, model: "mod1");
 
             scenario.AddSpacecraft(spacecraft);
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) });
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
 
             LabelAssert.Equal(scenario.Window, summary.Window);
             Assert.Single(summary.SpacecraftSummaries);
@@ -563,7 +563,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Scenario scenario = new Scenario("scn100", mission, new Window(start, end));
             scenario.AddStar(star);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }, OutputStep = TimeSpan.FromDays(365.0) });
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }});
 
             LabelAssert.Equal(scenario.Window, summary.Window);
 
@@ -594,7 +594,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.False(star.IsPropagated);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }, OutputStep = TimeSpan.FromDays(365.0) });
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }});
 
             // Assert
             Assert.True(star.IsPropagated);
@@ -614,8 +614,8 @@ namespace IO.Astrodynamics.Tests.Mission
             second.AddStar(star);
 
             // Act: the star's step is the propagator's step here (the window over 1000 is shorter)
-            first.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }, OutputStep = TimeSpan.FromDays(1.0) });
-            second.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromHours(12.0) }, OutputStep = TimeSpan.FromHours(12.0) });
+            first.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
+            second.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromHours(12.0) }});
 
             // Assert: the second simulation's states alone, as Spacecraft.Propagate replaces its states
             var replaced = IO.Astrodynamics.Tests.Body.StarTests.Grid(firstWindow, TimeSpan.FromDays(1.0))
@@ -643,7 +643,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.False(star.IsPropagated);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step });
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
 
             // Assert: the stored states exist, and SPICE reads them back from the SPK the star writes, against the catalog
             // position moved along its straight line (#718): after k steps of 365 days, dt = 365 k / 365.25 Julian years,
@@ -717,9 +717,9 @@ namespace IO.Astrodynamics.Tests.Mission
             var velocityVerlet = CreateLeoSpacecraft(-1811, "VVC", window.StartDate);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None });
-            reference.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = step, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
-            velocityVerlet.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step, ThirdBodies = scenario.CelestialBodies.ToArray() });
+            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, CovariancePropagation = CovariancePropagationOptions.None });
+            reference.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
+            velocityVerlet.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = scenario.CelestialBodies.ToArray() });
 
             // Assert: the same integrator gives bit-identical states, the default one does not.
             Assert.True(simulated.IsPropagated);
@@ -790,7 +790,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddSpacecraft(spacecraft);
 
             // Act
-            var exception = await Assert.ThrowsAsync<ArgumentException>(() => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0) })));
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }})));
 
             // Assert
             Assert.Equal("spacecraft", exception.ParamName);
@@ -808,7 +808,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Astrodynamics.Mission.Mission mission = new Astrodynamics.Mission.Mission("mission04");
             Scenario scenario = new Scenario("scn1", mission, new Window(startPropagator, end));
             Assert.Throws<ArgumentNullException>(() => scenario.AddSpacecraft(null));
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0) }));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }}));
         }
 
         /// <summary>
@@ -868,7 +868,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddCelestialItem(new Barycenter(6));
             scenario.AddCelestialItem(new Barycenter(7));
             scenario.AddCelestialItem(new Barycenter(8));
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(100.0) }, OutputStep = TimeSpan.FromSeconds(100.0) });
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(100.0) }});
 
             var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
             var moonSV = moon.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
@@ -919,7 +919,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario.AddCelestialItem(new Barycenter(6));
                 scenario.AddCelestialItem(new Barycenter(7));
                 scenario.AddCelestialItem(new Barycenter(8));
-                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step });
+                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
 
                 var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 
@@ -1000,7 +1000,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario.AddCelestialItem(new Barycenter(6));
                 scenario.AddCelestialItem(new Barycenter(7));
                 scenario.AddCelestialItem(new Barycenter(8));
-                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step });
+                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
 
                 var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 
@@ -1074,7 +1074,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario10s.AddCelestialItem(new Barycenter(5));
                 scenario10s.AddCelestialItem(new Barycenter(6));
                 var step = TimeSpan.FromSeconds(stepSize);
-                var summary2 = scenario10s.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, OutputStep = step });
+                var summary2 = scenario10s.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
 
                 var spc10SV = spc10s.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 

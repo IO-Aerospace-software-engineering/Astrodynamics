@@ -550,7 +550,7 @@ public class StarVelocityTests
         var spacecraft = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-731005, "AboutBarnard", 1000.0, aboutStar, 10000.0, new IO.Astrodynamics.Body.Spacecraft.Clock("clk731", 256));
 
         // Act
-        spacecraft.Propagate(new Window(epoch, epoch.AddHours(6.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [sun] });
+        spacecraft.Propagate(new Window(epoch, epoch.AddHours(6.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = [sun] });
         var start = spacecraft.GetEphemeris(epoch, sun, Frames.Frame.ICRF, Aberration.None);
 
         // Assert

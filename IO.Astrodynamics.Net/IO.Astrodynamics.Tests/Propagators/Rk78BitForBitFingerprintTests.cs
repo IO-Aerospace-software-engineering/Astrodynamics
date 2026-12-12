@@ -153,7 +153,6 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
                 AbsoluteTolerance = tolerance, RelativeTolerance = tolerance, InitialStep = TimeSpan.FromSeconds(60.0),
                 MinStep = TimeSpan.FromMilliseconds(1.0), MaxStep = TimeSpan.FromSeconds(300.0)
             },
-        OutputStep = outputStep,
         ThirdBodies = thirdBodies,
         AtmosphericDrag = drag,
         SolarRadiationPressure = srp,
@@ -298,7 +297,6 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, new PropagationOptions
         {
             Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) },
-            OutputStep = TimeSpan.FromSeconds(30.0),
             ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody },
             AtmosphericDrag = true, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None

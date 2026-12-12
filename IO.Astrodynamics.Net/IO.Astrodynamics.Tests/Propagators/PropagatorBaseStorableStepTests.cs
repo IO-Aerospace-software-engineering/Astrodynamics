@@ -98,7 +98,7 @@ public class PropagatorBaseStorableStepTests
     {
         // Arrange: a spacecraft run once, its attitude executed
         var spacecraft = NewSpacecraft();
-        spacecraft.Propagate(TenMinutes, new PropagationOptions { OutputStep = OutputStep });
+        spacecraft.Propagate(TenMinutes, new PropagationOptions { });
         var plan = spacecraft.Maneuvers.ToArray();
         var executed = spacecraft.ExecutedManeuvers;
         var stored = spacecraft.LastPropagation;

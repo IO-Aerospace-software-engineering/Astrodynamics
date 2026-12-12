@@ -62,7 +62,7 @@ public class DefaultIntegratorFiguresTests
 
     private static PropagationOptions Options(IntegratorOptions integrator) => new()
     {
-        Integrator = integrator, OutputStep = TimeSpan.FromSeconds(60.0)
+        Integrator = integrator
     };
 
     /// <summary>

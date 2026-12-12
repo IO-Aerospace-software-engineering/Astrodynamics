@@ -432,7 +432,7 @@ public class PropagateTests
         scenario.AddCelestialItem(earth);
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0)
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }
         });
         return spacecraft.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None).Position;
     }
@@ -518,7 +518,7 @@ public class PropagateTests
         scenario.AddCelestialItem(center);
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0),
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, 
             AtmosphericDrag = drag, SolarRadiationPressure = true
         });
         return spacecraft;

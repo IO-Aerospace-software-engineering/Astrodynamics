@@ -55,7 +55,7 @@ public class ExportCheckTests
         scenario.AddSpacecraft(spacecraft);
         scenario.AddSite(new Site(799, siteName, earth, new Planetodetic(0.4, -0.6, 120.0)));
         scenario.AddStar(new Star(799, starName, 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0, start));
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
+        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
         return scenario;
     }
 

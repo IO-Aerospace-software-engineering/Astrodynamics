@@ -282,7 +282,7 @@ public class ClaudeMdExamplesTests
         var spacecraft = SpacecraftWithEngine(naifId, out var engine, "2024-001A");
         impulse = new ApogeeHeightManeuver(7000000.0, engine, Epoch, TimeSpan.Zero, Earth);
         spacecraft.SetManeuvers(impulse);
-        spacecraft.Propagate(new Window(Epoch, Epoch.AddHours(2.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = [Earth] });
+        spacecraft.Propagate(new Window(Epoch, Epoch.AddHours(2.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = [Earth] });
         return spacecraft;
     }
 
@@ -326,7 +326,7 @@ public class ClaudeMdExamplesTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
         var spacecraft = new Spacecraft(-6730, "CLAUDEMD6730", 100.0, Orbit(), 10000.0, NewClock("CLAUDEMD6730_CLK"));
-        var exception = Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(new Window(Epoch, Epoch.AddHours(1)), spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(1.0), ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody] }));
+        var exception = Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(new Window(Epoch, Epoch.AddHours(1)), spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody] }));
         Assert.Equal("celestialBodies", exception.ParamName);
 
         Assert.NotNull(ClaudeMdExamples.Net12(Epoch, new Window(Epoch, Epoch.AddHours(1)), NewClock("CLAUDEMD12B_CLK")));

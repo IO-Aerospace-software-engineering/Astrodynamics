@@ -74,7 +74,7 @@ public class DenseAirStepControlTests
     {
         var parameters = ForceParameters.DragCoefficient | (srp ? ForceParameters.ReflectivityCoefficient : 0);
         return NewSpacecraft(body, altitude).PropagateWithVariational(Window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, SolarRadiationPressure = srp },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true, SolarRadiationPressure = srp },
             new VariationalOptions(parameters, IncludeInStepControl: includeInStepControl));
     }
 
@@ -153,13 +153,13 @@ public class DenseAirStepControlTests
         var reference = Propagate(body, 200e3, 1e-12, true);
         var solutions = new (string Path, PropagationSolution Solution)[]
         {
-            ("builder, state transition only", new CentralBodyPropagator(Window, NewSpacecraft(body, 200e3, -1431), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
-            ("builder, covariance", new CentralBodyPropagator(Window, WithP0(-1432), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = covariance ?? CovariancePropagationOptions.None }).Propagate()),
-            ("constructor", new CentralBodyPropagator(Window, NewSpacecraft(body, 200e3, -1433), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
-            ("spacecraft", NewSpacecraft(body, 200e3, -1434).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = covariance with { Mode = CovariancePropagationMode.StateTransitionOnly } })),
+            ("builder, state transition only", new CentralBodyPropagator(Window, NewSpacecraft(body, 200e3, -1431), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
+            ("builder, covariance", new CentralBodyPropagator(Window, WithP0(-1432), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = covariance ?? CovariancePropagationOptions.None }).Propagate()),
+            ("constructor", new CentralBodyPropagator(Window, NewSpacecraft(body, 200e3, -1433), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None }).Propagate()),
+            ("spacecraft", NewSpacecraft(body, 200e3, -1434).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = covariance with { Mode = CovariancePropagationMode.StateTransitionOnly } })),
             ("batch", BatchPropagator.Propagate(new[]
             {
-                new PropagationTask(NewSpacecraft(body, 200e3, -1435), Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })
+                new PropagationTask(NewSpacecraft(body, 200e3, -1435), Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = true, CovariancePropagation = stateTransition ?? CovariancePropagationOptions.None })
             }).Results[0].Solution)
         };
 
@@ -192,7 +192,7 @@ public class DenseAirStepControlTests
 
         // Act
         var solution = spacecraft.PropagateWithVariational(window,
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = window.Length, ThirdBodies = new CelestialItem[] { body, SolarSystemObjects.Stars.SunBody }, AtmosphericDrag = true, SolarRadiationPressure = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { body, SolarSystemObjects.Stars.SunBody }, AtmosphericDrag = true, SolarRadiationPressure = true },
             new VariationalOptions(ForceParameters.DragCoefficient | ForceParameters.ReflectivityCoefficient, IncludeInStepControl: true));
         int shadowed = Enumerable.Range(1, 59).Count(minute =>
         {
@@ -237,7 +237,7 @@ public class DenseAirStepControlTests
 
             // Act
             var solution = ssb.PropagateWithVariational(Window,
-                new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Window.Length, ThirdBodies = bodies, AtmosphericDrag = true },
+                new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, AtmosphericDrag = true },
                 new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true));
 
             // Assert
@@ -292,7 +292,7 @@ public class DenseAirStepControlTests
         // not what stops it
         var body = Body("US 1976");
         InvalidOperationException Propagate(bool includeInStepControl) => Assert.Throws<InvalidOperationException>(
-            () => NewSpacecraft(body, 400e3).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-20, RelativeTolerance = 1e-20 }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, CovariancePropagation = new CovariancePropagationOptions { IncludeInStepControl = includeInStepControl } }));
+            () => NewSpacecraft(body, 400e3).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-20, RelativeTolerance = 1e-20 }, ThirdBodies = new CelestialItem[] { body }, CovariancePropagation = new CovariancePropagationOptions { IncludeInStepControl = includeInStepControl } }));
         static string Error(Exception exception) =>
             exception.Message.Split(' ').Single(word => word.StartsWith("Error=")).TrimEnd(',');
 
@@ -329,7 +329,7 @@ public class DenseAirStepControlTests
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => NewSpacecraft(body, 200e3)
             .PropagateWithVariational(Window,
-                new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12, MinStep = TimeSpan.FromSeconds(minStepSize) }, OutputStep = Window.Length, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true },
+                new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12, MinStep = TimeSpan.FromSeconds(minStepSize) }, ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = true },
                 new VariationalOptions(ForceParameters.DragCoefficient, IncludeInStepControl: true)));
 
         // Assert

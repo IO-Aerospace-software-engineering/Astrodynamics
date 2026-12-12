@@ -97,7 +97,7 @@ public sealed class WriteKernelsTests : IDisposable
         IntegratorOptions options = integrator == "RK78"
             ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
             : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
-        spacecraft.Propagate(window, new PropagationOptions { Integrator = options, OutputStep = TimeSpan.FromSeconds(10.0), ThirdBodies = [earth, sun] });
+        spacecraft.Propagate(window, new PropagationOptions { Integrator = options, ThirdBodies = [earth, sun] });
         Assert.Contains(spacecraft.ExecutedManeuvers, x => x is ImpulseManeuver);
         return spacecraft;
     }
@@ -1051,7 +1051,7 @@ public sealed class WriteKernelsTests : IDisposable
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         spacecraft.Propagate(new Window(Start, Start.AddMinutes(5.0)), new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, OutputStep = TimeSpan.FromSeconds(10.0),
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, 
             ThirdBodies = [earth, new CelestialBody(Stars.Sun)]
         });
         using var kernels = spacecraft.WriteKernels(target);

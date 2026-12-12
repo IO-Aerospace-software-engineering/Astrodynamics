@@ -47,7 +47,7 @@ public class BatchPropagatorTests
 
     private static PropagationTask CreateTask(Spacecraft sc)
     {
-        return new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } });
+        return new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } });
     }
 
     #endregion
@@ -62,7 +62,7 @@ public class BatchPropagatorTests
         var bodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody };
 
         // Direct propagation
-        var directSolution = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = bodies });
+        var directSolution = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
 
         // Batch propagation
         var batchResult = BatchPropagator.Propagate(new[] { CreateTask(sc2) });
@@ -123,8 +123,8 @@ public class BatchPropagatorTests
         var bodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody };
 
         // Sequential
-        var sol1 = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = bodies });
-        var sol2 = sc2.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = bodies });
+        var sol1 = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
+        var sol2 = sc2.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
 
         // Parallel batch
         var batchResult = BatchPropagator.Propagate(new[]
@@ -254,7 +254,7 @@ public class BatchPropagatorTests
             {
                 AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0)
             },
-            OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
+            ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
             CovariancePropagation = CovariancePropagationOptions.None
         });
 
@@ -333,7 +333,7 @@ public class BatchPropagatorTests
             var sc = new Spacecraft(-(11001 + i), $"GeoSat{i}", 100.0, orbit,
                 10000.0, new Clock($"clk{i}", 256));
 
-            tasks.Add(new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0) }, OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None }));
+            tasks.Add(new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0) }, ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None }));
         }
 
         var result = BatchPropagator.Propagate(tasks);

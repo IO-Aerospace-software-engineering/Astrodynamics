@@ -410,7 +410,7 @@ public class PropagationFrameOrientationCacheTests
         int id = -622100 - (int)(endFromCoverageEnd + 31.0) * 10 - (int)(length - 3600.0);
         var spacecraft = new Spacecraft(id, $"KR1{-id}", 100.0, leo, 1000.0, new Clock($"KR1{-id}CLK", 256));
 
-        void Propagate() => spacecraft.Propagate(new Window(start, end), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        void Propagate() => spacecraft.Propagate(new Window(start, end), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         if (throws)
         {
@@ -443,7 +443,6 @@ public class PropagationFrameOrientationCacheTests
         return new CentralBodyPropagator(new Window(start, TimeSpan.FromHours(2.0)), spacecraft, new PropagationOptions
         {
             Integrator = OnDemandIntegrator(velocityVerlet),
-            OutputStep = TimeSpan.FromSeconds(60.0),
             ThirdBodies = thirdBodies,
             AtmosphericDrag = drag,
             CovariancePropagation = CovariancePropagationOptions.None
@@ -555,7 +554,6 @@ public class PropagationFrameOrientationCacheTests
                 new PropagationOptions
                 {
                     Integrator = OnDemandIntegrator(velocityVerlet),
-                    OutputStep = TimeSpan.FromSeconds(60.0),
                     CovariancePropagation = CovariancePropagationOptions.None
                 });
             return (propagator, spacecraft);

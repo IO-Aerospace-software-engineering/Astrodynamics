@@ -780,14 +780,14 @@ public class PropagatedArcsTests
                 var scenario = new Scenario("S" + runName, new IO.Astrodynamics.Mission.Mission("m" + runName), window);
                 foreach (var body in bodies) scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(sc);
-                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, CovariancePropagation = CovariancePropagationOptions.None });
+                scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None });
                 solution = sc.LastPropagation;
                 if (solution == null)
                 {
                     // The Velocity-Verlet path keeps no solution: that of a twin propagated by Spacecraft.Propagate with the
                     // scenario's bodies, in its order, whose stored states are compared with the scenario's
                     var (twin, twinChain) = Build(naifId - 100000, runName + "T");
-                    solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
+                    solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
                     reference = twinChain;
                     var a = sc.PropagatedStates;
                     var b = twin.PropagatedStates;
@@ -798,7 +798,7 @@ public class PropagatedArcsTests
             }
             else
             {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), OutputStep = step, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                solution = sc.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
             }
 
             var run = new ArcRun

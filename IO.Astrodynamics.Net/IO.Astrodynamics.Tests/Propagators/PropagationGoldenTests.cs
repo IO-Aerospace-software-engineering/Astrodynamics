@@ -191,7 +191,7 @@ public class PropagationGoldenTests
             null, 1.5);
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddHours(3.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon }, AtmosphericDrag = true, SolarRadiationPressure = true },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon }, AtmosphericDrag = true, SolarRadiationPressure = true },
             options);
     }
 
@@ -207,7 +207,7 @@ public class PropagationGoldenTests
         var spacecraft = new Spacecraft(-1952, "GOLDEN2", 2000.0, orbit, 5000.0, new Clock("golden2", 65536));
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddDays(1.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(600.0), ThirdBodies = new CelestialItem[] { earth, moon, sun } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon, sun } },
             options);
     }
 
@@ -229,7 +229,7 @@ public class PropagationGoldenTests
         spacecraft.SetManeuvers(new ApogeeHeightManeuver(8378137.0, engine, Start, TimeSpan.Zero, earth));
 
         return spacecraft.PropagateWithVariational(new Window(Start, Start.AddHours(4.0)),
-            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = new CelestialItem[] { earth, moon, sun } },
+            new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { earth, moon, sun } },
             options);
     }
 

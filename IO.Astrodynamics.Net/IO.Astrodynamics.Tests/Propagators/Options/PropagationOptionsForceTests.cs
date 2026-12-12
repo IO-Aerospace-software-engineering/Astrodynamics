@@ -54,7 +54,7 @@ public class PropagationOptionsForceTests
 
     private static PropagationOptions Options(double tolerance, params CelestialItem[] thirdBodies) => new()
     {
-        Integrator = Rk78(tolerance), OutputStep = TimeSpan.FromSeconds(60), ThirdBodies = thirdBodies,
+        Integrator = Rk78(tolerance), ThirdBodies = thirdBodies,
         CovariancePropagation = CovariancePropagationOptions.None
     };
 

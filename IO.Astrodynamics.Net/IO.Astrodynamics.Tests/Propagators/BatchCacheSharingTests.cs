@@ -45,7 +45,7 @@ public class BatchCacheSharingTests
     private PropagationOptions Options(CelestialItem[] bodies) => new()
     {
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-9, RelativeTolerance = 1e-9 },
-        OutputStep = TimeSpan.FromSeconds(60.0), ThirdBodies = bodies,
+        ThirdBodies = bodies,
         CovariancePropagation = CovariancePropagationOptions.None
     };
 

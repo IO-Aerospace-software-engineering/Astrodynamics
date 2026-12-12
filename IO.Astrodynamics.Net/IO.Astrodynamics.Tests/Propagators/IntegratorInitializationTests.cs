@@ -189,7 +189,7 @@ public class IntegratorInitializationTests
         // Act
         new CentralBodyPropagator(window, given, NewIntegrator("RK78", earth)).Propagate();
 
-        new CentralBodyPropagator(window, built, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = Step, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
+        new CentralBodyPropagator(window, built, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
 
         // Assert
         Assert.Equal(built.PropagatedStates.Length, given.PropagatedStates.Length);
@@ -375,7 +375,6 @@ public class IntegratorInitializationTests
                     Integrator = kind == "RK78"
                         ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }
                         : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-                    OutputStep = Step,
                     Geopotential = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), leo);

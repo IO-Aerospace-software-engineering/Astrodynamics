@@ -89,10 +89,10 @@ public class SsbModeThirdBodyTests
 
         // Act
         var first = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5761)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         double nudged = System.Math.BitIncrement(tolerance);
         var second = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5762)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = nudged, RelativeTolerance = nudged }, OutputStep = Output, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = nudged, RelativeTolerance = nudged }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         int steps = Steps(first);
@@ -127,7 +127,7 @@ public class SsbModeThirdBodyTests
     {
         // Act
         var solution = NewSpacecraft(SsbState(Frames.Frame.ICRF), -5771)
-            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, OutputStep = Output, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
+            .Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         int steps = Steps(solution);
@@ -156,8 +156,8 @@ public class SsbModeThirdBodyTests
         if (integrator == "RK") id -= 10;
 
         PropagationSolution Propagate(Frames.Frame f, int naifId) => integrator == "VV"
-            ? NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, OutputStep = Output, ThirdBodies = Bodies() })
-            : NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, OutputStep = Output, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
+            ? NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = Bodies() })
+            : NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act
         var twin = Propagate(frame, id);
