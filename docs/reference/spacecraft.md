@@ -719,40 +719,39 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, Velocity-Verlet
   and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
   2025-01-19, `AttitudeRecordTests`; the worst over Linux x64, Windows x64 and macOS arm64, CI run 41522747911,
-  2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three):
+  2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three; the rows of the
+  attitude, its rate and the spacecraft frame since 12.0.0 measured again, Linux x64, 2026-12-12):
 
   | Quantity | Worst |
   |---|---:|
-  | The library's attitude against `pxform` on its CK, outside the 1 µs before the changes | 6.1e-10 rad (2024), 1.3e-9 rad (2026) |
-  | The instrument axes against `pxform(instrument, J2000)` | 6.1e-10 rad (2024), 1.3e-9 rad (2026) |
-  | The attitude at the entries against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |
-  | Between the entries, against the law (the interpolation residual at 10 s outputs) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
+  | The library's attitude against the closed form of its law, at every epoch (since 12.0.0, #955 C9: the law on the solution) | 7.2e-16 rad, SSB mode included |
+| The library's attitude against `pxform` on its CK at its nodes and over a discrete attitude, outside the 1 µs before the changes (since 12.0.0, where the CK holds the law; 6.1e-10 rad in 2024 and 1.3e-9 rad in 2026 before, the SLERP of the same samples read between them) | 1.0e-15 rad |
+  | The instrument axes against `pxform(instrument, J2000)`, at the nodes of the CK | 1.2e-15 rad (6.1e-10 rad and 1.3e-9 rad before 12.0.0) |
+  | The CK at its nodes against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |
+  | The CK between its nodes, against the law (the interpolation residual at a grid of 10 s; the attitude read before 12.0.0) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
   | A discrete attitude against its closed form | 4.8e-16 rad; 3.5e-12 rad in SSB mode, 4.0e-16 rad since the TRIAD after an impulse is a sampled law (#539; CI run 46982366452) |
-  | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 2.3e-5 rad/s |
+  | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 1.0e-6 rad/s, one-sided within 0.5 s of the ends of an interval (2.3e-5 rad/s before 12.0.0, the rate of the interpolation) |
   | The stored states of 11.x against the solution rotated to ICRF by `pxform`, at the outputs (since 12.0.0 a read is the solution rotated to ICRF) | 0, in every frame and in SSB mode |
   | The positions between the outputs against the solution (RK7(8), whose dense output resolves them; the reads of the stored states of 11.x, the solution itself since 12.0.0) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0). In SSB mode at 1e-10 (#752), 2.2e-4 m, 3.3e-4 m across an impulse (CI run 46982366452, the three platforms; up to 4.0e-4 m over step sequences one to 13 ulps of tolerance apart, the TRIAD factories of #677 included); 2.3e-3 m at 1e-12, where the step control follows the noise floor of SSB mode (#389) and the rounding of the heliocentric position accumulates over 10 to 100 times more steps |
-  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame | 3.9e-3 m, 1.0e-5 m/s (2024); 8.8e-3 m, 2.1e-5 m/s (2026); 2.35e-3 m, 5.9e-6 m/s in SSB mode, 2.6e-3 m across an impulse (CI run 41651463194; 2.5e-3 m at 1e-10 since #752, a Velocity-Verlet case, CI run 46982366452; across an impulse the worst on Linux, in the Validation category; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
+  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame, at the nodes of the CK | 5.3e-4 m, 6.1e-7 m/s (2024); 4.6e-4 m, 5.3e-7 m/s (2026); 5.9e-5 m, 1.2e-7 m/s in SSB mode, 1.8e-3 m and 6.2e-7 m/s across an impulse (the agreement of the SPK with its states; before 12.0.0, at every epoch, 3.9e-3 m and 1.0e-5 m/s, 8.8e-3 m and 2.1e-5 m/s in 2026, the floor of the CK times the distance; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
   | The managed occultation of the Sun by the Earth from GALACTIC, against its ICRF twin and `gfoclt` on the SPK | within one tick (100 ns); 4.0e-7 s |
 
-  The angular velocity of the CK's model is the rate of the SLERP of each interval, its mean at the samples, linear in
-  between: a property of the step of the record (`OutputStep`), like the interpolation residual. Two further figures are agreements, not
-  accuracies: the library's angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, 9.9e-13 rad/s
-  (1.5e-12 rad/s in 2026), and its positions against `spkezr` on its SPK, two interpolations of the same states in 11.x,
-  7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8 segment of the
-  native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m in SSB mode, 1.7e-3 m
-  at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
+  The angular velocity of the CK at its nodes is the rate of the law, the central difference of the law over ±0.5 s
+  (#955, C9), linear between them in the CK's model. Two further figures are agreements, not accuracies: the library's
+  angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, at its nodes, 2.3e-18 rad/s (9.9e-13
+  rad/s before 12.0.0, between them), and its positions against `spkezr` on its SPK, two interpolations of the same
+  states in 11.x, 7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8
+  segment of the native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m
+  in SSB mode, 1.7e-3 m at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst
+  on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
 
-  The interpolation residual grows as the square of the step of the record, `OutputStep`: on the orbit of the tests (a = 6 778 km,
-  e = 0.001, i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and
-  2.1e-3 rad at 1, 10 and 60 s outputs, the TRIAD after an impulse 5.9e-5 rad at 10 s (the worst at 10 s since #539, on
-  the three platforms), a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s (`AttitudeRecordTests`); on the worst inclined
-  state of the design of #537 (its reader 3, a probe on the DLLs of the base and of the prototype), 8.1e-7, 8.1e-5 and
-  2.9e-3 rad; on a circular equatorial orbit, where the attitude turns at a constant rate about a fixed axis, 1.1e-10 rad
-  (the same reader). A shorter step lowers it: the record is not densified between its samples (#537, choice 1,
-  kept for #592). At 300 and 600 s the front axis of a nadir attitude is 2.0° and 7.3° off nadir on that orbit, and
-  near the opposite of the body axis a single-vector law turns its roll by a full turn that the samples cut across (π in
-  roll and 1.037° off nadir in #592's case at 60 s, the CK alike); the figures, what the residual does and does not
-  reach, and how to reduce it are in [Attitudes, Frames and interpolation](attitudes.md#frames-and-interpolation).
+  Between its nodes the CK is the SLERP of the law, off it by a residual that grows as the square of its grid,
+  `OutputStep` until the kernels take a step of their own: on the orbit of the tests (a = 6 778 km, e = 0.001,
+  i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and 2.1e-3 rad at
+  1, 10 and 60 s, the TRIAD after an impulse 5.9e-5 rad at 10 s, a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s;
+  near the opposite of the body axis a single-vector law turns its roll by a full turn that the nodes cut across (π in
+  roll and 1.037° off nadir in #592's case at 60 s). The attitude the library reads is the law itself, without that
+  residual since 12.0.0 ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)).
 
 `SpiceApi.ReadOrientation` and `SpiceApi.WriteOrientation` are the raw C-matrix pair of `ckgpav_c` and `ckw03_c`
 ([SpiceApi](spice-api.md#orientation-kernels)); a CK segment without angular velocity is read by `ckgp_c`, with a zero
