@@ -574,6 +574,12 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     /// ill-conditioned: gftfov moved by 1.2e-6 s, the managed search on the propagated spacecraft by 3.7e-5 s, the same
     /// search on its kernels by 9.4e-4 s, the two managed results (the same code on states a fraction of a millimetre
     /// apart) 9.6e-4 s from each other (7.1e-5 s before). The rows past their limits take twice the new figure.
+    /// Measured again with #955 (C10, CI run 48975625243, the same on the three platforms): the kernels are written over the
+    /// solution in the scale of the time argument, TT, so the nodes of the SPK are TT ticks where they were the TDB ticks of
+    /// the former output labels, 2692 of 6449 nodes one double of ET (1.2e-7 s) apart, each the state at its own epoch
+    /// (0.76 mm at most, the velocity times that tick); gftfov on the new kernels does not move at 1e-7 s, the managed
+    /// search on them moves at the grazing end of 802 ELLIPSOID LT from 2.2e-6 s to 6.70e-6 s (the same search on an SPK at
+    /// a 60 s step, millimetres off, moves its start by 9e-6 s and leaves its end), so that row takes twice the new figure.
     /// </summary>
     [Theory]
     [InlineData("801 399 POINT NONE", 0, PropagatedLimit, KernelLimit)]
@@ -581,7 +587,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     [InlineData("801 399 ELLIPSOID LT", 1, 4.4e-4, 2.4e-3)]
     [InlineData("801 399 ELLIPSOID LT+S", 0, PropagatedLimit, KernelLimit)]
     [InlineData("802 399 ELLIPSOID NONE", 2, PropagatedLimit, KernelLimit)]
-    [InlineData("802 399 ELLIPSOID LT", 1, 1.4e-5, 6.0e-6)]
+    [InlineData("802 399 ELLIPSOID LT", 1, 1.4e-5, 1.4e-5)]
     [InlineData("802 399 ELLIPSOID LT+S", 2, 1.8e-4, 3.5e-4)]
     [InlineData("802 399 POINT LT", 0, PropagatedLimit, KernelLimit)]
     public void Grazing_MatchesGftfov(string key, int count, double propagatedLimit, double kernelLimit)

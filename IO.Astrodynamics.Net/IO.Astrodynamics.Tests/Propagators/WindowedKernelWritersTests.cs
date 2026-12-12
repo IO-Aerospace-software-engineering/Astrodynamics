@@ -135,7 +135,8 @@ public sealed class WindowedKernelWritersTests : IDisposable
 
     // The error of the SPK against the solution at 60 s and 300 s in LEO, the rows of M3 of the design of #955 (1.2 mm and
     // 20 m over a day with EGM2008 10×10, the Moon and the Sun; here three hours about a point-mass Earth). Thresholds:
-    // twice the worst over Linux x64, Windows x64 and macOS arm64 (MEASURE lines), to be set from the CI of this PR
+    // twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second digit: 3.777e-4 m and
+    // 4.350e-7 m/s at 60 s, 18.61 m and 2.215e-2 m/s at 300 s, the same on the three (CI run 48975625243)
     [Fact]
     public void WriteEphemeris_ItsErrorAgainstTheSolution_IsThatOfItsStep()
     {
@@ -152,8 +153,17 @@ public sealed class WindowedKernelWritersTests : IDisposable
         Assert.True(p300 > 100.0 * p60, $"{p300:E3} m at 300 s against {p60:E3} m at 60 s");
     }
 
-    private const double SpkLeo60Position = 5e-3;
-    private const double SpkLeo60Velocity = 5e-6;
+    private const double SpkLeo60Position = 7.6e-4;
+    private const double SpkLeo60Velocity = 8.7e-7;
+
+    // The velocity SPICE reads 1 µs before an impulse and at it, against the solution: 3.938e-7 m/s and 9.095e-13 m/s on
+    // the three platforms (CI run 48975625243), twice that, rounded up at the second digit
+    private const double SpkBeforeImpulseVelocity = 7.9e-7;
+    private const double SpkAtImpulseVelocity = 1.9e-12;
+
+    // The SPK of WriteKernels at its nodes against the solution, 2.871e-9 m on the three platforms (CI run 48975625243),
+    // twice that, rounded up at the second digit
+    private const double WriteKernelsNodePosition = 5.8e-9;
 
     [Fact]
     public void WriteEphemeris_AnImpulseInsideTheWindow_SplitsTheArcsWithTheStatesOfTheIntegrator()
@@ -189,8 +199,8 @@ public sealed class WindowedKernelWritersTests : IDisposable
             double beforeError = (before.Velocity - solution.GetStateVector(tc.AddSeconds(-1e-6)).Velocity).Magnitude();
             double atError = (at.Velocity - after.Velocity).Magnitude();
             _output.WriteLine($"MEASURE #955 SPK across an impulse at a 7 min step: before {beforeError:E3} m/s, at {atError:E3} m/s");
-            Assert.True(beforeError < 1e-3 * jump, $"{beforeError:E3} m/s before the impulse");
-            Assert.True(atError < 1e-3 * jump, $"{atError:E3} m/s at the impulse");
+            Assert.True(beforeError < SpkBeforeImpulseVelocity, $"{beforeError:E3} m/s before the impulse");
+            Assert.True(atError < SpkAtImpulseVelocity, $"{atError:E3} m/s at the impulse");
         }
         finally
         {
@@ -309,7 +319,7 @@ public sealed class WindowedKernelWritersTests : IDisposable
             }
 
             _output.WriteLine($"MEASURE #955 WriteKernels at its nodes: SPK {position:E3} m, CK {angle:E3} rad");
-            Assert.True(position < SpkLeo60Position, $"{position:E3} m");
+            Assert.True(position < WriteKernelsNodePosition, $"{position:E3} m");
             Assert.True(angle <= Body.AttitudeRecordTests.ManagedAgainstCk, $"{angle:E3} rad");
         }
     }

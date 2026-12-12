@@ -2293,22 +2293,24 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// propagation, after a reset and after a run that ended without one. The conjunction analysis reads the covariance at
         /// the TCA from an RK7(8) one, or replays its variational equations (step 10, E2). It keeps the accepted steps, the
         /// forces of the propagation and their ephemeris cache alive until the next propagation (with
-        /// <see cref="LastForceModel"/> 0.58 MB for one day in LEO with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at
+        /// <see cref="LastForceModel"/> 0.61 MB for one day in LEO with EGM2008 10×10, the Moon, the Sun and drag, RK7(8) at
         /// 1e-9 as at 1e-11, its array of 1456 steps, 0.222 MB, reserved from the 60 s initial step for up to 1456 steps, and
-        /// 1.07 MB with an initial covariance propagated in the run, a covariance per output state; measured by the protocol
-        /// of #790, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no threshold, 0.579 MB and 1.069 MB on Linux
-        /// x64, Windows x64 and macOS arm64 alike in CI run 46639683266, before #955 removed the output states; a
-        /// Velocity-Verlet solution holds 160 B per step, 13.8 MB for a day at its default step of 1 s).
+        /// 1.10 MB with an initial covariance propagated in the run; measured by the protocol of #790,
+        /// <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no threshold, 0.614 MB and 1.104 MB on Linux x64,
+        /// Windows x64 and macOS arm64 alike in CI run 48975625243, 0.579 MB and 1.069 MB in CI run 46639683266, before
+        /// #955 removed the output states; a Velocity-Verlet solution holds 160 B per step, 13.8 MB for a day at its default
+        /// step of 1 s).
         /// </summary>
         internal PropagationSolution LastPropagation => _solutionTrajectory?.Solution;
 
         /// <summary>
         /// The force model of the last propagation by RK7(8) or Velocity-Verlet (forces with their ephemeris cache,
         /// integrator settings, orientation cache, mass and coefficients of each segment), without its steps, for the
-        /// avoidance options of the conjunction assessment (#402); null after another integrator or none. About 0.34 MB for
-        /// one day in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun, kept until the next propagation (0.35 MB
-        /// with a covariance propagated; 0.336 MB and 0.350 MB on Linux x64, Windows x64 and macOS arm64 by the protocol of
-        /// #790 in CI run 46639683266, <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>).
+        /// avoidance options of the conjunction assessment (#402); null after another integrator or none. About 0.38 MB for
+        /// one day in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun, kept until the next propagation (0.40 MB
+        /// with a covariance propagated; 0.381 MB and 0.395 MB on Linux x64, Windows x64 and macOS arm64 by the protocol of
+        /// #790 in CI run 48975625243, 0.336 MB and 0.350 MB in CI run 46639683266,
+        /// <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>).
         /// </summary>
         internal PropagationForceModel LastForceModel => _solutionTrajectory?.Solution.ForceModel;
 

@@ -30,8 +30,9 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// run in parallel (<see cref="DefaultIntegratorFiguresCollection"/>, decision 30 of lot L4, decided by S. Guillet,
 /// 2026-11-23): beside them its timings and its GC.GetTotalMemory readings counted their work too (CI of #789 at
 /// 84c38667: covariance Auto 0.96 to 6.7 times, memory 0.87 to 5.0 MB). Measured alone in the CI of #789 at aefd6c2b on
-/// Linux x64, Windows x64 and macOS arm64, the published ranges: covariance Auto 1.4 to 1.5 times about the point-mass
-/// Earth, 7.4 to 8.7 times with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode; the memory kept per LEO day is
+/// Linux x64, Windows x64 and macOS arm64: covariance Auto 1.4 to 1.5 times about the point-mass Earth, 7.4 to 8.7 times
+/// with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode; the published ranges since #956 and #955, measured alone in
+/// CI run 48975625243: 1.5 to 1.8 times, 5.2 times and 1.2 times; the memory kept per LEO day is
 /// measured by the protocol of #790 (<see cref="LastPropagation_Memory"/>); the SSB mode about 1 ms per propagated hour at 1e-9,
 /// 64 to 76 ms at 1e-12, 0.6 to 0.9 ms for Velocity-Verlet.
 /// </summary>

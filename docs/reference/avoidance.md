@@ -69,9 +69,9 @@ protected participant's own propagation**, when there is one
 The propagation of the participant is the `PropagationSolution` passed to the analysis or, for a `Spacecraft` passed as
 an `ILocalizable`, its last propagation: a spacecraft keeps the force model of its last propagation by RK7(8) or
 Velocity-Verlet (its forces with their ephemeris cache, the integrator settings, the orientation cache, the mass and
-coefficients of each segment, without the steps; about 0.34 MB for one day in LEO with EGM2008 10×10, NRLMSISE-00, the
-Moon and the Sun, measured in lot L4 of #668, `DefaultIntegratorFiguresTests`, alone in the CI of #789 at aefd6c2b on
-Linux x64, Windows x64 and macOS arm64) until it is propagated again. The burn state is the state of that trajectory, after the maneuvers
+coefficients of each segment, without the steps; about 0.38 MB for one day in LEO with EGM2008 10×10, NRLMSISE-00, the
+Moon and the Sun, `DefaultIntegratorFiguresTests`, measured alone in CI run 48975625243 of #955 on Linux x64, Windows
+x64 and macOS arm64; 0.34 MB in the CI of #789, lot L4 of #668) until it is propagated again. The burn state is the state of that trajectory, after the maneuvers
 before the burn; the mass of the option is the mass of the trajectory at the burn less its fuel, never less than its
 mass without fuel ([below](#the-fuel-of-an-option)). A maneuver of the
 participant after the burn is not part of the option: each option is one burn on the trajectory, the open-loop model.

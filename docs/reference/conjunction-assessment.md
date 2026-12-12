@@ -428,22 +428,24 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
   geopotential is shared by concurrent propagations and analyses since 11.0.0 (see
   [Thread Safety](../guides/thread-safety.md)).
 - Memory: to replay it, a `Spacecraft` propagated in RK7(8) keeps its last propagation (the accepted steps, the forces
-  and their ephemeris cache) until it is propagated again, 0.58 MB for one day in LEO with EGM2008 10×10, the Moon, the
-  Sun and drag, its solution and its force model together, 0.24 MB and 0.34 MB, at the 1e-9 of the default as at 1e-11:
+  and their ephemeris cache) until it is propagated again, 0.61 MB for one day in LEO with EGM2008 10×10, the Moon, the
+  Sun and drag, its solution and its force model together, 0.23 MB and 0.38 MB, at the 1e-9 of the default as at 1e-11:
   the solution holds an array of 1456 accepted steps of 160 B (0.222 MB), reserved from the 60 s initial step for any
   count up to 1456 steps (563 at 1e-9, 998 at 1e-11; at 1e-13, 2087 steps, it doubles to 2912 steps, 0.444 MB), so the memory
   follows that capacity, not the step count (measured
   again for [#790](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/790),
   `DefaultIntegratorFiguresTests.LastPropagation_Memory`: the memory after three compacting collections and their
   pending finalizers, the smallest of three readings, the median of five runs for each of the solution and the force
-  model, no threshold: 0.579 MB, 0.243 MB and 0.336 MB on Linux x64, Windows x64 and macOS arm64 alike in CI run
-  46639683266, single runs from 0.565 MB to 0.829 MB; the 1.11 MB that macOS arm64 read
+  model, no threshold: 0.614 MB, 0.233 MB and 0.381 MB on Linux x64, Windows x64 and macOS arm64 alike in CI run
+  48975625243 of #955, single runs from 0.589 MB to 0.683 MB; 0.579 MB, 0.243 MB and 0.336 MB in CI run 46639683266,
+  before 12.0.0 removed the output states; the 1.11 MB that macOS arm64 read
   at 1e-11 in 11.0.0 was an artifact of single readings of the whole process). With an initial covariance at the window
   start, Auto (the default of `PropagationOptions.CovariancePropagation`) propagates it in the run, as an explicit
-  request did, and the solution kept carried a covariance per output state: the same day then kept 1.07 MB, 0.72 MB
-  for its solution and 0.35 MB for its force model (1.069, 0.719 and 0.350 MB, the same test and run, 60 s outputs,
-  before 12.0.0 removed the output states, #955), what an explicit request always kept;
-  with `CovariancePropagationOptions.None`, the 0.58 MB above. A propagation by Velocity-Verlet keeps its solution since
+  request did: the same day keeps 1.10 MB, 0.71 MB for its solution (its accepted steps with their variational
+  equations) and 0.40 MB for its force model (1.104, 0.709 and 0.395 MB, the same test and CI run 48975625243; 1.069,
+  0.719 and 0.350 MB in CI run 46639683266, when the solution carried a covariance per output state, 60 s outputs,
+  before 12.0.0 removed them, #955), what an explicit request always kept; with `CovariancePropagationOptions.None`, the
+  0.61 MB above. A propagation by Velocity-Verlet keeps its solution since
   12.0.0, 160 B per step (13.8 MB for a day at its default step of 1 s), and its force model, for the avoidance options;
   before, it kept nothing beyond its output states.
 - With both covariances, Pc is the Foster 2D probability of the combined covariance: CARA's `Pc2D`, the integral of the
