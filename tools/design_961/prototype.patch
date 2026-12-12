@@ -1,3 +1,28 @@
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs
+index a6e562f..e944726 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Body/Spacecraft/Spacecraft.cs
+@@ -1874,6 +1874,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
+         /// </summary>
+         internal StateVector GetGeometricStateRelativeTo(in Time epoch, CelestialItem referenceBody, double margin)
+         {
++            ReadHook?.Invoke(this, epoch, "Geometric");
+             // Kernel-backed: delegate to base which uses SPICE directly
+             if (_isFromKernel)
+                 return base.GetGeometricStateRelativeTo(epoch, referenceBody);
+@@ -1903,8 +1904,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
+         /// Spacecraft ephemeris using reference-body approach.
+         /// Short-circuits when observer IS the central body with no aberration.
+         /// </summary>
++        /// <summary>PROFILE #961: called at each read of a spacecraft, for the probe.</summary>
++        internal static Action<Spacecraft, Time, string> ReadHook;
++
+         public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
+         {
++            ReadHook?.Invoke(this, epoch, "GetEphemeris");
+             // Kernel-backed: use SPICE directly when observer is also SPICE-backed
+             if (_isFromKernel && observer.IsSpiceBacked)
+                 return _dataProvider.GetEphemeris(epoch, this, observer, frame, aberration);
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ContinuousExtension.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78ContinuousExtension.cs
 new file mode 100644
 index 0000000..aafebc8
@@ -331,19 +356,83 @@ index 2613942..f570417 100644
  
      /// <summary>
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
-index c9f9a4a..ed9f84a 100644
+index c9f9a4a..cf9fbc4 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
 +++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSegment.cs
-@@ -117,6 +117,9 @@ public sealed class PropagationSegment
+@@ -117,6 +117,12 @@ public sealed class PropagationSegment
          _steps.Add(step);
      }
  
++    /// <summary>PROFILE #961 (D10): the base of the segment in the TT argument, computed at the first read.</summary>
++    internal PropagationTimeArgument.TerrestrialBaseParts TerrestrialBase { get; set; }
++
 +    /// <summary>PROTOTYPE #961: the continuous extension of each step, null until computed.</summary>
 +    internal System.Collections.Generic.List<IO.Astrodynamics.Propagator.Integrators.RK78DenseStep> Dense { get; set; }
 +
      /// <summary>
      /// Replace the last accepted step: the step of an event that Velocity-Verlet integrates again to the label of the
      /// event (#572).
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs
+index 9162df8..5de5947 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationSolution.cs
+@@ -847,7 +847,7 @@ public sealed class PropagationSolution
+         for (int i = _segments.Count - 1; i >= 0; i--)
+         {
+             var segment = _segments[i];
+-            t = TimeArgument.SecondsBetween(segment.BaseEpoch, epoch);
++            t = TimeArgument.SecondsFromSegmentBase(segment, epoch);
+ 
+             if (t >= 0.0)
+             {
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs
+index d311ad4..b9741ef 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagationTimeArgument.cs
+@@ -138,6 +138,19 @@ internal abstract class PropagationTimeArgument
+     /// </remarks>
+     internal abstract double SecondsBetween(in Time baseEpoch, in Time epoch);
+ 
++    /// <summary>PROFILE #961 (D10): the base of a segment converted once per segment; switched by IO_ASTRODYNAMICS_D10.</summary>
++    internal static readonly bool CacheSegmentBase = Environment.GetEnvironmentVariable("IO_ASTRODYNAMICS_D10") == "1";
++
++    /// <summary>The parts of the base of a segment in the TT argument, computed once.</summary>
++    internal sealed record TerrestrialBaseParts(long Ticks, double Correction);
++
++    /// <summary>
++    /// <see cref="SecondsBetween"/> from the base of <paramref name="segment"/>, bit for bit; PROFILE #961 (D10): the TT
++    /// argument converts the base once per segment.
++    /// </summary>
++    internal virtual double SecondsFromSegmentBase(PropagationSegment segment, in Time epoch) =>
++        SecondsBetween(segment.BaseEpoch, epoch);
++
+     /// <summary>
+     /// The seconds from the start of an accepted step to <paramref name="epoch"/>: TDB, from the label of the start of
+     /// the step, <paramref name="stepStart"/>; TT, from its exact instant, <paramref name="cumulativeTime"/> seconds
+@@ -279,6 +292,23 @@ internal abstract class PropagationTimeArgument
+         internal override double SecondsIntoStep(in Time segmentBase, in Time stepStart, double cumulativeTime,
+             in Time epoch) => SecondsBetween(segmentBase, epoch) - cumulativeTime;
+ 
++        internal override double SecondsFromSegmentBase(PropagationSegment segment, in Time epoch)
++        {
++            if (!CacheSegmentBase)
++                return SecondsBetween(segment.BaseEpoch, epoch);
++
++            var parts = segment.TerrestrialBase;
++            if (parts == null)
++            {
++                var (ticks, correction) = TerrestrialTimeParts(segment.BaseEpoch);
++                parts = new TerrestrialBaseParts(ticks, correction);
++                segment.TerrestrialBase = parts;
++            }
++
++            var (toTicks, toCorrection) = TerrestrialTimeParts(epoch);
++            return (toTicks - parts.Ticks) / TicksPerSecond + (toCorrection - parts.Correction);
++        }
++
+         internal override double Remaining(in Time start, double duration, in Time end, in Time current) =>
+             duration - SecondsBetween(start, current);
+     }
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
 index 3d78ea9..8d2ecd4 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
