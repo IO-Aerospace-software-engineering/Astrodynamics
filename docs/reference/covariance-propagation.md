@@ -363,13 +363,16 @@ figures of 12.0.0 are measured before the release.
 | R4 | 3600 s | 71 ± 15 ms, 0.26 MB | 106 ± 15 ms, 0.74 MB | 122 ± 22 ms, 0.76 MB |
 | R4 | 60 s | 875 ± 44 ms, 1.4 MB | 965 ± 35 ms, 2.1 MB | 1793 ± 73 ms, 2.8 MB |
 
-- **The dominant cost depends on the force model.** In LEO with drag (R2), the partial derivatives of the drag along the
-  steps: with hourly outputs, the variational equations make the propagation 8.6 times longer. In GEO with the 70×70
-  geopotential (R4), the output states: each one inside a step costs 12 evaluations of the 70×70 field (13 when the
-  table was measured, before #956), so outputs every minute make the propagation 12 times longer than hourly ones
-  without the variational equations, 9 times with the state transition matrix only.
-- **Covariance mode with a fine grid** adds the partial derivatives of every state of the grid: 2.7 times the state
-  transition matrix only on R2, 1.9 times on R4, at 60 s.
+- **The dominant cost depended on the force model** in this table of 11.x. In LEO with drag (R2), the partial
+  derivatives of the drag along the steps: with hourly outputs, the variational equations made the propagation 8.6
+  times longer. In GEO with the 70×70 geopotential (R4), the output states: each one inside a step cost 13 evaluations of
+  the 70×70 field, so outputs every minute made the propagation 12 times longer than hourly ones without the variational
+  equations, 9 times with the state transition matrix only. Since 12.0.0 that cost is the cost of `Sample` at the step
+  asked, each state inside a step 12 evaluations of the forces (#956), and a propagation that samples nothing does not
+  pay it.
+- **Covariance mode with a fine grid** added the partial derivatives of every state of the grid in this table: 2.7 times
+  the state transition matrix only on R2, 1.9 times on R4, at 60 s; since 12.0.0, every state of a `Sample` in
+  covariance mode carries its P, at the same cost.
 - **Memory**: no allocation per step or per stage; what a sampling allocates grows with its states (each one in
   covariance mode allocates its P).
 - When P is needed at a few epochs only (a time of closest approach, for example), `GetCovariance` or `GetStateVector`

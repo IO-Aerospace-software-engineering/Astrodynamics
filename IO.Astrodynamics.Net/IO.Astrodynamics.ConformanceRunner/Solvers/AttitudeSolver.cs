@@ -29,9 +29,9 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// 93 of #668), so the spacecraft holds no tank and no engine.
 /// </para>
 /// <para>
-/// The propagation stores its states and attitudes every <c>sample_step_s</c> of its time argument, TT seconds about
-/// the Earth (#501), so that every sample is a recorded attitude: between two records the attitude record is the
-/// SLERP of the two, not the law (design of lot 4, section 7.5).
+/// The samples are read at <c>sample_step_s</c> of the time argument, TT seconds about the Earth (#501), each the law
+/// evaluated on the solution at its epoch (#955, C9; before 12.0.0 the propagation recorded its attitudes at the output
+/// step, the sampling step, so that every sample was a record: design of lot 4, section 7.5).
 /// </para>
 /// </remarks>
 public class AttitudeSolver : ICategorySolver
