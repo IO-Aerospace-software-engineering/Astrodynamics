@@ -41,19 +41,23 @@ public class RK78ContinuousExtensionTests
 
     // ---- The coefficients ----
 
-    // The bound of the residuals of the conditions in double: twice the worst over Linux x64, Windows x64 and macOS arm64
-    // (provisional: twice Linux x64)
-    private const double OrderConditionBound = OrderConditionBoundProvisional;
-    private const double OrderConditionBoundProvisional = 2e-13;
+    // The bound of the residuals of the conditions in double: twice the worst over Linux x64, Windows x64 and macOS arm64,
+    // 3.553e-15 on the three (CI run 49034608052 of #964, 2026-12-12)
+    private const double OrderConditionBound = 7.2e-15;
 
     // The ends of the weights in double, the same doubles on every platform: B(1) − b, measured 0 (exact), and B′ at 0
     // and 1, twice the measure (6.9e-17)
     private const double WeightEndBound = 0.0;
     private const double WeightDerivativeEndBound = 1.4e-16;
 
-    // A read 1 µs before an impulse against the state at it carried back, twice the worst over the three platforms
-    // (provisional: twice Linux x64), m
-    private const double EventGapBound = 1e-5;
+    // A read 1 µs before an impulse against the state at it carried back, twice the worst over the three platforms (Linux
+    // x64 8.179e-8 m, Windows x64 8.093e-8 m, macOS arm64 7.979e-8 m; CI run 49034608052), m
+    private const double EventGapBound = 1.7e-7;
+
+    // The joins of two consecutive extensions at their boundary, twice the worst over the three platforms (1.164e-10 m on
+    // Linux x64 and macOS arm64, 5.821e-11 m on Windows x64; 1.137e-13 m/s on Linux x64, 5.684e-14 m/s on the others)
+    private const double JoinBound = 2.4e-10;
+    private const double JoinVelocityBound = 2.3e-13;
 
     /// <summary>
     /// The 200 conditions of the rooted trees up to order 8, Σᵢ bᵢ(θ) Φᵢ(t) = θ^ρ(t)/γ(t), at five values of θ, with the
@@ -138,26 +142,29 @@ public class RK78ContinuousExtensionTests
     };
 
     // The worst error of a read inside a step against the converged solution, twice the worst over Linux x64, Windows x64
-    // and macOS arm64 (provisional: twice Linux x64), m
+    // and macOS arm64 (CI run 49034608052 of #964, 2026-12-12), rounded up to two digits, m. The worst: LEO 8.936e-5 m
+    // (macOS arm64), LEO drag+SRP 9.217e-5 m, GEO 4.161e-4 m, HEO 1.360e-4 m at 1e-9; LEO 4.823e-7 m, LEO drag+SRP
+    // 5.289e-7 m, GEO 3.329e-6 m (macOS arm64), HEO 8.632e-7 m (Windows x64) at 1e-11
     private static double AccuracyBound(string name, double tolerance) => (name, tolerance) switch
     {
-        ("LEO", 1e-9) => 2e-4,
-        ("LEO drag+SRP", 1e-9) => 2e-4,
-        ("GEO", 1e-9) => 1e-3,
-        ("HEO", 1e-9) => 4e-4,
-        ("LEO", 1e-11) => 1e-6,
-        ("LEO drag+SRP", 1e-11) => 1e-5,
-        ("GEO", 1e-11) => 7e-6,
-        ("HEO", 1e-11) => 2e-6,
+        ("LEO", 1e-9) => 1.8e-4,
+        ("LEO drag+SRP", 1e-9) => 1.9e-4,
+        ("GEO", 1e-9) => 8.4e-4,
+        ("HEO", 1e-9) => 2.8e-4,
+        ("LEO", 1e-11) => 9.7e-7,
+        ("LEO drag+SRP", 1e-11) => 1.1e-6,
+        ("GEO", 1e-11) => 6.7e-6,
+        ("HEO", 1e-11) => 1.8e-6,
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 
     /// <summary>
     /// The reads inside the steps of 12 h of the cases of M2 of the design of #961 (EGM2008 10×10, Moon and Sun; LEO 700 km,
     /// LEO 400 km with NRLMSISE-00 drag and SRP, GEO, HEO e = 0.74), at seven fractions of each step, against the solution
-    /// of the same dynamics from the start of the step in 32 RK7(8) sub-steps: within a record of the worst error, and, but
-    /// for LEO with drag and SRP at 1e-11 (M2: the shortened step was above it too), within the worst error of the step
-    /// ends against the same reference.
+    /// of the same dynamics from the start of the step in 32 RK7(8) sub-steps: within a record of the worst error, and
+    /// within the worst error of the step ends against the same reference (0.795 to 0.968 of it over the cases and the
+    /// three platforms; over the 24 h of M2 of the design, LEO with drag and SRP at 1e-11 was above it, and so was the
+    /// shortened step).
     /// </summary>
     [Theory]
     [MemberData(nameof(AccuracyCases))]
@@ -194,10 +201,7 @@ public class RK78ContinuousExtensionTests
         _output.WriteLine($"MEASURE #961 accuracy {name} {tolerance:E0}: {steps} steps, a read {worstRead:E3} m " +
                           $"({worstVelocity:E3} m/s), the step ends {worstEnd:E3} m, ratio {worstRead / worstEnd:F3}");
         Assert.InRange(worstRead, 0.0, AccuracyBound(name, tolerance));
-        if (!(name == "LEO drag+SRP" && tolerance == 1e-11))
-        {
-            Assert.True(worstRead <= worstEnd, $"a read {worstRead:E3} m, the step ends {worstEnd:E3} m");
-        }
+        Assert.True(worstRead <= worstEnd, $"a read {worstRead:E3} m, the step ends {worstEnd:E3} m");
     }
 
     // ---- The invariants ----
@@ -240,8 +244,8 @@ public class RK78ContinuousExtensionTests
 
         // The rounding of the polynomial at its ends: a few ulps of a LEO state (1.9e-9 m at 7e6 m, 9e-13 m/s at 7.5e3 m/s)
         _output.WriteLine($"MEASURE #961 joins: {worstJoin:E3} m, {worstJoinVelocity:E3} m/s");
-        Assert.InRange(worstJoin, 0.0, 1e-8);
-        Assert.InRange(worstJoinVelocity, 0.0, 1e-11);
+        Assert.InRange(worstJoin, 0.0, JoinBound);
+        Assert.InRange(worstJoinVelocity, 0.0, JoinVelocityBound);
     }
 
     /// <summary>

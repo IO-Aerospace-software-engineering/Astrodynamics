@@ -98,8 +98,9 @@ public class Rk78OutputAccuracyTests
     }
 
     // The distance between a read inside a step and a propagation whose window ends there, twice the worst over Linux
-    // x64, Windows x64 and macOS arm64 (provisional: twice Linux x64), m
-    private const double StoppingThereBound = 2.6e-7;
+    // x64, Windows x64 and macOS arm64 (Linux x64 1.628e-7 m, Windows x64 1.605e-7 m, macOS arm64 1.606e-7 m; CI run
+    // 49034608052 of #964, 2026-12-12), m
+    private const double StoppingThereBound = 3.3e-7;
 
     /// <summary>
     /// Inside a step, a state is the continuous extension of the step (#961), within the error of the integrator of a

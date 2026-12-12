@@ -204,29 +204,50 @@ public abstract class ConjunctionDensePassTestBase
     // 60 s, so the reference moves with the reads. The extension stays within the error of the step's own end, but its
     // error is a polynomial per step, C¹ at the boundaries; the shortened step's was the local error of a step shorter than
     // the accepted one, smooth across them. On the passes of a shallow zero of the range rate the move of the reads,
-    // over the slope of the range rate at the TCA, is the move of the TCA (tools/design_961/Point7, Linux x64): SLOWX
-    // (default and 30 s steps, a slope of 1.1e-6 to 1.2e-6 m²/s²), the reads 2.0e-6 to 7.9e-6 m from the shortened
+    // over the slope of the range rate at the TCA, is the move of the TCA (tools/design_961/Point7 of the PR, Linux x64):
+    // SLOWX (default and 30 s steps, a slope of 1.1e-6 to 1.2e-6 m²/s²), the reads 2.0e-6 to 7.9e-6 m from the shortened
     // step, which predicts the TCA 0.26 to 0.53 s apart, as the zeros of the two; the SPK 1.6e-7 to 7.2e-7 m from the
     // reads, 1.2e-7 to 3.9e-7 m before. CWM90 (a slope of 0.045 to 0.075 m²/s²), the reads 8e-6 to 1.1e-5 m from the
     // shortened step, the SPK 1.34e-6 m from the reads at t0 + 1526.28 s, 2.9e-7 m before, its range rate 2.57e-5 s off.
-    // Measured by this test on Linux x64 (2026-12-12), SLOWX 7.724e-2 s 5.102e-7 m, CWM90 2.577e-5 s 2.175e-6 m; their
-    // bounds below provisional, twice Linux x64, until the CI of the three platforms records the whole table again
+    // Measured by this test in the CI of #964 (run 49034608052, 2026-12-12), the same figures on Linux x64, Windows x64
+    // and macOS arm64 but those noted, the worst over the three:
+    //                                         this test                 bound (before #961)
+    //   SLOW (60 s steps)                     9.549e-8 s  5.952e-10 m   2.0e-7 s  6.3e-10 m   (3.0e-7 s  6.3e-10 m)
+    //   SLOWD (default steps)                 1.011e-5 s  3.768e-7 m    2.1e-5 s  7.6e-7 m    (5.9e-5 s  2.3e-6 m)
+    //   SLOWX (default and 30 s steps, 1 m)   7.724e-2 s  5.102e-7 m    1.1e-1 s  1.1e-6 m    (1.1e-1 s  4.2e-7 m)
+    //   CWD (two minima per orbit, default)   6.148e-7 s  5.033e-8 m    1.3e-6 s  9.7e-8 m    (1.3e-6 s  9.7e-8 m)
+    //   CW60 (60 s steps)                     7.015e-7 s  4.620e-8 m    1.5e-6 s  9.3e-8 m    (1.5e-6 s  9.6e-8 m)
+    //   CWE (y0 = 1500 m, default)            3.419e-6 s  7.763e-8 m    6.6e-6 s  1.6e-7 m    (6.6e-6 s  1.9e-7 m)
+    //   CWE60 (y0 = 1500 m, 60 s steps)       1.258e-6 s  4.855e-8 m    2.5e-6 s  9.8e-8 m    (2.5e-6 s  9.9e-8 m)
+    //   CWF (the fold, default)               1.540e-3 s  8.562e-7 m    3.1e-3 s  1.8e-6 m    (4.2e-3 s  2.0e-6 m)
+    //   CWF60 (the fold, 60 s steps)          3.020e-5 s  3.805e-8 m    6.1e-5 s  7.7e-8 m    (6.7e-5 s  7.8e-8 m)
+    //   CWM (y0 = 1500 m, default and 60 s)   5.561e-5 s  1.048e-6 m    7.1e-5 s  1.7e-6 m    (7.1e-5 s  1.7e-6 m)
+    //   CWM90 (y0 = 1490 m, default and 60 s) 2.577e-5 s  2.175e-6 m    5.2e-5 s  4.4e-6 m    (1.3e-5 s  1.4e-6 m)
+    //   CWN (y0 = 1495 m, 60 s and default)   9.743e-5 s  2.259e-6 m    1.4e-4 s  4.0e-6 m    (1.4e-4 s  4.0e-6 m)
+    //   CW600 (y0 = 1490 m, fixed 600 s)      2.947e-5 s  1.185e-5 m    5.9e-5 s  2.4e-5 m    (6.3e-5 s  2.6e-5 m)
+    //   CWE600 (y0 = 1500 m, fixed 600 s)     5.669e-5 s  8.666e-6 m    1.2e-4 s  1.8e-5 m    (2.1e-4 s  4.2e-5 m)
+    //   CWFM (the fold, mixed steps)          5.250e-3 s  3.096e-6 m    6.5e-3 s  4.6e-6 m    (6.5e-3 s  4.6e-6 m)
+    // (SLOWD's miss 3.741e-7 m on Windows x64 and macOS arm64; CWD's 5.008e-8 m and 4.964e-8 m; CWE 3.401e-6 s 7.735e-8 m
+    // on Linux x64, 3.313e-6 s 7.727e-8 m on Windows x64; CW600's TCA 2.935e-5 s on Windows x64.) Each bound is twice
+    // the worst, rounded up to two digits, where that is below the bound before #961; the bound before is kept where twice
+    // the worst is above it (no bound relaxed), but for the two passes whose cause is shown above, SLOWX's miss and
+    // CWM90, which take twice the worst
     protected static (double Tca, double Miss) SlowPassBounds(CrossingEncounterCase crossing) => crossing switch
     {
-        SlowPassEncounterCase => (3.0e-7, 6.3e-10),
-        DefaultStepSlowPassEncounterCase => (5.9e-5, 2.3e-6),
+        SlowPassEncounterCase => (2.0e-7, 6.3e-10),
+        DefaultStepSlowPassEncounterCase => (2.1e-5, 7.6e-7),
         MixedStepSlowPassEncounterCase => (1.1e-1, 1.1e-6),
         CwPassDefaultStepCase => (1.3e-6, 9.7e-8),
-        CwPass60StepCase => (1.5e-6, 9.6e-8),
-        CwPass1500DefaultStepCase => (6.6e-6, 1.9e-7),
-        CwPass1500Step60Case => (2.5e-6, 9.9e-8),
-        CwPassFoldDefaultStepCase => (4.2e-3, 2.0e-6),
-        CwPassFoldStep60Case => (6.7e-5, 7.8e-8),
+        CwPass60StepCase => (1.5e-6, 9.3e-8),
+        CwPass1500DefaultStepCase => (6.6e-6, 1.6e-7),
+        CwPass1500Step60Case => (2.5e-6, 9.8e-8),
+        CwPassFoldDefaultStepCase => (3.1e-3, 1.8e-6),
+        CwPassFoldStep60Case => (6.1e-5, 7.7e-8),
         CwPassMixedStep1500Case => (7.1e-5, 1.7e-6),
         CwPassMixedStep1490Case => (5.2e-5, 4.4e-6),
         CwPassMixedStep1495Case => (1.4e-4, 4.0e-6),
-        CwPassStep600Case => (6.3e-5, 2.6e-5),
-        CwPass1500Step600Case => (2.1e-4, 4.2e-5),
+        CwPassStep600Case => (5.9e-5, 2.4e-5),
+        CwPass1500Step600Case => (1.2e-4, 1.8e-5),
         CwPassFoldMixedStepCase => (6.5e-3, 4.6e-6),
         _ => throw new ArgumentOutOfRangeException(nameof(crossing))
     };

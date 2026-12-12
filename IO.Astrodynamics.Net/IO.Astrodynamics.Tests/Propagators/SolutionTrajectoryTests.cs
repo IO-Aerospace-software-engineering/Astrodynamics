@@ -45,14 +45,16 @@ public class SolutionTrajectoryTests
     }
 
     /// <summary>A read stepped 1.3 s beyond an end against the same dynamics converged by 32 sub-steps from that end,
-    /// RK7(8) at 1e-9, m, twice the worst over Linux x64, Windows x64 and macOS arm64 (provisional: twice Linux x64). Before
+    /// RK7(8) at 1e-9, m, twice the worst over Linux x64, Windows x64 and macOS arm64 (2.212e-8 m past the end, 3.201e-9 m
+    /// before the start, on the three; CI run 49034608052 of #964, 2026-12-12). Before
     /// #961 the reference was the longer propagation read there by a shortened step (1.009e-7 m, CI run 48881200296); since
     /// #961 that read is the continuous extension of its step, whose own error (micrometres) the bound would measure.</summary>
-    internal const double MarginRk = 2.1e-7;
+    internal const double MarginRk = 4.5e-8;
 
     /// <summary>The XLT read from the Moon at the end against the state of the margin at the epoch of its light time, the
-    /// light-time iteration alone, RK7(8), m (provisional: twice Linux x64).</summary>
-    internal const double MarginXltRk = 2.1e-7;
+    /// light-time iteration alone, RK7(8), m: 0 m on the three platforms (CI run 49034608052 of #964), the read the state
+    /// of the margin to the bit.</summary>
+    internal const double MarginXltRk = 0.0;
 
     /// <summary>The same in Velocity-Verlet at 1 s, m: 1.097e-3 m on the three platforms alike (past the end and the XLT
     /// read; CI run 48881200296, 2026-12-11), the difference of two Velocity-Verlet integrations whose steps fall differently; twice the
