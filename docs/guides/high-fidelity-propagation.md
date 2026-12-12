@@ -38,9 +38,10 @@ var options = new PropagationOptions
 var solution = spacecraft.Propagate(window, options);
 ```
 
-`OutputStep` is the grid of the SPK and the CK the spacecraft writes: the spacecraft reads the solution
-at the epoch asked, at the accuracy of the integrator whatever that step, and `solution.Sample(window, step)` gives a
-grid of states ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
+The spacecraft reads the solution at the epoch asked, at the accuracy of the integrator, `solution.Sample(window, step)`
+gives a grid of states, and its SPK and CK take a window and a step of their own
+([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels); `PropagationOptions.OutputStep`, their
+grid and before 12.0.0 the accuracy of every read, is removed) ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
 [The trajectory](../reference/spacecraft.md#the-trajectory)).
 
 ## Force Models

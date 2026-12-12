@@ -108,8 +108,9 @@ The standard output holds the data only. Each error is one line on the standard 
 
 ## Propagation
 
-`propagate` runs the library's propagation with its defaults (choice 12 of #668): RK7(8) at 1e-9 with outputs every 60 s
-(`--step`, the grid of the SPK and the CK it writes), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
+`propagate` runs the library's propagation with its defaults (choice 12 of #668): RK7(8) at 1e-9, the SPK and the CK
+it writes over the window every `--step`, 60 s by default (the step of their accuracy alone, the grid of the window as
+given, its end appended; the output step of the propagation before 12.0.0, #955 C10), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
 standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
 default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier -1000, and a Cosmographia scenario in
 `--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the

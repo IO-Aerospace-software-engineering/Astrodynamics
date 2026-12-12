@@ -351,8 +351,9 @@ Mercury to Neptune, SRP. Mean ± standard deviation of 10 iterations after 2 war
 propagation. Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.13, Release, library at `deb26b9`, 2026-10-24;
 **informative**: a shared container is noisy (the standard deviations reach 20 %), and no test asserts a time. The
 propagation then computed its output states every `OutputStep` (the second column); since 12.0.0 it computes none
-(#955), and the cost of the rows at 60 s is that of a propagation over the day followed by
-`PropagationSolution.Sample` every 60 s.
+(#955), and `CovariancePropagationBenchmarks` measures the propagation followed by `PropagationSolution.Sample` every
+hour and every minute (`SampleStepSeconds`), its states with their covariance in covariance mode, the same load; the
+figures of 12.0.0 are measured before the release.
 
 | Case | Outputs every | Without | State transition matrix only | Covariance |
 |------|---------------|---------|------------------------------|------------|

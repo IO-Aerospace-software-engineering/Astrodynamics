@@ -343,10 +343,12 @@ direction, at up to about 2ω/δ: the attitude read follows it, being the law. W
 −Y of ICRF on orbits near the equator (a geostationary orbit included) and on orbits whose ascending node is near 90° or
 270°. A `TriadAttitude` constrains the roll and has no such turn.
 
-**The CK.** The CK the library writes (`WriteOrientation`, `WriteKernels`, the Cosmographia export) holds the law at its
-nodes, each with the rate above: each activation, every epoch of the grid of the SPK inside the interval of a law
-(`PropagationOptions.OutputStep`, until the kernels take a window and a step of their own), the law 1 µs before the
-discrete change that ends its interval, and the earlier attitude repeated 1 µs before any other discrete change. Between
+**The CK.** The CK the library writes (`WriteOrientation(file, window, step)`, `WriteKernels(directory, window, step)`,
+the Cosmographia export) holds the law at its nodes over the window of the call, each with the rate above: the attitude
+in force at the start of the window, each activation inside it, every epoch of `window.Sample(step, includeEnd: true)`
+inside the interval of a law, the law 1 µs before the discrete change that ends its interval, the earlier attitude
+repeated 1 µs before any other discrete change, and the last rotation at the end of the window (#955, C10, decided by
+S. Guillet, 2026-12-11; before 12.0.0 the grid of `PropagationOptions.OutputStep` over the whole propagation). Between
 its nodes a type-3 CK interpolates them (the exact SLERP), so the CK, unlike the attitude read, is off the law by a
 residual that grows as the square of its step: on an inclined LEO (a = 6 778 km, e = 0.001, i = 51.6°) the nadir law
 4.5e-5, 1.6e-3, 4.0e-2 and 0.16 rad at steps of 10, 60, 300 and 600 s, and near the singular direction of a

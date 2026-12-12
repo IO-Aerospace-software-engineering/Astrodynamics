@@ -116,7 +116,7 @@ SPICE kernels supply the ephemeris, orientation, leap-second, and body-constant 
   ended the process before 11.0.0.
 - `CosmographiaExporter.ExportAsync` refuses to replace a previous export SPICE holds (loaded, inside or above a loaded
   directory, or a file of it a meta-kernel loaded), before it deletes anything (decision 103 of #668): unload it first.
-- `Spacecraft.WriteKernels(directory)` writes the kernels of a spacecraft and loads each file by its own path, one entry of
+- `Spacecraft.WriteKernels(directory, window, step)` writes the kernels of a spacecraft and loads each file by its own path, one entry of
   `GetLoadedKernels` each; the `SpacecraftKernels` it returns unloads exactly those files at `Dispose` (R14 and decisions
   79 and 80 of #668). It refuses, before it writes anything, a directory that is or lies inside a loaded directory, and a
   file it would write that SPICE holds, from `LoadKernels`, another handle or a loaded meta-kernel (whose files the

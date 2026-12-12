@@ -383,8 +383,10 @@ A propagation computes no output state since 12.0.0
 2026-12-11): the spacecraft reads its solution at the epoch asked, and `PropagationSolution.Sample(window, step)` gives
 the states of a grid in the time scale of the start of its window, so a window given in TT gives the grid of the former
 outputs about the Earth, and one given in TDB drifts from it by up to 29 µs a day
-([Sampling a solution](propagators.md#sampling-a-solution)). The grid below is that of the outputs of 11.x, which is still
-the grid of the SPK and of the CK of the spacecraft, every `PropagationOptions.OutputStep`:
+([Sampling a solution](propagators.md#sampling-a-solution)), and the SPK and the CK of the spacecraft take the grid of
+the window and the step given to their writer, in the scale of the start of that window
+([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels)). The grid below is that of the outputs
+of 11.x, every `PropagationOptions.OutputStep` (removed in 12.0.0), which a TT window reproduces:
 
 - **Output grid**: uniform in TT, label i the TDB label of TT₀ + i·ΔT, each point the state at its label. The points
   of a UTC window fall on its UTC grid; after a leap second inside the window they sit one second off the UTC minute
@@ -394,7 +396,7 @@ the grid of the SPK and of the CK of the spacecraft, every `PropagationOptions.O
   at a round TDB epoch was then interpolated, and an exact-key lookup of a `Time` missed the output epochs. The TDB gaps between
   the labels vary by a tick: an SPK of type 8 (equal steps), which the native writer chose for equal TDB steps, would
   misplace them. `Spacecraft.WriteEphemeris` writes segments of type 9 (Lagrange, unequal steps) about every central
-  body, one per arc between impulses ([Impulses, arcs and tables](spacecraft.md#the-stored-states-across-an-impulse),
+  body, one per arc between impulses, whatever the grid of its window ([Impulses, arcs and tables](spacecraft.md#the-stored-states-across-an-impulse),
   #540); about any other body than the Earth the labels are those of before 11.0.0, bit for bit.
 - **End**: the propagation ends at the end of the window whatever the output step, and the last point of the grid is the
   state there, labelled with the end of the window as the caller gave it: added after the grid, or in place of a grid point

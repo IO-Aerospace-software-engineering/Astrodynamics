@@ -67,7 +67,7 @@ var config = new MonteCarloConfiguration
 | `TemplateSpacecraft` | Spacecraft whose initial state covariance is sampled; without a maneuver plan, which the runs do not execute (`ArgumentException`, decision 41 of #668); each run takes its total mass (dry, its own tanks full, payloads, the child's total mass), area, coefficients, body axes, hard-body radius and COSPAR id, without tanks or engines ([The spacecraft of a run](../reference/propagators.md#the-spacecraft-of-a-run)) |
 | `Window` | Propagation time window |
 | `StatisticsStep` | Required: the step of the statistics, taken at `Window.Sample(StatisticsStep, includeEnd: true)`, each run read by its solution; zero or less throws `ArgumentOutOfRangeException` ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before 12.0.0 the statistics were taken at the output states, every `OutputStep`, uniform in TT about the Earth, so a window given in TT gives that grid) |
-| `Propagation` | The settings of every run, a `PropagationOptions` value ([Propagation Options](../reference/propagators.md#propagation-options)); null for its defaults, RK7(8) at 1e-9 about the central body alone. Its `OutputStep` takes no part in the statistics |
+| `Propagation` | The settings of every run, a `PropagationOptions` value ([Propagation Options](../reference/propagators.md#propagation-options)); null for its defaults, RK7(8) at 1e-9 about the central body alone |
 
 ### Thread safety
 

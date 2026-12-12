@@ -147,13 +147,15 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `ExecutedManeuvers` | The maneuvers the last run executed, attitudes included, in execution order: a new read-only list at each run, empty at the re-arm and replaced by a new list at each maneuver the run executes, so a list once read never changes (decision 58 of #668); the definitions, whose values are those of their last run: the stable values of a run are its records, `PropagationSolution.Maneuvers`. A run that ends without a solution, stopped or thrown, lists an attitude only once it has reached its activation ([#794](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/794), [Cancellation](propagators.md#cancellation)) |
 | `SetManeuvers(params Maneuver[])` | Set the maneuver plan, in order, each maneuver linked to the next, the one way to link a plan: a second call replaces the first, no maneuver clears it, and nothing is added to `ExecutedManeuvers` (#584); it claims each maneuver for the spacecraft and throws `ArgumentException` (`maneuvers`) for a maneuver of another spacecraft's plan, a maneuver listed twice, an impulse given an engine that is not one of its `Engines` (added with `AddEngine`, by reference, decision 92) or whose tank is not the spacecraft's (an impulse given none takes the spacecraft's only engine at the run, decision 61), an attitude that points an instrument of another spacecraft (by reference, [#797](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/797), decision 66 of #668; the run re-checks it with `InvalidOperationException`) or a target orbit in another frame, so the tanks, engines, instruments and initial orbit come first; a frame changed after it throws `ArgumentException` (`spacecraft`) from a propagator built after the change (`Propagate`, a scenario, a batch; decision 94) and `InvalidOperationException` at the `Propagate` of one built before it ([Maneuver Plan](impulse-maneuvers.md#maneuver-plan); decisions 45 to 47 of #668, decided by S. Guillet, 2026-11-23: SetStandbyManeuver, its minimum epoch now the maneuver's own, and Maneuver.SetNextManeuver removed); the plan is not changed during a run on the spacecraft (decision 96 of #668, decided by S. Guillet, 2026-11-24: a call during a run mixed the two plans, `ExecutedManeuvers` reading m1, m1 for the plan [m1, m2] set again mid-run), so it throws `InvalidOperationException` while a run holds the spacecraft, the plan left as it was (the run guard of [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793), step 3 of #850; [One Run at a Time per Spacecraft](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)) |
 | `Maneuvers` | The plan, as `SetManeuvers` set it, whatever a run executed; empty for none |
-| `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone every 60 s by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
+| `Propagate(Window, PropagationOptions, CancellationToken)` | Propagate the orbit with the settings of the options, RK7(8) at 1e-9 about the central body alone by default ([Propagation Options](propagators.md#propagation-options); 11.0.0, R06 of #668); `InvalidOperationException` before anything changes while a run holds the spacecraft (one run at a time per spacecraft, [#793](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/793)) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state relative to observer |
 | `GetOrientation(Frame, Time)` | The rotation from the frame to the spacecraft frame (the C-matrix of a CK), with the angular velocity of the spacecraft relative to the frame, in the frame ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteEphemeris(FileInfo)` | Write the trajectory to an SPK file, in J2000: the solution of the last propagation on the grid of its `OutputStep`, one type-9 segment per arc between impulses, or the tables given to `AddPropagatedStates`, one per window ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858), [Attitude and kernels](#attitude-and-kernels)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)), an arc of one state refused (`ArgumentException`), a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`) `InvalidOperationException` (decision 81 of #668; `ArgumentException` before 11.0.0); positions and velocities only, never the covariance |
+| `WriteEphemeris(FileInfo, Window, TimeSpan)` | Write the trajectory over a window to an SPK file, in J2000, sampled at a step: the solution of the last propagation, or the tables given to `AddPropagatedStates`, read at `window.Sample(step, includeEnd: true)`, the states before and after each impulse of the window added, one type-9 segment per arc between impulses ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)), a state nearer the last written than a twentieth of the mean spacing of its 8-state index window, or of the same TDB second of the file as the last written, left out, the ends of each arc kept ([#858](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/858)), an arc of mixed steps one segment per run of comparable steps ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), [The kernels](#the-kernels)); the step sets the accuracy of the file ([The step of the kernels](#the-step-of-the-kernels)); a step of zero or less `ArgumentOutOfRangeException` (`step`), a window outside the trajectory `ArgumentOutOfRangeException` (`window`), a window of zero length `ArgumentException` (`window`), a spacecraft without a trajectory `InvalidOperationException`; positions and velocities only, never the covariance ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), C10) |
+| `WriteEphemeris(FileInfo)` | Write the tables given to `AddPropagatedStates` to an SPK file as they are, one segment per window, by the same pipeline; an arc of one state refused (`ArgumentException`), a spacecraft without tables `InvalidOperationException` (decision 81 of #668), a spacecraft that holds a solution `InvalidOperationException` naming the overload with a window (#955, C10) |
 | `AddPropagatedStates(params StateVector[])` | Give a spacecraft without a solution the states of one window of its ephemeris, the tables, kept in ICRF and read by Lagrange interpolation: one window per call, a new window when it meets none, a read in the gap between two windows throwing ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); `InvalidOperationException` on a spacecraft that holds the solution of a propagation, its trajectory (#955); a propagation replaces them |
-| `WriteOrientation(FileInfo)` | Write the attitude of the last propagation as a type-3 CK, in J2000 ([Attitude and kernels](#attitude-and-kernels)) |
-| `WriteKernels(DirectoryInfo)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668) |
+| `WriteOrientation(FileInfo, Window, TimeSpan)` | Write the attitude over a window as a type-3 CK, in J2000, sampled at a step: the law of the last propagation at the grid, each activation and 1 µs before each discrete change, or the attitudes added by hand ([The kernels](#the-kernels); #955, C10); the errors of `WriteEphemeris(FileInfo, Window, TimeSpan)`, a spacecraft without an attitude `InvalidOperationException` |
+| `WriteOrientation(FileInfo)` | Write the attitudes added by hand as a type-3 CK, in J2000; a spacecraft that holds a solution `InvalidOperationException` naming the overload with a window (#955, C10) |
+| `WriteKernels(DirectoryInfo, Window, TimeSpan)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, the SPK and the CK over the window at the step, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668; `WriteKernels(DirectoryInfo)` before 12.0.0, #955 C10) |
 | `ToOpm(...)` | Export to CCSDS OPM |
 
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
@@ -200,6 +202,7 @@ of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/iss
 |------|-----------|-------|
 | A body read at an epoch where it has no data | `InvalidOperationException` | `GetEphemeris` and `GetGeometricStateRelativeTo` of a propagated spacecraft before the start of its trajectory or after its end (the solution of its last propagation, or its tables), its light-time margin aside ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)), or in a gap between the windows given to `AddPropagatedStates`; a body read outside the coverage of the kernels (`SpiceException`, an `InvalidOperationException`) |
 | A solution read outside its window | `ArgumentOutOfRangeException` | `PropagationSolution.GetStateVector`, `PropagationSolution.Sample` and the getters of the covariance propagation outside `PropagationSolution.Window` ([Propagators](propagators.md)) |
+| A window of a write that leaves the trajectory | `ArgumentOutOfRangeException` | `WriteEphemeris(FileInfo, Window, TimeSpan)`, `WriteOrientation(FileInfo, Window, TimeSpan)` and `WriteKernels(DirectoryInfo, Window, TimeSpan)` for a window outside the solution (one tick allowed at each end, as `PropagationSolution.Sample` reads it) or meeting a gap between the windows of the tables, naming `window`, the rule of the reads of a solution (#955, C10); a step of zero or less naming `step` |
 | A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of a spacecraft without an attitude (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
 | A window argument that leaves a body's trajectory | `InvalidOperationException` | `GetEphemeris` over a window and the managed distance search (`FindDistanceWindows`) past a propagated spacecraft's trajectory; the managed field-of-view search (`Instrument.FindFieldOfViewWindows`) for a search window that leaves the trajectory of the instrument's spacecraft or of a spacecraft target, or meets a gap between them (decision 86; `ArgumentException` before lot L6); the `ILocalizable` overloads of `ConjunctionAssessment.Analyze`, `AnalyzeAll` and `Screen` for a window that leaves the trajectory of the protected or a secondary spacecraft, or meets a gap between its tables (decisions 81 and 86; `ArgumentException` naming `screeningWindow` before lot L7). A `PropagationSolution` given to the conjunction analysis that does not cover the window is an argument, and keeps `ArgumentException` naming it |
 
@@ -238,12 +241,13 @@ A managed spacecraft reads one trajectory, of two kinds, never both
   reads interpolated output states, one every `PropagationOptions.OutputStep`, by the 8-point Lagrange polynomial, so
   the output step set their accuracy without a warning
   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
-  3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep`
-  now sets the grid of the SPK and the CK only. A Velocity-Verlet propagation keeps its solution since
+  3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep` is
+  removed: the SPK and the CK take a window and a step of their own ([The step of the kernels](#the-step-of-the-kernels)).
+  A Velocity-Verlet propagation keeps its solution since
   12.0.0 (it was not kept before), its reads at the epochs of the former outputs bit for bit those outputs.
 - **The tables** a caller gives a spacecraft without a solution by `AddPropagatedStates`, an ephemeris of its own, read
   by Lagrange interpolation ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); a TLE spacecraft reads
-  SGP4 whatever its tables, which serve its SPK only (`WriteEphemeris`, `WriteKernels`). On a spacecraft that
+  SGP4 whatever its tables, which serve its SPK only (`WriteEphemeris`, `WriteKernels`, which read them at their grid). On a spacecraft that
   holds a solution, `AddPropagatedStates` throws `InvalidOperationException`, and so do
   `SpacecraftFrame.AddStateOrientationToIcrf` and `ClearStateOrientations`: the attitude of a propagated spacecraft is
   that of the attitude timeline of its run. A propagation replaces the tables (the re-arm).
@@ -286,8 +290,11 @@ An impulse is a jump of the velocity at its epoch tc. A read at tc gives the sta
 between two impulses within 2 µs the state of the solution between them (#955; before 12.0.0 the state after both,
 below). The SPK the spacecraft writes is split into **arcs** at each impulse
 ([#540](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/540)), so that no segment interpolates
-across the jump. The arcs are the states of the solution on the grid of `OutputStep`; before 12.0.0 they were the stored
-states, which every read of the spacecraft interpolated:
+across the jump. The arcs are the states of the solution on the grid of the call, `window.Sample(step, includeEnd:
+true)` over the window given to `WriteEphemeris`, `WriteKernels` or the export, each impulse of the window, its ends
+included, adding the state before it and the state after it, so that the step need not fall on the maneuvers (#955,
+C10; before 12.0.0 they were the stored states, the output states every `OutputStep`, which every read of the
+spacecraft interpolated):
 
 - **An arc** holds the state after the impulse that opens it, the states of the grid strictly inside it and the state
   before the impulse that closes it, both at the impulse's epoch: the states of the integrator at the event, before and
@@ -295,7 +302,8 @@ states, which every read of the spacecraft interpolated:
   beside it, two nodes that close make the interpolation ill-conditioned (Velocity-Verlet puts a grid point at tc or one
   tick after it; a grid point 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s). The first and the last grid
   point, the ends of the window, are always written: an impulse within 2 µs of the start or of the end keeps them in an
-  arc of two states with its own state.
+  arc of two states with its own state. An impulse at the start of the window opens its first arc with the state after
+  it, and one at its end closes the last arc with the state before it, the state after it left out (below).
 - **A short arc**, bounded by an impulse and holding fewer than 4 states (an impulse within the first two grid points, or
   just before the end), takes 16 states of the solution evenly spaced over it, its two ends kept, when it is 15 µs long
   or more (the states then 1 µs apart, distinct epochs of the SPK; shorter, its interpolation is linear within 3e-10 m).
@@ -310,7 +318,8 @@ states, which every read of the spacecraft interpolated:
   An impulse at the end of the propagation (Velocity-Verlet locates a crossing of its last step at its end, RK7(8)
   a root at the end of the window) is carried by a last segment of zero length (#575): it opens a last arc of one state,
   the state after it; a read at the end gives the state after it, as the solution does, and so do the corrected reads
-  within the light time past the end. An SPK segment needs two epochs: `WriteEphemeris` leaves that arc out, so that the
+  within the light time past the end. An SPK segment needs two epochs: `WriteEphemeris` leaves that arc out, and so it
+  does at an impulse at the end of the window of the call, so that the
   run of arcs ends with the arc before it, and SPICE reads the state before the impulse at that epoch. Decision 90 of
   #668, a window added by `AddPropagatedStates` after that arc, has no object since 12.0.0: a spacecraft that holds a
   solution takes no tables.
@@ -484,15 +493,17 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
 
 ### The kernels
 
-- **`WriteKernels(directory)`** writes the kernels of the spacecraft in one call and loads them (R14 and decisions 79 to
-  81 of #668, decided by S. Guillet, 2026-11-23): `<name>.tsc` (the clock), `<name>.tf` (the frame),
-  `<name>_<instrument>.tf` and `<name>_<instrument>.ti` for each instrument, `<name>.bsp` (`WriteEphemeris`) and
-  `<name>.bc` (`WriteOrientation`), each byte for byte what its writer writes, the names as the spacecraft and the
+- **`WriteKernels(directory, window, step)`** writes the kernels of the spacecraft in one call and loads them (R14 and
+  decisions 79 to 81 of #668, decided by S. Guillet, 2026-11-23; the window and the step since 12.0.0, #955 C10,
+  `WriteKernels(directory)` before): `<name>.tsc` (the clock), `<name>.tf` (the frame), `<name>_<instrument>.tf` and
+  `<name>_<instrument>.ti` for each instrument, `<name>.bsp` (`WriteEphemeris(file, window, step)`) and `<name>.bc`
+  (`WriteOrientation(file, window, step)`), each byte for byte what its writer writes, the names as the spacecraft and the
   instruments hold them. It returns a `SpacecraftKernels` handle, whose `Clock`, `Frame`, `Ephemeris`, `Orientation` and
   `Instruments` (`InstrumentKernelFiles`) give the files and whose `Dispose` unloads exactly what the call loaded, once,
   leaving the files on disk; `IsLoaded` is true until then (a user's `UnloadKernels` of the files is not tracked). It
-  checks everything before it writes, creates or loads anything, with `InvalidOperationException`: a kernel-backed
-  spacecraft; no trajectory (a spacecraft never propagated, or sampled by `TlePropagator`, which stores nothing since
+  checks everything before it writes, creates or loads anything: the step and the window first, with the exceptions of
+  `WriteEphemeris(file, window, step)` (`ArgumentOutOfRangeException` naming `step` or `window`, `ArgumentException` for a
+  window of zero length), then with `InvalidOperationException`: a kernel-backed spacecraft; no trajectory (a spacecraft never propagated, or sampled by `TlePropagator`, which stores nothing since
   12.0.0), no arc an SPK can write (an arc of one state), or no attitude (a spacecraft given tables by
   `AddPropagatedStates`: give it attitudes with `SpacecraftFrame.AddStateOrientationToIcrf`, and it is written); a name SPICE cannot read in a kernel variable or that is not a portable file name; a directory that is,
   or lies inside, a loaded directory (whose later load or unload would take the files), or a file it would write that
@@ -605,9 +616,16 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   }
   // Disposed: the files the call loaded are unloaded, and stay on disk
   ```
-- **`WriteEphemeris`** writes the trajectory, in J2000: the solution of the last propagation on the grid of its
-  `OutputStep`, split into arcs at its impulses ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)),
-  byte for byte the SPK written from the stored states before 12.0.0, or the windows of the tables. One segment of type
+- **`WriteEphemeris(file, window, step)`** writes the trajectory over the window, in J2000: the solution of the last
+  propagation, or the tables, read at `window.Sample(step, includeEnd: true)`, in the scale of the start of the window,
+  its end appended however close, split into arcs at the impulses of the window, the states before and after each
+  added ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)) (#955, C10, decided by S. Guillet,
+  2026-12-11). Before 12.0.0 the SPK was written at the output states of the propagation, every `OutputStep` from the
+  start in the time argument (TT about the Earth), the end in place of a point within a tenth of the step (#741), so the
+  files differ from those of 11.x: a TDB or UTC window about the Earth gives a grid that drifts from the former TT grid
+  by up to 29 µs a day (a TT window gives its instants), and the end is appended. `WriteEphemeris(file)` writes the
+  windows of the tables as they are, and throws `InvalidOperationException` for a spacecraft that holds a solution. One
+  segment of type
   9 (Lagrange, unequal steps) per arc (per
   run of an arc of mixed steps, below), in time order, of degree min(7, N − 1) for an arc of N states, the managed reader's window of 8 states; at an impulse the
   later segment, the state after it, is the one SPICE reads, and 1 µs before it the earlier one, the state before. The
@@ -637,8 +655,9 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   off SGP4 (7.1 m before; the managed read 6.3e-3 m). An arc of three states may become an arc of two, read linearly, as
   the managed read reads it; an arc of mixed steps may lose states at the edges of its dense part, where its 8 states
   mix both steps (two hours of 60 s states with 59 at 1 s inside one step write 178 of their 180 states, the first at 1
-  s and the 60 s state after the last one left out), where the managed read leaves none out. No output of a propagation
-  is that near another, and its SPK is unchanged, byte for byte. The states of the tables stay as given.
+  s and the 60 s state after the last one left out), where the managed read leaves none out. The grid of a call holds
+  such a pair only at its end, appended however close to the last point of the grid: the end then takes the place of
+  that point. The states of the tables stay as given.
   An arc of mixed steps is written as several segments
   ([#915](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/915), decided by S. Guillet,
   2026-12-07). SPICE's type-9 read interpolates the 8 states of a segment chosen by index, the epoch between the middle
@@ -648,8 +667,8 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   of 0.1 s one step after the first). The writer measures each window as the managed read measures its stencil, by its
   Lebesgue function, against the same bound of 32 (internal `PropagatedEphemeris.StencilLebesgueBound`), at the 7
   eighths of each step between two states. An arc whose every window is within the bound is one segment, as before:
-  the arcs of every propagation are (8.49 at most), and so is any grid of one step whose first and last steps are 0.1
-  to 1.1 step (12.6), so the SPK of a propagation is unchanged, byte for byte. Another is cut into runs of consecutive
+  the arcs of the output grids of 11.x were (8.49 at most), and so is any grid of one step whose first and last steps
+  are 0.1 to 1.1 step (12.6). Another is cut into runs of consecutive
   states, each one segment that covers it, two runs sharing the state between them, which SPICE reads in the later
   segment: a run takes the next state as long as every window of its segment stays within the bound, a run of one step
   whatever its bound. Beyond its coverage, the interval of its summary, a segment holds the states of the arc outside
@@ -686,17 +705,21 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree
   15 across every impulse, of type 8 for equal steps (SSB mode, other central bodies); `Star` and `Site` keep it.
-- **`WriteOrientation`** writes the attitude as a type-3 CK in J2000, one interval, at its nodes: for a propagated
-  spacecraft each activation of its timeline, each epoch of the grid of its SPK inside the interval of an attitude law
-  (`PropagationOptions.OutputStep`, until the kernels take a window and a step of their own, #955 C10) and the law 1 µs
-  before the discrete change that ends that interval, each the law itself (#955, C9); for a spacecraft given attitudes
-  by hand, each of them. At each node the C-matrix, J2000 to the spacecraft frame (the conjugate of the rotation, as
-  `ckw03_c` takes it), with the angular velocity of the spacecraft relative to J2000, in J2000 (the rate of the law,
-  zero for a discrete attitude); before each other discrete change, the earlier attitude repeated 1 µs before it. The CK
-  then gives the library's attitude at its nodes and over a discrete attitude, but over that microsecond, where it turns
-  to the new attitude (up to 0.79 rad in the tests), and between the nodes of a law the SLERP of the law, off it by a
-  residual that grows as the square of the step ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)). The
-  spacecraft clock kernel must be loaded. `InvalidOperationException` for a kernel-backed spacecraft or one without an
+- **`WriteOrientation(file, window, step)`** writes the attitude over the window as a type-3 CK in J2000, one interval,
+  at its nodes (#955, C10): for a propagated spacecraft the attitude in force at the start of the window, each
+  activation of its timeline inside the window, each epoch of `window.Sample(step, includeEnd: true)` inside the
+  interval of an attitude law, more than 2 µs from its ends, and the law 1 µs before the discrete change that ends that
+  interval, each the law itself (#955, C9), the last rotation held at the end of the window; for a spacecraft given
+  attitudes by hand, the one in force at the start of the window, each of them inside it and the one in force at its
+  end, each within 2 µs of an end one epoch with it. At each node the C-matrix, J2000 to the spacecraft frame (the
+  conjugate of the rotation, as `ckw03_c` takes it), with the angular velocity of the spacecraft relative to J2000, in
+  J2000 (the rate of the law, zero for a discrete attitude); before each other discrete change, the earlier attitude
+  repeated 1 µs before it. The CK then gives the library's attitude at its nodes and over a discrete attitude, but over
+  that microsecond, where it turns to the new attitude (up to 0.79 rad in the tests), and between the nodes of a law the
+  SLERP of the law, off it by a residual that grows as the square of the step
+  ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)). `WriteOrientation(file)` writes the attitudes
+  added by hand, and throws `InvalidOperationException` for a spacecraft that holds a solution. The
+spacecraft clock kernel must be loaded. `InvalidOperationException` for a kernel-backed spacecraft or one without an
   attitude: never propagated numerically, or sampled by a `TlePropagator`, which records no attitude; its message names
   `SpacecraftFrame.AddStateOrientationToIcrf`, which gives it one (#546).
 - **The frame kernels** (`SpacecraftFrame.Write`, `Instrument.WriteFrame`) put the upper-cased names in kernel
@@ -745,13 +768,39 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   in SSB mode, 1.7e-3 m at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst
   on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
 
-  Between its nodes the CK is the SLERP of the law, off it by a residual that grows as the square of its grid,
-  `OutputStep` until the kernels take a step of their own: on the orbit of the tests (a = 6 778 km, e = 0.001,
+  Between its nodes the CK is the SLERP of the law, off it by a residual that grows as the square of the step of the
+  call (`OutputStep` before 12.0.0): on the orbit of the tests (a = 6 778 km, e = 0.001,
   i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and 2.1e-3 rad at
   1, 10 and 60 s, the TRIAD after an impulse 5.9e-5 rad at 10 s, a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s;
   near the opposite of the body axis a single-vector law turns its roll by a full turn that the nodes cut across (π in
   roll and 1.037° off nadir in #592's case at 60 s). The attitude the library reads is the law itself, without that
   residual since 12.0.0 ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)).
+
+### The step of the kernels
+
+The step of `WriteEphemeris(file, window, step)`, `WriteOrientation(file, window, step)`, `WriteKernels(directory,
+window, step)` and `CosmographiaExporter.ExportAsync(scenario, directory, step)` is the one setting that fixes the
+accuracy of the files, of the files alone: every read of the spacecraft takes the solution, exact to the integrator
+([The trajectory](#the-trajectory)). No step is chosen by default (#955, C10, decided by S. Guillet, 2026-12-11); a step
+chosen to bound the error of the SPK can come later, in its own issue.
+
+The error of the SPK written at a step, read by SPICE every 7.3 s over a day against `PropagationSolution.GetStateVector`
+(type 9, degree 7, the managed writer; 24 h, EGM2008 10×10, the Moon and the Sun, RK7(8) at 1e-9; measured for the
+design of #955 at `main` bee2639 on a shared 4-core Linux x64 container, the SPK of the output states at that step,
+the file this writer writes):
+
+| Case | 10 s | 30 s | 60 s | 120 s | 300 s | 600 s |
+|---|---:|---:|---:|---:|---:|---:|
+| LEO | 1.2 mm | 1.2 mm | 1.2 mm | 3.0 cm | 20 m | 3.9 km |
+| LEO, NRLMSISE-00 drag and SRP | 1.2 mm | 1.2 mm | 1.2 mm | 3.0 cm | 20 m | 3.9 km |
+| GEO | 0.50 mm | 0.50 mm | 0.50 mm | 0.50 mm | 0.53 mm | 0.51 mm |
+| HEO, e = 0.74 | 1.3 mm | 1.3 mm | 4.1 cm | 6.5 m | 1.5 km | 26 km |
+
+The floor of 0.4 to 1.3 mm is not the interpolation's: it is the resolution of a time held in double seconds from
+J2000, the epochs of the file, 1.2e-7 s at 8e8 s, 0.9 mm at 7.6 km/s. Above the floor the error grows as the eighth
+power of the step. Choose the step from the orbit: in LEO 60 s keeps the floor; a HEO needs 30 s or less near its
+perigee. The CK interpolates the law between its nodes by SLERP, its residual growing as the square of the step
+([Accuracy](#the-kernels), 5.7e-5 rad at 10 s for the TRIAD of the tests).
 
 `SpiceApi.ReadOrientation` and `SpiceApi.WriteOrientation` are the raw C-matrix pair of `ckgpav_c` and `ckw03_c`
 ([SpiceApi](spice-api.md#orientation-kernels)); a CK segment without angular velocity is read by `ckgp_c`, with a zero

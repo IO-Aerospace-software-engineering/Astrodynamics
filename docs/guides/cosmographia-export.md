@@ -5,9 +5,12 @@ Propagated trajectories can be exported as SPICE SPK kernels for visualization i
 ## Workflow
 
 1. **Propagate** the spacecraft trajectory using `CentralBodyPropagator` or any other propagator.
-2. **Write the ephemeris** to an SPK file using `Spacecraft.WriteEphemeris()`, or every kernel of the spacecraft (clock,
-   frames, instruments, SPK and CK) into one directory with `Spacecraft.WriteKernels()`, which also loads them until its
-   handle is disposed ([Spacecraft](../reference/spacecraft.md#the-kernels)).
+2. **Write the ephemeris** over a window at a step to an SPK file using `Spacecraft.WriteEphemeris(file, window, step)`,
+   or every kernel of the spacecraft (clock, frames, instruments, SPK and CK) into one directory with
+   `Spacecraft.WriteKernels(directory, window, step)`, which also loads them until its handle is disposed
+   ([Spacecraft](../reference/spacecraft.md#the-kernels)). The step sets the accuracy of the files alone
+   ([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels)): 60 s keeps a LEO at the floor of the
+   file, about a millimetre.
 3. **Load the SPK** in Cosmographia (or another SPICE viewer) alongside the standard planetary kernels.
 
 ## Example
@@ -21,14 +24,17 @@ var solution = propagator.Propagate();
 spacecraft.WriteEphemeris(new FileInfo("output/mission.bsp"));
 ```
 
-The exported SPK uses the spacecraft's NAIF ID and covers the propagated time window. Cosmographia can then render the trajectory relative to any loaded celestial body.
+The exported SPK uses the spacecraft's NAIF ID and covers the window given. Cosmographia can then render the trajectory relative to any loaded celestial body.
 
 ## Scenario Export
 
-`CosmographiaExporter.ExportAsync(scenario, outputDirectory)` writes a simulated scenario to
+`CosmographiaExporter.ExportAsync(scenario, outputDirectory, step)` writes a simulated scenario to
 `<outputDirectory>/<Mission>_<Scenario>`, which it replaces: the kernels of each spacecraft (clock, frame, CK, SPK and
-instruments), site and star, and the Cosmographia catalog files, among them `spice.json`, which lists the kernels.
-`astro propagate` exports the same way ([command-line tool](../reference/cli.md)).
+instruments, the SPK and the CK over the window of the scenario at `step`, required since 12.0.0, #955 C10, where they
+were written at the output step of the simulation), site and star, and the Cosmographia catalog files, among them `spice.json`, which lists the kernels.
+`astro propagate` exports the same way, at its `--step` ([command-line tool](../reference/cli.md)). A step of zero or
+less, or one that gives more epochs over the window than an array holds, throws `ArgumentOutOfRangeException` (`step`)
+before anything is deleted or written.
 
 The export checks its names first: each spacecraft, instrument, site and star name, and the export directory
 `<Mission>_<Scenario>` the mission and scenario names form, make directories and files, so each is a portable file name,

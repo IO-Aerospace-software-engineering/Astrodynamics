@@ -174,8 +174,8 @@ state, which is the form every other API expects. See [TLE & OMM](tutorials/tle-
 
 === "Velocity-Verlet"
 
-    The fixed-step symplectic integrator, its own step set apart from the output step (the grid of the SPK
-    and the CK; the solution is read at any epoch, its cubic Hermite between the steps):
+    The fixed-step symplectic integrator, its own step; the solution is read at any epoch, its cubic Hermite between
+    the steps:
 
     ```csharp
     using IO.Astrodynamics.Propagator;
