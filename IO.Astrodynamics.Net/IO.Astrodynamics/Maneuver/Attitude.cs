@@ -15,9 +15,10 @@ namespace IO.Astrodynamics.Maneuver;
 /// </summary>
 /// <remarks>
 /// In a propagation, the law is in force from its activation, at its <see cref="Maneuver.MinEpoch"/> or at the end of
-/// the window of the previous maneuver of the chain, whichever is later, to the next activation of the chain: it is
-/// sampled on the solution over that whole interval, and its hold delays the next maneuver (#539,
-/// docs/reference/attitudes.md). An attitude that would activate after the end of the propagation is not executed.
+/// the window of the previous maneuver of the chain, whichever is later, to the next activation of the chain, and its
+/// hold delays the next maneuver (#539, docs/reference/attitudes.md). The attitude of the propagated spacecraft over that
+/// interval is the law evaluated on the solution at each epoch read (#955, C9). An attitude that would activate after the
+/// end of the propagation is not executed.
 /// </remarks>
 public abstract class Attitude : Maneuver
 {
@@ -43,6 +44,20 @@ public abstract class Attitude : Maneuver
     {
     }
 
+    /// <summary>
+    /// The attitude of the law at <paramref name="stateVector"/>: the rotation from the spacecraft frame to the frame of the
+    /// state (ICRF in a propagation), the body axes those of the spacecraft whose plan holds the law
+    /// (<see cref="Maneuver.GetBodyAxis"/>).
+    /// </summary>
+    /// <param name="stateVector">The state of the spacecraft, about the centre of the law, in ICRF in a propagation.</param>
+    /// <returns>The rotation from the spacecraft frame to the frame of the state.</returns>
+    /// <remarks>
+    /// The attitude of a propagated spacecraft evaluates its law on the solution at each epoch read (#955, C9, decided by
+    /// S. Guillet, 2026-12-11): this method is called after the run, any number of times, from any thread, on the states of
+    /// the solution, with the centre and the body axes of the run. A law must therefore be a function of its state alone,
+    /// as the laws of the library are (decision 50 of #668): it keeps no state between calls and is safe to call
+    /// concurrently. It is evaluated with no lock of the library held.
+    /// </remarks>
     public abstract Quaternion ComputeOrientation(StateVector stateVector);
 
     /// <summary>
@@ -60,8 +75,9 @@ public abstract class Attitude : Maneuver
     /// orientation of the execution: for a maneuver given its centre, whatever the observer of the state; for an inferred
     /// centre, at a state about the centre the run resolves, as the states of its solution are (IC-6 of lot L5b of #668). Before 11.0.0 the preview was the public
     /// <c>TryExecute</c>, which set the windows of the attitude, could move the standby chain of a finished run, and kept
-    /// its result in <c>StateOrientation</c>, which no re-arm cleared (#802); in a run, the attitude at its activation is
-    /// in the attitude record (<see cref="SpacecraftFrame.GetStateOrientationToIcrf"/>).
+    /// its result in <c>StateOrientation</c>, which no re-arm cleared (#802); the attitude of a propagated spacecraft at any
+    /// epoch is this rotation on the state of its solution there (<see cref="SpacecraftFrame.GetStateOrientationToIcrf"/>,
+    /// #955, C9).
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="stateVector"/> is null.</exception>
     public StateOrientation ComputeStateOrientation(StateVector stateVector)
@@ -74,26 +90,5 @@ public abstract class Attitude : Maneuver
         }
 
         return new StateOrientation(ComputeOrientation(local), Vector3.Zero, stateVector.Epoch, Frames.Frame.ICRF);
-    }
-
-    internal override (StateVector sv, StateOrientation so) TryExecute(StateVector stateVector)
-    {
-        //Compute maneuver window: a run sets it at the activation, before this call (the chain advances on the attitude
-        //timeline, PropagatorBase.ScheduleAttitudes)
-        if (!ThrustWindow.HasValue || !ManeuverWindow.HasValue)
-        {
-            ThrustWindow = new Window(stateVector.Epoch, TimeSpan.Zero);
-            ManeuverWindow = new Window(stateVector.Epoch, HoldDuration);
-        }
-
-        // Computed in ICRF, whatever the frame of the state (#529, #535): the rotation from the spacecraft frame to ICRF
-        var localSv = stateVector.RelativeTo(ManeuverCenter, Aberration.None).ToStateVector();
-        if (localSv.Frame != Frames.Frame.ICRF)
-        {
-            localSv = localSv.ToFrame(Frames.Frame.ICRF).ToStateVector();
-        }
-
-        //Return state vector and computed state orientation
-        return (stateVector, new StateOrientation(ComputeOrientation(localSv), Vector3.Zero, stateVector.Epoch, Frames.Frame.ICRF));
     }
 }

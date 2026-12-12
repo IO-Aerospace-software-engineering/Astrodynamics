@@ -10,6 +10,7 @@ using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.Occultation;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.TimeSystem;
@@ -339,23 +340,23 @@ public class LightTimeCorrectionTests
             other.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, other.GetProperty("altitude_m").GetDouble()));
     }
 
-    /// <summary>The frame of S oriented as ITRF93: its attitude record, ITRF93 to ICRF sampled every 10 s over ±120 s about
-    /// each epoch of the reference, the samples of one law, interpolated by the exact SLERP of the record.</summary>
+    /// <summary>The frame of S oriented as ITRF93: S propagated over the epochs of the reference (300 s each side) with an
+    /// attitude law that gives the rotation of ITRF93 to ICRF at the epoch of its state, the attitude timeline of the run
+    /// (#955, C9: before, a record of that rotation sampled every 10 s about each epoch, interpolated by the exact SLERP),
+    /// its angular velocity the central difference of the law over ±0.5 s.</summary>
     private Frames.Frame SpacecraftFrameAsItrf93()
     {
-        var frame = (SpacecraftFrame)_spacecraft.Frame;
-        var law = new object();
-        foreach (var epoch in _epochs)
-        {
-            for (int k = -12; k <= 12; k++)
-            {
-                var t = epoch.AddSeconds(10.0 * k);
-                var orientation = Itrf93.ToFrame(Frames.Frame.ICRF, t);
-                frame.Record(new StateOrientation(orientation.Rotation, orientation.AngularVelocity, t, Frames.Frame.ICRF), law, false);
-            }
-        }
+        var window = new Window(_epochs[0].AddSeconds(-300.0), _epochs[^1].AddSeconds(300.0));
+        _spacecraft.SetManeuvers(new AsFrame(Itrf93, window.StartDate));
+        _spacecraft.Propagate(window, PropagationOptions.Default);
+        return _spacecraft.Frame;
+    }
 
-        return frame;
+    /// <summary>An attitude law that orients the spacecraft as <c>frame</c>: its rotation to ICRF at the epoch of the
+    /// state.</summary>
+    private sealed class AsFrame(Frames.Frame frame, TimeSystem.Time minEpoch) : Maneuver.Attitude(minEpoch)
+    {
+        public override Quaternion ComputeOrientation(StateVector stateVector) => frame.ToFrame(Frames.Frame.ICRF, stateVector.Epoch).Rotation;
     }
 
     [Fact]
@@ -712,28 +713,29 @@ public class LightTimeCorrectionTests
 
     // Reviews of #593 and #489, twice the worst on Linux x64, Windows x64 and macOS arm64 alike (the MEASURE lines, CI run
     // 44225490669), rounded up at two digits. The frame of a site centred on a third object takes the bounds above. The
-    // frame of S as a record of ITRF93: geometric 2.752e-7 m and 1.774e-8 m/s, the rate of the
-    // record (the mean of the SLERP rates of the intervals on either side of a sample); corrected 1.666e-3 m and 1.195e-7 m/s,
-    // the epoch of the centre, read on the record at its 100 ns tick (exact SLERP) where CSPICE and the residual of the
-    // library take the double of a 2024 epoch, 6e-8 s apart at most: 1.7 mm at the Moon for the Earth's rotation. The frame
-    // by name: the closed form of the same arithmetic, 0 on the three. The coordinate windows: 1.0e-7 s from spkcpt_c's on
-    // the three, as the guide window.
-    private static readonly (double Position, double Velocity) Frame593ThirdSpacecraftGeometric = (5.6e-7, 3.6e-8);
-    private static readonly (double Position, double Velocity) Frame593ThirdSpacecraftCorrected = (3.4e-3, 2.4e-7);
+    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on the three alike, CI run
+    // 48950695632, 2026-12-12): geometric 2.752e-7 m and 3.466e-7 m/s, the velocity the rate of the law, its central difference over
+    // ±0.5 s, 1.3e-15 rad/s from the rate of ITRF93 (the SLERP rate of a 10 s record before, 1.774e-8 m/s); corrected
+    // 1.740e-5 m (1.666e-3 m before, the epoch of the centre read on the record at its 100 ns tick) and 7.696e-7 m/s. The
+    // frame by name: the closed form of the same arithmetic, 0 on the three. The coordinate windows: 1.0e-7 s from
+    // spkcpt_c's on the three, as the guide window.
+    private static readonly (double Position, double Velocity) Frame593ThirdSpacecraftGeometric = (5.6e-7, 7.0e-7);
+    private static readonly (double Position, double Velocity) Frame593ThirdSpacecraftCorrected = (3.5e-5, 1.6e-6);
     // #739, twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines, CI run 44395076184,
     // 2026-11-18), rounded up at two digits. The frame of the site G between the Earth and the Moon: geometric 3.292e-7 m
     // on Windows x64 and macOS arm64 (3.210e-7 m on Linux x64) and 6.395e-11 m/s on Linux x64 (4.747e-11 m/s on the two
     // others), corrected 3.116e-7 m on Windows x64 and macOS arm64 (2.731e-7 m on Linux x64; the Earth from the Moon,
     // XCN+S) and 7.648e-9 m/s on Linux x64 (7.646e-9 m/s on the two others), as the other frames of a site above. The
-    // frame of S as a record of ITRF93, the same on the three: geometric 2.347e-7 m and 1.753e-8 m/s, the rate of the
-    // record; corrected 1.600e-3 m and 1.208e-7 m/s (the Earth from the Moon, XLT), the epoch of the centre read on the
-    // record at its 100 ns tick, as the rows of the review of #593 above. The closed form of the centre rule against
+    // frame of S oriented as ITRF93 (since #955, C9, the law of its timeline, twice the worst on the three alike, CI run
+    // 48950695632, 2026-12-12): geometric 2.347e-7 m and 3.423e-7 m/s, the rate of the law (1.753e-8 m/s with the rate of the record
+    // before); corrected 3.265e-7 m (1.600e-3 m before) and 7.111e-7 m/s (the Moon from the Earth, XLT), as the rows of the
+    // review of #593 above. The closed form of the centre rule against
     // spkezr_c in ITRF93: 2.403e-7 m and 7.670e-9 m/s on the three, its resolution; TEME, CIRS and TIRS are 0 from it on
     // the three and take that bound
     private static readonly (double Position, double Velocity) Frame739Geometric = (6.6e-7, 1.3e-10);
     private static readonly (double Position, double Velocity) Frame739Corrected = (6.3e-7, 1.6e-8);
-    private static readonly (double Position, double Velocity) Frame739SpacecraftGeometric = (4.7e-7, 3.6e-8);
-    private static readonly (double Position, double Velocity) Frame739SpacecraftCorrected = (3.2e-3, 2.5e-7);
+    private static readonly (double Position, double Velocity) Frame739SpacecraftGeometric = (4.7e-7, 6.9e-7);
+    private static readonly (double Position, double Velocity) Frame739SpacecraftCorrected = (6.6e-7, 1.5e-6);
     private static readonly (double Position, double Velocity) Frame739ClosedForm = (4.9e-7, 1.6e-8);
     private const double FrameByNamePosition = 0.0;
     private const double FrameByNameVelocity = 0.0;

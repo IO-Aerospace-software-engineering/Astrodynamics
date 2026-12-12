@@ -465,7 +465,7 @@ public class TemeFrameTests
         using var kernels = new ManagedSpacecraftFrameKernels(-6826, "F07CK", start);
         var fresh = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-6826, "F07CK", 1000.0, kernels.Writer.InitialOrbitalParameters, 3000.0,
             new IO.Astrodynamics.Body.Spacecraft.Clock("F07CK_CLK", 65536));
-        Assert.Null(fresh.Frame.GetLatestStateOrientationToIcrf());
+        Assert.False(fresh.Frame.HasAttitude);
 
         double worst = 0.0;
         foreach (int k in new[] { 7, 30, 59, 61, 90, 119 })

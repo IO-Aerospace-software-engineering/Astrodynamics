@@ -227,7 +227,7 @@ public class ManeuverEngineBindingTests
         var mid = epoch.AddSeconds(3600.0);
         var midState = spacecraft.GetGeometricStateRelativeTo(mid, earth);
         var lastPropagation = spacecraft.LastPropagation;
-        var record = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = spacecraft.Frame.AttitudeNodes().ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double ownQuantity = ownTank.Quantity;
         double foreignQuantity = foreignEngine.FuelTank.Quantity;
@@ -246,7 +246,7 @@ public class ManeuverEngineBindingTests
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);
         Assert.Same(lastPropagation, spacecraft.LastPropagation);
-        Assert.Equal(record, spacecraft.Frame.GetStateOrientationsToIcrf().ToArray());
+        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes());
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(ownQuantity, ownTank.Quantity);
         Assert.Equal(foreignQuantity, foreignEngine.FuelTank.Quantity);
@@ -278,7 +278,7 @@ public class ManeuverEngineBindingTests
         var states = spacecraft.TrajectoryCoverage;
         var midState = spacecraft.GetGeometricStateRelativeTo(Epoch.AddSeconds(3600.0), earth);
         var lastPropagation = spacecraft.LastPropagation;
-        var record = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = spacecraft.Frame.AttitudeNodes().ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double ownQuantity = ownTank.Quantity;
         double foreignQuantity = foreignEngine.FuelTank.Quantity;
@@ -296,7 +296,7 @@ public class ManeuverEngineBindingTests
         Assert.Equal(midState.Position, midAfter.Position);
         Assert.Equal(midState.Velocity, midAfter.Velocity);
         Assert.Same(lastPropagation, spacecraft.LastPropagation);
-        Assert.Equal(record, spacecraft.Frame.GetStateOrientationsToIcrf().ToArray());
+        LabelAssert.Equal(record, spacecraft.Frame.AttitudeNodes());
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(ownQuantity, ownTank.Quantity);
         Assert.Equal(foreignQuantity, foreignEngine.FuelTank.Quantity);

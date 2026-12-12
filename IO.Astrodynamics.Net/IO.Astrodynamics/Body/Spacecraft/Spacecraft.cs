@@ -1309,11 +1309,13 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <summary>
         /// Writes the attitude of the last propagation as a type-3 CK (<see cref="SpacecraftFrame"/>'s remarks): the
         /// C-matrix, J2000 to the spacecraft frame, with the angular velocity of the spacecraft relative to J2000 in J2000,
-        /// at each entry of the attitude record, and the earlier attitude repeated 1 µs before each discrete change. The
+        /// at each node of the attitude (of a propagated spacecraft each activation, the law at each epoch of the grid of its
+        /// SPK and 1 µs before the discrete change that ends it, #955 C9; the attitudes added by hand otherwise), and the
+        /// earlier attitude repeated 1 µs before each other discrete change. The
         /// spacecraft's clock kernel must be loaded.
         /// </summary>
         /// <param name="outputFile">The CK to write.</param>
-        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or its attitude record is empty: never
+        /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no attitude: never
         /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which stores nothing on it; the
         /// message names <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, which gives it one (#546, decision 81 of
         /// #668, decided by S. Guillet, 2026-11-23).</exception>
@@ -1335,7 +1337,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <remarks>
         /// <para>
         /// Every check runs before anything is written, created or loaded: the content (a trajectory, an arc an SPK can
-        /// write, an attitude record), the names (the kernel variables SPICE reads, #676, and the portable file-name rule,
+        /// write, an attitude), the names (the kernel variables SPICE reads, #676, and the portable file-name rule,
         /// #799(a)), the length of each path SPICE takes (#673), then, under the lock of SPICE, the load scope: the directory
         /// must not be, or lie inside, a loaded directory of <see cref="SpiceApi.GetLoadedKernels"/>, which would take the
         /// files written in it, and SPICE must hold none of the files it writes, from a load of the library, a meta-kernel's
@@ -1407,7 +1409,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentNullException"><paramref name="directory"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed; it stores no state, or no arc an SPK
         /// can write (an arc of one state, which <see cref="WriteEphemeris"/> refuses with <see cref="ArgumentException"/>,
-        /// decision 87 of #668); its attitude record is empty (#546); a name makes a kernel variable SPICE cannot read or is
+        /// decision 87 of #668); it has no attitude (#546); a name makes a kernel variable SPICE cannot read or is
         /// not a portable file name; the directory is, or lies inside, a loaded directory; SPICE holds a file the call
         /// would write; a loaded set of another call defines one of its body or frame names under another id (#825), or
         /// one of its body codes or frame ids under another name (#870); or a frame or instrument kernel of the directory
@@ -1878,7 +1880,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Writes the propagated trajectory as an SPK, the solution at the grid of the attitude record (every
+        /// Writes the propagated trajectory as an SPK, the solution at the grid of the former output states (every
         /// <see cref="PropagationOptions.OutputStep"/>, the states of 11.x bit for bit, #955) or the states given by
         /// <see cref="AddPropagatedStates"/>: one segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
         /// degree min(7, N - 1) for an arc of N states, in time order, so that at an impulse the later segment, the state
@@ -2085,8 +2087,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         internal Window? TrajectoryCoverage => Trajectory?.Coverage;
 
-        // The exception of a read outside the trajectory, widened by margin seconds (#527), or in a gap between tables (#792)
-        private InvalidOperationException OutsideTrajectory(IPropagatedTrajectory trajectory, in Time epoch, double margin)
+        // The exception of a read outside the trajectory, widened by margin seconds (#527), or in a gap between tables (#792);
+        // the attitude of a propagated spacecraft too, whose coverage is that of its solution (#955, C9)
+        internal InvalidOperationException OutsideTrajectory(IPropagatedTrajectory trajectory, in Time epoch, double margin)
         {
             return new InvalidOperationException(
                 $"The epoch {epoch.ToTdb()} lies outside the propagated trajectory of {Name}, {trajectory.DescribeCoverage()}" +
@@ -2396,7 +2399,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
-        /// Drops the trajectory (the solution, the states given) and the attitude record, whatever filled them (a propagation, <see cref="AddPropagatedStates"/>,
+        /// Drops the trajectory (the solution, the states given) and the attitudes added by hand, whatever filled them (a propagation, <see cref="AddPropagatedStates"/>,
         /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>), and marks the spacecraft not propagated: the re-arm of
         /// every run (decision 38 of #668), and a run stopped after the re-arm (C2 of lot L4 of #668), so that a TLE
         /// spacecraft reads SGP4 again and any other its initial orbit.

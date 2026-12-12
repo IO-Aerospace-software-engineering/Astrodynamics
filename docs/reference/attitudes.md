@@ -1,6 +1,6 @@
 # Attitudes
 
-Attitudes define spacecraft orientation during propagation. They are laid on the attitude timeline of the propagation (not via event detection): each attitude law is in force from its activation to the next one, recomputed at each output epoch of that interval and interpolated between them, with a residual that grows as the square of the output step ([Frames and interpolation](#frames-and-interpolation)); see [The attitude timeline](#the-attitude-timeline) and [Frames and interpolation](#frames-and-interpolation).
+Attitudes define spacecraft orientation during propagation. They are laid on the attitude timeline of the propagation (not via event detection): each attitude law is in force from its activation to the next one, and the attitude of the propagated spacecraft at any epoch is its law evaluated on the solution there; see [The attitude timeline](#the-attitude-timeline) and [The attitude of a propagated spacecraft](#the-attitude-of-a-propagated-spacecraft).
 
 ## Attitude Base Class
 
@@ -9,7 +9,7 @@ All attitude maneuvers inherit from the abstract `Attitude` class.
 | Member | Type | Description |
 |--------|------|-------------|
 | `ComputeOrientation(StateVector)` | Method | Compute the orientation quaternion at the given state (abstract, public): the rotation from the spacecraft frame to the frame of the state |
-| `ComputeStateOrientation(StateVector)` | Method | The preview of the attitude at the state: the rotation from the spacecraft frame to ICRF (`ComputeOrientation` on the state taken about the centre of the maneuver, as the execution takes it (about its own observer for a maneuver without one), then rotated to ICRF), at the epoch of the state, labelled ICRF; pure: it sets no window and moves no chain, so it is the same before and after a run (decision 50 of #668, decided by S. Guillet, 2026-11-23). It replaces the StateOrientation property, removed (decision 52): the orientation the internal execution kept, which no re-arm cleared; in a run, the attitude at an activation is in the attitude record, `spacecraft.Frame.GetStateOrientationToIcrf(epoch)`, the same rotation |
+| `ComputeStateOrientation(StateVector)` | Method | The preview of the attitude at the state: the rotation from the spacecraft frame to ICRF (`ComputeOrientation` on the state taken about the centre of the maneuver, as the execution takes it (about its own observer for a maneuver without one), then rotated to ICRF), at the epoch of the state, labelled ICRF; pure: it sets no window and moves no chain, so it is the same before and after a run (decision 50 of #668, decided by S. Guillet, 2026-11-23). It replaces the StateOrientation property, removed (decision 52): the orientation the internal execution kept, which no re-arm cleared; in a run, the attitude at any epoch is `spacecraft.Frame.GetStateOrientationToIcrf(epoch)`, this rotation on the state of the solution there ([The attitude of a propagated spacecraft](#the-attitude-of-a-propagated-spacecraft)) |
 | `ManeuverCenter` | Property | The central body the law reads: the one it was given, null for one the run infers, until a run writes the centre it used right after its re-arm (the given one, else the observer of the initial orbit when it is a celestial body other than a star, else, for the library's `TriadAttitude` or `InstrumentPointingToAttitude` whose targets are all library `CelestialAttitudeTarget`s, the central body of the run); the next re-arm restores the given value (decisions 61, 63 and 99 of #668, [The engine and the centre](impulse-maneuvers.md#the-engine-and-the-centre)) |
 | `MinEpoch` | Property | Earliest epoch at which the attitude can activate: it activates at the later of this epoch and the end of the window of the previous maneuver of the chain |
 | `HoldDuration` | Property | How long the attitude is held before the next maneuver of the chain may start; the law stays in force until the next activation. TT seconds about the Earth (#547); zero or more, a negative hold throwing `ArgumentOutOfRangeException` (`holdDuration`) on every maneuver constructor (since 11.0.0, R11 of #668); its setter, which applies the same check, is `private protected` (decision 11 of lot L4, its access validated by decision 16, decided by S. Guillet, 2026-11-22: `PhasingManeuver` computes its hold at execution and sets it through the check; `protected` in 10.x) |
@@ -268,10 +268,10 @@ each in force from its epoch to the next one.
 5. **About the Earth** the holds and the windows count TT seconds from the time argument of the event (#547), as the
    integration and the output grid do (#501); about any other body, SSB mode included, TDB seconds.
 
-Every law is sampled on the solution once the integration is done: at its activation (the internal execution of the
-attitude on the state of the solution there, or the law itself when it resumes), at each output epoch of its interval, and once more
-1 µs before the change that ends it. No value is a sentinel: an attitude that is exactly the identity is recorded like
-any other rotation, and the identity of ICRF is the attitude before the first activation. The executed attitudes,
+The timeline is frozen on the solution once the integration is done, and every law is evaluated on the solution at the
+epoch read ([The attitude of a propagated spacecraft](#the-attitude-of-a-propagated-spacecraft); before 12.0.0 it was
+sampled at the output epochs and interpolated). No value is a sentinel: an attitude that is exactly the identity is
+read like any other rotation, and the identity of ICRF is the attitude before the first activation. The executed attitudes,
 leading, chained and trailing, are in `Spacecraft.ExecutedManeuvers` with the impulses (#570), and each has its record
 on the solution, `PropagationSolution.Maneuvers`: its activation as `Epoch`, a thrust window of zero length there, its
 maneuver window, no delta-V and no fuel, the mass unchanged (decision 57 of #668).
@@ -280,77 +280,82 @@ Before 11.0.0 the leading attitudes all executed on the initial state, the last 
 attitude chained after an impulse was computed once on the state of the event and held inertially, the leading attitude
 taking over again from the next output; a hold delayed nothing; the impulse's attitude applied from the event.
 
-## Frames and interpolation
+## The attitude of a propagated spacecraft
+
+**The law on the solution.** The attitude of a propagated spacecraft (`spacecraft.Frame.GetStateOrientationToIcrf(t)`,
+the instrument directions, `IsInFov`, the field-of-view searches, a state in the spacecraft or an instrument frame) is
+the attitude timeline of its last propagation evaluated at the epoch read
+([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), C9, decided by S. Guillet,
+2026-12-11): the activation in force at t (the last at or before t; of a chain of activations each within 2 µs of the
+one before, the later in the chain), its discrete rotation for the attitude of an impulse, and for an attitude law
+`ComputeOrientation` on the state of the solution at t, in ICRF, about the centre the run resolved for the law. Before the
+first activation the attitude is the identity of ICRF. The read is `law.ComputeStateOrientation(solution.GetStateVector(t))`
+to the bit, at any epoch (`ExactAttitudeTests`): no sample is interpolated, and no step of the propagation sets its
+accuracy.
+
+**Frozen on the solution.** The timeline is kept by the solution with what it read in the run: the activations, the
+discrete rotations of the impulses, the centre of each law (`ManeuverCenter`, which the next re-arm restores to the one
+given) and the body axes of the spacecraft of the run (`GetBodyAxis`, which a later plan of the maneuver on another
+spacecraft would change). The law itself is the instance of the plan: a user's `ComputeOrientation` is called after the
+run, any number of times, from any thread, so it must be a function of its state alone, as the laws of the library are
+(decision 50 of #668). It is evaluated with no lock held: the state is read from the solution, whose lock is released
+before the law runs, so a law whose target is another propagated spacecraft never holds two locks of propagators
+([Thread safety](../guides/thread-safety.md#the-lock-order)). A law that reads the orientation of a body (a site target)
+reads it from the data provider, outside the orientation cache of the run. Since the law runs at each read, not in the
+run, a law that throws (a `TriadAttitude` whose reference directions become collinear, a target outside its kernels)
+fails the reads of the attitude at those epochs (`GetStateOrientationToIcrf`, the instruments, the field-of-view
+searches, a state in the spacecraft frame, the CK), not the propagation, and a law that reads the kernels reads them at
+each read: keep them loaded while the attitude is read. Before 12.0.0 the record was computed in the run, which threw.
+
+**Its angular velocity** is the central difference of the law over ±0.5 s inside the interval of its activation,
+one-sided within 0.5 s of an end of that interval (an activation, a change, an end of the solution), zero for a discrete
+attitude; it is computed only where a rate is needed, a velocity rotated into the spacecraft frame and the CK, the rotation
+alone (the instruments, the field-of-view searches) evaluating the law once. Against the exact rate of the LVLH frame of
+a two-body orbit, h / r² (`ExactAttitudeTests`, the same on Linux x64, Windows x64 and macOS arm64, CI run 48950695632, 2026-12-12):
+
+| Orbit | Central difference | One-sided, within 0.5 s of an end |
+|---|---:|---:|
+| LEO, a = 6 778 km, e = 0.001 | 3.3e-13 rad/s | 1.4e-10 rad/s |
+| Molniya, e = 0.74, from its perigee | 1.1e-10 rad/s (7.4e-8 of the rate) | 1.6e-10 rad/s |
+
+The half span of 0.5 s balances the truncation of the difference, which grows as its square (2.7e-11 rad/s at 0.25 s,
+4.3e-10 rad/s at 1 s near the perigee of the Molniya orbit), against the noise of a law read from tabulated data: the
+rotation of ITRF93 from the binary PCK, differenced over ±0.1 s or less, is 2.6e-11 to 7.0e-11 rad/s from SPICE's rate,
+1.3e-15 rad/s over ±0.5 s (5.1e-7 m/s at the distance of the Moon).
+
+**Its coverage** is that of the states of the solution: a read outside it throws `InvalidOperationException`, as a read
+of the trajectory does ([The exceptions of the reads and the writes](spacecraft.md#the-exceptions-of-the-reads-and-the-writes)),
+but within the light time of a corrected read in the spacecraft frame (#739), where the states are stepped beyond the
+ends ([The trajectory](spacecraft.md#the-trajectory)). Before 12.0.0 the first or the last sample was held at any epoch.
 
 **Computed in ICRF.** Every attitude is computed on the state of the spacecraft in ICRF, whatever the inertial frame
-of the initial state, and recorded as the rotation from the spacecraft frame to ICRF
+of the initial state, and is the rotation from the spacecraft frame to ICRF
 ([Attitude and kernels](spacecraft.md#attitude-and-kernels)); the execution of an attitude and of an impulse, and
-`Attitude.ComputeStateOrientation`, return that rotation, labelled ICRF. One orbit therefore gives one attitude in any frame: the roll left free by a
-single-vector or an impulse attitude is the minimal rotation in ICRF. Before 11.0.0 it was taken in the axes of the
-initial frame, 0.48 to 0.87 rad apart between ICRF and ECLIPJ2000 on the same orbit.
-
-**Between output epochs.** Each attitude law is sampled at every output epoch of its interval, every `PropagationOptions.OutputStep` (since 12.0.0 the step of the attitude record and of the SPK only: a propagation computes no output state, and the reads of the trajectory do not depend on it, [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955)); between two samples the attitude is their exact spherical linear interpolation, which a type-3
-CK computes. The record is not densified between the outputs: its density is the output step's
-([#537](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/537), choice 1, kept by S. Guillet,
-2026-12-04, for [#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592)). Its residual against the law grows as the square of the output step: on the inclined LEO of the tests
-5.7e-7, 5.7e-5 and 2.1e-3 rad at 1, 10 and 60 s outputs (an instrument TRIAD, the worst of the attitudes tested
-without an impulse; the TRIAD after an impulse 5.9e-5 rad at 10 s, on Linux, Windows and macOS arm64;
-[Attitude and kernels](spacecraft.md#attitude-and-kernels) gives the other figures and their sources). Its angular
-velocity, that of the CK, is the rate of the interpolation: 2.3e-5 rad/s from the rate of the law at 10 s outputs. Before 11.0.0 the latest sample held over the step, ω·Δt off (6.4e-2 rad at
-60 s, a field-of-view edge 53.8 s late).
-
-The residual against the law, read every 0.25 s over one orbit of an inclined LEO (a = 6 778 km, e = 0.001,
-i = 51.6°; `AttitudeBetweenOutputsTests`, #592):
-
-| Output step | `NadirAttitude`: attitude against the law | Its front axis from nadir | Instrument TRIAD (Earth, Sun) |
-|---:|---:|---:|---:|
-| 10 s | 4.5e-5 rad | 4.1e-5 rad | 4.2e-5 rad |
-| 60 s (the default) | 1.6e-3 rad | 1.5e-3 rad (0.085°) | 1.5e-3 rad |
-| 300 s | 4.0e-2 rad | 3.5e-2 rad (2.0°) | 3.7e-2 rad |
-| 600 s | 0.16 rad | 0.13 rad (7.3°) | — |
-
-At 60 s that is 1.5e-3 to 2.1e-3 rad, about 600 to 800 m on the ground seen from 400 km, and of the order of a second
-on the edge of a field of view that a target crosses at 1e-3 rad/s. A law that turns about a nearly fixed axis at a
-nearly constant rate is interpolated almost exactly: `TriadAttitude.CreateLvlh` on that orbit, 1.2e-6 rad at 60 s;
-4.3e-5 rad at e = 0.05 and 3.8e-4 rad on a Molniya orbit (e = 0.74), and a nadir attitude 6.3e-4 rad there (the
-measurements of the design of #592, PR #900).
+`Attitude.ComputeStateOrientation`, return that rotation, labelled ICRF. One orbit therefore gives one attitude in any
+frame: the roll left free by a single-vector or an impulse attitude is the minimal rotation in ICRF. Before 11.0.0 it was
+taken in the axes of the initial frame, 0.48 to 0.87 rad apart between ICRF and ECLIPJ2000 on the same orbit.
 
 **Near the singular direction of a single-vector law.** A single-vector attitude (`NadirAttitude`, `ZenithAttitude`,
 `ProgradeAttitude`, `RetrogradeAttitude`, `NormalAttitude`, `AntiNormalAttitude`) is the shortest arc in ICRF from
-its body axis to its target (the roll above). Where the target passes at a small angle δ from the opposite of the body
-axis's ICRF direction, the roll of the law about that axis makes a full turn in about 2δ/ω, ω the angular rate of the
-target direction, at up to about 2ω/δ. Samples farther apart than that turn interpolate across it. In #592's case
-(a = 6 878 km, e = 0, i = 0.5°, the default front +Y, nadir passing 0.5° from −Y of ICRF, 60 s outputs) the attitude is
-π off the law in roll and its front axis 1.037° off nadir between two outputs, and the CK the library writes carries the
-same (`pxform`); at 10 s outputs 0.20 rad in roll and 0.19° (3.4e-3 rad) off nadir, at 1 s 2.6e-3 rad and 3.5e-5 rad. With the default front, nadir passes near −Y of ICRF on orbits near the
-equator (a geostationary orbit included) and on orbits whose ascending node is near 90° or 270°. A `TriadAttitude`
-constrains the roll and has no such turn.
+its body axis to its target. Where the target passes at a small angle δ from the opposite of the body axis's ICRF
+direction, the roll of the law about that axis makes a full turn in about 2δ/ω, ω the angular rate of the target
+direction, at up to about 2ω/δ: the attitude read follows it, being the law. With the default front, nadir passes near
+−Y of ICRF on orbits near the equator (a geostationary orbit included) and on orbits whose ascending node is near 90° or
+270°. A `TriadAttitude` constrains the roll and has no such turn.
 
-**What the residual does not change.** The record is filled after the integration and no force reads the attitude:
-drag and solar radiation pressure take the sectional area whatever the attitude. The trajectory, the reads of the
-spacecraft, the SPK and every position in an inertial frame are the same whatever the residual. It reaches what reads the attitude
-between the samples: the attitude and its angular velocity (`SpacecraftFrame.GetStateOrientationToIcrf`), the
-instrument directions in ICRF and `IsInFov`, a state in the spacecraft or an instrument frame, the CK, and the searches
-that read them (the field-of-view searches, the library's and `gftfov` on the CK alike, and the coordinate searches in
-a spacecraft frame).
+**The CK.** The CK the library writes (`WriteOrientation`, `WriteKernels`, the Cosmographia export) holds the law at its
+nodes, each with the rate above: each activation, every epoch of the grid of the SPK inside the interval of a law
+(`PropagationOptions.OutputStep`, until the kernels take a window and a step of their own), the law 1 µs before the
+discrete change that ends its interval, and the earlier attitude repeated 1 µs before any other discrete change. Between
+its nodes a type-3 CK interpolates them (the exact SLERP), so the CK, unlike the attitude read, is off the law by a
+residual that grows as the square of its step: on an inclined LEO (a = 6 778 km, e = 0.001, i = 51.6°) the nadir law
+4.5e-5, 1.6e-3, 4.0e-2 and 0.16 rad at steps of 10, 60, 300 and 600 s, and near the singular direction of a
+single-vector law up to π in roll at 60 s (the measurements of [#592](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/592),
+which the attitude read had too before 12.0.0, when it interpolated samples taken at the output epochs).
 
-**Reducing it.** A shorter output step (`PropagationOptions.OutputStep`): the residual falls as its square, 1.6e-3 rad
-for the nadir attitude above at 60 s, 4.5e-5 rad at 10 s and 4.0e-7 rad at 1 s (`AttitudeRecordTests`). The records
-of the CK and the states of the SPK grow in proportion (a LEO day: 1 440 at 60 s, 8 640 at 10 s). Near the singular direction of
-a single-vector law the step must be short against the turn, 2δ/ω (about 16 s at δ = 0.5° on a LEO), or the attitude
-given as a `TriadAttitude`.
-
-**At a discrete change.** An activation is a discrete change of the record; the attitude of an impulse (its front
-along ΔV) is discrete and holds until the next activation. Before a discrete change, the law in force is sampled once
-more, 1 µs before it, so that it is interpolated up to the change: over the partial step before the opening of an
-impulse's thrust window between outputs it is within the interpolation residual (1.0e-4 rad at 60 s outputs, a span of 35.6 s),
-where it was held (7.1e-2 rad before 11.0.0). At an epoch shared within 2 µs, the activation later in the chain holds:
-an attitude chained after an impulse over the law resumed there, an impulse's attitude over a law of zero length. The
-record never holds two entries closer than 2 µs apart but for the lead: about the Earth an activation at the end of a
-hold counted in TT seconds falls on the output grid, which is uniform in TT, and the sample of that output is the
-activation (#547; before it, a hold counted in TDB seconds put the activation 1e-7 to 2e-7 s from the sample); a minimum
-epoch given as a TDB label falls off that grid by the change of TDB − TT from the start to it, and an output sample
-within 2 µs of it is dropped (6.0e-7 s at S + 3 400 s in the tests).
+**At a discrete change.** An activation is a discrete change; the attitude of an impulse (its front along ΔV) is
+discrete and holds until the next activation. At an epoch shared within 2 µs, the activation later in the chain holds:
+an attitude chained after an impulse over the law resumed there, an impulse's attitude over a law of zero length.
 
 ## IAttitudeTarget
 

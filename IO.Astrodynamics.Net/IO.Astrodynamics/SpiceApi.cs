@@ -399,7 +399,7 @@ public class SpiceApi
     /// that SPICE knows: the frame <see cref="ManagedFrame"/> resolves, an instance of <see cref="TemeFrame"/>,
     /// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> (#558) or <see cref="ItrsFrame"/> (#340), or <see cref="Frame.TEME"/>, <see cref="Frame.CIRS"/> or
     /// <see cref="Frame.TIRS"/> for a frame of that name in any case (#656); the <see cref="Surface.SiteFrame"/> of a site built from coordinates
-    /// and the <see cref="Body.Spacecraft.SpacecraftFrame"/> of a managed spacecraft whose attitude record holds an entry
+    /// and the <see cref="Body.Spacecraft.SpacecraftFrame"/> of a managed spacecraft with an attitude, propagated or given attitudes by hand
     /// (#682), which only the library holds; the <see cref="Surface.SiteFrame"/> of a site of the kernels whose frame id,
     /// 1000000 + NaifId, no loaded kernel defines, the frame of its J2000 coordinates that
     /// <see cref="Surface.SiteFrame.GetStateOrientationToIcrf"/> gives it (third review of #690; before, its own name,
@@ -419,8 +419,9 @@ public class SpiceApi
     /// Called under the lock of the SPICE calls, which the lookup of a site's kernel frame (<c>frmnam_c</c>) needs.
     /// The rotation (<see cref="ToManagedFrame"/>) runs after the lock of the SPICE calls (#955, C8, decided by S. Guillet,
     /// 2026-12-11: under it before), each SPICE call of the rotation taking the lock itself: a <see cref="Surface.SiteFrame"/>
-    /// reads the frame of its body through SPICE; a <see cref="Body.Spacecraft.SpacecraftFrame"/> takes the lock of its
-    /// attitude record, a leaf: no region of that lock calls SPICE. With a light-time correction it also reads the observer
+    /// reads the frame of its body through SPICE; a <see cref="Body.Spacecraft.SpacecraftFrame"/> evaluates the attitude law of a
+    /// propagated spacecraft on its solution with no lock held (#955, C9), or takes the lock of the attitudes added by hand, a
+    /// leaf: no region of that lock calls SPICE. With a light-time correction it also reads the observer
     /// and the frame's centre from the solar system barycenter (#739): SPICE by identifier, or the frame's site or managed
     /// spacecraft, a propagated spacecraft reading its solution under the lock of its propagator, which no thread takes
     /// under the SPICE lock.
@@ -2460,7 +2461,7 @@ public class SpiceApi
     /// #739). The read and its checks run under the lock of the SPICE calls, the rotation into a managed frame after it
     /// (#955, C8, decided by S. Guillet, 2026-12-11): it reads the frame of a spacecraft and, with light time, its centre, a
     /// propagated spacecraft whose solution takes the lock of its propagator, which no thread may take under the SPICE lock
-    /// (the lock order: the lock of a propagator, then the SPICE lock, then the lock of an attitude record); each SPICE call
+    /// (the lock order: the lock of a propagator, then the SPICE lock, then the lock of the attitudes added by hand); each SPICE call
     /// of the rotation takes the lock itself.
     /// </summary>
     private static OrbitalParameters.StateVector ReadEphemerisAtGivenEpoch(Time epoch, ILocalizable observer, int targetId,
@@ -2821,8 +2822,8 @@ public class SpiceApi
     /// <remarks>
     /// The records are enumerated once, before the SPICE lock, so that nothing of the caller's sequence runs under it
     /// (#661: before, under the lock, which a sequence that first read a static body class could deadlock, #623).
-    /// <see cref="Body.Spacecraft.Spacecraft.WriteOrientation"/> writes the attitude record of a propagated spacecraft in this
-    /// convention, the conjugate of the record's rotation, in J2000. The native writer unloads the file it replaces and, once
+    /// <see cref="Body.Spacecraft.Spacecraft.WriteOrientation"/> writes the attitude of a propagated spacecraft in this
+    /// convention, the conjugate of its rotation, in J2000. The native writer unloads the file it replaces and, once
     /// written, the file itself; like every native load and unload (<see cref="UnloadKernels(FileSystemInfo)"/>), it first closes and
     /// unloads every SPK, CK, binary PCK and EK whose file was deleted since its load (#668, second round). Before, the
     /// unload opened the other CKs again, failed on a deleted one, which stayed open in SPICE for good, and left the failure
@@ -3154,7 +3155,7 @@ public class SpiceApi
     // The managed frame a transform composes through ICRF, or null: TEME (#451), CIRS and TIRS (#656), by instance or name
     // (ManagedFrame), and the SiteFrame of a site from coordinates or of a site whose frame no loaded kernel defines
     // (ManagedReadFrame, decided at each call). Not the frame of a managed spacecraft, which stays SPICE's by name: it reads the frame kernel and the CK
-    // the library wrote, the independent reference of its attitude record. Called under the lock
+    // the library wrote, the independent reference of its attitude. Called under the lock
     private static Frame TransformedThroughIcrf(Frame frame) =>
         ManagedReadFrame(frame) is { } managed and not Body.Spacecraft.SpacecraftFrame ? managed : null;
 

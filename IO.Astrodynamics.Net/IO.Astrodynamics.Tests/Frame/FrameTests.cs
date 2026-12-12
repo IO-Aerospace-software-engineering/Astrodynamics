@@ -433,10 +433,11 @@ public class FrameTests
     {
         // #541 (decided by S. Guillet, 2026-11-17): a frame no longer stores the orientations it reads, by epoch, for its
         // life; the attitude record API, which only a spacecraft frame implements, is SpacecraftFrame's. Before, Frame had a
-        // protected ConcurrentDictionary keyed by epoch, and the four virtual members of the record
-        string[] recordMembers = ["AddStateOrientationToIcrf", "GetStateOrientationsToIcrf", "GetLatestStateOrientationToIcrf", "ClearStateOrientations"];
+        // protected ConcurrentDictionary keyed by epoch, and the four virtual members of the record; its two list readers,
+        // GetStateOrientationsToIcrf and GetLatestStateOrientationToIcrf, removed by #955 (C9)
+        string[] recordMembers = ["AddStateOrientationToIcrf", "ClearStateOrientations"];
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        foreach (var name in recordMembers.Concat(["_stateOrientationsToICRF", "StateOrientationsToICRF"]))
+        foreach (var name in recordMembers.Concat(["_stateOrientationsToICRF", "StateOrientationsToICRF", "GetStateOrientationsToIcrf", "GetLatestStateOrientationToIcrf"]))
         {
             Assert.Empty(typeof(Frames.Frame).GetMember(name, all));
         }

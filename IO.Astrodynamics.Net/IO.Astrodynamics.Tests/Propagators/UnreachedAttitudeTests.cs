@@ -315,64 +315,6 @@ public class UnreachedAttitudeTests
         AssertGateNotRaised(apogee);
     }
 
-    /// <summary>
-    /// A run that throws after its segment loop (here in the RK7(8) evaluation of its attitude record, which reads the
-    /// forces from the start of the window again, the law of a leading attitude in force from there; the evaluation of its
-    /// outputs before #955) reached the end of the propagation: every attitude it scheduled stays executed, one activated
-    /// at the window end included, within the slack of the chain's end.
-    /// </summary>
-    [Fact]
-    public void ARunThrownAfterItsSegmentLoop_KeepsEveryAttitude_OneAtTheWindowEndIncluded()
-    {
-        var earth = NewEarth();
-        var (spacecraft, engine) = NewSpacecraft(earth);
-        var lead = new NadirAttitude(default, TimeSpan.FromSeconds(60.0), earth);
-        var apogee = ApogeeRaise(earth, engine);
-        var window = Hours(3.0);
-        var last = new NadirAttitude(window.EndDate, TimeSpan.FromSeconds(60.0), earth);
-        spacecraft.SetManeuvers(lead, apogee, last);
-
-        Assert.Throws<ForcedFailure>(() => spacecraft.Propagate(window, RunOptions("RK", new BackwardsThrowingAtmosphere())));
-
-        AssertLeftAsAStoppedRun(spacecraft);
-        Assert.Equal(new Maneuver.Maneuver[] { lead, apogee, last }, spacecraft.ExecutedManeuvers);
-        Assert.Null(spacecraft.StandbyManeuver);
-        Assert.True(last.ThrustWindow!.Value.StartDate.EqualsExact(window.EndDate));
-    }
-
-    private sealed class BackwardsThrowingAtmosphere : IAtmosphericModel
-    {
-        private readonly EarthStandardAtmosphere _standard = new();
-        private TimeSystem.Time? _latest;
-
-        private void Read(IAtmosphericContext context)
-        {
-            if (context.Epoch is not { } epoch) return;
-            if (_latest is { } latest && (latest - epoch).TotalMinutes > 10.0)
-            {
-                throw new ForcedFailure();
-            }
-
-            if (_latest is null || epoch > _latest.Value) _latest = epoch;
-        }
-
-        public IO.Astrodynamics.Atmosphere.Atmosphere GetAtmosphere(IAtmosphericContext context)
-        {
-            Read(context);
-            return _standard.GetAtmosphere(context);
-        }
-
-        public double GetTemperature(IAtmosphericContext context) => _standard.GetTemperature(context);
-
-        public double GetPressure(IAtmosphericContext context) => _standard.GetPressure(context);
-
-        public double GetDensity(IAtmosphericContext context)
-        {
-            Read(context);
-            return _standard.GetDensity(context);
-        }
-    }
-
     #endregion
 
     /// <summary>

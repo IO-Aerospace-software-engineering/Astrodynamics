@@ -128,7 +128,7 @@ internal static class RunIntegrityFixtures
     internal static void AssertLeftAsAStoppedRun(Spacecraft spacecraft)
     {
         Assert.Empty(spacecraft.PropagatedStates);
-        Assert.Empty(((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf());
+        Assert.Empty(((SpacecraftFrame)spacecraft.Frame).AttitudeNodes());
         Assert.False(spacecraft.IsPropagated);
         Assert.Null(spacecraft.LastPropagation);
         Assert.Null(spacecraft.LastForceModel);

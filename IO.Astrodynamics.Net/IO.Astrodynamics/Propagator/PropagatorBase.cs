@@ -34,10 +34,10 @@ public abstract class PropagatorBase : IPropagator
     public IIntegrator Integrator { get; }
 
     /// <summary>
-    /// The step of the grid the attitude record of a run is sampled at and the SPK of the spacecraft is written at
-    /// (<see cref="PropagationSolution.RecordEpochs"/>): <see cref="PropagationOptions.OutputStep"/> on the options path,
-    /// 60 s otherwise, the window length for the internal propagations of the conjunction analysis. #955 removes the output
-    /// states; the attitude and the kernels take a grid of their own in later steps of the same change.
+    /// The step of the grid the SPK and the CK of the spacecraft are written at (<see cref="PropagationSolution.RecordEpochs"/>):
+    /// <see cref="PropagationOptions.OutputStep"/> on the options path, 60 s otherwise, the window length for the internal
+    /// propagations of the conjunction analysis. #955 removes the output states and the sampled attitude record; the kernels
+    /// take a grid of their own in the last step of the same change.
     /// </summary>
     internal TimeSpan RecordStep { get; private protected set; } = TimeSpan.FromSeconds(60.0);
 
@@ -48,8 +48,8 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     protected StateVector InitialState { get; set; }
 
-    // The attitude timeline of the propagation (#539): the activations of its maneuver chain, sampled on the solution once
-    // the integration is done
+    // The attitude timeline of the propagation (#539): the activations of its maneuver chain, frozen on the solution once
+    // the integration is done (#955, C9)
     private AttitudeTimeline _timeline;
 
     // The length of the propagation, in seconds of the time argument from the start of the window: an activation after it
@@ -135,12 +135,12 @@ public abstract class PropagatorBase : IPropagator
     private readonly double _windowLength;
 
     /// <summary>
-    /// The grid of the attitude record and of the SPK of a propagation over <paramref name="tdbWindow"/>, of
+    /// The grid of the SPK and the CK of a propagation over <paramref name="tdbWindow"/>, of
     /// <paramref name="windowLength"/> seconds of <paramref name="timeArgument"/>, every <paramref name="step"/>: start +
     /// i·step in the time argument inside the window, labelled TDB, then the window end, in place of the last grid point
     /// when that lies within step/10 of the end (#741) or past it (choice 6 of #668), and in TT in place of a last point
     /// that misses the end by the drift between TT and the labels. The epochs of the output states of 11.x, bit for bit,
-    /// kept by #955 for the attitude record and the kernels only (<see cref="PropagationSolution.RecordEpochs"/>).
+    /// kept by #955 for the kernels only (<see cref="PropagationSolution.RecordEpochs"/>).
     /// </summary>
     internal static Time[] RecordGrid(PropagationTimeArgument timeArgument, double windowLength, in Window tdbWindow,
         TimeSpan step)
@@ -658,7 +658,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     /// <remarks>
     /// Once its checks pass, the propagation re-arms the spacecraft, on every path (#583, decided by S. Guillet,
-    /// 2026-11-17): the solution, the states given and the attitude record of the previous propagation are dropped,
+    /// 2026-11-17): the solution, the states given and the attitudes added by hand of the previous propagation are dropped,
     /// <see cref="Spacecraft.ExecutedManeuvers"/> is a new empty list, which each maneuver the run executes replaces by a
     /// new list that adds it (decision 58 of #668), the tanks are refuelled and the chain is reset and put back
     /// in standby, so that a spacecraft propagated again, through a <see cref="CentralBodyPropagator"/> built directly or
@@ -680,7 +680,7 @@ public abstract class PropagatorBase : IPropagator
     /// #668, decided by S. Guillet, 2026-11-22). Code a run calls (a <see cref="ForceBase"/>, a bare
     /// <see cref="IIntegrator"/>) must not evaluate the solution of another propagator that may be running: two reused
     /// instances whose forces evaluate each other's earlier solutions deadlock (the library evaluates no solution under
-    /// the SPICE lock or the lock of an attitude record, so it cannot deadlock by itself). An evaluation of an earlier
+    /// the SPICE lock or the lock of the attitudes added by hand, so it cannot deadlock by itself). An evaluation of an earlier
     /// solution on another thread waits for the end of the run in progress, and a call waiting for the lock reads
     /// <paramref name="cancellationToken"/> once it holds it. A reused instance keeps the initial state, the covariance and
     /// the options of its construction, and refuses to run once the spacecraft holds other initial orbital parameters than
@@ -691,7 +691,7 @@ public abstract class PropagatorBase : IPropagator
     /// maneuver chain, the tanks and the coefficients of the spacecraft are read at each run.
     /// </para>
     /// <para>
-    /// The re-arm drops the trajectory (the solution, the states given) and the attitude record of the spacecraft whatever
+    /// The re-arm drops the trajectory (the solution, the states given) and the attitudes added by hand to the spacecraft whatever
     /// <see cref="Spacecraft.IsPropagated"/> says, those added by hand included (decision 38 of #668, decided by S.
     /// Guillet, 2026-11-23: before 11.0.0 a first run kept the attitudes added by
     /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, a quarter turn off a fresh run over half its window in
@@ -702,8 +702,8 @@ public abstract class PropagatorBase : IPropagator
     /// so that a token already cancelled changes nothing; then before each segment, and by <see cref="VVIntegrator"/>
     /// and <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
     /// integrator implemented outside the library is stopped between its segments only. It is not read after the last
-    /// segment, so the attitude record and the solution are published as one block. A run stopped leaves
-    /// the spacecraft re-armed and partial: no trajectory and no attitude record, not
+    /// segment, so the solution and its attitude timeline are published as one block. A run stopped leaves
+    /// the spacecraft re-armed and partial: no trajectory and no attitude, not
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
@@ -837,7 +837,7 @@ public abstract class PropagatorBase : IPropagator
             // decided by S. Guillet, 2026-11-30)
             WithdrawUnreachedAttitudes(ReachedTau);
 
-            // and leaves no trajectory and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // and leaves no trajectory and no attitude (C2 of lot L4 of #668, extended to a thrown run by the
             // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
             // the run called may have added before the end, and a run thrown while it stores its states
             Spacecraft.DropTrajectoryAndAttitudes();
@@ -1179,7 +1179,7 @@ public abstract class PropagatorBase : IPropagator
             if (lastAfterImpulse && !afterImpulse) break;
 
             // Before each segment, so between the segments of an integrator that does not read the token, and never after
-            // the last one: the attitude record and the solution are published as one block (decision 6
+            // the last one: the solution and its attitude timeline are published as one block (decision 6
             // of lot L4 of #668)
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1324,8 +1324,8 @@ public abstract class PropagatorBase : IPropagator
         // the slack of the end of the chain, counts as executed whatever follows (#794)
         _reachedTau = propagationDuration;
 
-        // 5. The solution, which the spacecraft reads (#955): no output state; the grid of the attitude record and of the
-        // SPK, the rotation of its reads to ICRF and the impulses of the arcs of the SPK
+        // 5. The solution, which the spacecraft reads (#955): no output state; the grid of the SPK and the CK, the rotation of
+        // its reads to ICRF and the impulses of the arcs of the SPK
         solution.WindowEnd = Window.EndDate;
         solution.Dynamics = dynamics;
         solution.ForceModel = PropagationForceModel.TryCreate(Integrator, solution, InitialState, cache, DynamicsSyncRoot,
@@ -1339,11 +1339,19 @@ public abstract class PropagatorBase : IPropagator
         solution.Maneuvers = _executed.AsReadOnly();
         solution.Impulses = _impulses.AsReadOnly();
         solution.RecordEpochs = Array.AsReadOnly(RecordGrid(TimeArgument, _windowLength, Window, RecordStep));
-        solution.ToIcrfRotation = InitialState.Frame == Frame.ICRF ? null : IcrfRotation(InitialState.Frame);
+        // The rotation of the inertial frame of the propagation to ICRF (ValidateInertialFrame), constant, read once at the
+        // start of the window, so that no static frame keeps an orientation per epoch
+        solution.ToIcrfRotation = InitialState.Frame == Frame.ICRF
+            ? null
+            : InitialState.Frame.ToFrame(Frame.ICRF, Window.StartDate).Rotation;
 
-        // 6. The attitude record, from the timeline, on the solution (#539), and its final orientation
-        RecordAttitudeTimeline(solution);
-        Spacecraft.Frame.RecordEnd(Window.EndDate);
+        // 6. The attitude timeline (#539), frozen on the solution, which the spacecraft reads: each law evaluated on the state
+        // of the solution at the epoch read (#955, C9)
+        // The propagator keeps no reference to it: the force model, which the spacecraft keeps without the solution, holds
+        // the propagator's lock, and the timeline holds the solution (#790's memory of the last propagation)
+        _timeline.Freeze(solution, Spacecraft);
+        solution.Attitude = _timeline;
+        _timeline = null;
 
         // 7. The spacecraft reads the solution (#955), whatever the integrator (C3: a Velocity-Verlet solution was not kept
         // before), and keeps the force model of the propagation, without its steps, for the avoidance options of the
@@ -1593,7 +1601,7 @@ public abstract class PropagatorBase : IPropagator
         // After its maneuver window, the law in force before it
         if (_timeline.CurrentLaw != null && maneuverEndTau <= _propagationDuration + PropagationSolution.EpochTick)
         {
-            _timeline.ActivateLaw(maneuverEnd, _timeline.CurrentLaw, true);
+            _timeline.ActivateLaw(maneuverEnd, _timeline.CurrentLaw);
         }
 
         var nextImpulse = ScheduleAttitudes(impulse.NextManeuver, maneuverEnd, maneuverEndTau);
@@ -1614,124 +1622,8 @@ public abstract class PropagatorBase : IPropagator
         return detectors;
     }
 
-    // The rotation from the spacecraft frame to ICRF of an attitude law, computed on the state in ICRF
-    private Quaternion Sample(Attitude law, StateVector state)
-    {
-        var localSv = ToIcrf(state).RelativeTo(law.ManeuverCenter, Aberration.None).ToStateVector();
-        return law.ComputeOrientation(localSv);
-    }
-
-    /// <summary>
-    /// The attitude record from the timeline (#539), on the solution: the identity of ICRF at the start, which an attitude
-    /// activated there replaces; each activation at its epoch, a law executed on the state of the solution there
-    /// (<see cref="Attitude.TryExecute"/>), a resumed law sampled there; each law sampled at every epoch of the grid of the
-    /// record in its interval (<see cref="PropagationSolution.RecordEpochs"/>, the epochs of the former output states, bit
-    /// for bit their states), and once more <see cref="SpacecraftFrame.DiscreteChangeLead"/> before each discrete change
-    /// that follows it (#529 part 3, #534). An identity is recorded like any rotation: no sentinel.
-    /// </summary>
-    private void RecordAttitudeTimeline(PropagationSolution solution)
-    {
-        var frame = Spacecraft.Frame;
-        var activations = _timeline.Activations;
-        var grid = solution.RecordEpochs;
-
-        // The attitude without an attitude maneuver: the identity of ICRF (#529, #535), as the frame of a spacecraft not
-        // propagated
-        frame.Record(new StateOrientation(Quaternion.Identity, Vector3.Zero, Window.StartDate, Frame.ICRF), null, false);
-
-        int output = 0;
-        var laws = new List<Attitude>();
-        for (int i = 0; i < activations.Count; i++)
-        {
-            var activation = activations[i];
-            if (activation.Law == null)
-            {
-                frame.Record(activation.Discrete, null, true);
-                continue;
-            }
-
-            var law = activation.Law;
-            if (!laws.Contains(law)) laws.Add(law);
-            var state = StateOf(solution, activation.Epoch);
-            if (activation.Resumed)
-            {
-                frame.Record(new StateOrientation(Sample(law, state), Vector3.Zero, activation.Epoch, Frame.ICRF), law, true);
-            }
-            else
-            {
-                // The attitude's own execution, on the state at its activation: its StateOrientation, in ICRF
-                var (_, so) = law.TryExecute(state);
-                frame.Record(so, law, true);
-            }
-
-            // Its samples at the epochs of the grid in its interval, up to the next activation
-            Time? next = i + 1 < activations.Count ? activations[i + 1].Epoch : null;
-            while (output < grid.Count && grid[output] <= activation.Epoch) output++;
-            for (int o = output; o < grid.Count && (next == null || grid[o] < next.Value); o++)
-            {
-                var sample = StateOf(solution, grid[o]);
-                frame.Record(new StateOrientation(Sample(law, sample), Vector3.Zero, grid[o], Frame.ICRF), law, false);
-            }
-        }
-
-        foreach (var law in laws)
-        {
-            RecordLeads(solution, law);
-        }
-    }
-
-    // The state of the solution at an epoch, in the frame of the propagation
-    private StateVector StateOf(PropagationSolution solution, in Time epoch)
-    {
-        var (position, velocity) = solution.InterpolateAt(epoch);
-        return new StateVector(position, velocity, InitialState.Observer, epoch, InitialState.Frame);
-    }
-
-    /// <summary>
-    /// Samples <paramref name="law"/> once more before each discrete change that follows it (an impulse, another attitude),
-    /// on the state of the solution <see cref="SpacecraftFrame.DiscreteChangeLead"/> before the change: the attitude between
-    /// the last sample and the change is then the interpolation of the law, and the CK repeats that sample before the
-    /// change (#529 part 3, #534).
-    /// </summary>
-    private void RecordLeads(PropagationSolution solution, Attitude law)
-    {
-        foreach (var change in Spacecraft.Frame.ChangesAfterSamplesOf(law))
-        {
-            // A change after the propagation has no state before it to sample
-            if (change > solution.End)
-            {
-                continue;
-            }
-
-            var epoch = change.AddSeconds(-SpacecraftFrame.DiscreteChangeLead);
-            var orientation = Sample(law, StateOf(solution, epoch));
-            Spacecraft.Frame.RecordLead(new StateOrientation(orientation, Vector3.Zero, epoch, Frame.ICRF), law, change);
-        }
-    }
-
-    private Quaternion? _toIcrf;
-
     // What the propagation propagates, for the message of the re-entrance guard of the evaluations of its solution (#955)
     private string OwnerName => $"{Spacecraft.Name} (NAIF {Spacecraft.NaifId})";
-
-    // The rotation of the inertial frame of the propagation to ICRF, constant, read once at the start of the window, so
-    // that no static frame keeps an orientation per epoch
-    private Quaternion IcrfRotation(Frame frame) => _toIcrf ??= frame.ToFrame(Frame.ICRF, Window.StartDate).Rotation;
-
-    /// <summary>
-    /// A state of the propagation in ICRF: the frame of the propagation is inertial (<see cref="ValidateInertialFrame"/>),
-    /// its rotation to ICRF constant, read once (<see cref="IcrfRotation"/>).
-    /// </summary>
-    private StateVector ToIcrf(StateVector state)
-    {
-        if (state.Frame == Frame.ICRF)
-        {
-            return state;
-        }
-
-        var q = IcrfRotation(state.Frame);
-        return new StateVector(state.Position.Rotate(q), state.Velocity.Rotate(q), state.Observer, state.Epoch, Frame.ICRF);
-    }
 
     /// <summary>
     /// A numerical propagation starts from a state: mean elements have none without the theory they belong to (#463). A

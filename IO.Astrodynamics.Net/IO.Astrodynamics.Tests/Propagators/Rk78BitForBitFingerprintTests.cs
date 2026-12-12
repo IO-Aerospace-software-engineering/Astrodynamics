@@ -70,7 +70,10 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["leo-drag-srp-1e-11"] = new[] { "D2C1D77CE763145D5187C9F1123694B1A05564B3655EE1465F76193D7960E876" },
         ["leo-drag-srp-1e-9"] = new[] { "C571ED690C239A195FF926CB31A970C756C5A5CFB2DD53D8540D1B1F5F9D3F9E" },
         ["ssb-near-the-earth-srp"] = new[] { "D1A323EDAF6DF5C1E3DDE86D10FDE500BBD1229B553569D6C628C9A760DECFF6" },
-        ["maneuvers"] = new[] { "0C4CD2B5A39AEC8F08B29E58A19E65B07857AE80B2AD495678922750E5E684D8" },
+        // #955, C9: the angular velocity of the CK nodes of its two laws, the central difference of the law over ±0.5 s,
+        // where the record carried the rate of its interpolation (922 rates of 11354 values); the epochs and the rotations
+        // of the nodes, the steps, the outputs and the maneuvers bit for bit (compared line by line with a17d9b1)
+        ["maneuvers"] = new[] { "ECD0A9217F17D451F05EF6FAF7D2D3B9C63AE13A8220A90D60BC99A7E2456B3E" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
             "0EBEBCE12E7AA3E7AB06168C00DA3BBB28094E3A06F8683DE9A897A0E79F4599",
@@ -457,12 +460,12 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
 
         if (spacecraft.Frame is SpacecraftFrame frame)
         {
-            foreach (var orientation in frame.GetStateOrientationsToIcrf())
+            foreach (var orientation in frame.AttitudeNodes())
             {
                 f.Add("attitude.epoch", orientation.Epoch);
                 f.Add("attitude.w", orientation.Rotation.W);
                 f.Add("attitude.v", orientation.Rotation.VectorPart);
-                f.Add("attitude.omega", orientation.AngularVelocity);
+                f.Add("attitude.omega", orientation.Rate);
             }
         }
 

@@ -88,12 +88,19 @@ public sealed class PropagationSolution
     internal IReadOnlyList<ImpulseBoundary> Impulses { get; set; } = Array.Empty<ImpulseBoundary>();
 
     /// <summary>
-    /// The epochs the attitude record of the run is sampled at and the SPK of the spacecraft is written at, TDB labels in
-    /// epoch order: every <c>PropagationOptions.OutputStep</c> from the start in the time argument, then the end of the
-    /// window (#741, choice 6 of #668). The grid of the former output states, which #955 keeps for the attitude record and
-    /// the kernels until they take a window and a step of their own; empty for a solution built otherwise.
+    /// The epochs the SPK and the CK of the spacecraft are written at, TDB labels in epoch order: every
+    /// <c>PropagationOptions.OutputStep</c> from the start in the time argument, then the end of the window (#741, choice 6
+    /// of #668). The grid of the former output states, which #955 keeps for the kernels until they take a window and a step
+    /// of their own; empty for a solution built otherwise.
     /// </summary>
     internal IReadOnlyList<Time> RecordEpochs { get; set; } = Array.Empty<Time>();
+
+    /// <summary>
+    /// The attitude timeline of the run, frozen on its solution (#539, #955 C9): the attitude of the spacecraft at every
+    /// epoch of the solution, its law evaluated on the state there; null for a solution of <see cref="TlePropagator"/> or
+    /// one built by hand.
+    /// </summary>
+    internal AttitudeTimeline Attitude { get; set; }
 
     /// <summary>
     /// The rotation from the frame of the propagation to ICRF, constant for an inertial frame, read once by the run at the
@@ -542,35 +549,69 @@ public sealed class PropagationSolution
     /// <param name="margin">The seconds a read may lie outside the solution, zero or positive.</param>
     internal (Vector3 Position, Vector3 Velocity)? StateWithin(in Time epoch, double margin)
     {
-        if (_segments.Count == 0)
+        if (!TryLocate(epoch, margin, out bool forward, out double outside))
         {
             return null;
         }
 
-        // Inside the window of the solution, compared as instants: a read one tick outside it is outside (#527)
+        return outside <= 0.0 ? InterpolateAt(epoch) : Extrapolate(forward, outside);
+    }
+
+    /// <summary>
+    /// The state of <see cref="StateWithin"/> in ICRF: rotated by <see cref="ToIcrfRotation"/>, the constant rotation the
+    /// run read at the start of its window, so that the reads of the spacecraft and of its attitude (#955) take one state.
+    /// </summary>
+    internal (Vector3 Position, Vector3 Velocity)? IcrfStateWithin(in Time epoch, double margin)
+    {
+        if (StateWithin(epoch, margin) is not { } state)
+        {
+            return null;
+        }
+
+        return ToIcrfRotation is { } q ? (state.Position.Rotate(q), state.Velocity.Rotate(q)) : state;
+    }
+
+    /// <summary>
+    /// Whether <see cref="StateWithin"/> gives a state at <paramref name="epoch"/> with <paramref name="margin"/>, without
+    /// computing it: inside the solution, or within the margin outside it.
+    /// </summary>
+    internal bool Within(in Time epoch, double margin) => TryLocate(epoch, margin, out _, out _);
+
+    // Where an epoch lies for StateWithin: inside the window of the solution, compared as instants (a read one tick outside
+    // it is outside, #527), with outside 0; or within the margin and one tick of rounding of the light time outside it,
+    // outside the seconds of the time argument past the end (forward) or before the start, seconds of zero or less past an
+    // end (the label of a TT end, a tick from the seconds of its time argument) read at that end. False further out
+    private bool TryLocate(in Time epoch, double margin, out bool forward, out double outside)
+    {
+        forward = false;
+        outside = 0.0;
+        if (_segments.Count == 0)
+        {
+            return false;
+        }
+
         var window = Window;
         if (epoch >= window.StartDate && epoch <= window.EndDate)
         {
-            return InterpolateAt(epoch);
+            return true;
         }
 
         if (margin <= 0.0)
         {
-            return null;
+            return false;
         }
 
-        // Outside, within the margin and one tick of rounding of the light time; seconds of zero or less past an end
-        // (the label of a TT end, a tick from the seconds of its time argument) read at that end
         double allowance = margin + EpochTick;
         if (epoch < window.StartDate)
         {
-            double beforeStart = -TimeArgument.SecondsBetween(_segments[0].BaseEpoch, epoch);
-            return beforeStart > allowance ? null : beforeStart <= 0.0 ? InterpolateAt(epoch) : Extrapolate(false, beforeStart);
+            outside = -TimeArgument.SecondsBetween(_segments[0].BaseEpoch, epoch);
+            return outside <= allowance;
         }
 
         var last = _segments[^1];
-        double afterEnd = TimeArgument.SecondsBetween(last.BaseEpoch, epoch) - last.DurationSeconds;
-        return afterEnd > allowance ? null : afterEnd <= 0.0 ? InterpolateAt(epoch) : Extrapolate(true, afterEnd);
+        forward = true;
+        outside = TimeArgument.SecondsBetween(last.BaseEpoch, epoch) - last.DurationSeconds;
+        return outside <= allowance;
     }
 
     /// <summary>

@@ -32,12 +32,12 @@ public class ZenithAttitudeTests
         spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
         spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
         ZenithAttitude maneuver = new ZenithAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
-        var (_, maneuverOrientation) = maneuver.TryExecute(orbitalParams.ToStateVector());
+        var maneuverOrientation = maneuver.ComputeStateOrientation(orbitalParams.ToStateVector());
 
         LabelAssert.Equal(new StateOrientation(new Quaternion(0.7071067811865476, 0.0, 0.0, -0.7071067811865476), Vector3.Zero, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF),
             maneuverOrientation);
         Assert.Equal(0.0, maneuver.FuelBurned);
-        LabelAssert.Equal(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.Zero), maneuver.ManeuverWindow);
-        LabelAssert.Equal(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.Zero), maneuver.ThrustWindow);
+        Assert.Null(maneuver.ManeuverWindow);
+        Assert.Null(maneuver.ThrustWindow);
     }
 }

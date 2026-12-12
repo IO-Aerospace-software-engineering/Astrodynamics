@@ -646,29 +646,6 @@ public class TriadAttitudeTests
     }
 
     [Fact]
-    public void Execute_ManeuverWindowSet()
-    {
-        var (spc, orbitalParams) = CreateTestSpacecraft();
-        spc.AddCircularInstrument("CAM", 1.5, Vector3.VectorZ, Vector3.VectorY, Vector3.Zero, naifId: -667600, model: "mod1");
-
-        var maneuver = new TriadAttitude(
-            spc.Instruments.First(),
-            new CelestialAttitudeTarget(TestHelpers.MoonAtJ2000),
-            new CelestialAttitudeTarget(TestHelpers.Sun),
-            new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
-            TimeSpan.FromSeconds(10.0),
-            TestHelpers.MoonAtJ2000);
-
-        // The execution of a run reads the centre the run wrote: outside a run, the one given (the primary target was the
-        // centre before lot L5b, decision 62 of #668)
-        maneuver.TryExecute(orbitalParams);
-
-        Assert.Equal(0.0, maneuver.FuelBurned);
-        LabelAssert.Equal(new Window(new TimeSystem.Time(2021, 01, 01, 13, 0, 0, TimeScale.TDB), TimeSpan.FromSeconds(10.0)), maneuver.ManeuverWindow);
-        LabelAssert.Equal(new Window(new TimeSystem.Time(2021, 01, 01, 13, 0, 0, TimeScale.TDB), TimeSpan.Zero), maneuver.ThrustWindow);
-    }
-
-    [Fact]
     public void Execute_LargeAngularSeparation_Succeeds()
     {
         var (spc, orbitalParams) = CreateTestSpacecraft();
@@ -1119,7 +1096,7 @@ public class TriadAttitudeTests
 
         var maneuverOrientation21 = maneuver.ComputeStateOrientation(orbitalParams);
 
-        // Compute local state (same conversion as Attitude.TryExecute line 41)
+        // Compute local state (the conversion of ComputeStateOrientation)
         var localSv = orbitalParams.RelativeTo(TestHelpers.EarthAtJ2000, Aberration.None).ToStateVector();
 
         // Verify primary pointing: body Z should align with geometric Moon direction

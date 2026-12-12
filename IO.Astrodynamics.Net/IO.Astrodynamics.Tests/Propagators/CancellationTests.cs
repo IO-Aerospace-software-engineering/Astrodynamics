@@ -114,7 +114,7 @@ public class CancellationTests
     private static void AssertLeftAsAStoppedRun(Spacecraft spacecraft)
     {
         Assert.Empty(spacecraft.PropagatedStates);
-        Assert.Empty(((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf());
+        Assert.Empty(((SpacecraftFrame)spacecraft.Frame).AttitudeNodes());
         Assert.False(spacecraft.IsPropagated);
         Assert.Null(spacecraft.LastPropagation);
         Assert.Null(spacecraft.LastForceModel);
@@ -201,7 +201,7 @@ public class CancellationTests
         var spacecraft = NewSpacecraft(earth);
         spacecraft.Propagate(TwoHours, Options(kind));
         var states = spacecraft.PropagatedStates;
-        var attitudes = ((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf().ToArray();
+        var attitudes = ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes().ToArray();
         var executed = spacecraft.ExecutedManeuvers.ToArray();
         double fuel = Fuel(spacecraft);
         var standby = spacecraft.StandbyManeuver;
@@ -219,7 +219,7 @@ public class CancellationTests
         Assert.Equal(cts.Token, exception.CancellationToken);
         Assert.True(spacecraft.IsPropagated);
         AssertSameStates(states, spacecraft.PropagatedStates);
-        Assert.Equal(attitudes, ((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf().ToArray());
+        LabelAssert.Equal(attitudes, ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes());
         Assert.Equal(executed, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Equal(fuel, Fuel(spacecraft));
         Assert.Same(standby, spacecraft.StandbyManeuver);
@@ -276,7 +276,7 @@ public class CancellationTests
         var before = spacecraft.PropagatedStates.ToArray();
         Assert.NotEmpty(before);
         bool propagatedBefore = spacecraft.IsPropagated;
-        var attitudesBefore = ((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf().ToArray();
+        var attitudesBefore = ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes().ToArray();
         var second = new TlePropagator(new Window(start.AddHours(1.0), start.AddHours(2.0)), spacecraft, Output);
         using var cts = new CancellationTokenSource();
         tle.CancelAt(cts, 10);
@@ -289,7 +289,7 @@ public class CancellationTests
         Assert.Equal(10, tle.Calls);
         AssertSameStates(before, spacecraft.PropagatedStates);
         Assert.Equal(propagatedBefore, spacecraft.IsPropagated);
-        Assert.Equal(attitudesBefore, ((SpacecraftFrame)spacecraft.Frame).GetStateOrientationsToIcrf().ToArray());
+        LabelAssert.Equal(attitudesBefore, ((SpacecraftFrame)spacecraft.Frame).AttitudeNodes());
     }
 
     // A TLE that cancels a token from inside its SGP4 call of a given rank, once armed: the seam of a stop in the middle

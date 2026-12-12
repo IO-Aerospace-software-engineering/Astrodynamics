@@ -280,7 +280,7 @@ namespace IO.Astrodynamics.Maneuver
         /// was, then started its next propagation from the state after the burn. The values returned are unchanged.
         /// </para>
         /// </remarks>
-        internal override (StateVector sv, StateOrientation so) TryExecute(StateVector stateVector)
+        internal (StateVector sv, StateOrientation so) TryExecute(StateVector stateVector)
         {
             var localSv = stateVector.RelativeTo(ManeuverCenter, Aberration.None).ToStateVector();
 
@@ -348,7 +348,7 @@ namespace IO.Astrodynamics.Maneuver
             }
 
             //The front along the delta-V, in ICRF whatever the frame of the state (#529, #535); a zero delta-V (a target
-            //already reached) keeps the identity, as the attitude record holds for no attitude, bit for bit as before 11.0.0,
+            //already reached) keeps the identity, the attitude without an attitude maneuver, bit for bit as before 11.0.0,
             //through the internal path of Vector3.To, which throws for a zero target (review of #680's known limitation)
             var deltaVInIcrf = stateVector.Frame == Frames.Frame.ICRF
                 ? deltaV

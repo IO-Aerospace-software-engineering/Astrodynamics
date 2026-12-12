@@ -245,7 +245,7 @@ public class PropagatorReuseTests
         public StateVector[] Outputs;
         public AcceptedStep[][] Steps;
         public StateVector[][] Arcs;
-        public StateOrientation[] Attitudes;
+        public SpacecraftFrame.AttitudeNode[] Attitudes;
         public (Type Type, Window? Maneuver, Window? Thrust, Vector3? DeltaV, double Fuel)[] Maneuvers;
         public double FuelLeft;
         public double Mass;
@@ -259,7 +259,7 @@ public class PropagatorReuseTests
             Outputs = solution.RecordGridStates().ToArray(),
             Steps = solution.Segments.Select(segment => segment.Steps.ToArray()).ToArray(),
             Arcs = spacecraft.PropagatedArcs.Select(arc => arc.ToArray()).ToArray(),
-            Attitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray(),
+            Attitudes = spacecraft.Frame.AttitudeNodes().ToArray(),
             Maneuvers = spacecraft.ExecutedManeuvers.Select(m => (m.GetType(), m.ManeuverWindow, m.ThrustWindow,
                 (m as ImpulseManeuver)?.DeltaV, m.FuelBurned)).ToArray(),
             FuelLeft = spacecraft.FuelTanks.Sum(tank => tank.Quantity),

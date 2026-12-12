@@ -159,8 +159,8 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
 built directly), starts the maneuver chain again from its
 head, the first maneuver of the plan `SetManeuvers` set: it refuels the tanks, swaps in an empty `ExecutedManeuvers`, each maneuver the run executes then swapping in a new list that adds it, so another thread reads the maneuvers executed so far and a list once read never changes (decision 58 of #668), drops the trajectory (the
-solution of the previous propagation, or the tables given by hand), the attitude record (whatever `IsPropagated` says, those added by hand
-included, decision 38 of #668), the windows of the
+solution of the previous propagation, or the tables given by hand), the attitudes added by hand (whatever `IsPropagated` says,
+decision 38 of #668), the windows of the
 maneuvers and the gates of the previous propagation (#573), and the spacecraft is then `IsPropagated`.
 `MonteCarloPropagator` runs no plan: it propagates spacecraft of the template's physical model, its total mass without
 tanks or engines ([The spacecraft of a run](propagators.md#the-spacecraft-of-a-run), #795), and throws `ArgumentException` (`config`) for a template with a maneuver plan (decision 41 of #668,
@@ -200,7 +200,7 @@ of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/iss
 |------|-----------|-------|
 | A body read at an epoch where it has no data | `InvalidOperationException` | `GetEphemeris` and `GetGeometricStateRelativeTo` of a propagated spacecraft before the start of its trajectory or after its end (the solution of its last propagation, or its tables), its light-time margin aside ([#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527)), or in a gap between the windows given to `AddPropagatedStates`; a body read outside the coverage of the kernels (`SpiceException`, an `InvalidOperationException`) |
 | A solution read outside its window | `ArgumentOutOfRangeException` | `PropagationSolution.GetStateVector`, `PropagationSolution.Sample` and the getters of the covariance propagation outside `PropagationSolution.Window` ([Propagators](propagators.md)) |
-| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of an empty attitude record (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
+| A write with nothing to write | `InvalidOperationException` | `WriteEphemeris` of a spacecraft without a trajectory (never propagated, or sampled by `TlePropagator`, which stores nothing since 12.0.0), `WriteOrientation` of a spacecraft without an attitude (a `TlePropagator` run records none, [#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)), `WriteKernels` of either, `Star.WriteEphemeris` of a star that stores fewer than three states; nothing is written. An arc of one state keeps its `ArgumentException` in `WriteEphemeris` (decisions 87 and 89 of #668), which `WriteKernels` refuses with `InvalidOperationException`; `SpiceApi.WriteEphemeris` and `Site.WriteEphemeris`, whose arguments are at fault, keep theirs |
 | A window argument that leaves a body's trajectory | `InvalidOperationException` | `GetEphemeris` over a window and the managed distance search (`FindDistanceWindows`) past a propagated spacecraft's trajectory; the managed field-of-view search (`Instrument.FindFieldOfViewWindows`) for a search window that leaves the trajectory of the instrument's spacecraft or of a spacecraft target, or meets a gap between them (decision 86; `ArgumentException` before lot L6); the `ILocalizable` overloads of `ConjunctionAssessment.Analyze`, `AnalyzeAll` and `Screen` for a window that leaves the trajectory of the protected or a secondary spacecraft, or meets a gap between its tables (decisions 81 and 86; `ArgumentException` naming `screeningWindow` before lot L7). A `PropagationSolution` given to the conjunction analysis that does not cover the window is an argument, and keeps `ArgumentException` naming it |
 
 Before 11.0.0 a write with nothing to write threw the `ArgumentException` of the SPK writer (`arcs`) or of
@@ -239,7 +239,7 @@ A managed spacecraft reads one trajectory, of two kinds, never both
   the output step set their accuracy without a warning
   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
   3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep`
-  now sets the attitude record and the grid of the SPK only. A Velocity-Verlet propagation keeps its solution since
+  now sets the grid of the SPK and the CK only. A Velocity-Verlet propagation keeps its solution since
   12.0.0 (it was not kept before), its reads at the epochs of the former outputs bit for bit those outputs.
 - **The tables** a caller gives a spacecraft without a solution by `AddPropagatedStates`, an ephemeris of its own, read
   by Lagrange interpolation ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); a TLE spacecraft reads
@@ -439,53 +439,46 @@ whose floor is a few 1e-12 m/s (the roundings of its 1 µs, an ulp of 4.55e-13 s
 velocity, an ulp of 3.64e-12 m/s), the size of the managed figure: 2.6e-12 to 9.1e-12 m/s over 26 step sequences on
 Linux x64. The SPK against it is the resolution of the ET doubles (1.2e-7 s) times the acceleration, 8.67 m/s².
 
-### The attitude record
+### The attitude
 
-`Spacecraft.Frame` holds the attitude record of a managed spacecraft: the rotation from the spacecraft frame to ICRF at
-each epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the spacecraft frame, its source, as
+`Spacecraft.Frame` gives the attitude of a managed spacecraft: the rotation from the spacecraft frame to ICRF at each
+epoch, `vectorIcrf = vectorInSpacecraft.Rotate(q)`, labelled with the spacecraft frame, its source, as
 `GetStateOrientationToIcrf` returns it.
 
-- **What fills it.** The propagation only, from its attitude timeline ([Attitudes](attitudes.md#the-attitude-timeline)):
-  the identity of ICRF at the start, which an attitude activated there replaces; each activation at its epoch (an
-  attitude law executed on the state of the solution there, a law resumed after an impulse, the attitude of an impulse,
-  its front along ΔV, at the opening of its thrust window); the samples of each law at every epoch of its interval on
-  the grid of `PropagationOptions.OutputStep` (the grid of the output states before 12.0.0, the step of the attitude
-  record and of the SPK since #955); and the latest attitude at the end of the window. Every attitude is computed
-  on the state in ICRF ([Attitudes](attitudes.md#frames-and-interpolation)). `AddStateOrientationToIcrf` adds a discrete
-  attitude to the record of a spacecraft without a propagation solution, labelled with the spacecraft frame
-  (`ArgumentException` otherwise); it replaces an entry at the same epoch. On a spacecraft that holds the solution of a
-  propagation, whose record its attitude timeline fills, it throws `InvalidOperationException`, and so does
-  `ClearStateOrientations` ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
-  decided by S. Guillet, 2026-12-11).
-  A read never adds an entry, and reads before, during or after a propagation leave the record and the CK unchanged
-  ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523)).
-- **Between two samples of the same attitude law,** the attitude is the exact spherical linear interpolation of the two,
-  the interpolation of a type-3 CK
-  ([#529](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/529)).
-- **A discrete change** (an activation of the timeline, an added attitude): the earlier attitude holds until the
-  change. Before a change that follows a continuous law, the propagation samples the law once more, on the state of the solution 1 µs before the change, so that the law is interpolated up to it
-  ([#534](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/534)).
-- **The same epoch.** Two entries less than 2 µs apart are one epoch: an activation later in the maneuver chain
-  replaces an earlier one and keeps its own epoch, and a sample of the grid never replaces an activation. Since #547 the
-  holds count TT seconds about the Earth, as the grid, so an activation at the end of a hold ending on a grid point is
-  that point's epoch. A minimum epoch given as a TDB label falls off the TT grid by the change of TDB − TT from the
-  start to it (6.0e-7 s at S + 3 400 s in the tests, about 1.5e-5 s a day later): one epoch with the grid sample while
-  that stays under 2 µs, two entries beyond.
-- **Outside the record** the first or the last entry holds; a spacecraft never propagated has the identity of ICRF, which
-  `Frame.GetStateOrientationToIcrf` and getters such as `GetBoresightInIcrfFrame` return, but which the field-of-view
-  search does not take for an attitude: it throws ([Field-of-view search](#field-of-view-search), [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)). An
-  ephemeris read in the frame of a managed spacecraft is rotated by its record once the record holds an entry; with an
-  empty record the frame is read by name in SPICE, as before 11.0.0, which reads the frame kernel and the CK of that id
-  when they are loaded and throws SPICE(UNKNOWNFRAME) otherwise ([Frames](frames.md)).
-- **The angular velocity** is that of the CK: at each entry the mean of the rates of the interpolated intervals on either
-  side, linear between two samples of a law. Over a hold it is zero between discrete entries; after a sample of a law
-  that no lead follows (a lead whose change was replaced), it ramps linearly from the law's rate at that sample (about 1.1e-3 rad/s for a nadir attitude in LEO) to
-  zero 1 µs before the next entry, the CK's own model. It is returned in the convention of the frames
-  ([Frames](frames.md#angular-velocity)): ICRF relative to the spacecraft, in the spacecraft frame. The entries of
-  `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf` carry the rate that `GetStateOrientationToIcrf`
-  gives at their epochs; the rate an orientation given to `AddStateOrientationToIcrf` carries is not kept. A velocity
-  expressed in the spacecraft frame (`ToFrame`, `GetEphemeris`, `GetOrientation`) takes this rotation,
-  v' = R v − (R ω) × r': 7.7e3 m/s for the Earth's centre seen from a nadir-pointing LEO (it was 0 before 11.0.0).
+- **A propagated spacecraft** reads the attitude timeline of its last propagation, frozen on its solution
+  ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft),
+  [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), C9, decided by S. Guillet,
+  2026-12-11): the identity of ICRF before the first activation; the attitude of an impulse, its front along ΔV, from
+  the opening of its thrust window; an attitude law evaluated on the state of the solution at the epoch read, in ICRF,
+  about the centre and with the body axes of the run, exact to the solution, `law.ComputeStateOrientation(solution.GetStateVector(t))`
+  to the bit. Its coverage is the solution's: a read outside it throws `InvalidOperationException`, but within the light
+  time of a corrected read in the spacecraft frame. Before 12.0.0 the propagation sampled each law at the output epochs
+  into an attitude record, interpolated by SLERP between its samples (1.5e-3 to 2.1e-3 rad off the law at 60 s outputs on
+  an inclined LEO, up to π in roll near the singular direction of a single-vector law, #592), whose first or last
+  sample held outside it. A read changes nothing, and reads before, during or after a propagation leave the attitude and
+  the CK unchanged ([#523](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/523)).
+- **Attitudes added by hand.** `AddStateOrientationToIcrf` adds a discrete attitude to a spacecraft without a
+  propagation solution, labelled with the spacecraft frame (`ArgumentException` otherwise): each holds until the next
+  one, the first before it, with a zero angular velocity, and one added within 2 µs of another replaces it.
+  `ClearStateOrientations` empties them. On a spacecraft that holds the solution of a propagation both throw
+  `InvalidOperationException`, and a propagation drops them (#955, C5, decided by S. Guillet, 2026-12-11).
+  `GetStateOrientationsToIcrf` and `GetLatestStateOrientationToIcrf`, the lists of the sampled record, are removed
+  (#955, C9).
+- **Without either** (a spacecraft never propagated, or sampled by `TlePropagator`), the attitude is the identity of
+  ICRF, which `Frame.GetStateOrientationToIcrf` and getters such as `GetBoresightInIcrfFrame` return, but which the
+  field-of-view search does not take for an attitude: it throws ([Field-of-view search](#field-of-view-search),
+  [#682](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/682)). An ephemeris read in the frame
+  of a managed spacecraft is rotated by its attitude once it has one; without one the frame is read by name in SPICE, as
+  before 11.0.0, which reads the frame kernel and the CK of that id when they are loaded and throws SPICE(UNKNOWNFRAME)
+  otherwise ([Frames](frames.md)).
+- **The angular velocity** of an attitude law is the central difference of the law over ±0.5 s inside the interval of
+  its activation, one-sided within 0.5 s of its ends, zero for a discrete attitude
+  ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft); before 12.0.0 the rate of the interpolation of the
+  record, the CK's model). It is returned in the convention of the frames ([Frames](frames.md#angular-velocity)): ICRF
+  relative to the spacecraft, in the spacecraft frame. A velocity expressed in the spacecraft frame (`ToFrame`,
+  `GetEphemeris`, `GetOrientation`) takes this rotation, v' = R v − (R ω) × r': 7.7e3 m/s for the Earth's centre seen
+  from a nadir-pointing LEO (it was 0 before 11.0.0). The rotation alone (the instruments, the field-of-view searches)
+  evaluates the law once, without its rate.
 
 A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at every call, and keeps nothing.
 
@@ -500,7 +493,7 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   leaving the files on disk; `IsLoaded` is true until then (a user's `UnloadKernels` of the files is not tracked). It
   checks everything before it writes, creates or loads anything, with `InvalidOperationException`: a kernel-backed
   spacecraft; no trajectory (a spacecraft never propagated, or sampled by `TlePropagator`, which stores nothing since
-  12.0.0), no arc an SPK can write (an arc of one state), or no attitude record (a spacecraft given tables by
+  12.0.0), no arc an SPK can write (an arc of one state), or no attitude (a spacecraft given tables by
   `AddPropagatedStates`: give it attitudes with `SpacecraftFrame.AddStateOrientationToIcrf`, and it is written); a name SPICE cannot read in a kernel variable or that is not a portable file name; a directory that is,
   or lies inside, a loaded directory (whose later load or unload would take the files), or a file it would write that
   SPICE holds, from `LoadKernels`, a live handle or a loaded meta-kernel, through a symbolic link too (decisions 80 and
@@ -693,14 +686,18 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   checked before an existing file is unloaded and replaced, so that a refused write leaves it as it was; the new one is
   left unloaded, as before. Before 11.0.0 the native writer wrote one segment of degree
   15 across every impulse, of type 8 for equal steps (SSB mode, other central bodies); `Star` and `Site` keep it.
-- **`WriteOrientation`** writes the record as a type-3 CK in J2000, one interval: at each entry the C-matrix, J2000 to
-  the spacecraft frame (the conjugate of the record's rotation, as `ckw03_c` takes it), with the angular velocity of the
-  spacecraft relative to J2000, in J2000; before each discrete change, the earlier attitude repeated 1 µs before it (the
-  law's sample there, when the propagation took one). The CK then gives the library's attitude everywhere but over that
-  microsecond, where it turns to the new attitude (up to 0.79 rad in the tests); a field-of-view edge moves by at most
-  that microsecond and the rounding of its encoded SCLK. The spacecraft clock kernel must be loaded.
-  `InvalidOperationException` for a kernel-backed spacecraft or one whose attitude record is empty: never propagated
-  numerically, or sampled by a `TlePropagator`, which records no attitude; its message names
+- **`WriteOrientation`** writes the attitude as a type-3 CK in J2000, one interval, at its nodes: for a propagated
+  spacecraft each activation of its timeline, each epoch of the grid of its SPK inside the interval of an attitude law
+  (`PropagationOptions.OutputStep`, until the kernels take a window and a step of their own, #955 C10) and the law 1 µs
+  before the discrete change that ends that interval, each the law itself (#955, C9); for a spacecraft given attitudes
+  by hand, each of them. At each node the C-matrix, J2000 to the spacecraft frame (the conjugate of the rotation, as
+  `ckw03_c` takes it), with the angular velocity of the spacecraft relative to J2000, in J2000 (the rate of the law,
+  zero for a discrete attitude); before each other discrete change, the earlier attitude repeated 1 µs before it. The CK
+  then gives the library's attitude at its nodes and over a discrete attitude, but over that microsecond, where it turns
+  to the new attitude (up to 0.79 rad in the tests), and between the nodes of a law the SLERP of the law, off it by a
+  residual that grows as the square of the step ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)). The
+  spacecraft clock kernel must be loaded. `InvalidOperationException` for a kernel-backed spacecraft or one without an
+  attitude: never propagated numerically, or sampled by a `TlePropagator`, which records no attitude; its message names
   `SpacecraftFrame.AddStateOrientationToIcrf`, which gives it one (#546).
 - **The frame kernels** (`SpacecraftFrame.Write`, `Instrument.WriteFrame`) put the upper-cased names in kernel
   variable names, `FRAME_<SPACECRAFT>_FRAME` and `FRAME_<SPACECRAFT>_<INSTRUMENT>`, which SPICE reads with the rules of
@@ -722,40 +719,39 @@ A kernel-backed spacecraft reads its frame kernel and its CK through SPICE at ev
   attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, Velocity-Verlet
   and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
   2025-01-19, `AttitudeRecordTests`; the worst over Linux x64, Windows x64 and macOS arm64, CI run 41522747911,
-  2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three):
+  2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three; the rows of the
+  attitude, its rate and the spacecraft frame since 12.0.0 measured again on the three, CI run 48950695632, 2026-12-12):
 
   | Quantity | Worst |
   |---|---:|
-  | The library's attitude against `pxform` on its CK, outside the 1 µs before the changes | 6.1e-10 rad (2024), 1.3e-9 rad (2026) |
-  | The instrument axes against `pxform(instrument, J2000)` | 6.1e-10 rad (2024), 1.3e-9 rad (2026) |
-  | The attitude at the entries against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |
-  | Between the entries, against the law (the interpolation residual at 10 s outputs) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
+  | The library's attitude against the closed form of its law, at every epoch (since 12.0.0, #955 C9: the law on the solution) | 7.5e-16 rad (macOS arm64; 7.2e-16 rad on Linux and Windows), SSB mode included |
+| The library's attitude against `pxform` on its CK at its nodes and over a discrete attitude, outside the 1 µs before the changes (since 12.0.0, where the CK holds the law; 6.1e-10 rad in 2024 and 1.3e-9 rad in 2026 before, the SLERP of the same samples read between them) | 1.0e-15 rad |
+  | The instrument axes against `pxform(instrument, J2000)`, at the nodes of the CK | 1.2e-15 rad (6.1e-10 rad and 1.3e-9 rad before 12.0.0) |
+  | The CK at its nodes against the law | 1.3e-15 rad; 3.5e-12 rad in SSB mode, where the reference state relative to the Earth is the difference of two states 1.5e11 m from the Sun |
+  | The CK between its nodes, against the law (the interpolation residual at a grid of 10 s; the attitude read before 12.0.0) | 5.7e-5 rad; 5.9e-5 rad for the TRIAD after an impulse, a law sampled since #539 (the same on Linux, Windows and macOS arm64, CI run 42021804663) |
   | A discrete attitude against its closed form | 4.8e-16 rad; 3.5e-12 rad in SSB mode, 4.0e-16 rad since the TRIAD after an impulse is a sampled law (#539; CI run 46982366452) |
-  | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 2.3e-5 rad/s |
+  | The angular velocity against the rate of the law (its closed form over 0.1 s), the library's and the CK's alike | 1.0e-6 rad/s, one-sided within 0.5 s of the ends of an interval (2.3e-5 rad/s before 12.0.0, the rate of the interpolation) |
   | The stored states of 11.x against the solution rotated to ICRF by `pxform`, at the outputs (since 12.0.0 a read is the solution rotated to ICRF) | 0, in every frame and in SSB mode |
   | The positions between the outputs against the solution (RK7(8), whose dense output resolves them; the reads of the stored states of 11.x, the solution itself since 12.0.0) | 1.3e-8 m; 7.1e-4 m in SSB mode; across an impulse, 1.2e-8 m (CI run 41651463194, the worst on Linux, in the Validation category); in SSB mode across an impulse 4.1e-4 m, asserted since the direct difference near the Earth (#576; measured, not asserted, before 11.0.0). In SSB mode at 1e-10 (#752), 2.2e-4 m, 3.3e-4 m across an impulse (CI run 46982366452, the three platforms; up to 4.0e-4 m over step sequences one to 13 ulps of tolerance apart, the TRIAD factories of #677 included); 2.3e-3 m at 1e-12, where the step control follows the noise floor of SSB mode (#389) and the rounding of the heliocentric position accumulates over 10 to 100 times more steps |
-  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame | 3.9e-3 m, 1.0e-5 m/s (2024); 8.8e-3 m, 2.1e-5 m/s (2026); 2.35e-3 m, 5.9e-6 m/s in SSB mode, 2.6e-3 m across an impulse (CI run 41651463194; 2.5e-3 m at 1e-10 since #752, a Velocity-Verlet case, CI run 46982366452; across an impulse the worst on Linux, in the Validation category; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
+  | The state relative to the Earth in the spacecraft frame (`GetEphemeris`) against `spkezr` in that frame, at the nodes of the CK | 5.3e-4 m, 6.1e-7 m/s (2024); 4.6e-4 m, 5.3e-7 m/s (2026); 5.9e-5 m, 1.2e-7 m/s in SSB mode, 1.8e-3 m and 6.2e-7 m/s across an impulse (the agreement of the SPK with its states; before 12.0.0, at every epoch, 3.9e-3 m and 1.0e-5 m/s, 8.8e-3 m and 2.1e-5 m/s in 2026, the floor of the CK times the distance; 2.3e-2 m and 1.4e-3 m/s with the type-8 segment of the native writer before 11.0.0) |
   | The managed occultation of the Sun by the Earth from GALACTIC, against its ICRF twin and `gfoclt` on the SPK | within one tick (100 ns); 4.0e-7 s |
 
-  The angular velocity of the CK's model is the rate of the SLERP of each interval, its mean at the samples, linear in
-  between: a property of the step of the record (`OutputStep`), like the interpolation residual. Two further figures are agreements, not
-  accuracies: the library's angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, 9.9e-13 rad/s
-  (1.5e-12 rad/s in 2026), and its positions against `spkezr` on its SPK, two interpolations of the same states in 11.x,
-  7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8 segment of the
-  native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m in SSB mode, 1.7e-3 m
-  at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
+  The angular velocity of the CK at its nodes is the rate of the law, the central difference of the law over ±0.5 s
+  (#955, C9), linear between them in the CK's model. Two further figures are agreements, not accuracies: the library's
+  angular velocity against `xf2rav` of `sxform` on the CK it wrote with that rate, at its nodes, 2.3e-18 rad/s (9.9e-13
+  rad/s before 12.0.0, between them), and its positions against `spkezr` on its SPK, two interpolations of the same
+  states in 11.x, 7.4e-4 m (1.8e-3 m in SSB mode on the three platforms, CI run 41651463194; 2.3e-2 m with the type-8
+  segment of the native writer before 11.0.0); across an impulse, one-sided at the ends of the arcs, 7.8e-4 m (2.6e-3 m
+  in SSB mode, 1.7e-3 m at 1e-10 since #752 on macOS arm64, 1.6e-3 m on Linux and Windows, CI run 46982366452; the worst
+  on Linux, in the Validation category, CI run 41651463194; these cases were excluded before 11.0.0, #540).
 
-  The interpolation residual grows as the square of the step of the record, `OutputStep`: on the orbit of the tests (a = 6 778 km,
-  e = 0.001, i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and
-  2.1e-3 rad at 1, 10 and 60 s outputs, the TRIAD after an impulse 5.9e-5 rad at 10 s (the worst at 10 s since #539, on
-  the three platforms), a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s (`AttitudeRecordTests`); on the worst inclined
-  state of the design of #537 (its reader 3, a probe on the DLLs of the base and of the prototype), 8.1e-7, 8.1e-5 and
-  2.9e-3 rad; on a circular equatorial orbit, where the attitude turns at a constant rate about a fixed axis, 1.1e-10 rad
-  (the same reader). A shorter step lowers it: the record is not densified between its samples (#537, choice 1,
-  kept for #592). At 300 and 600 s the front axis of a nadir attitude is 2.0° and 7.3° off nadir on that orbit, and
-  near the opposite of the body axis a single-vector law turns its roll by a full turn that the samples cut across (π in
-  roll and 1.037° off nadir in #592's case at 60 s, the CK alike); the figures, what the residual does and does not
-  reach, and how to reduce it are in [Attitudes, Frames and interpolation](attitudes.md#frames-and-interpolation).
+  Between its nodes the CK is the SLERP of the law, off it by a residual that grows as the square of its grid,
+  `OutputStep` until the kernels take a step of their own: on the orbit of the tests (a = 6 778 km, e = 0.001,
+  i = 51.6°, the TRIAD of an instrument, the worst of its attitudes without an impulse) 5.7e-7, 5.7e-5 and 2.1e-3 rad at
+  1, 10 and 60 s, the TRIAD after an impulse 5.9e-5 rad at 10 s, a nadir attitude 4.0e-7 and 1.4e-3 rad at 1 and 60 s;
+  near the opposite of the body axis a single-vector law turns its roll by a full turn that the nodes cut across (π in
+  roll and 1.037° off nadir in #592's case at 60 s). The attitude the library reads is the law itself, without that
+  residual since 12.0.0 ([Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)).
 
 `SpiceApi.ReadOrientation` and `SpiceApi.WriteOrientation` are the raw C-matrix pair of `ckgpav_c` and `ckw03_c`
 ([SpiceApi](spice-api.md#orientation-kernels)); a CK segment without angular velocity is read by `ckgp_c`, with a zero
@@ -1025,8 +1021,8 @@ milliseconds about the Earth, which its trajectory allows, as for `GetEphemeris`
 [#527](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/527), decided by S. Guillet,
 2026-11-17), and `InvalidOperationException` when the instrument's spacecraft
 has no attitude, when the observer is inside the ellipsoid of the target, or when the half-angles of a circle or an
-ellipse are too small for its cone at the target's distance ([Tiny half-angles](#field-of-view-search)). A managed spacecraft has no attitude while
-its attitude record is empty: never propagated and with no orientation added, built from a TLE and not propagated by
+ellipse are too small for its cone at the target's distance ([Tiny half-angles](#field-of-view-search)). A managed spacecraft has no attitude
+when it is never propagated and with no orientation added, built from a TLE and not propagated by
 `Spacecraft.Propagate` ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)), or propagated by
 `TlePropagator` ([#546](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/546)); its CK cannot be written either. Propagate it, or give it its attitude,
 `spacecraft.Frame.AddStateOrientationToIcrf(new StateOrientation(q, Vector3.Zero, epoch, spacecraft.Frame))`, held from

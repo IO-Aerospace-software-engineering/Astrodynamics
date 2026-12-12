@@ -190,7 +190,7 @@ namespace IO.Astrodynamics.Maneuver
         /// </remarks>
         protected Vector3 GetBodyAxis(BodyAxis axis)
         {
-            var spacecraft = LastPlanSpacecraft;
+            var spacecraft = _bodyAxesOf ?? LastPlanSpacecraft;
             return axis switch
             {
                 BodyAxis.Front => spacecraft?.BodyFront ?? Spacecraft.Front,
@@ -215,6 +215,38 @@ namespace IO.Astrodynamics.Maneuver
             }
 
             return axis;
+        }
+
+        // The spacecraft whose axes GetBodyAxis reads on this thread in place of LastPlanSpacecraft, null outside a scope
+        [ThreadStatic] private static Spacecraft _bodyAxesOf;
+
+        /// <summary>
+        /// Makes <see cref="GetBodyAxis"/> read the axes of <paramref name="spacecraft"/> on the current thread until the
+        /// scope is disposed, whatever spacecraft last held the maneuver in its plan: the attitude of a propagated spacecraft
+        /// evaluates its laws with the axes of the spacecraft of its run (#955, C9), which a later plan of the maneuver on
+        /// another spacecraft would otherwise change. Scopes nest, each restoring the one before it.
+        /// </summary>
+        internal static BodyAxesScope UseBodyAxesOf(Spacecraft spacecraft)
+        {
+            var previous = _bodyAxesOf;
+            _bodyAxesOf = spacecraft;
+            return new BodyAxesScope(previous);
+        }
+
+        /// <summary>The scope of <see cref="UseBodyAxesOf"/>, which restores the spacecraft before it.</summary>
+        internal readonly struct BodyAxesScope : IDisposable
+        {
+            private readonly Spacecraft _previous;
+
+            internal BodyAxesScope(Spacecraft previous)
+            {
+                _previous = previous;
+            }
+
+            public void Dispose()
+            {
+                _bodyAxesOf = _previous;
+            }
         }
 
         /// <summary>
@@ -327,14 +359,6 @@ namespace IO.Astrodynamics.Maneuver
                 maneuver.Reset();
             }
         }
-
-        /// <summary>
-        /// Executes the maneuver from <paramref name="stateVector"/> in a propagation: the state after it and its attitude.
-        /// Internal since 11.0.0 (decision 48 of #668, decided by S. Guillet, 2026-11-23): called as a preview, it changed
-        /// the maneuver and the spacecraft after a run (fuel, windows, the standby chain; #802); the previews are
-        /// <see cref="ImpulseManeuver.ComputeDeltaV"/> and <see cref="Attitude.ComputeStateOrientation"/>.
-        /// </summary>
-        internal abstract (StateVector sv, StateOrientation so) TryExecute(StateVector stateVector);
 
         /// <summary>
         /// Raises the gate of the current propagation to <paramref name="gate"/> when there is none yet or it is later, never

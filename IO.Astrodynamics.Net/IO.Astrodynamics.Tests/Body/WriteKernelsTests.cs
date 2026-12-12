@@ -180,7 +180,8 @@ public sealed class WriteKernelsTests : IDisposable
             Assert.All(target.GetFiles(), x => Assert.True(SpiceApi.Instance.HoldsKernelFile(x)));
 
             // SPICE reads them: a kernel-backed twin against the managed reads, within spacecraft.md's accuracy table
-            // (3.9e-3 m between the stored states and spkezr in 2024; 6.1e-10 rad between the attitude and pxform)
+            // (3.9e-3 m between the stored states and spkezr in 2024; 6.1e-10 rad between the attitude and pxform at the
+            // nodes of the CK, where it is the law the managed attitude evaluates, #955 C9)
             var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
             var earth = new CelestialBody(PlanetsAndMoons.Earth);
             foreach (var epoch in new[] { Start.AddSeconds(35.0), Start.AddSeconds(1805.0), Start.AddSeconds(3575.0) })
@@ -188,9 +189,16 @@ public sealed class WriteKernelsTests : IDisposable
                 var managed = spacecraft.GetEphemeris(epoch, earth, Frames.Frame.ICRF, Aberration.None).ToStateVector();
                 var read = twin.GetEphemeris(epoch, earth, Frames.Frame.ICRF, Aberration.None).ToStateVector();
                 Assert.True((managed.Position - read.Position).Magnitude() < 3.9e-3, $"{(managed.Position - read.Position).Magnitude()} m at {epoch}");
+            }
+
+            // Nodes of a law on the grid, away from the leads before a discrete change
+            var nodes = spacecraft.Frame.AttitudeNodes().Where(x => x.Continues && !x.IsLead).ToArray();
+            foreach (var epoch in new[] { nodes[0].Epoch, nodes[nodes.Length / 2].Epoch, nodes[^1].Epoch })
+            {
                 var q = spacecraft.GetOrientation(Frames.Frame.ICRF, epoch).Rotation;
                 var r = twin.GetOrientation(Frames.Frame.ICRF, epoch).Rotation;
-                double angle = 2.0 * System.Math.Acos(System.Math.Min(1.0, System.Math.Abs(q.W * r.W + q.VectorPart.Dot(r.VectorPart))));
+                // By atan2 (AttitudeRecordTests.RotationAngle): an arccosine of the dot product has a floor of 2e-8 rad
+                double angle = AttitudeRecordTests.RotationAngle(q, r);
                 Assert.True(angle < 6.1e-10, $"{angle} rad at {epoch}");
             }
         }

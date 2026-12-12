@@ -61,7 +61,7 @@ Both integrators record `AcceptedStep` entries containing position, velocity, an
 Between the steps, the states of a propagation depend on the integrator:
 
 - **Velocity-Verlet**: cubic Hermite interpolation of the accepted step.
-- **RK7(8)**: a shortened RK7(8) step from the start of the accepted step that contains the epoch, with the accuracy of the integrator. The cubic Hermite interpolation is off by up to about 100 m in LEO at the default tolerance, because its error grows as the fourth power of the step size (#363). `PropagationSolution.GetStateVector` and `Sample`, the reads of the propagated spacecraft, the samples of its attitude record and of its SPK, the location of the events and the state the propagation restarts from after a maneuver all use the shortened step.
+- **RK7(8)**: a shortened RK7(8) step from the start of the accepted step that contains the epoch, with the accuracy of the integrator. The cubic Hermite interpolation is off by up to about 100 m in LEO at the default tolerance, because its error grows as the fourth power of the step size (#363). `PropagationSolution.GetStateVector` and `Sample`, the reads of the propagated spacecraft, its attitude laws, the samples of its SPK, the location of the events and the state the propagation restarts from after a maneuver all use the shortened step.
 
 The solution is the trajectory of the propagated spacecraft under both integrators ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11; [The trajectory](spacecraft.md#the-trajectory)): a read of the spacecraft is the state of the solution at the epoch asked, rotated to ICRF. Within the light time of a corrected read beyond the ends of the solution, RK7(8) takes shortened steps from the end of the last accepted step, its end acceleration as first stage, and back from the start of the first, each sub-step no longer than the accepted step it continues; Velocity-Verlet takes its own steps; an integrator outside the library extrapolates the cubic Hermite of its last step.
 
@@ -276,8 +276,8 @@ abstract property does not compile (CS0117).
 steps are exact (60 s, 10 ticks, 86400 s), and an entry point that takes no integrator runs RK7(8) at these tolerances
 (a point-mass LEO day 1.36 m from Kepler; structuring choice 5 of #668, decided by S. Guillet, 2026-11-19). A step given
 through `TimeSpan.FromSeconds` may be a tick short of its decimal value; the exact factories avoid it.
-`VVIntegratorOptions.Step` is 1 s by default, the integration step only (`PropagationOptions.OutputStep` is the step of
-the attitude record and of the SPK): a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
+`VVIntegratorOptions.Step` is 1 s by default, the integration step only (`PropagationOptions.OutputStep` is the grid of
+the SPK and the CK): a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
 These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (decision 12 of lot L4 of #668: 974.02 km,
 27.12 km, 271.24 m and 1.364 m on Linux x64, Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on
 Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System

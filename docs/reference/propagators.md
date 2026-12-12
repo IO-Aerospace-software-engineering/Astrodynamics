@@ -51,12 +51,12 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
    computes no state on a grid, `PropagationSolution.Sample` gives one on request. Before 12.0.0 the propagation
    computed output states every `OutputStep` with the dense output of the solution, the states `GetStateVector` returns
    at their epochs, and every read of the spacecraft interpolated them, at an accuracy that output step set
-   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954)). The attitude record samples each law on the grid of `OutputStep` (60 s on the constructor that takes an
-   integrator), which is also the grid of the SPK the spacecraft writes: the window start plus i·ΔT inside the window,
+   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954)). The SPK the spacecraft writes, and the nodes of the laws in its CK, are on the grid of `OutputStep` (60 s on the constructor that takes an
+   integrator; since 12.0.0 the attitude itself is the law on the solution at every epoch, [Attitudes](attitudes.md#the-attitude-of-a-propagated-spacecraft)): the window start plus i·ΔT inside the window,
    then the window end, in place of the last grid point when that lies within ΔT/10 of the end, the floor(L/ΔT) + 1 grid
    points of a window of length L, plus the window end unless it takes the place of the last of them. The propagation runs
    to the window end on every path (`TlePropagator` included, one rule), so that the reads of the spacecraft, its
-   attitude record and its SPK cover the whole window and nothing is read past it: a window of 3 610 s at 60 s holds 62
+   attitude and its kernels cover the whole window and nothing is read past it: a window of 3 610 s at 60 s holds 62
    grid points, to 3 600 s then 3 610 s, one of 3 603 s 61, the last at 3 603 s, one of 3 590 s 61, to 3 540 s then
    3 590 s. This grid is that of the output states before 12.0.0: a grid that ended before the window gained its end in
    11.0.0
@@ -161,7 +161,7 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
 | Property | Default | Description |
 |----------|---------|-------------|
 | `Integrator` | `RK78IntegratorOptions.Default` | The integrator: `RK78IntegratorOptions` (RK7(8), the tolerances of 1e-9 of `new RK78Integrator()`, `FixedStep` for the fixed-step mode) or `VVIntegratorOptions` (Velocity-Verlet, `Step` 1 s); see [Integrators](integrators.md#integrator-options). Null throws |
-| `OutputStep` | 60 s | The step of the attitude record (each law sampled every step, the attitude between two samples their spherical linear interpolation) and the grid of the SPK the spacecraft writes; the integrator takes its own steps, and no read depends on it since 12.0.0 (#955: before, the step of the output states that every read of the spacecraft interpolated) |
+| `OutputStep` | 60 s | The grid of the SPK the spacecraft writes and of the nodes of the laws in its CK (before 12.0.0 the step of the attitude record, each law sampled every step and interpolated between, #592; the attitude is the law on the solution since, #955 C9); the integrator takes its own steps, and no read depends on it since 12.0.0 (#955: before, the step of the output states that every read of the spacecraft interpolated) |
 | `ThirdBodies` | null | The bodies other than the central body: none on `Spacecraft.Propagate`, `CentralBodyPropagator`, `PropagationTask` and `MonteCarloConfiguration.Propagation`; the bodies of the scenario on `Scenario.Simulate`, where a list that differs from them throws. Held as a copy, compared by value |
 | `AtmosphericDrag`, `SolarRadiationPressure` | false | The forces of the flags of the constructors |
 | `AlbedoRadiationPressure`, `ThermalRadiationPressure` | false | The albedo and thermal radiation pressure of the central body, which needs the coefficients of its `CelestialBody` constructor: a coefficient of 0, the value of every predefined body, throws `ArgumentException`. Another body's goes through the constructor that takes an integrator with its forces |
@@ -184,8 +184,8 @@ The options entry points are `Spacecraft.Propagate(window, options)`, `CentralBo
 options)`, `Scenario.Simulate(options)` (synchronous, the spacecraft in turn), `PropagationTask(spacecraft, window,
 options)` with `BatchPropagator.Propagate`, and `MonteCarloConfiguration.Propagation`; no async overload takes them
 (resolution C2 of the design). Each default equals its explicit settings (`IntegratorDefaultsTests`): on every entry
-point a run without settings is the run of `new RK78Integrator()` about the central body alone, its attitude record and
-SPK every 60 s, and
+point a run without settings is the run of `new RK78Integrator()` about the central body alone, its SPK and CK
+every 60 s, and
 `VVIntegratorOptions.Default` is `new VVIntegrator(TimeSpan.FromSeconds(1))`.
 
 The members that took the settings as arguments were removed in 11.0.0 (R07 of #668, section 7 of the re-baseline: no
@@ -216,7 +216,7 @@ before 11.0.0 a propagation evaluated the field of the body, whose buffers are n
 | Constructor | Description |
 |-------------|-------------|
 | `CentralBodyPropagator(window, spacecraft, options)` | The settings of a `PropagationOptions` value, null for `PropagationOptions.Default` (above): the propagator builds its integrator and forces |
-| `CentralBodyPropagator(window, spacecraft, integrator, options = null)` | Use a pre-configured integrator (forces already added), which the propagator initializes with its initial state: the path of a force list of your own (albedo or thermal radiation of a body other than the central body, a force of your own); with `CovariancePropagationOptions`, the covariance propagation, the columns of Ψ following the forces of the integrator (one constructor since 11.0.0, the overload of a `covariancePropagation` parameter before); the attitude record and the SPK of its spacecraft on a grid of 60 s (its `deltaT` parameter removed in 12.0.0, #955) |
+| `CentralBodyPropagator(window, spacecraft, integrator, options = null)` | Use a pre-configured integrator (forces already added), which the propagator initializes with its initial state: the path of a force list of your own (albedo or thermal radiation of a body other than the central body, a force of your own); with `CovariancePropagationOptions`, the covariance propagation, the columns of Ψ following the forces of the integrator (one constructor since 11.0.0, the overload of a `covariancePropagation` parameter before); the SPK and the CK of its spacecraft on a grid of 60 s (its `deltaT` parameter removed in 12.0.0, #955) |
 
 When the propagator builds the forces (the options constructor) the central body takes part with the models of the
 observer: it is inserted first when no listed body has its NAIF identifier (a run that lists it is unchanged), and a
@@ -254,14 +254,14 @@ less throws `ArgumentOutOfRangeException`: `OutputStep` (or the integrator's `St
 
 A constructor changes nothing on the spacecraft. `Propagate` re-arms it once its checks pass, on every path, as
 `Spacecraft.Propagate` does: the tanks refuelled, an empty `ExecutedManeuvers` swapped in, each maneuver the run
-executes then swapping in a new list that adds it (decision 58 of #668), the solution or the tables and the attitude record of the previous propagation dropped, the maneuver chain started again from its head, and the spacecraft `IsPropagated` after
+executes then swapping in a new list that adds it (decision 58 of #668), the solution or the tables and the attitudes added by hand of the previous propagation dropped, the maneuver chain started again from its head, and the spacecraft `IsPropagated` after
 the run (#583, decided by S. Guillet, 2026-11-17; before 11.0.0 a second run through a propagator built directly fired no
 burn and started with the fuel the first left).
 
 Every run of one propagator instance is a fresh run (#782, decisions 22 to 25 of lot L4 of #668, decided by S. Guillet,
 2026-11-22): once its checks pass and its token is read, and before the re-arm, `Propagate` initializes the integrator
 with the initial state of the propagation, so runs 2 and 3 of an instance, after a completed or a stopped run, are bit
-for bit a fresh spacecraft and propagator (positions, velocities, steps, reads of the spacecraft, attitude record, maneuvers, fuel,
+for bit a fresh spacecraft and propagator (positions, velocities, steps, reads of the spacecraft, attitude, maneuvers, fuel,
 Φ and P; `PropagatorReuseTests`), and an `Initialize` that throws changes nothing. Before, an adaptive RK7(8) started the
 first segment of a second run from the last step and controller history of the first: 1.7e-5 m on a 2 h point-mass LEO,
 2.0e-5 m with EGM2008 10×10, the Moon, the Sun, drag, SRP and an impulse over 3 h, 1.5e-4 m in SSB mode at 1e-12 over 2
@@ -272,7 +272,7 @@ the instance, two concurrent `Propagate` calls on it and those evaluations seria
 decided by S. Guillet, 2026-11-22); the solution of an earlier run gives the same values after a later run. Code a run
 calls (a `ForceBase`, a bare `IIntegrator`) must not evaluate the solution of another propagator that may be running: two
 reused instances whose forces evaluate each other's earlier solutions deadlock (the library evaluates no solution under
-the SPICE lock or the lock of an attitude record, so it cannot deadlock by itself); an evaluation of an earlier solution
+the SPICE lock or the lock of the attitudes added by hand, so it cannot deadlock by itself); an evaluation of an earlier solution
 on another thread waits for the end of the run in progress
 ([Thread Safety](../guides/thread-safety.md#the-lock-of-a-propagator-instance)). A reused instance keeps the initial state, the covariance and the options of
 its construction, and its `Propagate` throws `InvalidOperationException`, before anything changes, once the spacecraft
@@ -285,7 +285,7 @@ to propagate from another initial orbit. `Spacecraft.Propagate`, `Scenario.Simul
 `MonteCarloPropagator` build a new propagator at each call and are not concerned. The guard covers the orbit only: the
 maneuver chain, the tanks and the coefficients of the spacecraft are read at each run.
 
-The re-arm of a run drops the trajectory and the attitude record of the spacecraft whatever `IsPropagated` says: the
+The re-arm of a run drops the trajectory and the attitude of the spacecraft whatever `IsPropagated` says: the
 solution of its last propagation, or the tables and the attitudes given by hand to a spacecraft without one
 (`AddPropagatedStates`, `AddStateOrientationToIcrf`), on every path (decision 38 of #668, decided by S. Guillet,
 2026-11-23): before 11.0.0 they were dropped only after a numerical propagation, so a first run kept the attitudes added
@@ -396,7 +396,7 @@ the spacecraft holds other initial orbital parameters (#783, decision 37; before
 TLE of the construction and the others from the spacecraft's orbit).
 
 A run computes every sample and every acceleration first, then re-arms the spacecraft as a numerical propagation does
-(the solution of a numerical propagation or the tables given by hand, the attitude record and the last solution
+(the solution of a numerical propagation or the tables given by hand, the attitudes given by hand and the last solution
 dropped, `ExecutedManeuvers` an empty list, its tanks refuelled) and stores nothing on it; a stop or an SGP4 failure
 changes nothing (decision 38 of #668, decided by S. Guillet, 2026-11-23). The spacecraft is then not `IsPropagated`, and
 reads SGP4 at every epoch, exact; the samples are those of the solution the run returns ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S.
@@ -606,7 +606,7 @@ Where the token is read:
 
 | Path | Read |
 |------|------|
-| `Spacecraft.Propagate`, `CentralBodyPropagator.Propagate` | Once the checks pass, before the spacecraft is re-armed; before each segment; by `VVIntegrator` and `RK78Integrator` at each accepted step, never between the rejections of a step (at most 101). Not after the last segment, so the attitude record and the solution published to the spacecraft are written as one block |
+| `Spacecraft.Propagate`, `CentralBodyPropagator.Propagate` | Once the checks pass, before the spacecraft is re-armed; before each segment; by `VVIntegrator` and `RK78Integrator` at each accepted step, never between the rejections of a step (at most 101). Not after the last segment, so the solution published to the spacecraft, with its attitude timeline, is written as one block |
 | An `IIntegrator` implemented outside the library | Between its segments only (the interface does not change) |
 | `TlePropagator.Propagate` | Before the first sample and at each sample; a stopped run changes nothing on the spacecraft |
 | `Scenario.Simulate` | Once the settings are checked, before anything changes; before each star and each spacecraft; inside each propagation |
@@ -629,9 +629,9 @@ by S. Guillet, 2026-11-30, which extends C2 and decision 44 of #668 to a thrown 
 attitudes it had scheduled past the point it reached). For a thrown run the point reached is the same as for a stop,
 the end of the last step accepted inside a segment, the base of the segment for an `IIntegrator` outside the library,
 the event of an impulse whose execution throws, and the end of the propagation for a run that throws after its segment
-loop (while it records its attitude or publishes its solution), where every attitude it scheduled counts:
+loop (while it publishes its solution), where every attitude it scheduled counts:
 
-- the spacecraft it stopped in holds no trajectory and no attitude record (the tables and attitudes added by hand to a
+- the spacecraft it stopped in holds no trajectory and no attitude (the tables and attitudes added by hand to a
   spacecraft never propagated, `AddPropagatedStates` and `AddStateOrientationToIcrf`, included), is not `IsPropagated`,
   and keeps nothing
   for the conjunction analysis; a TLE spacecraft reads SGP4 again, any other its initial orbit;
@@ -655,7 +655,7 @@ loop (while it records its attitude or publishes its solution), where every atti
 - in `Scenario.Simulate` and a batch, the stars and spacecraft completed before the stop are complete, the later ones
   untouched; `IsSimulated` stays false, and no summary or result is returned.
 
-A stopped `TlePropagator` run changes nothing and leaves the spacecraft as it was, its trajectory, attitude record
+A stopped `TlePropagator` run changes nothing and leaves the spacecraft as it was, its trajectory, attitude
 and `IsPropagated` those it had before the run: it computes every sample before it re-arms the spacecraft (decision 19 of lot L4, decided by S. Guillet, 2026-11-22, the exception to C2 then, the rule since
 decision 38 of #668, decided by S. Guillet, 2026-11-23; `CancellationTests` and `RunIndependenceTests`, a stop in the
 middle of a run).

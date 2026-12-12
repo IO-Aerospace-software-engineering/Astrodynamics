@@ -905,7 +905,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         double shift = sign * centerLightTime;
         var centerEpoch = ApparentPositionReader.Shift(epoch, shift);
         double residual = (epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds + shift) - centerEpoch.ToTdb().TimeSpanFromJ2000().TotalSeconds;
-        var orientation = Frame.ICRF.ToFrame(orientationFrame, centerEpoch);
+        // The frame of a propagated spacecraft centred on itself read within the light time outside its solution (#955, C9)
+        var orientation = Frame.ICRF.ToFrameWithin(orientationFrame, centerEpoch, System.Math.Abs(shift));
         // The angular velocity of the frame relative to ICRF, in the frame, as OrbitalParameters.ToFrame forms it
         var angularVelocity = orientation.AngularVelocity.Rotate(orientation.Rotation);
         var position = corrected.Position.Rotate(orientation.Rotation);
@@ -918,7 +919,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// A state that CSPICE read in J2000 with a light-time correction (<paramref name="corrected"/>, relative to
     /// <paramref name="observer"/>, labelled ICRF at the epoch of the observation), in a frame that only the library holds
     /// (<see cref="SpiceApi.ManagedReadFrame"/>: TEME, CIRS, TIRS, an <see cref="Frames.ItrsFrame"/>, the frame of a site built from coordinates or of a
-    /// managed spacecraft with an attitude record) as <c>spkezr_c</c> rotates a non-inertial frame (#739): at t ∓ lt_c,
+    /// managed spacecraft with an attitude) as <c>spkezr_c</c> rotates a non-inertial frame (#739): at t ∓ lt_c,
     /// lt_c the light time from the observer to the frame's centre (<see cref="SpiceApi.NonInertialFrameCenter"/>) by the
     /// light-time method of <paramref name="aberration"/>, the derivative of the rotation scaled by 1 ∓ dlt_c/dt, the rule
     /// of the reference-body path (<see cref="ToApparentFrame"/>, #593). The centre's light time is that of <c>spkltc</c>,

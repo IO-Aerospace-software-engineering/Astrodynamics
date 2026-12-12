@@ -114,11 +114,11 @@ public class RunIndependenceTests
     }
 
     // What a run leaves on a spacecraft, compared bit for bit
-    private sealed record Left(StateVector[] States, int Arcs, StateOrientation[] Attitudes, bool Propagated,
+    private sealed record Left(StateVector[] States, int Arcs, SpacecraftFrame.AttitudeNode[] Attitudes, bool Propagated,
         PropagationSolution LastPropagation, Maneuver.Maneuver[] Executed, double Fuel);
 
     private static Left Take(Spacecraft spacecraft) => new(spacecraft.PropagatedStates.ToArray(),
-        spacecraft.PropagatedArcs.Count, spacecraft.Frame.GetStateOrientationsToIcrf().ToArray(), spacecraft.IsPropagated,
+        spacecraft.PropagatedArcs.Count, spacecraft.Frame.AttitudeNodes().ToArray(), spacecraft.IsPropagated,
         spacecraft.LastPropagation, spacecraft.ExecutedManeuvers.ToArray(), spacecraft.FuelTanks.Sum(t => t.Quantity));
 
     private static void AssertSameStates(IReadOnlyList<StateVector> expected, IReadOnlyList<StateVector> actual)
@@ -139,7 +139,7 @@ public class RunIndependenceTests
         return 2.0 * System.Math.Atan2(q.VectorPart.Magnitude(), System.Math.Abs(q.W));
     }
 
-    private static void AssertSameAttitudes(IReadOnlyList<StateOrientation> expected, IReadOnlyList<StateOrientation> actual)
+    private static void AssertSameAttitudes(IReadOnlyList<SpacecraftFrame.AttitudeNode> expected, IReadOnlyList<SpacecraftFrame.AttitudeNode> actual)
     {
         Assert.Equal(expected.Count, actual.Count);
         for (int i = 0; i < expected.Count; i++)
@@ -358,8 +358,8 @@ public class RunIndependenceTests
 
         // Assert
         AssertSameStates(reference.PropagatedStates, spacecraft.PropagatedStates);
-        AssertSameAttitudes(reference.Frame.GetStateOrientationsToIcrf().ToArray(),
-            spacecraft.Frame.GetStateOrientationsToIcrf().ToArray());
+        AssertSameAttitudes(reference.Frame.AttitudeNodes().ToArray(),
+            spacecraft.Frame.AttitudeNodes().ToArray());
     }
 
     [Fact]
@@ -380,8 +380,8 @@ public class RunIndependenceTests
 
         // Assert
         AssertSameStates(reference.PropagatedStates, spacecraft.PropagatedStates);
-        AssertSameAttitudes(reference.Frame.GetStateOrientationsToIcrf().ToArray(),
-            spacecraft.Frame.GetStateOrientationsToIcrf().ToArray());
+        AssertSameAttitudes(reference.Frame.AttitudeNodes().ToArray(),
+            spacecraft.Frame.AttitudeNodes().ToArray());
     }
 
     #endregion
@@ -398,7 +398,7 @@ public class RunIndependenceTests
         spacecraft.Propagate(new Window(tle.Epoch, tle.Epoch.AddHours(2.0)), Options("RK"));
         Assert.Single(spacecraft.ExecutedManeuvers);
         Assert.True(spacecraft.FuelTanks.Single().Quantity < 1000.0);
-        Assert.NotEmpty(spacecraft.Frame.GetStateOrientationsToIcrf());
+        Assert.NotEmpty(spacecraft.Frame.AttitudeNodes());
         Assert.True(spacecraft.IsPropagated);
         spacecraft.SetManeuvers();
 
@@ -412,7 +412,7 @@ public class RunIndependenceTests
         Assert.Null(spacecraft.LastForceModel);
         Assert.Empty(spacecraft.ExecutedManeuvers);
         Assert.Equal(1000.0, spacecraft.FuelTanks.Single().Quantity);
-        Assert.Empty(spacecraft.Frame.GetStateOrientationsToIcrf());
+        Assert.Empty(spacecraft.Frame.AttitudeNodes());
         Assert.Empty(spacecraft.PropagatedArcs);
         Assert.Null(spacecraft.TrajectoryCoverage);
         var epoch = tle.Epoch.AddHours(1.5).ToTdb();

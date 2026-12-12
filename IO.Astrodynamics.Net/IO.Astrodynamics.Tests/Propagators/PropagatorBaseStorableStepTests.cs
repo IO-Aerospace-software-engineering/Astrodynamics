@@ -102,7 +102,7 @@ public class PropagatorBaseStorableStepTests
         var plan = spacecraft.Maneuvers.ToArray();
         var executed = spacecraft.ExecutedManeuvers;
         var stored = spacecraft.LastPropagation;
-        var attitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var attitudes = spacecraft.Frame.AttitudeNodes().ToArray();
         Assert.Single(executed);
         Assert.True(spacecraft.IsPropagated);
         var propagator = new UserPropagator(OneDay, spacecraft, NewIntegrator(integrator, false));
@@ -123,7 +123,7 @@ public class PropagatorBaseStorableStepTests
         Assert.Equal(plan, spacecraft.Maneuvers);
         Assert.Same(stored, spacecraft.LastPropagation);
         // The record returns its entries by value: the same rotations at the same labels
-        var keptAttitudes = spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var keptAttitudes = spacecraft.Frame.AttitudeNodes().ToArray();
         Assert.NotEmpty(attitudes);
         Assert.Equal(attitudes.Length, keptAttitudes.Length);
         Assert.True(attitudes.Zip(keptAttitudes).All(pair =>

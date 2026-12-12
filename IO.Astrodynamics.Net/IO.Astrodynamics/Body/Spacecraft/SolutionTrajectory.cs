@@ -47,14 +47,9 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
     /// <inheritdoc />
     public StateVector StateWithin(in Time epoch, double margin)
     {
-        var state = Solution.StateWithin(epoch, margin);
-        if (state is not { } read)
-        {
-            return null;
-        }
-
-        var (position, velocity) = ToIcrf(read.Position, read.Velocity);
-        return new StateVector(position, velocity, CentralBody, epoch, Frame.ICRF);
+        return Solution.IcrfStateWithin(epoch, margin) is { } read
+            ? new StateVector(read.Position, read.Velocity, CentralBody, epoch, Frame.ICRF)
+            : null;
     }
 
     /// <inheritdoc />
