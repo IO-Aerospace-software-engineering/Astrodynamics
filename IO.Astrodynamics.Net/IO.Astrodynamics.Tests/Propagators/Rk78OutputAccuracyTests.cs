@@ -96,12 +96,17 @@ public class Rk78OutputAccuracyTests
             $"outputs {outputVelocityError:E3} m/s against {stepEndVelocityError:E3} m/s at the step ends");
     }
 
+    // The distance between a read inside a step and a propagation whose window ends there, twice the worst over Linux
+    // x64, Windows x64 and macOS arm64 (provisional: twice Linux x64), m
+    private const double StoppingThereBound = 2.6e-7;
+
     /// <summary>
-    /// Inside a step, a state is a shortened step from the start of the step: the same steps, then the same last step,
-    /// as a propagation whose window ends at that epoch, with a geopotential and third bodies. Bit for bit.
+    /// Inside a step, a state is the continuous extension of the step (#961), within the error of the integrator of a
+    /// propagation whose window ends at that epoch, with a geopotential and third bodies: the same steps, then a last step
+    /// shortened to the epoch, which the read was, bit for bit, before #961.
     /// </summary>
     [Fact]
-    public void InsideAStep_TheStateIsThatOfAPropagationStoppingThere()
+    public void InsideAStep_TheStateIsWithinTheErrorOfAPropagationStoppingThere()
     {
         // Arrange: EGM2008 10×10, Moon and Sun, tolerance 1e-11
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
@@ -123,18 +128,20 @@ public class Rk78OutputAccuracyTests
         // Assert
         var last = stopped.Segments.Single().Steps[^1];
         var (hermitePosition, _) = segment.InterpolateAt(t);
-        _output.WriteLine($"cubic Hermite against the propagation stopping at te: {(hermitePosition - last.EndPosition).Magnitude():E3} m");
-        AssertSameBits(last.EndPosition, position, "position");
-        AssertSameBits(last.EndVelocity, velocity, "velocity");
+        double distance = (position - last.EndPosition).Magnitude();
+        _output.WriteLine($"MEASURE #961 a read inside a step against the propagation stopping at te: {distance:E3} m, " +
+                          $"{(velocity - last.EndVelocity).Magnitude():E3} m/s; cubic Hermite " +
+                          $"{(hermitePosition - last.EndPosition).Magnitude():E3} m");
+        Assert.InRange(distance, 0.0, StoppingThereBound);
         AssertSameBits(last.EndPosition, stopped.GetStateVector(stopped.Window.EndDate).Position, "end of the stopped propagation");
     }
 
     /// <summary>
-    /// At a step boundary, the stored state, without any evaluation of the forces; inside a step, one RK7(8) step whose
-    /// first stage is the acceleration the accepted step stored (#956), so 12.
+    /// At a step boundary, the stored state, without any evaluation of the forces, and so before and after the segment;
+    /// inside a step, the extension of the step (#961), whose cost <c>RK78ContinuousExtensionTests</c> counts.
     /// </summary>
     [Fact]
-    public void AStateCostsTwelveEvaluationsInsideAStep_AndNoneAtABoundary()
+    public void AStateAtABoundary_OrOutsideTheSegment_EvaluatesNoForce()
     {
         // Arrange
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, _pointMassEarth);
@@ -153,8 +160,6 @@ public class Rk78OutputAccuracyTests
         var (atBoundary, _) = dynamics.StateAt(segment, step.CumulativeTime + step.StepSizeSeconds);
         Assert.Equal(0, force.Count);
         AssertSameBits(step.EndPosition, atBoundary, "state at the boundary");
-        dynamics.StateAt(segment, step.CumulativeTime + 0.5 * step.StepSizeSeconds);
-        Assert.Equal(RK78ButcherTableau.Stages - 1, force.Count);
         force.Count = 0;
         var (beforeStart, _) = dynamics.StateAt(segment, -1.0);
         var (afterEnd, _) = dynamics.StateAt(segment, segment.DurationSeconds + 1.0);

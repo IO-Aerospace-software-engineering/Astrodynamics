@@ -1,0 +1,93 @@
+Test run for /home/user/Astrodynamics/IO.Astrodynamics.Net/IO.Astrodynamics.Tests/bin/Release/net10.0/IO.Astrodynamics.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+/home/user/Astrodynamics/IO.Astrodynamics.Net/IO.Astrodynamics.Tests/bin/Release/net10.0/IO.Astrodynamics.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.16)
+[xUnit.net 00:00:00.20]   Discovering: IO.Astrodynamics.Tests
+[xUnit.net 00:00:03.03]   Discovered:  IO.Astrodynamics.Tests
+[xUnit.net 00:00:03.07]   Starting:    IO.Astrodynamics.Tests
+[xUnit.net 00:00:03.55]   Finished:    IO.Astrodynamics.Tests
+  Passed IO.Astrodynamics.Tests.SSA.DensePassCauseDiagnostics.Diagnose [236 ms]
+  Standard Output Messages:
+ ## SLOW: 4 minima listed on the whole window; steps 180 (mean 60.0 s) and 180 (mean 60.0 s)
+   t0 + 0.0000001 s: miss 50.000000000 m, |v_rel| 1.237E-001 m/s, slope g' 6.125E-003 m²/s²
+     move of the read D - S: |Δρ| 9.313E-010 m, |Δρ̇| 0.000E+000 m/s, Δg 5.154E-011 m²/s, predicted TCA shift -Δg/g' -8.414E-009 s
+     zeros of g: extension − shortened -4.209E-009 s, extension − CSPICE 1.599E-008 s, shortened − CSPICE 2.020E-008 s
+     SPK of the reads − the reads: extension |Δρ| 9.313E-010 m, g -5.154E-011 → 8.414E-009 s; shortened |Δρ| 1.421E-014 m, g -2.186E-019 → 3.569E-017 s; our SPK of D against CSPICE's |Δρ| 2.827E-009 m
+     against the converged solution R: extension |Δρ| 5.588E-009 m g -9.091E-012; shortened |Δρ| 4.657E-009 m g -6.063E-011
+     miss at its zero: extension − CSPICE 1.421E-014 m, shortened − CSPICE 1.421E-014 m; g of CSPICE − extension at the TCA 2.414E-010
+   t0 + 2838.5153071 s: miss 49.993148748 m, |v_rel| 1.237E-001 m/s, slope g' 1.225E-002 m²/s²
+     move of the read D - S: |Δρ| 9.361E-010 m, |Δρ̇| 9.817E-013 m/s, Δg -9.700E-011 m²/s, predicted TCA shift -Δg/g' 7.919E-009 s
+     zeros of g: extension − shortened 1.539E-008 s, extension − CSPICE 3.933E-009 s, shortened − CSPICE -1.145E-008 s
+     SPK of the reads − the reads: extension |Δρ| 1.047E-011 m, g -4.010E-014 → 3.274E-012 s; shortened |Δρ| 4.143E-010 m, g -3.815E-014 → 3.115E-012 s; our SPK of D against CSPICE's |Δρ| 3.921E-009 m
+     against the converged solution R: extension |Δρ| 8.384E-009 m g -2.364E-010; shortened |Δρ| 7.451E-009 m g -1.394E-010
+     miss at its zero: extension − CSPICE -2.029E-011 m, shortened − CSPICE 7.377E-011 m; g of CSPICE − extension at the TCA -5.305E-010
+   t0 + 5676.9780765 s: miss 49.986297560 m, |v_rel| 1.237E-001 m/s, slope g' 1.225E-002 m²/s²
+     move of the read D - S: |Δρ| 4.220E-010 m, |Δρ̇| 1.051E-012 m/s, Δg 4.546E-011 m²/s, predicted TCA shift -Δg/g' -3.711E-009 s
+     zeros of g: extension − shortened -7.423E-009 s, extension − CSPICE -5.039E-008 s, shortened − CSPICE -4.296E-008 s
+     SPK of the reads − the reads: extension |Δρ| 1.080E-009 m, g 6.094E-012 → -4.975E-010 s; shortened |Δρ| 9.513E-010 m, g 9.702E-011 → -7.920E-009 s; our SPK of D against CSPICE's |Δρ| 4.743E-009 m
+     against the converged solution R: extension |Δρ| 2.887E-009 m g 7.274E-011; shortened |Δρ| 2.811E-009 m g 2.728E-011
+     miss at its zero: extension − CSPICE 5.412E-010 m, shortened − CSPICE 1.192E-010 m; g of CSPICE − extension at the TCA -4.693E-010
+   t0 + 8515.4933769 s: miss 49.979446524 m, |v_rel| 1.237E-001 m/s, slope g' 1.225E-002 m²/s²
+     move of the read D - S: |Δρ| 1.164E-010 m, |Δρ̇| 1.023E-012 m/s, Δg 4.545E-011 m²/s, predicted TCA shift -Δg/g' -3.711E-009 s
+     zeros of g: extension − shortened 4.341E-008 s, extension − CSPICE 1.094E-007 s, shortened − CSPICE 6.604E-008 s
+     SPK of the reads − the reads: extension |Δρ| 9.319E-010 m, g -5.148E-011 → 4.203E-009 s; shortened |Δρ| 1.908E-010 m, g 3.247E-014 → -2.651E-012 s; our SPK of D against CSPICE's |Δρ| 8.266E-009 m
+     against the converged solution R: extension |Δρ| 3.815E-009 m g -1.576E-010; shortened |Δρ| 3.842E-009 m g -2.030E-010
+     miss at its zero: extension − CSPICE 3.133E-011 m, shortened − CSPICE -8.559E-011 m; g of CSPICE − extension at the TCA 8.277E-010
+ ## SLOWX: 4 minima listed on the whole window; steps 47 (mean 229.8 s) and 360 (mean 30.0 s)
+   t0 + 0.0000056 s: miss 50.000000000 m, |v_rel| 5.535E-002 m/s, slope g' 6.122E-007 m²/s²
+     move of the read D - S: |Δρ| 9.313E-010 m, |Δρ̇| 9.095E-013 m/s, Δg -9.701E-011 m²/s, predicted TCA shift -Δg/g' 1.585E-004 s
+     zeros of g: extension − shortened 8.753E-005 s, extension − CSPICE -1.007E-004 s, shortened − CSPICE -1.883E-004 s
+     SPK of the reads − the reads: extension |Δρ| 7.581E-012 m, g -4.547E-011 → 7.428E-005 s; shortened |Δρ| 9.313E-010 m, g -1.425E-010 → 2.327E-004 s; our SPK of D against CSPICE's |Δρ| 1.863E-009 m
+     against the converged solution R: extension |Δρ| 1.211E-008 m g -4.669E-010; shortened |Δρ| 1.304E-008 m g -3.699E-010
+     miss at its zero: extension − CSPICE 1.346E-010 m, shortened − CSPICE 1.346E-010 m; g of CSPICE − extension at the TCA -1.485E-010
+   t0 + 2876.6312767 s: miss 50.000409311 m, |v_rel| 5.535E-002 m/s, slope g' 1.116E-006 m²/s²
+     move of the read D - S: |Δρ| 2.046E-006 m, |Δρ̇| 5.320E-009 m/s, Δg -2.911E-007 m²/s, predicted TCA shift -Δg/g' 2.608E-001 s
+     zeros of g: extension − shortened 2.589E-001 s, extension − CSPICE 7.696E-002 s, shortened − CSPICE -1.819E-001 s
+     SPK of the reads − the reads: extension |Δρ| 6.372E-007 m, g 8.423E-008 → -7.545E-002 s; shortened |Δρ| 3.923E-007 m, g 5.194E-008 → -4.653E-002 s; our SPK of D against CSPICE's |Δρ| 2.955E-011 m
+     against the converged solution R: extension |Δρ| 2.047E-006 m g -2.909E-007; shortened |Δρ| 1.041E-009 m g 2.189E-010
+     miss at its zero: extension − CSPICE -7.665E-008 m, shortened − CSPICE -6.326E-007 m; g of CSPICE − extension at the TCA 8.423E-008
+   t0 + 5761.4038730 s: miss 49.994649684 m, |v_rel| 5.534E-002 m/s, slope g' 1.168E-006 m²/s²
+     move of the read D - S: |Δρ| 4.900E-006 m, |Δρ̇| 1.155E-008 m/s, Δg -4.627E-007 m²/s, predicted TCA shift -Δg/g' 3.961E-001 s
+     zeros of g: extension − shortened 3.839E-001 s, extension − CSPICE -1.789E-002 s, shortened − CSPICE -4.018E-001 s
+     SPK of the reads − the reads: extension |Δρ| 1.574E-007 m, g -2.108E-008 → 1.804E-002 s; shortened |Δρ| 1.150E-007 m, g -1.482E-008 → 1.269E-002 s; our SPK of D against CSPICE's |Δρ| 3.742E-009 m
+     against the converged solution R: extension |Δρ| 4.904E-006 m g -4.629E-007; shortened |Δρ| 4.907E-009 m g -1.575E-010
+     miss at its zero: extension − CSPICE -6.464E-008 m, shortened − CSPICE -1.887E-006 m; g of CSPICE − extension at the TCA -2.115E-008
+   t0 + 8648.0660357 s: miss 49.989055058 m, |v_rel| 5.534E-002 m/s, slope g' 1.095E-006 m²/s²
+     move of the read D - S: |Δρ| 7.893E-006 m, |Δρ̇| 1.911E-008 m/s, Δg -5.845E-007 m²/s, predicted TCA shift -Δg/g' 5.337E-001 s
+     zeros of g: extension − shortened 5.422E-001 s, extension − CSPICE 3.374E-002 s, shortened − CSPICE -5.084E-001 s
+     SPK of the reads − the reads: extension |Δρ| 7.227E-007 m, g 3.639E-008 → -3.323E-002 s; shortened |Δρ| 3.274E-007 m, g -4.089E-008 → 3.734E-002 s; our SPK of D against CSPICE's |Δρ| 3.727E-009 m
+     against the converged solution R: extension |Δρ| 7.860E-006 m g -5.708E-007; shortened |Δρ| 1.360E-007 m g 1.366E-008
+     miss at its zero: extension − CSPICE -5.100E-007 m, shortened − CSPICE -4.409E-006 m; g of CSPICE − extension at the TCA 3.646E-008
+ ## CWM90: 4 minima listed on the whole window; steps 47 (mean 229.8 s) and 180 (mean 60.0 s)
+   t0 + 1317.4374324 s: miss 509.743539415 m, |v_rel| 5.631E-001 m/s, slope g' 4.540E-002 m²/s²
+     move of the read D - S: |Δρ| 9.431E-006 m, |Δρ̇| 2.212E-008 m/s, Δg -5.114E-006 m²/s, predicted TCA shift -Δg/g' 1.127E-004 s
+     zeros of g: extension − shortened 1.127E-004 s, extension − CSPICE 2.280E-006 s, shortened − CSPICE -1.104E-004 s
+     SPK of the reads − the reads: extension |Δρ| 4.241E-007 m, g 1.001E-007 → -2.205E-006 s; shortened |Δρ| 2.756E-007 m, g 1.130E-007 → -2.490E-006 s; our SPK of D against CSPICE's |Δρ| 3.754E-009 m
+     against the converged solution R: extension |Δρ| 9.383E-006 m g -5.246E-006; shortened |Δρ| 3.385E-007 m g -1.317E-007
+     miss at its zero: extension − CSPICE 9.553E-008 m, shortened − CSPICE 4.057E-006 m; g of CSPICE − extension at the TCA 9.917E-008
+   t0 + 1526.2837424 s: miss 509.694261005 m, |v_rel| 5.652E-001 m/s, slope g' 5.227E-002 m²/s²
+     move of the read D - S: |Δρ| 9.508E-006 m, |Δρ̇| 2.286E-008 m/s, Δg 1.086E-006 m²/s, predicted TCA shift -Δg/g' -2.077E-005 s
+     zeros of g: extension − shortened -2.075E-005 s, extension − CSPICE 2.569E-005 s, shortened − CSPICE 4.644E-005 s
+     SPK of the reads − the reads: extension |Δρ| 2.372E-006 m, g 1.342E-006 → -2.567E-005 s; shortened |Δρ| 1.878E-006 m, g 2.925E-007 → -5.595E-006 s; our SPK of D against CSPICE's |Δρ| 1.592E-008 m
+     against the converged solution R: extension |Δρ| 9.476E-006 m g 1.074E-006; shortened |Δρ| 1.218E-007 m g -1.227E-008
+     miss at its zero: extension − CSPICE 2.175E-006 m, shortened − CSPICE 8.335E-006 m; g of CSPICE − extension at the TCA 1.343E-006
+   t0 + 6971.3069242 s: miss 514.319840934 m, |v_rel| 5.683E-001 m/s, slope g' 6.896E-002 m²/s²
+     move of the read D - S: |Δρ| 1.083E-005 m, |Δρ̇| 2.527E-008 m/s, Δg -5.718E-006 m²/s, predicted TCA shift -Δg/g' 8.292E-005 s
+     zeros of g: extension − shortened 8.291E-005 s, extension − CSPICE 5.575E-006 s, shortened − CSPICE -7.734E-005 s
+     SPK of the reads − the reads: extension |Δρ| 1.665E-006 m, g 3.862E-007 → -5.600E-006 s; shortened |Δρ| 1.049E-006 m, g 4.217E-007 → -6.115E-006 s; our SPK of D against CSPICE's |Δρ| 1.867E-008 m
+     against the converged solution R: extension |Δρ| 1.082E-005 m g -5.732E-006; shortened |Δρ| 3.564E-008 m g -1.443E-008
+     miss at its zero: extension − CSPICE 5.351E-007 m, shortened − CSPICE 1.528E-006 m; g of CSPICE − extension at the TCA 3.905E-007
+   t0 + 7224.8308829 s: miss 514.259964587 m, |v_rel| 5.700E-001 m/s, slope g' 7.467E-002 m²/s²
+     move of the read D - S: |Δρ| 8.157E-006 m, |Δρ̇| 1.970E-008 m/s, Δg 1.568E-006 m²/s, predicted TCA shift -Δg/g' -2.100E-005 s
+     zeros of g: extension − shortened -2.099E-005 s, extension − CSPICE 1.543E-005 s, shortened − CSPICE 3.642E-005 s
+     SPK of the reads − the reads: extension |Δρ| 1.820E-006 m, g 1.150E-006 → -1.540E-005 s; shortened |Δρ| 1.968E-006 m, g 2.628E-007 → -3.519E-006 s; our SPK of D against CSPICE's |Δρ| 3.770E-009 m
+     against the converged solution R: extension |Δρ| 8.125E-006 m g 1.559E-006; shortened |Δρ| 1.443E-007 m g -8.285E-009
+     miss at its zero: extension − CSPICE 1.820E-006 m, shortened − CSPICE 7.690E-006 m; g of CSPICE − extension at the TCA 1.150E-006
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 4.0414 Seconds
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

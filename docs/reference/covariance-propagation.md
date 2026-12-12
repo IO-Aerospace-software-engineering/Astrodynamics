@@ -312,12 +312,15 @@ On `PropagationSolution`:
 - Rows and columns are ordered x, y, z, vx, vy, vz, in the frame of the initial orbital parameters, which is the
   inertial frame of the propagation (ICRF or another), relative to its central body. Moving the origin from the observer of the initial state to the central body is a translation by a known
   ephemeris, of Jacobian I, which leaves P0 unchanged.
-- Inside an integration step, a value comes from a shortened RK7(8) step from the start of that step, at the accuracy of
-  the integrator; at a step boundary, the stored value.
+- Inside an integration step, Φ, Ψ, Q and P come from a shortened RK7(8) step from the start of that step, at the
+  accuracy of the integrator; at a step boundary, the stored value. The variational equations have no continuous
+  extension ([#961](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/961), D6, decided by S.
+  Guillet, 2026-12-12).
 - At an impulsive maneuver, the value after it, its execution error included.
 - In covariance mode, each state of `GetStateVector` and `PropagationSolution.Sample` carries its P in
-  `StateVector.Covariance`, P0 symmetrized at the start. The state comes from the same shortened step as without the
-  covariance, so it is the same, bit for bit. The reads of the propagated spacecraft (`GetEphemeris`,
+  `StateVector.Covariance`, P0 symmetrized at the start. The state is that of every read of the solution, the
+  continuous extension of the step (#961), the same as without the covariance, bit for bit; the shortened step of P
+  serves the variational equations only. The reads of the propagated spacecraft (`GetEphemeris`,
   `GetGeometricStateRelativeTo`) carry none: read P from the solution
   ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet,
   2026-12-11; before 12.0.0 the output states, `StateVectors`, carried their P, and so did a read of the spacecraft at
@@ -337,12 +340,13 @@ no state on a grid (#955): the cost of a state or of P at an epoch is paid at th
 
 ### Cost
 
-Inside an integration step, a value costs one shortened RK7(8) step from the start of that step: 12 evaluations of the
-forces for a state (`GetStateVector` without the covariance), and 12 evaluations of the forces and 13 of their partial derivatives for Φ, Ψ or P
-(the getters above). Its first stage takes the acceleration the accepted step stored at its start, the same doubles, in
+Inside an integration step, Φ, Ψ or P (the getters above) cost one shortened RK7(8) step from the start of that step: 12
+evaluations of the forces and 13 of their partial derivatives. A state (`GetStateVector` without the covariance) is the
+continuous extension of its step (#961): 19 evaluations of the forces at the first read inside the step, none after.
+The first stage of the shortened step takes the acceleration the accepted step stored at its start, the same doubles, in
 place of an evaluation of the forces (#956); the partial derivatives are evaluated at all 13 stages. In covariance
-mode, every state of `GetStateVector` and `Sample` carries its P, so it is computed the second way; the reads of the
-spacecraft, which carry none, the first way.
+mode, every state of `GetStateVector` and `Sample` carries its P, so it costs the shortened step as well; the reads of
+the spacecraft, which carry none, the extension alone.
 
 Measured with BenchmarkDotNet (`CovariancePropagationBenchmarks` of `IO.Astrodynamics.Performance`): one cold
 propagation over one day per iteration, RK7(8) at 1e-11, P0 of 100 m and 0.1 m/s on each axis, the spacecraft of the

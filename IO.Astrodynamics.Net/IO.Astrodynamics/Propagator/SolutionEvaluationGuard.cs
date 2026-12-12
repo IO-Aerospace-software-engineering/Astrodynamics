@@ -6,8 +6,10 @@ namespace IO.Astrodynamics.Propagator;
 
 /// <summary>
 /// The re-entrance guard of the evaluations of a propagated trajectory (#955, C8, decided by S. Guillet, 2026-12-11): an
-/// evaluation that runs the forces of a propagation (a shortened RK7(8) step of its solution, its variational values,
-/// a step of its dynamics beyond its ends) marks its thread, and an evaluation that starts on a marked thread throws
+/// evaluation that runs the forces of a propagation (the continuous extension of a step of its RK7(8) solution, its
+/// variational values, a step of its dynamics beyond its ends) marks its thread, and so does every read inside a step of
+/// an RK7(8) solution, its step extended or not (#961), so that a force that reads a solution throws whatever the reads
+/// before it, and an evaluation that starts on a marked thread throws
 /// <see cref="InvalidOperationException"/> naming both. A spacecraft reads its solution since #955, so a force that reads
 /// its own spacecraft would recurse without end (a <see cref="StackOverflowException"/>, which ends the process), and two
 /// spacecraft whose forces read each other would deadlock on the locks of their propagators.

@@ -235,9 +235,9 @@ A managed spacecraft reads one trajectory, of two kinds, never both
 - **The solution of its last numerical propagation**, published to the spacecraft at the end of the run, on every path
   (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator` built directly). A read
   (`GetEphemeris`, `GetGeometricStateRelativeTo`, the window searches, the instruments, the `ILocalizable` overloads of
-  the conjunction analysis, `ToOpm`) reads it at the epoch asked, exact to the integrator: RK7(8) by the shortened step
-  from the start of the accepted step that holds the epoch, Velocity-Verlet and an integrator outside the library by the
-  cubic Hermite of the step, the state `PropagationSolution.GetStateVector` returns, rotated to ICRF. Before 12.0.0 the
+  the conjunction analysis, `ToOpm`) reads it at the epoch asked, at the accuracy of the integrator: RK7(8) by the
+  continuous extension of the accepted step that holds the epoch (#961, [Integrators](integrators.md#the-continuous-extension-of-rk78)),
+  Velocity-Verlet and an integrator outside the library by the cubic Hermite of the step, the state `PropagationSolution.GetStateVector` returns, rotated to ICRF. Before 12.0.0 the
   reads interpolated output states, one every `PropagationOptions.OutputStep`, by the 8-point Lagrange polynomial, so
   the output step set their accuracy without a warning
   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
@@ -274,14 +274,19 @@ start of the first, each sub-step no longer than the accepted step it continues;
 integrator outside the library by the cubic Hermite of its last step, extrapolated. Before 12.0.0 the 8-point Lagrange
 polynomial of the output states was extrapolated there; the tables still extrapolate theirs.
 
-A read of a solution costs a shortened step where a read of output states cost a Lagrange interpolation: for a LEO day
-with EGM2008 10×10, the Moon and the Sun at the RK7(8) defaults, 9.3 µs a read, 3 times a read of the output states, and
-51 µs with NRLMSISE-00 drag and solar radiation pressure; a distance search over that day at a step of 60 s (about
-1 650 reads) 15.2 ms against 6.4 ms, 83.9 ms against 4.6 ms with NRLMSISE-00 drag. A propagation no longer computes its
-outputs: 16.3 ms against 29.8 ms with outputs every 60 s (measured for the design of #955, which accepted the cost).
-The reads of one spacecraft from several threads serialize on the lock of its propagator
-([#782](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/782)), where the reads of the output
-states ran in parallel ([Thread Safety](../guides/thread-safety.md#the-lock-order)).
+A read of an RK7(8) solution is the polynomial of the continuous extension of its step, about 0.3 µs, once a read inside
+the step computed the extension (19 evaluations of the forces, 20 for the last step of a segment); a read of output
+states cost a Lagrange interpolation, about 0.5 µs. Between #955 and #961 a read was a shortened RK7(8) step, 9.3 µs for
+a LEO day with EGM2008 10×10, the Moon and the Sun at the RK7(8) defaults and 51 µs with NRLMSISE-00 drag and solar
+radiation pressure (the design of #955). For the design of #961, in one container: a distance search over that day at a
+step of 60 s (about 1 650 reads) 7.1 ms with the extensions to compute, against 17.8 ms by shortened steps, and 40.1 ms
+against 97.3 ms with NRLMSISE-00 drag and SRP; `ConjunctionAssessment.Analyze` with the covariance held in RTN on two
+propagated LEO days 11 ms at a first call, 2.9 ms at later calls, against 3.1 ms for the output states of 11.x. A
+propagation computes no outputs and no extension: 16.3 ms against 29.8 ms with outputs every 60 s (the design of #955).
+The reads of one spacecraft from several threads run in parallel once the extension of their step is computed; the
+first read of a step computes it under the lock of its propagator
+([#782](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/782)), and a concurrent first read of
+the same step waits for it ([Thread Safety](../guides/thread-safety.md#the-lock-order)).
 
 ### Impulses, arcs and tables { #the-stored-states-across-an-impulse }
 

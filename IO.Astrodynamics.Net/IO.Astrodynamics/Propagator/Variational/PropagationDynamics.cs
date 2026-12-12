@@ -23,12 +23,14 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// and through them the ephemeris cache, alive as long as the solution.
 /// </para>
 /// <para>
-/// An evaluation computes a shortened RK7(8) step with <see cref="RK78Stepper"/>, the same code as the integrator, in
-/// the context of the segment (its mass and coefficients), so a step of the full size reproduces the stored values bit
-/// for bit. The orientation cache of the propagation is made active for the central body frame on the evaluating thread
+/// A read of the state inside a step is the continuous extension of the step (<see cref="StateAt"/>, #961), computed once
+/// at the first read inside it and published to its segment; the variational values are a shortened RK7(8) step. Both
+/// compute with <see cref="RK78Stepper"/>, the same code as the integrator, in the context of the segment (its mass and
+/// coefficients), so a step of the full size reproduces the stored values bit for bit. The orientation cache of the propagation is made active for the central body frame on the evaluating thread
 /// only, for the duration of the evaluation (<see cref="Frame.UseOrientationCache"/>): the shared frame is never
 /// changed, so evaluations of solutions sharing a central body may run concurrently. Evaluations of one solution are
-/// serialized by its lock: the stepper and the force partials reuse buffers.
+/// serialized by its lock: the stepper and the force partials reuse buffers. A read of a step already extended takes no
+/// lock.
 /// </para>
 /// </remarks>
 internal sealed class PropagationDynamics
@@ -250,18 +252,21 @@ internal sealed class PropagationDynamics
     }
 
     /// <summary>
-    /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, the same as
-    /// <see cref="StateAt"/> bit for bit, and the propagated covariance there, from one shortened step inside a step: the
-    /// states <see cref="PropagationSolution.GetStateVector"/> and <see cref="PropagationSolution.Sample"/> give in
-    /// covariance mode (D3).
+    /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, <see cref="StateAt"/> bit
+    /// for bit, and the propagated covariance there, from one shortened step inside a step: the states
+    /// <see cref="PropagationSolution.GetStateVector"/> and <see cref="PropagationSolution.Sample"/> give in covariance mode
+    /// (D3). The state is that of the extension, as every read of the solution; the shortened step serves the variational
+    /// equations, which have no extension (#961, D6), and its state is not returned.
     /// </summary>
     /// <param name="segment">The segment.</param>
     /// <param name="t">Seconds from its base epoch.</param>
     /// <param name="covariance">P, 36 values.</param>
+    /// <param name="restartState">True for the state of the shortened step, the state a run restarts from at
+    /// <paramref name="t"/> (<see cref="RestartStateAt"/>), with which the covariance is computed.</param>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance, or the segment holds
     /// no steps.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
-        Span<double> covariance)
+        Span<double> covariance, bool restartState = false)
     {
         if (Covariance == null)
             throw new InvalidOperationException(
@@ -274,9 +279,40 @@ internal sealed class PropagationDynamics
         using (SolutionEvaluationGuard.Enter(OwnerName))
         lock (_lock)
         {
-            var state = EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
+            var shortened = EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
             Covariance.Covariance(_cumulativeY, _cumulativeQ, covariance);
-            return state;
+            return restartState ? shortened : StateOf(segment, t);
+        }
+    }
+
+    /// <summary>
+    /// The state a run restarts from at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>: the
+    /// stored state at a step boundary, a shortened step from the start of the accepted step that contains
+    /// <paramref name="t"/> otherwise, as the propagation computes the state of an event and restarts after a maneuver
+    /// (#961, D5). The burn of an avoidance option restarts from it, so that the option is the propagation with that burn.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The segment holds no steps or no context.</exception>
+    internal (Vector3 Position, Vector3 Velocity) RestartStateAt(PropagationSegment segment, double t)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        if (segment.Steps.Count == 0)
+            throw new InvalidOperationException("Segment contains no steps.");
+
+        if (t <= 0.0)
+            return (segment.Steps[0].StartPosition, segment.Steps[0].StartVelocity);
+
+        int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
+        var step = segment.Steps[k];
+        if (t >= step.CumulativeTime + step.StepSizeSeconds)
+            return (step.EndPosition, step.EndVelocity);
+
+        using (SolutionEvaluationGuard.Enter(OwnerName))
+        lock (_lock)
+        {
+            using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
+            {
+                return Step(segment, ContextOf(segment), k, t - step.CumulativeTime);
+            }
         }
     }
 
@@ -298,13 +334,17 @@ internal sealed class PropagationDynamics
 
     /// <summary>
     /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>: the stored state at a
-    /// step boundary, a shortened step from the start of the accepted step that contains <paramref name="t"/> otherwise
-    /// (#363). Before the segment, its first state; after it, its last state.
+    /// step boundary, the continuous extension of the accepted step that contains <paramref name="t"/> otherwise (#961,
+    /// <see cref="RK78ContinuousExtension"/>), and at or after the event that ends the segment the state the propagator
+    /// restarted from (D7). Before the segment, its first state; after it, its last state.
     /// </summary>
     /// <remarks>
-    /// The state has the accuracy of the integrator, unlike the cubic Hermite interpolation of
-    /// <see cref="PropagationSegment.InterpolateAt"/>. Inside a step it costs one RK7(8) step, 12 evaluations of the
-    /// forces, its first stage the acceleration the accepted step stored (#956); at a step boundary, none.
+    /// The state has the accuracy of the integrator (the design of #961, M2), unlike the cubic Hermite interpolation of
+    /// <see cref="PropagationSegment.InterpolateAt"/>. The first read inside a step computes its extension under the lock of
+    /// the dynamics: the full step again from its stored start, 12 evaluations of the forces (its first stage the stored
+    /// acceleration, #956), then 7 more (8 for the last step of a segment); a later read of the step is the polynomial, without
+    /// the lock and without evaluating the forces (D2, D4). A read is a function of the step alone, whatever the reads before
+    /// it and the threads. The guard of the evaluations is entered by every read inside a step, extended or not.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment holds no steps or no context.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t)
@@ -316,16 +356,66 @@ internal sealed class PropagationDynamics
         if (t <= 0.0)
             return (segment.Steps[0].StartPosition, segment.Steps[0].StartVelocity);
 
-        // The end of a step as the integrator computes it (t_k + h_k), so that its exact boundary reads the stored state
+        if (segment.EventTime is { } eventTime && t >= eventTime && segment.EventState is { } eventState)
+            return eventState;
+
         int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
         var step = segment.Steps[k];
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
             return (step.EndPosition, step.EndVelocity);
 
         using (SolutionEvaluationGuard.Enter(OwnerName))
+        {
+            return RK78ContinuousExtension.Evaluate(step, ExtensionOf(segment, k),
+                (t - step.CumulativeTime) / step.StepSizeSeconds);
+        }
+    }
+
+    // StateAt without the guard, for a caller that holds it and the lock
+    private (Vector3 Position, Vector3 Velocity) StateOf(PropagationSegment segment, double t)
+    {
+        if (segment.Steps.Count == 0 || t <= 0.0)
+            return segment.Steps.Count == 0 ? default : (segment.Steps[0].StartPosition, segment.Steps[0].StartVelocity);
+
+        if (segment.EventTime is { } eventTime && t >= eventTime && segment.EventState is { } eventState)
+            return eventState;
+
+        int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
+        var step = segment.Steps[k];
+        if (t >= step.CumulativeTime + step.StepSizeSeconds)
+            return (step.EndPosition, step.EndVelocity);
+
+        return RK78ContinuousExtension.Evaluate(step, ExtensionOf(segment, k),
+            (t - step.CumulativeTime) / step.StepSizeSeconds);
+    }
+
+    // The extension of step k: published by an earlier read, or computed under the lock and published (#961, D2 to D4)
+    private RK78StepExtension ExtensionOf(PropagationSegment segment, int k)
+    {
+        var extension = segment.ExtensionAt(k);
+        if (extension != null)
+            return extension;
+
         lock (_lock)
         {
-            return StateInsideStep(segment, k, t - step.CumulativeTime);
+            extension = segment.ExtensionAt(k);
+            if (extension != null)
+                return extension;
+
+            var step = segment.Steps[k];
+            var context = ContextOf(segment);
+            using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
+            {
+                // The full step again, bit for bit the accepted step, its 13 stages in the stepper; f(t + h, y1) the start
+                // acceleration of the next step of the segment, evaluated for the last one
+                Step(segment, context, k, step.StepSizeSeconds);
+                Vector3? endAcceleration = k + 1 < segment.Steps.Count ? segment.Steps[k + 1].StartAcceleration : null;
+                extension = _stepper.Extend(step.StartPosition, step.StartVelocity, step.EndPosition, step.EndVelocity,
+                    endAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds);
+            }
+
+            segment.PublishExtension(k, extension);
+            return extension;
         }
     }
 
@@ -380,15 +470,6 @@ internal sealed class PropagationDynamics
             var state = Step(segment, context, k, tau);
             _evaluationEquations.Step(_stepper.StageStates, _forces, context, tau, yStart, qStart, y, q);
             return state;
-        }
-    }
-
-    private (Vector3 Position, Vector3 Velocity) StateInsideStep(PropagationSegment segment, int k, double tau)
-    {
-        var context = ContextOf(segment);
-        using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
-        {
-            return Step(segment, context, k, tau);
         }
     }
 

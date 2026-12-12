@@ -573,10 +573,11 @@ public static class ConjunctionAssessment
             if (_forceModel == null)
                 return GetState(_spacecraft, burnEpoch, _observer);
 
+            // The state the run restarts from at the burn (#961, D5), so that the option is the propagation with its burn
             if (_trajectory != null)
             {
-                var (position, velocity) = _trajectory.InterpolateAt(burnEpoch);
-                return new StateVector(position, velocity, _forceModel.Observer, burnEpoch, _forceModel.Frame);
+                var restart = _trajectory.RestartStateAt(burnEpoch);
+                return new StateVector(restart.Position, restart.Velocity, _forceModel.Observer, burnEpoch, _forceModel.Frame);
             }
 
             return _spacecraft.GetEphemeris(burnEpoch, _forceModel.Observer, _forceModel.Frame, Aberration.None);
@@ -725,7 +726,9 @@ public static class ConjunctionAssessment
         }
 
         // The state at the burn, with its covariance, in the frame of the propagation and relative to its central body
-        internal StateVector BurnState(in Time burnEpoch) => _solution.GetStateVector(burnEpoch);
+        // The state the run restarts from at the burn, with its covariance (#961, D5): the option is the propagation with
+        // its burn, its state and its covariance from one shortened step
+        internal StateVector BurnState(in Time burnEpoch) => _solution.RestartStateAt(burnEpoch);
 
         // The mass and coefficients of the trajectory at the burn: those of its segment there
         internal ForceEvaluationContext Context(in Time burnEpoch) =>
