@@ -20,8 +20,8 @@ Propagated trajectories can be exported as SPICE SPK kernels for visualization i
 // Propagate
 var solution = propagator.Propagate();
 
-// Export trajectory as SPK kernel
-spacecraft.WriteEphemeris(new FileInfo("output/mission.bsp"));
+// Export the trajectory over the propagated window as an SPK, sampled every 60 s
+spacecraft.WriteEphemeris(new FileInfo("output/mission.bsp"), solution.Window, TimeSpan.FromSeconds(60.0));
 ```
 
 The exported SPK uses the spacecraft's NAIF ID and covers the window given. Cosmographia can then render the trajectory relative to any loaded celestial body.

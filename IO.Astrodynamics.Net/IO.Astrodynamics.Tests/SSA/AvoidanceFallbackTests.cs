@@ -647,7 +647,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     {
         var before = AvoidanceFallbackCase.WithEngine(naifId, start, out _);
         before.Propagate(new Window(AvoidanceFallbackCase.Start, option.BurnEpoch), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = AvoidanceFallbackCase.VelocityVerletStep }, ThirdBodies = _case.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
-        // The stored states run to the burn, the window end, whether the step divides the window or not (#741)
+        // The solution runs to the burn, the window end, whether the step divides the window or not
         var atBurn = before.GetEphemeris(option.BurnEpoch, _case.Earth, Frames.Frame.ICRF, Aberration.None);
         var afterBurn = new StateVector(atBurn.Position, atBurn.Velocity + option.DeltaVInertial, _case.Earth, option.BurnEpoch,
             Frames.Frame.ICRF);

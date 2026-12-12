@@ -144,25 +144,25 @@ public class PropagationCaseTests
         Assert.True(propagationCase.SolarRadiationPressure);
         Assert.Equal(TimeSpan.FromSeconds(30.0), propagationCase.StepSize);
         Assert.Equal(TimeSpan.FromHours(6.0), propagationCase.Window.Length);
-        Assert.Equal(propagationCase.Window.Length, propagationCase.OutputStep);
     }
 
     [Fact]
-    public void PropagatorSolver_GivesTheFinalStateOfAPropagationWithOutputsAtTheStepOfTheCase()
+    public void PropagatorSolver_GivesTheFinalStateOfThePropagationOfTheCase()
     {
-        // Arrange: a case with a geopotential and perturbing bodies, and the same propagation with an output at every
-        // step of the case (30 s), as the solver did before #426
+        // Arrange: a case with a geopotential and perturbing bodies, and the same propagation, read at the end of its
+        // window (the solver read an output at every step of the case, 30 s, before #426; no propagation computes outputs
+        // since #955)
         CaseInput Case() => Parse(KeplerianOrbit, Geopotential10, "[\"Moon\", \"Sun\"]", NoForces);
         var reference = PropagationCase.Build(Case(), KernelsPath);
         var final = new CentralBodyPropagator(reference.Window, reference.Spacecraft,
-                PropagatorSolver.Options(reference, reference.StepSize))
+                PropagatorSolver.Options(reference))
             .Propagate().GetStateVector(reference.Window.EndDate);
         var (position, velocity) = (final.Position, final.Velocity);
 
         // Act
         var computed = new PropagatorSolver(null, KernelsPath).Solve(Case());
 
-        // Assert: the same, bit for bit, since the accepted steps do not depend on the outputs
+        // Assert: the same, bit for bit
         Assert.Equal(UnitConversion.MToKm(position.X), computed["final_x_km"]);
         Assert.Equal(UnitConversion.MToKm(position.Y), computed["final_y_km"]);
         Assert.Equal(UnitConversion.MToKm(position.Z), computed["final_z_km"]);

@@ -55,10 +55,10 @@ namespace DocumentationPageSamples.Guides;
 internal static class HighFidelityPropagationPage
 {
     // docs/guides/high-fidelity-propagation.md, "Full Force Model Assembly"
-    internal static void Block01(Window window, StateVector orbit, TimeSpan outputStep)
+    internal static void Block01(Window window, StateVector orbit)
     {
         #region docs/guides/high-fidelity-propagation.md:1
-        // Inputs: window (Window), orbit (StateVector), outputStep (TimeSpan)
+        // Inputs: window (Window), orbit (StateVector)
         // Central body with geopotential, atmosphere, albedo, and thermal properties
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
             new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),

@@ -104,7 +104,7 @@ public class TerrestrialSecondsTests
     [Fact]
     public void After_ATdbStart_IsTheLabelThePropagationGives_WithinHalfATickOfItsInstant()
     {
-        // A TDB start (#633): the TDB label of TT₀ + s the propagation gives its attitude record, not a TT time from the TDB
+        // A TDB start (#633): the TDB label of TT₀ + s the time argument of the propagation gives, not a TT time from the TDB
         // label (ToTT, its offset rounded to the tick); within half a tick of TT₀ + s plus the resolution of the double, as
         // the former form. The solution has no output grid since #955: its states on a TT grid are those of a TT window
         const double halfTick = 5e-8;

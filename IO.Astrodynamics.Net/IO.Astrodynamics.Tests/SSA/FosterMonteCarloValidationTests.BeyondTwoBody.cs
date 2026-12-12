@@ -214,9 +214,9 @@ public partial class FosterMonteCarloValidationTests
         var secondaryStart = ConjunctionCovarianceCase.WithRtnCovariance(secondaryOrbit, sigma);
         var protectedCraft = NewCraft(protectedStart, 2.2);
         var secondaryCraft = NewCraft(secondaryStart, 2.2);
-        // The stored states the analysis reads, every 60 s
-        protectedCraft.Propagate(window, options with { });
-        secondaryCraft.Propagate(window, options with { });
+        // The solutions the analysis reads (#955)
+        protectedCraft.Propagate(window, options);
+        secondaryCraft.Propagate(window, options);
         var covariance = cdSigma > 0.0
             ? new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance, ConsiderParameters = new ConsiderParameters(dragCoefficientSigma: cdSigma) }
             : new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance };

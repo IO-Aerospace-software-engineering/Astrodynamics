@@ -82,7 +82,6 @@ var t = epoch.AddHours(6.0);
 var settings = new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(600.0),
     ThirdBodies = bodies,
     AtmosphericDrag = true,
     SolarRadiationPressure = true
@@ -123,7 +122,6 @@ var options = new CovariancePropagationOptions
 var solution = spacecraft.Propagate(window, new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(600.0),
     ThirdBodies = bodies,
     AtmosphericDrag = true,
     SolarRadiationPressure = true,
@@ -177,7 +175,6 @@ maneuvering.SetManeuvers(raise);
 var withBurn = maneuvering.Propagate(window, new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(600.0),
     ThirdBodies = bodies,
     AtmosphericDrag = true,
     SolarRadiationPressure = true,
@@ -220,7 +217,6 @@ var remediated = new Spacecraft(-1003, "SAT3", 100.0, remediation.State, 1000.0,
 var fromRemediated = remediated.Propagate(window, new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(600.0),
     ThirdBodies = bodies,
     AtmosphericDrag = true,
     SolarRadiationPressure = true,

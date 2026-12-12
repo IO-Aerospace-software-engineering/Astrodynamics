@@ -584,7 +584,7 @@ Options:
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --begin <epoch>                             Start of the propagation: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --end <epoch>                               End of the propagation, in the same forms (Required)
-  --step <step>                               Output step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)
+  --step <step>                               Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)
   --verbose                                   Write the trace of an error after its message
   --integrator <rk78|vv>                      Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s
   --drag                                      Atmospheric drag, about the Earth or Mars

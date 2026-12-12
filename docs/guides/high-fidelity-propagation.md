@@ -7,7 +7,7 @@ of 10.x was removed in 11.0.0.)
 ## Full Force Model Assembly
 
 ```csharp
-// Inputs: window (Window), orbit (StateVector), outputStep (TimeSpan)
+// Inputs: window (Window), orbit (StateVector)
 // Central body with geopotential, atmosphere, albedo, and thermal properties
 var earth = new CelestialBody(PlanetsAndMoons.Earth,
     new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
@@ -27,7 +27,6 @@ var options = new PropagationOptions
         RelativeTolerance = 1e-10,
         InitialStep = TimeSpan.FromSeconds(30.0)
     },
-    OutputStep = outputStep,
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
     AtmosphericDrag = true,
     SolarRadiationPressure = true,
@@ -121,7 +120,6 @@ scenario.AddCelestialItem(new Barycenter(6));  // Saturn barycenter
 var summary = scenario.Simulate(new PropagationOptions
 {
     Integrator = new VVIntegratorOptions { Step = TimeSpan.FromMinutes(5) },
-    OutputStep = TimeSpan.FromMinutes(5)
 });
 
 // Compare the propagated Moon with the Moon of the ephemeris (DE440)

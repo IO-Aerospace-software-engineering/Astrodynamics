@@ -151,10 +151,10 @@ public sealed class StmCaseTests : IDisposable
     }
 
     [Fact]
-    public void StmSolver_GivesTheStmAndTheStateOfAPropagationWithOutputsAtTheStepOfTheCase()
+    public void StmSolver_GivesTheStmAndTheStateOfThePropagationOfTheCase()
     {
-        // Arrange: the stm case of the fixture, and the same propagation with an output at every step of the case, as
-        // the solver did before #426
+        // Arrange: the stm case of the fixture, and the same propagation, read at the end of its window (the solver read
+        // an output at every step of the case before #426; no propagation computes outputs since #955)
         CaseInput Case() => new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build()
             .Deserialize<CaseInput>(File.ReadAllText(Path.Combine(_directory, StmCaseDirectory, "inputs.yaml")));
         Dictionary<string, object> computed;
@@ -166,14 +166,14 @@ public sealed class StmCaseTests : IDisposable
         using var kernels = new CaseKernels(_directory, InputParser.ParseKernels(Case().Inputs));
         var reference = PropagationCase.Build(Case(), Path.Combine(_directory, "data"));
         var solution = new CentralBodyPropagator(reference.Window, reference.Spacecraft,
-            PropagatorSolver.Options(reference, reference.StepSize,
+            PropagatorSolver.Options(reference,
                 new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly })).Propagate();
         var end = reference.Window.EndDate;
         var phi = solution.GetStateTransitionMatrix(end);
         var final = solution.GetStateVector(end);
         var (position, velocity) = (final.Position, final.Velocity);
 
-        // Assert: the same, bit for bit, since the accepted steps do not depend on the outputs
+        // Assert: the same, bit for bit
         Assert.True(reference.StepSize < reference.Window.Length);
         var stm = (double[])computed["final_stm"];
         Assert.All(Enumerable.Range(0, 36), k => Assert.Equal(phi.Get(k / 6, k % 6), stm[k]));

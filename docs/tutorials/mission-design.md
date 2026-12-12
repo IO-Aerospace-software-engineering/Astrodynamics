@@ -132,7 +132,6 @@ tolerances, or Velocity-Verlet at its own step:
 var summary = scenario.Simulate(new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
-    OutputStep = TimeSpan.FromSeconds(10.0)
 });
 ```
 
@@ -160,7 +159,7 @@ var backupScenario = new Scenario("Backup", mission, backupWindow);
 backupScenario.AddSpacecraft(spacecraftBackup);
 
 // Simulate each independently
-var options = new PropagationOptions { OutputStep = TimeSpan.FromSeconds(10) };
+var options = new PropagationOptions { };
 var nominalResult = nominalScenario.Simulate(options);
 var backupResult = backupScenario.Simulate(options);
 ```
@@ -199,7 +198,7 @@ spacecraft.SetManeuvers(maneuver1,
 var scenario = new Scenario("Rendezvous", mission, window);
 scenario.AddCelestialItem(earth);
 scenario.AddSpacecraft(spacecraft);
-var result = scenario.Simulate(new PropagationOptions { OutputStep = TimeSpan.FromSeconds(1) });
+var result = scenario.Simulate(new PropagationOptions { });
 ```
 
 Each maneuver in the chain fires at the correct orbital location determined by

@@ -56,8 +56,9 @@ public class CrossingEncounterCase : IDisposable
         _directory = Directory.CreateTempSubdirectory("io-crossing-");
         Spk1 = new FileInfo(Path.Combine(_directory.FullName, name.ToLowerInvariant() + "1.bsp"));
         Spk2 = new FileInfo(Path.Combine(_directory.FullName, name.ToLowerInvariant() + "2.bsp"));
-        Sat1.WriteEphemeris(Spk1);
-        Sat2.WriteEphemeris(Spk2);
+        // The SPKs every 60 s over the window, the output step of the propagations before 12.0.0 (#955, C10)
+        Sat1.WriteEphemeris(Spk1, Window, TimeSpan.FromSeconds(60.0));
+        Sat2.WriteEphemeris(Spk2, Window, TimeSpan.FromSeconds(60.0));
         SpiceApi.Instance.LoadKernels(Spk1);
         SpiceApi.Instance.LoadKernels(Spk2);
     }

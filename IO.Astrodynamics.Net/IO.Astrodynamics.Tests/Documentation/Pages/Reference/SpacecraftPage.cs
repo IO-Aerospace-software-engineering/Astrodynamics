@@ -80,12 +80,13 @@ internal static class SpacecraftPage
     }
 
     // docs/reference/spacecraft.md, "The kernels" (files written and kernels loaded: compiled only)
-    internal static void Block03(Spacecraft sat)
+    internal static void Block03(Spacecraft sat, Window window)
     {
         #region docs/reference/spacecraft.md:3
-        // Inputs: sat (Spacecraft, propagated, with an instrument Cam)
-        // Writes out/Sat.tsc, Sat.tf, Sat_Cam.tf, Sat_Cam.ti, Sat.bsp and Sat.bc, and loads them
-        using (var kernels = sat.WriteKernels(new DirectoryInfo("out")))
+        // Inputs: sat (Spacecraft, propagated, with an instrument Cam), window (Window, within its propagation)
+        // Writes out/Sat.tsc, Sat.tf, Sat_Cam.tf, Sat_Cam.ti, Sat.bsp and Sat.bc, the SPK and the CK every 60 s over the window,
+        // and loads them
+        using (var kernels = sat.WriteKernels(new DirectoryInfo("out"), window, TimeSpan.FromSeconds(60.0)))
         {
             Console.WriteLine(kernels.Ephemeris.FullName);
             foreach (var instrument in kernels.Instruments)

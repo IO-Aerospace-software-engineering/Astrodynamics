@@ -81,7 +81,6 @@ Tighter tolerances produce more accurate results at the cost of smaller (more nu
 var options = new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10.0),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
 };
 
@@ -128,7 +127,6 @@ Enable drag and SRP in the options:
 var solution = spacecraft.Propagate(window, new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10.0),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
     AtmosphericDrag = true,
     SolarRadiationPressure = true
@@ -160,7 +158,6 @@ var spacecraft = new Spacecraft(-1002, "RadiationSat", 100.0, orbit, 10000.0, ne
 var solution = spacecraft.Propagate(new Window(epoch, epoch.AddHours(2)), new PropagationOptions
 {
     Integrator = integrator,
-    OutputStep = TimeSpan.FromSeconds(10),
     ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody },
     AlbedoRadiationPressure = true,
     ThermalRadiationPressure = true

@@ -62,8 +62,8 @@ internal static class CosmographiaExportPage
         // Propagate
         var solution = propagator.Propagate();
 
-        // Export trajectory as SPK kernel
-        spacecraft.WriteEphemeris(new FileInfo("output/mission.bsp"));
+        // Export the trajectory over the propagated window as an SPK, sampled every 60 s
+        spacecraft.WriteEphemeris(new FileInfo("output/mission.bsp"), solution.Window, TimeSpan.FromSeconds(60.0));
         #endregion
     }
 }

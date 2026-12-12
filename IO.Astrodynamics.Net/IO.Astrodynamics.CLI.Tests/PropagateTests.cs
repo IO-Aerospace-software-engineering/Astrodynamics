@@ -518,17 +518,17 @@ public class PropagateTests
         scenario.AddCelestialItem(center);
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, 
+            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
             AtmosphericDrag = drag, SolarRadiationPressure = true
         });
         return spacecraft;
     }
 
     /// <summary>
-    /// Without options, propagate runs with the library's defaults (choice 12 of #668): RK7(8) at 1e-9 with outputs every
-    /// 60 s, Cd 2.2, and with --drag NRLMSISE-00 at nominal space weather for the Earth (the atmosphere of an Earth without
+    /// Without options, propagate runs with the library's defaults (choice 12 of #668): RK7(8) at 1e-9, its SPK every 60 s
+    /// (the default --step, #955), Cd 2.2, and with --drag NRLMSISE-00 at nominal space weather for the Earth (the atmosphere of an Earth without
     /// a model, #674). Its SPK is the library run of those settings on the Earth of the CLI (EGM2008 at degree 10, no
-    /// atmospheric model), read at the outputs, within the rounding of the SPK; and it moves from the run of 10.x, which
+    /// atmospheric model), read at the epochs of its grid, within the rounding of the SPK; and it moves from the run of 10.x, which
     /// --integrator vv --step 1s --cd 0.3 --atmosphere standard gives.
     /// </summary>
     [Fact]
@@ -591,11 +591,12 @@ public class PropagateTests
     private const double DefaultsSpkThreshold = 9.5e-9;
 
     /// <summary>
-    /// --integrator vv --step 1s --cd 0.3 --atmosphere standard, the migration line of the Breaking entry, writes the SPK of
-    /// propagate before 11.0.0 byte for byte, with drag and SRP, from a state and from a TLE at -n 20: the files of main at
-    /// 76e02ed7, measured on Linux x64 with cmp (2026-11-24), are the library runs of those settings, which this test
-    /// checks against the SPK (<see cref="PropagateFromTle_RunsOnTheCliEarth"/>, <see cref="EarthGeopotentialDegree_IsTheDegreeOfTheRun"/>)
-    /// and here between two runs: the same bytes.
+    /// --integrator vv --step 1s --cd 0.3 --atmosphere standard, the migration line of the Breaking entry, runs the settings
+    /// of propagate before 11.0.0, with drag and SRP, from a state and from a TLE at -n 20: the library runs of those
+    /// settings, which this test checks against the SPK (<see cref="PropagateFromTle_RunsOnTheCliEarth"/>,
+    /// <see cref="EarthGeopotentialDegree_IsTheDegreeOfTheRun"/>) and here between two runs: the same bytes. Its SPK was the
+    /// file of 10.x byte for byte until 12.0.0 (the files of main at 76e02ed7, cmp, 2026-11-24); since #955 its grid is
+    /// that of the window, TDB here, where the outputs about the Earth were uniform in TT, so the files differ.
     /// </summary>
     [Fact]
     public async Task Legacy_WritesTheSameSpkTwice()

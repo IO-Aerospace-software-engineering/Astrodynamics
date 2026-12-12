@@ -554,8 +554,10 @@ namespace IO.Astrodynamics.Tests.Mission
         [Benchmark]
         public async Task PropagateStar()
         {
+            // Four days: the star of a scenario is sampled every window length / 1000, at most 60 s (#955, C10: at the
+            // output step before 12.0.0, 365 days here over four years)
             var start = new TimeSystem.Time(2001, 1, 1, TimeScale.TDB);
-            var end = start.AddDays(365 * 4);
+            var end = start.AddDays(4);
             var observer = Barycenters.SolarSystemBarycenter;
             var star = new Star(2, "star2", 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0, start);
 
@@ -563,13 +565,13 @@ namespace IO.Astrodynamics.Tests.Mission
             Scenario scenario = new Scenario("scn100", mission, new Window(start, end));
             scenario.AddStar(star);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
 
             LabelAssert.Equal(scenario.Window, summary.Window);
 
-            // The straight line of the star (#718) at 0, 365 and 730 days, written in StarTests: before, the angles 1, 1.1 and 1.2
-            // rad (to 3 decimals) at the catalog distance
-            foreach (var at in new[] { start, start.Add(TimeSpan.FromDays(365)), start.Add(TimeSpan.FromDays(365 + 365)) })
+            // The straight line of the star (#718) at 0, 1 and 2 days, written in StarTests (at 0, 365 and 730 days over four
+            // years before 12.0.0; before #718, the angles 1, 1.1 and 1.2 rad, to 3 decimals, at the catalog distance)
+            foreach (var at in new[] { start, start.Add(TimeSpan.FromDays(1)), start.Add(TimeSpan.FromDays(2)) })
             {
                 var eph = star.GetEphemeris(at, observer, Frames.Frame.ICRF, Aberration.None);
                 var expected = IO.Astrodynamics.Tests.Body.StarTests.CatalogPosition(star, at);
@@ -584,9 +586,9 @@ namespace IO.Astrodynamics.Tests.Mission
         public async Task Simulate_PropagatesTheStar_IsPropagated()
         {
             // Arrange: IsPropagated was always false before (it read an output directory no code set); the SPK of the star
-            // against CSPICE is the Validation test below
+            // against CSPICE is the Validation test below; four days, the star sampled every 60 s at most (#955, C10)
             var start = new TimeSystem.Time(2001, 1, 1, TimeScale.TDB);
-            var end = start.AddDays(365 * 4);
+            var end = start.AddDays(4);
             var star = new Star(668006, "star668006", 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0,
                 start);
             var scenario = new Scenario("scn668b", new Astrodynamics.Mission.Mission("mission668b"), new Window(start, end));
@@ -594,7 +596,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.False(star.IsPropagated);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(365.0) }});
+            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
 
             // Assert
             Assert.True(star.IsPropagated);
@@ -613,7 +615,8 @@ namespace IO.Astrodynamics.Tests.Mission
             first.AddStar(star);
             second.AddStar(star);
 
-            // Act: the star's step is the propagator's step here (the window over 1000 is shorter)
+            // Act: the star's step is the window over 1000, at most 60 s (#955, C10: the output step of each simulation here
+            // before 12.0.0, a day and 12 h)
             first.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
             second.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromHours(12.0) }});
 
@@ -633,20 +636,22 @@ namespace IO.Astrodynamics.Tests.Mission
         public async Task Simulate_PropagatesTheStar_AndItsSpkHoldsTheCatalogPositionWithProperMotion()
         {
             // Arrange: IsPropagated was always false before (it read an output directory no code set)
+            // Four days, read every day: the star of a scenario is sampled every window length / 1000, at most 60 s (#955,
+            // C10: four years read every 365 days at the output step before 12.0.0)
             var start = new TimeSystem.Time(2001, 1, 1, TimeScale.TDB);
-            var end = start.AddDays(365 * 4);
+            var end = start.AddDays(4);
             var star = new Star(668005, "star668005", 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0,
                 start);
             var scenario = new Scenario("scn668", new Astrodynamics.Mission.Mission("mission668"), new Window(start, end));
             scenario.AddStar(star);
-            var step = TimeSpan.FromDays(365.0);
+            var step = TimeSpan.FromDays(1.0);
             Assert.False(star.IsPropagated);
 
             // Act
             scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
 
             // Assert: the stored states exist, and SPICE reads them back from the SPK the star writes, against the catalog
-            // position moved along its straight line (#718): after k steps of 365 days, dt = 365 k / 365.25 Julian years,
+            // position moved along its straight line (#718): after k days, dt = k / 365.25 Julian years,
             // the catalog position by CSPICE (latrec_c, the computation of radrec_c) plus r0 (μα* dt e_α + μδ dt e_δ)
             // (StarTests.SpiceStraightLinePosition)
             Assert.True(star.IsPropagated);
@@ -661,7 +666,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 for (var epoch = start; epoch <= end; epoch += step, k++)
                 {
                     var read = SpiceApi.Instance.ReadEphemeris(epoch, 0, star.NaifId, Frames.Frame.ICRF, Aberration.None);
-                    var catalog = IO.Astrodynamics.Tests.Body.StarTests.SpiceStraightLinePosition(star, 365m * k / 365.25m);
+                    var catalog = IO.Astrodynamics.Tests.Body.StarTests.SpiceStraightLinePosition(star, k / 365.25m);
                     double relative = (read.Position - catalog).Magnitude() / catalog.Magnitude();
                     _output.WriteLine($"MEASURE ScenarioTests.Simulate_PropagatesTheStar: step {k}, relative position {relative:E3}");
                     worst = System.Math.Max(worst, relative);
