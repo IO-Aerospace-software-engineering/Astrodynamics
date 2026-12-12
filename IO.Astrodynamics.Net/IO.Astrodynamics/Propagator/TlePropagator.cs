@@ -25,7 +25,7 @@ namespace IO.Astrodynamics.Propagator;
 /// </para>
 /// <para>
 /// A run computes every sample and every acceleration first, then re-arms the spacecraft as a numerical propagation does
-/// (its solution, attitude record and executed maneuvers dropped, its tanks refuelled); a stop or a failure of SGP4
+/// (its solution, attitudes added by hand and executed maneuvers dropped, its tanks refuelled); a stop or a failure of SGP4
 /// changes nothing (decision 38 of #668, decided by S. Guillet, 2026-11-23). It stores nothing on the spacecraft (#955,
 /// C4, decided by S. Guillet, 2026-12-11: before 12.0.0 its samples replaced the stored states, which the short-circuit of
 /// <c>GetEphemeris</c> from the Earth interpolated while every other read took SGP4, two answers for one spacecraft): the

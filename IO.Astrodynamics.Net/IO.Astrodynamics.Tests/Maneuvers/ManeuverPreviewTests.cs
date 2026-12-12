@@ -398,11 +398,12 @@ public class ManeuverPreviewTests
     // ---------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The attitude preview is the orientation of the internal execution at the same state, sets no window and moves no
-    /// chain; in another frame, the state rotated to ICRF first.
+    /// The attitude preview sets no window and moves no chain; in another frame, the state rotated to ICRF first. The
+    /// attitude a run gives is this rotation on the state of its solution (#955, C9; <c>ExactAttitudeTests</c>), where an
+    /// internal execution of the attitude, compared here before, gave it.
     /// </summary>
     [Fact]
-    public void ComputeStateOrientation_EqualsTheExecution_AndChangesNothing()
+    public void ComputeStateOrientation_ChangesNothing_InIcrfWhateverTheFrame()
     {
         var earth = Earth();
         var spacecraft = NewSpacecraft(earth, out var engine);
@@ -420,9 +421,6 @@ public class ManeuverPreviewTests
         Assert.Empty(spacecraft.ExecutedManeuvers);
         Assert.NotNull(later);
 
-        var twin = new NadirAttitude(S, TimeSpan.FromSeconds(10.0), earth);
-        var (_, executed) = twin.TryExecute(state);
-        Assert.Equal(executed.Rotation, orientation.Rotation);
         LabelAssert.Equal(state.Epoch, orientation.Epoch);
         Assert.Equal(Frames.Frame.ICRF, orientation.ReferenceFrame);
 
@@ -434,10 +432,9 @@ public class ManeuverPreviewTests
     }
 
     /// <summary>
-    /// The attitude preview takes the state about the centre the maneuver is given, as the execution does (decision 50),
-    /// then in ICRF: a nadir attitude about the Earth at the test orbit re-expressed about the Sun or the Moon, in ICRF or
-    /// ECLIPJ2000, is the orientation of the execution at that state, bit for bit, and the nadir of the orbit given about the
-    /// Earth, to the rounding of the change of centre.
+    /// The attitude preview takes the state about the centre the maneuver is given, as a run does (decision 50), then in
+    /// ICRF: a nadir attitude about the Earth at the test orbit re-expressed about the Sun or the Moon, in ICRF or
+    /// ECLIPJ2000, is the nadir of the orbit given about the Earth, to the rounding of the change of centre.
     /// </summary>
     [Theory]
     [InlineData("Sun", "ICRF")]
@@ -455,10 +452,6 @@ public class ManeuverPreviewTests
         var state = aboutTheEarth.RelativeTo(other, Aberration.None);
 
         var orientation = nadir.ComputeStateOrientation(state);
-
-        var twin = new NadirAttitude(S, TimeSpan.Zero, earth);
-        var (_, executed) = twin.TryExecute(state);
-        Assert.Equal(executed.Rotation, orientation.Rotation);
         Assert.Equal(Frames.Frame.ICRF, orientation.ReferenceFrame);
         double angle = Body.AttitudeRecordTests.RotationAngle(orientation.Rotation, nadir.ComputeStateOrientation(aboutTheEarth).Rotation);
         _output.WriteLine($"MEASURE ComputeStateOrientation about {observer} in {frame} against about the Earth: {angle:E3} rad");

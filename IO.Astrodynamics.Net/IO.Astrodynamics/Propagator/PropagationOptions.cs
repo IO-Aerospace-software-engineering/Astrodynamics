@@ -63,11 +63,11 @@ public sealed record PropagationOptions
     }
 
     /// <summary>
-    /// The step of the attitude record and of the SPK of the propagated spacecraft, 60 s by default; the integrator
+    /// The step of the grid of the SPK and of the CK of the propagated spacecraft, 60 s by default; the integrator
     /// chooses its own steps (RK7(8)) or takes <see cref="VVIntegratorOptions.Step"/>. Since #955 (decided by S. Guillet,
     /// 2026-12-11) a propagation computes no output state: the spacecraft reads its solution at the epoch asked, exact to the
     /// integrator, and a grid of states is <see cref="PropagationSolution.Sample"/>, so this step no longer sets the
-    /// accuracy of its reads (#954).
+    /// accuracy of its reads (#954), nor of its attitude, the law on the solution (#955, C9).
     /// </summary>
     /// <remarks>
     /// Each attitude law is sampled every step of its interval, and the attitude between two samples is their spherical

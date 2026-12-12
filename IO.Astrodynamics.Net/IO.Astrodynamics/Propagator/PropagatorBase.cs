@@ -658,7 +658,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     /// <remarks>
     /// Once its checks pass, the propagation re-arms the spacecraft, on every path (#583, decided by S. Guillet,
-    /// 2026-11-17): the solution, the states given and the attitude record of the previous propagation are dropped,
+    /// 2026-11-17): the solution, the states given and the attitudes added by hand of the previous propagation are dropped,
     /// <see cref="Spacecraft.ExecutedManeuvers"/> is a new empty list, which each maneuver the run executes replaces by a
     /// new list that adds it (decision 58 of #668), the tanks are refuelled and the chain is reset and put back
     /// in standby, so that a spacecraft propagated again, through a <see cref="CentralBodyPropagator"/> built directly or
@@ -680,7 +680,7 @@ public abstract class PropagatorBase : IPropagator
     /// #668, decided by S. Guillet, 2026-11-22). Code a run calls (a <see cref="ForceBase"/>, a bare
     /// <see cref="IIntegrator"/>) must not evaluate the solution of another propagator that may be running: two reused
     /// instances whose forces evaluate each other's earlier solutions deadlock (the library evaluates no solution under
-    /// the SPICE lock or the lock of an attitude record, so it cannot deadlock by itself). An evaluation of an earlier
+    /// the SPICE lock or the lock of the attitudes added by hand, so it cannot deadlock by itself). An evaluation of an earlier
     /// solution on another thread waits for the end of the run in progress, and a call waiting for the lock reads
     /// <paramref name="cancellationToken"/> once it holds it. A reused instance keeps the initial state, the covariance and
     /// the options of its construction, and refuses to run once the spacecraft holds other initial orbital parameters than
@@ -691,7 +691,7 @@ public abstract class PropagatorBase : IPropagator
     /// maneuver chain, the tanks and the coefficients of the spacecraft are read at each run.
     /// </para>
     /// <para>
-    /// The re-arm drops the trajectory (the solution, the states given) and the attitude record of the spacecraft whatever
+    /// The re-arm drops the trajectory (the solution, the states given) and the attitudes added by hand to the spacecraft whatever
     /// <see cref="Spacecraft.IsPropagated"/> says, those added by hand included (decision 38 of #668, decided by S.
     /// Guillet, 2026-11-23: before 11.0.0 a first run kept the attitudes added by
     /// <see cref="SpacecraftFrame.AddStateOrientationToIcrf"/>, a quarter turn off a fresh run over half its window in
@@ -702,8 +702,8 @@ public abstract class PropagatorBase : IPropagator
     /// so that a token already cancelled changes nothing; then before each segment, and by <see cref="VVIntegrator"/>
     /// and <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
     /// integrator implemented outside the library is stopped between its segments only. It is not read after the last
-    /// segment, so the attitude record and the solution are published as one block. A run stopped leaves
-    /// the spacecraft re-armed and partial: no trajectory and no attitude record, not
+    /// segment, so the solution and its attitude timeline are published as one block. A run stopped leaves
+    /// the spacecraft re-armed and partial: no trajectory and no attitude, not
     /// <see cref="Spacecraft.IsPropagated"/>, no solution or force model kept for the conjunction analysis (internal
     /// <c>LastPropagation</c>, <c>LastForceModel</c>; a TLE spacecraft reads SGP4 again, any other its initial orbit), its
     /// fuel, <see cref="Spacecraft.ExecutedManeuvers"/> and standby chain advanced up to the stop; the next propagation
@@ -837,7 +837,7 @@ public abstract class PropagatorBase : IPropagator
             // decided by S. Guillet, 2026-11-30)
             WithdrawUnreachedAttitudes(ReachedTau);
 
-            // and leaves no trajectory and no attitude record (C2 of lot L4 of #668, extended to a thrown run by the
+            // and leaves no trajectory and no attitude (C2 of lot L4 of #668, extended to a thrown run by the
             // same decision). The re-arm drops them on every path since decision 38 of #668; this drop covers what code
             // the run called may have added before the end, and a run thrown while it stores its states
             Spacecraft.DropTrajectoryAndAttitudes();
@@ -1179,7 +1179,7 @@ public abstract class PropagatorBase : IPropagator
             if (lastAfterImpulse && !afterImpulse) break;
 
             // Before each segment, so between the segments of an integrator that does not read the token, and never after
-            // the last one: the attitude record and the solution are published as one block (decision 6
+            // the last one: the solution and its attitude timeline are published as one block (decision 6
             // of lot L4 of #668)
             cancellationToken.ThrowIfCancellationRequested();
 

@@ -361,14 +361,6 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// Executes the maneuver from <paramref name="stateVector"/> in a propagation: the state after it and its attitude.
-        /// Internal since 11.0.0 (decision 48 of #668, decided by S. Guillet, 2026-11-23): called as a preview, it changed
-        /// the maneuver and the spacecraft after a run (fuel, windows, the standby chain; #802); the previews are
-        /// <see cref="ImpulseManeuver.ComputeDeltaV"/> and <see cref="Attitude.ComputeStateOrientation"/>.
-        /// </summary>
-        internal abstract (StateVector sv, StateOrientation so) TryExecute(StateVector stateVector);
-
-        /// <summary>
         /// Raises the gate of the current propagation to <paramref name="gate"/> when there is none yet or it is later, never
         /// lowers it; <see cref="Reset"/> clears it (#573).
         /// </summary>

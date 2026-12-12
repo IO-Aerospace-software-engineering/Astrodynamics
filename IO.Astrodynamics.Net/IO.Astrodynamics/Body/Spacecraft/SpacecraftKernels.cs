@@ -75,7 +75,7 @@ public sealed class SpacecraftKernels : IDisposable
     /// <summary>The SPK of the propagated trajectory, <c>&lt;spacecraft&gt;.bsp</c> (<see cref="Spacecraft.WriteEphemeris"/>).</summary>
     public FileInfo Ephemeris { get; }
 
-    /// <summary>The CK of the attitude record, <c>&lt;spacecraft&gt;.bc</c> (<see cref="Spacecraft.WriteOrientation"/>).</summary>
+    /// <summary>The CK of the attitude, <c>&lt;spacecraft&gt;.bc</c> (<see cref="Spacecraft.WriteOrientation"/>).</summary>
     public FileInfo Orientation { get; }
 
     /// <summary>The frame and instrument kernels of each instrument, in the order of <see cref="Spacecraft.Instruments"/>.</summary>

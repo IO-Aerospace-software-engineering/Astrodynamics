@@ -31,7 +31,7 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// </remarks>
 internal static class SpkArcs
 {
-    /// <summary>Two impulses within 2 µs are one epoch of the SPK (the same-epoch rule of the attitude record): no arc
+    /// <summary>Two impulses within 2 µs are one epoch of the SPK (the same-epoch rule of the attitude timeline): no arc
     /// between them, the arc after them opening at the first (#579).</summary>
     internal const double SameEpochTolerance = 2.0e-6;
 

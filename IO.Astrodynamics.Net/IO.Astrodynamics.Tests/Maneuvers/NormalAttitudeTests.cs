@@ -75,7 +75,7 @@ public class NormalAttitudeTests
         spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
         spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
         NormalAttitude maneuver = new NormalAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
-        maneuver.TryExecute(orbitalParams.ToStateVector());
+        maneuver.ComputeStateOrientation(orbitalParams.ToStateVector());
 
         Assert.Equal(0.0, maneuver.FuelBurned);
     }

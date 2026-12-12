@@ -972,18 +972,19 @@ public class AttitudeRecordTests
     internal const double TryExecuteLaw = 1.3e-15;
 
     /// <summary>
-    /// <c>Attitude.TryExecute</c> (public) on a state in each inertial frame: the rotation from the spacecraft frame to ICRF,
+    /// <c>Attitude.ComputeStateOrientation</c> on a state in each inertial frame (the internal execution, <c>TryExecute</c>, before
+    /// #955: the attitude of a run is this rotation on the state of its solution): the rotation from the spacecraft frame to ICRF,
     /// labelled ICRF, that of the closed form of the law on the same orbit in ICRF (#529, #535; choice 6).
     /// </summary>
     [Fact]
-    public void AttitudeTryExecute_FromB1950_IsTheRotationToIcrf() => TryExecute("B1950");
+    public void AttitudeComputeStateOrientation_FromB1950_IsTheRotationToIcrf() => ComputeStateOrientation("B1950");
 
     [Theory]
     [Trait("Category", "Validation")]
     [MemberData(nameof(FrameNames))]
-    public void AttitudeTryExecute_FromEachFrame_IsTheRotationToIcrf(string frame) => TryExecute(frame);
+    public void AttitudeComputeStateOrientation_FromEachFrame_IsTheRotationToIcrf(string frame) => ComputeStateOrientation(frame);
 
-    private void TryExecute(string frame)
+    private void ComputeStateOrientation(string frame)
     {
         var start = new Time(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start);
@@ -1003,7 +1004,7 @@ public class AttitudeRecordTests
         Vector3 FromEarth(CelestialItem body) => SpiceApi.Instance.ReadEphemeris(start, 399, body.NaifId, Frame.ICRF, Aberration.None).Position;
         var boresight = EulerToSpacecraft(instrument.Orientation, instrument.Boresight);
         var reference = EulerToSpacecraft(instrument.Orientation, instrument.RefVector);
-        // A direct execution takes the centre it is given (a run writes the one it resolves): the centres of before 11.0.0,
+        // The preview takes the centre it is given (a run writes the one it resolves): the centres of before 11.0.0,
         // the Earth, and for the pointing its target, the Moon, so the laws are those of before bit for bit (decision 62 of #668)
         var cases = new (string, Attitude, Func<Vector3, Vector3>)[]
         {
@@ -1017,7 +1018,7 @@ public class AttitudeRecordTests
         };
         foreach (var (name, attitude, law) in cases)
         {
-            var (_, orientation) = attitude.TryExecute(inF);
+            var orientation = attitude.ComputeStateOrientation(inF);
             Assert.Equal(Frame.ICRF, orientation.ReferenceFrame);
             LabelAssert.Equal(start, orientation.Epoch);
             double angle = RotationAngle(law, v => v.Rotate(orientation.Rotation));

@@ -59,7 +59,7 @@ public class InstrumentPointingAttitudeTests
             new InstrumentPointingToAttitude(spc.Instruments.First(), new CelestialAttitudeTarget(TestHelpers.MoonAtJ2000, Aberration.LT), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromSeconds(10.0),
                 TestHelpers.MoonAtJ2000);
         Assert.Equal(Aberration.LT, ((CelestialAttitudeTarget)maneuver.Target).Aberration);
-        var (_, maneuverOrientation) = maneuver.TryExecute(orbitalParams.ToStateVector());
+        var maneuverOrientation = maneuver.ComputeStateOrientation(orbitalParams.ToStateVector());
 
         // The closed form: the minimal rotation taking the boresight, in the spacecraft frame by the Euler angles of the frame
         // kernel (Rx(-x) Ry(-y) Rz(-z), Frames Required Reading, written in the test, #524), to the direction of the Moon
@@ -78,8 +78,8 @@ public class InstrumentPointingAttitudeTests
         Assert.True(pointing <= BoresightTolerance, $"boresight {pointing:E3} rad from the Moon");
         Assert.Equal(Frames.Frame.ICRF, maneuverOrientation.ReferenceFrame);
         Assert.Equal(0.0, maneuver.FuelBurned);
-        LabelAssert.Equal(new Window(epoch, TimeSpan.FromSeconds(10.0)), maneuver.ManeuverWindow);
-        LabelAssert.Equal(new Window(epoch, TimeSpan.Zero), maneuver.ThrustWindow);
+        Assert.Null(maneuver.ManeuverWindow);
+        Assert.Null(maneuver.ThrustWindow);
     }
 
     // Twice the worst over the five orientations on Linux x64, Windows x64 and macOS arm64 (CI run 44225490669), rounded up

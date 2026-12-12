@@ -69,7 +69,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// the source frame relative to the destination frame, expressed in the destination frame, the opposite of the
         /// convention in which the library returns it (−R ω, R the rotation and ω the angular velocity of
         /// <see cref="Frame.GetStateOrientationToIcrf(Time)"/>). It therefore does not extrapolate a frame transform nor the
-        /// attitude of a spacecraft as the library returns them; the attitude record of a spacecraft does not use it.
+        /// attitude of a spacecraft as the library returns them; the attitude of a spacecraft does not use it.
         /// </remarks>
         public StateOrientation AtEpoch(in Time epoch)
         {

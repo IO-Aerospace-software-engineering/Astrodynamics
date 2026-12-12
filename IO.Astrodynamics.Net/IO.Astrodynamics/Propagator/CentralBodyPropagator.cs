@@ -93,12 +93,12 @@ public class CentralBodyPropagator : PropagatorBase
         RecordStep = plan.OutputStep;
         EnableCovariancePropagation(plan.CovariancePropagation);
         RequireStorableSteps("options");
-        // The grid of the attitude record and the SPK, which the run builds at its end (review of #955: refused there,
+        // The grid of the SPK and the CK, which the run builds at its end (review of #955: refused there,
         // after the integration)
         if (window.Length.TotalSeconds / plan.OutputStep.TotalSeconds + 2.0 > Array.MaxLength)
         {
             throw new ArgumentException(
-                $"The output step of {plan.OutputStep.TotalSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s gives more epochs over the window than an array holds: the grid of the attitude record and the SPK. Take a longer output step.",
+                $"The output step of {plan.OutputStep.TotalSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s gives more epochs over the window than an array holds: the grid of the SPK and the CK. Take a longer output step.",
                 "options");
         }
 
@@ -428,7 +428,7 @@ public class CentralBodyPropagator : PropagatorBase
     /// #402, in RK7(8) or by Velocity-Verlet).
     /// The solution evaluates those forces under <paramref name="syncRoot"/>, the lock of that propagation. The integrator
     /// is claimed as by the public constructors, and stays claimed when a later check rejects the constructor (decision 27
-    /// of lot L4 of #668). Its attitude record is sampled at the ends of the window alone.
+    /// of lot L4 of #668). Its CK holds the nodes of the ends of the window alone.
     /// </summary>
     internal CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator,
         CovariancePropagationOptions covariancePropagation, PropagationFrameOrientationCache orientationCache,

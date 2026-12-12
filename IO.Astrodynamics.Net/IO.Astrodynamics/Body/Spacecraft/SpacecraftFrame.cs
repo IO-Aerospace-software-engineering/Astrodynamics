@@ -92,7 +92,7 @@ public class SpacecraftFrame : Frame
     /// <remarks>
     /// Internal since 11.0.0 (#799(d), decision 78 of #668, decided by S. Guillet, 2026-11-23): a spacecraft builds its
     /// frame, <see cref="Spacecraft.Frame"/>; a frame built apart from it held an empty attitude record, which no
-    /// propagation fills.
+    /// propagation filled.
     /// </remarks>
     /// <exception cref="OverflowException">NaifId × 1000 is not an int.</exception>
     internal SpacecraftFrame(Spacecraft spacecraft) : base(spacecraft.Name + "_FRAME", checked(spacecraft.NaifId * 1000))
@@ -192,7 +192,7 @@ public class SpacecraftFrame : Frame
     }
 
     /// <summary>
-    /// Adds an orientation to the attitude record of a managed spacecraft, as a discrete attitude: held until the next
+    /// Adds an orientation to the attitudes added by hand to a managed spacecraft without a solution, as a discrete attitude: held until the next
     /// entry. It replaces the entries at the same epoch, within 2 µs.
     /// </summary>
     /// <param name="stateOrientation">The rotation from the spacecraft frame to ICRF, labelled with the spacecraft frame,

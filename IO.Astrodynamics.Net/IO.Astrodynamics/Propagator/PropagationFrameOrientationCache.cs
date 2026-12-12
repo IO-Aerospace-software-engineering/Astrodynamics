@@ -14,7 +14,7 @@ namespace IO.Astrodynamics.Propagator;
 /// <remarks>
 /// <para>
 /// The rotation between two grid points is the exact spherical linear interpolation, by the axis and the angle of their
-/// relative rotation (that of a type-3 CK, as <see cref="StateOrientation"/> and the attitude record of a spacecraft
+/// relative rotation (that of a type-3 CK, as <see cref="StateOrientation"/> and the CK of a spacecraft
 /// interpolate), the angular velocity linear. Before 11.0.0 it was <c>Quaternion.Slerp</c>, whose normalised-Lerp fallback
 /// below 0.028 rad took every cell of the 60 s grid of the Earth (4.4e-3 rad): up to 3.4e-10 rad from the exact
 /// interpolation of the same points, 140 times its departure from SPICE (#561).
