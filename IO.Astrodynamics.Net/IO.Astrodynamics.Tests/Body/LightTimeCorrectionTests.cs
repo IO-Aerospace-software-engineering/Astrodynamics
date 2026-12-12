@@ -10,6 +10,7 @@ using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.Occultation;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.TimeSystem;
@@ -339,23 +340,23 @@ public class LightTimeCorrectionTests
             other.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, other.GetProperty("altitude_m").GetDouble()));
     }
 
-    /// <summary>The frame of S oriented as ITRF93: its attitude record, ITRF93 to ICRF sampled every 10 s over ±120 s about
-    /// each epoch of the reference, the samples of one law, interpolated by the exact SLERP of the record.</summary>
+    /// <summary>The frame of S oriented as ITRF93: S propagated over the epochs of the reference (300 s each side) with an
+    /// attitude law that gives the rotation of ITRF93 to ICRF at the epoch of its state, the attitude timeline of the run
+    /// (#955, C9: before, a record of that rotation sampled every 10 s about each epoch, interpolated by the exact SLERP),
+    /// its angular velocity the central difference of the law over ±0.5 s.</summary>
     private Frames.Frame SpacecraftFrameAsItrf93()
     {
-        var frame = (SpacecraftFrame)_spacecraft.Frame;
-        var law = new object();
-        foreach (var epoch in _epochs)
-        {
-            for (int k = -12; k <= 12; k++)
-            {
-                var t = epoch.AddSeconds(10.0 * k);
-                var orientation = Itrf93.ToFrame(Frames.Frame.ICRF, t);
-                frame.Record(new StateOrientation(orientation.Rotation, orientation.AngularVelocity, t, Frames.Frame.ICRF), law, false);
-            }
-        }
+        var window = new Window(_epochs[0].AddSeconds(-300.0), _epochs[^1].AddSeconds(300.0));
+        _spacecraft.SetManeuvers(new AsFrame(Itrf93, window.StartDate));
+        _spacecraft.Propagate(window, PropagationOptions.Default);
+        return _spacecraft.Frame;
+    }
 
-        return frame;
+    /// <summary>An attitude law that orients the spacecraft as <c>frame</c>: its rotation to ICRF at the epoch of the
+    /// state.</summary>
+    private sealed class AsFrame(Frames.Frame frame, TimeSystem.Time minEpoch) : Maneuver.Attitude(minEpoch)
+    {
+        public override Quaternion ComputeOrientation(StateVector stateVector) => frame.ToFrame(Frames.Frame.ICRF, stateVector.Epoch).Rotation;
     }
 
     [Fact]

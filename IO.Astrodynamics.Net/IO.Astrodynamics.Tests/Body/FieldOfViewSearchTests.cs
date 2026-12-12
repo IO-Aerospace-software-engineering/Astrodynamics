@@ -915,7 +915,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         {
             var window = new Window(start, start.AddSeconds(6.0 * 3600.0));
             var camera = spacecraft.Instruments.First();
-            Assert.Null(spacecraft.Frame.GetLatestStateOrientationToIcrf());
+            Assert.False(spacecraft.Frame.HasAttitude);
             void AssertNoAttitude(Action search)
             {
                 var exception = Assert.Throws<InvalidOperationException>(search);
@@ -1082,7 +1082,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
 
         // The same instances, read from 12 threads at epochs off the output grid, then searched again in parallel: a read
         // stores nothing (#523), so the windows and the records of the propagated ones do not move
-        var records = first.Select(x => x.spacecraft.Frame.GetStateOrientationsToIcrf().ToArray()).ToArray();
+        var records = first.Select(x => x.spacecraft.Frame.AttitudeNodes().ToArray()).ToArray();
         Assert.All(records.Take(6), r => Assert.NotEmpty(r));
         Parallel.For(0, 12, new ParallelOptions { MaxDegreeOfParallelism = 12 }, i =>
         {
@@ -1108,7 +1108,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
                 Assert.Equal(sequential[i][k].EndDate.TimeSpanFromJ2000().Ticks, again[i][k].EndDate.TimeSpanFromJ2000().Ticks);
             }
 
-            Assert.Equal(records[i], first[i].spacecraft.Frame.GetStateOrientationsToIcrf().ToArray());
+            Assert.Equal(records[i], first[i].spacecraft.Frame.AttitudeNodes().ToArray());
         }
 
         // The CK is written in the ticks of the spacecraft's clock, whose kernel is loaded first

@@ -905,7 +905,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         double shift = sign * centerLightTime;
         var centerEpoch = ApparentPositionReader.Shift(epoch, shift);
         double residual = (epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds + shift) - centerEpoch.ToTdb().TimeSpanFromJ2000().TotalSeconds;
-        var orientation = Frame.ICRF.ToFrame(orientationFrame, centerEpoch);
+        // The frame of a propagated spacecraft centred on itself read within the light time outside its solution (#955, C9)
+        var orientation = Frame.ICRF.ToFrameWithin(orientationFrame, centerEpoch, System.Math.Abs(shift));
         // The angular velocity of the frame relative to ICRF, in the frame, as OrbitalParameters.ToFrame forms it
         var angularVelocity = orientation.AngularVelocity.Rotate(orientation.Rotation);
         var position = corrected.Position.Rotate(orientation.Rotation);

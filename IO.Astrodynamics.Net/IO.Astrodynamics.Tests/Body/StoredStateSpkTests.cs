@@ -400,13 +400,13 @@ public sealed class StoredStateSpkTests : IDisposable
         scenario.AddSpacecraft(sc);
         scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, OutputStep = TimeSpan.FromSeconds(60.0) });
         var states = sc.LastPropagation.Sample(window, TimeSpan.FromSeconds(60.0));
-        var attitudes = sc.Frame.GetStateOrientationsToIcrf().ToArray();
+        var attitudes = sc.Frame.AttitudeNodes().ToArray();
         sc.DropTrajectoryAndAttitudes();
         var last = states[^1];
         sc.AddPropagatedStates([.. states, new StateVector(last.Position + last.Velocity * 1.1e-6, last.Velocity, last.Observer, last.Epoch.Add(TimeSpan.FromTicks(11)), last.Frame)]);
         foreach (var attitude in attitudes)
         {
-            sc.Frame.AddStateOrientationToIcrf(attitude);
+            sc.Frame.AddStateOrientationToIcrf(new StateOrientation(attitude.Rotation, Vector3.Zero, attitude.Epoch, sc.Frame));
         }
 
         var arc = Assert.Single(sc.PropagatedArcs);

@@ -359,7 +359,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         private Quaternion RotationToICRF(in Time date)
         {
-            return Spacecraft.Frame.GetStateOrientationToIcrf(date).Rotation * RotationToSpacecraft;
+            // The rotation alone: the angular velocity of an attitude law is not computed (#955, C9)
+            return Spacecraft.Frame.GetRotationToICRF(date) * RotationToSpacecraft;
         }
 
         /// <summary>

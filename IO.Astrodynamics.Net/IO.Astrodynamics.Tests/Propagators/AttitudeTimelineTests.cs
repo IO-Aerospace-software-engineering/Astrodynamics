@@ -692,7 +692,7 @@ public class AttitudeTimelineTests
         }
 
         // The attitude: every second, at each entry, and about each activation
-        var record = run.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
         var entries = new HashSet<Time>(record.Select(x => x.Epoch));
         var epochs = new SortedSet<Time>();
         double length = (run.Window.EndDate - run.Window.StartDate).TotalSeconds;

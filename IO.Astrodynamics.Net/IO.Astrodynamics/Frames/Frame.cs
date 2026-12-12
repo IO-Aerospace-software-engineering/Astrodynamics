@@ -303,7 +303,14 @@ public class Frame : IEquatable<Frame>
     /// <see cref="MemoryDataProvider"/> throws its own for a frame it neither holds nor defines.</exception>
     /// <exception cref="InvalidOperationException">The data do not give the orientation of a known frame at the epoch
     /// (SPICE's <see cref="Exceptions.SpiceException"/>).</exception>
-    public StateOrientation ToFrame(Frame targetFrame, Time epoch)
+    public StateOrientation ToFrame(Frame targetFrame, Time epoch) => ToFrameWithin(targetFrame, epoch, 0.0);
+
+    /// <summary>
+    /// <see cref="ToFrame(Frame, Time)"/>, each frame read by <see cref="OrientationToIcrfWithin"/> with
+    /// <paramref name="margin"/>: the rotation of a state at t ∓ lt of the frame's centre, which the frame of a propagated
+    /// spacecraft gives within that light time outside its solution (#955, C9; #739, #527).
+    /// </summary>
+    internal StateOrientation ToFrameWithin(Frame targetFrame, Time epoch, double margin)
     {
         if (targetFrame == this)
         {
@@ -311,8 +318,8 @@ public class Frame : IEquatable<Frame>
         }
 
         // An unknown name names targetFrame for the target, and no parameter for this frame, which is none (R25 of #668)
-        var sourceToICRF = OrientationToIcrfNaming(this, epoch, null);
-        var targetToICRF = OrientationToIcrfNaming(targetFrame, epoch, nameof(targetFrame));
+        var sourceToICRF = OrientationToIcrfNaming(this, epoch, margin, null);
+        var targetToICRF = OrientationToIcrfNaming(targetFrame, epoch, margin, nameof(targetFrame));
 
         var rotation = targetToICRF.Rotation.Conjugate() * sourceToICRF.Rotation;
 
@@ -322,11 +329,11 @@ public class Frame : IEquatable<Frame>
     }
 
     // The orientation of frame to ICRF, the error of an unknown name of it naming paramName (R25 of #668, open choice 1)
-    private static StateOrientation OrientationToIcrfNaming(Frame frame, in Time epoch, string paramName)
+    private static StateOrientation OrientationToIcrfNaming(Frame frame, in Time epoch, double margin, string paramName)
     {
         try
         {
-            return frame.GetStateOrientationToIcrf(epoch);
+            return frame.OrientationToIcrfWithin(epoch, margin);
         }
         catch (ArgumentException e) when (SpiceApi.IsUnknownFrameErrorOfAnotherParameter(e, frame, paramName))
         {
@@ -466,8 +473,22 @@ public class Frame : IEquatable<Frame>
             return Quaternion.Identity;
         }
 
-        return GetStateOrientationToIcrf(date).Rotation;
+        return RotationToIcrf(date);
     }
+
+    /// <summary>
+    /// The rotation of <see cref="GetStateOrientationToIcrf(Time)"/> where neither the orientation cache nor ICRF gives it:
+    /// the rotation of that orientation; the frame of a managed spacecraft computes it without the angular velocity of its
+    /// attitude law (#955, C9).
+    /// </summary>
+    private protected virtual Quaternion RotationToIcrf(in Time date) => GetStateOrientationToIcrf(date).Rotation;
+
+    /// <summary>
+    /// <see cref="GetStateOrientationToIcrf(Time)"/>, the epoch allowed <paramref name="margin"/> seconds outside the data
+    /// of a frame whose data end: the frame of a propagated spacecraft, read within the light time of a read at t ∓ lt of
+    /// its centre outside its solution (#955, C9); every other frame ignores the margin.
+    /// </summary>
+    internal virtual StateOrientation OrientationToIcrfWithin(in Time epoch, double margin) => GetStateOrientationToIcrf(epoch);
 
     /// <summary>
     /// Whether <see cref="GetStateOrientationToIcrf(Time)"/> reads the orientation cache active on the current thread:

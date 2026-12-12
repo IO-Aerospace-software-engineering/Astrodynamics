@@ -572,14 +572,14 @@ public class PropagationFrameOrientationCacheTests
 
         // Assert
         Assert.True(onDemand.FrameOrientationCache.IsBuilt);
-        var expected = eagerSpacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
-        var actual = onDemandSpacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var expected = eagerSpacecraft.Frame.AttitudeNodes().ToArray();
+        var actual = onDemandSpacecraft.Frame.AttitudeNodes().ToArray();
         Assert.True(expected.Length > 60);
         Assert.Equal(expected.Length, actual.Length);
         for (int i = 0; i < expected.Length; i++)
         {
             Assert.Equal(expected[i].Rotation, actual[i].Rotation);
-            Assert.Equal(expected[i].AngularVelocity, actual[i].AngularVelocity);
+            Assert.Equal(expected[i].Rate, actual[i].Rate);
         }
     }
 

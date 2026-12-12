@@ -86,7 +86,7 @@ public class AttitudeTimelineEdgeTests
     // The epochs of the record strictly increase, and the activations of the rules never decrease
     private static void AssertMonotone(AttitudeTimelineTests.TimelineRun run, AttitudeTimelineTests.Measures m)
     {
-        var record = run.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
         Assert.True(record.Zip(record.Skip(1), (x, y) => y.Epoch > x.Epoch).All(x => x), "the record is not monotone");
         var activations = m.Expected.Activations;
         Assert.True(activations.Zip(activations.Skip(1), (x, y) => y.Epoch >= x.Epoch).All(x => x), "the activations decrease");
@@ -182,7 +182,7 @@ public class AttitudeTimelineEdgeTests
         var detector = new ManeuverEventDetector(impulse);
         var state = spacecraft.InitialOrbitalParameters.ToStateVector();
         var velocity = state.Velocity;
-        int records = spacecraft.Frame.GetStateOrientationsToIcrf().Count();
+        int records = spacecraft.Frame.AttitudeNodes().Count();
 
         var result = detector.HandleEvent(state, spacecraft);
 
@@ -199,7 +199,7 @@ public class AttitudeTimelineEdgeTests
         Assert.Null(chain[2].ManeuverWindow);
         Assert.Equal(new[] { impulse }, spacecraft.ExecutedManeuvers.ToArray());
         Assert.Same(chain[1], spacecraft.StandbyManeuver);
-        Assert.Equal(records, spacecraft.Frame.GetStateOrientationsToIcrf().Count());
+        Assert.Equal(records, spacecraft.Frame.AttitudeNodes().Count());
     }
 
     /// <summary>When the preconditions of the impulse fail, <c>HandleEvent</c> continues with the same detector and changes
@@ -244,7 +244,7 @@ public class AttitudeTimelineEdgeTests
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
         var m = Verified(key, run);
-        var first = run.Spacecraft.Frame.GetStateOrientationsToIcrf().First();
+        var first = run.Spacecraft.Frame.AttitudeNodes().First();
         LabelAssert.Equal(S, first.Epoch);
         Assert.True(AttitudeRecordTests.RotationAngle(v => v, v => v.Rotate(first.Rotation)) < 1e-15);
         AttitudeTimelineTests.AssertMeasures(run, m);
@@ -288,14 +288,14 @@ public class AttitudeTimelineEdgeTests
             case "MinPast":
                 Assert.Empty(run.Burns);
                 Assert.Empty(run.Spacecraft.ExecutedManeuvers);
-                Assert.Single(run.Spacecraft.Frame.GetStateOrientationsToIcrf(), x => x.Epoch < run.Window.EndDate);
+                Assert.Single(run.Spacecraft.Frame.AttitudeNodes(), x => x.Epoch < run.Window.EndDate);
                 break;
             case "Npast":
                 Assert.DoesNotContain(m.Expected.Activations, a => a.Kind == "resumed");
                 break;
         }
 
-        LabelAssert.Equal(run.Window.EndDate, run.Spacecraft.Frame.GetStateOrientationsToIcrf().Last().Epoch);
+        LabelAssert.Equal(run.Window.EndDate, run.Spacecraft.Frame.AttitudeNodes().Last().Epoch);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

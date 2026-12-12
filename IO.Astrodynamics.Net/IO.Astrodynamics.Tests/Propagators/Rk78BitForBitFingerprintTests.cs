@@ -457,12 +457,12 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
 
         if (spacecraft.Frame is SpacecraftFrame frame)
         {
-            foreach (var orientation in frame.GetStateOrientationsToIcrf())
+            foreach (var orientation in frame.AttitudeNodes())
             {
                 f.Add("attitude.epoch", orientation.Epoch);
                 f.Add("attitude.w", orientation.Rotation.W);
                 f.Add("attitude.v", orientation.Rotation.VectorPart);
-                f.Add("attitude.omega", orientation.AngularVelocity);
+                f.Add("attitude.omega", orientation.Rate);
             }
         }
 

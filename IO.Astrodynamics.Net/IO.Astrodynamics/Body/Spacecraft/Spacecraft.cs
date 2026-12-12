@@ -2085,8 +2085,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         internal Window? TrajectoryCoverage => Trajectory?.Coverage;
 
-        // The exception of a read outside the trajectory, widened by margin seconds (#527), or in a gap between tables (#792)
-        private InvalidOperationException OutsideTrajectory(IPropagatedTrajectory trajectory, in Time epoch, double margin)
+        // The exception of a read outside the trajectory, widened by margin seconds (#527), or in a gap between tables (#792);
+        // the attitude of a propagated spacecraft too, whose coverage is that of its solution (#955, C9)
+        internal InvalidOperationException OutsideTrajectory(IPropagatedTrajectory trajectory, in Time epoch, double margin)
         {
             return new InvalidOperationException(
                 $"The epoch {epoch.ToTdb()} lies outside the propagated trajectory of {Name}, {trajectory.DescribeCoverage()}" +

@@ -592,7 +592,7 @@ public class AttitudeRecordTests
     internal static Measures Measure(PropagatedCase run)
     {
         var sc = run.Spacecraft;
-        var record = sc.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = sc.Frame.AttitudeNodes().ToArray();
         var entries = new HashSet<Time>(record.Select(x => x.Epoch));
         var outputs = new HashSet<Time>(sc.PropagatedStates.Select(x => x.Epoch));
         var changes = run.DiscreteChanges();
@@ -715,7 +715,7 @@ public class AttitudeRecordTests
             m.RateCkAgainstLaw = System.Math.Max(m.RateCkAgainstLaw, (ck.AngularVelocity - lawRate).Magnitude());
         }
 
-        m.RecordUnchanged = record.SequenceEqual(sc.Frame.GetStateOrientationsToIcrf());
+        m.RecordUnchanged = record.SequenceEqual(sc.Frame.AttitudeNodes());
         return m;
     }
 
@@ -786,14 +786,14 @@ public class AttitudeRecordTests
         using var twin = PropagatedCase.Run(naifId - 1, "Nadir", "VV", FrameOf(frame), "Propagate", 2024);
         _output.WriteLine($"{frame}: {during} reads during the propagation");
 
-        var a = read.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
-        var b = twin.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var a = read.Spacecraft.Frame.AttitudeNodes().ToArray();
+        var b = twin.Spacecraft.Frame.AttitudeNodes().ToArray();
         Assert.Equal(b.Length, a.Length);
         for (int i = 0; i < a.Length; i++)
         {
             LabelAssert.Equal(b[i].Epoch, a[i].Epoch);
             Assert.Equal(b[i].Rotation, a[i].Rotation);
-            Assert.Equal(b[i].AngularVelocity, a[i].AngularVelocity);
+            Assert.Equal(b[i].Rate, a[i].Rate);
         }
 
         // The two CKs, read by pxform every 0.1 s: the same attitude, to the bit
@@ -835,7 +835,7 @@ public class AttitudeRecordTests
             Assert.True(rule <= TimelineRules.RuleBound, $"change - rule {rule:E3} s");
         }
 
-        var record = run.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
         // The entry before the lead: the last output sample of the law before the change
         var lead = record.Single(x => x.Epoch == change.AddSeconds(-1e-6));
         var lastSample = record.Last(x => x.Epoch < lead.Epoch);
@@ -902,7 +902,7 @@ public class AttitudeRecordTests
         };
         // The impulse of the chain needs the orbit below circular: the grid's impulse orbit
         using var run = PropagatedCase.Run(naifId, "Custom", "VV", Frame.ICRF, "Propagate", 2024, hooks);
-        var record = run.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
         var gaps = record.Zip(record.Skip(1), (x, y) => (y.Epoch - x.Epoch).TotalSeconds).ToArray();
         double smallest = gaps.Min();
         var activation = run.Start.AddSeconds(3400.0);
@@ -1177,7 +1177,7 @@ public class AttitudeRecordTests
     private void SlerpResidual(string law, double step, int naifId)
     {
         using var run = PropagatedCase.Run(naifId, law, "RK78", Frame.ICRF, "Propagate", 2024, new PropagatedCase.Hooks { Step = TimeSpan.FromSeconds(step) });
-        var record = run.Spacecraft.Frame.GetStateOrientationsToIcrf().ToArray();
+        var record = run.Spacecraft.Frame.AttitudeNodes().ToArray();
         double worst = 0.0;
         // Every interval at 60 s, one in ten at 1 s
         int stride = step < 10.0 ? 10 : 1;
@@ -1613,7 +1613,7 @@ public class AttitudeRecordTests
 
         /// <summary>Every 2.5 s (the outputs and between them), and about each entry of the record: -1 ms, -2 µs, -0.5 µs,
         /// +0.5 µs, +1 ms, and the entry itself.</summary>
-        internal List<Time> ReadEpochs(StateOrientation[] record)
+        internal List<Time> ReadEpochs(IReadOnlyList<SpacecraftFrame.AttitudeNode> record)
         {
             var end = Start.AddSeconds(Length);
             var epochs = new SortedSet<Time>();

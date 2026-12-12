@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
@@ -64,6 +65,16 @@ internal static class LabelAssert
         {
             Equal(expected.Epoch, actual.Epoch);
         }
+    }
+
+    /// <summary>The nodes of the attitude of two spacecraft frames (<c>SpacecraftFrame.AttitudeNodes</c>): their labels,
+    /// then their values.</summary>
+    public static void Equal(IEnumerable<SpacecraftFrame.AttitudeNode> expected, IEnumerable<SpacecraftFrame.AttitudeNode> actual)
+    {
+        var e = expected.ToArray();
+        var a = actual.ToArray();
+        Assert.Equal(e, a);
+        Equal(e.Select(x => x.Epoch), a.Select(x => x.Epoch));
     }
 
     public static void Equal(Equatorial expected, Equatorial actual)
