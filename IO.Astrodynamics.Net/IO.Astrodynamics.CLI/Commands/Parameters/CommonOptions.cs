@@ -54,7 +54,7 @@ public sealed class WindowOptions : ICommandParameterSet
     public string Step { get; set; }
 }
 
-/// <summary>The window of a propagation and its output step, 60 s by default (the library's, D4 of #668).</summary>
+/// <summary>The window of a propagation and the step of the kernels it writes, 60 s by default (#955, C10).</summary>
 public sealed class PropagationWindowOptions : ICommandParameterSet
 {
     [Option("begin", ValueName = "epoch", Description = "Start of the propagation: " + EpochOptions.Forms)]

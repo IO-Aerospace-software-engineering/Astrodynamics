@@ -1344,7 +1344,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or negative, or gives more epochs
         /// than an array holds (naming <c>step</c>); <paramref name="window"/> leaves the trajectory (naming
         /// <c>window</c>).</exception>
-        /// <exception cref="ArgumentException"><paramref name="window"/> has a length of zero.</exception>
+        /// <exception cref="ArgumentException"><paramref name="window"/> is shorter than 2 µs.</exception>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no attitude: never
         /// propagated numerically, or sampled by a <see cref="Propagator.TlePropagator"/>, which stores nothing on it, and
         /// given none by hand (#546, decision 81 of #668).</exception>
@@ -1456,7 +1456,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// its CK frame id (#916). Nothing is written, created or loaded.</exception>
         /// <exception cref="ArgumentException">A file, or a file of the subdirectory the call writes in first, would have
         /// a full path longer than the 255 characters (UTF-8 bytes) of a kernel name SPICE takes (parameter
-        /// <c>directory</c>, #673); or <paramref name="window"/> has a length of zero (parameter <c>window</c>); nothing
+        /// <c>directory</c>, #673); or <paramref name="window"/> is shorter than 2 µs (parameter <c>window</c>); nothing
         /// is written, created or loaded.</exception>
         /// <exception cref="Exceptions.SpiceException">SPICE failed to write the CK or to load a file.</exception>
         public SpacecraftKernels WriteKernels(DirectoryInfo directory, Window window, TimeSpan step)
@@ -1936,9 +1936,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <summary>
         /// Writes the states given by <see cref="AddPropagatedStates"/> as an SPK, the tables as they are (#955, C10): a
         /// propagated spacecraft is written over a window at a step,
-        /// <see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>. One segment of type 9 (Lagrange, unequal steps) per arc between impulses, of
-        /// degree min(7, N - 1) for an arc of N states, in time order, so that at an impulse the later segment, the state
-        /// after it, is the one SPICE reads (#540). The states are relative to the central body, its NAIF identifier the
+        /// <see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/>, whose arcs at impulses (#540) this pipeline writes too.
+        /// One segment of type 9 (Lagrange, unequal steps) per window of the tables, of degree min(7, N - 1) for a window of
+        /// N states, in time order. The states are relative to the central body, its NAIF identifier the
         /// center of the segments, so SPICE chains the ephemerides; they are stored in ICRF whatever the frame of the initial
         /// state, so the SPK is in J2000 (#535). The file is written by the library's managed writer
         /// (<see cref="Kernels.SpkWriter"/>), in SSB mode and about any central body alike: an existing file is unloaded and
@@ -1951,10 +1951,6 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// (<see cref="CovariancePropagationMode.Covariance"/>), is not written. It is read from the
         /// <see cref="PropagationSolution"/> (<see cref="PropagationSolution.GetCovariance"/>).
         /// Before 11.0.0 the native writer wrote one segment of degree 15 across every impulse, of type 8 for equal steps.
-        /// An impulse at the end of a propagation opens an arc of one state, the state after it (#575), touching the arc before
-        /// it, which a segment cannot hold: the SPK leaves it out (decision 90 of #668, decided by S. Guillet, 2026-11-23),
-        /// so that its run of arcs ends with the arc before it, and SPICE reads the state before the impulse at its epoch,
-        /// where <c>GetEphemeris</c> reads the state after it.
         /// A state nearer the last state written than a twentieth (0.05) of the mean spacing of its 8-state index window
         /// (the stored arc's indices i - 4 to i + 3, shifted to stay inside it, the window SPICE's type-9 read takes around
         /// it on the stored arc, not on the written one), or of the same TDB second of the file as the last state written,
@@ -1969,23 +1965,23 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// 1.5e-3 m for the ISS at 60 s with a state 2.6 s after the one at +1800 s); a dense cluster may leave a pair
         /// below a twentieth of the window of the written states (8.0e-3 m for four states 0.6 s apart after the one at
         /// +1800 s, 7.1 m before). An arc of mixed steps may lose states at the edges of its dense part, where the 8
-        /// states mix both steps. No output of a propagation is that near another: its SPK is unchanged, byte for byte.
-        /// The states given stay as given.
+        /// states mix both steps. The states given stay as given.
         /// An arc one of whose SPICE windows (the 8 states the type-9 read takes by index around an epoch) would amplify
         /// the errors of its states by more than <see cref="PropagatedEphemeris.StencilLebesgueBound"/>, the bound of the
         /// managed read (#861), is written as one segment per run of comparable steps, each covering its run and holding
         /// beyond it the states of its neighbours its windows read, thinned to its step (#915, decided by S. Guillet,
         /// 2026-12-07, <see cref="SpkSegmentation"/>): beside a dense window SPICE read the states of one side, 2.85e3 m
-        /// off SGP4 for the ISS's states every 60 s with a window every 0.1 s, and 9.1e-3 m since. The outputs of every
-        /// propagation stay within the bound (8.49 at most): their SPK is one segment per arc, unchanged, byte for byte.
+        /// off SGP4 for the ISS's states every 60 s with a window every 0.1 s, and 9.1e-3 m since. A grid of one step, as
+        /// the output grids of 11.x, stays within the bound (8.49 at most): one segment per arc.
         /// </remarks>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or it stores no state: nothing is
         /// written (decision 81 of #668, decided by S. Guillet, 2026-11-23; #799(e): before 11.0.0,
         /// <see cref="ArgumentException"/>).</exception>
         /// <exception cref="ArgumentNullException"><paramref name="outputFile"/> is null.</exception>
         /// <exception cref="ArgumentException">An arc holds a single state: a state given alone to
-        /// <see cref="AddPropagatedStates"/> apart from every arc (decision 87 of #668), the arc of one state after an impulse
-        /// at the end of a propagation, which touches the arc before it, aside (decision 90).</exception>
+        /// <see cref="AddPropagatedStates"/> apart from every window (decision 87 of #668).</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft holds the solution of a propagation, which is written
+        /// over a window at a step, <see cref="WriteEphemeris(FileInfo, Window, TimeSpan)"/> (#955, C10).</exception>
         /// <exception cref="InvalidOperationException">SPICE failed to unload the file it replaces (the reopening of the other
         /// loaded SPKs, on a deleted one SPICE holds under a relative name): the message is SPICE's, and the file is left on
         /// disk as it was, nothing written (#706: before, the failure was ignored and the file replaced).</exception>
@@ -2033,8 +2029,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// than an array holds (naming <c>step</c>); <paramref name="window"/> leaves the solution, one tick allowed at each
         /// end, or meets a gap between the windows of the tables (naming <c>window</c>, the rule of the reads of a
         /// solution, decision 81 of #668).</exception>
-        /// <exception cref="ArgumentException"><paramref name="window"/> has a length of zero: a segment holds two epochs at
-        /// least.</exception>
+        /// <exception cref="ArgumentException"><paramref name="window"/> is shorter than 2 µs: a segment holds two epochs at
+        /// least, which the CK keeps 2 µs apart.</exception>
         /// <exception cref="InvalidOperationException">The spacecraft is kernel-backed, or has no trajectory: neither a
         /// solution nor tables. Or SPICE failed to unload the file it replaces, which is kept.</exception>
         public void WriteEphemeris(FileInfo outputFile, Window window, TimeSpan step)
@@ -2080,10 +2076,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     $"Spacecraft {Name} has no propagated trajectory to write: propagate it, or give it states with {nameof(AddPropagatedStates)}.");
             }
 
-            if (window.Length == TimeSpan.Zero)
+            if (window.Length.TotalSeconds < SpacecraftFrame.SameEpochTolerance)
             {
                 throw new ArgumentException(
-                    $"The window of the kernels of {Name} has a length of zero: a segment holds two epochs at least.", nameof(window));
+                    $"The window of the kernels of {Name} is shorter than {SpacecraftFrame.SameEpochTolerance.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s: the kernels hold two epochs at least, which the CK keeps that far apart.",
+                    nameof(window));
             }
 
             if (trajectory != null && !trajectory.CoversKernelWindow(window))

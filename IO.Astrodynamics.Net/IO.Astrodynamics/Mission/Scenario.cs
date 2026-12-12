@@ -305,11 +305,13 @@ namespace IO.Astrodynamics.Mission
             }
         }
 
-        // The step of a star: the window length / 1000, at most 60 s (#955, C10: a star's reads are its closed form, the
-        // step reaches its SPK only)
+        // The step of a star: the window length / 1000, at most 60 s and at least one tick (#955, C10: a star's reads are its
+        // closed form, the step reaches its SPK only)
         private TimeSpan StarStep()
         {
             var starStepSize = Window.Length / 1000.0;
+            // One tick at least: a window of less than 500 ticks would round the step to zero
+            if (starStepSize < TimeSpan.FromTicks(1)) return TimeSpan.FromTicks(1);
             return starStepSize > TimeSpan.FromMinutes(1.0) ? TimeSpan.FromMinutes(1.0) : starStepSize;
         }
 

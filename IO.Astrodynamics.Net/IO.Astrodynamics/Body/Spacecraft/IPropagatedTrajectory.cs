@@ -56,7 +56,7 @@ internal interface IPropagatedTrajectory
 
     /// <summary>
     /// The arcs the SPK of the spacecraft writes over <paramref name="window"/>, which the trajectory covers
-    /// (<see cref="Covers"/>), in time order, each in epoch order, in ICRF: the trajectory at the epochs of
+    /// (<see cref="CoversKernelWindow"/>), in time order, each in epoch order, in ICRF: the trajectory at the epochs of
     /// <c>window.Sample(step, includeEnd: true)</c>, split at each impulse of the window with the states before and after
     /// it (#540, #955 C10).
     /// </summary>

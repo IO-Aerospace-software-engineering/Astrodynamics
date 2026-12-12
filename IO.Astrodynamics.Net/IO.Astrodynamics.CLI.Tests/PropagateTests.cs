@@ -670,6 +670,22 @@ public class PropagateTests
     }
 
     /// <summary>
+    /// A step of the kernels whose grid over the window no array holds is an input error before the propagation (review of
+    /// #955 PR 3: the export refused it with exit code 1 after the whole run, where the output step was refused by the
+    /// propagator before it).
+    /// </summary>
+    [Fact]
+    public async Task AStepTooFineForTheWindow_IsAnInputError_BeforeThePropagation()
+    {
+        using (await Configuration.LockAsync())
+        {
+            Assert.Equal($"Error: --step: the step of the kernels gives more epochs over the window than an array holds; '0.0000001s' was given.{Environment.NewLine}",
+                CliRun.Fails(2, Propagate("PSTEP", "PSTEP", "state", StateValues, "ICRF", "0.0", "86400.0", "--step", "0.0000001s")));
+            Assert.False(Directory.Exists("PSTEP"));
+        }
+    }
+
+    /// <summary>
     /// The values of the spacecraft a propagation refuses before it runs (review of L8): a mass or an area of 0 or less, a
     /// negative drag coefficient, a third body that is the centre, a name that cannot name a kernel variable.
     /// </summary>

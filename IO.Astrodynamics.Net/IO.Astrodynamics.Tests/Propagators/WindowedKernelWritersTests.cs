@@ -228,6 +228,64 @@ public sealed class WindowedKernelWritersTests : IDisposable
         }
     }
 
+    // An activation within 2 µs before the end of the window is one epoch with that end: the CK ends at the end of the window
+    // with the law then in force (review of #955 PR 3: its node was the activation, the end left out, the CK up to 2 µs short)
+    [Theory]
+    [InlineData(0.5e-6)]
+    [InlineData(1.0e-6)]
+    [InlineData(1.9e-6)]
+    public void WriteOrientation_AnActivationJustBeforeTheEndOfTheWindow_TheLastNodeIsTheEnd(double after)
+    {
+        var earth = PlanetsAndMoons.EarthBody;
+        var activation = Start.AddMinutes(10.0);
+        var spacecraft = NewLeo(-955012, new NadirAttitude(activation, TimeSpan.Zero, earth));
+        spacecraft.Propagate(new Window(Start, Start.AddMinutes(20.0)), Rk78);
+        var frame = (SpacecraftFrame)spacecraft.Frame;
+        var window = new Window(Start, activation.AddSeconds(after));
+        var nodes = frame.AttitudeNodes(window, TimeSpan.FromSeconds(60.0));
+        LabelAssert.Equal(window.EndDate, nodes[^1].Epoch);
+        Assert.Equal(frame.GetStateOrientationToIcrf(window.EndDate).Rotation, nodes[^1].Rotation);
+        for (int i = 1; i < nodes.Count; i++)
+        {
+            Assert.True((nodes[i].Epoch - nodes[i - 1].Epoch).TotalSeconds >= SpacecraftFrame.DiscreteChangeLead, $"nodes {i - 1} and {i}");
+        }
+
+        var ck = new FileInfo(Path.Combine(_root.FullName, $"end{after:E0}.bc"));
+        SpiceApi.Instance.LoadKernels(WriteClock(spacecraft));
+        try
+        {
+            spacecraft.WriteOrientation(ck, window, TimeSpan.FromSeconds(60.0));
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(ClockFile(spacecraft));
+        }
+
+        Assert.True(ck.Exists);
+    }
+
+    private FileInfo ClockFile(Spacecraft spacecraft) => new(Path.Combine(_root.FullName, spacecraft.Name + ".tsc"));
+
+    private FileInfo WriteClock(Spacecraft spacecraft)
+    {
+        var file = ClockFile(spacecraft);
+        spacecraft.Clock.Write(file);
+        return file;
+    }
+
+    [Fact]
+    public void Scenario_AWindowOfFewerThan500Ticks_PropagatesItsStarsAtOneTick()
+    {
+        var window = new Window(Start, Start.AddTicks(300));
+        var scenario = new Scenario("Win955s", new IO.Astrodynamics.Mission.Mission("Win955s"), window);
+        var star = new Star(955, "star955", 1E+30, "spec", 2, 0.3792, IO.Astrodynamics.Coordinates.Equatorial.FromRightAscensionDeclination(1, 1, Start),
+            0.1, 0.1, 0, 0, 0, 0, Start);
+        scenario.AddStar(star);
+        scenario.Simulate();
+        Assert.True(scenario.IsSimulated);
+        Assert.True(star.IsPropagated);
+    }
+
     [Fact]
     public void WriteKernels_ThroughSpice_TheSpkAndTheCkOfTheWindow()
     {
@@ -275,8 +333,12 @@ public sealed class WindowedKernelWritersTests : IDisposable
         Assert.Equal("window", Assert.Throws<ArgumentOutOfRangeException>(() => spacecraft.WriteOrientation(ck, outside, TimeSpan.FromSeconds(60))).ParamName);
         Assert.Equal("window", Assert.Throws<ArgumentOutOfRangeException>(() => spacecraft.WriteKernels(directory, outside, TimeSpan.FromSeconds(60))).ParamName);
 
+        // A window shorter than 2 µs, the same-epoch tolerance the CK keeps between its records (review of #955 PR 3: a
+        // window of 1 µs gave two records of one epoch)
         var empty = new Window(Start.AddMinutes(30.0), Start.AddMinutes(30.0));
         Assert.Equal("window", Assert.Throws<ArgumentException>(() => spacecraft.WriteEphemeris(file, empty, TimeSpan.FromSeconds(60))).ParamName);
+        var oneMicrosecond = new Window(Start.AddMinutes(30.0), Start.AddMinutes(30.0).AddSeconds(1e-6));
+        Assert.Equal("window", Assert.Throws<ArgumentException>(() => spacecraft.WriteOrientation(ck, oneMicrosecond, TimeSpan.FromSeconds(60))).ParamName);
 
         Assert.False(file.Exists);
         Assert.False(ck.Exists);

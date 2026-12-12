@@ -173,7 +173,8 @@ internal sealed class AttitudeTimeline
     /// <c>window.Sample(step, includeEnd: true)</c>, a point within <see cref="SpacecraftFrame.SameEpochTolerance"/> before
     /// the next left out: the interval in force at the start of the window (an interval that starts within
     /// <see cref="SpacecraftFrame.SameEpochTolerance"/> after it, the later in such a chain, one epoch with it) at that
-    /// start; each later interval of the window at its start; a law at each epoch of the grid inside its interval, more
+    /// start; each later interval of the window at its start, at the end of the window for one that opens within
+    /// <see cref="SpacecraftFrame.SameEpochTolerance"/> before it; a law at each epoch of the grid inside its interval, more
     /// than <see cref="SpacecraftFrame.SameEpochTolerance"/> from its ends, and <see cref="SpacecraftFrame.DiscreteChangeLead"/>
     /// before the next interval when it follows its last node by <see cref="SpacecraftFrame.SameEpochTolerance"/> plus that
     /// lead at least; the last rotation held at the end of the window. Each node of a law carries its rotation and the rate
@@ -196,8 +197,8 @@ internal sealed class AttitudeTimeline
         for (int i = first; i < _intervals.Length && (i == first || _intervals[i].Start <= end); i++)
         {
             var interval = _intervals[i];
-            var opening = i == first ? start : interval.Start;
-            Time? next = i + 1 < _intervals.Length && _intervals[i + 1].Start <= end ? _intervals[i + 1].Start : null;
+            var opening = i == first ? start : OpeningBefore(interval.Start, end);
+            Time? next = i + 1 < _intervals.Length && _intervals[i + 1].Start <= end ? OpeningBefore(_intervals[i + 1].Start, end) : null;
             nodes.Add(Node(i, opening, false, false));
             if (interval.Law == null)
             {
@@ -225,6 +226,12 @@ internal sealed class AttitudeTimeline
 
         return nodes;
     }
+
+    // The epoch of the node of an interval that opens inside the window: its start, or the end of the window for an interval
+    // that opens within the same-epoch tolerance before it, one epoch with that end, as an interval that opens within it
+    // after the start is one epoch with the start (review of #955 PR 3: the CK stopped up to 2 µs short of the window)
+    private static Time OpeningBefore(in Time intervalStart, in Time end) =>
+        (end - intervalStart).TotalSeconds < SpacecraftFrame.SameEpochTolerance ? end : intervalStart;
 
     // The grid of a CK: window.Sample(step, includeEnd: true), a point within the same-epoch tolerance before the next left
     // out, so that the end the grid appends however close keeps its place and the records of the CK stay apart
