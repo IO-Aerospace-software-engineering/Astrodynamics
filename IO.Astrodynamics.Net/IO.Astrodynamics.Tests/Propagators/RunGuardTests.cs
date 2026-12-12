@@ -109,8 +109,9 @@ public class RunGuardTests
 
         var solution = Finish(run, hold);
         AssertRefused(exception, spacecraft);
-        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
-        AssertSameStates(twin.PropagatedStates.ToArray(), spacecraft.PropagatedStates.ToArray());
+        AssertSameStates(Grid(expected), Grid(solution));
+        AssertSameStates(twin.KernelArcs(Hours(3.0), Output).SelectMany(arc => arc).ToArray(),
+            spacecraft.KernelArcs(Hours(3.0), Output).SelectMany(arc => arc).ToArray());
         Assert.Equal(expectedFuel, Fuel(spacecraft));
         Assert.Single(spacecraft.ExecutedManeuvers);
     }
@@ -127,7 +128,7 @@ public class RunGuardTests
         var first = WithApogeeRaise(earth);
         var (run, hold) = StartHeld(kind, options => new CentralBodyPropagator(Hours(3.0), first, options).Propagate());
         var exception = Record.Exception(() => first.Propagate(Hours(3.0), RunOptions(kind)));
-        AssertSameStates(expected.RecordGridStates(), Finish(run, hold).RecordGridStates());
+        AssertSameStates(Grid(expected), Grid(Finish(run, hold)));
         AssertRefused(exception, first);
         Assert.Equal(expectedFuel, Fuel(first));
 
@@ -137,7 +138,7 @@ public class RunGuardTests
         (run, hold) = StartHeld(kind, options => second.Propagate(Hours(3.0), options));
         var propagator = new CentralBodyPropagator(Hours(3.0), second, RunOptions(kind));
         exception = Record.Exception(() => propagator.Propagate());
-        AssertSameStates(expected.RecordGridStates(), Finish(run, hold).RecordGridStates());
+        AssertSameStates(Grid(expected), Grid(Finish(run, hold)));
         AssertRefused(exception, second);
         Assert.Equal(expectedFuel, Fuel(second));
     }
@@ -164,8 +165,8 @@ public class RunGuardTests
 
         hold.Release.Set();
         Assert.True(Task.WaitAll([first, second], HookTimeout));
-        AssertSameStates(expected.RecordGridStates(), first.Result.RecordGridStates());
-        AssertSameStates(expected.RecordGridStates(), second.Result.RecordGridStates());
+        AssertSameStates(Grid(expected), Grid(first.Result));
+        AssertSameStates(Grid(expected), Grid(second.Result));
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -188,7 +189,8 @@ public class RunGuardTests
         AssertRefused(exception, spacecraft);
         Assert.True(spacecraft.IsPropagated);
 
-        // The TlePropagator held in its sampling, the numerical run refused, the samples then stored
+        // The TlePropagator held in its sampling, the numerical run refused, the sampling then completed; it stores nothing
+        // on the spacecraft (#955, C4), whose numerical solution its re-arm dropped
         tle.HoldAt(10);
         var sampling = Task.Run(() => sampler.Propagate());
         Assert.True(tle.Reached.Wait(HookTimeout));
@@ -196,12 +198,14 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(sampling.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        Assert.Equal(sampling.Result.RecordGridStates().Count, spacecraft.PropagatedStates.Count());
+        Assert.Equal(60, Assert.Single(sampling.Result.Segments).Steps.Count);
+        Assert.Null(spacecraft.LastPropagation);
+        Assert.Empty(spacecraft.PropagatedStates);
     }
 
     /// <summary>
     /// One <see cref="TlePropagator"/> run twice at once: it has no instance lock, so the second call is refused by the run
-    /// guard of the spacecraft, and the first stores its samples as a run alone.
+    /// guard of the spacecraft, and the first gives the solution of a run alone, storing nothing on the spacecraft (#955, C4).
     /// </summary>
     [Fact]
     public void ATlePropagatorRunTwiceAtOnce_RefusesTheSecondCall()
@@ -212,7 +216,7 @@ public class RunGuardTests
         var window = new Window(tle.Epoch, tle.Epoch.AddHours(1.0));
         var sampler = new TlePropagator(window, spacecraft, Output);
         var alone = new TlePropagator(window, spacecraft, Output).Propagate();
-        var storedAlone = spacecraft.PropagatedStates.ToArray();
+        Assert.Empty(spacecraft.PropagatedStates);
         tle.HoldAt(10);
         var first = Task.Run(() => sampler.Propagate());
         Assert.True(tle.Reached.Wait(HookTimeout));
@@ -222,8 +226,8 @@ public class RunGuardTests
         tle.Release.Set();
         Assert.True(first.Wait(HookTimeout));
         AssertRefused(exception, spacecraft);
-        AssertSameStates(alone.RecordGridStates(), first.Result.RecordGridStates());
-        AssertSameStates(storedAlone, spacecraft.PropagatedStates.ToArray());
+        AssertSameStates(Grid(alone), Grid(first.Result));
+        Assert.Empty(spacecraft.PropagatedStates);
     }
 
     // A TLE whose SGP4 call of a given rank holds until released, once armed: the seam of a held TlePropagator run
@@ -271,7 +275,7 @@ public class RunGuardTests
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions("RK", hook));
 
         AssertRefused(nested, spacecraft);
-        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
+        AssertSameStates(Grid(expected), Grid(solution));
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 
@@ -318,7 +322,7 @@ public class RunGuardTests
         // A plan set and a run after each, a run alone
         spacecraft.SetManeuvers(spacecraft.Maneuvers.ToArray());
         var solution = spacecraft.Propagate(Hours(3.0), RunOptions(kind));
-        AssertSameStates(expected.RecordGridStates(), solution.RecordGridStates());
+        AssertSameStates(Grid(expected), Grid(solution));
         Assert.Equal(expectedFuel, Fuel(spacecraft));
     }
 

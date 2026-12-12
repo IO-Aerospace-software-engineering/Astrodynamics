@@ -22,10 +22,12 @@ using Frame = IO.Astrodynamics.Frames.Frame;
 using Time = IO.Astrodynamics.TimeSystem.Time;
 
 /// <summary>
-/// The stored states of a propagation run to the end of its window (#741): when the output grid, round(L/ΔT) + 1 outputs
-/// every ΔT, ends before the window, the solution at the window end is stored as its last state, in place of the last
-/// grid point when that lies within ΔT/10 of the end. On f70ee32 a window of 3 610 s at 60 s outputs stored its states
-/// to 3 600 s, and a read at the window end, or at 3 605 s, threw "lies outside the propagated states" (#527).
+/// The reads and the kernels of a propagation run to the end of its window (#741): on f70ee32 a window of 3 610 s at 60 s
+/// outputs stored its states to 3 600 s, and a read at the window end, or at 3 605 s, threw "lies outside the propagated
+/// states" (#527). Since #955 the spacecraft reads its solution, which ends at the window end whatever the step of a grid,
+/// and a grid of states (<see cref="PropagationSolution.Sample"/>, the SPK of
+/// <see cref="Spacecraft.WriteEphemeris(FileInfo, Window, TimeSpan)"/>) appends the window end however close (the rule
+/// of 11.x that replaced a grid point within ΔT/10 of the end, removed with the output states by PR 3 of #955).
 /// </summary>
 /// <remarks>
 /// The reference is the two-body motion of the initial state (<see cref="OrbitalParameters.OrbitalParameters.AtEpoch"/>,
@@ -37,12 +39,12 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 public class PropagationToTheWindowEndTests
 {
     /// <summary>The read at 3 605 s and at the window end of a point-mass propagation in RK7(8) at 1e-12 against the
-    /// two-body closed form, m: the integration error over an hour and the Lagrange interpolation over the last, shorter,
-    /// interval. Worst 9.664e-7 m on Windows x64 (about the Earth; 9.647e-7 m on Linux x64 and macOS arm64; 3.787e-7 m
+    /// two-body closed form, m: the integration error over an hour (and, before #955, the Lagrange interpolation of the
+    /// stored states over the last, shorter, interval). Worst 9.664e-7 m on Windows x64 (about the Earth; 9.647e-7 m on Linux x64 and macOS arm64; 3.787e-7 m
     /// about the Moon on the three), CI run 44395076184, 2026-11-18; twice that, rounded up.</summary>
     internal const double AgainstTwoBody = 2.0e-6;
 
-    /// <summary>The SPK written by <c>WriteEphemeris</c> against the managed reads at 3 605 s and at the window end, m: the
+    /// <summary>The SPK written by <c>WriteEphemeris(file, window, 60 s)</c> against the managed reads at 3 605 s and at the window end, m: the
     /// resolution of the ET doubles of the nodes (1.2e-7 s) times the speed, as <c>PropagatedArcsTests.SpkAgainstManaged</c>.
     /// Worst 1.738e-5 m on Linux x64, Windows x64 and macOS arm64, CI run 44395076184, 2026-11-18; twice that, rounded
     /// up.</summary>
@@ -85,9 +87,9 @@ public class PropagationToTheWindowEndTests
     }
 
     /// <summary>
-    /// A window of 3 610 s at 60 s outputs: 61 outputs on the grid, to 3 600 s, then the solution at the window end, 62
-    /// stored states; the reads at the window end and at 3 605 s, about the Earth (TT seconds) and the Moon (TDB seconds),
-    /// in RK7(8) and Velocity-Verlet. On f70ee32 both reads threw.
+    /// A window of 3 610 s and a grid of 60 s: 61 points on the grid, to 3 600 s, then the window end, 62 states of
+    /// <see cref="PropagationSolution.Sample"/>; the reads at the window end and at 3 605 s, about the Earth (TT seconds)
+    /// and the Moon (TDB seconds), in RK7(8) and Velocity-Verlet. On f70ee32 both reads threw.
     /// </summary>
     [Theory]
     [InlineData("RK", "Earth", -7411)]
@@ -105,12 +107,10 @@ public class PropagationToTheWindowEndTests
         var solution = Propagate(spacecraft, window, integrator, 60.0);
 
         // Assert: the grid, then the window end
-        var states = spacecraft.PropagatedStates;
-        Assert.Equal(62, states.Length);
+        var states = solution.Sample(window, TimeSpan.FromSeconds(60.0));
+        Assert.Equal(62, states.Count);
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
-        Assert.Equal(3600.0, PropagationTimeArgument.For(initial.Observer).SecondsBetween(Start, states[^2].Epoch), 6);
-        Assert.Equal(62, solution.RecordGridStates().Count);
-        LabelAssert.Equal(window.EndDate, solution.RecordGridStates()[^1].Epoch);
+        LabelAssert.Equal(Start.AddSeconds(3600.0), states[^2].Epoch);
 
         var observer = (CelestialItem)initial.Observer;
         var atEnd = spacecraft.GetEphemeris(window.EndDate, observer, Frame.ICRF, Aberration.None);
@@ -142,50 +142,9 @@ public class PropagationToTheWindowEndTests
     }
 
     /// <summary>
-    /// A window of 3 603 s at 60 s: the last grid point, 3 s before the end, lies within ΔT/10 of it and is replaced by the
-    /// window end, 61 states, no two of them closer than ΔT/10 (the rule of #598 and #540). A window of 20 s at 60 s,
-    /// whose grid held the start alone: the start and the end. A window the step divides keeps its grid; one it rounds up
-    /// ends at the window end (since 11.0.0, R11 of #668, choice 6: before, its grid ran to round(L/ΔT)·ΔT, up to half a
-    /// step past the window, #626; see <see cref="OutputGridTests"/>).
-    /// </summary>
-    [Theory]
-    [InlineData(3603.0, 61, -7421)]
-    [InlineData(20.0, 2, -7422)]
-    [InlineData(3600.0, 61, -7423)]
-    [InlineData(3590.0, 61, -7424)]
-    [InlineData(3654.0, 62, -7425)]
-    public void LastGridPoint_NearTheEnd_IsReplaced(double length, int count, int naifId)
-    {
-        // Arrange
-        var initial = Orbit("Earth", Start);
-        var spacecraft = NewSpacecraft(naifId, initial);
-        var window = new Window(Start, Start.AddSeconds(length));
-
-        // Act
-        Propagate(spacecraft, window, "RK", 60.0);
-
-        // Assert
-        var states = spacecraft.PropagatedStates;
-        var argument = PropagationTimeArgument.For(initial.Observer);
-        double[] seconds = states.Select(s => argument.SecondsBetween(Start, s.Epoch)).ToArray();
-        _output.WriteLine($"MEASURE #741 {length} s / 60 s: {states.Length} states, the last three at " +
-                          string.Join(", ", seconds.TakeLast(3).Select(s => s.ToString("F7"))) + " s");
-        Assert.Equal(count, states.Length);
-        // The window end, whether the grid rounds the window down or up; in TT, a window of 3 600 TDB seconds is 0.6 µs
-        // shorter, its last output labelled with the end
-        LabelAssert.Equal(window.EndDate, states[^1].Epoch);
-
-        for (int i = 1; i < seconds.Length; i++)
-        {
-            Assert.True(seconds[i] - seconds[i - 1] >= 6.0 || seconds.Length == 2, $"{seconds[i - 1]} and {seconds[i]} s");
-        }
-
-        _ = spacecraft.GetEphemeris(window.EndDate, (CelestialItem)initial.Observer, Frame.ICRF, Aberration.None);
-    }
-
-    /// <summary>
-    /// A window given in UTC, 3 610 s long, propagated about the Earth over TT seconds: its SPK states end at its end, and
-    /// the read there is the solution.
+    /// A window given in UTC, 3 610 s long, propagated about the Earth over TT seconds: the states its SPK writes at 60 s
+    /// end at its end, labelled in UTC, the scale of the window (#955, C10: the TDB label of the end before), and the read
+    /// there is the solution.
     /// </summary>
     [Fact]
     public void UtcWindow_StatesRunToTheWindowEnd()
@@ -200,16 +159,16 @@ public class PropagationToTheWindowEndTests
         var solution = Propagate(spacecraft, window, "RK", 60.0);
 
         // Assert
-        var states = spacecraft.PropagatedStates;
+        var states = spacecraft.KernelArcs(window, TimeSpan.FromSeconds(60.0)).SelectMany(arc => arc).ToArray();
         Assert.Equal(62, states.Length);
-        LabelAssert.Equal(window.EndDate.ToTdb(), states[^1].Epoch);
+        LabelAssert.Equal(window.EndDate, states[^1].Epoch);
         var read = spacecraft.GetEphemeris(window.EndDate, (CelestialItem)initial.Observer, Frame.ICRF, Aberration.None);
         // The read is the solution at the instant asked (#955), not at its TDB label, a tick from it (3.3e-4 m)
         Assert.Equal(0.0, (read.Position - solution.InterpolateAt(window.EndDate).position).Magnitude());
     }
 
     /// <summary>
-    /// The SPK written by <c>WriteEphemeris</c> gains the window end: CSPICE reads it at the window end and at 3 605 s, as
+    /// The SPK written over the window at 60 s gains the window end: CSPICE reads it at the window end and at 3 605 s, as
     /// the managed reads. On f70ee32 the segment ended at 3 600 s and the read at the end failed.
     /// </summary>
     [Fact]
@@ -224,7 +183,7 @@ public class PropagationToTheWindowEndTests
         var spk = new FileInfo(Path.Combine("Data/User/WindowEnd741", spacecraft.Name.ToLowerInvariant() + ".bsp"));
 
         // Act
-        spacecraft.WriteEphemeris(spk);
+        spacecraft.WriteEphemeris(spk, window, TimeSpan.FromSeconds(60.0));
         SpiceApi.Instance.LoadKernels(spk);
         try
         {

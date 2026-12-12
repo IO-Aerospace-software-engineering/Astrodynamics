@@ -111,7 +111,7 @@ public class SwitchingFunctionProbeTests
     }
 
     /// <summary>
-    /// A propagation through two passages of the Earth's shadow (eight contacts) gives the steps and outputs, bit for bit,
+    /// A propagation through two passages of the Earth's shadow (eight contacts) gives the steps and the states every 60 s, bit for bit,
     /// of the same propagation whose probes evaluate every function and take the bisected one, as before #956, both
     /// integrators holding the same forces but that force of the probes.
     /// </summary>
@@ -141,12 +141,14 @@ public class SwitchingFunctionProbeTests
             }
         }
 
-        Assert.Equal(reference.RecordGridStates().Count, solution.RecordGridStates().Count);
-        for (int i = 0; i < solution.RecordGridStates().Count; i++)
+        var grid = solution.Sample(solution.Window, TimeSpan.FromSeconds(60.0));
+        var referenceGrid = reference.Sample(reference.Window, TimeSpan.FromSeconds(60.0));
+        Assert.Equal(referenceGrid.Count, grid.Count);
+        for (int i = 0; i < grid.Count; i++)
         {
-            Assert.True(reference.RecordGridStates()[i].Epoch.EqualsExact(solution.RecordGridStates()[i].Epoch));
-            AssertBits(reference.RecordGridStates()[i].Position, solution.RecordGridStates()[i].Position);
-            AssertBits(reference.RecordGridStates()[i].Velocity, solution.RecordGridStates()[i].Velocity);
+            Assert.True(referenceGrid[i].Epoch.EqualsExact(grid[i].Epoch));
+            AssertBits(referenceGrid[i].Position, grid[i].Position);
+            AssertBits(referenceGrid[i].Velocity, grid[i].Velocity);
         }
     }
 

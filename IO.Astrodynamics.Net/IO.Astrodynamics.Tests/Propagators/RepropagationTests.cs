@@ -88,6 +88,7 @@ public class RepropagationTests
 {
     private static readonly Time S = MinimumEpochGateTests.S;
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    // The step of the grid the SPK of a run is written at, whose arcs the tests read (#955, C10)
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(10.0);
     private static readonly TimeSpan VvStep = TimeSpan.FromSeconds(1.0);
 
@@ -373,27 +374,15 @@ public class RepropagationTests
         };
         if (overload == "Default") Assert.Equal("VV1", integrator);
         var s = summary.GetAwaiter().GetResult();
-        // Velocity-Verlet through a Scenario keeps no solution: the burns are then read from the arcs of the stored states
         return Capture(sc, sc.Spacecraft.LastPropagation, window, s.SpacecraftSummaries.Single(), covariance != null);
     }
 
     private static Run Capture(Sc sc, PropagationSolution solution, Window window, SpacecraftSummary summary, bool covariance)
     {
+        // Every path keeps its solution, Velocity-Verlet through a Scenario included (#955, C3)
         var spacecraft = sc.Spacecraft;
-        var arcs = spacecraft.PropagatedArcs;
-        Time[] burns;
-        Vector3 r, v;
-        if (solution != null)
-        {
-            burns = solution.Segments.Skip(1).Select(s => s.BaseEpoch).ToArray();
-            (r, v) = solution.InterpolateAt(window.EndDate);
-        }
-        else
-        {
-            burns = arcs.Take(arcs.Count - 1).Select(a => a[^1].Epoch).ToArray();
-            r = arcs[^1][^1].Position;
-            v = arcs[^1][^1].Velocity;
-        }
+        var burns = solution.Segments.Skip(1).Select(s => s.BaseEpoch).ToArray();
+        var (r, v) = solution.InterpolateAt(window.EndDate);
 
         // At the window end, by which every maneuver of the run executed: an OPM carries the maneuvers executed by its epoch
         // (#658)
@@ -533,7 +522,7 @@ public class RepropagationTests
             else
             {
                 var gate = fresh.Chain[index - 1].ManeuverWindow!.Value.EndDate;
-                expected = ClosedForm(env, fresh.Spacecraft.PropagatedArcs[k][0]).NextApsis(env.Seconds(gate), apogee);
+                expected = ClosedForm(env, fresh.Spacecraft.KernelArcs(f.Window, Output)[k][0]).NextApsis(env.Seconds(gate), apogee);
             }
 
             double error = env.Seconds(f.Burns[k]) - expected;
@@ -1112,7 +1101,7 @@ public class RepropagationTests
         var reused = Build(env, env.Apogee(), "apo-apo");
         var r1 = Propagate(reused, Win(S), "RK", "Propagate");
         var solution = reused.Spacecraft.LastPropagation;
-        var states = reused.Spacecraft.PropagatedStates.Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray();
+        var states = KernelStates(reused.Spacecraft, Win(S)).Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray();
         var windows = reused.Chain.Select(m => (Labels(m.ManeuverWindow), Labels(m.ThrustWindow))).ToArray();
 
         // Act
@@ -1126,7 +1115,7 @@ public class RepropagationTests
         // Assert
         _output.WriteLine($"MEASURE #573 {tag}: {error.GetType().Name}: {error.Message}");
         Assert.Same(solution, reused.Spacecraft.LastPropagation);
-        Assert.Equal(states, reused.Spacecraft.PropagatedStates.Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray());
+        Assert.Equal(states, KernelStates(reused.Spacecraft, Win(S)).Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray());
         Assert.Equal(windows, reused.Chain.Select(m => (Labels(m.ManeuverWindow), Labels(m.ThrustWindow))).ToArray());
         var after = Capture(reused, solution, Win(S), new SpacecraftSummary(reused.Spacecraft, solution.Maneuvers), false);
         AssertSame(tag + " run 1 after the rejection against run 1", after, r1);
@@ -1222,7 +1211,7 @@ public class RepropagationTests
         var reused = Build(env, env.Apogee(), "apo-apo");
         var r1 = Propagate(reused, Win(S), "RK", "Direct");
         var solution = reused.Spacecraft.LastPropagation;
-        var states = reused.Spacecraft.PropagatedStates.Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray();
+        var states = KernelStates(reused.Spacecraft, Win(S)).Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray();
         var windows = reused.Chain.Select(m => (Labels(m.ManeuverWindow), Labels(m.ThrustWindow))).ToArray();
         double fuel = reused.Spacecraft.FuelTanks.Single().Quantity;
         var options = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance };
@@ -1242,7 +1231,7 @@ public class RepropagationTests
 
         // Assert
         Assert.Same(solution, reused.Spacecraft.LastPropagation);
-        Assert.Equal(states, reused.Spacecraft.PropagatedStates.Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray());
+        Assert.Equal(states, KernelStates(reused.Spacecraft, Win(S)).Select(s => (s.Epoch.DateTime, s.Epoch.Scale, s.Position, s.Velocity)).ToArray());
         Assert.Equal(windows, reused.Chain.Select(m => (Labels(m.ManeuverWindow), Labels(m.ThrustWindow))).ToArray());
         Assert.Equal(fuel, reused.Spacecraft.FuelTanks.Single().Quantity);
         var after = Capture(reused, solution, Win(S), new SpacecraftSummary(reused.Spacecraft, solution.Maneuvers), false);
@@ -1250,6 +1239,10 @@ public class RepropagationTests
         var r2 = Propagate(reused, Win(S), "RK", "Direct");
         AssertSame(tag + " run 2 against run 1", r2, r1);
     }
+
+    // The states the SPK of a propagated spacecraft writes over a window every Output
+    private static StateVector[] KernelStates(Spacecraft spacecraft, in Window window) =>
+        spacecraft.KernelArcs(window, Output).SelectMany(arc => arc).ToArray();
 
     // The fuel, the maneuvers, the standby and the propagated flag of a reused spacecraft after its run, a fresh one's
     private void AssertSameSpacecraft(string tag, Sc reused, Sc fresh, double fuelAfterRun1)
@@ -1263,7 +1256,8 @@ public class RepropagationTests
         Assert.Equal(Array.IndexOf(fresh.Chain, fresh.Spacecraft.StandbyManeuver), Array.IndexOf(reused.Chain, reused.Spacecraft.StandbyManeuver));
         Assert.True(reused.Spacecraft.IsPropagated);
         Assert.Equal(fresh.Spacecraft.IsPropagated, reused.Spacecraft.IsPropagated);
-        Assert.Equal(fresh.Spacecraft.PropagatedStates.Length, reused.Spacecraft.PropagatedStates.Length);
+        Assert.Equal(KernelStates(fresh.Spacecraft, fresh.Spacecraft.LastPropagation.Window).Length,
+            KernelStates(reused.Spacecraft, reused.Spacecraft.LastPropagation.Window).Length);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------

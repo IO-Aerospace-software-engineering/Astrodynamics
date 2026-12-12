@@ -420,8 +420,8 @@ public class PropagationFrameOrientationCacheTests
         }
 
         Propagate();
-        // At the window end: the stored states run to it (#741; at 60 s outputs a window of 3 610 s stored them to 3 600 s
-        // before, and a read past them throws, #527)
+        // At the window end: the solution runs to it (#741; at 60 s outputs a window of 3 610 s stored its states to
+        // 3 600 s before, and a read past them throws, #527)
         var last = spacecraft.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
         Assert.InRange(last.Position.Magnitude(), 6.0e6, 8.0e6);
     }
@@ -570,8 +570,10 @@ public class PropagationFrameOrientationCacheTests
         onDemand.Propagate();
 
         // Assert
-        var expected = eagerSpacecraft.Frame.AttitudeNodes().ToArray();
-        var actual = onDemandSpacecraft.Frame.AttitudeNodes().ToArray();
+        // The nodes of the CK of each, every 60 s over the window (#955, C10)
+        var window = new Window(OnDemandStart, TimeSpan.FromHours(1.0));
+        var expected = eagerSpacecraft.Frame.AttitudeNodes(window, TimeSpan.FromSeconds(60.0)).ToArray();
+        var actual = onDemandSpacecraft.Frame.AttitudeNodes(window, TimeSpan.FromSeconds(60.0)).ToArray();
         Assert.True(expected.Length > 60);
         Assert.Equal(expected.Length, actual.Length);
         for (int i = 0; i < expected.Length; i++)

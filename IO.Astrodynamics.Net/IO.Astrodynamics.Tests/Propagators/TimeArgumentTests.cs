@@ -89,8 +89,8 @@ public class TimeArgumentTests
 
         // Assert: the TT seconds between the instants, exact in ticks without a TDB tag, within the change of the
         // departure of the two series between two TDB tags (1.5e-9 s over the hour), within the departure itself at the
-        // TDB end from a TDB tag to a UTC tag (1.06e-6 s, #659); the propagation of the leap second runs to its 3 601 s past its grid of
-        // 3 600 s, the window end replacing the last grid point, 1 s before it (#741: the outputs stopped at 3 600 s)
+        // TDB end from a TDB tag to a UTC tag (1.06e-6 s, #659); the propagation of the leap second runs to its 3 601 s,
+        // and a grid of 600 s over its UTC window holds 7 points, the last its end (#741: the outputs stopped at 3 600 s)
         double reference = DynamicalTimeReference.TtSecondsBetween(window.StartDate, window.EndDate);
         double integrated = WindowEndAssert.IntegratedSeconds(solution);
         double bound = tags == "TDB" ? DynamicalTimeReference.SeriesChangeBound(reference)
@@ -102,11 +102,13 @@ public class TimeArgumentTests
         if (tags == "UTC leap second")
         {
             Assert.Equal(3601.0, reference);
-            Assert.Equal(7, solution.RecordGridStates().Count);
+            var grid = solution.Sample(window, Step);
+            Assert.Equal(7, grid.Count);
+            LabelAssert.Equal(window.EndDate, grid[^1].Epoch);
         }
 
         WindowEndAssert.ReachesTheEndOf(window, solution);
-        LabelAssert.Equal(window.EndDate.ToTdb(), solution.RecordGridStates()[^1].Epoch);
+        LabelAssert.Equal(window.EndDate.ToTdb(), solution.Window.EndDate);
 
         // Kepler over the reference seconds, so that the dynamics are checked at the reference time too: the bound of the
         // length moves the end by up to |v| times it
@@ -138,9 +140,8 @@ public class TimeArgumentTests
         double reference = DynamicalTimeReference.TdbSecondsBetween(window.StartDate, window.EndDate);
         Assert.Same(PropagationTimeArgument.Tdb, solution.TimeArgument);
         // The solution ends at the window end on every numerical path (#955: before, only where its output grid did not
-        // reach it, #741), and so does the grid of the attitude record (the former outputs)
+        // reach it, #741)
         LabelAssert.Equal(labels.EndDate, solution.WindowEnd);
-        LabelAssert.Equal(labels.EndDate, solution.RecordEpochs[^1]);
 
         Assert.Equal(expected, integrated, 9);
         Assert.InRange(labels.Length.TotalSeconds - reference, -DynamicalTimeReference.SeriesBound - 2e-7,
@@ -229,8 +230,8 @@ public class TimeArgumentTests
         var rk78 = Spacecraft(-5016, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act and assert: the settings of the three former overloads (Velocity-Verlet, RK7(8), RK7(8) with the
-        // covariance options), each the propagation of its integrator, its states labelled as the
-        // propagation labels them (the last one the end of the window)
+        // covariance options), each the propagation of its integrator: the states its SPK writes every 600 s, labelled in
+        // the scale of the window (#955, C10; the last one the end of the window)
         for (int overload = 0; overload < 3; overload++)
         {
             var scenario = new Scenario("time" + overload, new Astrodynamics.Mission.Mission("time501" + overload),
@@ -245,8 +246,8 @@ public class TimeArgumentTests
                 _ => scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, CovariancePropagation = new CovariancePropagationOptions() })
             };
 
-            var expected = (overload == 0 ? velocityVerlet : rk78).RecordGridStates();
-            var actual = spacecraft.PropagatedStates.ToArray();
+            var expected = (overload == 0 ? velocityVerlet : rk78).Sample(window, Step);
+            var actual = spacecraft.KernelArcs(window, Step).SelectMany(arc => arc).ToArray();
             Assert.Equal(expected.Count, actual.Length);
             for (int i = 0; i < actual.Length; i++)
             {
@@ -254,10 +255,7 @@ public class TimeArgumentTests
                 Assert.Equal(expected[i].Position, actual[i].Position);
             }
 
-            if (aboutTheEarth)
-            {
-                LabelAssert.Equal(window.EndDate.ToTdb(), actual[^1].Epoch);
-            }
+            LabelAssert.Equal(window.EndDate, actual[^1].Epoch);
         }
     }
 
@@ -331,7 +329,7 @@ public class TimeArgumentTests
             window.EndDate));
         _output.WriteLine($"MEASURE {frameName}: RK7(8) at 1e-13 against Kepler over the TT length {error:E3} m");
         Assert.Same(PropagationTimeArgument.Tt, solution.TimeArgument);
-        Assert.Equal(frame, solution.RecordGridStates()[^1].Frame);
+        Assert.Equal(frame, solution.GetStateVector(window.EndDate).Frame);
         WindowEndAssert.ReachesTheEndOf(window, solution);
         Assert.True(error < KeplerBound, $"{error:E3} m from Kepler");
     }
@@ -390,8 +388,8 @@ public class TimeArgumentTests
     [InlineData(false)]
     public void WindowsOfArbitraryTicks_EndOnTheirEndLabel_AndReadThereInsideATick(bool utc)
     {
-        // Arrange: 20 windows of 10 min to 6 h from random ticks, one output step of their length, the shape of the
-        // windows of the avoidance options and of the non-linearity index
+        // Arrange: 20 windows of 10 min to 6 h from random ticks, the shape of the windows of the avoidance options and of
+        // the non-linearity index
         var random = new Random(501);
         var failures = new List<string>();
         for (int k = 0; k < 20; k++)
@@ -406,8 +404,7 @@ public class TimeArgumentTests
             var solution = Spacecraft(-5061 - k, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
             // Assert
-            if (!WindowEndAssert.Reaches(window, solution) ||
-                solution.RecordGridStates()[^1].Epoch != window.EndDate.ToTdb())
+            if (!WindowEndAssert.Reaches(window, solution) || solution.Window.EndDate != window.EndDate.ToTdb())
             {
                 failures.Add($"{window.StartDate} to {window.EndDate}: ends at {solution.End}");
                 continue;
@@ -455,7 +452,7 @@ public class TimeArgumentTests
 
         // Assert: both states at the TCA are Kepler over the TT seconds from the start to it: the two-body one between
         // the UTC epochs, to the rounding; the numerical one between the TDB labels of the start, which holds the given
-        // state, and of the TCA, at which the stored states of the spacecraft are read (choice 7 of #501: their sub-tick
+        // state, and of the TCA, at which the spacecraft is read (choice 7 of #501: their sub-tick
         // residuals, here 6.2e-8 s apart, 0.47 mm, labels as on main), to the integration. In TDB seconds both would be
         // 1.2 mm off along their orbits
         double elapsed = DynamicalTimeReference.TtSecondsBetween(window.StartDate, encounter.EncounterState.Epoch);

@@ -165,9 +165,16 @@ public class TlePropagatorTests
         LabelAssert.Equal(tle.ToStateVector(end), solution.GetStateVector(end));
     }
 
-    // The states of a run at its samples, the nodes of its solution
-    private static IReadOnlyList<StateVector> Samples(TlePropagator propagator, PropagationSolution solution) =>
-        propagator.SampleEpochs.Select(epoch => solution.GetStateVector(epoch)).ToArray();
+    // The states of a run at its samples, the nodes of its solution: the start of each of its steps (its cumulative time,
+    // the ticks from the start, exact), then the window end
+    private static IReadOnlyList<StateVector> Samples(TlePropagator propagator, PropagationSolution solution)
+    {
+        var segment = solution.Segments.Single();
+        return segment.Steps
+            .Select(step => segment.BaseEpoch.Add(TimeSpan.FromTicks((long)System.Math.Round(step.CumulativeTime * TimeSpan.TicksPerSecond))))
+            .Append(propagator.Window.EndDate)
+            .Select(epoch => solution.GetStateVector(epoch)).ToArray();
+    }
 
     private static readonly Tle Iss = new("ISS",
         "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",

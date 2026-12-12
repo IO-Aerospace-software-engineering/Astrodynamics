@@ -43,8 +43,9 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <para>
 /// <b>The reference.</b> A spacecraft built identically and never propagated, run once by a propagator built identically:
 /// the state an instance keeps between two runs is the defect, so the instance that keeps nothing is the reference.
-/// Compared bit for bit, never with a tolerance: the outputs (position, velocity, epoch, covariance), the steps of every
-/// segment (start, size, end state), the stored states arc by arc, the attitude record as rotation angles (exactly zero),
+/// Compared bit for bit, never with a tolerance: the states every 60 s (<see cref="PropagationSolution.Sample"/>: position,
+/// velocity, epoch, covariance), the steps of every segment (start, size, end state), the states the SPK writes at 60 s arc
+/// by arc, the nodes of the CK at 60 s as rotation angles (exactly zero),
 /// the executed maneuvers (their windows to the tick, ΔV, fuel burned), the fuel left, and Φ and P at the window end.
 /// </para>
 /// <para>
@@ -256,10 +257,10 @@ public class PropagatorReuseTests
     private static Snapshot Take(PropagationSolution solution, Spacecraft spacecraft, Window window, bool stm, bool cov) =>
         new()
         {
-            Outputs = solution.RecordGridStates().ToArray(),
+            Outputs = solution.Sample(window, Step).ToArray(),
             Steps = solution.Segments.Select(segment => segment.Steps.ToArray()).ToArray(),
-            Arcs = spacecraft.PropagatedArcs.Select(arc => arc.ToArray()).ToArray(),
-            Attitudes = spacecraft.Frame.AttitudeNodes().ToArray(),
+            Arcs = spacecraft.KernelArcs(window, Step).Select(arc => arc.ToArray()).ToArray(),
+            Attitudes = spacecraft.Frame.AttitudeNodes(window, Step).ToArray(),
             Maneuvers = spacecraft.ExecutedManeuvers.Select(m => (m.GetType(), m.ManeuverWindow, m.ThrustWindow,
                 (m as ImpulseManeuver)?.DeltaV, m.FuelBurned)).ToArray(),
             FuelLeft = spacecraft.FuelTanks.Sum(tank => tank.Quantity),

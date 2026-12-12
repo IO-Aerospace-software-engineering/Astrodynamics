@@ -32,7 +32,12 @@ namespace IO.Astrodynamics.Tests.Propagators;
 internal static class RunIntegrityFixtures
 {
     internal static readonly TimeSystem.Time Epoch = new(2021, 1, 1, 12, 0, 0, TimeScale.TDB);
+    // The step of the grids the runs are compared on (PropagationSolution.Sample, the output step of 11.x), of the SPK
+    // their spacecraft write and of the samples of a TlePropagator
     internal static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
+
+    // The states of a solution every Output over its window, bit for bit those of an equal run
+    internal static IReadOnlyList<StateVector> Grid(PropagationSolution solution) => solution.Sample(solution.Window, Output);
 
     // How long a test waits for a hook before it fails, never reached when the code is right
     internal static readonly TimeSpan HookTimeout = TimeSpan.FromMinutes(2.0);

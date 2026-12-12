@@ -37,7 +37,8 @@ public class PropagatorBaseStorableStepTests
     private static readonly TimeSystem.Time Start = new(2024, 6, 21, 12, 0, 0, TimeScale.TDB);
     private static readonly Window TenMinutes = new(Start, Start.AddSeconds(600.0));
     private static readonly Window OneDay = new(Start, Start.AddDays(1.0));
-    private static readonly TimeSpan OutputStep = TimeSpan.FromSeconds(60.0);
+    // The step of the grid the runs are compared on, and their kernels written at
+    private static readonly TimeSpan GridStep = TimeSpan.FromSeconds(60.0);
     private static int _nextId = -924000;
     private readonly ITestOutputHelper _output;
 
@@ -72,8 +73,8 @@ public class PropagatorBaseStorableStepTests
         return result;
     }
 
-    // A PropagatorBase subclass outside the library, which sets InitialState in its constructor and stores its outputs
-    // as a propagated spacecraft does
+    // A PropagatorBase subclass outside the library, which sets InitialState in its constructor; the base publishes its
+    // solution to the spacecraft
     private sealed class UserPropagator : PropagatorBase
     {
         internal UserPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator)
@@ -85,8 +86,8 @@ public class PropagatorBaseStorableStepTests
 
     /// <summary>
     /// A subclass given a step whose segment no array can hold is refused by <see cref="PropagatorBase.Propagate"/> before
-    /// the re-arm, naming <c>integrator</c>, with the message of the rule: the spacecraft keeps the stored states, attitude
-    /// record, executed maneuvers and plan of its former run, and stays propagated. The constructor of the subclass,
+    /// the re-arm, naming <c>integrator</c>, with the message of the rule: the spacecraft keeps the solution and attitude
+    /// of its former run, its executed maneuvers and its plan, and stays propagated. The constructor of the subclass,
     /// which does not check, accepts it.
     /// </summary>
     [Theory]
@@ -102,7 +103,7 @@ public class PropagatorBaseStorableStepTests
         var plan = spacecraft.Maneuvers.ToArray();
         var executed = spacecraft.ExecutedManeuvers;
         var stored = spacecraft.LastPropagation;
-        var attitudes = spacecraft.Frame.AttitudeNodes().ToArray();
+        var attitudes = spacecraft.Frame.AttitudeNodes(TenMinutes, GridStep).ToArray();
         Assert.Single(executed);
         Assert.True(spacecraft.IsPropagated);
         var propagator = new UserPropagator(OneDay, spacecraft, NewIntegrator(integrator, false));
@@ -116,14 +117,14 @@ public class PropagatorBaseStorableStepTests
         Assert.StartsWith(rule + $"; at most {Array.MaxLength} steps of a segment can be stored. {advice}",
             exception.Message);
 
-        // Nothing changed: not re-armed (the re-arm swaps in a new, empty list of executed maneuvers and drops the stored
-        // states and the attitude record), the plan kept, still propagated
+        // Nothing changed: not re-armed (the re-arm swaps in a new, empty list of executed maneuvers and drops the solution
+        // and its attitude), the plan kept, still propagated
         Assert.Same(executed, spacecraft.ExecutedManeuvers);
         Assert.True(spacecraft.IsPropagated);
         Assert.Equal(plan, spacecraft.Maneuvers);
         Assert.Same(stored, spacecraft.LastPropagation);
-        // The record returns its entries by value: the same rotations at the same labels
-        var keptAttitudes = spacecraft.Frame.AttitudeNodes().ToArray();
+        // The nodes of the attitude, by value: the same rotations at the same labels
+        var keptAttitudes = spacecraft.Frame.AttitudeNodes(TenMinutes, GridStep).ToArray();
         Assert.NotEmpty(attitudes);
         Assert.Equal(attitudes.Length, keptAttitudes.Length);
         Assert.True(attitudes.Zip(keptAttitudes).All(pair =>
@@ -132,8 +133,8 @@ public class PropagatorBaseStorableStepTests
 
     /// <summary>
     /// The refusal holds the run guard of the spacecraft only for the call: a run of a storable step on the same
-    /// spacecraft afterwards completes, bit for bit the run of a fresh spacecraft by a fresh propagator (its outputs, its
-    /// stored states and its executed maneuvers). A guard, green before the fix too: the refusal after the re-arm released
+    /// spacecraft afterwards completes, bit for bit the run of a fresh spacecraft by a fresh propagator (its states on a
+    /// grid, the states its SPK writes and its executed maneuvers). A guard, green before the fix too: the refusal after the re-arm released
     /// the guard as well, and the next run's re-arm erased what it left.
     /// </summary>
     [Theory]
@@ -152,16 +153,18 @@ public class PropagatorBaseStorableStepTests
         var solution = new UserPropagator(TenMinutes, spacecraft, NewIntegrator(integrator, true)).Propagate();
 
         // Assert
-        Assert.Equal(expected.RecordGridStates().Count, solution.RecordGridStates().Count);
-        foreach (var (e, a) in expected.RecordGridStates().Zip(solution.RecordGridStates()))
+        var expectedGrid = expected.Sample(TenMinutes, GridStep);
+        var grid = solution.Sample(TenMinutes, GridStep);
+        Assert.Equal(expectedGrid.Count, grid.Count);
+        foreach (var (e, a) in expectedGrid.Zip(grid))
         {
             Assert.True(e.Epoch.EqualsExact(a.Epoch));
             Assert.Equal(e.Position, a.Position);
             Assert.Equal(e.Velocity, a.Velocity);
         }
 
-        var expectedStates = fresh.PropagatedStates.ToArray();
-        var states = spacecraft.PropagatedStates.ToArray();
+        var expectedStates = fresh.KernelArcs(TenMinutes, GridStep).SelectMany(arc => arc).ToArray();
+        var states = spacecraft.KernelArcs(TenMinutes, GridStep).SelectMany(arc => arc).ToArray();
         Assert.Equal(expectedStates.Length, states.Length);
         Assert.True(expectedStates.Zip(states).All(pair =>
             pair.First.Epoch.EqualsExact(pair.Second.Epoch) && pair.First.Position == pair.Second.Position &&
@@ -260,7 +263,8 @@ public class PropagatorBaseStorableStepTests
         var adaptive = new RK78Integrator(1e-9, 1e-9, 1e-5);
         adaptive.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
         var solution = new UserPropagator(TenMinutes, spacecraft, adaptive).Propagate();
-        Assert.True(solution.RecordGridStates()[^1].Epoch.EqualsExact(TenMinutes.EndDate));
+        Assert.True(solution.Window.EndDate.EqualsExact(TenMinutes.EndDate));
+        Assert.True(solution.GetStateVector(TenMinutes.EndDate).Epoch.EqualsExact(TenMinutes.EndDate));
         Assert.True(spacecraft.IsPropagated);
     }
 
