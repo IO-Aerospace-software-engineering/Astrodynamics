@@ -24,6 +24,9 @@ public sealed class PropagationSegment
     private readonly List<AcceptedStep> _steps;
     private readonly ReadOnlyCollection<AcceptedStep> _stepsView;
 
+    // The extension of each step (#961, D3), allocated at the first read inside the segment, each slot written once
+    private Integrators.RK78StepExtension[] _extensions;
+
     /// <summary>
     /// Absolute start time of this segment, a TDB label.
     /// </summary>
@@ -66,6 +69,56 @@ public sealed class PropagationSegment
     /// there, as the propagation did, so that the next segment starts from the same doubles.
     /// </summary>
     internal double? EventTime { get; set; }
+
+    /// <summary>
+    /// The state at <see cref="EventTime"/> from which the propagator restarted, before the maneuver (#961, D7): a read of
+    /// the solution at the event time takes it, so that the jump of the reads across an impulse is its ΔV. Set with
+    /// <see cref="EventTime"/>, in RK7(8).
+    /// </summary>
+    internal (Vector3 Position, Vector3 Velocity)? EventState { get; set; }
+
+    /// <summary>
+    /// The extension of step <paramref name="index"/>, or null when it was not computed yet (#961, D2 to D4): a read
+    /// without a lock of a slot that is written once, after the extension is computed in full.
+    /// </summary>
+    internal Integrators.RK78StepExtension ExtensionAt(int index)
+    {
+        var extensions = System.Threading.Volatile.Read(ref _extensions);
+        return extensions == null ? null : System.Threading.Volatile.Read(ref extensions[index]);
+    }
+
+    /// <summary>
+    /// Publish the extension of step <paramref name="index"/>; under the lock of the dynamics of the solution, which
+    /// serializes the writers.
+    /// </summary>
+    internal void PublishExtension(int index, Integrators.RK78StepExtension extension)
+    {
+        var extensions = _extensions;
+        if (extensions == null)
+        {
+            extensions = new Integrators.RK78StepExtension[_steps.Count];
+            System.Threading.Volatile.Write(ref _extensions, extensions);
+        }
+
+        System.Threading.Volatile.Write(ref extensions[index], extension);
+    }
+
+    /// <summary>The number of steps whose extension was computed, for the tests.</summary>
+    internal int ExtendedStepCount
+    {
+        get
+        {
+            var extensions = System.Threading.Volatile.Read(ref _extensions);
+            if (extensions == null) return 0;
+            int count = 0;
+            for (int i = 0; i < extensions.Length; i++)
+            {
+                if (System.Threading.Volatile.Read(ref extensions[i]) != null) count++;
+            }
+
+            return count;
+        }
+    }
 
     /// <summary>
     /// A segment of no step from <paramref name="baseEpoch"/>: what an integrator returns for a duration of zero.

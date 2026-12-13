@@ -868,18 +868,22 @@ public class PropagatorReuseTests
     /// <summary>
     /// The lock of an instance is held for the whole run, its forces included (decision 28 of lot L4 of #668, decided by
     /// S. Guillet, 2026-11-22): an evaluation of the solution of run 1 on another thread, asked while run 2 is held inside
-    /// a force, returns only after run 2 has evaluated its last force, and gives the values it gave before run 2. Before
-    /// the fix (1dc77ffc) each run took a new lock, and the evaluation returned while run 2 was held.
+    /// a force, returns only after run 2 has evaluated its last force. Before the fix (1dc77ffc) each run took a new lock,
+    /// and the evaluation returned while run 2 was held. Since #961 (D4, decided by S. Guillet, 2026-12-12) the evaluation
+    /// that waits is the first read inside a step, which computes the extension of the step; a read of a step an earlier
+    /// read extended takes no lock and returns while run 2 is held. Both give the values of the solution of run 1, which
+    /// are a function of its steps alone.
     /// </summary>
     [Fact]
-    public void AnEvaluationOfRunOne_WaitsForTheEndOfRunTwo()
+    public void AnEvaluationOfRunOne_WaitsForTheEndOfRunTwo_ButAReadOfAnExtendedStep()
     {
         // Arrange
         var gate = new GateForce();
         var propagator = new CentralBodyPropagator(TwoHours, Leo(), CallerRk78(gate));
         var solution1 = propagator.Propagate();
-        var mid = Epoch.AddMinutes(47.3);
-        var (position, velocity) = solution1.InterpolateAt(mid);
+        var extended = Epoch.AddMinutes(47.3);
+        var notExtended = Epoch.AddMinutes(83.1);
+        var (position, velocity) = solution1.InterpolateAt(extended);
         var wait = TimeSpan.FromSeconds(60.0);
 
         // Act
@@ -891,6 +895,13 @@ public class PropagatorReuseTests
         run2.Start();
         Assert.True(gate.Entered.Wait(wait), "run 2 never reached its forces");
 
+        // A read of the step already extended returns while run 2 is held
+        Vector3 positionExtended = default, velocityExtended = default;
+        var extendedRead = new Thread(() => (positionExtended, velocityExtended) = solution1.InterpolateAt(extended));
+        extendedRead.Start();
+        bool extendedReturnedWhileHeld = extendedRead.Join(wait) && !gate.Released.IsSet;
+
+        // The first read of another step waits for the end of run 2
         bool releasedWhenReturned = false;
         int run2CallsWhenReturned = -1;
         Vector3 positionDuring = default, velocityDuring = default;
@@ -898,7 +909,7 @@ public class PropagatorReuseTests
         var evaluation = new Thread(() =>
         {
             evaluationAsked.Set();
-            (positionDuring, velocityDuring) = solution1.InterpolateAt(mid);
+            (positionDuring, velocityDuring) = solution1.InterpolateAt(notExtended);
             releasedWhenReturned = gate.Released.IsSet;
             run2CallsWhenReturned = gate.CallsOnWatchedThread;
         });
@@ -912,10 +923,13 @@ public class PropagatorReuseTests
         Assert.True(evaluation.Join(wait), "the evaluation did not return");
 
         // Assert
+        Assert.True(extendedReturnedWhileHeld, "the read of an extended step waited for run 2");
+        Assert.True(Same(position, positionExtended) && Same(velocity, velocityExtended));
         Assert.False(returnedWhileHeld);
         Assert.True(releasedWhenReturned);
         Assert.True(gate.CallsOnWatchedThread > 1);
         Assert.Equal(gate.CallsOnWatchedThread, run2CallsWhenReturned);
-        Assert.True(Same(position, positionDuring) && Same(velocity, velocityDuring));
+        var (positionAfter, velocityAfter) = solution1.InterpolateAt(notExtended);
+        Assert.True(Same(positionAfter, positionDuring) && Same(velocityAfter, velocityDuring));
     }
 }

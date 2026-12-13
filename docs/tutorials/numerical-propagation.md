@@ -88,7 +88,7 @@ var propagator = new CentralBodyPropagator(new Window(epoch, epoch.AddHours(2)),
 var solution = propagator.Propagate();
 ```
 
-The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is a shortened RK7(8) step inside the accepted step that holds it, at the accuracy of the integrator, read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). Its SPK and CK take a window and a step of their own, `WriteEphemeris(file, window, step)` and `WriteKernels(directory, window, step)`, the step setting the accuracy of the files alone ([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels); [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before 12.0.0 the spacecraft interpolated output states every `PropagationOptions.OutputStep`, removed, kilometres off at 600 s in LEO).
+The integrator steps adaptively, and the solution keeps its steps: a state at any epoch is the continuous extension of the accepted step that holds it, at the accuracy of the integrator ([#961](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/961)), read by `GetStateVector`, `Sample` or the spacecraft itself ([The trajectory](../reference/spacecraft.md#the-trajectory)). Its SPK and CK take a window and a step of their own, `WriteEphemeris(file, window, step)` and `WriteKernels(directory, window, step)`, the step setting the accuracy of the files alone ([The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels); [#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955): before 12.0.0 the spacecraft interpolated output states every `PropagationOptions.OutputStep`, removed, kilometres off at 600 s in LEO).
 
 ## Force Models
 
@@ -180,8 +180,8 @@ Console.WriteLine($"Position: {state.Position}");
 Console.WriteLine($"Velocity: {state.Velocity}");
 ```
 
-In RK7(8) the state is computed by a shortened RK7(8) step from the start of the accepted step that holds the epoch, at
-the accuracy of the integrator; in Velocity-Verlet it is the cubic Hermite interpolation of the accepted step, from the
+In RK7(8) the state is the continuous extension of order 8 of the accepted step that holds the epoch, at the accuracy of
+the integrator ([The continuous extension](../reference/integrators.md#the-continuous-extension-of-rk78)); in Velocity-Verlet it is the cubic Hermite interpolation of the accepted step, from the
 position, velocity and acceleration stored at its ends. Neither re-integrates the propagation. `GetStateVector` is the
 one public reader of a solution (decision 54 of #668: the former `InterpolateAt`, which returned an unnamed tuple and
 clamped outside the window, is internal since 11.0.0).

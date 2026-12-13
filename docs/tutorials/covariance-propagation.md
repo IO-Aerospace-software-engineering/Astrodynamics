@@ -100,8 +100,8 @@ Console.WriteLine(string.Join(", ", stm.SensitivityParameters));   // DragCoeffi
   dimensionless, ∂r/∂v0 is in s, ∂v/∂r0 in 1/s.
 - The columns of Ψ follow the forces of the propagation, Cd with drag then Cr with a radiation force, in the order of
   `SensitivityParameters`; Ψ is in m and m/s per unit of the coefficient.
-- Inside an integration step, a value comes from a shortened RK7(8) step from the start of that step; any epoch of the
-  window can be read.
+- Inside an integration step, Φ, Ψ and P come from a shortened RK7(8) step from the start of that step, and the state from
+  the continuous extension of the step (#961); any epoch of the window can be read.
 
 `PropagationOptions.CovariancePropagation` is taken by every options entry point: `Spacecraft.Propagate`, the options
 constructor of `CentralBodyPropagator`, `PropagationTask`, `Scenario.Simulate` and `MonteCarloConfiguration.Propagation`

@@ -294,11 +294,12 @@ public sealed class PropagationSolution
     /// </summary>
     /// <remarks>
     /// <para>
-    /// For an RK7(8) propagation, the state is computed by a shortened RK7(8) step from the start of the accepted step
-    /// that contains the epoch, so it has the accuracy of the integrator; at a step boundary, the stored state is
-    /// returned. Inside a step this costs 12 evaluations of the forces, the first stage the acceleration the accepted
-    /// step stored (#956), which run under the lock of the forces of the propagator, one per instance, shared by the
-    /// solutions of all its runs and held by each run (#782).
+    /// For an RK7(8) propagation, the state is the continuous extension of order 8 of the accepted step that contains the
+    /// epoch (#961, <see cref="Integrators.RK78ContinuousExtension"/>), so it has the accuracy of the integrator; at a step
+    /// boundary, the stored state is returned, and at the event that ends a segment the state the propagation restarted
+    /// from. The first read inside a step computes its extension, 19 evaluations of the forces (20 for the last step of a
+    /// segment), under the lock of the forces of the propagator, one per instance, shared by the solutions of all its runs
+    /// and held by each run (#782); a later read of the step is the polynomial, without the lock.
     /// </para>
     /// <para>
     /// For another integrator, the state is the cubic Hermite interpolation of the accepted step
@@ -456,9 +457,11 @@ public sealed class PropagationSolution
     /// it, without otherwise.
     /// </summary>
     /// <remarks>
-    /// In covariance mode, inside an integration step, the state and its covariance cost one shortened RK7(8) step with
-    /// the variational equations: 12 evaluations of the forces (the first stage the acceleration the accepted step
-    /// stored, #956) and 13 of their partial derivatives; <see cref="Sample"/> reads every state of its grid that way.
+    /// Inside an integration step, the state is the continuous extension of the step (#961): 19 evaluations of the forces at
+    /// the first read inside the step, none after. In covariance mode the covariance costs one shortened RK7(8) step with
+    /// the variational equations, which have no extension: 12 evaluations of the forces (the first stage the acceleration
+    /// the accepted step stored, #956) and 13 of their partial derivatives; <see cref="Sample"/> reads every state of its
+    /// grid that way.
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
     /// end, which reads the values at the end.</param>
@@ -494,8 +497,8 @@ public sealed class PropagationSolution
     /// </para>
     /// <para>
     /// It replaces <c>StateVectors</c> and <c>PropagationOptions.OutputStep</c>, removed in 12.0.0: a propagation computes
-    /// no state on a grid unless one is asked for. Each state of an RK7(8) solution costs a shortened step inside an
-    /// accepted step (see <see cref="GetStateVector"/>).
+    /// no state on a grid unless one is asked for. Each state of an RK7(8) solution inside an accepted step is the
+    /// continuous extension of the step, computed at the first read inside it (see <see cref="GetStateVector"/>).
     /// </para>
     /// </remarks>
     /// <param name="window">The window of the grid, within <see cref="Window"/> (one tick allowed at each end).</param>
@@ -678,12 +681,30 @@ public sealed class PropagationSolution
     }
 
     /// <summary>
-    /// The state at <paramref name="epoch"/> with its covariance, from one shortened step: the state is that of
-    /// <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so that the end of
+    /// The state at <paramref name="epoch"/> with its covariance, the covariance from one shortened step: the state is that
+    /// of <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so that the end of
     /// the window never falls outside by the rounding of the step sizes.
     /// </summary>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance.</exception>
-    internal StateVector StateAndCovarianceAt(Time epoch)
+    internal StateVector StateAndCovarianceAt(Time epoch) => StateAndCovarianceAt(epoch, false);
+
+    /// <summary>
+    /// The state a run restarts from at <paramref name="epoch"/> (<see cref="PropagationDynamics.RestartStateAt"/>): for
+    /// RK7(8), a shortened step inside a step, as the propagation restarts after a maneuver (#961, D5), with its covariance
+    /// when the propagation propagated it; <see cref="InterpolateAt"/> for another integrator. The burn state of an
+    /// avoidance option, so that the option is the propagation with its burn.
+    /// </summary>
+    internal StateVector RestartStateAt(Time epoch)
+    {
+        if (Dynamics?.Covariance != null)
+            return StateAndCovarianceAt(epoch, true);
+
+        var segment = SegmentAt(epoch, out double t);
+        var (position, velocity) = Dynamics != null ? Dynamics.RestartStateAt(segment, t) : segment.InterpolateAt(t);
+        return new StateVector(position, velocity, Observer, epoch, Frame);
+    }
+
+    private StateVector StateAndCovarianceAt(Time epoch, bool restartState)
     {
         var segment = SegmentAt(epoch, out double t);
         if (Dynamics == null)
@@ -691,7 +712,7 @@ public sealed class PropagationSolution
                 "The solution holds no covariance: the propagation did not propagate the covariance.");
 
         var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
-        var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, t, covariance);
+        var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, t, covariance, restartState);
         return new StateVector(position, velocity, Observer, epoch, Frame,
             new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
     }
