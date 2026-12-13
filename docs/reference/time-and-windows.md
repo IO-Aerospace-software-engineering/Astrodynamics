@@ -398,11 +398,12 @@ of 11.x, every `PropagationOptions.OutputStep` (removed in 12.0.0), which a TT w
   misplace them. `Spacecraft.WriteEphemeris` writes segments of type 9 (Lagrange, unequal steps) about every central
   body, one per arc between impulses, whatever the grid of its window ([Impulses, arcs and tables](spacecraft.md#the-stored-states-across-an-impulse),
   #540); about any other body than the Earth the labels are those of before 11.0.0, bit for bit.
-- **End**: the propagation ends at the end of the window whatever the output step, and the last point of the grid is the
-  state there, labelled with the end of the window as the caller gave it: added after the grid, or in place of a grid point
-  within ΔT/10 of it, so a grid that misses the end by the drift between TT and the labels ends at the window too
-  ([Propagation Loop](propagators.md#propagation-loop); before 11.0.0 a grid that rounded the window up ran up to
-  ΔT/2 past it, and one that rounded it down stopped up to ΔT/2 before it).
+- **End**: the propagation ends at the end of the window whatever the step, and `Sample` appends the state there,
+  labelled with the end of the window as the caller gave it, however close the last point of the grid (in 11.x the output
+  grid took it after the grid, or in place of a grid point within ΔT/10 of it, so a grid that missed the end by the
+  drift between TT and the labels ended at the window too; [Propagation Loop](propagators.md#propagation-loop); before
+  11.0.0 a grid that rounded the window up ran up to ΔT/2 past it, and one that rounded it down stopped up to ΔT/2
+  before it).
 - **Start**: the TDB label of the start, as before, 0 to 1 tick (100 ns) from the instant of a UTC start.
 
 ### The Tick

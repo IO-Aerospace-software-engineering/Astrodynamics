@@ -9,7 +9,8 @@ safety, running the propagation, and interpreting statistical results.
 The `MonteCarloPropagator` samples the initial state covariance, propagates
 each realization independently, and aggregates per-epoch statistics across
 all runs. This gives you dispersion ellipses, percentile bounds, and
-confidence intervals for position and velocity at every output epoch.
+confidence intervals for position and velocity at every epoch of the statistics grid,
+`Window.Sample(StatisticsStep, includeEnd: true)`.
 
 ## Configuration
 
@@ -93,7 +94,7 @@ stop the campaign.
 
 ### Per-epoch statistics
 
-`result.EpochStatistics` contains one entry per output epoch. Each entry
+`result.EpochStatistics` contains one entry per epoch of the statistics grid. Each entry
 provides the mean position and velocity, the sample covariance, the standard
 deviation, minimum and maximum of each component, and the percentiles of the RSS
 position and velocity dispersion.

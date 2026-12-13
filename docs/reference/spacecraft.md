@@ -217,7 +217,7 @@ the field-of-view and occultation searches, sites, conjunctions) and that it wri
 ICRF, whatever the inertial frame of the initial state (ICRF, GCRF, ECLIPJ2000, B1950, FK4, ECLIPB1950 or GALACTIC): the
 integration and the `PropagationSolution` stay in that frame, bit for bit, and a read rotates the state of the solution
 to ICRF by the constant rotation of the run, read once at the start of its window (before 12.0.0 each output state was
-rotated to ICRF when it was stored, its covariance through the Jacobian of the rotation, and a read at an output epoch is
+rotated to ICRF when it was stored, its covariance through the Jacobian of the rotation, and a read at an output epoch was
 that state bit for bit). The states of a spacecraft propagated from another frame, read back in that frame, are
 therefore a rotation round trip, not bit for bit those of the solution. Before 11.0.0 they were stored in the initial
 frame and read as ICRF: up to 1.18e7 m off from GALACTIC, 1.86e11 m in SSB mode

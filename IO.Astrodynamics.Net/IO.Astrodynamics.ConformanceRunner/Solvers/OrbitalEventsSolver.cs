@@ -20,12 +20,12 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// start.
 /// </summary>
 /// <remarks>
-/// The propagated spacecraft stores its states every 10 s; the events are the library's window searches on them at the
-/// case's <c>step_size_s</c>, each edge to 1 µs (#590, #486; design of lot 4, open choice 15): the apsides the local
+/// The events are the library's window searches on the solution of the propagated spacecraft (#955; before 12.0.0 on its
+/// output states every 10 s) at the case's <c>step_size_s</c>, each edge to 1 µs (#590, #486; design of lot 4, open choice 15): the apsides the local
 /// minima and maxima of the distance to the central body, the ascending and descending nodes the starts and ends of the
 /// windows of Z &gt; 0 in ICRF, the altitude crossings up and down the starts and ends of the windows of the geodetic
 /// altitude in the central body's frame above the value. An edge at a bound of the window is no crossing: a window that
-/// holds at the start starts there (#461). The radius of an apsis is |r| of the stored state there.
+/// holds at the start starts there (#461). The radius of an apsis is |r| of the state the solution gives there.
 /// </remarks>
 public class OrbitalEventsSolver : ICategorySolver
 {
