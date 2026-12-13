@@ -144,7 +144,8 @@ internal static class VariationalReplay
                     {
                         Context = context,
                         EntryManeuver = segment.EntryManeuver,
-                        EventTime = segment.EventTime
+                        EventTime = segment.EventTime,
+                        EventState = segment.EventState
                     };
                     var data = new VariationalSegmentData(equations.YLength, equations.HasProcessNoise,
                         segment.Steps.Count, entryY, entryQ, segment.EntryManeuver);

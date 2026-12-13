@@ -1228,6 +1228,8 @@ public abstract class PropagatorBase : IPropagator
                 if (rk78 != null)
                 {
                     result.Segment.EventTime = evt.EventTime;
+                    // The state the propagation restarts from, which a read at the event time takes (#961, D7)
+                    result.Segment.EventState = (evt.EventPosition, evt.EventVelocity);
                 }
 
                 // An executed impulse: its states on either side (#540)

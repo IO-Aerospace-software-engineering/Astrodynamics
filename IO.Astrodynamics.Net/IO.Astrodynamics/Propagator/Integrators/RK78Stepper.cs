@@ -34,6 +34,9 @@ internal sealed class RK78Stepper
     private readonly Vector3[] _kPos = new Vector3[RK78ButcherTableau.Stages]; // velocity at stage s (dr/dt)
     private readonly Vector3[] _kVel = new Vector3[RK78ButcherTableau.Stages]; // acceleration at stage s (dv/dt)
     private StateVector[] _stageStates;
+    private readonly Vector3[] _extraPos = new Vector3[RK78ContinuousExtension.ExtraStages]; // stages 14 to 21 (#961)
+    private readonly Vector3[] _extraVel = new Vector3[RK78ContinuousExtension.ExtraStages];
+    private StateVector[] _extraStates;
 
     /// <summary>
     /// Create a stepper that sums the accelerations of <paramref name="forces"/>, in their order.
@@ -79,6 +82,116 @@ internal sealed class RK78Stepper
         {
             _stageStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
         }
+
+        _extraStates = new StateVector[RK78ContinuousExtension.ExtraStages];
+        for (int i = 0; i < RK78ContinuousExtension.ExtraStages; i++)
+        {
+            _extraStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
+        }
+    }
+
+    /// <summary>
+    /// The extension of the step the stepper last computed in full, from (<paramref name="pos0"/>, <paramref name="vel0"/>)
+    /// to (<paramref name="pos1"/>, <paramref name="vel1"/>) in <paramref name="h"/> seconds, its 13 stages still in place
+    /// (<see cref="RK78ContinuousExtension"/>, #961): stage 14 from <paramref name="endAcceleration"/>, f(t + h, y₁), or an
+    /// evaluation of the forces when it is null, then stages 15 to 21, 7 evaluations.
+    /// </summary>
+    /// <param name="pos0">Position at the start of the step.</param>
+    /// <param name="vel0">Velocity at the start of the step.</param>
+    /// <param name="pos1">Position at the end of the step (8th-order solution).</param>
+    /// <param name="vel1">Velocity at the end of the step (8th-order solution).</param>
+    /// <param name="endAcceleration">The acceleration of the forces at the end of the step, at its stage time, or null.</param>
+    /// <param name="baseEpoch">Base epoch of the segment.</param>
+    /// <param name="tOffset">Start of the step, in seconds from <paramref name="baseEpoch"/>.</param>
+    /// <param name="h">Step size, in seconds.</param>
+    internal RK78StepExtension Extend(in Vector3 pos0, in Vector3 vel0, in Vector3 pos1, in Vector3 vel1,
+        Vector3? endAcceleration, in Time baseEpoch, double tOffset, double h)
+    {
+        var a = RK78ContinuousExtension.A;
+        var c = RK78ContinuousExtension.C;
+        var d = RK78ContinuousExtension.D;
+        const int stages = RK78ButcherTableau.Stages;
+
+        // Stage 14: f(t + h, y1), its row of A the weights b of the step
+        _extraPos[0] = vel1;
+        if (endAcceleration is { } end)
+        {
+            _extraVel[0] = end;
+        }
+        else
+        {
+            var label14 = TimeArgument.StageEpochAt(baseEpoch, tOffset + h, out var exact14);
+            Integrator.UpdateStageState(_extraStates[0], pos1, vel1, label14, exact14);
+            _extraVel[0] = ComputeAcceleration(_extraStates[0]);
+        }
+
+        // Stages 15 to 21
+        for (int s = 1; s < RK78ContinuousExtension.ExtraStages; s++)
+        {
+            var row = a[s - 1];
+            var rS = pos0;
+            var vS = vel0;
+            for (int j = 0; j < stages; j++)
+            {
+                double coefficient = row[j];
+                if (coefficient != 0.0)
+                {
+                    double hA = h * coefficient;
+                    rS += _kPos[j] * hA;
+                    vS += _kVel[j] * hA;
+                }
+            }
+
+            for (int j = stages; j < stages + s; j++)
+            {
+                double coefficient = row[j];
+                if (coefficient != 0.0)
+                {
+                    double hA = h * coefficient;
+                    rS += _extraPos[j - stages] * hA;
+                    vS += _extraVel[j - stages] * hA;
+                }
+            }
+
+            var label = TimeArgument.StageEpochAt(baseEpoch, tOffset + c[s - 1] * h, out var exact);
+            Integrator.UpdateStageState(_extraStates[s], rS, vS, label, exact);
+            _extraPos[s] = vS;
+            _extraVel[s] = ComputeAcceleration(_extraStates[s]);
+        }
+
+        // r3 = r1 - r2 - h f1 = 2 (y1 - y0) - h f0 - h f1
+        var r3Position = (pos1 - pos0) * 2.0 - vel0 * h - _extraPos[0] * h;
+        var r3Velocity = (vel1 - vel0) * 2.0 - _kVel[0] * h - _extraVel[0] * h;
+
+        // r4 to r8 over the 21 stages. The weights of each of these columns sum to zero, and so do their sums against c (to
+        // the rationals of the tableau, 1e-16): the derivatives of the stages are taken relative to the line through
+        // stages 1 (c = 0) and 14 (c = 1), the same polynomial without the cancellation of weights up to 1.1e4 on the
+        // derivatives themselves, which left a rounding floor of nanometres in LEO (point 7 of #961)
+        var slopePosition = _extraPos[0] - _kPos[0];
+        var slopeVelocity = _extraVel[0] - _kVel[0];
+        var rPosition = new Vector3[5];
+        var rVelocity = new Vector3[5];
+        for (int m = 3; m < 8; m++)
+        {
+            var position = Vector3.Zero;
+            var velocity = Vector3.Zero;
+            for (int i = 0; i < RK78ContinuousExtension.Stages; i++)
+            {
+                double coefficient = d[i][m];
+                if (coefficient == 0.0) continue;
+                double ci = i < stages ? RK78ButcherTableau.C[i] : i == stages ? 1.0 : c[i - stages - 1];
+                var kPosition = i < stages ? _kPos[i] : _extraPos[i - stages];
+                var kVelocity = i < stages ? _kVel[i] : _extraVel[i - stages];
+                position += (kPosition - _kPos[0] - slopePosition * ci) * coefficient;
+                velocity += (kVelocity - _kVel[0] - slopeVelocity * ci) * coefficient;
+            }
+
+            rPosition[m - 3] = position * h;
+            rVelocity[m - 3] = velocity * h;
+        }
+
+        return new RK78StepExtension(r3Position, rPosition[0], rPosition[1], rPosition[2], rPosition[3], rPosition[4],
+            r3Velocity, rVelocity[0], rVelocity[1], rVelocity[2], rVelocity[3], rVelocity[4]);
     }
 
     /// <summary>
