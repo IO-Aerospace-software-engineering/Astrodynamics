@@ -40,13 +40,17 @@ public enum VariationalMode
 /// The cost of the covariance propagation (G1 of the specification of phase 2, feature 1): RK7(8) at 1e-11 over one day
 /// on R2 (LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag) and R4 (GEO, EGM2008 70×70, Sun, Moon, the barycentres
 /// of Mercury to Neptune, SRP), the reference cases of the tests (<c>ReferenceCases</c>), without the variational
-/// equations, with the state transition matrix only and with the covariance, then the states of the solution every hour
-/// and every minute, <see cref="PropagationSolution.Sample"/>, with their covariance in covariance mode (#955, C14: before
-/// 12.0.0 the run computed them as its outputs, <c>OutputStepSeconds</c>). Informative: no threshold.
+/// equations, with the state transition matrix only and with the covariance, each with three loads of reads
+/// (<see cref="Reads"/>): the propagation alone, its variational equations included in their modes, then the propagation
+/// followed by the states of the solution every hour and every minute, <see cref="PropagationSolution.Sample"/>, with
+/// their covariance in covariance mode (#955, C14: before 12.0.0 the run computed them as its outputs,
+/// <c>OutputStepSeconds</c>). Informative: no threshold.
 /// </summary>
 /// <remarks>
 /// One cold propagation per iteration, the propagator built outside the measurement. The spacecraft of the reference
-/// cases: 100 kg, 10 m², Cd 2.2, Cr 1.5; P0 with σ = 100 m and 0.1 m/s on each axis.
+/// cases: 100 kg, 10 m², Cd 2.2, Cr 1.5; P0 with σ = 100 m and 0.1 m/s on each axis. The two sampled loads are the
+/// variants <c>SampleStepSeconds</c> 3600 and 60 of the reports before the propagation alone was added; the website
+/// shows the propagation alone (decided by S. Guillet, 2026-12-13).
 /// </remarks>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser]
@@ -70,8 +74,24 @@ public class CovariancePropagationBenchmarks
     [Params(VariationalMode.None, VariationalMode.StateTransitionOnly, VariationalMode.Covariance)]
     public VariationalMode Mode { get; set; }
 
-    /// <summary>The step of the grid of states read after the propagation, s.</summary>
-    [Params(3600, 60)] public int SampleStepSeconds { get; set; }
+    /// <summary>The reads after the propagation.</summary>
+    public enum ReadLoad
+    {
+        /// <summary>None: the propagation alone, its variational equations included in their modes.</summary>
+        None,
+
+        /// <summary>The states every hour over the window, <see cref="PropagationSolution.Sample"/>
+        /// (<c>SampleStepSeconds</c> 3600 before).</summary>
+        Sample3600s,
+
+        /// <summary>The states every minute over the window, <see cref="PropagationSolution.Sample"/>
+        /// (<c>SampleStepSeconds</c> 60 before).</summary>
+        Sample60s
+    }
+
+    /// <summary>The reads of each measurement after its propagation.</summary>
+    [Params(ReadLoad.None, ReadLoad.Sample3600s, ReadLoad.Sample60s)]
+    public ReadLoad Reads { get; set; }
 
     private Window _window;
 
@@ -132,9 +152,21 @@ public class CovariancePropagationBenchmarks
         });
     }
 
+    /// <summary>
+    /// One day in RK7(8) at 1e-11, then the reads of <see cref="Reads"/>; the result returned, so that no read is elided
+    /// (the solution for the propagation alone).
+    /// </summary>
     [Benchmark(Description = "RK7(8) one day")]
-    public IReadOnlyList<StateVector> Propagate() =>
-        _propagator.Propagate().Sample(_window, TimeSpan.FromSeconds(SampleStepSeconds));
+    public object Propagate()
+    {
+        var solution = _propagator.Propagate();
+        return Reads switch
+        {
+            ReadLoad.Sample3600s => solution.Sample(_window, TimeSpan.FromHours(1.0)),
+            ReadLoad.Sample60s => solution.Sample(_window, TimeSpan.FromMinutes(1.0)),
+            _ => solution
+        };
+    }
 
     /// <summary>The spacecraft of the reference cases: 100 kg, 10 m², Cd 2.2, Cr 1.5.</summary>
     internal static Spacecraft NewSpacecraft(int naifId, StateVector start) =>

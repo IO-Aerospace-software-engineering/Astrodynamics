@@ -18,6 +18,13 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 
 namespace IO.Astrodynamics.Performance;
 
+/// <summary>
+/// One orbit of a LEO at 6800 km in Velocity-Verlet at 1 s: EGM2008 30×30, Moon, Sun, drag (U.S. Standard Atmosphere 1976)
+/// and SRP, with two loads of reads (<see cref="Reads"/>): the propagation alone, and the propagation followed by its states
+/// every 1 s, <see cref="Propagator.PropagationSolution.Sample"/> (#955, C14: before 12.0.0 the run computed them as its
+/// outputs; the variant of the reports before the propagation alone was added). The website shows the propagation alone
+/// (decided by S. Guillet, 2026-12-13).
+/// </summary>
 [MarkdownExporterAttribute.GitHub]
 [MemoryDiagnoser]
 [SkewnessColumn]
@@ -26,6 +33,20 @@ namespace IO.Astrodynamics.Performance;
 [ShortRunJob]
 public class VelocityScenario
 {
+    /// <summary>The reads after the propagation.</summary>
+    public enum ReadLoad
+    {
+        /// <summary>None: the propagation alone.</summary>
+        None,
+
+        /// <summary>The states every 1 s over the window, <see cref="Propagator.PropagationSolution.Sample"/>.</summary>
+        Sample1s
+    }
+
+    /// <summary>The reads of each measurement after its propagation.</summary>
+    [Params(ReadLoad.None, ReadLoad.Sample1s)]
+    public ReadLoad Reads { get; set; }
+
     // An Earth of EGM2008 to degree 70, whose field the gravity benchmark evaluates (the field's StreamReader
     // constructor is internal since 11.0.0, R06 of #668)
     private readonly CelestialBody _geopotential;
@@ -107,11 +128,20 @@ public class VelocityScenario
         // var res = _integrator.Integrate(sv);
     }
 
+    /// <summary>
+    /// One orbit in Velocity-Verlet at 1 s, then the reads of <see cref="Reads"/> (the states every 1 s, the outputs 11.x
+    /// computed inside the run, #955, C14); the result returned, so that no read is elided (the solution for the
+    /// propagation alone). The propagator is built once and run again at each iteration, each run a fresh one (#782).
+    /// </summary>
     [Benchmark(Description = "SpacecraftPropagator per orbit (GeoPotentials // Moon and sun perturbation // Atmospheric drag // Solar radiation) ")]
-    public IReadOnlyList<StateVector> Propagator()
+    public object Propagator()
     {
-        // The states every 1 s, the outputs 11.x computed inside the run (#955, C14)
-        return _spacecraftPropagator.Propagate().Sample(_spacecraftPropagator.Window, TimeSpan.FromSeconds(1.0));
+        var solution = _spacecraftPropagator.Propagate();
+        return Reads switch
+        {
+            ReadLoad.Sample1s => solution.Sample(_spacecraftPropagator.Window, TimeSpan.FromSeconds(1.0)),
+            _ => solution
+        };
     }
 
     // [Benchmark(Description = "IO Vector", Baseline = true)]

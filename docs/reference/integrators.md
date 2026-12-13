@@ -366,7 +366,8 @@ to 41.8 ms (LEO with NRLMSISE-00 drag); before #956, AMD Ryzen 7 5800X, Fedora L
 `VVIntegrator` was also the output step of the benchmark, and RK7(8) output every 10 s: the figures above are those of
 11.x, whose propagation computed its outputs. Since 12.0.0 (#955, C14) a propagation computes none: `RK78Benchmarks`
 measures each scenario three times, the propagation alone, then its states every 10 s (`Sample`, the former load) and
-then one read at the window end, and `VVBenchmarks` the propagation then `Sample` at its step; the figures of 12.0.0 are
+then one read at the window end, and `VVBenchmarks` each step twice (`Reads`), the propagation alone and then the
+propagation followed by `Sample` at its step (`SampleAtStep`, the former load); the figures of 12.0.0 are
 measured on the machine of the figures above, at 11.4.0, after #956 and after #955, before the release. The Velocity-Verlet figures of
 2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
 promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
