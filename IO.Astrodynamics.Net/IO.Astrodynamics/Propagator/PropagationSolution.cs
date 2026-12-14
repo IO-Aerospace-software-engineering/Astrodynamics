@@ -890,6 +890,15 @@ public sealed class PropagationSolution
         if (_segments.Count == 0)
             throw new InvalidOperationException("Solution contains no segments.");
 
+        // PROTOTYPE #980 (design, not for merge): the label of the end of the window, in any scale, reads the end of
+        // the run, as the label of its start reads its start
+        if (WindowEnd is { } windowEnd && epoch.ToTdb().DateTime.Ticks == windowEnd.ToTdb().DateTime.Ticks)
+        {
+            var last = _segments[^1];
+            t = last.DurationSeconds;
+            return last;
+        }
+
         for (int i = _segments.Count - 1; i >= 0; i--)
         {
             var segment = _segments[i];
