@@ -67,7 +67,14 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     // compared value by value with main 9683725 on Linux x64, 2026-12-12: the reads and outputs within 1.6e-7 m at
     // 1e-11 (LEO, SSO, GEO, the Moon, degree 70, drag and SRP), 2.7e-5 m at 1e-9 (LEO; 5.2e-7 m with drag and SRP),
     // 4.6e-5 m in SSB mode (the rounding of the heliocentric state), the attitude rates of the maneuvers within 4.8e-15
-    // rad/s, the encounter's miss 4.1e-8 m and Pc 1.5e-15, the options' miss 5.3e-8 m and Pc 9.6e-16
+    // rad/s, the encounter's miss 4.1e-8 m and Pc 1.5e-15, the options' miss 5.3e-8 m and Pc 9.6e-16. #970 (recaptured,
+    // an intended change): Φ, Ψ, Q and P read inside an RK7(8) step are the continuous extension of the variational
+    // equations of the step, where they were a shortened step; the runs, the states, the steps and the values at step ends
+    // bit for bit, so only the two scenarios that read a covariance inside a step move, compared value by value with main
+    // 9a1e4bd on Linux x64, 2026-12-14: covariance-step-control-nrlmsise its reads of Φ by 4.3e-10 relative, of Ψ by
+    // 2.3e-11, of P by 3.3e-11 and its output covariances by 2.9e-8 (3.7e-8 m²); the conjunction its covariances at TCA by
+    // 4.0e-13 relative, its Pc by 1.0e-14 and its options' Pc by 7.4e-14, the TCAs and the misses unchanged. The
+    // covariance scenario holds the hash of the development container until the CI runner's is read from its log
     private static readonly Dictionary<string, string[]> Expected = new()
     {
         ["leo-1e-11"] = new[] { "7BE23DD526F65F8DA082258B604D971B3B13BCCFF5BB33075BC3E2F2FD18E4D3" },
@@ -88,8 +95,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["maneuvers"] = new[] { "B8DC4BD598CCCBF14AE8A657F65E96C98119367167CE7B5A9E728401F4A7B2EA" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
-            "4F0519D292A41DDB616C574D32F094F3E32340E0F4D4056CA0A6341AA72F827C",
-            "B0A2E1A85C438C23EB2A8A5857A4BB0DB798A22CF959BB3E159322C5B6794082"
+            "BEA3A18188FAB6BF1FE7F499832F9FC75E4D9961602DBB089171B11EB66CE748"
         },
         ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
         ["moon-central-body"] = new[] { "D95FF93A3A67366A06C5E21AF3056FD8CBD5372339E5BC87F27409A7ED5BED60" },
@@ -98,7 +104,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         // #955 (recaptured, an intended change): the ILocalizable analysis reads the spacecraft's solution instead of its
         // output states, the encounter moved at the rounding level (miss 5.2e-10 m, Pc 3.1e-13 relative; the avoidance
         // option's miss 5.4e-9 m, Pc 4.9e-11 relative; Linux x64, 2026-12-11)
-        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "C884C164D384159341E0C166E7806A97EEDB8DFF0D8A498954F9C186794131D6" },
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "5EA4A42DB4CF1A034267DCAC7260C34200488EA30EA6E118C0A2D2E9F86D9CEF" },
     };
 
     private readonly CdmPropagatedCovarianceCase _conjunction;

@@ -773,7 +773,7 @@ public static class ConjunctionAssessment
             var trajectory = PropagateOption(trial, integrator, window, _covariancePropagation, _dynamics.OrientationCache,
                 _dynamics.SyncRoot,
                 _solution.ExtendedCovarianceParameters.Count > 0
-                    ? () => CrossCovariance(_solution.GetExtendedCovariance(burnEpoch))
+                    ? () => CrossCovariance(_solution.RestartExtendedCovariance(burnEpoch))
                     : null);
 
             return AnalyzeOption(trial, trajectory, window);

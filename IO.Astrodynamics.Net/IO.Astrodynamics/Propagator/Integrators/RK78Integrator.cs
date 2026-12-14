@@ -101,6 +101,7 @@ public sealed class RK78Integrator : Integrator
     private double[] _variationalQ0;
     private double[] _variationalQ1;
     private double[] _variationalScales;
+    private double[] _variationalJacobians;
 
     // The bodies that can dominate a state of the run, from its forces (#904): read at the first step after Initialize,
     // null when no third-body force has an ephemeris cache
@@ -240,6 +241,7 @@ public sealed class RK78Integrator : Integrator
         _variationalQ0 = new double[covarianceLength];
         _variationalQ1 = new double[covarianceLength];
         _variationalScales = new double[_variational.ColumnCount];
+        _variationalJacobians = new double[_variational.StageJacobianLength];
     }
 
     /// <summary>
@@ -763,7 +765,7 @@ public sealed class RK78Integrator : Integrator
 
         _variationalSegmentPending = false;
         var data = new VariationalSegmentData(_variational.YLength, _variational.HasProcessNoise, estimatedSteps,
-            _variationalEntryY, _variationalEntryQ, _variationalEntryManeuver);
+            _variationalEntryY, _variationalEntryQ, _variationalEntryManeuver, _variational.StageJacobianLength);
         segment.Variational = data;
         _variational.SetIdentity(_variationalY0);
         Array.Clear(_variationalQ0);
@@ -782,10 +784,12 @@ public sealed class RK78Integrator : Integrator
             _variationalY1, _variationalQ1);
     }
 
-    // The step is accepted: store its end values, which become the start values of the next step
+    // The step is accepted: store its end values, which become the start values of the next step, and the stage
+    // Jacobians of the step, from which a read extends it (#970, D2)
     private void CommitVariational(VariationalSegmentData data)
     {
-        data.Append(_variationalY1, _variationalQ1);
+        _variational.CopyStageJacobians(_variationalJacobians);
+        data.Append(_variationalY1, _variationalQ1, _variationalJacobians);
         (_variationalY0, _variationalY1) = (_variationalY1, _variationalY0);
         (_variationalQ0, _variationalQ1) = (_variationalQ1, _variationalQ0);
     }

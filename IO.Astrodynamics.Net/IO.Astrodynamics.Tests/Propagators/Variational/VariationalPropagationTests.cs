@@ -103,9 +103,9 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
         var solution = propagator.Propagate();
         solution.EvaluateVariational(Start.AddMinutes(17.3), y, Array.Empty<double>());
 
-        // Assert
+        // Assert: the 13 stage Jacobians of each accepted step, then the 8 of the extension of the step read (#970)
         Assert.NotNull(solution.Dynamics);
-        Assert.Equal(13L * solution.Segments.Single().Steps.Count + 13, solution.Dynamics.StageJacobianEvaluations);
+        Assert.Equal(13L * solution.Segments.Single().Steps.Count + 8, solution.Dynamics.StageJacobianEvaluations);
         Assert.NotEqual(0.0, y[3]);
     }
 
@@ -221,30 +221,38 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     }
 
     [Fact]
-    public void InsideAStep_MatchesAPropagationThatStopsThere()
+    public void InsideAStep_TheRestartValuesAreThoseOfAPropagationThatStopsThere()
     {
         // Arrange: a propagation that stops at te takes the same steps up to te, then a last step of te − t_k, the same
-        // as the shortened step from t_k.
+        // as the shortened step from t_k, the values a run restarts from (#970, D3). A read of the solution there is the
+        // extension of the step (VariationalExtensionTests), within the error of the integrator, no longer that step
+        // The values of the stopped propagation are those it stored at its end, the instant t of both
         var te = Start.AddSeconds(3000.25);
         var full = PropagateLeo(Start.AddHours(2.0), FullOptions, true);
         var segment = full.Segments.Single();
-        double t = (te - Start).TotalSeconds;
+        var stopped = PropagateLeo(te, FullOptions, true);
+        var stoppedSegment = stopped.Segments.Single();
+        double t = stoppedSegment.DurationSeconds;
         var step = segment.Steps[segment.FindStepIndex(t)];
         Assert.InRange(t - step.CumulativeTime, 1.0, step.StepSizeSeconds - 1.0);
-        var stopped = PropagateLeo(te, FullOptions, true);
 
         // Act
         var y = new double[48];
         var q = new double[VariationalEquations.CovarianceLength];
-        full.EvaluateVariational(te, y, q);
+        full.Dynamics.Evaluate(segment, t, y, q, restart: true);
         var expectedY = new double[48];
         var expectedQ = new double[VariationalEquations.CovarianceLength];
-        stopped.EvaluateVariational(te, expectedY, expectedQ);
+        stopped.Dynamics.Evaluate(stoppedSegment, t, expectedY, expectedQ);
+        var extendedY = new double[48];
+        var extendedQ = new double[VariationalEquations.CovarianceLength];
+        full.Dynamics.Evaluate(segment, t, extendedY, extendedQ);
 
         // Assert
         double yError = RiddersDerivative.RelativeFrobeniusError(y, expectedY);
         double qError = RiddersDerivative.RelativeFrobeniusError(q, expectedQ);
-        _output.WriteLine($"shortened step against a propagation stopping at te: Y {yError:E2}, Q {qError:E2}");
+        _output.WriteLine($"shortened step against a propagation stopping at te: Y {yError:E2}, Q {qError:E2}; the " +
+                          $"extension against it: Y {RiddersDerivative.RelativeFrobeniusError(extendedY, expectedY):E2}, " +
+                          $"Q {RiddersDerivative.RelativeFrobeniusError(extendedQ, expectedQ):E2}");
         Assert.True(yError < 1e-12, $"Y: {yError:E2}");
         Assert.True(qError < 1e-12, $"Q: {qError:E2}");
     }
@@ -415,28 +423,36 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     }
 
     [Fact]
-    public void Counter_CountsThirteenStageJacobiansPerAcceptedAndShortenedStep()
+    public void Counter_CountsThirteenStageJacobiansPerAcceptedStepAndEightPerExtension()
     {
         // Arrange
         var solution = PropagateLeo(Start.AddHours(1.0), new VariationalOptions(), false);
         var segment = solution.Segments.Single();
         long afterPropagation = solution.Dynamics.StageJacobianEvaluations;
         var y = new double[36];
+        double inside = segment.Steps[3].CumulativeTime + 0.5 * segment.Steps[3].StepSizeSeconds;
 
-        // Act: a step boundary, and the end of the propagation, read the stored values; an epoch inside a step needs a
-        // shortened step. The boundary is given in seconds from the segment start: an epoch goes through the 100 ns ticks
-        // of TimeSpan and lands next to it.
+        // Act: a step boundary, and the end of the propagation, read the stored values; the first read inside a step
+        // extends it from the 13 stage Jacobians the run kept and 8 more (#970), a later read of the step is its
+        // polynomial, and the values a run restarts from there are a shortened step, 13 stage Jacobians. The boundary is
+        // given in seconds from the segment start: an epoch goes through the 100 ns ticks of TimeSpan and lands next to it.
         solution.Dynamics.Evaluate(segment, segment.Steps[3].CumulativeTime, y, Array.Empty<double>());
         solution.EvaluateVariational(Start.AddHours(1.0), y, Array.Empty<double>());
         long afterBoundary = solution.Dynamics.StageJacobianEvaluations;
-        solution.EvaluateVariational(
-            segment.BaseEpoch.AddSeconds(segment.Steps[3].CumulativeTime + 0.5 * segment.Steps[3].StepSizeSeconds), y,
-            Array.Empty<double>());
+        solution.EvaluateVariational(segment.BaseEpoch.AddSeconds(inside), y, Array.Empty<double>());
+        long afterExtension = solution.Dynamics.StageJacobianEvaluations;
+        solution.EvaluateVariational(segment.BaseEpoch.AddSeconds(inside + 1.0), y, Array.Empty<double>());
+        long afterSecondRead = solution.Dynamics.StageJacobianEvaluations;
+        solution.Dynamics.Evaluate(segment, inside, y, Array.Empty<double>(), restart: true);
 
         // Assert
         Assert.Equal(13L * segment.Steps.Count, afterPropagation);
         Assert.Equal(afterPropagation, afterBoundary);
-        Assert.Equal(afterPropagation + 13, solution.Dynamics.StageJacobianEvaluations);
+        Assert.Equal(afterBoundary + 8, afterExtension);
+        Assert.Equal(afterExtension, afterSecondRead);
+        Assert.Equal(afterSecondRead + 13, solution.Dynamics.StageJacobianEvaluations);
+        Assert.NotNull(segment.Variational.ExtensionAt(3));
+        Assert.Equal(13 * 18, segment.Variational.StageJacobianLength);
     }
 
     [Fact]

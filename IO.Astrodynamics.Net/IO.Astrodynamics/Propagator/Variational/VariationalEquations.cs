@@ -70,6 +70,16 @@ internal sealed class VariationalEquations
     private readonly double[] _dadCd = new double[3];
     private readonly double[] _dadCr = new double[3];
 
+    // The 8 extra stages of the extension (#970), allocated at the first extension
+    private double[] _gExtra;
+    private double[] _dExtra;
+    private double[] _dadpExtra;
+    private double[] _qcExtra;
+    private double[] _kyExtra;
+    private double[] _kqExtra;
+    private double[] _y1Work;
+    private double[] _q1Work;
+
     private bool _velocityTerms;
     private double _lastStepSize = double.NaN;
 
@@ -204,6 +214,228 @@ internal sealed class VariationalEquations
         }
 
         _lastStepSize = h;
+    }
+
+    // The doubles of the Jacobians of one stage: G and D (9 each), ∂a/∂p (3 per parameter), Qc (9) with process noise
+    private int StageJacobianStride => 18 + 3 * ParameterCount + (_processNoise != null ? 9 : 0);
+
+    /// <summary>
+    /// The doubles of the 13 stage Jacobians of one step (<see cref="CopyStageJacobians"/>): per stage G and D (9 each),
+    /// ∂a/∂p (3 per parameter) and, with process noise, Qc (9). What the run keeps per accepted step for the extension
+    /// of the step (#970, D2).
+    /// </summary>
+    internal int StageJacobianLength => Stages * StageJacobianStride;
+
+    /// <summary>
+    /// Copy the 13 stage Jacobians of the last <see cref="Step"/> into <paramref name="destination"/>,
+    /// <see cref="StageJacobianLength"/> values: those the run keeps for the extension of an accepted step (#970).
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> does not hold
+    /// <see cref="StageJacobianLength"/> values.</exception>
+    internal void CopyStageJacobians(Span<double> destination)
+    {
+        ValidateLength(destination, StageJacobianLength, nameof(destination));
+        int stride = StageJacobianStride;
+        int p3 = 3 * ParameterCount;
+        for (int s = 0; s < Stages; s++)
+        {
+            var target = destination.Slice(s * stride, stride);
+            _g.AsSpan(s * 9, 9).CopyTo(target);
+            _d.AsSpan(s * 9, 9).CopyTo(target.Slice(9));
+            _dadp.AsSpan(s * p3, p3).CopyTo(target.Slice(18));
+            if (_qc != null)
+                _qc.AsSpan(s * 9, 9).CopyTo(target.Slice(18 + p3));
+        }
+    }
+
+    // The stage Jacobians kept by the run, back into the buffers of the 13 stages
+    private void LoadStageJacobians(ReadOnlySpan<double> kept, IReadOnlyList<ForceBase> forces)
+    {
+        _velocityTerms = false;
+        for (int f = 0; f < forces.Count; f++)
+        {
+            _velocityTerms |= forces[f].DependsOnVelocity;
+        }
+
+        int stride = StageJacobianStride;
+        int p3 = 3 * ParameterCount;
+        for (int s = 0; s < Stages; s++)
+        {
+            var source = kept.Slice(s * stride, stride);
+            source.Slice(0, 9).CopyTo(_g.AsSpan(s * 9, 9));
+            source.Slice(9, 9).CopyTo(_d.AsSpan(s * 9, 9));
+            source.Slice(18, p3).CopyTo(_dadp.AsSpan(s * p3, p3));
+            if (_qc != null)
+                source.Slice(18 + p3, 9).CopyTo(_qc.AsSpan(s * 9, 9));
+        }
+    }
+
+    /// <summary>
+    /// The continuous extension of Y and Q over one accepted step (#970): the interpolant of
+    /// <see cref="RK78ContinuousExtension"/> applied to the variational equations, from the 13 stage Jacobians the run kept
+    /// for the step and the 8 extra stage states of the extension of its state (<see cref="RK78Stepper.ExtraStageStates"/>),
+    /// so that Y and Q at θ are a polynomial of degree 8 of the same order as the state's, and Y(θ) the Jacobian of the
+    /// state the extension gives at θ with respect to the start of the step, up to the accuracy of the partials.
+    /// </summary>
+    /// <remarks>
+    /// The derivatives of the 13 stages from <paramref name="y0"/> and <paramref name="q0"/> and the kept Jacobians, the
+    /// arithmetic of <see cref="Step"/>; then 8 stage Jacobians: f(t + h, y₁), taken at the stored end values
+    /// <paramref name="y1"/> and <paramref name="q1"/>, and the 7 extra stages. The buffers of the extra stages are
+    /// allocated at the first extension, so that the equations of a propagation allocate nothing more.
+    /// </remarks>
+    /// <param name="stageJacobians">The 13 stage Jacobians of the step, as the run kept them
+    /// (<see cref="CopyStageJacobians"/>).</param>
+    /// <param name="extraStates">The 8 extra stage states of the extension of the state of the step.</param>
+    /// <param name="forces">The forces of the propagation.</param>
+    /// <param name="context">Mass and coefficients of the segment.</param>
+    /// <param name="h">Step size, in seconds.</param>
+    /// <param name="y0">Y at the start of the step, relative to the segment start.</param>
+    /// <param name="q0">Q at the start of the step; empty without process noise.</param>
+    /// <param name="y1">Y at the end of the step, as stored.</param>
+    /// <param name="q1">Q at the end of the step, as stored; empty without process noise.</param>
+    /// <exception cref="ArgumentException">A buffer has the wrong length, or there are not 8 extra stage states.</exception>
+    internal VariationalStepExtension Extend(ReadOnlySpan<double> stageJacobians,
+        IReadOnlyList<StateVector> extraStates, IReadOnlyList<ForceBase> forces, in ForceEvaluationContext context,
+        double h, ReadOnlySpan<double> y0, ReadOnlySpan<double> q0, ReadOnlySpan<double> y1, ReadOnlySpan<double> q1)
+    {
+        ArgumentNullException.ThrowIfNull(extraStates);
+        ArgumentNullException.ThrowIfNull(forces);
+        if (extraStates.Count != RK78ContinuousExtension.ExtraStages)
+        {
+            throw new ArgumentException(
+                $"An extension has {RK78ContinuousExtension.ExtraStages} extra stage states; {extraStates.Count} were given.",
+                nameof(extraStates));
+        }
+
+        ValidateLength(stageJacobians, StageJacobianLength, nameof(stageJacobians));
+        ValidateLength(y0, YLength, nameof(y0));
+        ValidateLength(y1, YLength, nameof(y1));
+        if (_processNoise != null)
+        {
+            ValidateLength(q0, CovarianceLength, nameof(q0));
+            ValidateLength(q1, CovarianceLength, nameof(q1));
+        }
+
+        const int extra = RK78ContinuousExtension.ExtraStages;
+        bool noise = _processNoise != null;
+        int parameterStride = 3 * ParameterCount;
+        if (_gExtra == null)
+        {
+            _gExtra = new double[extra * 9];
+            _dExtra = new double[extra * 9];
+            _dadpExtra = new double[extra * parameterStride];
+            _kyExtra = new double[extra * YLength];
+            _y1Work = new double[YLength];
+            if (noise)
+            {
+                _qcExtra = new double[extra * 9];
+                _kqExtra = new double[extra * CovarianceLength];
+                _q1Work = new double[CovarianceLength];
+            }
+        }
+
+        // The 13 stages of the step again: their derivatives in _ky and _kq, from the Jacobians the run kept
+        LoadStageJacobians(stageJacobians, forces);
+        AdvanceY(h, y0, _y1Work);
+        if (noise)
+        {
+            AdvanceQ(h, q0, _q1Work);
+        }
+
+        // The 8 extra stages
+        Array.Clear(_gExtra);
+        Array.Clear(_dExtra);
+        Array.Clear(_dadpExtra);
+        if (noise)
+        {
+            Array.Clear(_qcExtra);
+        }
+
+        for (int s = 0; s < extra; s++)
+        {
+            EvaluateStageJacobian(extraStates[s], forces, context, _gExtra.AsSpan(s * 9, 9), _dExtra.AsSpan(s * 9, 9),
+                _dadpExtra.AsSpan(s * parameterStride, parameterStride),
+                noise ? _qcExtra.AsSpan(s * 9, 9) : Span<double>.Empty);
+        }
+
+        StageJacobianEvaluations += extra;
+
+        var yColumns = ExtendColumns(h, y0, y1, YLength, _ky, _kyExtra, (s, value, k) =>
+            YDerivative(_gExtra.AsSpan(s * 9, 9), _dExtra.AsSpan(s * 9, 9),
+                _dadpExtra.AsSpan(s * parameterStride, parameterStride), value, k));
+        var qColumns = noise
+            ? ExtendColumns(h, q0, q1, CovarianceLength, _kq, _kqExtra, (s, value, k) =>
+                QDerivative(_gExtra.AsSpan(s * 9, 9), _dExtra.AsSpan(s * 9, 9), _qcExtra.AsSpan(s * 9, 9), value, k))
+            : Array.Empty<double>();
+        return new VariationalStepExtension(YLength, yColumns, noise ? CovarianceLength : 0, qColumns);
+    }
+
+    private delegate void ExtraDerivative(int stage, ReadOnlySpan<double> value, Span<double> k);
+
+    // The columns r2 to r8 of the DOPRI form of one quantity (Y or Q) of `length` values, from its 13 stage derivatives
+    // `k` (computed) and the derivatives of the 8 extra stages, written into `kExtra` by `derivative`: stage 14 at the end
+    // value y1, stages 15 to 21 at y0 + h Σ a_sj k_j, the same sums as RK78Stepper.Extend
+    private static double[] ExtendColumns(double h, ReadOnlySpan<double> y0, ReadOnlySpan<double> y1, int length,
+        double[] k, double[] kExtra, ExtraDerivative derivative)
+    {
+        var a = RK78ContinuousExtension.A;
+        var c = RK78ContinuousExtension.C;
+        var dTable = RK78ContinuousExtension.D;
+        const int stages = RK78ButcherTableau.Stages;
+        const int extra = RK78ContinuousExtension.ExtraStages;
+        Span<double> value = length <= 64 ? stackalloc double[length] : new double[length];
+
+        derivative(0, y1, kExtra.AsSpan(0, length));
+        for (int s = 1; s < extra; s++)
+        {
+            var row = a[s - 1];
+            y0.CopyTo(value);
+            for (int j = 0; j < stages; j++)
+            {
+                if (row[j] != 0.0)
+                {
+                    AddScaled(value, k.AsSpan(j * length, length), h * row[j]);
+                }
+            }
+
+            for (int j = stages; j < stages + s; j++)
+            {
+                if (row[j] != 0.0)
+                {
+                    AddScaled(value, kExtra.AsSpan((j - stages) * length, length), h * row[j]);
+                }
+            }
+
+            derivative(s, value, kExtra.AsSpan(s * length, length));
+        }
+
+        // r2 = h k1 − r1, r3 = 2 r1 − h k1 − h k14, r4 to r8 summed on k_i − k1 − c_i (k14 − k1) (point 7 of #961)
+        var columns = new double[VariationalStepExtension.StoredColumns * length];
+        var k1 = k.AsSpan(0, length);
+        var k14 = kExtra.AsSpan(0, length);
+        for (int e = 0; e < length; e++)
+        {
+            double r1 = y1[e] - y0[e];
+            columns[e] = h * k1[e] - r1;
+            columns[length + e] = 2.0 * r1 - h * k1[e] - h * k14[e];
+            double slope = k14[e] - k1[e];
+            for (int m = 3; m < 8; m++)
+            {
+                double sum = 0.0;
+                for (int i = 0; i < RK78ContinuousExtension.Stages; i++)
+                {
+                    double coefficient = dTable[i][m];
+                    if (coefficient == 0.0) continue;
+                    double ci = i < stages ? RK78ButcherTableau.C[i] : i == stages ? 1.0 : c[i - stages - 1];
+                    double ki = i < stages ? k[i * length + e] : kExtra[(i - stages) * length + e];
+                    sum += (ki - k1[e] - slope * ci) * coefficient;
+                }
+
+                columns[(m - 1) * length + e] = sum * h;
+            }
+        }
+
+        return columns;
     }
 
     /// <summary>
@@ -432,49 +664,54 @@ internal sealed class VariationalEquations
         int parameterStride = 3 * ParameterCount;
         for (int s = 0; s < Stages; s++)
         {
-            var state = stageStates[s];
-            // The partials read the bodies and the orientation at the exact time of the stage, as its acceleration (#389)
-            using var stageTime = StageTime.Enter(state);
-            var g = _g.AsSpan(s * 9, 9);
-            var d = _d.AsSpan(s * 9, 9);
-            if (ParameterCount > 0)
-            {
-                // The state and parameter partials of each force in one call (#956): only the state partials add to g
-                // and d, only the parameter partials to ∂a/∂Cd and ∂a/∂Cr, each over the forces in their order, so
-                // every sum takes its terms in the order of the former pass of state partials then pass of parameter
-                // partials
-                Array.Clear(_dadCd);
-                Array.Clear(_dadCr);
-                for (int f = 0; f < forces.Count; f++)
-                {
-                    forces[f].AccumulatePartials(state, context, g, d, _dadCd, _dadCr);
-                }
-
-                var dadp = _dadp.AsSpan(s * parameterStride, parameterStride);
-                int offset = 0;
-                if (_hasDragCoefficient)
-                {
-                    _dadCd.CopyTo(dadp.Slice(offset, 3));
-                    offset += 3;
-                }
-
-                if (_hasReflectivityCoefficient)
-                {
-                    _dadCr.CopyTo(dadp.Slice(offset, 3));
-                }
-            }
-            else
-            {
-                for (int f = 0; f < forces.Count; f++)
-                {
-                    forces[f].AccumulateStatePartials(state, context, g, d);
-                }
-            }
-
-            _processNoise?.Accumulate(state, _qc.AsSpan(s * 9, 9));
+            EvaluateStageJacobian(stageStates[s], forces, context, _g.AsSpan(s * 9, 9), _d.AsSpan(s * 9, 9),
+                _dadp.AsSpan(s * parameterStride, parameterStride), _qc == null ? Span<double>.Empty : _qc.AsSpan(s * 9, 9));
         }
 
         StageJacobianEvaluations += Stages;
+    }
+
+    // The partials of the forces at one stage state into g, d and ∂a/∂p, and Qc into qc (empty without process noise),
+    // each buffer cleared by the caller
+    private void EvaluateStageJacobian(StateVector state, IReadOnlyList<ForceBase> forces,
+        in ForceEvaluationContext context, Span<double> g, Span<double> d, Span<double> dadp, Span<double> qc)
+    {
+        // The partials read the bodies and the orientation at the exact time of the stage, as its acceleration (#389)
+        using var stageTime = StageTime.Enter(state);
+        if (ParameterCount > 0)
+        {
+            // The state and parameter partials of each force in one call (#956): only the state partials add to g
+            // and d, only the parameter partials to ∂a/∂Cd and ∂a/∂Cr, each over the forces in their order, so
+            // every sum takes its terms in the order of the former pass of state partials then pass of parameter
+            // partials
+            Array.Clear(_dadCd);
+            Array.Clear(_dadCr);
+            for (int f = 0; f < forces.Count; f++)
+            {
+                forces[f].AccumulatePartials(state, context, g, d, _dadCd, _dadCr);
+            }
+
+            int offset = 0;
+            if (_hasDragCoefficient)
+            {
+                _dadCd.CopyTo(dadp.Slice(offset, 3));
+                offset += 3;
+            }
+
+            if (_hasReflectivityCoefficient)
+            {
+                _dadCr.CopyTo(dadp.Slice(offset, 3));
+            }
+        }
+        else
+        {
+            for (int f = 0; f < forces.Count; f++)
+            {
+                forces[f].AccumulateStatePartials(state, context, g, d);
+            }
+        }
+
+        _processNoise?.Accumulate(state, qc);
     }
 
     private void AdvanceY(double h, ReadOnlySpan<double> y0, Span<double> y1)
@@ -495,7 +732,8 @@ internal sealed class VariationalEquations
                 }
             }
 
-            YDerivative(s, yStage, _ky.AsSpan(s * YLength, YLength));
+            YDerivative(_g.AsSpan(s * 9, 9), _d.AsSpan(s * 9, 9), _dadp.AsSpan(s * 3 * ParameterCount, 3 * ParameterCount),
+                yStage, _ky.AsSpan(s * YLength, YLength));
         }
 
         y0.CopyTo(y1);
@@ -509,12 +747,10 @@ internal sealed class VariationalEquations
     }
 
     // K = A(x_s) Y + [0 | B ∂a/∂p(x_s)], with A Y = [Y_v ; G Y_r + D Y_v]
-    private void YDerivative(int stage, ReadOnlySpan<double> y, Span<double> k)
+    private void YDerivative(ReadOnlySpan<double> g, ReadOnlySpan<double> d, ReadOnlySpan<double> dadp,
+        ReadOnlySpan<double> y, Span<double> k)
     {
         int n = ColumnCount;
-        var g = _g.AsSpan(stage * 9, 9);
-        var d = _d.AsSpan(stage * 9, 9);
-        var dadp = _dadp.AsSpan(stage * 3 * ParameterCount, 3 * ParameterCount);
 
         for (int c = 0; c < n; c++)
         {
@@ -556,7 +792,8 @@ internal sealed class VariationalEquations
                 }
             }
 
-            QDerivative(s, qStage, _kq.AsSpan(s * CovarianceLength, CovarianceLength));
+            QDerivative(_g.AsSpan(s * 9, 9), _d.AsSpan(s * 9, 9), _qc.AsSpan(s * 9, 9), qStage,
+                _kq.AsSpan(s * CovarianceLength, CovarianceLength));
         }
 
         q0.CopyTo(q1);
@@ -570,7 +807,8 @@ internal sealed class VariationalEquations
     }
 
     // K^Q = M + Mᵀ + B Qc Bᵀ with M = A(x_s) Q = [Q_v ; G Q_r + D Q_v] (Q_r, Q_v: rows 0–2 and 3–5 of Q)
-    private void QDerivative(int stage, ReadOnlySpan<double> q, Span<double> k)
+    private void QDerivative(ReadOnlySpan<double> g, ReadOnlySpan<double> d, ReadOnlySpan<double> qc,
+        ReadOnlySpan<double> q, Span<double> k)
     {
         var full = _qFull.AsSpan();
         for (int i = 0; i < StateDimension; i++)
@@ -583,8 +821,6 @@ internal sealed class VariationalEquations
             }
         }
 
-        var g = _g.AsSpan(stage * 9, 9);
-        var d = _d.AsSpan(stage * 9, 9);
         var m = _m.AsSpan();
         for (int c = 0; c < StateDimension; c++)
         {
@@ -602,7 +838,6 @@ internal sealed class VariationalEquations
             }
         }
 
-        var qc = _qc.AsSpan(stage * 9, 9);
         for (int i = 0; i < StateDimension; i++)
         {
             for (int j = i; j < StateDimension; j++)

@@ -63,6 +63,12 @@ internal sealed class RK78Stepper
     /// <summary>The 13 stage states of the last step, in stage order.</summary>
     internal IReadOnlyList<StateVector> StageStates => _stageStates;
 
+    /// <summary>
+    /// The 8 extra stage states of the last <see cref="Extend"/>, stages 14 to 21 in order (#970): the states at which the
+    /// extension of the variational equations evaluates its extra stage Jacobians.
+    /// </summary>
+    internal IReadOnlyList<StateVector> ExtraStageStates => _extraStates;
+
     /// <summary>Acceleration at the first stage of the last step, at its start.</summary>
     internal Vector3 StartAcceleration => _kVel[0];
 
@@ -112,18 +118,12 @@ internal sealed class RK78Stepper
         var d = RK78ContinuousExtension.D;
         const int stages = RK78ButcherTableau.Stages;
 
-        // Stage 14: f(t + h, y1), its row of A the weights b of the step
+        // Stage 14: f(t + h, y1), its row of A the weights b of the step; its stage state written in both cases, for the
+        // extension of the variational equations (#970)
         _extraPos[0] = vel1;
-        if (endAcceleration is { } end)
-        {
-            _extraVel[0] = end;
-        }
-        else
-        {
-            var label14 = TimeArgument.StageEpochAt(baseEpoch, tOffset + h, out var exact14);
-            Integrator.UpdateStageState(_extraStates[0], pos1, vel1, label14, exact14);
-            _extraVel[0] = ComputeAcceleration(_extraStates[0]);
-        }
+        var label14 = TimeArgument.StageEpochAt(baseEpoch, tOffset + h, out var exact14);
+        Integrator.UpdateStageState(_extraStates[0], pos1, vel1, label14, exact14);
+        _extraVel[0] = endAcceleration ?? ComputeAcceleration(_extraStates[0]);
 
         // Stages 15 to 21
         for (int s = 1; s < RK78ContinuousExtension.ExtraStages; s++)

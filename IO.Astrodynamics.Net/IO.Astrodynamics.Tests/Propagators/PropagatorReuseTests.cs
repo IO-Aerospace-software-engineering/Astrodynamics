@@ -932,4 +932,60 @@ public class PropagatorReuseTests
         var (positionAfter, velocityAfter) = solution1.InterpolateAt(notExtended);
         Assert.True(Same(positionAfter, positionDuring) && Same(velocityAfter, velocityDuring));
     }
+    /// <summary>
+    /// The reads of the variational values follow the rule of the state (#970, D4, decided by S. Guillet, 2026-12-14): a
+    /// read of Φ inside a step an earlier read extended takes no lock and returns while run 2 of the instance is held; the
+    /// first read of Φ inside another step, which extends that step, waits for the end of run 2. Both give the values of
+    /// the solution of run 1.
+    /// </summary>
+    [Fact]
+    public void AVariationalReadOfAnExtendedStep_DoesNotWaitForRunTwo()
+    {
+        // Arrange
+        var gate = new GateForce();
+        var propagator = new CentralBodyPropagator(TwoHours, Leo(), CallerRk78(gate),
+            new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly });
+        var solution1 = propagator.Propagate();
+        var extended = Epoch.AddMinutes(47.3);
+        var notExtended = Epoch.AddMinutes(83.1);
+        var phi = solution1.GetStateTransitionMatrix(extended);
+        var wait = TimeSpan.FromSeconds(60.0);
+
+        // Act
+        var run2 = new Thread(() =>
+        {
+            gate.WatchCurrentThread();
+            propagator.Propagate();
+        });
+        run2.Start();
+        Assert.True(gate.Entered.Wait(wait), "run 2 never reached its forces");
+
+        Matrix phiExtended = default;
+        var extendedRead = new Thread(() => phiExtended = solution1.GetStateTransitionMatrix(extended));
+        extendedRead.Start();
+        bool extendedReturnedWhileHeld = extendedRead.Join(wait) && !gate.Released.IsSet;
+
+        bool releasedWhenReturned = false;
+        Matrix phiDuring = default;
+        var evaluationAsked = new ManualResetEventSlim();
+        var evaluation = new Thread(() =>
+        {
+            evaluationAsked.Set();
+            phiDuring = solution1.GetStateTransitionMatrix(notExtended);
+            releasedWhenReturned = gate.Released.IsSet;
+        });
+        evaluation.Start();
+        Assert.True(evaluationAsked.Wait(wait));
+        bool returnedWhileHeld = evaluation.Join(TimeSpan.FromSeconds(1.0));
+        gate.Released.Set();
+        Assert.True(run2.Join(wait), "run 2 did not end");
+        Assert.True(evaluation.Join(wait), "the evaluation did not return");
+
+        // Assert
+        Assert.True(extendedReturnedWhileHeld, "the read of an extended step waited for run 2");
+        Assert.Equal(phi, phiExtended);
+        Assert.False(returnedWhileHeld);
+        Assert.True(releasedWhenReturned);
+        Assert.Equal(solution1.GetStateTransitionMatrix(notExtended), phiDuring);
+    }
 }

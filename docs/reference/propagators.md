@@ -330,7 +330,7 @@ grid of every window read of the library ([Time and windows](time-and-windows.md
 calendar of the time scale of the start, at or before the end, then the end, appended however close it lies to the last
 point (no state of the list is interpolated, so the rule that replaced a point within ΔT/10 of the end by the end does
 not apply). Each state is `GetStateVector` at its epoch, about `Observer` in `Frame`, with its covariance in covariance
-mode, and costs the polynomial of the continuous extension inside an accepted step whose extension a read computed, 19 force evaluations at the first read inside a step ([Integrators](integrators.md#the-continuous-extension-of-rk78), #961); in covariance mode, P adds a shortened RK7(8) step with the variational equations. A step
+mode, and costs the polynomial of the continuous extension inside an accepted step whose extension a read computed, 19 force evaluations at the first read inside a step ([Integrators](integrators.md#the-continuous-extension-of-rk78), #961); in covariance mode, P is that of the extension of the variational equations of the same step, 8 stage Jacobians more at the first read inside a step, none after ([Integrators](integrators.md#the-extension-of-the-variational-equations), #970). A step
 of zero or less throws `ArgumentOutOfRangeException` (`step`), and a window that leaves `Window` (one tick allowed at
 each end) `ArgumentOutOfRangeException` (`window`), the rule of the reads of a solution (decision 81 of #668)
 ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11).

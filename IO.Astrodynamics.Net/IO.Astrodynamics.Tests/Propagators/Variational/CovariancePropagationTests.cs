@@ -284,7 +284,7 @@ public class CovariancePropagationTests : IClassFixture<PartialsTestCases>, ICla
     [Fact]
     public void EvaluateCovariance_InsideAStep_AllocatesNothing()
     {
-        // Arrange: an epoch in the middle of a step, where each evaluation costs a shortened step, the forces and the
+        // Arrange: an epoch in the middle of a step, whose first evaluation extends the step (#970), the forces and the
         // variational equations included. An epoch reaches the end of a step only at the end of the propagation, since
         // Time.AddSeconds puts it on a tick (the nearest since #625, the one before when it truncated); this test used to
         // take the start of step 3, which the tick put inside step 2 (#429)
@@ -312,9 +312,10 @@ public class CovariancePropagationTests : IClassFixture<PartialsTestCases>, ICla
             allocated = System.Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        // Assert: nothing allocated, and each evaluation ran a shortened step (13 stage Jacobians)
+        // Assert: nothing allocated, and no stage Jacobian evaluated: the first evaluation extended the step (#970), the
+        // later ones read its polynomial
         Assert.Equal(0, allocated);
-        Assert.Equal(3 * 2 * 13, solution.Dynamics.StageJacobianEvaluations - stageJacobians);
+        Assert.Equal(0, solution.Dynamics.StageJacobianEvaluations - stageJacobians);
     }
 
     [Fact]
