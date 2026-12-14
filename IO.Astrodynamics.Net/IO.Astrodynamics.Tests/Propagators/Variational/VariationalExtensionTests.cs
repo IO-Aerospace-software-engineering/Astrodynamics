@@ -71,7 +71,7 @@ public class VariationalExtensionTests : IClassFixture<ReferenceCases>
 
     // The last argument: whether the case asserts the extension within the error of the step's end. R5 at 1e-11 (the HEO
     // of 300 km perigee with drag) does not: 1.20 of it on Linux x64, Windows x64 and macOS arm64, where the shortened step of 12.0.0 reads its own
-    // error beside it
+    // error beside it; that case is checked by its absolute record alone (decided by S. Guillet, 2026-12-14)
     public static TheoryData<string, double, bool, bool> AccuracyCases => new()
     {
         { "R1", 1e-9, false, true },
