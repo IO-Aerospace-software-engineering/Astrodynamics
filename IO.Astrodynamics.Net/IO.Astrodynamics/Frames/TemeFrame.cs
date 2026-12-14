@@ -73,7 +73,7 @@ public sealed class TemeFrame : Frame
         double t = date.ConvertTo(TimeScale.TDB).Centuries();
         var (x, y) = Iau2006Model.CipXY(t);
         double s = Iau2006Model.CioLocator(t, x, y);
-        var qt = Iau2006Model.PrecessionNutationMatrix(x, y, s);
+        var qt = Iau2006Model.PrecessionNutation(x, y, s);
 
         // UT1 as a two-part Julian date (J2000 + days), so that both angles keep the 0.1 µs resolution of the epoch; inside
         // a leap second as iauUtcut1 (#830)
@@ -82,7 +82,7 @@ public sealed class TemeFrame : Frame
         double gmst = Gmst82(Time.JulianDateJ2000, jdUt1Low);
 
         // TEME -> TIRS = Rz(-GMST82) (r_PEF = R3(GMST82) r_TEME), TIRS -> ICRF = Q^T Rz(ERA)
-        var teme2icrf = qt.Transpose().Multiply(Matrix.CreateRotationMatrixZ(era - gmst));
+        var teme2icrf = qt.Transpose().Multiply(Rotation3.Z(era - gmst));
         return new StateOrientation(teme2icrf.ToQuaternion(), Vector3.Zero, date, this);
     }
 

@@ -259,6 +259,13 @@ planetary ephemerides it carries are ICRF-aligned; the library follows the same 
 `Frame.GCRF` has the same axes: the rotation between the two is the identity. The IAU 2006 frame
 bias belongs to the precession-nutation matrix that leads from GCRF to CIRS.
 
+The orientation of ICRF to itself (`Frame.ICRF`, or a base frame named `J2000`) is the identity, (1, 0, 0, 0) with a
+zero angular velocity, given without asking the data provider, exactly what SPICE's `sxform_c` from J2000 to J2000
+gives ([#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), decided by S. Guillet,
+2026-12-14): before 12.0.0 `GetStateOrientationToIcrf` read it through SPICE at every epoch, 2.4 µs of every `ToFrame`
+with ICRF at one end, and a custom provider that answered ICRF otherwise is no longer asked, as for the rotation the
+forces read.
+
 The mean equator and equinox of J2000 (EME2000, the dynamical frame) is a different frame: the
 ~23 mas frame bias separates it from the ICRF, about 0.8 m on a LEO position (6,778 km) and 4.7 m on
 a GEO position (42,164 km). No library frame models EME2000. Data labelled EME2000, such as a CCSDS
@@ -384,6 +391,13 @@ The implementation follows the
 nutation and CIO locator coefficient tables were extracted from the source of the IAU SOFA library
 (release 2023-10-11) by the harnesses in `tools/sofa_reference`, which also produce the reference
 values the tests compare against.
+
+The orientations of `TirsFrame`, `CirsFrame` and `TemeFrame` form the products of the chain in nine doubles, not a
+`Matrix` per factor: the terms of `Matrix.Multiply` in the same order, each sine and cosine computed once, so the same
+doubles, and the public matrices of `Iau2006Model` are built from them
+([#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), decided by S. Guillet,
+2026-12-14: 1.2 µs and 1.6 KB less per orientation of TIRS). The series, about 290 sines and cosines per epoch, are the
+rest of its 4.6 µs.
 
 Separately, the native library links the SOFA C library, unmodified, for a few computations made on
 the SPICE side (sidereal time, precession-nutation and UTC/TT conversions in `Frames.cpp` and

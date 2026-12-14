@@ -422,6 +422,18 @@ ephemeris read in TEME, CIRS or TIRS; since [#955](https://github.com/IO-Aerospa
 call taking the lock itself ([The Lock Order](../guides/thread-safety.md#the-lock-order)). A provider still must not
 read `PlanetsAndMoons`, `Stars` or `Barycenters` from code the SPICE lock may hold (#623).
 
+The reads of the native layer call `spkez_c` with the identifiers, not `spkezr_c` with their text: the same states and
+the same messages, `spkezr_c` being the translation of the names, then `spkez_c`, 0.18 µs a read less; a kernel that
+gives a body the name of another body's identifier no longer redirects the read of that identifier
+([#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), a native change for performance,
+decided by S. Guillet, 2026-12-14). A window read in a frame only the library holds (TEME, CIRS, TIRS, an `ItrsFrame`)
+with a light-time correction, from an observer that is not the frame's centre, rotates each state at the epoch of the
+centre (#739) and reads the centre's light time in three batches over the window, the observer and the centre from the
+solar system barycenter at each epoch and the centre at the first corrected epoch, instead of three reads per epoch;
+a later iteration of a converged correction (`CN`, `XCN`) reads one epoch at a time, and so does a window whose batch
+SPICE cannot give, which then throws the error of the read of one epoch: every state the same double (#971, decided by
+S. Guillet, 2026-12-14: the first iteration only).
+
 ### Which provider an object reads
 
 `Configuration.Instance.DataProvider` is the provider of the process, which `SetDataProvider` replaces. The objects

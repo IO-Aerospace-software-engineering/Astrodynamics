@@ -240,6 +240,11 @@ public class Frame : IEquatable<Frame>
     /// Before 11.0.0 each orientation read was kept, by epoch, for the life of the frame (16.5 MB after 100 000 reads of
     /// ITRF93), and the static frames live for the whole process. An orientation added to a <see cref="MemoryDataProvider"/>
     /// at the epoch of the frame's last read is read once the frame has read another epoch.
+    /// The orientation of ICRF to itself (<see cref="ICRF"/>, or a base frame named <c>J2000</c>) is the identity, (1, 0, 0, 0)
+    /// and a zero angular velocity, given without asking the data provider: exactly what SPICE's <c>sxform_c</c> from J2000 to
+    /// J2000 gives, read at every epoch before 12.0.0, 2.4 µs of every <see cref="ToFrame"/> with ICRF at one end; a custom
+    /// provider that answered ICRF otherwise is no longer asked, as for <see cref="GetRotationToICRF"/> (#971, decided by
+    /// S. Guillet, 2026-12-14).
     /// </remarks>
     /// <exception cref="ArgumentException">SPICE knows no frame of the name of this frame: the message names the frame,
     /// SPICE's error its inner exception, and no parameter is named (R25 of #668, decided by S. Guillet, 2026-11-19; before
@@ -249,8 +254,16 @@ public class Frame : IEquatable<Frame>
     {
         if (OrientationCache != null)
             return OrientationCache.GetOrientation(epoch);
+        if (IsIcrf)
+        {
+            return new StateOrientation(Quaternion.Identity, Vector3.Zero, epoch, this);
+        }
+
         return LastOrientation(epoch, _readFromProvider);
     }
+
+    // ICRF, the frame Frame.ICRF or a base frame of its SPICE name, J2000: its orientation to itself is the identity (#971)
+    private bool IsIcrf => GetType() == typeof(Frame) && Name == ICRF.Name;
 
     /// <summary>
     /// The orientation of this frame to ICRF read from the data provider, not through the orientation cache active on the
@@ -468,7 +481,7 @@ public class Frame : IEquatable<Frame>
             return cache.GetRotation(date);
         }
 
-        if (GetType() == typeof(Frame) && Name == ICRF.Name)
+        if (IsIcrf)
         {
             return Quaternion.Identity;
         }

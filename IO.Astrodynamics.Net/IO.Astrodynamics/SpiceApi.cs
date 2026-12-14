@@ -2219,14 +2219,110 @@ public class SpiceApi
         // time, its centre, a propagated spacecraft whose solution takes the lock of its propagator, which no thread may take
         // under the SPICE lock; each SPICE call of the rotation takes the lock itself
         var orbitalParameters = new List<OrbitalParameters.StateVector>(read.Count);
-        foreach (var (epoch, x) in read)
+        var centerReads = managed == null ? null : CenterEpochReads.TryRead(this, read, observer, frame, aberration);
+        for (int i = 0; i < read.Count; i++)
         {
+            var (epoch, x) = read[i];
             orbitalParameters.Add(managed == null
                 ? new OrbitalParameters.StateVector(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, frame)
-                : ToManagedFrame(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, managed, frame, aberration));
+                : centerReads != null
+                    ? centerReads.ToManagedFrame(i, x.Position.Convert(), x.Velocity.Convert(), observer, epoch, managed, frame, aberration)
+                    : ToManagedFrame(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, managed, frame, aberration));
         }
 
         return orbitalParameters;
+    }
+
+    /// <summary>
+    /// The reads of the centre of a managed frame that a window read with a light-time correction rotates at
+    /// (<see cref="Body.CelestialItem.ToManagedFrameAtTheCenterEpoch"/>, #739), batched over the epochs of the window (#971):
+    /// the observer and the centre from the solar system barycenter at each epoch, and the centre at the first corrected
+    /// epoch of its light time, each through <see cref="TryReadEphemerisPoints"/>, the same doubles as the read of one
+    /// epoch; a later iteration of a converged correction, or an epoch the batch does not hold, reads one epoch as before
+    /// (decided by S. Guillet, 2026-12-14: the first iteration only).
+    /// Only for a centre SPICE reads by its identifier (the Earth of TEME, CIRS, TIRS and the ITRS).
+    /// </summary>
+    private sealed class CenterEpochReads
+    {
+        private readonly int _centerId;
+        private readonly Vector3[] _observerPositions, _observerVelocities, _centerPositions, _centerVelocities;
+        private readonly Time[] _corrected;
+        private readonly Vector3[] _correctedPositions, _correctedVelocities;
+
+        private CenterEpochReads(int centerId, Vector3[] observerPositions, Vector3[] observerVelocities, Vector3[] centerPositions,
+            Vector3[] centerVelocities, Time[] corrected, Vector3[] correctedPositions, Vector3[] correctedVelocities)
+        {
+            _centerId = centerId;
+            _observerPositions = observerPositions;
+            _observerVelocities = observerVelocities;
+            _centerPositions = centerPositions;
+            _centerVelocities = centerVelocities;
+            _corrected = corrected;
+            _correctedPositions = correctedPositions;
+            _correctedVelocities = correctedVelocities;
+        }
+
+        // Null where the reads are not batched: no centre epoch, a centre the frame's object gives, or a batch SPICE fails,
+        // whose epochs the read of one epoch reads again and throws for
+        internal static CenterEpochReads TryRead(SpiceApi api, List<(Time Epoch, StateVector State)> read, ILocalizable observer,
+            Frame frame, Aberration aberration)
+        {
+            if (Body.CelestialItem.CenterEpochCenter(frame, observer, aberration) is not { } center ||
+                Body.CelestialItem.CenterEpochObject(frame, center) != null)
+            {
+                return null;
+            }
+
+            int n = read.Count;
+            var epochs = new Time[n];
+            for (int i = 0; i < n; i++)
+            {
+                epochs[i] = read[i].Epoch;
+            }
+
+            int ssb = Barycenters.SolarSystemBarycenter.NaifId;
+            var observerPositions = new Vector3[n];
+            var observerVelocities = new Vector3[n];
+            var centerPositions = new Vector3[n];
+            var centerVelocities = new Vector3[n];
+            if (!api.TryReadEphemerisPoints(epochs, ssb, observer.NaifId, Frame.ICRF, Aberration.None, observerPositions, observerVelocities) ||
+                !api.TryReadEphemerisPoints(epochs, ssb, center, Frame.ICRF, Aberration.None, centerPositions, centerVelocities))
+            {
+                return null;
+            }
+
+            var corrected = new Time[n];
+            for (int i = 0; i < n; i++)
+            {
+                corrected[i] = Body.CelestialItem.FirstCenterEpoch(epochs[i], observerPositions[i], centerPositions[i], aberration);
+            }
+
+            var correctedPositions = new Vector3[n];
+            var correctedVelocities = new Vector3[n];
+            if (!api.TryReadEphemerisPoints(corrected, ssb, center, Frame.ICRF, Aberration.None, correctedPositions, correctedVelocities))
+            {
+                return null;
+            }
+
+            return new CenterEpochReads(center, observerPositions, observerVelocities, centerPositions, centerVelocities, corrected,
+                correctedPositions, correctedVelocities);
+        }
+
+        // The state of read i in the managed frame, as SpiceApi.ToManagedFrame gives it, from the batched reads
+        internal OrbitalParameters.StateVector ToManagedFrame(int i, Vector3 position, Vector3 velocity, ILocalizable observer, Time epoch,
+            Frame managed, Frame frame, Aberration aberration)
+        {
+            var ssb = Barycenters.SolarSystemBarycenter;
+            var icrf = new OrbitalParameters.StateVector(position, velocity, observer, epoch, Frame.ICRF);
+            var observerSsb = new OrbitalParameters.StateVector(_observerPositions[i], _observerVelocities[i], ssb, epoch.ToTdb(), Frame.ICRF);
+            var centerSsb = new OrbitalParameters.StateVector(_centerPositions[i], _centerVelocities[i], ssb, epoch.ToTdb(), Frame.ICRF);
+            var corrected = _corrected[i];
+            int centerId = _centerId;
+            OrbitalParameters.StateVector CenterRead(Time t, double _) => t.EqualsExact(corrected)
+                ? new OrbitalParameters.StateVector(_correctedPositions[i], _correctedVelocities[i], ssb, t.ToTdb(), Frame.ICRF)
+                : Instance.ReadEphemerisRaw(t, ssb, centerId, Frame.ICRF, Aberration.None);
+            return Body.CelestialItem.AtTheCenterEpoch(icrf, managed, frame, observer, aberration, observerSsb, centerSsb, CenterRead);
+        }
     }
 
     // The epochs a native window read takes at most in one call: the size of the native buffers before #563
