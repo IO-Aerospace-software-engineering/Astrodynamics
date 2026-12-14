@@ -47,29 +47,30 @@ public class VariationalExtensionTests : IClassFixture<ReferenceCases>
         _output = output;
     }
 
-    // The worst 1-σ position error of the extension inside a step, in metres, per case: twice the worst over the three
-    // platforms (CI run to be read), the error of the step's own end beside it in the output
+    // The worst 1-σ position error of the extension inside a step, in metres, per case: twice the worst over Linux x64,
+    // Windows x64 and macOS arm64 (CI run 49337105053; the worst in the comment, the error of the step's own end beside
+    // it in the output)
     private static readonly Dictionary<string, double> AccuracyRecords = new()
     {
-        ["R1 1e-09"] = 1e-3,
-        ["R1 1e-11"] = 1e-3,
-        ["R2 1e-09"] = 1e-3,
-        ["R2 1e-11"] = 1e-3,
-        ["R2 1e-11 noise"] = 1e-3,
-        ["R4 1e-11"] = 1e-3,
-        ["R5 1e-09"] = 1e-3,
-        ["R5 1e-11"] = 1e-3,
+        ["R1 1e-09"] = 6.8e-8, // 3.374e-8, macOS arm64
+        ["R1 1e-11"] = 5.0e-10, // 2.471e-10, macOS arm64
+        ["R2 1e-09"] = 8.6e-8, // 4.286e-8, Windows x64
+        ["R2 1e-11"] = 1.2e-9, // 5.754e-10, Linux x64
+        ["R2 1e-11 noise"] = 1.2e-9, // 5.754e-10, Linux x64
+        ["R4 1e-11"] = 1.5e-9, // 7.092e-10, macOS arm64
+        ["R5 1e-09"] = 6.8e-8, // 3.367e-8, the three platforms
+        ["R5 1e-11"] = 4.9e-9, // 2.410e-9, the three platforms
     };
 
-    // The worst error of Q inside a step relative to its scale, with process noise
-    private const double QRecord = 1e-3;
+    // The worst error of Q inside a step relative to its scale, with process noise: twice 4.411e-9, the three platforms
+    private const double QRecord = 8.9e-9;
 
     // Within the error of the step's own end where the measurement shows it (M2 of the design: 0.80 to 1.02 of it over the
-    // cases of the benchmarks; here 0.20 to 0.59 but on R5 at 1e-11, below); the bound leaves the platforms 10 %
+    // cases of the benchmarks; here 0.19 to 0.61 over the three platforms but on R5 at 1e-11, below); the bound leaves the platforms 10 %
     private const double StepErrorRatio = 1.1;
 
     // The last argument: whether the case asserts the extension within the error of the step's end. R5 at 1e-11 (the HEO
-    // of 300 km perigee with drag) does not: 1.20 of it on Linux x64, where the shortened step of 12.0.0 reads its own
+    // of 300 km perigee with drag) does not: 1.20 of it on Linux x64, Windows x64 and macOS arm64, where the shortened step of 12.0.0 reads its own
     // error beside it
     public static TheoryData<string, double, bool, bool> AccuracyCases => new()
     {
@@ -178,7 +179,8 @@ public class VariationalExtensionTests : IClassFixture<ReferenceCases>
 
         // Assert
         _output.WriteLine($"the extension at θ = 1 against the stored end: {worst:E3} m");
-        Assert.True(worst <= 1e-9, $"{worst:E3} m");
+        // Twice the worst over the three platforms, 4.441e-14 m on Windows x64 (CI run 49337105053)
+        Assert.True(worst <= 8.9e-14, $"{worst:E3} m");
     }
 
     /// <summary>
@@ -302,7 +304,8 @@ public class VariationalExtensionTests : IClassFixture<ReferenceCases>
 
         // Assert
         _output.WriteLine($"{name}: Φ against the central differences of the extended state, {worst:E3} relative");
-        Assert.True(worst <= 1e-6, $"{worst:E3}");
+        // Twice the worst over the three platforms (CI run 49337105053): R1 2.655e-8, R2 1.393e-8, the same on all three
+        Assert.True(worst <= (name == "R1" ? 5.4e-8 : 2.8e-8), $"{worst:E3}");
     }
 
     [Fact]

@@ -74,7 +74,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     // 9a1e4bd on Linux x64, 2026-12-14: covariance-step-control-nrlmsise its reads of Φ by 4.3e-10 relative, of Ψ by
     // 2.3e-11, of P by 3.3e-11 and its output covariances by 2.9e-8 (3.7e-8 m²); the conjunction its covariances at TCA by
     // 4.0e-13 relative, its Pc by 1.0e-14 and its options' Pc by 7.4e-14, the TCAs and the misses unchanged. The
-    // covariance scenario holds the hash of the development container until the CI runner's is read from its log
+    // covariance scenario holds the hash of the development container and that of the CI runner (run 49337105053)
     private static readonly Dictionary<string, string[]> Expected = new()
     {
         ["leo-1e-11"] = new[] { "7BE23DD526F65F8DA082258B604D971B3B13BCCFF5BB33075BC3E2F2FD18E4D3" },
@@ -95,7 +95,8 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["maneuvers"] = new[] { "B8DC4BD598CCCBF14AE8A657F65E96C98119367167CE7B5A9E728401F4A7B2EA" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
-            "BEA3A18188FAB6BF1FE7F499832F9FC75E4D9961602DBB089171B11EB66CE748"
+            "BEA3A18188FAB6BF1FE7F499832F9FC75E4D9961602DBB089171B11EB66CE748",
+            "1E5006A5E4095C1731AA83851010E688D31A05A5D4CF6A8C921B939380D3D176"
         },
         ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
         ["moon-central-body"] = new[] { "D95FF93A3A67366A06C5E21AF3056FD8CBD5372339E5BC87F27409A7ED5BED60" },
