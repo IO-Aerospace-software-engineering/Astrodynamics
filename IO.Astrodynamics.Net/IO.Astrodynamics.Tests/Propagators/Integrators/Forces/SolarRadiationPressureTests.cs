@@ -42,6 +42,46 @@ public class SolarRadiationPressureTests
         Assert.Equal(new Vector3(-8.456677063948622E-09, 4.237795744348693E-08, 1.8372880484798083E-08), res, TestHelpers.VectorComparer);
     }
 
+    /// <summary>
+    /// The acceleration is the cannonball's with the nominal solar luminosity of IAU 2015 Resolution B3, 3.828e26 W:
+    /// a = L / (4π c d²) Cr (A/m) ρ̂, written here from the nominal values, at the initial state of R4 (GEO, 2021-03-20
+    /// 12:00 TDB, sunlit; no occulting body), so a flux of 1361.17 W/m² at 1 au, IAU 2015 B3's nominal total solar
+    /// irradiance of 1361 W/m², not the 1367 W/m² of Orekit's and GMAT's defaults, 0.43 % larger (#969).
+    /// </summary>
+    /// <remarks>
+    /// The bound of 1e-12 is not a record of noise (3.1e-16 on Linux, the rounding of a few operations): it tells the
+    /// nominal luminosity from any other constant a library might hold, 4.3e-3 apart for the 1367 W/m² of #969.
+    /// </remarks>
+    [Fact]
+    public void Acceleration_IsTheClosedFormOfTheNominalSolarLuminosity()
+    {
+        const double luminosity = 3.828e26; // W, IAU 2015 Resolution B3
+        const double speedOfLight = 299792458.0; // m/s
+        const double astronomicalUnit = 149597870700.0; // m, IAU 2012 Resolution B2
+        const double mass = 100.0, area = 10.0, cr = 1.5;
+        var epoch = new TimeSystem.Time(2021, 3, 20, 12, 0, 0, TimeScale.TDB);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch);
+        var state = new StateVector(new Vector3(36507910.72789326, 21077844.06044936, 18393.893573089175),
+            new Vector3(-1537.638129248968, 2663.266349417397, 2.3241389227228653), earth, epoch, Frames.Frame.ICRF);
+        var spacecraft = new Spacecraft(-1969, "SRP969", mass, state, 1000.0, new Clock("srp969", 65536), area, 2.2, null,
+            cr);
+        var srp = new SolarRadiationPressure(spacecraft, Array.Empty<CelestialBody>());
+
+        var acceleration = srp.Apply(state);
+
+        var sun = new CelestialBody(Stars.Sun).GetEphemeris(epoch, earth, Frames.Frame.ICRF, Aberration.None).Position;
+        var rho = state.Position - sun;
+        double d = rho.Magnitude();
+        var expected = rho / d * (luminosity / (4.0 * System.Math.PI * speedOfLight * d * d) * cr * area / mass);
+        double relative = (acceleration - expected).Magnitude() / expected.Magnitude();
+        double fluxAtOneAu = acceleration.Magnitude() * mass / (cr * area) * speedOfLight * (d / astronomicalUnit) *
+                             (d / astronomicalUnit);
+        _output.WriteLine($"MEASURE relative {relative:E3}, flux at 1 au {fluxAtOneAu:R} W/m2");
+
+        Assert.True(relative < 1e-12, $"relative difference {relative:E3}");
+        Assert.InRange(fluxAtOneAu, 1360.5, 1361.5);
+    }
+
     [Fact]
     public void ComputeAccelerationWithCr()
     {
