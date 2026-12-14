@@ -2198,7 +2198,9 @@ public class SpiceApi
         // Built before the lock (#623): the observer of a Lagrange point reads Barycenters, whose type initializer takes it
         var observer = CreateObserver(observerId);
         Frame managed;
-        var read = new List<(Time Epoch, StateVector State)>(grid.Length);
+        // The native states of each chunk, in the order of the grid: chunk k holds the epochs k·WindowReadChunk on (#963:
+        // a list of (epoch, state) pairs copied from them cost 80 bytes per state)
+        var chunks = new List<StateVector[]>((grid.Length + WindowReadChunk - 1) / WindowReadChunk);
         lock (lockObject)
         {
             // A managed frame is read in J2000, then rotated (#558)
@@ -2218,22 +2220,20 @@ public class SpiceApi
                     ThrowOnFailedRead(x, frameName, frame);
                 }
 
-                for (int i = 0; i < stateVectors.Length; i++)
-                {
-                    // Labelled with the epoch read, start + i·step in the frame of the window start (#563, #625)
-                    read.Add((chunk[i], stateVectors[i]));
-                }
+                chunks.Add(stateVectors);
             }
         }
 
         // The rotation into a managed frame after the lock (#955, C8): it reads the frame of a spacecraft and, with light
         // time, its centre, a propagated spacecraft whose solution takes the lock of its propagator, which no thread may take
         // under the SPICE lock; each SPICE call of the rotation takes the lock itself
-        var orbitalParameters = new List<OrbitalParameters.StateVector>(read.Count);
-        var centerReads = managed == null ? null : CenterEpochReads.TryRead(this, read, observer, frame, aberration);
-        for (int i = 0; i < read.Count; i++)
+        var orbitalParameters = new List<OrbitalParameters.StateVector>(grid.Length);
+        var centerReads = managed == null ? null : CenterEpochReads.TryRead(this, grid, observer, frame, aberration);
+        for (int i = 0; i < grid.Length; i++)
         {
-            var (epoch, x) = read[i];
+            // Labelled with the epoch read, start + i·step in the frame of the window start (#563, #625)
+            var epoch = grid[i];
+            var x = chunks[i / WindowReadChunk][i % WindowReadChunk];
             orbitalParameters.Add(managed == null
                 ? new OrbitalParameters.StateVector(x.Position.Convert(), x.Velocity.Convert(), observer, epoch, frame)
                 : centerReads != null
@@ -2275,7 +2275,7 @@ public class SpiceApi
 
         // Null where the reads are not batched: no centre epoch, a centre the frame's object gives, or a batch SPICE fails,
         // whose epochs the read of one epoch reads again and throws for
-        internal static CenterEpochReads TryRead(SpiceApi api, List<(Time Epoch, StateVector State)> read, ILocalizable observer,
+        internal static CenterEpochReads TryRead(SpiceApi api, Time[] epochs, ILocalizable observer,
             Frame frame, Aberration aberration)
         {
             if (Body.CelestialItem.CenterEpochCenter(frame, observer, aberration) is not { } center ||
@@ -2284,13 +2284,7 @@ public class SpiceApi
                 return null;
             }
 
-            int n = read.Count;
-            var epochs = new Time[n];
-            for (int i = 0; i < n; i++)
-            {
-                epochs[i] = read[i].Epoch;
-            }
-
+            int n = epochs.Length;
             int ssb = Barycenters.SolarSystemBarycenter.NaifId;
             var observerPositions = new Vector3[n];
             var observerVelocities = new Vector3[n];
