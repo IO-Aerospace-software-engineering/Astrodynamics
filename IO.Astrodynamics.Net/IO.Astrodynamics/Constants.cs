@@ -48,7 +48,8 @@ public static class Constants
     /// 1 au, IAU 2015 B3's nominal total solar irradiance of 1361 W/m² to the four digits of L, a pressure of
     /// 4.540362604480782e-6 N/m². Orekit
     /// (4.56e-6 N/m² at 149597870000 m) and GMAT (1367 W/m² at 149597870.691 km) default to an older flux, 0.43 % larger
-    /// (#969; <c>docs/reference/force-models.md#solarradiationpressure</c>).
+    /// (#969; <c>docs/reference/force-models.md#solarradiationpressure</c>); the library keeps the IAU value, with no
+    /// alignment on either tool (decided by S. Guillet, 2026-12-14).
     /// </summary>
     public const double SolarMeanRadiativeLuminosity = 3.828E+26;
     /// <summary>

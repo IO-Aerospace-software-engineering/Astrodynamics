@@ -28,7 +28,8 @@ public class SolarRadiationPressure : ForceBase
     /// a = L / (4π c d²) Cr (A/m) (1 − ν) ρ̂, ρ the position of the spacecraft relative to the Sun, d = |ρ|, L the nominal
     /// solar luminosity of IAU 2015 Resolution B3 (<see cref="Constants.SolarMeanRadiativeLuminosity"/>): a flux of
     /// 1361.1664654085755 W/m² at 1 au. Orekit's and GMAT's defaults, 4.56e-6 N/m² at 149597870000 m and 1367 W/m² at
-    /// 149597870.691 km, are 0.4325 % and 0.4286 % larger (#969).
+    /// 149597870.691 km, are 0.4325 % and 0.4286 % larger; the library keeps the IAU value (#969, decided by S. Guillet,
+    /// 2026-12-14).
     /// </remarks>
     /// <param name="spacecraft">The spacecraft: sectional area, mass and reflectivity coefficient.</param>
     /// <param name="occultingBodies">

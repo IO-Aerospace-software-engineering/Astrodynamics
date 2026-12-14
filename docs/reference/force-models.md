@@ -79,7 +79,8 @@ relative to the Sun, `d = |ρ|`, `A` the sectional area, `m` the total mass and 
     Other tools default to the older 1367 W/m²: Orekit 14.0 a pressure of 4.56e-6 N/m² at 149597870000 m
     (`SolarRadiationPressure`, read on its source on 2026-12-14), GMAT R2026a a `Flux` of 1367 W/m² at a `Nominal_Sun` of
     149597870.691 km (`SolarRadiationPressure.cpp`, read on its source on 2026-12-14). Their pressures are 0.4325 % and
-    0.4286 % above the library's at the same distance.
+    0.4286 % above the library's at the same distance. The library keeps the IAU value, with no alignment on either tool
+    (decided by S. Guillet, 2026-12-14, [#969](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/969)).
 
     On R4 of the tests (GEO at the March equinox, EGM2008 70×70, the Sun, the Moon and the barycentres of the planets,
     Cr 1.5, A/m 0.1 m²/kg, RK7(8) at 1e-14, one day, one eclipse of 71.8 min), the library's SRP moves the final position
