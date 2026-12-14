@@ -69,6 +69,33 @@ propagator can pass its whole body list, Sun included.
 |----------|---------|-------------|
 | `SolarRadiationCoefficient` (Cr) | 1.0 | Set on the `Spacecraft` constructor |
 
+The acceleration is `a = L☉ / (4π c d²) · Cr · (A / m) · (1 − ν) · ρ̂`, with `ρ` the position of the spacecraft
+relative to the Sun, `d = |ρ|`, `A` the sectional area, `m` the total mass and `ν` the shadow fraction below.
+
+!!! note "The solar flux"
+    `L☉` is the nominal solar luminosity of IAU 2015 Resolution B3, 3.828e26 W (`Constants.SolarMeanRadiativeLuminosity`;
+    confirmed by S. Guillet, 2026-12-14): a flux of 1361.1664654085755 W/m² at 1 au (149597870700 m), a pressure of
+    4.540362604480782e-6 N/m², the resolution's nominal total solar irradiance of 1361 W/m² to the four digits of `L☉`.
+    Other tools default to the older 1367 W/m²: Orekit 14.0 a pressure of 4.56e-6 N/m² at 149597870000 m
+    (`SolarRadiationPressure`, read on its source on 2026-12-14), GMAT R2026a a `Flux` of 1367 W/m² at a `Nominal_Sun` of
+    149597870.691 km (`SolarRadiationPressure.cpp`, read on its source on 2026-12-14). Their pressures are 0.4325 % and
+    0.4286 % above the library's at the same distance. The library keeps the IAU value, with no alignment on either tool
+    (decided by S. Guillet, 2026-12-14, [#969](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/969)).
+
+    On R4 of the tests (GEO at the March equinox, EGM2008 70×70, the Sun, the Moon and the barycentres of the planets,
+    Cr 1.5, A/m 0.1 m²/kg, RK7(8) at 1e-14, one day, one eclipse of 71.8 min), the library's SRP moves the final position
+    by 4.11 km, 148.7 m of it from the eclipse. Orekit's pressure moves it by a further 17.78 m and GMAT's by 17.61 m,
+    0.16 m apart: the gaps of 17.8 m and 17.5 m that a comparison with Orekit 14.0 and GMAT R2025a at their defaults
+    found, those two 0.26 m apart
+    ([#969](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/969)). With the library's flux,
+    GMAT R2026a reproduces the library to 0.13 mm on a GEO case with SRP and the shadows of the Earth and the Moon over 3
+    days (conformance case 010, [Validation](../guides/validation.md#lot-2-drag-srp-heo-and-other-central-bodies)).
+
+    To compare the library with such a tool, give the tool the library's flux: in GMAT `Flux = 1361.1664654085755` and
+    `Nominal_Sun = 149597870.7` (km), as the GMAT references of the tests and the conformance cases do; in Orekit the
+    `SolarRadiationPressure` constructor that takes the reference distance and pressure, 149597870700 m and
+    4.540362604480782e-6 N/m². Otherwise, multiply Cr by 1.004325 (Orekit's default) or 1.004286 (GMAT's) in the library.
+
 !!! note "Shadow fraction"
     The SRP is scaled by `1 − ν`, `ν` the largest shadow fraction of the occulting bodies
     (`CelestialItem.ShadowFraction`): the fraction of the solar disc covered by the disc of the body, 0 in sunlight, 1

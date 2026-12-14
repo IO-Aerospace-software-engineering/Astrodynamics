@@ -25,7 +25,7 @@ namespace IO.Astrodynamics.Propagator.Integrators;
 /// </para>
 /// <para>
 /// Source: P. Stone, Maple worksheets on interpolation for Runge-Kutta schemes, RKinterp8c.mws
-/// (http://www.peterstone.name/Maplepgs/RKinterp.html), to be verified by S. Guillet; the coefficients as rklib (J. Williams,
+/// (http://www.peterstone.name/Maplepgs/RKinterp.html), confirmed by S. Guillet, 2026-12-14; the coefficients as rklib (J. Williams,
 /// BSD-3) carries them in <c>src/rklib_variable_dense.f90</c> (<c>rkdp87_dense_extra_stages</c>,
 /// <c>rkdp87_dense_coefficients</c>), converted there from Stone's polynomial form to the DOPRI form in high-precision
 /// arithmetic, read at 40 digits and written here as the nearest doubles. They meet the 200 order conditions up to order 8
