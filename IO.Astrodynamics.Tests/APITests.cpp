@@ -398,7 +398,9 @@ TEST(API, ReadEphemerisProxyReadsAtTheGivenEpochs)
 }
 
 // #971: the proxies read with spkez_c and the integer identifiers, spkezr_c without the translation of the names it was
-// handed (std::to_string of the same identifiers): the same states, bit for bit, and the same messages
+// handed (std::to_string of the same identifiers): the same states, bit for bit, and the same messages. The comparison
+// with spkezr_c calls CSPICE directly, which links on Linux and macOS only (CMakeLists.txt of the tests): on Windows the
+// reads and the message are checked alone
 TEST(API, ReadEphemerisProxyIsSpkezrOfTheIdentifiers)
 {
     const double epoch{809395200.0}; // 2025 AUG 25 12:00:00 TDB
@@ -410,30 +412,39 @@ TEST(API, ReadEphemerisProxyIsSpkezrOfTheIdentifiers)
         {
             for (const auto *frame : {"J2000", "ECLIPJ2000", "IAU_EARTH"})
             {
+                const auto state = ReadEphemerisAtGivenEpochProxy(epoch, pair[0], pair[1], frame, aberration);
+                ASSERT_TRUE(std::isfinite(state.position.x) && std::isfinite(state.velocity.z))
+                    << pair[0] << " " << pair[1] << " " << aberration << " " << frame << ": " << GetLastErrorProxy();
+#if !defined(_WIN32)
                 SpiceDouble expected[6], lt;
                 spkezr_c(std::to_string(pair[1]).c_str(), epoch, frame, aberration, std::to_string(pair[0]).c_str(), expected, &lt);
                 ASSERT_FALSE(failed_c());
-                const auto state = ReadEphemerisAtGivenEpochProxy(epoch, pair[0], pair[1], frame, aberration);
                 ASSERT_EQ(expected[0] * 1000.0, state.position.x) << pair[0] << " " << pair[1] << " " << aberration << " " << frame;
                 ASSERT_EQ(expected[1] * 1000.0, state.position.y);
                 ASSERT_EQ(expected[2] * 1000.0, state.position.z);
                 ASSERT_EQ(expected[3] * 1000.0, state.velocity.x);
                 ASSERT_EQ(expected[4] * 1000.0, state.velocity.y);
                 ASSERT_EQ(expected[5] * 1000.0, state.velocity.z);
+#endif
             }
         }
     }
 
-    // The message of a read past the coverage, which names the bodies and the epoch
+    // The message of a read past the coverage names the bodies by their identifiers and names, and the epoch
+    const auto state = ReadEphemerisAtGivenEpochProxy(5.0e9, 10, 399, "J2000", "NONE");
+    ASSERT_TRUE(std::isnan(state.position.x));
+    const std::string message = GetLastErrorProxy();
+    ASSERT_NE(std::string::npos, message.find("the state of 399 (EARTH) relative to 10 (SUN) at the ephemeris epoch 2158 JUN 11 20:53:20.000"))
+        << message;
+#if !defined(_WIN32)
     SpiceDouble expected[6], lt;
     spkezr_c("399", 5.0e9, "J2000", "NONE", "10", expected, &lt);
     ASSERT_TRUE(failed_c());
     SpiceChar spkezrMessage[SPICE_ERROR_LMSGLN];
     getmsg_c("LONG", SPICE_ERROR_LMSGLN, spkezrMessage);
     reset_c();
-    const auto state = ReadEphemerisAtGivenEpochProxy(5.0e9, 10, 399, "J2000", "NONE");
-    ASSERT_TRUE(std::isnan(state.position.x));
-    ASSERT_STREQ(spkezrMessage, GetLastErrorProxy());
+    ASSERT_STREQ(spkezrMessage, message.c_str());
+#endif
 }
 
 // A window read past the coverage names the first failed epoch, where SpiceAPI stops (#714, decision 1 of #719, decided
