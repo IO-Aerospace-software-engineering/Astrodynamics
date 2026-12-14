@@ -322,7 +322,55 @@ public sealed class PropagationSolution
     internal (Vector3 position, Vector3 velocity) InterpolateAt(Time epoch)
     {
         var segment = SegmentAt(epoch, out double t);
+        if (InEndBand(segment, t, out double d))
+            return TaylorFromEnd(segment, d);
+
         return Dynamics != null ? Dynamics.StateAt(segment, t) : segment.InterpolateAt(t);
+    }
+
+    // PROTOTYPE #980 (d) (design, not for merge): an RK7(8) read within one tick before the end of the run, where the
+    // labels of a window not given in TDB land (the sub-tick roundings of its two TDB labels), is the exact instant, from
+    // the stored end of the last step: the state by its Taylor expansion of order 2, the variational values by their
+    // first-order kinematic rows (the position rows move by the velocity rows times d), no evaluation of the forces
+    private bool InEndBand(PropagationSegment segment, double t, out double d)
+    {
+        d = 0.0;
+        if (Dynamics == null || WindowEnd == null || _segments.Count == 0 || !ReferenceEquals(segment, _segments[^1]) ||
+            segment.Steps.Count == 0 || segment.EventTime != null)
+            return false;
+
+        d = t - segment.DurationSeconds;
+        return d < 0.0 && d >= -EpochTick;
+    }
+
+    private static (Vector3 Position, Vector3 Velocity) TaylorFromEnd(PropagationSegment segment, double d)
+    {
+        var step = segment.Steps[^1];
+        return (step.EndPosition + step.EndVelocity * d + step.EndAcceleration * (0.5 * d * d),
+            step.EndVelocity + step.EndAcceleration * d);
+    }
+
+    // Y = [Φ | Ψ], 6 rows of columns values: the position rows move by the velocity rows times d
+    private static void KinematicRows(Span<double> y, int columns, double d)
+    {
+        for (int i = 0; i < 3; i++)
+        for (int j = 0; j < columns; j++)
+            y[i * columns + j] += d * y[(i + 3) * columns + j];
+    }
+
+    // C' = C + d (E C + C Eᵀ), E moving the velocity rows onto the position rows, on an m×m covariance whose first six
+    // rows and columns are the state
+    private static void KinematicCovariance(Span<double> c, int m, double d)
+    {
+        var copy = c.ToArray();
+        for (int i = 0; i < m; i++)
+        for (int j = 0; j < m; j++)
+        {
+            double delta = 0.0;
+            if (i < 3) delta += copy[(i + 3) * m + j];
+            if (j < 3) delta += copy[i * m + j + 3];
+            c[i * m + j] = copy[i * m + j] + d * delta;
+        }
     }
 
     /// <summary>
@@ -714,6 +762,15 @@ public sealed class PropagationSolution
                 "The solution holds no covariance: the propagation did not propagate the covariance.");
 
         var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
+        if (!restartState && InEndBand(segment, t, out double d))
+        {
+            Dynamics.StateAndCovarianceAt(segment, segment.DurationSeconds, covariance, false);
+            KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
+            var (p, v) = TaylorFromEnd(segment, d);
+            return new StateVector(p, v, Observer, epoch, Frame,
+                new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+        }
+
         var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, t, covariance, restartState);
         return new StateVector(position, velocity, Observer, epoch, Frame,
             new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
@@ -768,6 +825,13 @@ public sealed class PropagationSolution
     internal void EvaluateVariational(Time epoch, Span<double> y, Span<double> q)
     {
         var segment = VariationalSegmentAt(epoch, out double t);
+        if (InEndBand(segment, t, out double d))
+        {
+            Dynamics.Evaluate(segment, segment.DurationSeconds, y, q);
+            KinematicRows(y, Dynamics.ColumnCount, d);
+            return;
+        }
+
         Dynamics.Evaluate(segment, t, y, q);
     }
 
@@ -785,6 +849,13 @@ public sealed class PropagationSolution
     internal void EvaluateCovariance(Time epoch, Span<double> covariance)
     {
         var segment = VariationalSegmentAt(epoch, out double t);
+        if (InEndBand(segment, t, out double d))
+        {
+            Dynamics.EvaluateCovariance(segment, segment.DurationSeconds, covariance, false);
+            KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
+            return;
+        }
+
         Dynamics.EvaluateCovariance(segment, t, covariance, false);
     }
 
@@ -801,6 +872,13 @@ public sealed class PropagationSolution
     internal void EvaluateExtendedCovariance(Time epoch, Span<double> covariance)
     {
         var segment = VariationalSegmentAt(epoch, out double t);
+        if (InEndBand(segment, t, out double d))
+        {
+            Dynamics.EvaluateCovariance(segment, segment.DurationSeconds, covariance, true);
+            KinematicCovariance(covariance, (int)System.Math.Round(System.Math.Sqrt(covariance.Length)), d);
+            return;
+        }
+
         Dynamics.EvaluateCovariance(segment, t, covariance, true);
     }
 
@@ -889,15 +967,6 @@ public sealed class PropagationSolution
     {
         if (_segments.Count == 0)
             throw new InvalidOperationException("Solution contains no segments.");
-
-        // PROTOTYPE #980 (design, not for merge): the label of the end of the window, in any scale, reads the end of
-        // the run, as the label of its start reads its start
-        if (WindowEnd is { } windowEnd && epoch.ToTdb().DateTime.Ticks == windowEnd.ToTdb().DateTime.Ticks)
-        {
-            var last = _segments[^1];
-            t = last.DurationSeconds;
-            return last;
-        }
 
         for (int i = _segments.Count - 1; i >= 0; i--)
         {
