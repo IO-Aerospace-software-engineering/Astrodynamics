@@ -32,7 +32,8 @@ public class FrameRotationTests
     [Fact]
     public void IcrfToIcrf_IsTheIdentityBitForBit()
     {
-        // The premise of the shortcut of Frame.GetRotationToICRF: SPICE gives exactly (1, 0, 0, 0)
+        // The shortcut of Frame.GetRotationToICRF and, since #971, of GetStateOrientationToIcrf: exactly (1, 0, 0, 0), which
+        // SPICE gives (EphemerisReadCostTests.IcrfToIcrf_IsSpiceIdentityBitForBit)
         foreach (var epoch in Epochs)
         {
             AssertSameBits(Quaternion.Identity, Frames.Frame.ICRF.GetStateOrientationToIcrf(epoch).Rotation);

@@ -1188,7 +1188,7 @@ static IO::Astrodynamics::API::DTO::StateVectorDTO ReadStateAt(double epoch, int
     IO::Astrodynamics::API::DTO::StateVectorDTO stateVectorDto;
     SpiceDouble sv[6];
     SpiceDouble lt;
-    spkezr_c(std::to_string(targetId).c_str(), epoch, frame, aberration, std::to_string(observerId).c_str(), sv, &lt);
+    spkez_c(targetId, epoch, frame, aberration, observerId, sv, &lt);
 
     stateVectorDto.centerOfMotionId = observerId;
 

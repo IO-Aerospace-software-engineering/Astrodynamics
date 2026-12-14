@@ -99,11 +99,15 @@ public static class Iau2006Model
         // Product: M_sofa = iauRx(-eps) * iauRz(-psi) * iauRx(phib) * iauRz(gamb)
         // SOFA rotation matrices are transposed relative to Matrix.CreateRotationMatrix*: iauR(a) = CreateRotationMatrix(-a)
         // So negate all angles. Outermost (last SOFA op) is leftmost in chain.
-        return Matrix.CreateRotationMatrixX(eps)
-            .Multiply(Matrix.CreateRotationMatrixZ(psi))
-            .Multiply(Matrix.CreateRotationMatrixX(-phib))
-            .Multiply(Matrix.CreateRotationMatrixZ(-gamb));
+        return FukushimaWilliams(gamb, phib, psi, eps).ToMatrix();
     }
+
+    // FukushimaWilliamsMatrix without allocation, the same doubles (#971)
+    internal static Rotation3 FukushimaWilliams(double gamb, double phib, double psi, double eps) =>
+        Rotation3.X(eps)
+            .Multiply(Rotation3.Z(psi))
+            .Multiply(Rotation3.X(-phib))
+            .Multiply(Rotation3.Z(-gamb));
 
     /// <summary>
     /// Computes IAU 2006 precession angles (Lieske parameterization) in radians.
@@ -202,10 +206,10 @@ public static class Iau2006Model
     /// </summary>
     public static (double X, double Y) CipXY(double t)
     {
-        var npb = NpbMatrix(t);
+        var npb = Npb(t);
 
         // CIP coordinates: X = NPB[2][0], Y = NPB[2][1]
-        return (npb.Get(2, 0), npb.Get(2, 1));
+        return (npb.M20, npb.M21);
     }
 
     /// <summary>
@@ -214,12 +218,15 @@ public static class Iau2006Model
     /// NPB = R1(-(epsa+deps)) * R3(-(psib+dpsi)) * R1(phib) * R3(gamb)
     /// Following SOFA iauPn06a → iauPn06 → iauFw2m.
     /// </summary>
-    internal static Matrix NpbMatrix(double t)
+    internal static Matrix NpbMatrix(double t) => Npb(t).ToMatrix();
+
+    // NpbMatrix without allocation, the same doubles (#971)
+    private static Rotation3 Npb(double t)
     {
         var (gamb, phib, psib, epsa) = FukushimaWilliamsAngles(t);
         var (dpsi, deps) = Nutation(t);
 
-        return FukushimaWilliamsMatrix(gamb, phib, psib + dpsi, epsa + deps);
+        return FukushimaWilliams(gamb, phib, psib + dpsi, epsa + deps);
     }
 
     /// <summary>
@@ -268,7 +275,10 @@ public static class Iau2006Model
     /// and CIO locator s. Transforms from GCRS (the ICRF axes) to CIRS.
     /// IERS Conventions 2010, Eq. 5.1.
     /// </summary>
-    public static Matrix PrecessionNutationMatrix(double x, double y, double s)
+    public static Matrix PrecessionNutationMatrix(double x, double y, double s) => PrecessionNutation(x, y, s).ToMatrix();
+
+    // PrecessionNutationMatrix without allocation, the same doubles (#971)
+    internal static Rotation3 PrecessionNutation(double x, double y, double s)
     {
         double r2 = x * x + y * y;
         double e = (r2 > 0.0) ? System.Math.Atan2(y, x) : 0.0;
@@ -277,9 +287,9 @@ public static class Iau2006Model
         // SOFA iauC2ixys left-accumulates: Rz(e), Ry(d), Rz(-(e+s))
         // Product: M_sofa = iauRz(-(e+s)) * iauRy(d) * iauRz(e)
         // Negate all angles. Outermost (last SOFA op) is leftmost in chain.
-        return Matrix.CreateRotationMatrixZ(e + s)
-            .Multiply(Matrix.CreateRotationMatrixY(-d))
-            .Multiply(Matrix.CreateRotationMatrixZ(-e));
+        return Rotation3.Z(e + s)
+            .Multiply(Rotation3.Y(-d))
+            .Multiply(Rotation3.Z(-e));
     }
 
     /// <summary>

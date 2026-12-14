@@ -64,7 +64,7 @@ public sealed class TirsFrame : Frame
         // Build Q(t), the CIO-based precession-nutation matrix (ICRF -> CIRS).
         var (x, y) = Iau2006Model.CipXY(t);
         double s = Iau2006Model.CioLocator(t, x, y);
-        var qt = Iau2006Model.PrecessionNutationMatrix(x, y, s);
+        var qt = Iau2006Model.PrecessionNutation(x, y, s);
 
         // Earth Rotation Angle
         // Two-part Julian date (J2000 + days elapsed), so that the ERA keeps the 0.1 µs resolution of the epoch; inside a
@@ -74,7 +74,7 @@ public sealed class TirsFrame : Frame
         double era = Iau2006Model.EarthRotationAngle(jdUt1High, jdUt1Low);
 
         // Compose the inverse of the standard ICRF -> TIRS chain to obtain TIRS -> ICRF.
-        var eraMatrix = Matrix.CreateRotationMatrixZ(era);
+        var eraMatrix = Rotation3.Z(era);
         var tirs2icrf = qt.Transpose().Multiply(eraMatrix);
         var rotation = tirs2icrf.ToQuaternion();
 

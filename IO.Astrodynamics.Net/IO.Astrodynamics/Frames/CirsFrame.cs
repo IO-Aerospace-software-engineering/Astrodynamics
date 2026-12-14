@@ -36,7 +36,7 @@ public sealed class CirsFrame : Frame
 
         var (x, y) = Iau2006Model.CipXY(t);
         double s = Iau2006Model.CioLocator(t, x, y);
-        var qt = Iau2006Model.PrecessionNutationMatrix(x, y, s);
+        var qt = Iau2006Model.PrecessionNutation(x, y, s);
 
         // This API returns source -> ICRF, so transpose Q(t) to obtain CIRS -> ICRF.
         var cirs2icrf = qt.Transpose();
@@ -53,7 +53,7 @@ public sealed class CirsFrame : Frame
     {
         var (x, y) = Iau2006Model.CipXY(t);
         double s = Iau2006Model.CioLocator(t, x, y);
-        return Iau2006Model.PrecessionNutationMatrix(x, y, s).Transpose().ToQuaternion().NormalizeOrZero();
+        return Iau2006Model.PrecessionNutation(x, y, s).Transpose().ToQuaternion().NormalizeOrZero();
     }
 
     private static Vector3 ComputeAngularVelocity(double t)

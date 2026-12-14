@@ -249,8 +249,16 @@ public class Frame : IEquatable<Frame>
     {
         if (OrientationCache != null)
             return OrientationCache.GetOrientation(epoch);
+        if (IsIcrf)
+        {
+            return new StateOrientation(Quaternion.Identity, Vector3.Zero, epoch, this);
+        }
+
         return LastOrientation(epoch, _readFromProvider);
     }
+
+    // ICRF, the frame Frame.ICRF or a base frame of its SPICE name, J2000: its orientation to itself is the identity
+    private bool IsIcrf => GetType() == typeof(Frame) && Name == ICRF.Name;
 
     /// <summary>
     /// The orientation of this frame to ICRF read from the data provider, not through the orientation cache active on the
@@ -468,7 +476,7 @@ public class Frame : IEquatable<Frame>
             return cache.GetRotation(date);
         }
 
-        if (GetType() == typeof(Frame) && Name == ICRF.Name)
+        if (IsIcrf)
         {
             return Quaternion.Identity;
         }

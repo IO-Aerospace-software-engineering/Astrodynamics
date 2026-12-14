@@ -529,40 +529,51 @@ public readonly record struct Matrix
             throw new InvalidOperationException($"Only a 3 × 3 matrix is a rotation with a quaternion; this one is {Rows} × {Columns}.");
         }
 
+        var d = Data;
+        return RotationQuaternion(d[0, 0], d[0, 1], d[0, 2], d[1, 0], d[1, 1], d[1, 2], d[2, 0], d[2, 1], d[2, 2]);
+    }
+
+    /// <summary>
+    /// The quaternion of the 3 × 3 rotation matrix of the terms m[i, j], <see cref="ToQuaternion"/>'s arithmetic, shared
+    /// with the allocation-free rotations of the IAU chain (#971).
+    /// </summary>
+    internal static Quaternion RotationQuaternion(double m00, double m01, double m02, double m10, double m11, double m12,
+        double m20, double m21, double m22)
+    {
         double q0, q1, q2, q3;
-        double trace = Data[0, 0] + Data[1, 1] + Data[2, 2];  // Sum of diagonal elements
+        double trace = m00 + m11 + m22;  // Sum of diagonal elements
         double s;
 
         if (trace > 0)
         {
             s = System.Math.Sqrt(trace + 1.0) * 2; // 4 * q0
             q0 = 0.25 * s;
-            q1 = (Data[2, 1] - Data[1, 2]) / s;
-            q2 = (Data[0, 2] - Data[2, 0]) / s;
-            q3 = (Data[1, 0] - Data[0, 1]) / s;
+            q1 = (m21 - m12) / s;
+            q2 = (m02 - m20) / s;
+            q3 = (m10 - m01) / s;
         }
-        else if ((Data[0, 0] > Data[1, 1]) && (Data[0, 0] > Data[2, 2]))
+        else if ((m00 > m11) && (m00 > m22))
         {
-            s = System.Math.Sqrt(1.0 + Data[0, 0] - Data[1, 1] - Data[2, 2]) * 2; // 4 * q1
-            q0 = (Data[2, 1] - Data[1, 2]) / s;
+            s = System.Math.Sqrt(1.0 + m00 - m11 - m22) * 2; // 4 * q1
+            q0 = (m21 - m12) / s;
             q1 = 0.25 * s;
-            q2 = (Data[0, 1] + Data[1, 0]) / s;
-            q3 = (Data[0, 2] + Data[2, 0]) / s;
+            q2 = (m01 + m10) / s;
+            q3 = (m02 + m20) / s;
         }
-        else if (Data[1, 1] > Data[2, 2])
+        else if (m11 > m22)
         {
-            s = System.Math.Sqrt(1.0 + Data[1, 1] - Data[0, 0] - Data[2, 2]) * 2; // 4 * q2
-            q0 = (Data[0, 2] - Data[2, 0]) / s;
-            q1 = (Data[0, 1] + Data[1, 0]) / s;
+            s = System.Math.Sqrt(1.0 + m11 - m00 - m22) * 2; // 4 * q2
+            q0 = (m02 - m20) / s;
+            q1 = (m01 + m10) / s;
             q2 = 0.25 * s;
-            q3 = (Data[1, 2] + Data[2, 1]) / s;
+            q3 = (m12 + m21) / s;
         }
         else
         {
-            s = System.Math.Sqrt(1.0 + Data[2, 2] - Data[0, 0] - Data[1, 1]) * 2; // 4 * q3
-            q0 = (Data[1, 0] - Data[0, 1]) / s;
-            q1 = (Data[0, 2] + Data[2, 0]) / s;
-            q2 = (Data[1, 2] + Data[2, 1]) / s;
+            s = System.Math.Sqrt(1.0 + m22 - m00 - m11) * 2; // 4 * q3
+            q0 = (m10 - m01) / s;
+            q1 = (m02 + m20) / s;
+            q2 = (m12 + m21) / s;
             q3 = 0.25 * s;
         }
 

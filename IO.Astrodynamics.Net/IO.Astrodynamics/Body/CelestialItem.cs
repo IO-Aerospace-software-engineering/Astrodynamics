@@ -938,13 +938,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     internal static StateVector ToManagedFrameAtTheCenterEpoch(StateVector corrected, Frame managed, Frame frame, ILocalizable observer,
         Aberration aberration)
     {
-        if (aberration == Aberration.None)
-        {
-            return null;
-        }
-
-        int? center = SpiceApi.NonInertialFrameCenter(frame);
-        if (center == null || center == observer.NaifId)
+        if (CenterEpochCenter(frame, observer, aberration) is not { } center)
         {
             return null;
         }
@@ -952,22 +946,74 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         var epoch = corrected.Epoch;
         var ssb = Barycenters.SolarSystemBarycenter;
         var observerSsb = SpiceApi.Instance.ReadEphemerisRaw(epoch, ssb, observer.NaifId, Frame.ICRF, Aberration.None);
-        ILocalizable centerObject = frame switch
+        var centerRead = CenterEpochRead(frame, center, ssb);
+        return AtTheCenterEpoch(corrected, managed, frame, observer, aberration, observerSsb, centerRead(epoch, 0.0), centerRead);
+    }
+
+    /// <summary>
+    /// The centre of <paramref name="frame"/> whose epoch a read with <paramref name="aberration"/> from
+    /// <paramref name="observer"/> rotates at (<see cref="ToManagedFrameAtTheCenterEpoch"/>), or null where the read is
+    /// rotated at its epoch: <see cref="Aberration.None"/>, a frame without a centre, a frame centred on the observer.
+    /// </summary>
+    internal static int? CenterEpochCenter(Frame frame, ILocalizable observer, Aberration aberration)
+    {
+        if (aberration == Aberration.None)
         {
-            SiteFrame { Site: var site } when site.NaifId == center => site,
-            Spacecraft.SpacecraftFrame { Spacecraft: var spacecraft } when spacecraft.NaifId == center => spacecraft,
-            _ => null
-        };
-        int centerId = center.Value;
-        Func<Time, double, StateVector> centerRead = centerObject != null
+            return null;
+        }
+
+        int? center = SpiceApi.NonInertialFrameCenter(frame);
+        return center == null || center == observer.NaifId ? null : center;
+    }
+
+    /// <summary>
+    /// The object that gives the centre of <paramref name="frame"/>, <paramref name="center"/>, at the epoch of a read
+    /// (<see cref="ToManagedFrameAtTheCenterEpoch"/>): the frame's site or spacecraft when it is that centre, null for a centre
+    /// SPICE reads by its identifier (the Earth of TEME, CIRS, TIRS and the ITRS).
+    /// </summary>
+    internal static ILocalizable CenterEpochObject(Frame frame, int center) => frame switch
+    {
+        SiteFrame { Site: var site } when site.NaifId == center => site,
+        Spacecraft.SpacecraftFrame { Spacecraft: var spacecraft } when spacecraft.NaifId == center => spacecraft,
+        _ => null
+    };
+
+    // The read of the centre of a frame from the solar system barycenter at a corrected epoch, given the shift that reached it
+    private static Func<Time, double, StateVector> CenterEpochRead(Frame frame, int centerId, CelestialItem ssb)
+    {
+        var centerObject = CenterEpochObject(frame, centerId);
+        return centerObject != null
             ? (t, shift) => ApparentPositionReader.StateAtCorrectedEpoch(centerObject, t, ssb, shift)
             : (t, _) => SpiceApi.Instance.ReadEphemerisRaw(t, ssb, centerId, Frame.ICRF, Aberration.None);
-        var centerSsb = centerRead(epoch, 0.0);
+    }
+
+    /// <summary>
+    /// <see cref="ToManagedFrameAtTheCenterEpoch"/> of the observer and the centre already read from the solar system
+    /// barycenter at the epoch of the read, <paramref name="observerSsb"/> and <paramref name="centerSsb"/>, the centre read
+    /// at its corrected epochs by <paramref name="centerRead"/>: the same arithmetic, so that a window read gives them from
+    /// its batched reads (#971).
+    /// </summary>
+    internal static StateVector AtTheCenterEpoch(StateVector corrected, Frame managed, Frame frame, ILocalizable observer,
+        Aberration aberration, StateVector observerSsb, StateVector centerSsb, Func<Time, double, StateVector> centerRead)
+    {
+        var epoch = corrected.Epoch;
+        var ssb = Barycenters.SolarSystemBarycenter;
         var centerRelative = new StateVector(centerSsb.Position - observerSsb.Position, centerSsb.Velocity - observerSsb.Velocity, observer, epoch,
             Frame.ICRF);
         CorrectFromAberrationCB(centerRead, epoch, observer, LightTimeOnly(aberration), centerRelative, observerSsb, ssb, out double centerLightTime,
             out double centerLightTimeRate);
         return RotatedAtTheCenterEpoch(corrected, managed, frame, observer, LightTimeIterations(aberration).Sign, centerLightTime, centerLightTimeRate);
+    }
+
+    /// <summary>
+    /// The first epoch at which <see cref="AtTheCenterEpoch"/> reads the centre after the epoch of the read: t ∓ lt₀, lt₀
+    /// the geometric light time |centre − observer| / c, as the iteration of <c>spkltc</c> forms it, so that a window read
+    /// reads the centre there in one batch (#971).
+    /// </summary>
+    internal static Time FirstCenterEpoch(in Time epoch, in Vector3 observerSsbPosition, in Vector3 centerSsbPosition, Aberration aberration)
+    {
+        double lightTime = (centerSsbPosition - observerSsbPosition).Magnitude() / Constants.SpeedOfLight;
+        return ApparentPositionReader.Shift(epoch, LightTimeIterations(aberration).Sign * lightTime);
     }
 
     /// <summary>
