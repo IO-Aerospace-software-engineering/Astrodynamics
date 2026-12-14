@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The probe of the design of #970. Its assembly takes the name of the conformance runner, which the library lists in
+         InternalsVisibleTo, so that it reads the internals of a solution without changing the library (the rule of
+         tools/design_961). Removed before the merge. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <AssemblyName>IO.Astrodynamics.ConformanceRunner</AssemblyName>
+        <RootNamespace>Design970</RootNamespace>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <TieredPGO>true</TieredPGO>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../../IO.Astrodynamics.Net/IO.Astrodynamics/IO.Astrodynamics.csproj" />
+    </ItemGroup>
+
+</Project>
