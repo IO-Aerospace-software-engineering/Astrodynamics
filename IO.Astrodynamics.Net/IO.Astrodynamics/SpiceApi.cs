@@ -2238,7 +2238,8 @@ public class SpiceApi
     /// (<see cref="Body.CelestialItem.ToManagedFrameAtTheCenterEpoch"/>, #739), batched over the epochs of the window (#971):
     /// the observer and the centre from the solar system barycenter at each epoch, and the centre at the first corrected
     /// epoch of its light time, each through <see cref="TryReadEphemerisPoints"/>, the same doubles as the read of one
-    /// epoch; a later iteration of a converged correction, or an epoch the batch does not hold, reads one epoch as before.
+    /// epoch; a later iteration of a converged correction, or an epoch the batch does not hold, reads one epoch as before
+    /// (decided by S. Guillet, 2026-12-14: the first iteration only).
     /// Only for a centre SPICE reads by its identifier (the Earth of TEME, CIRS, TIRS and the ITRS).
     /// </summary>
     private sealed class CenterEpochReads
