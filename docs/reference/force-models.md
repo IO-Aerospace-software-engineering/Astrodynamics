@@ -74,7 +74,7 @@ relative to the Sun, `d = |ρ|`, `A` the sectional area, `m` the total mass and 
 
 !!! note "The solar flux"
     `L☉` is the nominal solar luminosity of IAU 2015 Resolution B3, 3.828e26 W (`Constants.SolarMeanRadiativeLuminosity`;
-    to be verified by S. Guillet): a flux of 1361.1664654085755 W/m² at 1 au (149597870700 m), a pressure of
+    confirmed by S. Guillet, 2026-12-14): a flux of 1361.1664654085755 W/m² at 1 au (149597870700 m), a pressure of
     4.540362604480782e-6 N/m², the resolution's nominal total solar irradiance of 1361 W/m² to the four digits of `L☉`.
     Other tools default to the older 1367 W/m²: Orekit 14.0 a pressure of 4.56e-6 N/m² at 149597870000 m
     (`SolarRadiationPressure`, read on its source on 2026-12-14), GMAT R2026a a `Flux` of 1367 W/m² at a `Nominal_Sun` of
