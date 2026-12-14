@@ -127,6 +127,22 @@ epoch 2000 JAN 01 12:00:00.000"), the `Site` constructor reading the site at J20
 (`ReadEphemeris(epoch, 399, 399786, ...)`) needs neither: with `Aberration.None`, read the site as target from the
 observer and negate the state (with LT, CN or +S the negation is not the state `spkezr` gives).
 
+The observer of the reads by identifiers is built once per generation of the kernel pool ([#975](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/975),
+decided by S. Guillet, 2026-12-14): while the provider of the process is the same `SpiceDataProvider` (that exact type,
+a subclass can answer otherwise) and no `LoadKernels` or `ReloadKernels` that hands SPICE a file, `UnloadKernels` or
+`ClearKernels` changed the pool, the reads by identifiers of one observer, of one epoch or over a window, label their
+states with one instance, built at the first of them; a build that throws keeps nothing, so every read throws as before.
+The states and the observer's data are bit for bit those of an observer built at each read, and equality, by NAIF
+identifier, is unchanged; what changes is the instance: `ReferenceEquals(a.Observer, b.Observer)` holds between two such
+reads, and the `Satellites` of that observer list the items built about any state it labelled (held weakly), where an
+observer built at each read listed only its own. Another provider, whose data can change without a change of the kernel
+pool (`MemoryDataProvider.AddCelestialBodyInfo`), builds the observer at every read. As for the static bodies (below),
+the unload of a file a writer replaces and a binary kernel the registry drops once its file is deleted do not change the
+generation. Before, each read built its observer, the whole cost of a read of one epoch: 100 to 180 µs and 19.5 KB for
+the Moon, about 40 times the window read per state; 4.7 ms instead of 116 ms for 1000 reads of the Earth from the Moon
+in ICRF, 26 ms instead of 153 ms in TIRS with LT (`EpochReadBenchmarks`, a cloud container, Linux x64), the read of the
+frame's centre from the solar system barycentre, by identifiers, building its barycentre once too.
+
 SPICE takes a kernel path of at most 255 characters (NAIF, SPICE Kernel Required Reading, "Recommendations on Kernel
 File Naming"). `LoadKernels` hands it the full path, so a longer one fails with `SPICE(FILENAMETOOLONG)`; the native
 writers `WriteEphemeris` and `WriteOrientation` throw `ArgumentException` for such a target before they write, where
@@ -444,6 +460,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 |--------|-------------------|
 | An object the caller builds: `new CelestialBody(...)`, `new Site(...)`, `new Frame(name)`, a spacecraft | The provider set when it is built, for its life |
 | A static body: `PlanetsAndMoons.EarthBody`, `MoonBody`, `Stars.SunBody`, the `Barycenters` | The provider of its first read that succeeds, for its life (see below) |
+| The observer of `SpiceApi.ReadEphemeris` by identifiers | The provider of the process at the read; on a `SpiceDataProvider`, one instance per identifier and generation of the kernel pool, built at its first read (#975) |
 | A static frame: `Frame.ICRF`, `Frame.ECLIPJ2000`, `Frame.ITRF93` and the other SPICE frames of `Frame` | The provider of the process at each transform (11.0.0; before, the provider set when the type `Frame` was first used, for the life of the process) |
 | A managed frame of the IAU chain: `Frame.TEME`, `Frame.CIRS`, `Frame.TIRS`, a `TirsFrame`, `TemeFrame` or `ItrsFrame` built with Earth orientation parameters | No provider: the library computes it, from its own Earth orientation parameters (11.2.0 for `ItrsFrame`) |
 

@@ -2177,7 +2177,18 @@ public class SpiceApi
     /// constructor reads the site at J2000 TDB: its SPK must cover that epoch, or the read throws
     /// <see cref="InvalidOperationException"/>. Neither condition applies to the site as target: with
     /// <see cref="Aberration.None"/>, read the site as target from the observer and negate the state (documented in the
-    /// fourth round of #668).</remarks>
+    /// fourth round of #668).
+    /// <para>The observer is built from its identifier once per generation of the kernel pool (#975, decided by
+    /// S. Guillet, 2026-12-14): while the global data provider is the same <see cref="SpiceDataProvider"/> (that exact
+    /// type) and no <c>LoadKernels</c>, <c>ReloadKernels</c>, <c>UnloadKernels</c> or <c>ClearKernels</c> changed the pool,
+    /// the reads by identifiers of one observer label their states with one instance: the values are those of an observer
+    /// built at each read, bit for bit, and equality (by NAIF identifier) is unchanged, but
+    /// <c>ReferenceEquals(a.Observer, b.Observer)</c> holds between two such reads, and the <c>Satellites</c> of that
+    /// observer list the items built about any state it labelled (held weakly, #676), where an observer built at each read
+    /// listed only its own. Another provider builds the observer at every read. The unload of a file a writer replaces and
+    /// a binary kernel dropped once its file is deleted do not change the generation, as for the static objects of
+    /// <see cref="Barycenters"/>, <see cref="PlanetsAndMoons"/> and <see cref="Stars"/>. Before, every read built its
+    /// observer, about 40 times the cost of the window read per state.</para></remarks>
     public IEnumerable<OrbitalParameters.StateVector> ReadEphemeris(TimeSystem.Window searchWindow,
         int observerId, int targetId, Frame frame,
         Aberration aberration, TimeSpan stepSize)
@@ -2436,7 +2447,18 @@ public class SpiceApi
     /// constructor reads the site at J2000 TDB: its SPK must cover that epoch, or the read throws
     /// <see cref="InvalidOperationException"/>. Neither condition applies to the site as target: with
     /// <see cref="Aberration.None"/>, read the site as target from the observer and negate the state (documented in the
-    /// fourth round of #668).</remarks>
+    /// fourth round of #668).
+    /// <para>The observer is built from its identifier once per generation of the kernel pool (#975, decided by
+    /// S. Guillet, 2026-12-14): while the global data provider is the same <see cref="SpiceDataProvider"/> (that exact
+    /// type) and no <c>LoadKernels</c>, <c>ReloadKernels</c>, <c>UnloadKernels</c> or <c>ClearKernels</c> changed the pool,
+    /// the reads by identifiers of one observer label their states with one instance: the values are those of an observer
+    /// built at each read, bit for bit, and equality (by NAIF identifier) is unchanged, but
+    /// <c>ReferenceEquals(a.Observer, b.Observer)</c> holds between two such reads, and the <c>Satellites</c> of that
+    /// observer list the items built about any state it labelled (held weakly, #676), where an observer built at each read
+    /// listed only its own. Another provider builds the observer at every read. The unload of a file a writer replaces and
+    /// a binary kernel dropped once its file is deleted do not change the generation, as for the static objects of
+    /// <see cref="Barycenters"/>, <see cref="PlanetsAndMoons"/> and <see cref="Stars"/>. Before, every read built its
+    /// observer, about 40 times the cost of the window read per state.</para></remarks>
     public OrbitalParameters.StateVector ReadEphemeris(Time epoch, int observerId,
         int targetId, Frame frame, Aberration aberration)
     {
@@ -2447,14 +2469,54 @@ public class SpiceApi
     }
 
     /// <summary>
-    /// The observer of the reads by identifiers: a <see cref="Surface.Site"/> for a site identifier of a body SPICE names
+    /// The observer of the reads by identifiers (<see cref="BuildObserver"/>), kept per identifier while the kernel pool
+    /// does not change (#975, decided by S. Guillet, 2026-12-14): an observer built when the global data provider is a
+    /// <see cref="SpiceDataProvider"/> (that exact type) is held with that provider and the generation of the kernel pool
+    /// read before the build (<see cref="KernelPoolGeneration"/>), and a later read whose global provider is the same
+    /// instance at the same generation takes it, the rule of the data of the static objects of <see cref="Barycenters"/>,
+    /// <see cref="PlanetsAndMoons"/> and <see cref="Stars"/> (third round of #668). Any other provider, whose data can change
+    /// without a change of the kernel pool, builds the observer at every read. A build that throws holds nothing, so that
+    /// every read throws as before; two threads may both build, and each returns its own. Before, every read built its
+    /// observer (100 to 180 µs for the Moon, 40 times the window read per state, #975). The data the build reads hold for
+    /// one generation: the unload of a file a writer replaces and the files the registry forgets once deleted
+    /// (<c>ForgetDroppedKernels</c>) do not raise it, as for the static objects.
+    /// </summary>
+    private ILocalizable CreateObserver(int observerId)
+    {
+        var provider = Configuration.Instance.DataProvider;
+        bool held = provider != null && provider.GetType() == typeof(SpiceDataProvider);
+        if (held && Observers.TryGetValue(observerId, out var entry) && ReferenceEquals(entry.Provider, provider) &&
+            entry.Generation == KernelPoolGeneration)
+        {
+            return entry.Observer;
+        }
+
+        // The generation before the build: a change of the pool during it leaves the entry to be built again
+        long generation = KernelPoolGeneration;
+        var observer = BuildObserver(observerId);
+        if (held)
+        {
+            Observers[observerId] = new ObserverEntry(provider, generation, observer);
+        }
+
+        return observer;
+    }
+
+    // An observer of the reads by identifiers, with the provider and the generation of the kernel pool it was built at
+    private sealed record ObserverEntry(IDataProvider Provider, long Generation, ILocalizable Observer);
+
+    // The observers of the reads by identifiers, per identifier, each entry replaced whole (#975)
+    private static readonly ConcurrentDictionary<int, ObserverEntry> Observers = new();
+
+    /// <summary>
+    /// Builds the observer of the reads by identifiers: a <see cref="Surface.Site"/> for a site identifier of a body SPICE names
     /// (<see cref="IsSiteOfNamedBody"/>), from the kernels (<see cref="CreateKernelSite"/>); an object of the kernels read
     /// by its identifier for one whose body SPICE does not name (<see cref="CreateKernelObject"/>, NOTO and NEW NORCIA,
     /// #750: before, the site of a body 398, which threw), the object <see cref="CelestialItem.Create"/> builds for them
     /// (#760); otherwise <see cref="CelestialItem.Create"/> (#672). Built before the lock (#623). The CLI builds its objects
     /// by identifier the same way (<c>Helpers.CreateLocalizable</c>).
     /// </summary>
-    private ILocalizable CreateObserver(int observerId)
+    internal ILocalizable BuildObserver(int observerId)
     {
         if (IsSiteOfNamedBody(observerId))
         {
