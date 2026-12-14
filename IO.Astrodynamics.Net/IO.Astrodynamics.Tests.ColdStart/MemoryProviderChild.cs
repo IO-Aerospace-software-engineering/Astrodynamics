@@ -116,6 +116,7 @@ internal static class MemoryProviderChild
                 within.InitialOrbitalParameters.ToStateVector().Position == new Vector3(4.6e6, 0.0, 0.0));
             CheckPropagationWithoutOrientations(within);
             CheckEphemerisCacheReadsEachEpoch(within);
+            CheckReadByIdentifiersBuildsItsObserver();
 
             // The Moon with its own info only
             CheckWithoutOrbit("memory, the Moon's info only", Build(301, T0, MoonInfo));
@@ -707,6 +708,22 @@ internal static class MemoryProviderChild
         }
 
         throw new InvalidOperationException($"Failed: {label}, no InvalidOperationException");
+    }
+
+    /// <summary>
+    /// A read by identifiers on a provider other than <see cref="SpiceDataProvider"/> builds its observer at every read
+    /// (#975, decided by S. Guillet, 2026-12-14): the provider's data can change without a change of the kernel pool, so the
+    /// observer of the SPICE provider, kept per generation of the pool, is not kept here. SPICE reads the state; the observer
+    /// is the provider's Earth.
+    /// </summary>
+    private static void CheckReadByIdentifiersBuildsItsObserver()
+    {
+        var first = SpiceApi.Instance.ReadEphemeris(T0, 399, 301, Frame.ICRF, Aberration.None);
+        var second = SpiceApi.Instance.ReadEphemeris(T0, 399, 301, Frame.ICRF, Aberration.None);
+        Check("memory, a read by identifiers builds its observer at each read", !ReferenceEquals(first.Observer, second.Observer));
+        Check("memory, the observer of a read by identifiers is the provider's",
+            first.Observer is CelestialBody earth && earth.EquatorialRadius == EarthInfo.Radii.X && earth.GM == EarthInfo.GM);
+        Check("memory, the reads by identifiers bit for bit", first.Position == second.Position && first.Velocity == second.Velocity);
     }
 
     private static void Check(string label, bool condition)
