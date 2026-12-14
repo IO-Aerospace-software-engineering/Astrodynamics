@@ -1176,7 +1176,7 @@ public abstract class PropagatorBase : IPropagator
                 {
                     eventY = new double[variational.YLength];
                     eventQ = new double[entryQ.Length];
-                    dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ);
+                    dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ, restart: true);
                 }
 
                 // Delegate to the event detector, the mass before it for the record of an impulse

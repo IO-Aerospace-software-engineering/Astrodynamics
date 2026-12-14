@@ -336,10 +336,13 @@ public sealed class PropagationSolution
     /// body.
     /// </para>
     /// <para>
-    /// Inside an integration step, the value comes from a shortened RK7(8) step from the start of that step, at the
-    /// accuracy of the integrator; at a step boundary, the stored value. At a maneuver, the value after it: the maneuver is
-    /// open loop, so Φ is continuous there. The evaluation evaluates the forces under the lock of the forces of the
-    /// propagator, one per instance, shared by the solutions of all its runs and held by each run (#782).
+    /// Inside an integration step, the value is the continuous extension of the variational equations of that step, at
+    /// the accuracy of the integrator: the interpolant of the state's extension (#961) applied to Φ, Ψ and Q (#970), so Φ
+    /// is the Jacobian of the state <see cref="GetStateVector"/> returns there. The first read inside a step computes the
+    /// extension, under the lock of the forces of the propagator, one per instance, shared by the solutions of all its runs
+    /// and held by each run (#782): the step again (12 evaluations of the forces), the 7 extra stages of the state and 8
+    /// stage Jacobians, from the 13 the run kept. A later read of the step is a polynomial, without the lock. At a step
+    /// boundary, the stored value. At a maneuver, the value after it: the maneuver is open loop, so Φ is continuous there.
     /// </para>
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
@@ -458,10 +461,9 @@ public sealed class PropagationSolution
     /// </summary>
     /// <remarks>
     /// Inside an integration step, the state is the continuous extension of the step (#961): 19 evaluations of the forces at
-    /// the first read inside the step, none after. In covariance mode the covariance costs one shortened RK7(8) step with
-    /// the variational equations, which have no extension: 12 evaluations of the forces (the first stage the acceleration
-    /// the accepted step stored, #956) and 13 of their partial derivatives; <see cref="Sample"/> reads every state of its
-    /// grid that way.
+    /// the first read inside the step, none after. In covariance mode the covariance is that of the extension of the
+    /// variational equations of the step (#970): 8 stage Jacobians more at the first read inside the step, from the 13 the
+    /// run kept, a polynomial after; <see cref="Sample"/> reads every state of its grid that way.
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
     /// end, which reads the values at the end.</param>
@@ -681,9 +683,9 @@ public sealed class PropagationSolution
     }
 
     /// <summary>
-    /// The state at <paramref name="epoch"/> with its covariance, the covariance from one shortened step: the state is that
-    /// of <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so that the end of
-    /// the window never falls outside by the rounding of the step sizes.
+    /// The state at <paramref name="epoch"/> with its covariance, both from the extension of the step (#961, #970): the
+    /// state is that of <see cref="InterpolateAt"/>, bit for bit, including its clamping at the ends of the solution, so
+    /// that the end of the window never falls outside by the rounding of the step sizes.
     /// </summary>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance.</exception>
     internal StateVector StateAndCovarianceAt(Time epoch) => StateAndCovarianceAt(epoch, false);
@@ -800,6 +802,29 @@ public sealed class PropagationSolution
     {
         var segment = VariationalSegmentAt(epoch, out double t);
         Dynamics.EvaluateCovariance(segment, t, covariance, true);
+    }
+
+    /// <summary>
+    /// The extended covariance at <paramref name="epoch"/> of the state a run restarts from there
+    /// (<see cref="RestartStateAt"/>): inside a step, from the shortened step whose state and P the burn of an avoidance
+    /// option takes, so that its cross covariance with the consider parameters comes from the same computation (#970, D3).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance, or has no consider
+    /// parameter.</exception>
+    internal Matrix RestartExtendedCovariance(Time epoch)
+    {
+        CheckWithin(epoch);
+        RequireCovariance();
+        var model = Dynamics.Covariance;
+        if (model.ConsiderCount == 0)
+            throw new InvalidOperationException(
+                "The propagation has no consider parameter: the extended covariance is P itself (GetCovariance).");
+
+        int m = model.ExtendedDimension;
+        var covariance = new double[m * m];
+        var segment = VariationalSegmentAt(epoch, out double t);
+        Dynamics.EvaluateCovariance(segment, t, covariance, true, restart: true);
+        return new Matrix(m, m, covariance);
     }
 
     // One tick of Time (100 ns): in TDB the propagation ends at Window.StartDate.AddSeconds(duration), which AddSeconds

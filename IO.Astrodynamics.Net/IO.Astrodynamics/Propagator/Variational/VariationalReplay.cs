@@ -115,6 +115,7 @@ internal static class VariationalReplay
         var entryY = new double[equations.YLength];
         equations.SetIdentity(entryY);
         var entryQ = new double[equations.CarriedCovarianceLength];
+        var jacobians = new double[equations.StageJacobianLength];
 
         lock (source.SyncRoot)
         {
@@ -148,7 +149,7 @@ internal static class VariationalReplay
                         EventState = segment.EventState
                     };
                     var data = new VariationalSegmentData(equations.YLength, equations.HasProcessNoise,
-                        segment.Steps.Count, entryY, entryQ, segment.EntryManeuver);
+                        segment.Steps.Count, entryY, entryQ, segment.EntryManeuver, equations.StageJacobianLength);
                     copy.Variational = data;
 
                     equations.SetIdentity(y0);
@@ -162,7 +163,9 @@ internal static class VariationalReplay
                             step.StartAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds,
                             out _, out _, out _, out _);
                         equations.Step(stepper.StageStates, forces, context, step.StepSizeSeconds, y0, q0, y1, q1);
-                        data.Append(y1, q1);
+                        // The stage Jacobians of the step, from which a read extends it (#970, D2), as the run keeps them
+                        equations.CopyStageJacobians(jacobians);
+                        data.Append(y1, q1, jacobians);
                         (y0, y1) = (y1, y0);
                         (q0, q1) = (q1, q0);
                         if (step.CumulativeTime + step.StepSizeSeconds >= endOffset)
@@ -178,7 +181,7 @@ internal static class VariationalReplay
                     {
                         entryY = new double[equations.YLength];
                         entryQ = new double[equations.CarriedCovarianceLength];
-                        dynamics.Evaluate(copy, eventTime, entryY, entryQ);
+                        dynamics.Evaluate(copy, eventTime, entryY, entryQ, restart: true);
                     }
                 }
             }

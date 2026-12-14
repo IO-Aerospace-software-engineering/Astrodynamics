@@ -168,6 +168,12 @@ public class CovariancePropagationBenchmarks
         };
     }
 
+    /// <summary>The propagator of the iteration, built by <see cref="IterationSetup"/>.</summary>
+    internal CentralBodyPropagator Propagator => _propagator;
+
+    /// <summary>The window of the propagation, one day.</summary>
+    internal Window PropagationWindow => _window;
+
     /// <summary>The spacecraft of the reference cases: 100 kg, 10 m², Cd 2.2, Cr 1.5.</summary>
     internal static Spacecraft NewSpacecraft(int naifId, StateVector start) =>
         new(naifId, "BENCH" + -naifId, 100.0, start, 1000.0, new Clock("bench" + -naifId, 65536), 10.0, 2.2, null, 1.5);
@@ -189,6 +195,59 @@ public class CovariancePropagationBenchmarks
         var p0 = new Matrix(p0Terms);
 
         return new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, p0);
+    }
+}
+
+/// <summary>
+/// The reads of the state transition matrix after the propagations of <see cref="CovariancePropagationBenchmarks"/> (#970):
+/// one day of R2 or R4 in RK7(8) at 1e-11 with Φ only or with the covariance, then
+/// <see cref="PropagationSolution.GetStateTransitionMatrix"/> every hour and every minute over the window. The
+/// <c>StateTransitionOnly</c> lines of <see cref="CovariancePropagationBenchmarks"/> read the states alone, which carry no
+/// Φ; these read Φ. Informative: no threshold.
+/// </summary>
+/// <remarks>
+/// Inside a step, Φ is the continuous extension of the variational equations of the step (#970): its first read extends
+/// the step, the later ones read its polynomial. One cold propagation per iteration, as the class it reuses.
+/// </remarks>
+[MarkdownExporterAttribute.GitHub]
+[MemoryDiagnoser]
+[SteadyStateJob(RunStrategy.Monitoring, launchCount: 1, iterationCount: 10)]
+public class StateTransitionReadBenchmarks
+{
+    private CovariancePropagationBenchmarks _propagation = null!;
+
+    [Params("R2", "R4")] public string Case { get; set; } = "R2";
+
+    [Params(VariationalMode.StateTransitionOnly, VariationalMode.Covariance)]
+    public VariationalMode Mode { get; set; } = VariationalMode.StateTransitionOnly;
+
+    /// <summary>The step of the reads of Φ, in seconds: every hour and every minute.</summary>
+    [Params(3600, 60)] public int ReadStepSeconds { get; set; } = 3600;
+
+    [GlobalSetup]
+    public void GlobalSetup()
+    {
+        _propagation = new CovariancePropagationBenchmarks
+            { Case = Case, Mode = Mode, Reads = CovariancePropagationBenchmarks.ReadLoad.None };
+        _propagation.GlobalSetup();
+    }
+
+    [IterationSetup]
+    public void IterationSetup() => _propagation.IterationSetup();
+
+    /// <summary>One day in RK7(8) at 1e-11, then Φ at each epoch of the grid; the matrices returned, so that no read is
+    /// elided.</summary>
+    [Benchmark(Description = "RK7(8) one day, then Φ on a grid")]
+    public object PropagateThenReadPhi()
+    {
+        var solution = _propagation.Propagator.Propagate();
+        var matrices = new List<Matrix>();
+        foreach (var epoch in _propagation.PropagationWindow.Sample(TimeSpan.FromSeconds(ReadStepSeconds), includeEnd: true))
+        {
+            matrices.Add(solution.GetStateTransitionMatrix(epoch));
+        }
+
+        return matrices;
     }
 }
 

@@ -31,7 +31,8 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// semi-definite is a defect, checked by the tests (C6).
 /// </para>
 /// <para>
-/// Not thread-safe: a work buffer is reused. The evaluations of a solution run under its lock.
+/// Thread-safe: its work buffers are those of each call, so the reads of an extended step compute P without the lock of
+/// the solution (#970, D4). <see cref="SetInitialCrossCovariance"/> is called before the reads.
 /// </para>
 /// </remarks>
 internal sealed class CovarianceModel
@@ -41,11 +42,9 @@ internal sealed class CovarianceModel
     private readonly double[] _initialCovariance;
     private readonly int[] _considerColumns;
     private readonly double[] _considerVariances;
-    private readonly double[] _work = new double[N * N];
 
     // The initial state–parameter covariance C0, 6 × the number of consider parameters, row-major; null when zero
     private double[] _initialCross;
-    private double[] _crossWork;
 
     /// <summary>
     /// Create the model.
@@ -129,7 +128,6 @@ internal sealed class CovarianceModel
         }
 
         _initialCross = cross.ToArray();
-        _crossWork = new double[N * ConsiderCount];
     }
 
     /// <summary>Number of consider parameters.</summary>
@@ -152,7 +150,8 @@ internal sealed class CovarianceModel
             throw new ArgumentException($"P holds 36 values; got {covariance.Length}.", nameof(covariance));
         }
 
-        Compute(y, q, covariance, N);
+        Span<double> cross = stackalloc double[N * ConsiderCount];
+        Compute(y, q, covariance, N, cross);
     }
 
     /// <summary>
@@ -171,7 +170,8 @@ internal sealed class CovarianceModel
                 nameof(extended));
         }
 
-        Compute(y, q, extended, m);
+        Span<double> cross = stackalloc double[N * ConsiderCount];
+        Compute(y, q, extended, m, cross);
         int n = ColumnCount;
         for (int c = 0; c < ConsiderCount; c++)
         {
@@ -183,7 +183,7 @@ internal sealed class CovarianceModel
                 double value = y[i * n + column] * variance;
                 if (_initialCross != null)
                 {
-                    value += _crossWork[i * ConsiderCount + c];
+                    value += cross[i * ConsiderCount + c];
                 }
 
                 extended[i * m + N + c] = value;
@@ -197,13 +197,13 @@ internal sealed class CovarianceModel
         }
     }
 
-    // P into the upper-left 6×6 block of a matrix of stride m
-    private void Compute(ReadOnlySpan<double> y, ReadOnlySpan<double> q, Span<double> p, int m)
+    // P into the upper-left 6×6 block of a matrix of stride m, and Φ C0 into crossWork with an initial cross covariance
+    private void Compute(ReadOnlySpan<double> y, ReadOnlySpan<double> q, Span<double> p, int m, Span<double> crossWork)
     {
         int n = ColumnCount;
 
         // T = Φ P0
-        var t = _work.AsSpan();
+        Span<double> t = stackalloc double[N * N];
         for (int i = 0; i < N; i++)
         {
             for (int j = 0; j < N; j++)
@@ -231,7 +231,7 @@ internal sealed class CovarianceModel
                         sum += y[i * n + k] * _initialCross[k * ConsiderCount + c];
                     }
 
-                    _crossWork[i * ConsiderCount + c] = sum;
+                    crossWork[i * ConsiderCount + c] = sum;
                 }
             }
         }
@@ -266,8 +266,8 @@ internal sealed class CovarianceModel
                     if (_initialCross != null)
                     {
                         // Φ C0 Ψcᵀ + Ψc C0ᵀ Φᵀ, symmetric by construction
-                        symmetric += _crossWork[i * ConsiderCount + c] * y[j * n + column] +
-                                     y[i * n + column] * _crossWork[j * ConsiderCount + c];
+                        symmetric += crossWork[i * ConsiderCount + c] * y[j * n + column] +
+                                     y[i * n + column] * crossWork[j * ConsiderCount + c];
                     }
                 }
 

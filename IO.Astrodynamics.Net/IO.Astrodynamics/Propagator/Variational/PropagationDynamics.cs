@@ -23,14 +23,16 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// and through them the ephemeris cache, alive as long as the solution.
 /// </para>
 /// <para>
-/// A read of the state inside a step is the continuous extension of the step (<see cref="StateAt"/>, #961), computed once
-/// at the first read inside it and published to its segment; the variational values are a shortened RK7(8) step. Both
-/// compute with <see cref="RK78Stepper"/>, the same code as the integrator, in the context of the segment (its mass and
-/// coefficients), so a step of the full size reproduces the stored values bit for bit. The orientation cache of the propagation is made active for the central body frame on the evaluating thread
-/// only, for the duration of the evaluation (<see cref="Frame.UseOrientationCache"/>): the shared frame is never
-/// changed, so evaluations of solutions sharing a central body may run concurrently. Evaluations of one solution are
-/// serialized by its lock: the stepper and the force partials reuse buffers. A read of a step already extended takes no
-/// lock.
+/// A read inside a step is the continuous extension of the step, computed once at the first read inside it and published
+/// to its segment: of the state (<see cref="StateAt"/>, #961), and of the variational values (<see cref="Evaluate"/>,
+/// #970), from the stage Jacobians the run kept. The values a run restarts from (an event, the burn of an avoidance
+/// option) are a shortened RK7(8) step (#961, D5; #970, D3). Both compute with <see cref="RK78Stepper"/>, the same code
+/// as the integrator, in the context of the segment (its mass and coefficients), so a step of the full size reproduces
+/// the stored values bit for bit. The orientation cache of the propagation is made active for the central body frame on
+/// the evaluating thread only, for the duration of the evaluation (<see cref="Frame.UseOrientationCache"/>): the shared
+/// frame is never changed, so evaluations of solutions sharing a central body may run concurrently. The computations of
+/// one solution are serialized by its lock: the stepper and the force partials reuse buffers. A read of a step boundary
+/// or of a step already extended takes no lock (#961, D4; #970, D4).
 /// </para>
 /// </remarks>
 internal sealed class PropagationDynamics
@@ -44,10 +46,7 @@ internal sealed class PropagationDynamics
     private readonly VariationalEquations _evaluationEquations;
     private readonly double[] _identity;
     private readonly double[] _zeroCovariance;
-    private readonly double[] _segmentY;
-    private readonly double[] _segmentQ;
-    private readonly double[] _cumulativeY;
-    private readonly double[] _cumulativeQ;
+    private readonly int _carriedCovarianceLength;
 
     /// <summary>
     /// Record the dynamics of a propagation.
@@ -109,10 +108,7 @@ internal sealed class PropagationDynamics
             _evaluationEquations.SetIdentity(_identity);
             int covarianceLength = _evaluationEquations.HasProcessNoise ? VariationalEquations.CovarianceLength : 0;
             _zeroCovariance = new double[covarianceLength];
-            _segmentY = new double[_evaluationEquations.YLength];
-            _segmentQ = new double[covarianceLength];
-            _cumulativeY = new double[_evaluationEquations.YLength];
-            _cumulativeQ = new double[_evaluationEquations.CarriedCovarianceLength];
+            _carriedCovarianceLength = _evaluationEquations.CarriedCovarianceLength;
         }
     }
 
@@ -169,55 +165,70 @@ internal sealed class PropagationDynamics
     internal int ColumnCount => _evaluationEquations?.ColumnCount ?? 0;
 
     /// <summary>Length of the cumulative Q: 21 when Q is carried (process noise or covariance), 0 otherwise.</summary>
-    internal int CarriedCovarianceLength => _cumulativeQ?.Length ?? 0;
+    internal int CarriedCovarianceLength => _carriedCovarianceLength;
 
     /// <summary>
-    /// Stage Jacobian evaluations of the propagation and of the evaluations after it (13 per step).
+    /// Stage Jacobian evaluations of the propagation (13 per step) and of the evaluations after it: 13 per shortened step,
+    /// 8 per extension of a step (#970).
     /// </summary>
     internal long StageJacobianEvaluations =>
         (_propagationEquations?.StageJacobianEvaluations ?? 0) + (_evaluationEquations?.StageJacobianEvaluations ?? 0);
 
     /// <summary>
     /// The cumulative Y and Q, from the start of the propagation, at <paramref name="t"/> seconds from the base epoch of
-    /// <paramref name="segment"/>.
+    /// <paramref name="segment"/>: the stored values at a step boundary, the continuous extension of the variational
+    /// equations of the accepted step that contains <paramref name="t"/> inside it (#970), or, with
+    /// <paramref name="restart"/>, the shortened step there.
     /// </summary>
+    /// <remarks>
+    /// The lock of the dynamics is taken only to compute: a shortened step, or the extension of a step no read extended
+    /// yet. A read of a step boundary or of an extended step takes no lock (#970, D4).
+    /// </remarks>
+    /// <param name="segment">The segment.</param>
+    /// <param name="t">Seconds from its base epoch.</param>
+    /// <param name="y">Y, 6n values.</param>
+    /// <param name="q">Q, 21 values when Q is carried (process noise or covariance), none otherwise.</param>
+    /// <param name="restart">True for the values a run restarts from: the shortened step inside a step, as the propagation
+    /// evaluates them at an event and the replay at the event that ends a segment (#970, D3).</param>
     /// <exception cref="InvalidOperationException">The segment holds no variational data.</exception>
     /// <exception cref="ArgumentException"><paramref name="y"/> does not hold 6n values, or <paramref name="q"/> does
     /// not hold 21 values when Q is carried (process noise or covariance) and none otherwise.</exception>
-    internal void Evaluate(PropagationSegment segment, double t, Span<double> y, Span<double> q)
+    internal void Evaluate(PropagationSegment segment, double t, Span<double> y, Span<double> q, bool restart = false)
     {
         var data = VariationalData(segment);
         if (y.Length != _evaluationEquations.YLength)
             throw new ArgumentException(
                 $"Y holds {_evaluationEquations.YLength} values (6 × {_evaluationEquations.ColumnCount}); got {y.Length}.",
                 nameof(y));
-        if (q.Length != _cumulativeQ.Length)
+        if (q.Length != _carriedCovarianceLength)
             throw new ArgumentException(
-                _cumulativeQ.Length == 0
+                _carriedCovarianceLength == 0
                     ? $"Q must be empty without process noise or covariance; got {q.Length} values."
-                    : $"Q holds {_cumulativeQ.Length} values with process noise or covariance; got {q.Length}.",
+                    : $"Q holds {_carriedCovarianceLength} values with process noise or covariance; got {q.Length}.",
                 nameof(q));
 
         using (SolutionEvaluationGuard.Enter(OwnerName))
-        lock (_lock)
         {
-            EvaluateCore(segment, data, t, y, q);
+            Cumulative(segment, data, t, y, q, restart);
         }
     }
 
     /// <summary>
     /// The propagated covariance P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ + Q at <paramref name="t"/> seconds from the base epoch of
     /// <paramref name="segment"/> (<see cref="CovarianceModel.Covariance"/>), or the extended covariance
-    /// (<see cref="CovarianceModel.ExtendedCovariance"/>).
+    /// (<see cref="CovarianceModel.ExtendedCovariance"/>), from the values of <see cref="Evaluate"/>.
     /// </summary>
     /// <param name="segment">The segment.</param>
     /// <param name="t">Seconds from its base epoch.</param>
     /// <param name="covariance">P, 36 values, or the extended covariance, m² values.</param>
     /// <param name="extended">Whether the extended covariance is wanted.</param>
+    /// <param name="restart">True for the values a run restarts from (<see cref="Evaluate"/>): the cross covariance of the
+    /// burn of an avoidance option, with its state and P (#970, D3).</param>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance.</exception>
     /// <exception cref="ArgumentException"><paramref name="covariance"/> does not hold 36 values, or m² values for the
     /// extended covariance; checked before the evaluation.</exception>
-    internal void EvaluateCovariance(PropagationSegment segment, double t, Span<double> covariance, bool extended)
+    internal void EvaluateCovariance(PropagationSegment segment, double t, Span<double> covariance, bool extended,
+        bool restart = false)
     {
         if (Covariance == null)
             throw new InvalidOperationException(
@@ -230,39 +241,30 @@ internal sealed class PropagationDynamics
                 $"({dimension}×{dimension}); got {covariance.Length}.", nameof(covariance));
 
         var data = VariationalData(segment);
+        Span<double> y = stackalloc double[_evaluationEquations.YLength];
+        Span<double> q = stackalloc double[_carriedCovarianceLength];
         using (SolutionEvaluationGuard.Enter(OwnerName))
-        lock (_lock)
         {
-            EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
-            if (extended)
-                Covariance.ExtendedCovariance(_cumulativeY, _cumulativeQ, covariance);
-            else
-                Covariance.Covariance(_cumulativeY, _cumulativeQ, covariance);
+            Cumulative(segment, data, t, y, q, restart);
         }
-    }
 
-    // The cumulative Y and Q at t, and the state there
-    private (Vector3 Position, Vector3 Velocity) EvaluateCore(PropagationSegment segment, VariationalSegmentData data,
-        double t, Span<double> y, Span<double> q)
-    {
-        var state = SegmentValues(segment, data, t, _segmentY, _segmentQ);
-        VariationalEquations.Compose(_evaluationEquations.ColumnCount, _segmentY, _segmentQ, data.EntryY, data.EntryQ,
-            y, q);
-        return state;
+        if (extended)
+            Covariance.ExtendedCovariance(y, q, covariance);
+        else
+            Covariance.Covariance(y, q, covariance);
     }
 
     /// <summary>
     /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, <see cref="StateAt"/> bit
-    /// for bit, and the propagated covariance there, from one shortened step inside a step: the states
-    /// <see cref="PropagationSolution.GetStateVector"/> and <see cref="PropagationSolution.Sample"/> give in covariance mode
-    /// (D3). The state is that of the extension, as every read of the solution; the shortened step serves the variational
-    /// equations, which have no extension (#961, D6), and its state is not returned.
+    /// for bit, and the propagated covariance there: the states <see cref="PropagationSolution.GetStateVector"/> and
+    /// <see cref="PropagationSolution.Sample"/> give in covariance mode. Inside a step both come from the extension of the
+    /// step, of the state (#961) and of the variational equations (#970).
     /// </summary>
     /// <param name="segment">The segment.</param>
     /// <param name="t">Seconds from its base epoch.</param>
     /// <param name="covariance">P, 36 values.</param>
-    /// <param name="restartState">True for the state of the shortened step, the state a run restarts from at
-    /// <paramref name="t"/> (<see cref="RestartStateAt"/>), with which the covariance is computed.</param>
+    /// <param name="restartState">True for the state a run restarts from at <paramref name="t"/>
+    /// (<see cref="RestartStateAt"/>) and the covariance of the same shortened step (#961, D5; #970, D3).</param>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance, or the segment holds
     /// no steps.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
@@ -276,13 +278,27 @@ internal sealed class PropagationDynamics
         if (segment.Steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
 
+        Span<double> y = stackalloc double[_evaluationEquations.YLength];
+        Span<double> q = stackalloc double[_carriedCovarianceLength];
         using (SolutionEvaluationGuard.Enter(OwnerName))
-        lock (_lock)
         {
-            var shortened = EvaluateCore(segment, data, t, _cumulativeY, _cumulativeQ);
-            Covariance.Covariance(_cumulativeY, _cumulativeQ, covariance);
+            var shortened = Cumulative(segment, data, t, y, q, restartState);
+            Covariance.Covariance(y, q, covariance);
             return restartState ? shortened : StateOf(segment, t);
         }
+    }
+
+    // The cumulative Y and Q at t, and, with restart, the state of the shortened step there (default otherwise), in
+    // buffers of the call, so that a read that computes nothing takes no lock
+    private (Vector3 Position, Vector3 Velocity) Cumulative(PropagationSegment segment, VariationalSegmentData data,
+        double t, Span<double> y, Span<double> q, bool restart)
+    {
+        Span<double> segmentY = stackalloc double[_evaluationEquations.YLength];
+        Span<double> segmentQ = stackalloc double[data.CovarianceLength];
+        var state = SegmentValues(segment, data, t, segmentY, segmentQ, restart);
+        VariationalEquations.Compose(_evaluationEquations.ColumnCount, segmentY, segmentQ, data.EntryY, data.EntryQ,
+            y, q);
+        return state;
     }
 
     /// <summary>
@@ -431,10 +447,11 @@ internal sealed class PropagationDynamics
         return segment.Variational;
     }
 
-    // Y and Q relative to the segment start at t, and the state there, as StateAt computes it: the stored values at a
-    // step boundary, a shortened step inside a step
+    // Y and Q relative to the segment start at t: the stored values at a step boundary; inside a step the extension of
+    // its variational equations (#970), or with restart, and at or after the event that ends the segment, the shortened
+    // step from which the propagation restarted, and its state (default for the extension)
     private (Vector3 Position, Vector3 Velocity) SegmentValues(PropagationSegment segment, VariationalSegmentData data,
-        double t, Span<double> y, Span<double> q)
+        double t, Span<double> y, Span<double> q, bool restart)
     {
         if (segment.Steps.Count == 0 || t <= 0.0)
         {
@@ -455,7 +472,60 @@ internal sealed class PropagationDynamics
             return (step.EndPosition, step.EndVelocity);
         }
 
-        return ShortenedStepCore(segment, data, k, t - step.CumulativeTime, y, q);
+        if (restart || segment.EventTime is { } eventTime && t >= eventTime)
+        {
+            lock (_lock)
+            {
+                return ShortenedStepCore(segment, data, k, t - step.CumulativeTime, y, q);
+            }
+        }
+
+        var extension = VariationalExtensionOf(segment, data, k);
+        double theta = (t - step.CumulativeTime) / step.StepSizeSeconds;
+        ReadOnlySpan<double> yStart = k == 0 ? _identity : data.StepEndY(k - 1);
+        ReadOnlySpan<double> qStart = k == 0 ? _zeroCovariance : data.StepEndQ(k - 1);
+        extension.EvaluateY(theta, yStart, data.StepEndY(k), y);
+        extension.EvaluateQ(theta, qStart, data.StepEndQ(k), q);
+        return default;
+    }
+
+    // The extension of the variational equations of step k (#970, D2): published by an earlier read, or computed under
+    // the lock and published. The full step again from its stored start (its stage states, bit for bit those of the run),
+    // the extension of its state (published too when no read computed it), then that of the variational equations from
+    // the stage Jacobians the run kept and the 8 Jacobians of the extra stages
+    private VariationalStepExtension VariationalExtensionOf(PropagationSegment segment, VariationalSegmentData data,
+        int k)
+    {
+        var extension = data.ExtensionAt(k);
+        if (extension != null)
+            return extension;
+
+        lock (_lock)
+        {
+            extension = data.ExtensionAt(k);
+            if (extension != null)
+                return extension;
+
+            var step = segment.Steps[k];
+            var context = ContextOf(segment);
+            using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
+            {
+                Step(segment, context, k, step.StepSizeSeconds);
+                Vector3? endAcceleration = k + 1 < segment.Steps.Count ? segment.Steps[k + 1].StartAcceleration : null;
+                var stateExtension = _stepper.Extend(step.StartPosition, step.StartVelocity, step.EndPosition,
+                    step.EndVelocity, endAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds);
+                if (segment.ExtensionAt(k) == null)
+                    segment.PublishExtension(k, stateExtension);
+
+                ReadOnlySpan<double> yStart = k == 0 ? _identity : data.StepEndY(k - 1);
+                ReadOnlySpan<double> qStart = k == 0 ? _zeroCovariance : data.StepEndQ(k - 1);
+                extension = _evaluationEquations.Extend(data.StageJacobians(k), _stepper.ExtraStageStates, _forces,
+                    context, step.StepSizeSeconds, yStart, qStart, data.StepEndY(k), data.StepEndQ(k));
+            }
+
+            data.PublishExtension(k, extension);
+            return extension;
+        }
     }
 
     private (Vector3 Position, Vector3 Velocity) ShortenedStepCore(PropagationSegment segment,
