@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The probe of #965: the benchmarks of IO.Astrodynamics.Performance, built against the library of the tree LibRoot
+       names, one measured call per round. Removed before the merge. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS1591;CS8618;CS8625</NoWarn>
+    <LibRoot Condition="'$(LibRoot)' == ''">$(MSBuildThisFileDirectory)../../..</LibRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    <ProjectReference Include="$(LibRoot)/IO.Astrodynamics.Net/IO.Astrodynamics/IO.Astrodynamics.csproj" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../../IO.Astrodynamics.Net/IO.Astrodynamics.Performance/RK78Benchmarks.cs;$(MSBuildThisFileDirectory)../../../IO.Astrodynamics.Net/IO.Astrodynamics.Performance/CovariancePropagationBenchmarks.cs;$(MSBuildThisFileDirectory)../../../IO.Astrodynamics.Net/IO.Astrodynamics.Performance/SteadyStateJobAttribute.cs" />
+    <None Include="$(LibRoot)/IO.Astrodynamics.Net/IO.Astrodynamics.Performance/Data/**" LinkBase="Data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
