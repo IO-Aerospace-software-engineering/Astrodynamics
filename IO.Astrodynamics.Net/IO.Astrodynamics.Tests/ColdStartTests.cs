@@ -141,6 +141,24 @@ public class ColdStartTests
         Assert.Equal(6, output.Split('\n').Count(x => x.StartsWith("MEASURE #541", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void ReadsInTheFrameOfASiteFromTheKernels_SeeOneKernelPool_WhileItsFrameKernelIsUnloaded()
+    {
+        // A child (#983) reads in DSS-13's frame for 4 s per read while another thread unloads and loads again
+        // earth_topo_201023.tf, which defines it and which the test process may not unload: every transform and ephemeris
+        // read gives, bit for bit, the result of the kernel frame or of the frame of the site's coordinates, and no coordinate
+        // search throws. Before the fix each failed within 4 to 70 unloads (measured on Linux x64, 2026-12-14): the transform
+        // and the search threw the ArgumentException of an unknown frame, decided under one lock and read under another, and
+        // the ephemeris read rotated a state read as managed by the kernel frame loaded in between
+        string output = RunChild("frame-decision-lock", "4000");
+        foreach (var line in output.Split('\n').Where(x => x.StartsWith("MEASURE", StringComparison.Ordinal)))
+        {
+            _output.WriteLine(line.TrimEnd('\r'));
+        }
+
+        Assert.Equal(3, output.Split('\n').Count(x => x.StartsWith("MEASURE #983", StringComparison.Ordinal)));
+    }
+
     [Theory]
     [InlineData("two-body-first-propagate")]
     [InlineData("two-body-first-conic")]

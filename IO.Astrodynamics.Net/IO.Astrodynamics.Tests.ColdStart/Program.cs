@@ -54,6 +54,8 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// <see cref="FrameProviderChild"/> (R25 of #668).
 /// </para>
 /// <para>
+/// The mode <c>frame-decision-lock</c> takes the kernel directory and a duration in milliseconds: the reads in the frame of a
+/// site from the kernels while another thread unloads its frame kernel, see <see cref="FrameDecisionLockChild"/> (#983).
 /// The mode <c>frame-memory</c> takes the kernel directory alone: the memory a frame retains after its reads, see
 /// <see cref="FrameMemoryChild"/> (#541).
 /// The mode <c>conversions-lock</c> (#664) takes the kernel directory alone: the element conversions and the two-body
@@ -127,6 +129,12 @@ internal static class Program
         if (args.Length == 2 && args[1] == "static-frames-provider")
         {
             return FrameProviderChild.Run();
+        }
+
+        // The reads in the frame of a site from the kernels while another thread unloads its frame kernel (#983)
+        if (args.Length == 3 && args[1] == "frame-decision-lock" && int.TryParse(args[2], out int frameDecisionMilliseconds))
+        {
+            return FrameDecisionLockChild.Run(args[0], frameDecisionMilliseconds);
         }
 
         // The memory a frame retains after its reads, alone in the process (#541)
