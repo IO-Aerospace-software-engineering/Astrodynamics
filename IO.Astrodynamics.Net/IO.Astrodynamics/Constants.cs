@@ -42,6 +42,14 @@ public static class Constants
     /// (#733).
     /// </summary>
     public const double Parsec2Meters = 3.0856775814913673E+16;
+    /// <summary>
+    /// The nominal solar luminosity in W, 3.828e26 W (IAU 2015 Resolution B3, to be verified by S. Guillet), the source of
+    /// the solar radiation pressure and of the albedo pressure: L / (4π <see cref="AU"/>²) = 1361.1664654085755 W/m² at
+    /// 1 au, IAU 2015 B3's nominal total solar irradiance of 1361 W/m² to the four digits of L, a pressure of
+    /// 4.540362604480782e-6 N/m². Orekit
+    /// (4.56e-6 N/m² at 149597870000 m) and GMAT (1367 W/m² at 149597870.691 km) default to an older flux, 0.43 % larger
+    /// (#969; <c>docs/reference/force-models.md#solarradiationpressure</c>).
+    /// </summary>
     public const double SolarMeanRadiativeLuminosity = 3.828E+26;
     /// <summary>
     /// Speed of light in vacuum in m/s (<c>C</c> before 11.0.0, R27 of #668).

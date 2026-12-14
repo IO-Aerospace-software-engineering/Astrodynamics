@@ -24,6 +24,12 @@ public class SolarRadiationPressure : ForceBase
     /// Cannonball solar radiation pressure on <paramref name="spacecraft"/>, scaled by the shadow of the occulting
     /// bodies.
     /// </summary>
+    /// <remarks>
+    /// a = L / (4π c d²) Cr (A/m) (1 − ν) ρ̂, ρ the position of the spacecraft relative to the Sun, d = |ρ|, L the nominal
+    /// solar luminosity of IAU 2015 Resolution B3 (<see cref="Constants.SolarMeanRadiativeLuminosity"/>): a flux of
+    /// 1361.1664654085755 W/m² at 1 au. Orekit's and GMAT's defaults, 4.56e-6 N/m² at 149597870000 m and 1367 W/m² at
+    /// 149597870.691 km, are 0.4325 % and 0.4286 % larger (#969).
+    /// </remarks>
     /// <param name="spacecraft">The spacecraft: sectional area, mass and reflectivity coefficient.</param>
     /// <param name="occultingBodies">
     /// The bodies that can eclipse the Sun. The Sun itself is ignored if it is among them: it cannot eclipse itself,
