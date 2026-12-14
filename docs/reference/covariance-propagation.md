@@ -413,7 +413,7 @@ the step control of `IncludeInStepControl` needs in dense air (`DensityGradientN
 default differentiates the density forward by 1 m along each Cartesian axis, four evaluations
 (`AbstractDragForceModel.getGradientDensityWrtStateUsingFiniteDifferences`); that scheme in the library costs 3.4 to 4.0
 times the state alone on R2 and moves Φ by 3.7e-7 to 5.2e-7, ten times what the central differences of whole
-propagations resolve (`StmValidationTests`). The library keeps its gradient.
+propagations resolve (`StmValidationTests`). The library keeps its gradient (decided by S. Guillet, 2026-12-14).
 
 The conjunction analysis with the covariance propagated to TCA costs the replay of the variational equations of both
 participants up to the TCA (`ConjunctionCovarianceBenchmarks`, same machine and date): two participants on a 700 km
