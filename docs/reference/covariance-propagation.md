@@ -385,6 +385,36 @@ table; the figures of 12.0.0 are measured before the release.
   at those epochs costs only those epochs: since 12.0.0 neither a propagation nor a `Scenario` computes a grid of states
   unless `Sample` asks for one.
 
+**Where the time of R2 goes** ([#972](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/972)).
+With drag, the variational equations cost more, relative to the state alone, than without it (R4): 6.10 times against
+3.18 in the measurement of the issue (12.0.0, AMD Ryzen 7 5800X), where Orekit 14.0 takes 4.72 and 3.00 times, while the
+library stays 2.4 and 6.4 times faster than Orekit in absolute time. The time goes to the gradient of the density, not to
+∂a/∂v: ∂a/∂v is analytic and reads the density of the state once, and that density comes in the same call of
+NRLMSISE-00 as the four altitudes of ∂ρ/∂h (#956). ∂ρ/∂φ and ∂ρ/∂λ, the central differences along the meridian and the
+parallel of the [density gradient](covariance-propagation-provenance.md#density-gradient-step), take four more
+evaluations of the model, at other latitudes and longitudes, which share nothing with it. Parts of the gradient switched
+off in a local build, R2 with Φ only, one day at 1e-11 (665 steps), the best of 45 runs (Linux x64, Intel Xeon 2.10 GHz, 4
+cores, .NET 10.0.16, 2026-12-14; a shared container, the runs spread by 15 %):
+
+| R2, one day | Time | Relative to the state alone |
+|---|---:|---:|
+| The state alone | 46 ms | 1 |
+| With Φ | 221 ms | 4.8 |
+| With Φ, without ∂ρ/∂φ and ∂ρ/∂λ | 123 ms | 2.7 |
+| With Φ, without ∇ρ | 90 ms | 2.0 |
+
+The four horizontal evaluations take 44 % of the run with Φ and the altitude derivative 15 %. Each choice that would
+take less time moves Φ: without the horizontal derivatives, by 2.2e-4 of its 3×3 blocks on R2 and 1.4e-3 on R5 (a HEO
+with a 300 km perigee); with a forward difference in each horizontal direction from the density of the state (two
+evaluations instead of four), the run takes 14 % to 16 % less time, ∇ρ moves from within 1.5e-12 to 8.2e-12 of Ridders'
+derivative to 3.3e-8 of itself at 400 km (median; 9.5e-7 at most at 800 km), and Φ by 1.2e-8 on R2 and 8.6e-9 on R5 for
+a step of 1e-5 |r|, while a step small enough to bring the truncation down to the rounding breaks the smoothness that
+the step control of `IncludeInStepControl` needs in dense air (`DensityGradientNoiseTests`, `DenseAirStepControlTests`). Orekit 14.0 by
+default differentiates the density forward by 1 m along each Cartesian axis, four evaluations
+(`AbstractDragForceModel.getGradientDensityWrtStateUsingFiniteDifferences`); that scheme in the library costs 3.4 to 4.0
+times the state alone on R2 and moves Φ by 3.7e-7 to 5.2e-7, ten times what the central differences of whole
+propagations resolve (`StmValidationTests`). The library keeps its gradient.
+
 The conjunction analysis with the covariance propagated to TCA costs the replay of the variational equations of both
 participants up to the TCA (`ConjunctionCovarianceBenchmarks`, same machine and date): two participants on a 700 km
 sun-synchronous orbit in the force model of R2, crossing 23 h after the start, propagated over one day at 1e-11 without
