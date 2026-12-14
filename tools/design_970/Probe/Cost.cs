@@ -32,56 +32,90 @@ internal static class Cost
                 loads.Add(("P every 600 s", s => Each(window, TimeSpan.FromMinutes(10.0), e => s.GetCovariance(e))));
             }
 
-            var propagate = new Dictionary<bool, List<double>> { [false] = new(), [true] = new() };
+            // The variants: 12.0.0 (the shortened step), (a) the extension computed from the stage states again, (c) the
+            // extension from the stage Jacobians the run kept
+            string[] variants = { "12.0.0", "(a)", "(c)" };
+            var propagate = variants.ToDictionary(v => v, _ => new List<double>());
+            var keptBytes = 0L;
             foreach (var (loadName, read) in loads)
             {
-                var times = new Dictionary<bool, List<double>> { [false] = new(), [true] = new() };
-                var jacobians = new Dictionary<bool, long>();
-                var bytes = new Dictionary<bool, long>();
-                int extended = 0, steps = 0;
+                var times = variants.ToDictionary(v => v, _ => new List<double>());
+                var jacobians = new Dictionary<string, long>();
+                var bytes = new Dictionary<string, long>();
+                var results = new Dictionary<string, string>();
                 for (int r = 0; r < rounds + 2; r++)
                 {
-                    foreach (bool on in new[] { false, true })
+                    foreach (var variant in variants)
                     {
-                        Switch.Extend(on);
+                        Switch.Extend(variant != "12.0.0");
+                        Switch.Keep(variant == "(c)");
                         var (solution, tp) = Profile.Propagate(c, mode);
-                        if (r >= 2) propagate[on].Add(tp);
+                        Switch.Keep(false);
+                        if (r >= 2) propagate[variant].Add(tp);
+                        if (variant == "(c)") keptBytes = Switch.KeptBytes(solution);
                         long j0 = solution.Dynamics.StageJacobianEvaluations;
                         long b0 = GC.GetAllocatedBytesForCurrentThread();
                         var sw = Stopwatch.StartNew();
-                        GC.KeepAlive(read(solution));
+                        var value = read(solution);
                         sw.Stop();
-                        bytes[on] = GC.GetAllocatedBytesForCurrentThread() - b0;
-                        jacobians[on] = solution.Dynamics.StageJacobianEvaluations - j0;
-                        if (r >= 2) times[on].Add(sw.Elapsed.TotalMilliseconds);
-                        var segment = solution.Segments[0];
-                        steps = segment.Steps.Count;
-                        if (on)
-                            extended = Enumerable.Range(0, steps).Count(k => segment.Variational.ExtensionAt(k) != null);
+                        bytes[variant] = GC.GetAllocatedBytesForCurrentThread() - b0;
+                        jacobians[variant] = solution.Dynamics.StageJacobianEvaluations - j0;
+                        if (r >= 2) times[variant].Add(sw.Elapsed.TotalMilliseconds);
+                        if (r == 0) results[variant] = Digest(value);
                     }
                 }
 
                 Switch.Extend(true);
-                double off = Profile.Median(times[false]), on2 = Profile.Median(times[true]);
-                Console.WriteLine($"{name} {mode,-20} {loadName,-15} off {off,9:F2} ms  on {on2,9:F2} ms  on/off {on2 / off,5:F3}  " +
-                                  $"Jacobians {jacobians[false],6} → {jacobians[true],6}  steps extended {extended}/{steps}  " +
-                                  $"allocated {bytes[false] / 1024.0,8:F1} → {bytes[true] / 1024.0,8:F1} KB");
+                double off = Profile.Median(times["12.0.0"]);
+                Console.WriteLine($"{name} {mode,-20} {loadName,-15} 12.0.0 {off,8:F2} ms | (a) {Profile.Median(times["(a)"]),8:F2} ms ({Profile.Median(times["(a)"]) / off,5:F3}) | " +
+                                  $"(c) {Profile.Median(times["(c)"]),8:F2} ms ({Profile.Median(times["(c)"]) / off,5:F3}) | Jacobians {jacobians["12.0.0"]} / {jacobians["(a)"]} / {jacobians["(c)"]} | " +
+                                  $"allocated {bytes["12.0.0"] / 1024.0:F0} / {bytes["(a)"] / 1024.0:F0} / {bytes["(c)"] / 1024.0:F0} KB | (a) = (c) bit for bit: {results["(a)"] == results["(c)"]}");
             }
 
-            Console.WriteLine($"{name} {mode,-20} propagation off {Profile.Median(propagate[false]):F2} ms, on {Profile.Median(propagate[true]):F2} ms");
+            Console.WriteLine($"{name} {mode,-20} propagation 12.0.0 {Profile.Median(propagate["12.0.0"]):F2} ms, (a) {Profile.Median(propagate["(a)"]):F2} ms, " +
+                              $"(c) {Profile.Median(propagate["(c)"]):F2} ms, the stage Jacobians kept by (c) {keptBytes / 1024.0:F1} KB");
         }
     }
 
-    private static int Each(Window window, TimeSpan step, Func<Time, object> read)
+    // A hash of what a load read: the states and covariances of Sample, or the matrices of the epochs
+    private static string Digest(object value)
     {
-        int count = 0;
-        foreach (var epoch in window.Sample(step, includeEnd: true))
+        var doubles = new List<double>();
+        switch (value)
         {
-            GC.KeepAlive(read(epoch));
-            count++;
+            case IReadOnlyList<IO.Astrodynamics.OrbitalParameters.StateVector> states:
+                foreach (var s in states)
+                {
+                    doubles.AddRange(new[] { s.Position.X, s.Position.Y, s.Position.Z, s.Velocity.X, s.Velocity.Y, s.Velocity.Z });
+                    if (s.Covariance is { } p)
+                        for (int i = 0; i < 6; i++)
+                        for (int j = 0; j < 6; j++)
+                            doubles.Add(p[i, j]);
+                }
+
+                break;
+            case List<IO.Astrodynamics.Math.Matrix> matrices:
+                foreach (var m in matrices)
+                    for (int i = 0; i < m.Rows; i++)
+                    for (int j = 0; j < m.Columns; j++)
+                        doubles.Add(m[i, j]);
+                break;
         }
 
-        return count;
+        var bytes = new byte[doubles.Count * 8];
+        Buffer.BlockCopy(doubles.ToArray(), 0, bytes, 0, bytes.Length);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    }
+
+    private static List<IO.Astrodynamics.Math.Matrix> Each(Window window, TimeSpan step, Func<Time, IO.Astrodynamics.Math.Matrix> read)
+    {
+        var matrices = new List<IO.Astrodynamics.Math.Matrix>();
+        foreach (var epoch in window.Sample(step, includeEnd: true))
+        {
+            matrices.Add(read(epoch));
+        }
+
+        return matrices;
     }
 }
 #endif

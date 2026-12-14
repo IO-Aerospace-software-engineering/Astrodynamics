@@ -15,4 +15,16 @@ internal static class Switch
     internal static bool Exists => Field != null;
 
     internal static void Extend(bool on) => Field?.SetValue(null, on);
+
+    private static readonly FieldInfo KeepField = typeof(VariationalSegmentData).GetField("KeepStageJacobians",
+        BindingFlags.Static | BindingFlags.NonPublic);
+
+    /// <summary>Option (c) of the design: the run keeps the 13 stage Jacobians of each step.</summary>
+    internal static void Keep(bool on) => KeepField?.SetValue(null, on);
+
+    /// <summary>The bytes of the stage Jacobians a solution kept, 0 without option (c).</summary>
+    internal static long KeptBytes(IO.Astrodynamics.Propagator.PropagationSolution solution) =>
+        solution.Segments.Sum(s => s.Variational == null ? 0L :
+            (long)(typeof(VariationalSegmentData).GetProperty("StageJacobianBytes", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(s.Variational) ?? 0L));
 }

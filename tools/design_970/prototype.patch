@@ -1,3 +1,16 @@
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
+index 41d306c..0d90b2b 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Integrator.cs
+@@ -786,6 +786,8 @@ public sealed class RK78Integrator : Integrator
+     private void CommitVariational(VariationalSegmentData data)
+     {
+         data.Append(_variationalY1, _variationalQ1);
++        if (VariationalSegmentData.KeepStageJacobians)
++            data.AppendJacobians(_variational);
+         (_variationalY0, _variationalY1) = (_variationalY1, _variationalY0);
+         (_variationalQ0, _variationalQ1) = (_variationalQ1, _variationalQ0);
+     }
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs
 index a4a5e85..77e202a 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Integrators/RK78Stepper.cs
@@ -39,11 +52,44 @@ index a4a5e85..77e202a 100644
  
          // Stages 15 to 21
          for (int s = 1; s < RK78ContinuousExtension.ExtraStages; s++)
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs
+index 2417e0c..06f89bf 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/PropagatorBase.cs
+@@ -1176,7 +1176,7 @@ public abstract class PropagatorBase : IPropagator
+                 {
+                     eventY = new double[variational.YLength];
+                     eventQ = new double[entryQ.Length];
+-                    dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ);
++                    dynamics.Evaluate(result.Segment, evt.EventTime, eventY, eventQ, restart: true);
+                 }
+ 
+                 // Delegate to the event detector, the mass before it for the record of an impulse
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
-index f9742d9..5441ddc 100644
+index f9742d9..079bb7a 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
 +++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/PropagationDynamics.cs
-@@ -241,11 +241,17 @@ internal sealed class PropagationDynamics
+@@ -184,7 +184,9 @@ internal sealed class PropagationDynamics
+     /// <exception cref="InvalidOperationException">The segment holds no variational data.</exception>
+     /// <exception cref="ArgumentException"><paramref name="y"/> does not hold 6n values, or <paramref name="q"/> does
+     /// not hold 21 values when Q is carried (process noise or covariance) and none otherwise.</exception>
+-    internal void Evaluate(PropagationSegment segment, double t, Span<double> y, Span<double> q)
++    // restart: the values a run restarts from, the shortened step inside a step, as the propagation evaluates them at an
++    // event and the replay at the event that ends a segment (#970)
++    internal void Evaluate(PropagationSegment segment, double t, Span<double> y, Span<double> q, bool restart = false)
+     {
+         var data = VariationalData(segment);
+         if (y.Length != _evaluationEquations.YLength)
+@@ -201,7 +203,7 @@ internal sealed class PropagationDynamics
+         using (SolutionEvaluationGuard.Enter(OwnerName))
+         lock (_lock)
+         {
+-            EvaluateCore(segment, data, t, y, q);
++            EvaluateCore(segment, data, t, y, q, restart);
+         }
+     }
+ 
+@@ -241,11 +243,17 @@ internal sealed class PropagationDynamics
          }
      }
  
@@ -64,7 +110,7 @@ index f9742d9..5441ddc 100644
          VariationalEquations.Compose(_evaluationEquations.ColumnCount, _segmentY, _segmentQ, data.EntryY, data.EntryQ,
              y, q);
          return state;
-@@ -279,7 +285,7 @@ internal sealed class PropagationDynamics
+@@ -279,7 +287,7 @@ internal sealed class PropagationDynamics
          using (SolutionEvaluationGuard.Enter(OwnerName))
          lock (_lock)
          {
@@ -73,7 +119,7 @@ index f9742d9..5441ddc 100644
              Covariance.Covariance(_cumulativeY, _cumulativeQ, covariance);
              return restartState ? shortened : StateOf(segment, t);
          }
-@@ -434,7 +440,7 @@ internal sealed class PropagationDynamics
+@@ -434,7 +442,7 @@ internal sealed class PropagationDynamics
      // Y and Q relative to the segment start at t, and the state there, as StateAt computes it: the stored values at a
      // step boundary, a shortened step inside a step
      private (Vector3 Position, Vector3 Velocity) SegmentValues(PropagationSegment segment, VariationalSegmentData data,
@@ -82,7 +128,7 @@ index f9742d9..5441ddc 100644
      {
          if (segment.Steps.Count == 0 || t <= 0.0)
          {
-@@ -455,7 +461,52 @@ internal sealed class PropagationDynamics
+@@ -455,7 +463,52 @@ internal sealed class PropagationDynamics
              return (step.EndPosition, step.EndVelocity);
          }
  
@@ -128,7 +174,7 @@ index f9742d9..5441ddc 100644
 +            ReadOnlySpan<double> yStart = k == 0 ? _identity : data.StepEndY(k - 1);
 +            ReadOnlySpan<double> qStart = k == 0 ? _zeroCovariance : data.StepEndQ(k - 1);
 +            extension = _evaluationEquations.Extend(_stepper.StageStates, _stepper.ExtraStageStates, _forces, context,
-+                step.StepSizeSeconds, yStart, qStart, data.StepEndY(k), data.StepEndQ(k));
++                step.StepSizeSeconds, yStart, qStart, data.StepEndY(k), data.StepEndQ(k), data.StageJacobians(k));
 +        }
 +
 +        data.PublishExtension(k, extension);
@@ -137,7 +183,7 @@ index f9742d9..5441ddc 100644
  
      private (Vector3 Position, Vector3 Velocity) ShortenedStepCore(PropagationSegment segment,
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs
-index 91152b8..5bdce5e 100644
+index 91152b8..f7c2b1d 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs
 +++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalEquations.cs
 @@ -70,6 +70,16 @@ internal sealed class VariationalEquations
@@ -157,10 +203,54 @@ index 91152b8..5bdce5e 100644
      private bool _velocityTerms;
      private double _lastStepSize = double.NaN;
  
-@@ -206,6 +216,154 @@ internal sealed class VariationalEquations
+@@ -206,6 +216,204 @@ internal sealed class VariationalEquations
          _lastStepSize = h;
      }
  
++    /// <summary>
++    /// Prototype of option (c) of the design of #970: the doubles of the 13 stage Jacobians of one step, kept by the run,
++    /// G and D (9 each), ∂a/∂p (3 per parameter) and, with process noise, Qc (9), per stage.
++    /// </summary>
++    internal int StageJacobianStride => 18 + 3 * ParameterCount + (_processNoise != null ? 9 : 0);
++
++    /// <summary>Copy the stage Jacobians of the last <see cref="Step"/> into <paramref name="destination"/>, 13 × stride.</summary>
++    internal void CopyStageJacobians(Span<double> destination)
++    {
++        int stride = StageJacobianStride;
++        int p3 = 3 * ParameterCount;
++        for (int s = 0; s < Stages; s++)
++        {
++            var target = destination.Slice(s * stride, stride);
++            _g.AsSpan(s * 9, 9).CopyTo(target);
++            _d.AsSpan(s * 9, 9).CopyTo(target.Slice(9));
++            _dadp.AsSpan(s * p3, p3).CopyTo(target.Slice(18));
++            if (_qc != null)
++                _qc.AsSpan(s * 9, 9).CopyTo(target.Slice(18 + p3));
++        }
++    }
++
++    // The stage Jacobians kept by the run, back into the buffers of the 13 stages
++    private void LoadStageJacobians(ReadOnlySpan<double> kept, IReadOnlyList<ForceBase> forces)
++    {
++        _velocityTerms = false;
++        for (int f = 0; f < forces.Count; f++)
++        {
++            _velocityTerms |= forces[f].DependsOnVelocity;
++        }
++
++        int stride = StageJacobianStride;
++        int p3 = 3 * ParameterCount;
++        for (int s = 0; s < Stages; s++)
++        {
++            var source = kept.Slice(s * stride, stride);
++            source.Slice(0, 9).CopyTo(_g.AsSpan(s * 9, 9));
++            source.Slice(9, 9).CopyTo(_d.AsSpan(s * 9, 9));
++            source.Slice(18, p3).CopyTo(_dadp.AsSpan(s * p3, p3));
++            if (_qc != null)
++                source.Slice(18 + p3, 9).CopyTo(_qc.AsSpan(s * 9, 9));
++        }
++    }
++
 +    /// <summary>
 +    /// The continuous extension of Y and Q over one accepted step (#970): the interpolant of
 +    /// <see cref="RK78ContinuousExtension"/> applied to the variational equations, on the 13 stage states of the step
@@ -183,9 +273,11 @@ index 91152b8..5bdce5e 100644
 +    /// <param name="q0">Q at the start of the step; empty without process noise.</param>
 +    /// <param name="y1">Y at the end of the step, as stored.</param>
 +    /// <param name="q1">Q at the end of the step, as stored; empty without process noise.</param>
++    /// <param name="keptJacobians">The 13 stage Jacobians the run kept (option (c) of the design), or empty.</param>
 +    internal VariationalStepExtension Extend(IReadOnlyList<StateVector> stageStates,
 +        IReadOnlyList<StateVector> extraStates, IReadOnlyList<ForceBase> forces, in ForceEvaluationContext context,
-+        double h, ReadOnlySpan<double> y0, ReadOnlySpan<double> q0, ReadOnlySpan<double> y1, ReadOnlySpan<double> q1)
++        double h, ReadOnlySpan<double> y0, ReadOnlySpan<double> q0, ReadOnlySpan<double> y1, ReadOnlySpan<double> q1,
++        ReadOnlySpan<double> keptJacobians = default)
 +    {
 +        const int extra = RK78ContinuousExtension.ExtraStages;
 +        bool noise = _processNoise != null;
@@ -205,8 +297,12 @@ index 91152b8..5bdce5e 100644
 +            }
 +        }
 +
-+        // The 13 stages of the step again: their derivatives in _ky and _kq
-+        EvaluateStageJacobians(stageStates, forces, context);
++        // The 13 stages of the step again: their derivatives in _ky and _kq, from the Jacobians the run kept (option (c))
++        // or evaluated again at the stage states
++        if (keptJacobians.IsEmpty)
++            EvaluateStageJacobians(stageStates, forces, context);
++        else
++            LoadStageJacobians(keptJacobians, forces);
 +        AdvanceY(h, y0, _y1Work);
 +        if (noise)
 +        {
@@ -312,7 +408,7 @@ index 91152b8..5bdce5e 100644
      /// <summary>
      /// The size of the initial perturbation each column of Y stands for, for <see cref="ScaledError"/>: |r0| for the
      /// position columns, |v0| for the velocity columns, |p| for a parameter (1 when p = 0).
-@@ -432,49 +590,54 @@ internal sealed class VariationalEquations
+@@ -432,49 +640,54 @@ internal sealed class VariationalEquations
          int parameterStride = 3 * ParameterCount;
          for (int s = 0; s < Stages; s++)
          {
@@ -402,7 +498,7 @@ index 91152b8..5bdce5e 100644
      }
  
      private void AdvanceY(double h, ReadOnlySpan<double> y0, Span<double> y1)
-@@ -495,7 +658,8 @@ internal sealed class VariationalEquations
+@@ -495,7 +708,8 @@ internal sealed class VariationalEquations
                  }
              }
  
@@ -412,7 +508,7 @@ index 91152b8..5bdce5e 100644
          }
  
          y0.CopyTo(y1);
-@@ -509,12 +673,10 @@ internal sealed class VariationalEquations
+@@ -509,12 +723,10 @@ internal sealed class VariationalEquations
      }
  
      // K = A(x_s) Y + [0 | B ∂a/∂p(x_s)], with A Y = [Y_v ; G Y_r + D Y_v]
@@ -427,7 +523,7 @@ index 91152b8..5bdce5e 100644
  
          for (int c = 0; c < n; c++)
          {
-@@ -556,7 +718,8 @@ internal sealed class VariationalEquations
+@@ -556,7 +768,8 @@ internal sealed class VariationalEquations
                  }
              }
  
@@ -437,7 +533,7 @@ index 91152b8..5bdce5e 100644
          }
  
          q0.CopyTo(q1);
-@@ -570,7 +733,8 @@ internal sealed class VariationalEquations
+@@ -570,7 +783,8 @@ internal sealed class VariationalEquations
      }
  
      // K^Q = M + Mᵀ + B Qc Bᵀ with M = A(x_s) Q = [Q_v ; G Q_r + D Q_v] (Q_r, Q_v: rows 0–2 and 3–5 of Q)
@@ -447,7 +543,7 @@ index 91152b8..5bdce5e 100644
      {
          var full = _qFull.AsSpan();
          for (int i = 0; i < StateDimension; i++)
-@@ -583,8 +747,6 @@ internal sealed class VariationalEquations
+@@ -583,8 +797,6 @@ internal sealed class VariationalEquations
              }
          }
  
@@ -456,7 +552,7 @@ index 91152b8..5bdce5e 100644
          var m = _m.AsSpan();
          for (int c = 0; c < StateDimension; c++)
          {
-@@ -602,7 +764,6 @@ internal sealed class VariationalEquations
+@@ -602,7 +814,6 @@ internal sealed class VariationalEquations
              }
          }
  
@@ -464,14 +560,56 @@ index 91152b8..5bdce5e 100644
          for (int i = 0; i < StateDimension; i++)
          {
              for (int j = i; j < StateDimension; j++)
+diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalReplay.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalReplay.cs
+index bc8d1b7..4a85ed1 100644
+--- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalReplay.cs
++++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalReplay.cs
+@@ -178,7 +178,7 @@ internal static class VariationalReplay
+                     {
+                         entryY = new double[equations.YLength];
+                         entryQ = new double[equations.CarriedCovarianceLength];
+-                        dynamics.Evaluate(copy, eventTime, entryY, entryQ);
++                        dynamics.Evaluate(copy, eventTime, entryY, entryQ, restart: true);
+                     }
+                 }
+             }
 diff --git a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalSegmentData.cs b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalSegmentData.cs
-index eb23c34..768af7c 100644
+index eb23c34..780d83b 100644
 --- a/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalSegmentData.cs
 +++ b/IO.Astrodynamics.Net/IO.Astrodynamics/Propagator/Variational/VariationalSegmentData.cs
-@@ -41,6 +41,10 @@ internal sealed class VariationalSegmentData
+@@ -41,6 +41,39 @@ internal sealed class VariationalSegmentData
      private double[] _y;
      private double[] _q;
  
++    /// <summary>Prototype of option (c) of the design of #970: the run keeps the 13 stage Jacobians of each step.</summary>
++    internal static bool KeepStageJacobians;
++
++    private double[] _jacobians;
++    private int _jacobianStride;
++
++    /// <summary>Append the stage Jacobians of the next accepted step (option (c)).</summary>
++    internal void AppendJacobians(VariationalEquations equations)
++    {
++        _jacobianStride = equations.StageJacobianStride * RK78StagesForJacobians;
++        int step = StepCount - 1;
++        long needed = (long)(step + 1) * _jacobianStride;
++        if (_jacobians == null || needed > _jacobians.Length)
++        {
++            Array.Resize(ref _jacobians, (int)System.Math.Max(needed, 2L * (_jacobians?.Length ?? _jacobianStride)));
++        }
++
++        equations.CopyStageJacobians(_jacobians.AsSpan(step * _jacobianStride, _jacobianStride));
++    }
++
++    private const int RK78StagesForJacobians = 13;
++
++    /// <summary>The stage Jacobians the run kept for step <paramref name="step"/>, or empty.</summary>
++    internal ReadOnlySpan<double> StageJacobians(int step) =>
++        _jacobians == null ? ReadOnlySpan<double>.Empty : _jacobians.AsSpan(step * _jacobianStride, _jacobianStride);
++
++    /// <summary>The bytes the kept stage Jacobians hold.</summary>
++    internal long StageJacobianBytes => _jacobians == null ? 0 : (long)StepCount * _jacobianStride * sizeof(double);
++
 +    // The extension of the variational equations of each step (#970), allocated at the first extension in the segment,
 +    // each slot written once
 +    private VariationalStepExtension[] _extensions;
@@ -479,7 +617,7 @@ index eb23c34..768af7c 100644
      /// <summary>
      /// Create the data of a segment.
      /// </summary>
-@@ -152,6 +156,32 @@ internal sealed class VariationalSegmentData
+@@ -152,6 +185,32 @@ internal sealed class VariationalSegmentData
          return _q.AsSpan(step * CovarianceLength, CovarianceLength);
      }
  

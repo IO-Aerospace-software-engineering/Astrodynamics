@@ -1,0 +1,16 @@
+R4 StateTransitionOnly  keep False steps 52 propagation allocated    885.8 KB ( 17443 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 14416 B
+R4 StateTransitionOnly  keep True  steps 52 propagation allocated   1147.5 KB ( 22596 B a step), kept Jacobians 110.9 KB; the first read of a step allocated 8856 B
+R4 StateTransitionOnly  keep False steps 52 propagation allocated    878.6 KB ( 17301 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 8856 B
+R4 StateTransitionOnly  keep True  steps 52 propagation allocated   1147.7 KB ( 22601 B a step), kept Jacobians 110.9 KB; the first read of a step allocated 8856 B
+R4 Covariance           keep False steps 52 propagation allocated    879.1 KB ( 17311 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 9024 B
+R4 Covariance           keep True  steps 52 propagation allocated   1148.0 KB ( 22606 B a step), kept Jacobians 110.9 KB; the first read of a step allocated 9024 B
+R4 Covariance           keep False steps 52 propagation allocated    879.3 KB ( 17316 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 9024 B
+R4 Covariance           keep True  steps 52 propagation allocated   1148.0 KB ( 22606 B a step), kept Jacobians 110.9 KB; the first read of a step allocated 9024 B
+R2 StateTransitionOnly  keep False steps 665 propagation allocated    791.1 KB (  1218 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 24040 B
+R2 StateTransitionOnly  keep True  steps 665 propagation allocated   5117.7 KB (  7880 B a step), kept Jacobians 1418.3 KB; the first read of a step allocated 18664 B
+R2 StateTransitionOnly  keep False steps 665 propagation allocated    753.9 KB (  1161 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 18664 B
+R2 StateTransitionOnly  keep True  steps 665 propagation allocated   5117.7 KB (  7880 B a step), kept Jacobians 1418.3 KB; the first read of a step allocated 18664 B
+R2 Covariance           keep False steps 665 propagation allocated    754.4 KB (  1162 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 18832 B
+R2 Covariance           keep True  steps 665 propagation allocated   5118.2 KB (  7881 B a step), kept Jacobians 1418.3 KB; the first read of a step allocated 18832 B
+R2 Covariance           keep False steps 665 propagation allocated    754.4 KB (  1162 B a step), kept Jacobians 0.0 KB; the first read of a step allocated 18832 B
+R2 Covariance           keep True  steps 665 propagation allocated   5118.2 KB (  7881 B a step), kept Jacobians 1418.3 KB; the first read of a step allocated 18832 B
