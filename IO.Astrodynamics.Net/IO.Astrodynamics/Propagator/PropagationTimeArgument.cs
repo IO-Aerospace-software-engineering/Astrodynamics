@@ -26,7 +26,7 @@ namespace IO.Astrodynamics.Propagator;
 /// offset to the 100 ns tick at each step. A label is still rounded to the tick when it becomes a <see cref="Time"/>
 /// (<see cref="Time.AddSeconds"/>): the nearest tick of its double since #625, within half a tick of its instant and the
 /// rounding of the double (it was at or before its instant, by less than 1.0012e-7 s, when AddSeconds truncated). The
-/// seconds between two epochs (<see cref="SecondsBetween"/>) and the length of a window (<see cref="Length"/>) carry no
+/// seconds between two epochs (<see cref="SecondsBetween(in Time, in Time)"/>) and the length of a window (<see cref="Length"/>) carry no
 /// rounding of the offset.
 /// </para>
 /// <para>
@@ -136,7 +136,20 @@ internal abstract class PropagationTimeArgument
     /// labels first, as the propagator converts its window (<c>ToTdb</c>), so an epoch read in the frame the caller
     /// gave reads the state of its label.
     /// </remarks>
-    internal abstract double SecondsBetween(in Time baseEpoch, in Time epoch);
+    internal double SecondsBetween(in Time baseEpoch, in Time epoch) =>
+        SecondsBetween(InstantOf(baseEpoch), InstantOf(epoch));
+
+    /// <summary>
+    /// An epoch read once for <see cref="SecondsBetween(in ArgumentInstant, in ArgumentInstant)"/>: the conversion of
+    /// <see cref="SecondsBetween(in Time, in Time)"/> to the frame of this time argument, so that the reads of an ordered
+    /// grid convert each segment base once (#962). The seconds between two instants are those of their epochs, bit for
+    /// bit: <see cref="SecondsBetween(in Time, in Time)"/> is this difference.
+    /// </summary>
+    internal abstract ArgumentInstant InstantOf(in Time epoch);
+
+    /// <summary>The seconds of this time argument from <paramref name="baseInstant"/> to <paramref name="instant"/>, the
+    /// difference of <see cref="SecondsBetween(in Time, in Time)"/>.</summary>
+    internal abstract double SecondsBetween(in ArgumentInstant baseInstant, in ArgumentInstant instant);
 
     /// <summary>
     /// The seconds from the start of an accepted step to <paramref name="epoch"/>: TDB, from the label of the start of
@@ -231,9 +244,12 @@ internal abstract class PropagationTimeArgument
         internal override (Time Start, Time End) StepEpochs(in Time baseEpoch, double cumulativeTime, double stepSize) =>
             (EpochAt(baseEpoch, cumulativeTime), EpochAt(baseEpoch, cumulativeTime + stepSize));
 
-        // ToTdb is the identity on a TDB label (#510): two labels give (epoch - baseEpoch), the former expression
-        internal override double SecondsBetween(in Time baseEpoch, in Time epoch) =>
-            (epoch.ToTdb() - baseEpoch.ToTdb()).TotalSeconds;
+        // ToTdb is the identity on a TDB label (#510): two labels give (epoch - baseEpoch), the former expression, the
+        // difference of their ticks (Time's operator - of two TDB labels, DateTime.Subtract)
+        internal override ArgumentInstant InstantOf(in Time epoch) => new(epoch.ToTdb().DateTime.Ticks, 0.0);
+
+        internal override double SecondsBetween(in ArgumentInstant baseInstant, in ArgumentInstant instant) =>
+            new TimeSpan(instant.Ticks - baseInstant.Ticks).TotalSeconds;
 
         internal override double SecondsIntoStep(in Time segmentBase, in Time stepStart, double cumulativeTime,
             in Time epoch) => SecondsBetween(stepStart, epoch);
@@ -268,13 +284,15 @@ internal abstract class PropagationTimeArgument
         internal override (Time Start, Time End) StepEpochs(in Time baseEpoch, double cumulativeTime, double stepSize) =>
             (EpochAt(baseEpoch, cumulativeTime), EpochAt(baseEpoch, cumulativeTime + stepSize));
 
-        // The tick difference is exact as a long, the correction a small double
-        internal override double SecondsBetween(in Time baseEpoch, in Time epoch)
+        internal override ArgumentInstant InstantOf(in Time epoch)
         {
-            var (fromTicks, fromCorrection) = TerrestrialTimeParts(baseEpoch);
-            var (toTicks, toCorrection) = TerrestrialTimeParts(epoch);
-            return (toTicks - fromTicks) / TicksPerSecond + (toCorrection - fromCorrection);
+            var (ticks, correction) = TerrestrialTimeParts(epoch);
+            return new ArgumentInstant(ticks, correction);
         }
+
+        // The tick difference is exact as a long, the correction a small double
+        internal override double SecondsBetween(in ArgumentInstant baseInstant, in ArgumentInstant instant) =>
+            (instant.Ticks - baseInstant.Ticks) / TicksPerSecond + (instant.Correction - baseInstant.Correction);
 
         internal override double SecondsIntoStep(in Time segmentBase, in Time stepStart, double cumulativeTime,
             in Time epoch) => SecondsBetween(segmentBase, epoch) - cumulativeTime;
@@ -283,3 +301,9 @@ internal abstract class PropagationTimeArgument
             duration - SecondsBetween(start, current);
     }
 }
+
+/// <summary>
+/// An epoch in the frame of a time argument (<see cref="PropagationTimeArgument.InstantOf"/>): its TDB ticks for TDB; its
+/// TT as a tick count and a correction in seconds, TT = ticks / 1e7 + correction, for TT.
+/// </summary>
+internal readonly record struct ArgumentInstant(long Ticks, double Correction);

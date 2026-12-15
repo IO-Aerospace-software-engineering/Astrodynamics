@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using IO.Astrodynamics.Propagator.Forces;
 using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.TimeSystem;
@@ -190,7 +191,14 @@ public sealed class PropagationSegment
     /// integrator instead. Internal since 11.0.0 (decision 55 of #668): the reader of a solution is
     /// <see cref="PropagationSolution.GetStateVector"/>.
     /// </remarks>
-    internal (Vector3 position, Vector3 velocity) InterpolateAt(double t)
+    internal (Vector3 position, Vector3 velocity) InterpolateAt(double t) => InterpolateAt(t, -1);
+
+    /// <summary>
+    /// <see cref="InterpolateAt(double)"/> with the index of the step that holds <paramref name="t"/> when the caller
+    /// located it (<see cref="FindStepIndex(double, int)"/> of <c>Math.Min(t, DurationSeconds)</c>), or -1 to locate it
+    /// here: the reads of an ordered grid (#962), bit for bit.
+    /// </summary>
+    internal (Vector3 position, Vector3 velocity) InterpolateAt(double t, int stepIndex)
     {
         if (_steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
@@ -203,25 +211,53 @@ public sealed class PropagationSegment
             return (_steps[^1].EndPosition, _steps[^1].EndVelocity);
 
         // Binary search for the step containing time t
-        int idx = FindStepIndex(t);
-        var step = _steps[idx];
-
-        return HermiteInterpolate(in step, t);
+        int idx = stepIndex >= 0 ? stepIndex : FindStepIndex(t);
+        return HermiteInterpolate(in CollectionsMarshal.AsSpan(_steps)[idx], t);
     }
 
     /// <summary>
     /// Find the index of the step containing time t using binary search. At the boundary between two steps, the
     /// earlier one.
     /// </summary>
-    internal int FindStepIndex(double t)
-    {
-        int lo = 0;
-        int hi = _steps.Count - 1;
+    internal int FindStepIndex(double t) => BinarySearch(CollectionsMarshal.AsSpan(_steps), t, 0, _steps.Count - 1);
 
+    /// <summary>
+    /// <see cref="FindStepIndex(double)"/>, searched forward from step <paramref name="from"/>: the reads of an ordered
+    /// grid, whose step is at or after the step of the read before (#962). The same index: the first step whose end is at
+    /// or after <paramref name="t"/>, the last one when none is, so the search starts at <paramref name="from"/> only when
+    /// <paramref name="t"/> is after the end of the step before it, from the first step otherwise; it doubles its stride
+    /// from there, then bisects as <see cref="FindStepIndex(double)"/> does.
+    /// </summary>
+    internal int FindStepIndex(double t, int from)
+    {
+        var steps = CollectionsMarshal.AsSpan(_steps);
+        int last = steps.Length - 1;
+        if (from <= 0 || from > last || !(t > End(steps[from - 1])))
+            return FindStepIndex(t);
+
+        // t is after the end of step from - 1: the step is in [from, last]; gallop to a step whose end is at or after t
+        int lo = from;
+        int hi = from;
+        int stride = 1;
+        while (hi < last && t > End(steps[hi]))
+        {
+            lo = hi + 1;
+            hi = System.Math.Min(hi + stride, last);
+            stride *= 2;
+        }
+
+        return BinarySearch(steps, t, lo, hi);
+    }
+
+    private static double End(in AcceptedStep step) => step.CumulativeTime + step.StepSizeSeconds;
+
+    // The first step of [lo, hi] whose end is at or after t, hi when none is
+    private static int BinarySearch(ReadOnlySpan<AcceptedStep> steps, double t, int lo, int hi)
+    {
         while (lo < hi)
         {
             int mid = lo + (hi - lo) / 2;
-            double stepEnd = _steps[mid].CumulativeTime + _steps[mid].StepSizeSeconds;
+            double stepEnd = steps[mid].CumulativeTime + steps[mid].StepSizeSeconds;
 
             if (t > stepEnd)
                 lo = mid + 1;
