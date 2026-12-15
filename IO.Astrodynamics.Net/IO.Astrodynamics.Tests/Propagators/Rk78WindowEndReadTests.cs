@@ -33,20 +33,25 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <see cref="PropagationDynamics"/>, which the rule does not reach.
 /// </summary>
 /// <remarks>
-/// Thresholds: twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines), rounded up at the second
-/// significant digit.
+/// Thresholds: twice the worst over Linux x64, Windows x64 and macOS arm64 (the MEASURE lines, CI run 49495055912), rounded
+/// up at the second significant digit; the position and the velocity, 0 on the three for these cases, from the 16 starts
+/// of the design's probe.
 /// </remarks>
 public class Rk78WindowEndReadTests
 {
     /// <summary>The position of the read against the extension at the same instant, m (one ulp of a LEO position is
-    /// 9.3e-10 m). Measured 1.455e-10 m on Linux x64, design PR #986 (M2); to be set from the CI of the three platforms.</summary>
+    /// 9.3e-10 m). The cases of this class measure 0 m on Linux x64, Windows x64 and macOS arm64 (CI run 49495055912,
+    /// 2026-12-15); over the 16 starts of the probe of design PR #986 (M2) the worst was 1.455e-10 m, on Linux x64; twice
+    /// that, rounded up.</summary>
     internal const double PositionAgainstExtension = 3.0e-10;
 
-    /// <summary>The velocity of the read against the extension, m/s. Measured 1.137e-13 m/s on Linux x64 (M2).</summary>
+    /// <summary>The velocity of the read against the extension, m/s: 0 on the three platforms for the cases of this
+    /// class (CI run 49495055912), 1.137e-13 m/s over the 16 starts of M2 on Linux x64; twice that, rounded up.</summary>
     internal const double VelocityAgainstExtension = 2.3e-13;
 
     /// <summary>Φ, Ψ, Q, P and the extended covariance of the read against the extension, relative to the largest term
-    /// of each. Measured 5.56e-14 on Linux x64 (P in covariance mode), the MEASURE lines; to be set from the CI of the three platforms.</summary>
+    /// of each. Worst 5.559e-14 (P in covariance mode, without an impulse) on Linux x64, Windows x64 and macOS arm64
+    /// alike, the MEASURE lines of CI run 49495055912, 2026-12-15; twice that, rounded up.</summary>
     internal const double VariationalAgainstExtension = 1.2e-13;
 
     // 2025-08-25 11:55:44 UTC and 5581.5723786 s (#980's probe, the case of RK78Benchmarks): the end lands 2.63e-8 s before

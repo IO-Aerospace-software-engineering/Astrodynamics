@@ -82,7 +82,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     // 2026-12-15: leo-1e-11 one value by 1.5e-11 m, leo-drag-srp-1e-11 three by 5.8e-11 m and 2.8e-14 m/s at most,
     // leo-drag-srp-1e-9 two by 1.5e-11 m, degree-70-polar three by 1.8e-11 m and 1.4e-14 m/s at most (an ulp or two of
     // each), covariance-step-control-nrlmsise 33 terms of its output covariance at the end by 1.3e-10 of the term at
-    // most; the other ten scenarios unchanged
+    // most; the other ten scenarios unchanged; the covariance scenario's hash of the CI runner from run 49495055912
     private static readonly Dictionary<string, string[]> Expected = new()
     {
         ["leo-1e-11"] = new[] { "C95492480F5D789694528076310204D7C930E41E4623C791388DB52A8C62E397" },
@@ -103,7 +103,8 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["maneuvers"] = new[] { "B8DC4BD598CCCBF14AE8A657F65E96C98119367167CE7B5A9E728401F4A7B2EA" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
-            "0E02D318E88565FBD9705D59949E6A9F99465BD65F73A7D1ADE6EC6B64010992"
+            "0E02D318E88565FBD9705D59949E6A9F99465BD65F73A7D1ADE6EC6B64010992",
+            "1BC3B0919090BFCEAF8D76834BE61401C1429EEFF652F4D88B958983C6BE0BB3"
         },
         ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
         ["moon-central-body"] = new[] { "D95FF93A3A67366A06C5E21AF3056FD8CBD5372339E5BC87F27409A7ED5BED60" },
