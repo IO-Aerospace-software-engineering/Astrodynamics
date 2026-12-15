@@ -352,6 +352,19 @@ MODULE_API IO::Astrodynamics::API::DTO::FrameTransformationDTO TransformFramePro
         const char *fromFrame, const char *toFrame, double epoch);
 
 /**
+ * Get the transformations from one frame to another at the given epochs, each that of TransformFrameProxy (#966)
+ * @param fromFrame Source reference frame
+ * @param toFrame Target reference frame
+ * @param epochs Epochs, TDB seconds past J2000
+ * @param count Number of epochs
+ * @param transformations Output, one per epoch
+ * @return false at the first epoch SPICE fails, SPICE's message in GetLastErrorProxy, the transformations from that epoch on not
+ * written; false for a negative count
+ */
+MODULE_API bool TransformFramesProxy(const char *fromFrame, const char *toFrame, const double *epochs, int count,
+                                     IO::Astrodynamics::API::DTO::FrameTransformationDTO *transformations);
+
+/**
  * Convert Two Line Elements (TLE) to state vector
  * @param L1 Line 1 of TLE
  * @param L2 Line 2 of TLE

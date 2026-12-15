@@ -1003,6 +1003,44 @@ char *HandleError()
     return msg;
 }
 
+// The transformation of one epoch, the body of TransformFrameProxy and of each epoch of TransformFramesProxy, so that both give
+// the same doubles (#966): false, SPICE's message in lastError, when sxform_c or xf2rav_c fails, before the unwritten matrix
+// reaches the quaternion. An exception of the native frames is the caller's
+static bool TransformAt(const IO::Astrodynamics::Frames::Frames &from, const IO::Astrodynamics::Frames::Frames &to, double epoch,
+                        IO::Astrodynamics::API::DTO::FrameTransformationDTO &frameTransformationDto)
+{
+    IO::Astrodynamics::Time::TDB tdb((std::chrono::duration<double>(epoch)));
+    auto mtx = from.ToFrame6x6(to, tdb);
+    if (!ReportNativeErrors({}))
+    {
+        return false;
+    }
+
+    IO::Astrodynamics::Math::Quaternion q(mtx);
+    auto rawData = mtx.GetRawData();
+
+    //Initialize data
+    SpiceDouble rotation[3][3]{};
+    SpiceDouble av[3]{};
+    SpiceDouble convertedMtx[6][6];
+    for (int i = 0; i < 6; ++i)
+    {
+        for (int j = 0; j < 6; ++j)
+        {
+            convertedMtx[i][j] = rawData[i][j];
+        }
+    }
+
+    xf2rav_c(convertedMtx, rotation, av);
+    if (!ReportNativeErrors({}))
+    {
+        return false;
+    }
+    frameTransformationDto.Rotation = ToQuaternionDTO(q);
+    frameTransformationDto.AngularVelocity = ToVector3DDTO(av);
+    return true;
+}
+
 // No failure is silent and no C++ exception crosses P/Invoke (#714): a failed sxform_c (SPICE(UNKNOWNFRAME) of a frame SPICE does
 // not know, SPICE(FRAMEDATANOTFOUND) outside the coverage of the frame data) gives a NaN rotation and angular velocity with
 // SPICE's message in lastError, SPICE reset, before the unwritten matrix reaches the quaternion and xf2rav_c. Before, SPICE
@@ -1025,41 +1063,51 @@ TransformFrameProxy(const char *fromFrame, const char *toFrame, double epoch)
     {
         IO::Astrodynamics::Frames::Frames from{fromFrame};
         IO::Astrodynamics::Frames::Frames to{toFrame};
-        IO::Astrodynamics::Time::TDB tdb((std::chrono::duration<double>(epoch)));
-        auto mtx = from.ToFrame6x6(to, tdb);
-        if (!ReportNativeErrors({}))
+        if (!TransformAt(from, to, epoch, frameTransformationDto))
         {
             return failed();
         }
-
-        IO::Astrodynamics::Math::Quaternion q(mtx);
-        auto rawData = mtx.GetRawData();
-
-        //Initialize data
-        SpiceDouble rotation[3][3]{};
-        SpiceDouble av[3]{};
-        SpiceDouble convertedMtx[6][6];
-        for (int i = 0; i < 6; ++i)
-        {
-            for (int j = 0; j < 6; ++j)
-            {
-                convertedMtx[i][j] = rawData[i][j];
-            }
-        }
-
-        xf2rav_c(convertedMtx, rotation, av);
-        if (!ReportNativeErrors({}))
-        {
-            return failed();
-        }
-        frameTransformationDto.Rotation = ToQuaternionDTO(q);
-        frameTransformationDto.AngularVelocity = ToVector3DDTO(av);
         return frameTransformationDto;
     }
     catch (const std::exception &e)
     {
         ReportException(e);
         return failed();
+    }
+}
+
+// The transformations at the caller's epochs, TDB seconds past J2000, one per epoch, each that of TransformFrameProxy (#966, a
+// native change for performance, decided by S. Guillet, 2026-12-15): the error management activated and the message cleared
+// once per call, not per epoch, so that the orientation grid of a propagator takes one lock per chunk instead of one per
+// point. False at the first epoch SPICE fails, its message in lastError, the transformations from it on not written, as
+// ReadEphemerisProxy reports its first failed epoch (#714, decision 1 of #719)
+bool TransformFramesProxy(const char *fromFrame, const char *toFrame, const double *epochs, int count,
+                          IO::Astrodynamics::API::DTO::FrameTransformationDTO *transformations)
+{
+    ActivateErrorManagement();
+    ClearLastError();
+    if (count < 0)
+    {
+        std::strncpy(lastError, "The number of epochs must not be negative", sizeof(lastError) - 1);
+        lastError[sizeof(lastError) - 1] = '\0';
+        return false;
+    }
+    try
+    {
+        IO::Astrodynamics::Frames::Frames from{fromFrame};
+        IO::Astrodynamics::Frames::Frames to{toFrame};
+        for (int idx = 0; idx < count; ++idx)
+        {
+            if (!TransformAt(from, to, epochs[idx], transformations[idx]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    catch (const std::exception &e)
+    {
+        return ReportException(e);
     }
 }
 

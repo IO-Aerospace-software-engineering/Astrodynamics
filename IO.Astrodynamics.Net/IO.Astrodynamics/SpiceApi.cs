@@ -172,6 +172,11 @@ public class SpiceApi
     private static extern FrameTransformation TransformFrameProxy(string fromFrame, string toFrame, double epoch);
 
     [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool TransformFramesProxy(string fromFrame, string toFrame, [In] double[] epochs, int count,
+        [Out] FrameTransformation[] transformations);
+
+    [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern StateVector ReadEphemerisAtGivenEpochProxy(double epoch, int observerId, int targetId,
         string frame, string aberration);
 
@@ -2440,6 +2445,60 @@ public class SpiceApi
     // The epochs of a read of TryReadEphemerisPoints under one lock: about 1.5 ms of spkezr_c, so that the other threads'
     // SPICE calls wait no longer than that (#956)
     private const int EphemerisPointsChunk = 1000;
+
+    /// <summary>
+    /// The orientations of <paramref name="frame"/> to ICRF at <paramref name="epochs"/>, into <paramref name="rotations"/>
+    /// and <paramref name="angularVelocities"/>, read through the native batched proxy in chunks of
+    /// <see cref="OrientationPointsChunk"/> epochs, one lock each (#966, the grid of the orientation cache of a propagation,
+    /// read one epoch per lock before): each epoch the rotation and the angular velocity of
+    /// <see cref="TransformFrame(Time, Frame, Frame)"/> to ICRF, the same TDB seconds (<see cref="TdbSeconds"/>), the same
+    /// frame names and the same native body, so the same doubles. False, nothing thrown, where that read would not be
+    /// SPICE's by name (a frame <see cref="TransformedThroughIcrf"/> composes through ICRF, decided under the lock of each
+    /// chunk with its read, #983) or where SPICE fails at an epoch or gives a rotation that is not a unit quaternion: the
+    /// caller then reads epoch by epoch, which throws or keeps the epoch as it did.
+    /// </summary>
+    internal bool TryReadOrientationPoints(Time[] epochs, Frame frame, Quaternion[] rotations, Vector3[] angularVelocities)
+    {
+        double[] seconds = TdbSeconds(epochs);
+        int capacity = System.Math.Min(OrientationPointsChunk, seconds.Length);
+        var chunk = new double[capacity];
+        var transformations = new FrameTransformation[capacity];
+        for (int start = 0; start < seconds.Length; start += capacity)
+        {
+            int count = System.Math.Min(capacity, seconds.Length - start);
+            Array.Copy(seconds, start, chunk, 0, count);
+            lock (lockObject)
+            {
+                if (TransformedThroughIcrf(frame) != null ||
+                    !TransformFramesProxy(SpiceFrameName(frame), SpiceFrameName(Frame.ICRF), chunk, count, transformations))
+                {
+                    return false;
+                }
+            }
+
+            // The rotations checked and converted outside the lock, as TransformFrameOnSpice checks each
+            for (int i = 0; i < count; i++)
+            {
+                var transformation = transformations[i];
+                var rotation = new Quaternion(transformation.Rotation.W, transformation.Rotation.X, transformation.Rotation.Y,
+                    transformation.Rotation.Z);
+                if (!(System.Math.Abs(rotation.Magnitude() - 1.0) <= UnitQuaternionTolerance))
+                {
+                    return false;
+                }
+
+                rotations[start + i] = rotation;
+                angularVelocities[start + i] = new Vector3(transformation.AngularVelocity.X, transformation.AngularVelocity.Y,
+                    transformation.AngularVelocity.Z);
+            }
+        }
+
+        return true;
+    }
+
+    // The epochs of a read of TryReadOrientationPoints under one lock: about 1.4 ms at 2.8 µs a point, the bound of the
+    // ephemeris chunks (#966, choice 2)
+    private const int OrientationPointsChunk = 500;
 
     /// <summary>
     /// Return state vector at given epoch using NAIF IDs directly.
