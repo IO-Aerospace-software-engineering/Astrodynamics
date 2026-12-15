@@ -73,10 +73,13 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
     /// </remarks>
     public IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step)
     {
+        // The epochs of the grid are in order: each read starts from the segment and the step of the read before (#962)
+        var reader = Solution.ReadInOrder();
         var grid = new List<StateVector>();
         foreach (var epoch in window.Sample(step, includeEnd: true))
         {
-            grid.Add(Read(epoch));
+            var (position, velocity) = ToIcrf(reader.InterpolateAt(epoch));
+            grid.Add(new StateVector(position, velocity, CentralBody, epoch, Frame.ICRF));
         }
 
         // An impulse at the end of the propagation is carried by a last segment of zero length (#575), which opens a last
@@ -111,6 +114,9 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
         var (position, velocity) = ToIcrf(state.Position, state.Velocity);
         return new StateVector(position, velocity, state.Observer, state.Epoch, Frame.ICRF);
     }
+
+    private (Vector3 Position, Vector3 Velocity) ToIcrf((Vector3 Position, Vector3 Velocity) state) =>
+        ToIcrf(state.Position, state.Velocity);
 
     private (Vector3 Position, Vector3 Velocity) ToIcrf(in Vector3 position, in Vector3 velocity) =>
         Solution.ToIcrfRotation is { } q ? (position.Rotate(q), velocity.Rotate(q)) : (position, velocity);

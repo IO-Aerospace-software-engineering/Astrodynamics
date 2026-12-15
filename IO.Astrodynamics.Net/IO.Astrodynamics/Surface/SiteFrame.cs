@@ -4,6 +4,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.TimeSystem;
@@ -137,12 +138,36 @@ public class SiteFrame : Frame
     {
         if (Site.IsSpiceBacked)
         {
-            return SpiceApi.KernelDefinesFrame(Id!.Value)
-                ? SpiceApi.Instance.TransformFrame(epoch, this, ICRF, null, null)
-                : FromPlanetodetic(epoch);
+            // The decision and the read under one lock (#983); the frame of the coordinates after it
+            return SpiceApi.KernelSiteFrameToIcrf(epoch, this) ?? FromPlanetodetic(epoch);
         }
 
         return LastOrientation(epoch, FromPlanetodetic);
+    }
+
+    private CoordinatesSiteFrame _coordinatesFrame;
+
+    /// <summary>
+    /// The frame of the J2000 coordinates of the site (<see cref="Surface.Site.Planetodetic"/>), whatever the loaded kernels
+    /// define: the frame an ephemeris read in the frame of a site from the kernels rotates by, and a transform composes
+    /// through ICRF, once <see cref="SpiceApi.ManagedReadFrame"/> found, under the SPICE lock, that no loaded kernel defines
+    /// its frame id (#983: the rotation, which runs after that lock, asked the kernel pool again through
+    /// <see cref="GetStateOrientationToIcrf"/>). Its name and id are this frame's, and its orientation labelled with this frame.
+    /// </summary>
+    internal SiteFrame CoordinatesFrame =>
+        Volatile.Read(ref _coordinatesFrame) ?? Interlocked.CompareExchange(ref _coordinatesFrame, new CoordinatesSiteFrame(this), null) ?? _coordinatesFrame;
+
+    // The frame of the coordinates of a site: the orientation of FromPlanetodetic of its site frame, read from no kernel pool decision
+    private sealed class CoordinatesSiteFrame : SiteFrame
+    {
+        private readonly SiteFrame _owner;
+
+        internal CoordinatesSiteFrame(SiteFrame owner) : base(owner.Name, owner.Site)
+        {
+            _owner = owner;
+        }
+
+        public override StateOrientation GetStateOrientationToIcrf(Time epoch) => _owner.FromPlanetodetic(epoch);
     }
 
     // The frame of the planetodetic coordinates of the site: north, west and zenith, fixed in the frame of its body

@@ -86,11 +86,12 @@ public class RunResultsSurfaceTests
             typeof(Time) + "," + typeof(IEnumerable<AcceptedStep>)
         }.OrderBy(s => s, StringComparer.Ordinal), constructors);
 
+        // Every overload (InterpolateAt has the one of a located step, #962)
         foreach (var name in new[] { "AddStep", "InterpolateAt", "HermiteInterpolate" })
         {
-            var method = type.GetMethod(name, Everything);
-            Assert.NotNull(method);
-            Assert.True(method.IsAssembly, name);
+            var methods = type.GetMethods(Everything).Where(m => m.Name == name).ToArray();
+            Assert.NotEmpty(methods);
+            Assert.All(methods, method => Assert.True(method.IsAssembly, name));
         }
 
         Assert.DoesNotContain(type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static),
