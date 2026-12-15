@@ -74,16 +74,24 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     // 9a1e4bd on Linux x64, 2026-12-14: covariance-step-control-nrlmsise its reads of Φ by 4.3e-10 relative, of Ψ by
     // 2.3e-11, of P by 3.3e-11 and its output covariances by 2.9e-8 (3.7e-8 m²); the conjunction its covariances at TCA by
     // 4.0e-13 relative, its Pc by 1.0e-14 and its options' Pc by 7.4e-14, the TCAs and the misses unchanged. The
-    // covariance scenario holds the hash of the development container and that of the CI runner (run 49337105053)
+    // covariance scenario holds the hash of the development container and that of the CI runner (run 49337105053).
+    // #980 (recaptured, an intended change, design PR #986, D1 (d), decided by S. Guillet, 2026-12-15): a read within a
+    // tick before the end of the run, where the end of the UTC window of these scenarios lands, is the instant from the
+    // stored end of the last step, where it was the continuous extension of the step; the runs, the steps and every other
+    // read bit for bit, so only the reads at the window end move, compared value by value with main ef3ba7e on Linux x64,
+    // 2026-12-15: leo-1e-11 one value by 1.5e-11 m, leo-drag-srp-1e-11 three by 5.8e-11 m and 2.8e-14 m/s at most,
+    // leo-drag-srp-1e-9 two by 1.5e-11 m, degree-70-polar three by 1.8e-11 m and 1.4e-14 m/s at most (an ulp or two of
+    // each), covariance-step-control-nrlmsise 33 terms of its output covariance at the end by 1.3e-10 of the term at
+    // most; the other ten scenarios unchanged; the covariance scenario's hash of the CI runner from run 49495055912
     private static readonly Dictionary<string, string[]> Expected = new()
     {
-        ["leo-1e-11"] = new[] { "7BE23DD526F65F8DA082258B604D971B3B13BCCFF5BB33075BC3E2F2FD18E4D3" },
+        ["leo-1e-11"] = new[] { "C95492480F5D789694528076310204D7C930E41E4623C791388DB52A8C62E397" },
         ["leo-1e-9"] = new[] { "72531565C648E85F59468B6250F12D826185398D26327314A4685B863C72463E" },
         ["leo-fixed-step"] = new[] { "2B5336B5D65FC7EF80185154B71A676199444D635B2DD3631677FA73E3EB5879" },
         ["sso-1e-11"] = new[] { "9BEF8F9D9D68515748B4C9700C8C44EB2EF294F9BC14765CC978556320DC0360" },
         ["geo-ten-bodies-1e-11"] = new[] { "248374AA811A81F77B086CB1761AE43466B377156805084460D1B7E6C8FD3120" },
-        ["leo-drag-srp-1e-11"] = new[] { "E160E77DB232F15106A9312776EC5985FD0EEC54A84A1BD8DC460BB2A5A44BDD" },
-        ["leo-drag-srp-1e-9"] = new[] { "369A36BD92501972BFFBD3743302A7434E07AC3955BD029BC9DEF61C8B718C3E" },
+        ["leo-drag-srp-1e-11"] = new[] { "980AF53DB28E7CFBFFC7D13C404A80A05E2F4CA1D2C7BC3AA6F634B47BFD0A92" },
+        ["leo-drag-srp-1e-9"] = new[] { "F46E19C11CDE6B8DF533B201C0389DDB99AD6736D18133B59E681B45CE61D2E0" },
         ["ssb-near-the-earth-srp"] = new[] { "5873E6A7280DD04A2159E3D54078F84A89EC7283B8FFC9492D0056C6EF2387D1" },
         // #955, C9: the angular velocity of the CK nodes of its two laws, the central difference of the law over ±0.5 s,
         // where the record carried the rate of its interpolation (922 rates of 11354 values); the epochs and the rotations
@@ -95,12 +103,12 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["maneuvers"] = new[] { "B8DC4BD598CCCBF14AE8A657F65E96C98119367167CE7B5A9E728401F4A7B2EA" },
         ["covariance-step-control-nrlmsise"] = new[]
         {
-            "BEA3A18188FAB6BF1FE7F499832F9FC75E4D9961602DBB089171B11EB66CE748",
-            "1E5006A5E4095C1731AA83851010E688D31A05A5D4CF6A8C921B939380D3D176"
+            "0E02D318E88565FBD9705D59949E6A9F99465BD65F73A7D1ADE6EC6B64010992",
+            "1BC3B0919090BFCEAF8D76834BE61401C1429EEFF652F4D88B958983C6BE0BB3"
         },
         ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
         ["moon-central-body"] = new[] { "D95FF93A3A67366A06C5E21AF3056FD8CBD5372339E5BC87F27409A7ED5BED60" },
-        ["degree-70-polar"] = new[] { "899158B263161272A7DBC77D7B34C473CBD8BE5728321CF658333C692AC7E31F" },
+        ["degree-70-polar"] = new[] { "114F9CC05B66B214233ACAE23E7E7EBF261288E00E4B4D09BFA7F802D5C992BC" },
         ["degree-70-field-at-the-pole"] = new[] { "E179E842BAB4425F6D0946C76CE33C6F2AB812C723CC7404747AD329C743500F" },
         // #955 (recaptured, an intended change): the ILocalizable analysis reads the spacecraft's solution instead of its
         // output states, the encounter moved at the rounding level (miss 5.2e-10 m, Pc 3.1e-13 relative; the avoidance
