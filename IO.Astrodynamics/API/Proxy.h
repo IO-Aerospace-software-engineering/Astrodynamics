@@ -435,6 +435,34 @@ MODULE_API IO::Astrodynamics::API::DTO::TLEElementsDTO GetTLEElementsProxy(
  * Clear kernel pool
  */
 MODULE_API void KClearProxy();
+
+/**
+ * The number of kernels SPICE holds (KEEPER), every kind (#966)
+ * @return the count, or -1 with SPICE's message in GetLastErrorProxy
+ */
+MODULE_API int KernelCountProxy();
+
+/**
+ * One entry of KEEPER, kdata_c (#966)
+ * @param index Index of the entry, from 0
+ * @param file Output: the file as SPICE holds its name
+ * @param fileLength Capacity of file
+ * @param type Output: its kind (SPK, CK, PCK, DSK, EK, TEXT, META)
+ * @param typeLength Capacity of type
+ * @param source Output: the meta-kernel that loaded it, empty for a file loaded by its own name
+ * @param sourceLength Capacity of source
+ * @return false for an index outside KEEPER
+ */
+MODULE_API bool KernelEntryProxy(int index, char *file, int fileLength, char *type, int typeLength, char *source,
+                                 int sourceLength);
+
+/**
+ * The path of this native library as the process loaded it (#966)
+ * @param path Output
+ * @param length Capacity of path
+ * @return false when the system does not tell it or it does not fit
+ */
+MODULE_API bool NativeLibraryPathProxy(char *path, int length);
 #ifdef __cplusplus
 }
 #endif

@@ -404,6 +404,38 @@ foreach (var kernel in SpiceApi.Instance.GetLoadedKernels())
 Use `Configuration.Instance.SetDataProvider(...)` to swap between SPICE-backed and memory-backed data access, and
 `Configuration.Instance.DataProvider` (public and read only since 11.0.0) to read the provider set.
 
+### Read replicas of CSPICE
+
+CSPICE is not thread-safe, so every SPICE call of the process takes one lock, and the grids a `CentralBodyPropagator`
+reads when it is built (the ephemerides of its bodies every 60 s, the orientation of its central body) are read one
+propagator at a time: constructors on several threads do not run faster than on one
+([#966](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/966)).
+`Configuration.Instance.SetSpiceReadReplicas(count)` (0 by default, at most 64; `Configuration.Instance.SpiceReadReplicas`
+reads it) turns on read replicas: copies of the native library loaded at their own paths, each with its own CSPICE
+state, kernel pool and lock, which read those grids outside the SPICE lock, so the constructors of propagators on several
+threads read them in parallel. Set it to about the number of threads that build propagators.
+
+- **Every result is the same, bit for bit.** A replica is the same native code reading the same kernel files in the same
+  order as the main instance. Its kernels are those the main instance holds at a version of the kernel set, raised after
+  every native call that can change it (a load, an unload, a kernel write): a replica of another version is emptied and
+  loaded again with each file of the main instance's list of loaded kernels (KEEPER), in its order, then its list is
+  compared with the main instance's. The first use of a version therefore costs one load of those kernels per replica.
+- **What a replica does not serve is read under the SPICE lock, as without replicas**: a read that finds no free replica,
+  a kernel set a replica cannot load (a file deleted while the main instance holds it open, a relative name of a
+  meta-kernel), an orientation while a CK is loaded (a CK search depends on the searches before it, #724), and a system
+  that maps the copy onto the library already loaded.
+- **Each replica is a file.** The copies are written in a directory of the system's temporary directory, one per
+  process, at the first use of each replica; the directories of processes that no longer run are deleted at the next
+  first use (a loaded library cannot be deleted on Windows). A replica holds about 13 MB with the kernels of the tests
+  and opens the binary kernels again.
+- **The lock order.** No thread holds the SPICE lock and the lock of a replica together: the version and the list of the
+  main instance are read under the SPICE lock, which is released before the replica is loaded or read.
+- **The choices of the design** (PR [#989](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/989),
+  decided by S. Guillet, 2026-12-15): the setting `SetSpiceReadReplicas`; a read never waits for a replica, it falls back
+  to the main instance; the copies in a directory per process of the system's temporary directory; the orientations on
+  the main instance while any CK is loaded, the ephemerides still on the replicas; the two grid caches of a propagation
+  as the only readers.
+
 ## Data Providers
 
 | Provider | Description |

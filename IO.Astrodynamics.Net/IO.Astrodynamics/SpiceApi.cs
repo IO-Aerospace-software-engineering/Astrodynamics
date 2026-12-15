@@ -190,6 +190,20 @@ public class SpiceApi
     [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern void KClearProxy();
 
+    // The kernels SPICE holds (KEEPER), their number and each entry (#966: the list a read replica is loaded with)
+    [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int KernelCountProxy();
+
+    [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool KernelEntryProxy(int index, [Out] byte[] file, int fileLength, [Out] byte[] type,
+        int typeLength, [Out] byte[] source, int sourceLength);
+
+    // The path of the native library as the process loaded it (#966: the read replicas are copies of it)
+    [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool NativeLibraryPathProxy([Out] byte[] path, int length);
+
     [DllImport(@"IO.Astrodynamics", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
     private static extern DTO.KeplerianElements ConvertStateVectorToConicOrbitalElementProxy(DTO.StateVector stateVector, double mu);
 
@@ -244,6 +258,24 @@ public class SpiceApi
     // files or a repeated load, leaves
     // the registry as it is, since SPICE dropped nothing (review of the fourth round of #668)
     private static long _nativeKernelCalls;
+
+    // The version of the set of kernels SPICE holds (KEEPER): raised, under the lock, after every native call that can change
+    // it (a load, an unload, an unload of every load of a file, kclear_c, the native SPK and CK writers, which unload the file
+    // they replace and the file they wrote), so that a read replica of CSPICE loaded at a version holds the kernels of the
+    // main instance while the version is the current one (#966). A native call that changes nothing raises it too; the
+    // replicas then load the same kernels again. SpiceApiNativeCallsTests checks by reflection that every native entry point
+    // is classified as a read or as raising it
+    private static long _kernelSetVersion;
+
+    /// <summary>The version of the set of kernels SPICE holds, raised after every native call that can change it (#966).</summary>
+    internal static long KernelSetVersion => Interlocked.Read(ref _kernelSetVersion);
+
+    /// <summary>The native entry points after which <see cref="KernelSetVersion"/> is raised (#966).</summary>
+    internal static readonly IReadOnlyCollection<string> KernelSetChangingEntryPoints = new[]
+    {
+        nameof(LoadKernelsProxy), nameof(UnloadKernelsProxy), nameof(UnloadEveryLoadProxy), nameof(KClearProxy),
+        nameof(WriteEphemerisProxy), nameof(WriteOrientationProxy)
+    };
 
     /// <summary>
     /// The generation of the kernel pool, raised by each call of <see cref="LoadKernels(FileSystemInfo)"/> and
@@ -1003,21 +1035,42 @@ public class SpiceApi
     private static bool LoadKernelNative(string path)
     {
         _nativeKernelCalls++;
-        return LoadKernelsProxy(path);
+        try
+        {
+            return LoadKernelsProxy(path);
+        }
+        finally
+        {
+            Interlocked.Increment(ref _kernelSetVersion);
+        }
     }
 
     // The native unload of one kernel name, counted (_nativeKernelCalls)
     private static bool UnloadKernelNative(string path)
     {
         _nativeKernelCalls++;
-        return UnloadKernelsProxy(path);
+        try
+        {
+            return UnloadKernelsProxy(path);
+        }
+        finally
+        {
+            Interlocked.Increment(ref _kernelSetVersion);
+        }
     }
 
     // The native unload of every load of a file a writer replaces, counted (_nativeKernelCalls)
     private static bool UnloadEveryLoadNative(string path)
     {
         _nativeKernelCalls++;
-        return UnloadEveryLoadProxy(path);
+        try
+        {
+            return UnloadEveryLoadProxy(path);
+        }
+        finally
+        {
+            Interlocked.Increment(ref _kernelSetVersion);
+        }
     }
 
     /// <summary>
@@ -1704,6 +1757,7 @@ public class SpiceApi
             }
             finally
             {
+                Interlocked.Increment(ref _kernelSetVersion);
                 Interlocked.Increment(ref _kernelPoolGeneration);
             }
         }
@@ -2403,10 +2457,29 @@ public class SpiceApi
     /// finite): the caller reads epoch by epoch, which throws the exception of the first epoch that fails, its type, its
     /// message and its inner exception those of the read of one epoch.</returns>
     internal bool TryReadEphemerisPoints(Time[] epochs, int observerId, int targetId, Frame frame,
-        Aberration aberration, Vector3[] positions, Vector3[] velocities)
+        Aberration aberration, Vector3[] positions, Vector3[] velocities, bool onReplica = false)
     {
         double[] seconds = TdbSeconds(epochs);
         string aberrationName = aberration.GetDescription();
+        if (onReplica && SpiceReadReplicas.TryTake(out var replica))
+        {
+            try
+            {
+                if (TryReadEphemerisPointsOnReplica(replica, seconds, observerId, targetId, frame, aberrationName, positions,
+                        velocities))
+                {
+                    SpiceReadReplicas.CountServed();
+                    return true;
+                }
+
+                SpiceReadReplicas.CountFallback();
+            }
+            finally
+            {
+                replica.Return();
+            }
+        }
+
         int capacity = System.Math.Min(EphemerisPointsChunk, seconds.Length);
         var chunk = new double[capacity];
         var states = new StateVector[capacity];
@@ -2457,9 +2530,28 @@ public class SpiceApi
     /// chunk with its read, #983) or where SPICE fails at an epoch or gives a rotation that is not a unit quaternion: the
     /// caller then reads epoch by epoch, which throws or keeps the epoch as it did.
     /// </summary>
-    internal bool TryReadOrientationPoints(Time[] epochs, Frame frame, Quaternion[] rotations, Vector3[] angularVelocities)
+    internal bool TryReadOrientationPoints(Time[] epochs, Frame frame, Quaternion[] rotations, Vector3[] angularVelocities,
+        bool onReplica = false)
     {
         double[] seconds = TdbSeconds(epochs);
+        if (onReplica && SpiceReadReplicas.TryTake(out var replica))
+        {
+            try
+            {
+                if (TryReadOrientationPointsOnReplica(replica, seconds, frame, rotations, angularVelocities))
+                {
+                    SpiceReadReplicas.CountServed();
+                    return true;
+                }
+
+                SpiceReadReplicas.CountFallback();
+            }
+            finally
+            {
+                replica.Return();
+            }
+        }
+
         int capacity = System.Math.Min(OrientationPointsChunk, seconds.Length);
         var chunk = new double[capacity];
         var transformations = new FrameTransformation[capacity];
@@ -2499,6 +2591,146 @@ public class SpiceApi
     // The epochs of a read of TryReadOrientationPoints under one lock: about 1.4 ms at 2.8 µs a point, the bound of the
     // ephemeris chunks (#966, choice 2)
     private const int OrientationPointsChunk = 500;
+
+    /// <summary>One entry of the list of kernels SPICE holds (KEEPER, <c>kdata_c</c>): its file, its kind and the
+    /// meta-kernel that loaded it, empty for a file loaded by its own name (#966).</summary>
+    internal readonly record struct KeeperEntry(string File, string Type, string Source);
+
+    // The list of kernels SPICE holds, in its order. Called under the lock
+    private static KeeperEntry[] KeeperEntries()
+    {
+        int count = KernelCountProxy();
+        if (count < 0)
+        {
+            return null;
+        }
+
+        var entries = new KeeperEntry[count];
+        var file = new byte[KernelEntryFileLength];
+        var type = new byte[KernelEntryTypeLength];
+        var source = new byte[KernelEntryFileLength];
+        for (int i = 0; i < count; i++)
+        {
+            if (!KernelEntryProxy(i, file, file.Length, type, type.Length, source, source.Length))
+            {
+                return null;
+            }
+
+            entries[i] = new KeeperEntry(DecodeAnsi(file), DecodeAnsi(type), DecodeAnsi(source));
+        }
+
+        return entries;
+    }
+
+    internal const int KernelEntryFileLength = 256;
+    internal const int KernelEntryTypeLength = 32;
+
+    // A NUL-terminated native string, decoded as the marshaller decodes CharSet.Ansi (Marshal.PtrToStringAnsi)
+    internal static unsafe string DecodeAnsi(byte[] buffer)
+    {
+        fixed (byte* text = buffer)
+        {
+            return Marshal.PtrToStringAnsi((IntPtr)text);
+        }
+    }
+
+    /// <summary>The path of the native library as the process loaded it, null when the system does not tell it (#966).</summary>
+    internal static string NativeLibraryPath()
+    {
+        var path = new byte[4096];
+        return NativeLibraryPathProxy(path, path.Length) ? DecodeAnsi(path) : null;
+    }
+
+    // The version of the kernel set and the frame name SPICE is handed, read under the lock with the decision that the
+    // frame is SPICE's (#983), and the list of the main instance when the replica holds another version; the replica then
+    // loaded with it outside the lock. False where the frame is not SPICE's by name or the replica cannot hold the version
+    private static bool PrepareReplica(SpiceReadReplicas.Replica replica, Frame frame, bool orientation, out string frameName)
+    {
+        long version;
+        KeeperEntry[] entries = null;
+        lock (lockObject)
+        {
+            frameName = null;
+            if (orientation ? TransformedThroughIcrf(frame) != null : ManagedReadFrame(frame) != null)
+            {
+                return false;
+            }
+
+            frameName = SpiceFrameName(frame);
+            version = KernelSetVersion;
+            if (!replica.Holds(version))
+            {
+                entries = KeeperEntries();
+            }
+        }
+
+        // A CK search keeps a re-use interval that a search with angular velocity leaves unshrunk (#724), so a frame read
+        // through a CK may depend on the reads before it: with a CK loaded, the orientation is read by the main instance
+        return replica.Prepare(version, entries) && !(orientation && replica.HoldsCk);
+    }
+
+    private static bool TryReadEphemerisPointsOnReplica(SpiceReadReplicas.Replica replica, double[] seconds, int observerId,
+        int targetId, Frame frame, string aberrationName, Vector3[] positions, Vector3[] velocities)
+    {
+        if (!PrepareReplica(replica, frame, false, out string frameName))
+        {
+            return false;
+        }
+
+        var states = new StateVectorData[seconds.Length];
+        if (!replica.ReadEphemeris(seconds, observerId, targetId, frameName, aberrationName, states))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < seconds.Length; i++)
+        {
+            var position = states[i].Position.Convert();
+            var velocity = states[i].Velocity.Convert();
+            if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(position.Z) ||
+                !double.IsFinite(velocity.X) || !double.IsFinite(velocity.Y) || !double.IsFinite(velocity.Z))
+            {
+                return false;
+            }
+
+            positions[i] = position;
+            velocities[i] = velocity;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadOrientationPointsOnReplica(SpiceReadReplicas.Replica replica, double[] seconds, Frame frame,
+        Quaternion[] rotations, Vector3[] angularVelocities)
+    {
+        if (!PrepareReplica(replica, frame, true, out string frameName))
+        {
+            return false;
+        }
+
+        var transformations = new FrameTransformation[seconds.Length];
+        if (!replica.TransformFrames(seconds, frameName, SpiceFrameName(Frame.ICRF), transformations))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < seconds.Length; i++)
+        {
+            var transformation = transformations[i];
+            var rotation = new Quaternion(transformation.Rotation.W, transformation.Rotation.X, transformation.Rotation.Y,
+                transformation.Rotation.Z);
+            if (!(System.Math.Abs(rotation.Magnitude() - 1.0) <= UnitQuaternionTolerance))
+            {
+                return false;
+            }
+
+            rotations[i] = rotation;
+            angularVelocities[i] = new Vector3(transformation.AngularVelocity.X, transformation.AngularVelocity.Y,
+                transformation.AngularVelocity.Z);
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Return state vector at given epoch using NAIF IDs directly.
@@ -3031,6 +3263,7 @@ public class SpiceApi
             }
             finally
             {
+                Interlocked.Increment(ref _kernelSetVersion);
                 ForgetDroppedKernels();
             }
 
@@ -3110,6 +3343,7 @@ public class SpiceApi
             }
             finally
             {
+                Interlocked.Increment(ref _kernelSetVersion);
                 ForgetDroppedKernels();
             }
 

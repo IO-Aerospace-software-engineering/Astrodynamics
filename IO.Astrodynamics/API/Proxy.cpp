@@ -25,6 +25,7 @@
 // ckbss_, cksns_ and ckpfs_, the segment search of ckgp_c (#724)
 #include <SpiceZfc.h>
 
+
 #pragma region Proxy
 
 static thread_local char lastError[2048] = "";
@@ -1321,6 +1322,31 @@ void KClearProxy()
 {
     kclear_c();
 }
+
+// The kernels SPICE holds (KEEPER), in their order (#966: a read replica of CSPICE is loaded with those of the main instance and
+// checked against them): the number of entries, every kind
+int KernelCountProxy()
+{
+    ActivateErrorManagement();
+    ClearLastError();
+    SpiceInt count{0};
+    ktotal_c("ALL", &count);
+    return ReportNativeErrors({}) ? static_cast<int>(count) : -1;
+}
+
+// Entry index of KEEPER (kdata_c): its file, its kind (SPK, CK, PCK, DSK, EK, TEXT, META) and the meta-kernel it came from (empty
+// for a file loaded by its own name), each cut to the length the caller gives; false for an index outside KEEPER
+bool KernelEntryProxy(int index, char *file, int fileLength, char *type, int typeLength, char *source, int sourceLength)
+{
+    ActivateErrorManagement();
+    ClearLastError();
+    SpiceInt handle{0};
+    SpiceBoolean found{SPICEFALSE};
+    kdata_c(index, "ALL", fileLength, typeLength, sourceLength, file, type, source, &handle, &found);
+    return ReportNativeErrors({}) && found == SPICETRUE;
+}
+
+// NativeLibraryPathProxy is defined in NativeLibraryPath.cpp, which includes the system headers without SPICE's (#966)
 
 #pragma endregion
 

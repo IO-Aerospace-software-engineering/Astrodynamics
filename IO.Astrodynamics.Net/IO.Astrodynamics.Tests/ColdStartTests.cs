@@ -159,6 +159,22 @@ public class ColdStartTests
         Assert.Equal(3, output.Split('\n').Count(x => x.StartsWith("MEASURE #983", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void ReadReplicas_ReadTheGridsOfTheMainInstance_BitForBit_AndScale()
+    {
+        // A child (#966) reads the grids of the caches of a propagation on read replicas of CSPICE and by the main instance
+        // alone, through changes of the kernel set (an SPK and a CK loaded, then unloaded), propagates on 4 threads with
+        // replicas, and measures the constructions per second on 1 and 4 threads with and without replicas: every grid and
+        // every propagation the same bit for bit, checked by the child; the throughput printed for the CI logs, no threshold
+        string output = RunChild("read-replicas", "3000");
+        foreach (var line in output.Split('\n').Where(x => x.StartsWith("MEASURE", StringComparison.Ordinal)))
+        {
+            _output.WriteLine(line.TrimEnd('\r'));
+        }
+
+        Assert.Contains("MEASURE #966 environment", output);
+    }
+
     [Theory]
     [InlineData("two-body-first-propagate")]
     [InlineData("two-body-first-conic")]

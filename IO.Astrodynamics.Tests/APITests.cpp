@@ -926,6 +926,53 @@ TEST(API, TransformFramesStopsAtTheFirstFailedEpoch)
     ASSERT_TRUE(TransformFramesProxy("ITRF93", "J2000", epochs, 1, batch)) << GetLastErrorProxy();
 }
 
+// The list of kernels SPICE holds, through KernelCountProxy and KernelEntryProxy (#966): every file of it exists, of a kind of
+// kdata_c's, and a file loaded is its last entry, gone once unloaded (the library's own CSPICE: on Windows a direct CSPICE call
+// of the tests binds to their own copy)
+TEST(API, KernelEntriesListTheLoadedKernels)
+{
+    const int count = KernelCountProxy();
+    ASSERT_GT(count, 0);
+    const std::string kinds = " SPK CK PCK DSK EK TEXT META ";
+    for (int i = 0; i < count; ++i)
+    {
+        char file[256]{}, type[32]{}, source[256]{};
+        ASSERT_TRUE(KernelEntryProxy(i, file, sizeof(file), type, sizeof(type), source, sizeof(source)));
+        ASSERT_TRUE(std::filesystem::exists(file)) << file;
+        ASSERT_NE(std::string::npos, kinds.find(" " + std::string(type) + " ")) << type;
+    }
+    char file[256]{}, type[32]{}, source[256]{};
+    ASSERT_FALSE(KernelEntryProxy(count, file, sizeof(file), type, sizeof(type), source, sizeof(source)));
+    ASSERT_FALSE(KernelEntryProxy(-1, file, sizeof(file), type, sizeof(type), source, sizeof(source)));
+
+    const auto kernel = std::filesystem::temp_directory_path() / "ioa_966_kernel_entries.tk";
+    {
+        std::ofstream text(kernel);
+        text << "KPL/PCK\n\\begindata\nIOA_966_KERNEL_ENTRIES = 1\n\\begintext\n";
+    }
+    ASSERT_TRUE(LoadKernelsProxy(kernel.string().c_str())) << GetLastErrorProxy();
+    ASSERT_EQ(count + 1, KernelCountProxy());
+    ASSERT_TRUE(KernelEntryProxy(count, file, sizeof(file), type, sizeof(type), source, sizeof(source)));
+    ASSERT_EQ(kernel.string(), std::string(file));
+    ASSERT_STREQ("TEXT", type);
+    ASSERT_STREQ("", source);
+    ASSERT_TRUE(UnloadKernelsProxy(kernel.string().c_str())) << GetLastErrorProxy();
+    ASSERT_EQ(count, KernelCountProxy());
+    std::filesystem::remove(kernel);
+}
+
+// The path of the native library is a file whose name holds the library's (#966)
+TEST(API, NativeLibraryPathIsTheLoadedLibrary)
+{
+    char path[4096]{};
+    ASSERT_TRUE(NativeLibraryPathProxy(path, sizeof(path)));
+    ASSERT_TRUE(std::filesystem::exists(path)) << path;
+    ASSERT_NE(std::string::npos, std::filesystem::path(path).filename().string().find("IO.Astrodynamics")) << path;
+    char small[2]{};
+    ASSERT_FALSE(NativeLibraryPathProxy(small, sizeof(small)));
+    ASSERT_FALSE(NativeLibraryPathProxy(nullptr, 10));
+}
+
 TEST(API, TransformFrameTeme)
 {
     const auto earth = std::make_shared<IO::Astrodynamics::Body::CelestialBody>(399);
