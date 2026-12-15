@@ -306,6 +306,10 @@ public sealed class PropagationSolution
     /// (<see cref="PropagationSegment.InterpolateAt"/>).
     /// </para>
     /// <para>
+    /// Within one tick before the end of an RK7(8) run, where the end of a window not given in TDB lands, the state at
+    /// the instant asked from the stored end of the last step, without its extension (#980, <see cref="InEndBand"/>).
+    /// </para>
+    /// <para>
     /// At a maneuver, the state after the maneuver is returned for epochs at or after it. Before the solution, its
     /// first state; after it, its last state.
     /// </para>
@@ -328,10 +332,19 @@ public sealed class PropagationSolution
         return Dynamics != null ? Dynamics.StateAt(segment, t) : segment.InterpolateAt(t);
     }
 
-    // PROTOTYPE #980 (d) (design, not for merge): an RK7(8) read within one tick before the end of the run, where the
-    // labels of a window not given in TDB land (the sub-tick roundings of its two TDB labels), is the exact instant, from
-    // the stored end of the last step: the state by its Taylor expansion of order 2, the variational values by their
-    // first-order kinematic rows (the position rows move by the velocity rows times d), no evaluation of the forces
+    /// <summary>
+    /// Whether <paramref name="t"/>, seconds of the time argument from the base of <paramref name="segment"/>, lies within
+    /// one tick (<see cref="EpochTick"/>) before the end of an RK7(8) run, its distance <paramref name="d"/> to the end,
+    /// negative (#980, D1 (d), decided by S. Guillet, 2026-12-15). About the Earth a run starts at the TDB label of the
+    /// start of its window and lasts the TT seconds of the window as given, so on a window not given in TDB the label of
+    /// its end, and its end as given, land within a tick of the end of the run, before or after it by the sub-tick
+    /// roundings of the labels; with several segments, within an ulp of it on any window. A read there is the instant it
+    /// names, from the stored end of the last step, without the continuous extension of that step (20 evaluations of the
+    /// forces, #961): the state by <see cref="TaylorFromEnd"/>, the variational values by their first-order kinematic step
+    /// (<see cref="KinematicRows"/>, <see cref="KinematicCovariance"/>), within an ulp of the extension at the same instant.
+    /// The tick after the end keeps its clamp to the end (D2 (i)); a segment ended by an event (an impulse at the end of
+    /// the window, #575) and the restart reads (#961 D5, #970 D3) keep their rules; Velocity-Verlet keeps its Hermite.
+    /// </summary>
     private bool InEndBand(PropagationSegment segment, double t, out double d)
     {
         d = 0.0;
@@ -343,6 +356,13 @@ public sealed class PropagationSolution
         return d < 0.0 && d >= -EpochTick;
     }
 
+    /// <summary>
+    /// The state <paramref name="d"/> seconds from the end of the last step of <paramref name="segment"/>, |d| at most a
+    /// tick: its Taylor expansion of order 2 from the stored end, r + v d + a d²/2 and v + a d, a the acceleration the step
+    /// stored at its end (its 13th stage, the first stage of the steps beyond the end too, #955 C7). The truncation is
+    /// about the jerk d³/6, 2e-24 m in LEO, and the difference of a from the acceleration at the end enters through
+    /// d²/2; measured within an ulp of the position of the extension at the same instant (#980, M2).
+    /// </summary>
     private static (Vector3 Position, Vector3 Velocity) TaylorFromEnd(PropagationSegment segment, double d)
     {
         var step = segment.Steps[^1];
@@ -350,7 +370,12 @@ public sealed class PropagationSolution
             step.EndVelocity + step.EndAcceleration * d);
     }
 
-    // Y = [Φ | Ψ], 6 rows of columns values: the position rows move by the velocity rows times d
+    /// <summary>
+    /// The first-order step of Y = [Φ | Ψ] over <paramref name="d"/> seconds from its value at the end: the derivative of
+    /// its position rows is its velocity rows, whatever the forces, so they move by d times the velocity rows; the velocity
+    /// rows, whose derivative needs the Jacobian of the forces, move by about |∂a/∂r| d relative (1e-13 in LEO), and are
+    /// held. Within 3.4e-14 of the largest term of the extension at the same instant (#980, M2).
+    /// </summary>
     private static void KinematicRows(Span<double> y, int columns, double d)
     {
         for (int i = 0; i < 3; i++)
@@ -358,11 +383,16 @@ public sealed class PropagationSolution
             y[i * columns + j] += d * y[(i + 3) * columns + j];
     }
 
-    // C' = C + d (E C + C Eᵀ), E moving the velocity rows onto the position rows, on an m×m covariance whose first six
-    // rows and columns are the state
+    /// <summary>
+    /// The first-order step of an m×m covariance whose first six rows and columns are the state, over
+    /// <paramref name="d"/> seconds from its value at the end: C + d (E C + C Eᵀ), E moving the velocity rows onto the
+    /// position rows, the kinematic part of Ċ = A C + C Aᵀ (+ Q̇, whose process noise enters the velocity rows), as
+    /// <see cref="KinematicRows"/>.
+    /// </summary>
     private static void KinematicCovariance(Span<double> c, int m, double d)
     {
-        var copy = c.ToArray();
+        Span<double> copy = stackalloc double[c.Length];
+        c.CopyTo(copy);
         for (int i = 0; i < m; i++)
         for (int j = 0; j < m; j++)
         {
@@ -371,6 +401,25 @@ public sealed class PropagationSolution
             if (j < 3) delta += copy[i * m + j + 3];
             c[i * m + j] = copy[i * m + j] + d * delta;
         }
+    }
+
+    /// <summary>The step of <see cref="KinematicCovariance"/> on Q, its upper triangle of 21 values
+    /// (<see cref="VariationalEquations.CovarianceIndex"/>).</summary>
+    private static void KinematicPackedCovariance(Span<double> q, double d)
+    {
+        if (q.IsEmpty)
+            return;
+
+        const int n = VariationalEquations.StateDimension;
+        Span<double> full = stackalloc double[n * n];
+        for (int i = 0; i < n; i++)
+        for (int j = i; j < n; j++)
+            full[i * n + j] = full[j * n + i] = q[VariationalEquations.CovarianceIndex(i, j)];
+
+        KinematicCovariance(full, n, d);
+        for (int i = 0; i < n; i++)
+        for (int j = i; j < n; j++)
+            q[VariationalEquations.CovarianceIndex(i, j)] = full[i * n + j];
     }
 
     /// <summary>
@@ -391,6 +440,8 @@ public sealed class PropagationSolution
     /// and held by each run (#782): the step again (12 evaluations of the forces), the 7 extra stages of the state and 8
     /// stage Jacobians, from the 13 the run kept. A later read of the step is a polynomial, without the lock. At a step
     /// boundary, the stored value. At a maneuver, the value after it: the maneuver is open loop, so Φ is continuous there.
+    /// Within one tick before the end of the propagation, where the end of a window not given in TDB lands, the stored end
+    /// values carried to the instant asked by their first-order kinematic step, without evaluating the forces (#980).
     /// </para>
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
@@ -511,7 +562,10 @@ public sealed class PropagationSolution
     /// Inside an integration step, the state is the continuous extension of the step (#961): 19 evaluations of the forces at
     /// the first read inside the step, none after. In covariance mode the covariance is that of the extension of the
     /// variational equations of the step (#970): 8 stage Jacobians more at the first read inside the step, from the 13 the
-    /// run kept, a polynomial after; <see cref="Sample"/> reads every state of its grid that way.
+    /// run kept, a polynomial after; <see cref="Sample"/> reads every state of its grid that way. Within one tick before the
+    /// end of the propagation, where the end of a window not given in TDB lands (its TDB label, or its end as given), the
+    /// state and the covariance at the instant asked come from the values stored at the end, without evaluating the forces
+    /// (#980).
     /// </remarks>
     /// <param name="epoch">The epoch, within the propagation; up to one tick of <see cref="Time"/> (100 ns) after its
     /// end, which reads the values at the end.</param>
@@ -829,6 +883,7 @@ public sealed class PropagationSolution
         {
             Dynamics.Evaluate(segment, segment.DurationSeconds, y, q);
             KinematicRows(y, Dynamics.ColumnCount, d);
+            KinematicPackedCovariance(q, d);
             return;
         }
 
@@ -875,7 +930,7 @@ public sealed class PropagationSolution
         if (InEndBand(segment, t, out double d))
         {
             Dynamics.EvaluateCovariance(segment, segment.DurationSeconds, covariance, true);
-            KinematicCovariance(covariance, (int)System.Math.Round(System.Math.Sqrt(covariance.Length)), d);
+            KinematicCovariance(covariance, Dynamics.Covariance.ExtendedDimension, d);
             return;
         }
 

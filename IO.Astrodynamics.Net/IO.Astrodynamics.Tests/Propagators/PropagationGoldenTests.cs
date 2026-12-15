@@ -94,6 +94,11 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// number (46, 89, 22 + 72) and the maneuver its epoch; the output states moved by 3.8e-7 m and 3.2e-10 m/s at most (SRP),
 /// 4.7e-10 m (maneuver) and 0 (GEO, whose steps moved in their last bits), far below the integration error at 1e-11
 /// (0.17 to 0.22 mm for the SRP case, see #445 above).
+/// Recaptured with #980 (design PR #986, D1 (d), decided by S. Guillet, 2026-12-15): a read within a tick before the end
+/// of an RK7(8) run is the instant from the stored end of the last step instead of the continuous extension of the step;
+/// the last output of the maneuver case, whose read at the window end of its TDB window landed one ulp of its two
+/// segments before the end of the run, moved by one ulp in one value (−476.35154252690756 to −476.3515425269075); the
+/// other values and cases bit for bit.
 /// A golden holds on one platform only (the mathematical library differs between
 /// operating systems), so the test is in the <c>Validation</c> category, which the CI runs on Linux only.
 /// </para>
