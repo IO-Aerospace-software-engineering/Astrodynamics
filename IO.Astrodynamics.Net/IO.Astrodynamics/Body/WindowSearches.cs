@@ -120,15 +120,21 @@ public static class WindowSearches
         var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
         var aberration = options.Aberration ?? Aberration.None;
         double adjust = options.AdjustValue ?? 0.0;
-        // CSPICE searches only in a frame SPICE reads as the library does (third review of #690)
-        if (SearchesOnSpice(observer, target) && !SpiceApi.IsManagedFrame(frame))
+        // CSPICE searches only in a frame SPICE reads as the library does (third review of #690), decided under the lock of the
+        // search itself, so that the decision and the search see the same kernel pool (#983: decided under a lock of its own
+        // before, a frame kernel unloaded between them made the CSPICE path refuse a frame the library searches in)
+        if (SearchesOnSpice(observer, target))
         {
-            WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(WindowSearchOptions), "gfposc_c");
             // SPICE uses km for the distance coordinates, the library m; angles are radians in both
             bool isDistance = coordinate is Coordinate.X or Coordinate.Y or Coordinate.Z or Coordinate.Range or Coordinate.Radius or Coordinate.Altitude;
             double scale = isDistance ? 1000.0 : 1.0;
-            return WindowSearchSettings.InScaleOf(SpiceApi.Instance.FindWindowsOnCoordinateConstraint(window, observer.NaifId, target.NaifId, frame,
-                coordinateSystem, coordinate, relationalOperator, value / scale, adjust / scale, aberration, step), window);
+            var windows = SpiceApi.Instance.FindWindowsOnCoordinateConstraintOrNull(window, observer.NaifId, target.NaifId, frame,
+                coordinateSystem, coordinate, relationalOperator, value / scale, adjust / scale, aberration, step,
+                () => WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(WindowSearchOptions), "gfposc_c"));
+            if (windows != null)
+            {
+                return WindowSearchSettings.InScaleOf(windows, window);
+            }
         }
 
         return GeometryFinder.Find(window, CelestialItem.CoordinateQuantity(target, observer, frame, coordinateSystem, coordinate, aberration, window.StartDate),

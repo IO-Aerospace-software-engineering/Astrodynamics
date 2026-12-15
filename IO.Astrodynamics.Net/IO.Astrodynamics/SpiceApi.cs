@@ -405,7 +405,11 @@ public class SpiceApi
     /// <see cref="Surface.SiteFrame.GetStateOrientationToIcrf"/> gives it (third review of #690; before, its own name,
     /// <c>Name + "_TOPO"</c>, reached <c>spkezr_c</c>, which threw SPICE(UNKNOWNFRAME), while the frame converted to ICRF
     /// and the horizontal coordinates used that orientation), decided at each read, under the lock the caller holds, so
-    /// that a frame kernel loaded later is read by name. SPICE knows none of these, or, for TEME, the native construction
+    /// that a frame kernel loaded later is read by name; for that site the frame returned is its
+    /// <see cref="Surface.SiteFrame.CoordinatesFrame"/>, the orientation of its J2000 coordinates whatever the kernels define
+    /// when it is read, so that the rotation, which runs after the lock, follows the decision taken under it (#983: the site frame
+    /// itself asked the kernel pool again at the rotation, and a frame kernel loaded in between rotated a state read as
+    /// managed by the kernel frame). SPICE knows none of these, or, for TEME, the native construction
     /// that #451 replaced. The frame of a site or a spacecraft of the kernels is otherwise SPICE's (handed by the name the
     /// kernels give its id, <see cref="SpiceFrameName"/>; a <see cref="Surface.SiteFrame"/> of the kernels rotates by that
     /// same kernel frame, #690), and so is the frame of a managed spacecraft
@@ -429,31 +433,10 @@ public class SpiceApi
     internal static Frame ManagedReadFrame(Frame frame) => frame switch
     {
         Surface.SiteFrame { Site.IsSpiceBacked: false } => frame,
-        Surface.SiteFrame { Site.IsSpiceBacked: true, Id: { } id } when KernelFrameName(id) == null => frame,
+        Surface.SiteFrame { Site.IsSpiceBacked: true, Id: { } id } siteFrame when KernelFrameName(id) == null => siteFrame.CoordinatesFrame,
         Body.Spacecraft.SpacecraftFrame { Spacecraft.IsSpiceBacked: false, HasAttitude: true } => frame,
         _ => ManagedFrame(frame)
     };
-
-    /// <summary>
-    /// Whether <paramref name="frame"/> is one of the frames whose reads are the library's (<see cref="ManagedReadFrame"/>),
-    /// decided under the lock of the SPICE calls at each call; false for a null frame. SPICE does not read these frames as
-    /// the library does, or do not know them, so a CSPICE search cannot run in them as the library reads them: the
-    /// coordinate searches of <see cref="Body.CelestialItem"/> and <see cref="Surface.Site"/> take the managed search in
-    /// them (third review of #690; before, <c>gfposc_c</c> got the frame by name, which SPICE did not know unless a
-    /// loaded kernel defined it, and its proxy dropped the error: no window).
-    /// </summary>
-    internal static bool IsManagedFrame(Frame frame)
-    {
-        if (frame == null)
-        {
-            return false;
-        }
-
-        lock (lockObject)
-        {
-            return ManagedReadFrame(frame) != null;
-        }
-    }
 
     /// <summary>
     /// Whether SPICE knows <paramref name="frame"/> by the name it is handed (<see cref="SpiceFrameName"/>), decided under
@@ -2023,24 +2006,68 @@ public class SpiceApi
     {
         if (frame == null) throw new ArgumentNullException(nameof(frame));
         GeometryFinder.CheckCoordinateThreshold(coordinateSystem, coordinate, relationalOperator, value);
-        if (!SpiceKnowsFrame(frame))
+        return CoordinateSearch(searchWindow, observerId, targetId, frame, coordinateSystem, coordinate, relationalOperator, value, adjustValue,
+            aberration, stepSize, nullWhereManaged: false, onCspice: null);
+    }
+
+    /// <summary>
+    /// <see cref="FindWindowsOnCoordinateConstraint"/>, or null where the reads in <paramref name="frame"/> are the library's
+    /// (<see cref="ManagedReadFrame"/>), decided under the lock of the search (#983): the CSPICE path of
+    /// <see cref="Body.WindowSearches.FindCoordinateWindows"/>, which searches in a managed frame itself.
+    /// <paramref name="onCspice"/> runs where the search is CSPICE's, before it, under the lock (the checks of that path: it calls
+    /// no SPICE and takes no other lock).
+    /// </summary>
+    internal IReadOnlyList<TimeSystem.Window> FindWindowsOnCoordinateConstraintOrNull(TimeSystem.Window searchWindow, int observerId,
+        int targetId, Frame frame, CoordinateSystem coordinateSystem, Coordinate coordinate,
+        RelationalOperator relationalOperator, double value, double adjustValue, Aberration aberration,
+        TimeSpan stepSize, Action onCspice)
+    {
+        if (frame == null)
         {
-            throw new ArgumentException(
-                $"CSPICE cannot search in the frame {frame.Name}: SPICE does not know it (a frame of the library, or a site or spacecraft frame that no loaded kernel defines). FindCoordinateWindows searches in it.",
-                nameof(frame));
+            // A null frame is not managed: the checks of the CSPICE path first, as before #983
+            onCspice?.Invoke();
+            throw new ArgumentNullException(nameof(frame));
         }
 
-        return SearchWindows(searchWindow, relationalOperator, relation =>
+        return CoordinateSearch(searchWindow, observerId, targetId, frame, coordinateSystem, coordinate, relationalOperator, value, adjustValue,
+            aberration, stepSize, nullWhereManaged: true, onCspice);
+    }
+
+    // The coordinate search of gfposc_c. Whether the frame is managed, whether SPICE knows it, its name and the search take one lock,
+    // so that they see the same kernel pool (#983: the check and the search took two, and a frame kernel unloaded between them
+    // handed SPICE a frame it no longer knew); the lock is re-entrant, the search of each relation taking it again
+    private IReadOnlyList<TimeSystem.Window> CoordinateSearch(TimeSystem.Window searchWindow, int observerId, int targetId, Frame frame,
+        CoordinateSystem coordinateSystem, Coordinate coordinate, RelationalOperator relationalOperator, double value, double adjustValue,
+        Aberration aberration, TimeSpan stepSize, bool nullWhereManaged, Action onCspice)
+    {
+        lock (lockObject)
         {
-            lock (lockObject)
+            if (nullWhereManaged && ManagedReadFrame(frame) != null)
             {
-                string frameName = SpiceFrameName(frame);
-                return RunWindowSearch(searchWindow, (Window[] windows, int capacity, out int count) =>
-                    FindWindowsOnCoordinateConstraintProxy(searchWindow.Convert(), observerId, targetId, frameName,
-                        coordinateSystem.GetDescription(), coordinate.GetDescription(), relation, value, adjustValue,
-                        aberration.GetDescription(), stepSize.TotalSeconds, windows, capacity, out count), (frameName, frame, nameof(frame)));
+                return null;
             }
-        });
+
+            onCspice?.Invoke();
+
+            if (!SpiceKnowsFrame(frame))
+            {
+                throw new ArgumentException(
+                    $"CSPICE cannot search in the frame {frame.Name}: SPICE does not know it (a frame of the library, or a site or spacecraft frame that no loaded kernel defines). FindCoordinateWindows searches in it.",
+                    nameof(frame));
+            }
+
+            string frameName = SpiceFrameName(frame);
+            return SearchWindows(searchWindow, relationalOperator, relation =>
+            {
+                lock (lockObject)
+                {
+                    return RunWindowSearch(searchWindow, (Window[] windows, int capacity, out int count) =>
+                        FindWindowsOnCoordinateConstraintProxy(searchWindow.Convert(), observerId, targetId, frameName,
+                            coordinateSystem.GetDescription(), coordinate.GetDescription(), relation, value, adjustValue,
+                            aberration.GetDescription(), stepSize.TotalSeconds, windows, capacity, out count), (frameName, frame, nameof(frame)));
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -3259,40 +3286,61 @@ public class SpiceApi
         string toParamName)
     {
         // TEME, CIRS, TIRS, an ItrsFrame and the frame of a site that only the library holds (TransformedThroughIcrf) are composed through
-        // ICRF, as the reads in them are rotated (fourth round of #668, #656; before, only TEME was, and the others threw)
+        // ICRF, as the reads in them are rotated (fourth round of #668, #656; before, only TEME was, and the others threw).
+        // The decision and the native read take one lock, so that both see the same kernel pool (#983: under two locks, a
+        // frame kernel unloaded between them made the decision find a site frame SPICE no longer knew, and the read threw
+        // the ArgumentException of an unknown frame, a result of no order of the two calls); the managed composition runs
+        // after the lock, on the decision taken under it (#955, C8: the frame code of a managed frame runs outside the lock)
         Frame fromManaged, toManaged;
         lock (lockObject)
         {
             fromManaged = TransformedThroughIcrf(fromFrame);
             toManaged = TransformedThroughIcrf(toFrame);
+            if (fromManaged == null && toManaged == null)
+            {
+                return TransformFrameOnSpice(epoch, fromFrame, toFrame, fromParamName, toParamName);
+            }
         }
 
-        if (fromManaged != null || toManaged != null)
-        {
-            return TransformFrameThroughIcrf(epoch, fromFrame, fromManaged, fromParamName, toFrame, toManaged, toParamName);
-        }
+        return TransformFrameThroughIcrf(epoch, fromFrame, fromManaged, fromParamName, toFrame, toManaged, toParamName);
+    }
 
+    /// <summary>
+    /// The orientation to ICRF of the frame of a site from the kernels when a loaded kernel defines its frame id, SPICE's
+    /// by the kernel name, as <see cref="TransformFrame(Time, Frame, Frame)"/> reads it; null when none does. The decision and
+    /// the read take one lock (#983: <see cref="Surface.SiteFrame.GetStateOrientationToIcrf"/> asked
+    /// <see cref="KernelDefinesFrame"/> under one lock and transformed under another).
+    /// </summary>
+    internal static OrbitalParameters.StateOrientation KernelSiteFrameToIcrf(Time epoch, Surface.SiteFrame frame)
+    {
         lock (lockObject)
         {
-            string fromName = SpiceFrameName(fromFrame);
-            string toName = SpiceFrameName(toFrame);
-            var res = TransformFrameProxy(fromName, toName, epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds);
-
-            // A failed transformation returns a NaN rotation with SPICE's message (#714; the zero quaternion with no message
-            // before, #454): a rotation is a unit quaternion. Read before any other native call; then a name SPICE does not
-            // know is a bad argument (R25 of #668), the SPICE error its inner exception
-            var rotation = new Quaternion(res.Rotation.W, res.Rotation.X, res.Rotation.Y, res.Rotation.Z);
-            if (!(System.Math.Abs(rotation.Magnitude() - 1.0) <= UnitQuaternionTolerance))
-            {
-                var error = NativeException($"SPICE gives no transformation from {fromFrame.Name} to {toFrame.Name} at {epoch.ToTdb()}");
-                var unknownFrom = FrameErrorOrInner(error, fromName, fromFrame, fromParamName);
-                throw unknownFrom != error ? unknownFrom : FrameErrorOrInner(error, toName, toFrame, toParamName);
-            }
-
-            return new OrbitalParameters.StateOrientation(
-                rotation,
-                new Vector3(res.AngularVelocity.X, res.AngularVelocity.Y, res.AngularVelocity.Z), epoch, fromFrame);
+            return KernelFrameName(frame.Id!.Value) == null ? null : TransformFrameOnSpice(epoch, frame, Frame.ICRF, null, null);
         }
+    }
+
+    // The transform between two frames SPICE reads by name, TransformFrameProxy. Under the lock, with the decision that no end is managed
+    private static OrbitalParameters.StateOrientation TransformFrameOnSpice(Time epoch, Frame fromFrame, Frame toFrame, string fromParamName,
+        string toParamName)
+    {
+        string fromName = SpiceFrameName(fromFrame);
+        string toName = SpiceFrameName(toFrame);
+        var res = TransformFrameProxy(fromName, toName, epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds);
+
+        // A failed transformation returns a NaN rotation with SPICE's message (#714; the zero quaternion with no message
+        // before, #454): a rotation is a unit quaternion. Read before any other native call; then a name SPICE does not
+        // know is a bad argument (R25 of #668), the SPICE error its inner exception
+        var rotation = new Quaternion(res.Rotation.W, res.Rotation.X, res.Rotation.Y, res.Rotation.Z);
+        if (!(System.Math.Abs(rotation.Magnitude() - 1.0) <= UnitQuaternionTolerance))
+        {
+            var error = NativeException($"SPICE gives no transformation from {fromFrame.Name} to {toFrame.Name} at {epoch.ToTdb()}");
+            var unknownFrom = FrameErrorOrInner(error, fromName, fromFrame, fromParamName);
+            throw unknownFrom != error ? unknownFrom : FrameErrorOrInner(error, toName, toFrame, toParamName);
+        }
+
+        return new OrbitalParameters.StateOrientation(
+            rotation,
+            new Vector3(res.AngularVelocity.X, res.AngularVelocity.Y, res.AngularVelocity.Z), epoch, fromFrame);
     }
 
     /// <summary>
