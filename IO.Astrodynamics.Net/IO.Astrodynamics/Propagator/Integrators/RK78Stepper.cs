@@ -34,9 +34,12 @@ internal sealed class RK78Stepper
     private readonly Vector3[] _kPos = new Vector3[RK78ButcherTableau.Stages]; // velocity at stage s (dr/dt)
     private readonly Vector3[] _kVel = new Vector3[RK78ButcherTableau.Stages]; // acceleration at stage s (dv/dt)
     private StateVector[] _stageStates;
-    private readonly Vector3[] _extraPos = new Vector3[RK78ContinuousExtension.ExtraStages]; // stages 14 to 21 (#961)
-    private readonly Vector3[] _extraVel = new Vector3[RK78ContinuousExtension.ExtraStages];
+    private Vector3[] _extraPos; // stages 14 to 21 (#961), built at the first Extend (#965)
+    private Vector3[] _extraVel;
     private StateVector[] _extraStates;
+    private ILocalizable _observer; // the observer, frame and epoch of the last Reset, for the extra stage states (#965)
+    private Frame _frame;
+    private Time _resetEpoch;
 
     /// <summary>
     /// Create a stepper that sums the accelerations of <paramref name="forces"/>, in their order.
@@ -65,7 +68,8 @@ internal sealed class RK78Stepper
 
     /// <summary>
     /// The 8 extra stage states of the last <see cref="Extend"/>, stages 14 to 21 in order (#970): the states at which the
-    /// extension of the variational equations evaluates its extra stage Jacobians.
+    /// extension of the variational equations evaluates its extra stage Jacobians. Null after <see cref="Reset"/> until the
+    /// first <see cref="Extend"/>, which builds them (#965): a run extends no step, so it builds none.
     /// </summary>
     internal IReadOnlyList<StateVector> ExtraStageStates => _extraStates;
 
@@ -89,11 +93,27 @@ internal sealed class RK78Stepper
             _stageStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
         }
 
-        _extraStates = new StateVector[RK78ContinuousExtension.ExtraStages];
+        // The extra stage states of the extension are built at the first Extend after this reset (#965): a run extends no
+        // step, so it builds none (before, 8 states at each reset, 11.6 KB a propagation with the two steppers it resets)
+        _extraStates = null;
+        _observer = observer;
+        _frame = frame;
+        _resetEpoch = epoch;
+    }
+
+    // The 8 extra stage states, built at the first call after Reset, relative to the observer and in the frame of Reset
+    private StateVector[] ExtraStates()
+    {
+        if (_extraStates != null) return _extraStates;
+        _extraPos ??= new Vector3[RK78ContinuousExtension.ExtraStages];
+        _extraVel ??= new Vector3[RK78ContinuousExtension.ExtraStages];
+        var states = new StateVector[RK78ContinuousExtension.ExtraStages];
         for (int i = 0; i < RK78ContinuousExtension.ExtraStages; i++)
         {
-            _extraStates[i] = new StateVector(Vector3.Zero, Vector3.Zero, observer, epoch, frame);
+            states[i] = new StateVector(Vector3.Zero, Vector3.Zero, _observer, _resetEpoch, _frame);
         }
+
+        return _extraStates = states;
     }
 
     /// <summary>
@@ -118,12 +138,14 @@ internal sealed class RK78Stepper
         var d = RK78ContinuousExtension.D;
         const int stages = RK78ButcherTableau.Stages;
 
+        var extraStates = ExtraStates();
+
         // Stage 14: f(t + h, y1), its row of A the weights b of the step; its stage state written in both cases, for the
         // extension of the variational equations (#970)
         _extraPos[0] = vel1;
         var label14 = TimeArgument.StageEpochAt(baseEpoch, tOffset + h, out var exact14);
-        Integrator.UpdateStageState(_extraStates[0], pos1, vel1, label14, exact14);
-        _extraVel[0] = endAcceleration ?? ComputeAcceleration(_extraStates[0]);
+        Integrator.UpdateStageState(extraStates[0], pos1, vel1, label14, exact14);
+        _extraVel[0] = endAcceleration ?? ComputeAcceleration(extraStates[0]);
 
         // Stages 15 to 21
         for (int s = 1; s < RK78ContinuousExtension.ExtraStages; s++)
@@ -154,9 +176,9 @@ internal sealed class RK78Stepper
             }
 
             var label = TimeArgument.StageEpochAt(baseEpoch, tOffset + c[s - 1] * h, out var exact);
-            Integrator.UpdateStageState(_extraStates[s], rS, vS, label, exact);
+            Integrator.UpdateStageState(extraStates[s], rS, vS, label, exact);
             _extraPos[s] = vS;
-            _extraVel[s] = ComputeAcceleration(_extraStates[s]);
+            _extraVel[s] = ComputeAcceleration(extraStates[s]);
         }
 
         // r3 = r1 - r2 - h f1 = 2 (y1 - y0) - h f0 - h f1
