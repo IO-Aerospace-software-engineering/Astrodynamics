@@ -24,17 +24,7 @@
 #include "SpacecraftClockKernel.h"
 // ckbss_, cksns_ and ckpfs_, the segment search of ckgp_c (#724)
 #include <SpiceZfc.h>
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
+
 
 #pragma region Proxy
 
@@ -1356,38 +1346,7 @@ bool KernelEntryProxy(int index, char *file, int fileLength, char *type, int typ
     return ReportNativeErrors({}) && found == SPICETRUE;
 }
 
-// The path of this native library as the process loaded it (#966: the read replicas are copies of it): dladdr of one of its
-// functions, or GetModuleHandleEx and GetModuleFileName on Windows; false when the system does not tell it or it does not fit
-bool NativeLibraryPathProxy(char *path, int length)
-{
-    if (path == nullptr || length <= 0)
-    {
-        return false;
-    }
-#if defined(_WIN32)
-    HMODULE module{nullptr};
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(&NativeLibraryPathProxy), &module))
-    {
-        return false;
-    }
-    const DWORD written = GetModuleFileNameA(module, path, static_cast<DWORD>(length));
-    return written > 0 && written < static_cast<DWORD>(length);
-#else
-    Dl_info info{};
-    if (dladdr(reinterpret_cast<void *>(&NativeLibraryPathProxy), &info) == 0 || info.dli_fname == nullptr)
-    {
-        return false;
-    }
-    const std::size_t size = std::strlen(info.dli_fname);
-    if (size + 1 > static_cast<std::size_t>(length))
-    {
-        return false;
-    }
-    std::memcpy(path, info.dli_fname, size + 1);
-    return true;
-#endif
-}
+// NativeLibraryPathProxy is defined in NativeLibraryPath.cpp, which includes the system headers without SPICE's (#966)
 
 #pragma endregion
 
