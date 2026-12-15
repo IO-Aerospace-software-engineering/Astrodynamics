@@ -450,6 +450,18 @@ a later iteration of a converged correction (`CN`, `XCN`) reads one epoch at a t
 SPICE cannot give, which then throws the error of the read of one epoch: every state the same double (#971, decided by
 S. Guillet, 2026-12-14: the first iteration only).
 
+The orientation grid of a propagation (the central body's frame, every 60 s over the window, read where a force reads the
+orientation) is read in one native call per 500 epochs, `TransformFramesProxy`, each under one acquisition of the SPICE
+lock, instead of one call and one acquisition per epoch: each epoch the body of `TransformFrameProxy`, so the same
+doubles, with the error management of SPICE set once per call; the call stops at the first epoch SPICE fails, with its
+message in `GetLastErrorProxy()`. It applies to a base `Frame` read by its SPICE name through a `SpiceDataProvider`
+(not ICRF, and not a frame routed to TEME, CIRS or TIRS); a grid any of whose epochs SPICE cannot give, or any other
+frame, is read point by point as before, which keeps a point outside the coverage as unavailable and throws for a frame
+SPICE does not know ([#966](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/966), design PR
+[#982](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/982), a native change for performance,
+decided by S. Guillet, 2026-12-15). Before, the constructors of propagators on several threads waited on each other's
+1445 acquisitions a day, so that the construction ran slower on 4 threads than on 1.
+
 ### Which provider an object reads
 
 `Configuration.Instance.DataProvider` is the provider of the process, which `SetDataProvider` replaces. The objects

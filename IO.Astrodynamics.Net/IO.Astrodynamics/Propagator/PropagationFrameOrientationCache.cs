@@ -81,6 +81,7 @@ internal sealed class PropagationFrameOrientationCache
         internal double InterpolatedToSeconds = double.PositiveInfinity;
         internal Vector3[] Axes;
         internal double[] Angles;
+        internal bool ReadInBatch;
     }
 
     // Built at the first read (#595): a propagation whose forces read no orientation of its central body reads none
@@ -128,6 +129,24 @@ internal sealed class PropagationFrameOrientationCache
     /// <summary>Whether the grid has been read (<see cref="ReadGrid"/>, or the first read of the cache).</summary>
     internal bool IsBuilt => Volatile.Read(ref _grid) != null;
 
+    /// <summary>Whether the grid, once read, was read in one native read per chunk (#966), not point by point.</summary>
+    internal bool ReadInBatch => CurrentGrid.ReadInBatch;
+
+    /// <summary>The number of points of the grid.</summary>
+    internal int GridSize => _gridSize;
+
+    /// <summary>The epoch of grid point <paramref name="index"/>, in TDB.</summary>
+    internal Time GridEpoch(int index) => new(new DateTime(_originTicks + index * _gridStepTicks), TimeScale.TDB);
+
+    /// <summary>The rotation and the angular velocity of grid point <paramref name="index"/> as read, and whether SPICE
+    /// could not give it (#966: the tests compare them with the frame's own read).</summary>
+    internal (Quaternion Rotation, Vector3 AngularVelocity, bool Unavailable) GridPoint(int index)
+    {
+        var grid = CurrentGrid;
+        var point = grid.Points[index];
+        return (point.Rotation, point.AngularVelocity, grid.Unavailable?[index] == true);
+    }
+
     // The grid, read at the first call. Two threads reading a cache for the first time at once (the library serializes
     // the reads of one cache on the lock of its propagation) both read it, and the first published is kept: no lock is
     // held across the data provider's reads. The only write of _grid, so a grid once published is never replaced
@@ -153,6 +172,13 @@ internal sealed class PropagationFrameOrientationCache
         // The frame's own read, as when the propagator read the grid at its construction, outside any cache: the first
         // read of the cache comes inside its scope, where the frame's read would come back here
         using var noCache = Frame.SuspendOrientationCache();
+        if (_frame.ReadsOrientationFromSpiceByName && TryReadBatched(points))
+        {
+            grid.ReadInBatch = true;
+            PrepareIntervals(grid);
+            return grid;
+        }
+
         for (int i = 0; i < _gridSize; i++)
         {
             double epochSec = i * _gridStepSeconds;
@@ -188,6 +214,35 @@ internal sealed class PropagationFrameOrientationCache
 
         PrepareIntervals(grid);
         return grid;
+    }
+
+    // The grid in one native read per chunk of epochs, one lock each, where the frame's own read is SPICE's by its name (#966:
+    // one read and two locks per point before, 2890 acquisitions for a day, which made the constructors of propagators on
+    // several threads wait on each other): the same doubles, the native body of each epoch that of the read of one epoch.
+    // False where any epoch fails or the frame is not read by name: the grid is then read point by point, which keeps a
+    // point SPICE cannot give as unavailable and throws for a frame SPICE does not know, as before. It leaves no
+    // orientation of the frame's last epoch (Frame.LastOrientation, #541), which a later read at that epoch reads again
+    private bool TryReadBatched(OrientationPoint[] points)
+    {
+        var epochs = new Time[_gridSize];
+        for (int i = 0; i < _gridSize; i++)
+        {
+            epochs[i] = new Time(new DateTime(_originTicks + i * _gridStepTicks), TimeScale.TDB);
+        }
+
+        var rotations = new Quaternion[_gridSize];
+        var angularVelocities = new Vector3[_gridSize];
+        if (!SpiceApi.Instance.TryReadOrientationPoints(epochs, _frame, rotations, angularVelocities))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _gridSize; i++)
+        {
+            points[i] = new OrientationPoint(rotations[i], angularVelocities[i], i * _gridStepSeconds);
+        }
+
+        return true;
     }
 
     // The axis and the angle of each interval (#956), after the boundary read, so that the interval ending at the window

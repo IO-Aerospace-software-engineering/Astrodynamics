@@ -266,6 +266,16 @@ public class Frame : IEquatable<Frame>
     private bool IsIcrf => GetType() == typeof(Frame) && Name == ICRF.Name;
 
     /// <summary>
+    /// Whether <see cref="GetStateOrientationToIcrf(Time)"/>, with no orientation cache active, reads SPICE by the name of
+    /// this frame through a <see cref="SpiceDataProvider"/> (exact type), so that a batched read of SPICE
+    /// (<see cref="SpiceApi.TryReadOrientationPoints"/>) gives the same doubles (#966): a base <see cref="Frame"/>, not
+    /// ICRF, whose provider is the SPICE provider. A frame the provider routes to a managed one (TEME, CIRS, TIRS by name)
+    /// is left to the batched read, which refuses it under its lock.
+    /// </summary>
+    internal bool ReadsOrientationFromSpiceByName => GetType() == typeof(Frame) && !IsIcrf &&
+                                                     Provider?.GetType() == typeof(SpiceDataProvider);
+
+    /// <summary>
     /// The orientation of this frame to ICRF read from the data provider, not through the orientation cache active on the
     /// current thread: what <see cref="GetStateOrientationToIcrf(Time)"/> of a <see cref="Frame"/> reads when the cache does
     /// not hold the epoch. Used by <see cref="PropagationFrameOrientationCache"/> where its grid cannot give an orientation.

@@ -883,6 +883,49 @@ TEST(API, TransformFrame)
     ASSERT_NEAR(7.2921150642488516e-05, res.AngularVelocity.z, 1E-09);
 }
 
+// The batched transformations are those of TransformFrameProxy, epoch by epoch, to the bit (#966)
+TEST(API, TransformFramesIsTransformFrameAtEachEpoch)
+{
+    const int count = 1500;
+    std::vector<double> epochs(count);
+    for (int i = 0; i < count; ++i)
+    {
+        epochs[i] = 60.0 * i + 0.25 * (i % 7);
+    }
+    std::vector<IO::Astrodynamics::API::DTO::FrameTransformationDTO> batch(count);
+    ASSERT_TRUE(TransformFramesProxy("ITRF93", "J2000", epochs.data(), count, batch.data())) << GetLastErrorProxy();
+    for (int i = 0; i < count; ++i)
+    {
+        const auto single = TransformFrameProxy("ITRF93", "J2000", epochs[i]);
+        ASSERT_EQ(0, std::memcmp(&single.Rotation, &batch[i].Rotation, sizeof(single.Rotation))) << i;
+        ASSERT_EQ(0, std::memcmp(&single.AngularVelocity, &batch[i].AngularVelocity, sizeof(single.AngularVelocity))) << i;
+    }
+    ASSERT_TRUE(TransformFramesProxy("ITRF93", "J2000", epochs.data(), 0, batch.data()));
+}
+
+// False at the first epoch SPICE fails, with its message, the transformations from it on not written (#966)
+TEST(API, TransformFramesStopsAtTheFirstFailedEpoch)
+{
+    // earth_latest_high_prec.bpc does not cover 2160: the second epoch fails
+    const double epochs[3]{0.0, IO::Astrodynamics::Time::TDB("2160 MAR 1").GetSecondsFromJ2000().count(), 0.0};
+    IO::Astrodynamics::API::DTO::FrameTransformationDTO batch[3]{};
+    batch[2].Rotation.w = 42.0;
+    ASSERT_FALSE(TransformFramesProxy("ITRF93", "J2000", epochs, 3, batch));
+    const std::string message = GetLastErrorProxy();
+    ASSERT_FALSE(message.empty());
+    ASSERT_EQ(42.0, batch[2].Rotation.w);
+    const auto first = TransformFrameProxy("ITRF93", "J2000", 0.0);
+    ASSERT_EQ(0, std::memcmp(&first.Rotation, &batch[0].Rotation, sizeof(first.Rotation)));
+
+    ASSERT_FALSE(TransformFramesProxy("NOT_A_FRAME_966", "J2000", epochs, 1, batch));
+    ASSERT_NE(std::string::npos, std::string(GetLastErrorProxy()).find("NOT_A_FRAME_966"));
+    ASSERT_FALSE(TransformFramesProxy("ITRF93", "J2000", epochs, -1, batch));
+    ASSERT_STREQ("The number of epochs must not be negative", GetLastErrorProxy());
+
+    // Nothing left pending: the next call succeeds
+    ASSERT_TRUE(TransformFramesProxy("ITRF93", "J2000", epochs, 1, batch)) << GetLastErrorProxy();
+}
+
 TEST(API, TransformFrameTeme)
 {
     const auto earth = std::make_shared<IO::Astrodynamics::Body::CelestialBody>(399);
