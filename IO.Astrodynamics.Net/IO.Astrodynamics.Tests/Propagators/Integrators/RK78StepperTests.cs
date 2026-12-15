@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.Propagator.Forces;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.Tests.Propagators.Integrators.Forces.Partials;
@@ -178,6 +179,74 @@ public class RK78StepperTests : IClassFixture<PartialsTestCases>
 
         // Assert
         AssertSameBits(gravity.Apply(state), stepper.StartAcceleration);
+    }
+
+    [Fact]
+    public void ExtraStageStates_AreBuiltAtTheFirstExtendAfterEachReset()
+    {
+        // Arrange: a run steps without extending, so it builds no extra stage state (#965)
+        var state = PartialsTestCases.State(PartialsTestCases.StateNames[0], _cases.Earth);
+        var forces = AllBuiltInForces(PartialsTestCases.Spacecraft(state));
+        var stepper = NewStepper(forces, state);
+        stepper.Step(state.Position, state.Velocity, state.Epoch, StepOffset, StepSize, out var pos, out var vel,
+            out _, out _);
+        Assert.Null(stepper.ExtraStageStates);
+
+        // Act
+        stepper.Extend(state.Position, state.Velocity, pos, vel, null, state.Epoch, StepOffset, StepSize);
+
+        // Assert: the 8 states of stages 14 to 21, relative to the observer and in the frame of the reset, at their epochs
+        Assert.Equal(RK78ContinuousExtension.ExtraStages, stepper.ExtraStageStates.Count);
+        foreach (var extra in stepper.ExtraStageStates)
+        {
+            Assert.Same(state.Observer, extra.Observer);
+            Assert.Same(state.Frame, extra.Frame);
+        }
+
+        var first = stepper.ExtraStageStates;
+        stepper.Extend(state.Position, state.Velocity, pos, vel, null, state.Epoch, StepOffset, StepSize);
+        Assert.Same(first, stepper.ExtraStageStates);
+        stepper.Reset(state.Observer, state.Frame, state.Epoch);
+        Assert.Null(stepper.ExtraStageStates);
+    }
+
+    [Fact]
+    public void Extend_AfterAnotherResetAndExtension_IsBitIdentical()
+    {
+        // Arrange: one stepper extends a step once; another extends a step, is reset, then extends the same step
+        var state = PartialsTestCases.State(PartialsTestCases.StateNames[0], _cases.Earth);
+        var forces = AllBuiltInForces(PartialsTestCases.Spacecraft(state));
+        var fresh = NewStepper(forces, state);
+        var reused = NewStepper(forces, state);
+        reused.Step(state.Position, state.Velocity, state.Epoch, 0.0, 2.0 * StepSize, out var otherPos,
+            out var otherVel, out _, out _);
+        reused.Extend(state.Position, state.Velocity, otherPos, otherVel, null, state.Epoch, 0.0, 2.0 * StepSize);
+        reused.Reset(state.Observer, state.Frame, state.Epoch);
+
+        // Act
+        fresh.Step(state.Position, state.Velocity, state.Epoch, StepOffset, StepSize, out var pos, out var vel,
+            out _, out _);
+        var expected = fresh.Extend(state.Position, state.Velocity, pos, vel, null, state.Epoch, StepOffset, StepSize);
+        reused.Step(state.Position, state.Velocity, state.Epoch, StepOffset, StepSize, out var pos2, out var vel2,
+            out _, out _);
+        var actual = reused.Extend(state.Position, state.Velocity, pos2, vel2, null, state.Epoch, StepOffset, StepSize);
+
+        // Assert
+        var step = new AcceptedStep(StepOffset, StepSize, state.Position, state.Velocity, pos, vel,
+            fresh.StartAcceleration, fresh.EndAcceleration);
+        foreach (double theta in new[] { 0.1, 0.5, 0.9 })
+        {
+            var a = RK78ContinuousExtension.Evaluate(step, expected, theta);
+            var b = RK78ContinuousExtension.Evaluate(step, actual, theta);
+            AssertSameBits(a.Position, b.Position);
+            AssertSameBits(a.Velocity, b.Velocity);
+        }
+
+        for (int s = 0; s < RK78ContinuousExtension.ExtraStages; s++)
+        {
+            AssertSameBits(fresh.ExtraStageStates[s].Position, reused.ExtraStageStates[s].Position);
+            AssertSameBits(fresh.ExtraStageStates[s].Velocity, reused.ExtraStageStates[s].Velocity);
+        }
     }
 
     [Fact]

@@ -1,7 +1,8 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
-using System.Threading.Tasks;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
 using Xunit;
@@ -162,9 +163,7 @@ public class OpenOrbitTests
         // Act: before #372, the native conversion never returned on a hyperbola before its periapsis (M = -2 and
         // -10 at e = 1.5). A regression fails this case after 10 s instead of hanging it, but the conversion that does
         // not return keeps the SPICE lock, so every later SPICE call of the run waits
-        var conversion = Task.Run(() => SpiceApi.Instance.ConvertConicElementsToStateVector(elements));
-        Assert.True(conversion.Wait(TimeSpan.FromSeconds(10.0)), "the conversion did not return");
-        var state = conversion.Result;
+        var state = ConvertWithinBound(elements, TimeSpan.FromSeconds(10.0));
         var spice = SpiceApi.Instance.ConvertStateVectorToConicOrbitalElement(state);
 
         // Assert: SPICE OSCELT finds the elements in the state, which is at their epoch
@@ -199,6 +198,38 @@ public class OpenOrbitTests
     // Measured (Linux, .NET 10, 2026-10-12): SPICE CONICS then OSCELT, 2.3e-14 at most (q, then e at 1.2e-14, at e = 1.5
     // and M = ±10, where r is about 18 q and the elements are less well conditioned in the state), 6e-15 elsewhere
     private const double OpenOrbitSpiceTolerance = 1e-13;
+
+    // The conversion on a thread of its own, the bound counted from the moment it holds the SPICE lock (#967): the
+    // bound of the guard against #372 counted, before, the start of a pool task and the wait for the lock, which another
+    // test class running in parallel holds for as long as its call, and the coverage run of 12.0.0 failed the first case
+    // (e = 1, M = 0) after 10 s. The thread takes the lock, which is re-entrant, then calls the conversion inside it, so
+    // the 10 s are the conversion's alone; the wait for the lock is that of every SPICE call of the run, unbounded
+    private static StateVector ConvertWithinBound(KeplerianElements elements, TimeSpan bound)
+    {
+        var holdsTheLock = new ManualResetEventSlim();
+        StateVector state = null;
+        ExceptionDispatchInfo failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                lock (SpiceApi.SyncRoot)
+                {
+                    holdsTheLock.Set();
+                    state = SpiceApi.Instance.ConvertConicElementsToStateVector(elements);
+                }
+            }
+            catch (Exception exception)
+            {
+                failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        }) { IsBackground = true, Name = "OpenOrbitTests conversion" };
+        thread.Start();
+        holdsTheLock.Wait();
+        Assert.True(thread.Join(bound), "the conversion did not return");
+        failure?.Throw();
+        return state;
+    }
 
     // The parabolic anomaly D of Barker's equation M = D + D³/3 by its trigonometric solution: cot 2s = 3M/2,
     // tan³ w = tan s, D = 2 cot 2w (D. A. Vallado, Fundamentals of Astrodynamics and Applications, 4th edition, 2013,
