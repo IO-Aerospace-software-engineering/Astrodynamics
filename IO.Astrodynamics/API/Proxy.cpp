@@ -24,6 +24,17 @@
 #include "SpacecraftClockKernel.h"
 // ckbss_, cksns_ and ckpfs_, the segment search of ckgp_c (#724)
 #include <SpiceZfc.h>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #pragma region Proxy
 
@@ -1320,6 +1331,62 @@ IO::Astrodynamics::API::DTO::TLEElementsDTO GetTLEElementsProxy(const char *L1, 
 void KClearProxy()
 {
     kclear_c();
+}
+
+// The kernels SPICE holds (KEEPER), in their order (#966: a read replica of CSPICE is loaded with those of the main instance and
+// checked against them): the number of entries, every kind
+int KernelCountProxy()
+{
+    ActivateErrorManagement();
+    ClearLastError();
+    SpiceInt count{0};
+    ktotal_c("ALL", &count);
+    return ReportNativeErrors({}) ? static_cast<int>(count) : -1;
+}
+
+// Entry index of KEEPER (kdata_c): its file, its kind (SPK, CK, PCK, DSK, EK, TEXT, META) and the meta-kernel it came from (empty
+// for a file loaded by its own name), each cut to the length the caller gives; false for an index outside KEEPER
+bool KernelEntryProxy(int index, char *file, int fileLength, char *type, int typeLength, char *source, int sourceLength)
+{
+    ActivateErrorManagement();
+    ClearLastError();
+    SpiceInt handle{0};
+    SpiceBoolean found{SPICEFALSE};
+    kdata_c(index, "ALL", fileLength, typeLength, sourceLength, file, type, source, &handle, &found);
+    return ReportNativeErrors({}) && found == SPICETRUE;
+}
+
+// The path of this native library as the process loaded it (#966: the read replicas are copies of it): dladdr of one of its
+// functions, or GetModuleHandleEx and GetModuleFileName on Windows; false when the system does not tell it or it does not fit
+bool NativeLibraryPathProxy(char *path, int length)
+{
+    if (path == nullptr || length <= 0)
+    {
+        return false;
+    }
+#if defined(_WIN32)
+    HMODULE module{nullptr};
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCSTR>(&NativeLibraryPathProxy), &module))
+    {
+        return false;
+    }
+    const DWORD written = GetModuleFileNameA(module, path, static_cast<DWORD>(length));
+    return written > 0 && written < static_cast<DWORD>(length);
+#else
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void *>(&NativeLibraryPathProxy), &info) == 0 || info.dli_fname == nullptr)
+    {
+        return false;
+    }
+    const std::size_t size = std::strlen(info.dli_fname);
+    if (size + 1 > static_cast<std::size_t>(length))
+    {
+        return false;
+    }
+    std::memcpy(path, info.dli_fname, size + 1);
+    return true;
+#endif
 }
 
 #pragma endregion

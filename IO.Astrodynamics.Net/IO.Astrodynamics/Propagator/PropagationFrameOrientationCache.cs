@@ -232,7 +232,7 @@ internal sealed class PropagationFrameOrientationCache
 
         var rotations = new Quaternion[_gridSize];
         var angularVelocities = new Vector3[_gridSize];
-        if (!SpiceApi.Instance.TryReadOrientationPoints(epochs, _frame, rotations, angularVelocities))
+        if (!SpiceApi.Instance.TryReadOrientationPoints(epochs, _frame, rotations, angularVelocities, onReplica: true))
         {
             return false;
         }

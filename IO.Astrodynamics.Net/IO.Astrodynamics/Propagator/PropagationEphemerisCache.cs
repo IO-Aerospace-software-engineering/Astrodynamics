@@ -148,7 +148,7 @@ internal sealed class PropagationEphemerisCache
             var positions = new Vector3[_gridSize];
             var velocities = new Vector3[_gridSize];
             if (SpiceApi.Instance.TryReadEphemerisPoints(epochs, observer.NaifId, body.NaifId, frame, aberration,
-                    positions, velocities))
+                    positions, velocities, onReplica: true))
             {
                 for (int i = 0; i < _gridSize; i++)
                 {

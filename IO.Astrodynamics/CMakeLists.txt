@@ -55,6 +55,10 @@ else ()
     target_link_libraries(${This} PRIVATE ${CMAKE_SOURCE_DIR}/external-lib/cspice.lib)
     target_link_libraries(${This} PRIVATE ${CMAKE_SOURCE_DIR}/external-lib/sofa.lib)
 endif ()
+# dladdr of NativeLibraryPathProxy (#966): libdl where the C library does not hold it
+if (UNIX)
+    target_link_libraries(${This} PRIVATE ${CMAKE_DL_LIBS})
+endif ()
 
 
 #INSTALL

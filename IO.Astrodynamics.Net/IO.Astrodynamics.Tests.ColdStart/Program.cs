@@ -56,6 +56,8 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// <para>
 /// The mode <c>frame-decision-lock</c> takes the kernel directory and a duration in milliseconds: the reads in the frame of a
 /// site from the kernels while another thread unloads its frame kernel, see <see cref="FrameDecisionLockChild"/> (#983).
+/// The mode <c>read-replicas</c> takes the kernel directory and a duration in milliseconds: the read replicas of CSPICE,
+/// see <see cref="ReadReplicasChild"/> (#966).
 /// The mode <c>frame-memory</c> takes the kernel directory alone: the memory a frame retains after its reads, see
 /// <see cref="FrameMemoryChild"/> (#541).
 /// The mode <c>conversions-lock</c> (#664) takes the kernel directory alone: the element conversions and the two-body
@@ -135,6 +137,12 @@ internal static class Program
         if (args.Length == 3 && args[1] == "frame-decision-lock" && int.TryParse(args[2], out int frameDecisionMilliseconds))
         {
             return FrameDecisionLockChild.Run(args[0], frameDecisionMilliseconds);
+        }
+
+        // The read replicas of CSPICE, alone in the process: their number is a setting of the process (#966)
+        if (args.Length == 3 && args[1] == "read-replicas" && int.TryParse(args[2], out int replicaMilliseconds))
+        {
+            return ReadReplicasChild.Run(args[0], replicaMilliseconds);
         }
 
         // The memory a frame retains after its reads, alone in the process (#541)

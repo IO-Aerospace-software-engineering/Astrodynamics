@@ -6,7 +6,7 @@ When propagating multiple spacecraft concurrently (via `BatchPropagator`, `Monte
 
 | Component | Thread-safe? | Guidance |
 |-----------|-------------|----------|
-| SPICE API | Yes (global lock) | Safe but serialized — may limit parallel scaling; it is taken after the lock of a propagator and before the lock of the attitudes added by hand to a spacecraft, never the other way ([The Lock Order](#the-lock-order)) |
+| SPICE API | Yes (global lock) | Safe but serialized — may limit parallel scaling; it is taken after the lock of a propagator and before the lock of the attitudes added by hand to a spacecraft, never the other way ([The Lock Order](#the-lock-order)). The grids a propagator reads when it is built can be read outside it by read replicas of CSPICE, `Configuration.Instance.SetSpiceReadReplicas` ([Read replicas of CSPICE](../reference/spice-api.md#read-replicas-of-cspice), #966) |
 | Integrator instances | No | The options entry points (`PropagationOptions`) build one per run, every task of a batch and every run of a Monte Carlo campaign included. The constructor of `CentralBodyPropagator` that takes an integrator holding its forces uses the instance given: an integrator belongs to one propagator, a second propagator given it throwing `ArgumentException` (`integrator`, #782); give each propagator its own (11.0.0: the factories and the flag members that took an instance were removed, R07 of #668) |
 | `PropagationOptions`, `RK78IntegratorOptions`, `VVIntegratorOptions` | Yes | Immutable values: one serves any number of runs, each building its own integrator, forces and geopotential field |
 | `CelestialBody` without geopotential | Yes | Two-body gravity is stateless |
@@ -145,6 +145,9 @@ lock to a propagator:
   its solution, under the lock of its propagator, releases it, then evaluates the law, so a law whose target is another
   propagated spacecraft never nests two locks of propagators. A user's `Attitude.ComputeOrientation` is called after the
   run, any number of times, from any thread ([The attitude of a propagated spacecraft](../reference/attitudes.md#the-attitude-of-a-propagated-spacecraft)).
+- **A read replica of CSPICE has its own lock, a leaf** (#966): the version of the kernel set and the list of kernels of
+  the main instance are read under the SPICE lock, which is released before a replica is taken, loaded or read; no
+  thread holds the SPICE lock and the lock of a replica together, and a replica is taken without waiting.
 - **The kernels are sampled before the SPICE lock**: `WriteKernels` and the Cosmographia export evaluate the solution of
   the spacecraft for its SPK and its attitude for its CK first, then take the SPICE lock to check, write and load.
 
