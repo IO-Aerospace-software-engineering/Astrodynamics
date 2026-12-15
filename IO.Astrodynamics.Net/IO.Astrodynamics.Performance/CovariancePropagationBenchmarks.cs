@@ -184,7 +184,7 @@ public class CovariancePropagationBenchmarks
             argumentOfPerigee * Constants.Deg2Rad, meanAnomaly * Constants.Deg2Rad, earth, Epoch, Frame.ICRF).ToStateVector();
 
     // σ = 100 m and 0.1 m/s on each axis
-    private static StateVector WithCovariance(StateVector state)
+    internal static StateVector WithCovariance(StateVector state)
     {
         var p0Terms = new double[6, 6];
         for (int i = 0; i < 3; i++)
@@ -353,7 +353,7 @@ public class ConjunctionCovarianceBenchmarks
     // The protected object, a LEO at 700 km inclined by 98.2°, and a secondary object passing, in the two-body problem,
     // 200 m from it at tca (120 m radial, 160 m normal) with its velocity turned by 70° about the radial direction: the
     // pair of ConjunctionCovarianceCase in the tests
-    private static (StateVector Protected, StateVector Secondary) Pair(CelestialBody earth, Time start, Time tca)
+    internal static (StateVector Protected, StateVector Secondary) Pair(CelestialBody earth, Time start, Time tca)
     {
         var protectedOrbit = new KeplerianElements(7078137.0, 0.001, 98.2 * Constants.Deg2Rad, 0.4, 1.1, 0.3, earth,
             start, Frame.ICRF).ToStateVector();
