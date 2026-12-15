@@ -24,7 +24,7 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// </para>
 /// <para>
 /// A read inside a step is the continuous extension of the step, computed once at the first read inside it and published
-/// to its segment: of the state (<see cref="StateAt"/>, #961), and of the variational values (<see cref="Evaluate"/>,
+/// to its segment: of the state (<see cref="StateAt(PropagationSegment, double)"/>, #961), and of the variational values (<see cref="Evaluate"/>,
 /// #970), from the stage Jacobians the run kept. The values a run restarts from (an event, the burn of an avoidance
 /// option) are a shortened RK7(8) step (#961, D5; #970, D3). Both compute with <see cref="RK78Stepper"/>, the same code
 /// as the integrator, in the context of the segment (its mass and coefficients), so a step of the full size reproduces
@@ -255,7 +255,7 @@ internal sealed class PropagationDynamics
     }
 
     /// <summary>
-    /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, <see cref="StateAt"/> bit
+    /// The state at <paramref name="t"/> seconds from the base epoch of <paramref name="segment"/>, <see cref="StateAt(PropagationSegment, double)"/> bit
     /// for bit, and the propagated covariance there: the states <see cref="PropagationSolution.GetStateVector"/> and
     /// <see cref="PropagationSolution.Sample"/> give in covariance mode. Inside a step both come from the extension of the
     /// step, of the state (#961) and of the variational equations (#970).
@@ -268,7 +268,15 @@ internal sealed class PropagationDynamics
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance, or the segment holds
     /// no steps.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
-        Span<double> covariance, bool restartState = false)
+        Span<double> covariance, bool restartState = false) => StateAndCovarianceAt(segment, t, -1, covariance, restartState);
+
+    /// <summary>
+    /// <see cref="StateAndCovarianceAt(PropagationSegment, double, Span{double}, bool)"/> with the index of the step that
+    /// holds <paramref name="t"/> when the caller located it (<see cref="PropagationSegment.FindStepIndex(double, int)"/> of
+    /// <c>Math.Min(t, segment.DurationSeconds)</c>), or -1 to locate it here: the reads of an ordered grid (#962).
+    /// </summary>
+    internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
+        int stepIndex, Span<double> covariance, bool restartState = false)
     {
         if (Covariance == null)
             throw new InvalidOperationException(
@@ -282,20 +290,20 @@ internal sealed class PropagationDynamics
         Span<double> q = stackalloc double[_carriedCovarianceLength];
         using (SolutionEvaluationGuard.Enter(OwnerName))
         {
-            var shortened = Cumulative(segment, data, t, y, q, restartState);
+            var shortened = Cumulative(segment, data, t, y, q, restartState, stepIndex);
             Covariance.Covariance(y, q, covariance);
-            return restartState ? shortened : StateOf(segment, t);
+            return restartState ? shortened : StateOf(segment, t, stepIndex);
         }
     }
 
     // The cumulative Y and Q at t, and, with restart, the state of the shortened step there (default otherwise), in
     // buffers of the call, so that a read that computes nothing takes no lock
     private (Vector3 Position, Vector3 Velocity) Cumulative(PropagationSegment segment, VariationalSegmentData data,
-        double t, Span<double> y, Span<double> q, bool restart)
+        double t, Span<double> y, Span<double> q, bool restart, int stepIndex = -1)
     {
         Span<double> segmentY = stackalloc double[_evaluationEquations.YLength];
         Span<double> segmentQ = stackalloc double[data.CovarianceLength];
-        var state = SegmentValues(segment, data, t, segmentY, segmentQ, restart);
+        var state = SegmentValues(segment, data, t, segmentY, segmentQ, restart, stepIndex);
         VariationalEquations.Compose(_evaluationEquations.ColumnCount, segmentY, segmentQ, data.EntryY, data.EntryQ,
             y, q);
         return state;
@@ -356,14 +364,22 @@ internal sealed class PropagationDynamics
     /// </summary>
     /// <remarks>
     /// The state has the accuracy of the integrator (the design of #961, M2), unlike the cubic Hermite interpolation of
-    /// <see cref="PropagationSegment.InterpolateAt"/>. The first read inside a step computes its extension under the lock of
+    /// <see cref="PropagationSegment.InterpolateAt(double)"/>. The first read inside a step computes its extension under the lock of
     /// the dynamics: the full step again from its stored start, 12 evaluations of the forces (its first stage the stored
     /// acceleration, #956), then 7 more (8 for the last step of a segment); a later read of the step is the polynomial, without
     /// the lock and without evaluating the forces (D2, D4). A read is a function of the step alone, whatever the reads before
     /// it and the threads. The guard of the evaluations is entered by every read inside a step, extended or not.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The segment holds no steps or no context.</exception>
-    internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t)
+    internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t) => StateAt(segment, t, -1);
+
+    /// <summary>
+    /// <see cref="StateAt(PropagationSegment, double)"/> with the index of the step that holds <paramref name="t"/> when the
+    /// caller located it (<see cref="PropagationSegment.FindStepIndex(double, int)"/> of
+    /// <c>Math.Min(t, segment.DurationSeconds)</c>), or -1 to locate it here: the reads of an ordered grid (#962), bit for
+    /// bit.
+    /// </summary>
+    internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t, int stepIndex)
     {
         ArgumentNullException.ThrowIfNull(segment);
         if (segment.Steps.Count == 0)
@@ -375,7 +391,7 @@ internal sealed class PropagationDynamics
         if (segment.EventTime is { } eventTime && t >= eventTime && segment.EventState is { } eventState)
             return eventState;
 
-        int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
+        int k = stepIndex >= 0 ? stepIndex : segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
         var step = segment.Steps[k];
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
             return (step.EndPosition, step.EndVelocity);
@@ -388,7 +404,7 @@ internal sealed class PropagationDynamics
     }
 
     // StateAt without the guard, for a caller that holds it and the lock
-    private (Vector3 Position, Vector3 Velocity) StateOf(PropagationSegment segment, double t)
+    private (Vector3 Position, Vector3 Velocity) StateOf(PropagationSegment segment, double t, int stepIndex)
     {
         if (segment.Steps.Count == 0 || t <= 0.0)
             return segment.Steps.Count == 0 ? default : (segment.Steps[0].StartPosition, segment.Steps[0].StartVelocity);
@@ -396,7 +412,7 @@ internal sealed class PropagationDynamics
         if (segment.EventTime is { } eventTime && t >= eventTime && segment.EventState is { } eventState)
             return eventState;
 
-        int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
+        int k = stepIndex >= 0 ? stepIndex : segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
         var step = segment.Steps[k];
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
             return (step.EndPosition, step.EndVelocity);
@@ -451,7 +467,7 @@ internal sealed class PropagationDynamics
     // its variational equations (#970), or with restart, and at or after the event that ends the segment, the shortened
     // step from which the propagation restarted, and its state (default for the extension)
     private (Vector3 Position, Vector3 Velocity) SegmentValues(PropagationSegment segment, VariationalSegmentData data,
-        double t, Span<double> y, Span<double> q, bool restart)
+        double t, Span<double> y, Span<double> q, bool restart, int stepIndex)
     {
         if (segment.Steps.Count == 0 || t <= 0.0)
         {
@@ -463,7 +479,7 @@ internal sealed class PropagationDynamics
         }
 
         // The end of a step as the integrator computes it (t_k + h_k), so that its exact boundary reads the stored values
-        int k = segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
+        int k = stepIndex >= 0 ? stepIndex : segment.FindStepIndex(System.Math.Min(t, segment.DurationSeconds));
         var step = segment.Steps[k];
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
         {
