@@ -303,7 +303,7 @@ public sealed class PropagationSolution
     /// </para>
     /// <para>
     /// For another integrator, the state is the cubic Hermite interpolation of the accepted step
-    /// (<see cref="PropagationSegment.InterpolateAt"/>).
+    /// (<see cref="PropagationSegment.InterpolateAt(double)"/>).
     /// </para>
     /// <para>
     /// Within one tick before the end of an RK7(8) run, where the end of a window not given in TDB lands, the state at
@@ -628,13 +628,146 @@ public sealed class PropagationSolution
                 $"The window [{window.StartDate}, {window.EndDate}] leaves the window of the solution, [{span.StartDate}, {span.EndDate}].");
         }
 
+        if (Observer == null || Frame == null)
+            throw new InvalidOperationException(
+                "The solution was not built by a propagator: the observer and frame of its states are unknown.");
+
+        // The epochs of the grid are in order: each read starts from the segment and the step of the read before (#962)
+        var reader = ReadInOrder();
         var states = new List<StateVector>();
         foreach (var epoch in window.Sample(step, includeEnd: true))
         {
-            states.Add(GetStateVector(epoch));
+            states.Add(reader.StateVectorAt(epoch));
         }
 
         return states.AsReadOnly();
+    }
+
+    /// <summary>
+    /// A reader of the solution at epochs read in order (#962): <see cref="OrderedReader.InterpolateAt"/> is
+    /// <see cref="InterpolateAt"/> and <see cref="OrderedReader.StateVectorAt"/> the state of <see cref="GetStateVector"/>,
+    /// bit for bit, each epoch located from the segment and the step of the read before instead of from the end of the
+    /// solution and by a binary search. Not thread-safe: one reader per sequence of reads.
+    /// </summary>
+    internal OrderedReader ReadInOrder() => new(this);
+
+    /// <summary>
+    /// The reads of <see cref="ReadInOrder"/>: the segment and the seconds from its base of <see cref="SegmentAt"/>, and
+    /// the step of <see cref="PropagationSegment.FindStepIndex(double)"/> at <c>Math.Min(t, DurationSeconds)</c>, the
+    /// values the readers locate, so their states are those of a read located from scratch.
+    /// </summary>
+    /// <remarks>
+    /// Each segment base is converted once to the time argument (<see cref="PropagationTimeArgument.InstantOf"/>) and each
+    /// epoch once, the seconds between them the difference of
+    /// <see cref="PropagationTimeArgument.SecondsBetween(in Time, in Time)"/>, so they are its seconds bit for bit. The
+    /// segment of <see cref="SegmentAt"/> is the last one whose base is at or before the epoch: the reader moves to the
+    /// next segment while the epoch is at or after its base, the bases being in order. The step is searched forward from
+    /// the step of the read before (<see cref="PropagationSegment.FindStepIndex(double, int)"/>, the same index). An epoch
+    /// before the segment of the read before, out of order, is located from scratch.
+    /// </remarks>
+    internal sealed class OrderedReader
+    {
+        private readonly PropagationSolution _solution;
+        private readonly PropagationTimeArgument _argument;
+        private readonly ArgumentInstant[] _bases;
+        private int _segment;
+        private int _step;
+
+        internal OrderedReader(PropagationSolution solution)
+        {
+            _solution = solution;
+            _argument = solution.TimeArgument;
+            var segments = solution._segments;
+            if (segments.Count == 0)
+                throw new InvalidOperationException("Solution contains no segments.");
+
+            _bases = new ArgumentInstant[segments.Count];
+            for (int i = 0; i < _bases.Length; i++)
+            {
+                _bases[i] = _argument.InstantOf(segments[i].BaseEpoch);
+            }
+        }
+
+        /// <summary><see cref="PropagationSolution.InterpolateAt"/> at <paramref name="epoch"/>, bit for bit.</summary>
+        internal (Vector3 Position, Vector3 Velocity) InterpolateAt(in Time epoch)
+        {
+            var segment = Locate(epoch, out double t, out int k);
+            if (_solution.InEndBand(segment, t, out double d))
+                return TaylorFromEnd(segment, d);
+
+            var dynamics = _solution.Dynamics;
+            return dynamics != null ? dynamics.StateAt(segment, t, k) : segment.InterpolateAt(t, k);
+        }
+
+        /// <summary>
+        /// The state of <see cref="PropagationSolution.GetStateVector"/> at <paramref name="epoch"/>, bit for bit, with its
+        /// covariance in covariance mode, for an epoch the caller checked inside <see cref="PropagationSolution.Window"/>
+        /// and a solution built by a propagator.
+        /// </summary>
+        internal StateVector StateVectorAt(in Time epoch)
+        {
+            var dynamics = _solution.Dynamics;
+            if (dynamics?.Covariance == null)
+            {
+                var (position, velocity) = InterpolateAt(epoch);
+                return new StateVector(position, velocity, _solution.Observer, epoch, _solution.Frame);
+            }
+
+            var segment = Locate(epoch, out double t, out int k);
+            var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
+            if (_solution.InEndBand(segment, t, out double d))
+            {
+                // The rule of #980 at the end of the run, as StateAndCovarianceAt
+                dynamics.StateAndCovarianceAt(segment, segment.DurationSeconds, k, covariance);
+                KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
+                var (endPosition, endVelocity) = TaylorFromEnd(segment, d);
+                return new StateVector(endPosition, endVelocity, _solution.Observer, epoch, _solution.Frame,
+                    new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+            }
+
+            var (p, v) = dynamics.StateAndCovarianceAt(segment, t, k, covariance);
+            return new StateVector(p, v, _solution.Observer, epoch, _solution.Frame,
+                new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+        }
+
+        // The segment, the seconds from its base and the step of an epoch, as SegmentAt and FindStepIndex locate them
+        private PropagationSegment Locate(in Time epoch, out double t, out int stepIndex)
+        {
+            var segments = _solution._segments;
+            var instant = _argument.InstantOf(epoch);
+            int segment = _segment;
+            t = _argument.SecondsBetween(_bases[segment], instant);
+            if (t < 0.0 && segment > 0)
+            {
+                // Before the segment of the read before: from scratch
+                var found = _solution.SegmentAt(epoch, out t);
+                segment = segments.IndexOf(found);
+                _step = 0;
+            }
+            else
+            {
+                while (segment + 1 < _bases.Length)
+                {
+                    double next = _argument.SecondsBetween(_bases[segment + 1], instant);
+                    if (!(next >= 0.0))
+                        break;
+
+                    segment++;
+                    t = next;
+                    _step = 0;
+                }
+
+                // Before the first segment: the start of the first segment
+                if (t < 0.0)
+                    t = 0.0;
+            }
+
+            _segment = segment;
+            var current = segments[segment];
+            _step = current.FindStepIndex(System.Math.Min(t, current.DurationSeconds), _step);
+            stepIndex = _step;
+            return current;
+        }
     }
 
     /// <summary>
@@ -969,7 +1102,7 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// Whether <paramref name="epoch"/>, in any frame, is inside the propagated span as the time argument reads it
-    /// (<see cref="PropagationTimeArgument.SecondsBetween"/>, #507): from one tick (<see cref="EpochTick"/>) before the
+    /// (<see cref="PropagationTimeArgument.SecondsBetween(in Time, in Time)"/>, #507): from one tick (<see cref="EpochTick"/>) before the
     /// start of the first segment to <paramref name="endAllowance"/> seconds after the end of the last one.
     /// </summary>
     /// <remarks>
