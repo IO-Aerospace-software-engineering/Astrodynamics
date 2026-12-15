@@ -430,6 +430,11 @@ threads read them in parallel. Set it to about the number of threads that build 
   and opens the binary kernels again.
 - **The lock order.** No thread holds the SPICE lock and the lock of a replica together: the version and the list of the
   main instance are read under the SPICE lock, which is released before the replica is loaded or read.
+- **The choices of the design** (PR [#989](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/989),
+  decided by S. Guillet, 2026-12-15): the setting `SetSpiceReadReplicas`; a read never waits for a replica, it falls back
+  to the main instance; the copies in a directory per process of the system's temporary directory; the orientations on
+  the main instance while any CK is loaded, the ephemerides still on the replicas; the two grid caches of a propagation
+  as the only readers.
 
 ## Data Providers
 
