@@ -4,7 +4,7 @@
  *   lst_ref <kernel dir> probe
  *       et2lst_c against the angle of the Sun in the body-fixed frame read with each aberration correction, on the
  *       Earth (ITRF93, the frame earth_assoc_itrf93.tf associates) and Mars (IAU_MARS), at 9 longitudes and 4000
- *       epochs of 1990 to 2049 TDB: the correction whose truncated seconds equal those of et2lst_c at every sample is
+ *       epochs of 2000-01-02 to 2026-05-09 TDB (the coverage of earth_latest_high_prec.bpc): the correction whose truncated seconds equal those of et2lst_c at every sample is
  *       the one et2lst_c uses, and the sub-second value of that correction is the reference of the managed tests.
  *
  *   lst_ref <kernel dir> nodes < lines "ET RAAN INC"   (ET in TDB seconds past J2000, angles in rad, in J2000)
@@ -13,8 +13,8 @@
  *       the fictitious mean Sun against the right ascension of the node in the mean equator and equinox of date of
  *       IAU 1976), in seconds of [0, 86400), and the inclination of the plane to the equator of ITRF93 and of J2000.
  *
- *   lst_ref <kernel dir> tle < a two-line element set (two lines)
- *       The local time of the nodes of the TLE at its epoch, from its SGP4 state (evsgp4_c, WGS-72) in TEME, taken as
+ *   lst_ref <kernel dir> tle [UTC epoch] < a two-line element set (two lines)
+ *       The local time of the nodes of the TLE at its epoch (or at the epoch given, SGP4 from the TLE), from its SGP4 state (evsgp4_c, WGS-72) in TEME, taken as
  *       the true equator and equinox of date (TEME differs from it by the equation of the equinoxes, at most 1.2 s of
  *       time): true against the Sun of et2lst_c (LT+S) rotated to the true equator and equinox of date (IAU 1976/1980),
  *       mean against Aoki et al. 1982's mean Sun.
@@ -209,7 +209,7 @@ static void nodes(void)
     }
 }
 
-static void tle(void)
+static void tle(const char *at)
 {
     char lines[2][80];
     if (!fgets(lines[0], 80, stdin) || !fgets(lines[1], 80, stdin)) return;
@@ -217,6 +217,7 @@ static void tle(void)
     double epoch, elems[10], state[6];
     getelm_c(1957, 80, lines, &epoch, elems);
     double geophs[8] = {1.082616e-3, -2.53881e-6, -1.65597e-6, 7.43669161e-2, 120.0, 78.0, 6378.135, 1.0};
+    if (at) str2et_c(at, &epoch); /* SGP4 from the TLE to another epoch, inside the coverage of the kernels of the tests */
     evsgp4_c(epoch, geophs, elems, state);
     double h[3], z[3] = {0, 0, 1}, node[3], r, raNode, dec;
     vcrss_c(state, state + 3, h);
@@ -267,7 +268,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[2], "probe")) probe();
     else if (!strcmp(argv[2], "nodes")) nodes();
     else if (!strcmp(argv[2], "eot")) eot();
-    else if (!strcmp(argv[2], "tle")) tle();
+    else if (!strcmp(argv[2], "tle")) tle(argc > 3 ? argv[3] : NULL);
     else return 2;
     return 0;
 }
