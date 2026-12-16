@@ -11,6 +11,9 @@ Modes:
           from a quadrature of the grid), to show what an embedded coefficient set of higher degree would give.
   grids   the error of coarser grids subsampled from the 2.5' grid (5', 10', 15', 30', 1 deg), bilinear and bicubic,
           at every 2.5' node off the coarse grid, and their storage sizes.
+  tide    the tide system of the grid: least-squares fits, by latitude band, of the per-row median and mean of
+          (degree 70 - the grid's own content to degree 70) on the zero-tide - tide-free signature (needs diff70.npy,
+          nga_sh360.npy); corroboration only, the zeta-to-N term of the ice sheets and mountains biases it.
   nodes   the PROJ copy of NGA's 2.5' grid against GeographicLib's 1' grid at the common nodes (the data chain).
 """
 import bz2
@@ -341,6 +344,32 @@ def mode_grids(nga_path):
         print(f"        quantisation of cm: max {np.abs(qerr).max() * 1000:.1f} mm")
 
 
+def mode_tide(nga_path):
+    g, lats, lons = load_nga(nga_path)
+    c, s = np.load('nga_sh360.npy')
+    gl, gn = lats[::6], lons[::6]
+    lam = np.radians(gn - lons[0])
+    m = np.arange(71)
+    cosm = np.cos(np.outer(m, lam)); sinm = np.sin(np.outer(m, lam))
+    out = np.empty((len(gl), len(gn)))
+    for i0 in range(0, len(gl), 128):
+        p = legendre(70, np.sin(np.radians(gl[i0:i0 + 128])))
+        out[i0:i0 + 128] = (np.einsum('nmk,nm->km', p, c[:71, :71]) @ cosm
+                            + np.einsum('nmk,nm->km', p, s[:71, :71]) @ sinm)
+    com = np.load('diff70.npy')[::6, ::6].astype(float) - (out - g[::6, ::6])
+    sig = 0.3 * (0.099 - 0.296 * np.sin(np.radians(gl)) ** 2)     # zero tide - tide free, m
+    w = np.cos(np.radians(gl))
+    A = np.vstack([np.ones_like(sig), sig]).T
+    print("coefficient of the zero-tide - tide-free signature (0: tide-free grid, -1: zero-tide grid)")
+    for band in (40, 50, 60, 70, 80, 90):
+        sel = np.abs(gl) <= band
+        row = []
+        for name, est in (("median", np.median(com, axis=1)), ("mean", np.mean(com, axis=1))):
+            k = np.linalg.lstsq(A[sel] * np.sqrt(w[sel])[:, None], est[sel] * np.sqrt(w[sel]), rcond=None)[0][1]
+            row.append(f"{name} {k:+.3f}")
+        print(f"  |lat| <= {band:2d}: " + "  ".join(row))
+
+
 def mode_nodes(nga_path, pgm_path):
     g, lats, lons = load_nga(nga_path)
     with open(pgm_path, 'rb') as fh:
@@ -374,5 +403,7 @@ if __name__ == '__main__':
         mode_degrees(sys.argv[2], sys.argv[3])
     elif mode == 'grids':
         mode_grids(sys.argv[2])
+    elif mode == 'tide':
+        mode_tide(sys.argv[2])
     elif mode == 'nodes':
         mode_nodes(sys.argv[2], sys.argv[3])

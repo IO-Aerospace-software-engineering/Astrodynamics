@@ -18,7 +18,7 @@ pip install numpy scipy tifffile imagecodecs
 ```
 
 The PROJ file states "Derived from work by NGA. Public Domain" in its TIFF `Copyright` tag (to be verified by S. Guillet).
-NGA's test points of `hsynth_WGS84.f` (EGM2008 to degree 2190, `isw = 82`, tide free) are those quoted by NRL's
+NGA's test points of `hsynth_WGS84.f` (six entries, four distinct points) (EGM2008 to degree 2190, `isw = 82`, tide free) are those quoted by NRL's
 TrackerComponentLibrary (`Gravity/getEGMGeoidHeight.m`); the constants are those of `hsynth_WGS84.f` (Holmes and
 Pavlis, 2008): the WGS84 normal field of a = 6378137 m, GM = 3.986004418e14 m³/s², ω = 7.292115e-5 rad/s,
 C̄20 = −0.484166774985e-3, the zero-degree term ζ0 = −0.41 m.
@@ -29,6 +29,7 @@ C̄20 = −0.484166774985e-3, the zero-degree term ζ0 = −0.41 m.
 M=IO.Astrodynamics.Net/IO.Astrodynamics/Physics/Models/EGM2008_to70_TideFree
 python3 tools/geoid_reference/geoid_measure.py a1 /tmp/geoid/us_nga_egm08_25.tif $M      # writes diff70.npy
 python3 tools/geoid_reference/geoid_measure.py degrees /tmp/geoid/us_nga_egm08_25.tif x  # needs diff70.npy
+python3 tools/geoid_reference/geoid_measure.py tide /tmp/geoid/us_nga_egm08_25.tif           # needs both .npy
 python3 tools/geoid_reference/geoid_measure.py grids /tmp/geoid/us_nga_egm08_25.tif
 python3 tools/geoid_reference/geoid_measure.py nodes /tmp/geoid/us_nga_egm08_25.tif /tmp/geoid/geoids/egm2008-1.pgm
 ```
@@ -56,12 +57,20 @@ NGA's test points (hsynth, degree 2190): degree 70 is −1.94 m off at (37° N, 
 −0.44 m at the north pole and +0.72 m at the south pole; the 2.5′ grid (bicubic) within 0.5 mm of all six.
 
 **Zero-degree term and tide system.** The weighted mean of (degree 70 without ζ0) − grid is +0.463 m: the grid
-includes NGA's −0.41 m (the 5 cm left over is the mean of the zeta-to-N term). A least-squares fit of the median per
-latitude row of (degree 70 − the grid's content to degree 70) on the zero-tide − tide-free signature
-0.3 (9.9 − 29.6 sin² φ) cm gives −0.06 between 60° S and 60° N (0 for a tide-free grid, −1 for a zero-tide one); over
-every latitude it gives −0.78, driven by Antarctica (+0.38 m at 80° S: the zeta-to-N term of the ice sheet, which
-degree 70 lacks). The grid is tide free, as its source file name (`…_WGS84_TideFree`) and `hsynth_WGS84.f` (its
-zero-tide conversion of C̄20 commented out) say.
+includes NGA's −0.41 m (the 5 cm left over is the mean of the zeta-to-N term). The grid is tide free: its source file
+name (`…_WGS84_TideFree`) and `hsynth_WGS84.f` (its zero-tide conversion of C̄20, `dc20`, commented out) say so. Mode
+`tide` corroborates it only: least-squares fits (with a constant) of the per-row median and mean of (degree 70 − the
+grid's content to degree 70) on the zero-tide − tide-free signature 0.3 (9.9 − 29.6 sin² φ) cm, 0 for a tide-free grid
+and −1 for a zero-tide one:
+
+| Band | ±40° | ±50° | ±60° | ±70° | ±80° | ±90° |
+|---|---|---|---|---|---|---|
+| median per row | −0.174 | −0.128 | −0.063 | −0.077 | −0.494 | −0.775 |
+| mean per row | −2.947 | −0.985 | −0.213 | −0.113 | −0.921 | −1.201 |
+
+The median between ±50° and ±70° (mostly oceans) is near 0; the mean, and the bands that hold Antarctica (+0.38 m at
+80° S: the zeta-to-N term of the ice sheet, which degree 70 lacks) or a narrow band where the signature barely varies,
+are not conclusive.
 
 **A3, coarser grids subsampled from the 2.5′ grid** (each coarse node is an NGA node), interpolated at every 2.5′
 node off the coarse grid:
@@ -75,7 +84,7 @@ node off the coarse grid:
 | 1° | 181 × 360 | 0.5223 / 2.269 / 15.171 | 0.4635 / 2.022 / 12.656 | 0.09 MB |
 
 The bicubic is Catmull-Rom (Keys, a = −1/2), across a pole through the node of longitude + 180°. The 15′ grid in mm,
-row deltas, gzip: 1.51 MB; as ISG 2.0 text with three decimals: 7.52 MB, 2.86 MB gzipped. The cm quantisation is
+row deltas (int16 after a first int32 column), gzip: 1.51 MB, quantisation 0.5 mm; as ISG 2.0 text with three decimals: 7.52 MB, 2.86 MB gzipped. The cm quantisation is
 5 mm at most. On NGA's test points the 15′ grid is within 0.5 mm at the nodes and 8.9 cm off at (36° N, 117.0167° W),
 between nodes.
 
