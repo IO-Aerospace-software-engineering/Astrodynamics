@@ -10,7 +10,7 @@ tool, run by hand; the build and the tests never run it.
 | `measure.py` | Measurements M1 to M6 of the design |
 | `igrf_cost.c` | Measurement M7: the cost of one synthesis of degree 13 in C |
 | `pyigrf_tests.txt` | The 12 test values of BGS's pyIGRF14 (`tests/tests_igrf14.py`, MIT licence, C. Beggan 2024): date, itype 2, radius (km), colatitude, longitude, X, Y, Z (nT, 2 decimals) |
-| `bgs.txt` | 18 values of BGS's IGRF-14 web calculator, read 2026-12-16 (`https://geomag.bgs.ac.uk/web_service/GMModels/igrf/14/?latitude=…&longitude=…&altitude=…&date=…&format=json`): latitude, longitude, altitude (km, geodetic), date, X, Y, Z (nT, rounded to 1 nT), D, I (deg, 0.001), F (nT) |
+| `bgs.txt` | 22 values (the last 4 mid-year, a leap year among them, the date read as a calendar decimal year) of BGS's IGRF-14 web calculator, read 2026-12-16 (`https://geomag.bgs.ac.uk/web_service/GMModels/igrf/14/?latitude=…&longitude=…&altitude=…&date=…&format=json`): latitude, longitude, altitude (km, geodetic), date, X, Y, Z (nT, rounded to 1 nT), D, I (deg, 0.001), F (nT) |
 
 ## Data
 

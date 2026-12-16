@@ -26,14 +26,17 @@ def m1_references(model, directory):
     w_b = w_d = w_i = 0.0
     for line in open(os.path.join(directory, 'bgs.txt')):
         p = line.split()
-        lat, lon, alt, year = float(p[0]), float(p[1]), float(p[2]), float(p[3][:4])
+        lat, lon, alt = float(p[0]), float(p[1]), float(p[2])
+        day = datetime.date.fromisoformat(p[3])
+        first, next_first = datetime.date(day.year, 1, 1), datetime.date(day.year + 1, 1, 1)
+        year = day.year + (day - first).days / (next_first - first).days  # calendar decimal year (choice E)
         ref = [float(v) for v in p[4:10]]
         x, y, z = R.ned(model, year, d2r(lat), d2r(lon), alt)
         dec, inc, _, f = R.elements(x, y, z)
         w_b = max(w_b, abs(x - ref[0]), abs(y - ref[1]), abs(z - ref[2]), abs(f - ref[5]))
         w_d = max(w_d, abs((dec - ref[3] + 180) % 360 - 180))
         w_i = max(w_i, abs(inc - ref[4]))
-    print('M1 BGS calculator (18 points, poles included): max %.2f nT, D %.4f deg, I %.4f deg' % (w_b, w_d, w_i))
+    print('M1 BGS calculator (22 points, poles and 4 mid-year dates included): max %.2f nT, D %.4f deg, I %.4f deg' % (w_b, w_d, w_i))
 
 
 def m2_datum_and_local_frame(model):
