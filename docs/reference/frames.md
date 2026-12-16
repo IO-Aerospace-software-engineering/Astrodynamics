@@ -262,7 +262,7 @@ bias belongs to the precession-nutation matrix that leads from GCRF to CIRS.
 The orientation of ICRF to itself (`Frame.ICRF`, or a base frame named `J2000`) is the identity, (1, 0, 0, 0) with a
 zero angular velocity, given without asking the data provider, exactly what SPICE's `sxform_c` from J2000 to J2000
 gives ([#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), decided by S. Guillet,
-2026-12-14): before 12.0.0 `GetStateOrientationToIcrf` read it through SPICE at every epoch, 2.4 µs of every `ToFrame`
+2026-12-14): before 12.1.0 `GetStateOrientationToIcrf` read it through SPICE at every epoch, 2.4 µs of every `ToFrame`
 with ICRF at one end, and a custom provider that answered ICRF otherwise is no longer asked, as for the rotation the
 forces read.
 
