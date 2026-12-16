@@ -1,0 +1,28 @@
+# Local solar time reference harness (#1000)
+
+A C program that calls CSPICE to measure the design of #1000 (local solar time, local time of the nodes, sun-synchronous
+orbits from the local time of a node). Like the [SPICE harness](../spice_reference/README.md), it is a developer tool,
+run by hand: the build and the test suite never run it, and its figures are quoted in the design PR and, at the
+implementation, committed as literals in the tests.
+
+From the repository root:
+
+```bash
+gcc -O2 -I external-lib/includeLinux tools/local_solar_time_reference/lst_ref.c external-lib/cspice.a -lm -o lst_ref
+K=IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SolarSystem
+./lst_ref $K probe          # et2lst_c against each aberration correction, Earth and Mars; sub-second references
+./lst_ref $K nodes < nodes  # lines "ET RAAN INC" (TDB s past J2000, rad, J2000): true and mean LTAN/LTDN, inclinations
+./lst_ref $K tle < tle      # the LTDN of a two-line element set at its epoch (SGP4 of CSPICE)
+./lst_ref $K eot            # the equation of time on the 1st and 15th of each month of 2025
+```
+
+| Mode | What it does |
+|---|---|
+| `probe` | `et2lst_c` at 9 longitudes and 4000 epochs (2000-01-02 to 2026-05-09 TDB, the coverage of `earth_latest_high_prec.bpc`) on the Earth (ITRF93, the frame `earth_assoc_itrf93.tf` associates) and Mars (IAU_MARS), against the planetocentric longitude of the Sun in the body-fixed frame read with NONE, LT, LT+S, CN+S and XLT+S: the correction whose truncated seconds equal `et2lst_c`'s at every sample is the one it uses (LT+S; CN+S agrees to the second). Then the sub-second local time of that correction at a few epochs and longitudes, the references of the managed tests. `de440s.bsp` holds the Mars barycentre, not Mars: the harness writes `lst_ref_mars499.bsp` in the working directory, 499 at the barycentre (type 9, zero offset, 20 cm off at most, 1e-12 rad on the Sun's direction) |
+| `nodes` | For each orbit plane (ET, right ascension of the ascending node and inclination in J2000), the true LTAN and LTDN (the node and the LT+S Sun in ITRF93, `et2lst_c`'s arithmetic), the mean LTAN by UT1 (taken as UTC) plus the longitude of the node in ITRF93, the mean LTAN by Aoki et al. 1982's right ascension of the fictitious mean Sun against the node in the mean equator and equinox of date (IAU 1976 precession), and the inclination of the plane to the equators of ITRF93 and J2000. The input lines are those `LocalSolarTimeDesignMeasurements.PresentSunSynchronousOrbits` prints (`NODES` lines, columns 2 to 4) |
+| `tle` | The true and mean LTDN of a TLE at its epoch: `getelm_c` and `evsgp4_c` (WGS-72), the TEME plane taken as the true equator and equinox of date (IAU 1976/1980; TEME differs from it by the equation of the equinoxes, 1.2 s of time at most), the LT+S Sun and Aoki's mean Sun |
+| `eot` | The equation of time (true minus mean local solar time, the mean by UT1 = UTC) at noon UTC at longitude 0 |
+
+The mean Sun of Aoki et al. (1982), the IAU 1982 GMST relation, its right ascension
+18h41m50.54841s + 8640184.812866 s T + 0.093104 s T² − 6.2e-6 s T³ (T in Julian centuries of UT1 from J2000), to be
+verified by S. Guillet.
