@@ -1,0 +1,107 @@
+# 5. Ellipsoids
+PCK   a 6378136.5999999996 m c 6356751.9000000004 m f 0.0033528131084554157 1/f 298.25700617732406
+WGS84 a 6378137 m c 6356752.3142451793 m f 0.0033528106647474805 1/f 298.25722356300003
+GRS80 a 6378137 m c 6356752.3141403561 m f 0.0033528106811823188 1/f 298.25722210100002
+c(GRS80) - c(WGS84) -1.048231e-04 m
+
+# 1. One triplet on two ellipsoids (lon 0.3 rad): |P(other) - P(WGS84)|, vertical, horizontal, first order
+PCK   lat   0.000 h         0 m: dist 4.000000e-01 m vertical -4.000000e-01 m horizontal 7.451e-09 m first-order residual 1.06e-09 m
+PCK   lat  15.000 h         0 m: dist 4.010140e-01 m vertical -4.009511e-01 m horizontal 7.101e-03 m first-order residual 1.10e-09 m
+PCK   lat  30.000 h         0 m: dist 4.037398e-01 m vertical -4.035519e-01 m horizontal 1.231e-02 m first-order residual 1.27e-09 m
+PCK   lat  45.000 h         0 m: dist 4.073592e-01 m vertical -4.071101e-01 m horizontal 1.425e-02 m first-order residual 2.44e-09 m
+PCK   lat  60.000 h         0 m: dist 4.108604e-01 m vertical -4.106745e-01 m horizontal 1.236e-02 m first-order residual 1.81e-09 m
+PCK   lat  75.000 h         0 m: dist 4.133495e-01 m vertical -4.132878e-01 m horizontal 7.144e-03 m first-order residual 2.78e-09 m
+PCK   lat  89.999 h         0 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 4.990e-07 m first-order residual 1.91e-10 m
+PCK   lat  90.000 h         0 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 0.000e+00 m first-order residual 1.18e-09 m
+PCK   lat   0.000 h    400000 m: dist 4.000000e-01 m vertical -4.000000e-01 m horizontal 7.451e-09 m first-order residual 1.06e-09 m
+PCK   lat  15.000 h    400000 m: dist 4.010140e-01 m vertical -4.009511e-01 m horizontal 7.101e-03 m first-order residual 1.10e-09 m
+PCK   lat  30.000 h    400000 m: dist 4.037398e-01 m vertical -4.035519e-01 m horizontal 1.231e-02 m first-order residual 1.30e-09 m
+PCK   lat  45.000 h    400000 m: dist 4.073592e-01 m vertical -4.071101e-01 m horizontal 1.425e-02 m first-order residual 1.73e-09 m
+PCK   lat  60.000 h    400000 m: dist 4.108604e-01 m vertical -4.106745e-01 m horizontal 1.236e-02 m first-order residual 1.81e-09 m
+PCK   lat  75.000 h    400000 m: dist 4.133495e-01 m vertical -4.132878e-01 m horizontal 7.144e-03 m first-order residual 1.86e-09 m
+PCK   lat  89.999 h    400000 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 4.990e-07 m first-order residual 1.91e-10 m
+PCK   lat  90.000 h    400000 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 0.000e+00 m first-order residual 1.18e-09 m
+PCK   lat   0.000 h  35786000 m: dist 4.000000e-01 m vertical -4.000000e-01 m horizontal 0.000e+00 m first-order residual 2.99e-09 m
+PCK   lat  15.000 h  35786000 m: dist 4.010140e-01 m vertical -4.009511e-01 m horizontal 7.101e-03 m first-order residual 7.09e-09 m
+PCK   lat  30.000 h  35786000 m: dist 4.037398e-01 m vertical -4.035519e-01 m horizontal 1.231e-02 m first-order residual 6.30e-09 m
+PCK   lat  45.000 h  35786000 m: dist 4.073592e-01 m vertical -4.071101e-01 m horizontal 1.425e-02 m first-order residual 2.50e-09 m
+PCK   lat  60.000 h  35786000 m: dist 4.108604e-01 m vertical -4.106745e-01 m horizontal 1.236e-02 m first-order residual 3.79e-09 m
+PCK   lat  75.000 h  35786000 m: dist 4.133495e-01 m vertical -4.132878e-01 m horizontal 7.144e-03 m first-order residual 6.19e-09 m
+PCK   lat  89.999 h  35786000 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 4.990e-07 m first-order residual 7.40e-10 m
+PCK   lat  90.000 h  35786000 m: dist 4.142452e-01 m vertical -4.142452e-01 m horizontal 0.000e+00 m first-order residual 6.77e-09 m
+PCK   largest first-order residual 7.09e-09 m
+GRS80 lat   0.000 h         0 m: dist 0.000000e+00 m vertical +0.000000e+00 m horizontal 0.000e+00 m first-order residual 0.00e+00 m
+GRS80 lat  15.000 h         0 m: dist 5.272637e-05 m vertical -6.998702e-06 m horizontal 5.226e-05 m first-order residual 1.22e-09 m
+GRS80 lat  30.000 h         0 m: dist 9.432103e-05 m vertical -2.614093e-05 m horizontal 9.063e-05 m first-order residual 1.48e-09 m
+GRS80 lat  45.000 h         0 m: dist 1.171559e-04 m vertical -5.232314e-05 m horizontal 1.048e-04 m first-order residual 7.84e-10 m
+GRS80 lat  60.000 h         0 m: dist 1.201624e-04 m vertical -7.855166e-05 m horizontal 9.093e-05 m first-order residual 3.70e-10 m
+GRS80 lat  75.000 h         0 m: dist 1.110125e-04 m vertical -9.777915e-05 m horizontal 5.256e-05 m first-order residual 6.91e-10 m
+GRS80 lat  89.999 h         0 m: dist 1.048241e-04 m vertical -1.048241e-04 m horizontal 3.671e-09 m first-order residual 4.31e-10 m
+GRS80 lat  90.000 h         0 m: dist 1.048241e-04 m vertical -1.048241e-04 m horizontal 0.000e+00 m first-order residual 4.31e-10 m
+GRS80 lat   0.000 h    400000 m: dist 0.000000e+00 m vertical +0.000000e+00 m horizontal 0.000e+00 m first-order residual 0.00e+00 m
+GRS80 lat  15.000 h    400000 m: dist 5.272648e-05 m vertical -6.997842e-06 m horizontal 5.226e-05 m first-order residual 2.10e-09 m
+GRS80 lat  30.000 h    400000 m: dist 9.432102e-05 m vertical -2.614099e-05 m horizontal 9.063e-05 m first-order residual 1.54e-09 m
+GRS80 lat  45.000 h    400000 m: dist 1.171568e-04 m vertical -5.232380e-05 m horizontal 1.048e-04 m first-order residual 1.64e-10 m
+GRS80 lat  60.000 h    400000 m: dist 1.201624e-04 m vertical -7.855166e-05 m horizontal 9.093e-05 m first-order residual 3.70e-10 m
+GRS80 lat  75.000 h    400000 m: dist 1.110125e-04 m vertical -9.777915e-05 m horizontal 5.256e-05 m first-order residual 6.91e-10 m
+GRS80 lat  89.999 h    400000 m: dist 1.048241e-04 m vertical -1.048241e-04 m horizontal 3.671e-09 m first-order residual 4.31e-10 m
+GRS80 lat  90.000 h    400000 m: dist 1.048241e-04 m vertical -1.048241e-04 m horizontal 0.000e+00 m first-order residual 4.31e-10 m
+GRS80 lat   0.000 h  35786000 m: dist 0.000000e+00 m vertical +0.000000e+00 m horizontal 0.000e+00 m first-order residual 0.00e+00 m
+GRS80 lat  15.000 h  35786000 m: dist 5.273010e-05 m vertical -6.995842e-06 m horizontal 5.226e-05 m first-order residual 5.99e-09 m
+GRS80 lat  30.000 h  35786000 m: dist 9.431807e-05 m vertical -2.614232e-05 m horizontal 9.062e-05 m first-order residual 5.15e-09 m
+GRS80 lat  45.000 h  35786000 m: dist 1.171584e-04 m vertical -5.232541e-05 m horizontal 1.048e-04 m first-order residual 2.45e-09 m
+GRS80 lat  60.000 h  35786000 m: dist 1.201611e-04 m vertical -7.855585e-05 m horizontal 9.093e-05 m first-order residual 7.34e-09 m
+GRS80 lat  75.000 h  35786000 m: dist 1.110163e-04 m vertical -9.778251e-05 m horizontal 5.257e-05 m first-order residual 3.30e-09 m
+GRS80 lat  89.999 h  35786000 m: dist 1.048297e-04 m vertical -1.048297e-04 m horizontal 3.672e-09 m first-order residual 6.02e-09 m
+GRS80 lat  90.000 h  35786000 m: dist 1.048222e-04 m vertical -1.048222e-04 m horizontal 0.000e+00 m first-order residual 1.43e-09 m
+GRS80 largest first-order residual 7.34e-09 m
+
+# 2. One point read on two ellipsoids: latitude(PCK) - latitude(WGS84), altitude(PCK) - altitude(WGS84)
+lat   0.000 h         0 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.000000e-01 m
+lat  15.000 h         0 m: dlat +1.120e-09 rad (+7.144e-03 m on the ground) dalt +4.009511e-01 m
+lat  30.000 h         0 m: dlat +1.939e-09 rad (+1.237e-02 m on the ground) dalt +4.035519e-01 m
+lat  45.000 h         0 m: dlat +2.237e-09 rad (+1.427e-02 m on the ground) dalt +4.071101e-01 m
+lat  60.000 h         0 m: dlat +1.936e-09 rad (+1.235e-02 m on the ground) dalt +4.106745e-01 m
+lat  75.000 h         0 m: dlat +1.117e-09 rad (+7.125e-03 m on the ground) dalt +4.132878e-01 m
+lat  89.999 h         0 m: dlat +7.794e-14 rad (+4.971e-07 m on the ground) dalt +4.142452e-01 m
+lat  90.000 h         0 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.142452e-01 m
+lat   0.000 h    400000 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.000000e-01 m
+lat  15.000 h    400000 m: dlat +1.054e-09 rad (+6.720e-03 m on the ground) dalt +4.009511e-01 m
+lat  30.000 h    400000 m: dlat +1.824e-09 rad (+1.163e-02 m on the ground) dalt +4.035519e-01 m
+lat  45.000 h    400000 m: dlat +2.105e-09 rad (+1.343e-02 m on the ground) dalt +4.071101e-01 m
+lat  60.000 h    400000 m: dlat +1.822e-09 rad (+1.162e-02 m on the ground) dalt +4.106745e-01 m
+lat  75.000 h    400000 m: dlat +1.051e-09 rad (+6.706e-03 m on the ground) dalt +4.132878e-01 m
+lat  89.999 h    400000 m: dlat +7.350e-14 rad (+4.688e-07 m on the ground) dalt +4.142452e-01 m
+lat  90.000 h    400000 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.142452e-01 m
+lat   0.000 h  35786000 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.000000e-01 m
+lat  15.000 h  35786000 m: dlat +1.686e-10 rad (+1.075e-03 m on the ground) dalt +4.009511e-01 m
+lat  30.000 h  35786000 m: dlat +2.923e-10 rad (+1.864e-03 m on the ground) dalt +4.035519e-01 m
+lat  45.000 h  35786000 m: dlat +3.379e-10 rad (+2.155e-03 m on the ground) dalt +4.071101e-01 m
+lat  60.000 h  35786000 m: dlat +2.931e-10 rad (+1.869e-03 m on the ground) dalt +4.106745e-01 m
+lat  75.000 h  35786000 m: dlat +1.694e-10 rad (+1.080e-03 m on the ground) dalt +4.132878e-01 m
+lat  89.999 h  35786000 m: dlat +1.177e-14 rad (+7.506e-08 m on the ground) dalt +4.142452e-01 m
+lat  90.000 h  35786000 m: dlat +0.000e+00 rad (+0.000e+00 m on the ground) dalt +4.142452e-01 m
+largest |dlat| 2.237e-09 rad
+
+# 3. DSN stations of earth_topo_201023.tf: published WGS84 coordinates against their Cartesian and the SPK
+DSS-13   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.55e-06 m | WGS84 vs SPK 2.65e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-14   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.55e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-15   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.54e-06 m | WGS84 vs SPK 2.65e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-24   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.54e-06 m | WGS84 vs SPK 2.65e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-25   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.54e-06 m | WGS84 vs SPK 2.65e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-26   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.55e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published +2.11e-09 rad
+DSS-34   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.62e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published -2.11e-09 rad
+DSS-35   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.62e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published -2.11e-09 rad
+DSS-36   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.62e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published -2.11e-09 rad
+DSS-43   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.61e-06 m | WGS84 vs SPK 2.65e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published -2.11e-09 rad
+DSS-45   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 2.62e-06 m | WGS84 vs SPK 2.66e-06 m | PCK vs SPK 0.4050 m | lat on PCK - published -2.11e-09 rad
+DSS-53   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.16e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+DSS-54   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.17e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+DSS-55   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.16e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+DSS-56   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.17e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+DSS-63   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.17e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+DSS-65   spheroid a 6378.1370 km c 6356.7523142478 km | WGS84 vs given XYZ 3.17e-06 m | WGS84 vs SPK 2.85e-06 m | PCK vs SPK 0.4062 m | lat on PCK - published +2.21e-09 rad
+stations: WGS84 vs given XYZ <= 3.17e-06 m, WGS84 vs SPK <= 2.85e-06 m, PCK vs SPK 0.4050 to 0.4062 m, |dlat| <= 2.21e-09 rad
+
+# 4. Round trip through the PCK ellipsoid: WGS84 geodetic -> position -> recgeo_c(PCK) -> georec_c(PCK)
+largest |round trip - position| 2.357e-08 m over 1332 points (h -100 m, 400 km, 35786 km)
