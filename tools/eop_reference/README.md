@@ -175,3 +175,11 @@ t0 + d (t0 + d at least 30 days before the end of 20 C04):
 **Interpolation of dX, dY.** Lagrange's polynomial of 4 points against linear: 20 C04 RMS 7.9 µas, largest 152 µas
 (4.7 mm), 1990 to its end (3.0 / 28 µas since 2023); Bulletin A RMS 3.7 µas, largest 73 µas (2.3 mm) (1.7 / 18.5 µas since
 2023).
+
+### Bulletin B's offsets before 1995 (`offsets_by_year.py`, review of the design of #993)
+
+`python3 -I tools/eop_reference/offsets_by_year.py eopc04.1962-now finals2000A.all [last_year]` prints, year by year,
+the mean dX of Bulletin A, Bulletin B and 20 C04 and the RMS of A − C04 and B − C04 over dX, dY. Measured 2026-12-16:
+B's dX drifts from −17.4 mas (1973, RMS 17.6 mas from C04, A 0.74) through −2.9 mas (1980; 4.1 against 0.89) to
+RMS 2.65 against 0.55 (1985), 1.40 against 0.32 (1990) and 0.46 against 0.29 (1995); C04 has no offsets before 1984.
+B's offsets before about 1984 are of another reference, and B is further from C04 than A up to 2022.
