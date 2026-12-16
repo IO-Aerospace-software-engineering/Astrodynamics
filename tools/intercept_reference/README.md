@@ -12,7 +12,8 @@ gcc -O2 -I external-lib/includeLinux tools/intercept_reference/intercept_ref.c e
 ./intercept_ref IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data 0      # "+S" by stlabx_c, the rejected candidate
 ```
 
-`intercept_ref_output.txt` is the output of the first command on Linux x64.
+`intercept_ref_output.txt` is the output of the first command on Linux x64, `intercept_ref_output_stlabx.txt` that of the
+second.
 
 | Scene | Observer | Target, frame |
 |---|---|---|
@@ -25,4 +26,4 @@ Per scene, seven rays in J2000 (nadir, 40 % and 90 % of the limb angle, 1e-4 and
 1e-3 rad outside it), each with the nine corrections of `sincpt_c` (NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN, XCN+S):
 315 cases. Then `ilumin_c` at the intercepts, the geodetic coordinates of Earth intercepts on the PCK ellipsoid and on
 WGS84 (#995), the boresight and boundary vectors of five FOVLEO instruments (`getfov_c`) intercepted in their own frames
-at twelve epochs, and the cost of a `sincpt_c` call.
+at twelve epochs, the observer side of `ilumin_c` re-implemented (its light time to the fixed point), and the cost of a `sincpt_c` call.

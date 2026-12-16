@@ -367,6 +367,7 @@
   miss rule ellipsoid point nearest the ray  extra step on a miss 1: point 9.621e-01 m, epoch 1.192e-07 s, found mismatches 0
   miss rule unit-sphere closest approach     extra step on a miss 0: point 5.433e+02 m, epoch 1.788e-06 s, found mismatches 0
   miss rule unit-sphere closest approach     extra step on a miss 1: point 9.621e-01 m, epoch 1.192e-07 s, found mismatches 0
+  the epoch of the final read as target epoch instead (rule R5's alternative): 1.867e-04 s
 
 # ilumin_c at sincpt_c's point: |angle - ilumin| (rad) for the Sun read (0) from the centre with the correction, (1) from the centre geometric, (2) from the surface point with the correction
 ## FOVLEO over the Earth (ITRF93)
@@ -465,6 +466,8 @@
     XCN    ilumin srfvec vs sincpt 6.449e-06 m, trgepc 0.000e+00 s; sun0 0.0e+00 sun1 5.9e-09 sun2 0.0e+00 emission 0.0e+00 rad
     XCN+S  ilumin srfvec vs sincpt 8.608e-06 m, trgepc 0.000e+00 s; sun0 2.7e-10 sun1 1.0e-04 sun2 0.0e+00 emission 0.0e+00 rad
   worst: sun0 6.995e-07, sun1 1.021e-04, sun2 0.000e+00 rad
+  emission with the observer vector re-implemented (light time to the fixed point; LT: 1 update, 2 updates, 3 updates; CN converged in all three): 6.949e-10, 7.530e-09, 7.530e-09 rad
+  emission and phase with sincpt_c's observer vector instead of ilumin_c's: 1.172e-07 rad
 
 # Geodetic coordinates of an Earth intercept on the PCK ellipsoid and on WGS84 (#995)
   lat +50.616245 deg: altitude on PCK 9.981e-10 m, on WGS84 -0.4085 m, latitude difference -2.194e-09 rad
@@ -481,6 +484,6 @@
   worst point difference 3.403e-09 m
 
 # Cost of one sincpt_c call (CN+S, FOVLEO nadir), and of LT, NONE
-  NONE  11.04 us per call
-  LT    12.81 us per call
-  CN+S  15.39 us per call
+  NONE  10.63 us per call
+  LT    12.90 us per call
+  CN+S  15.21 us per call

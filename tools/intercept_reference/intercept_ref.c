@@ -6,8 +6,9 @@
  * and from the managed occultation helper of #828 (OccultationEvaluator.AtSurfaceLightTime), so that the design of the
  * managed intercept states, measured, which reads it makes:
  *
- *   - the ray (given in J2000), unaberrated by the stellar aberration of the observer's SSB velocity for "+S" (stlabx_c
- *     on reception, stelab_c on transmission);
+ *   - the ray (given in J2000), unaberrated for "+S": by default the exact inverse of stelab_c (stlabx_c on
+ *     transmission) for the observer's SSB velocity, found by fixed-point iteration; a second argument 0 or 1 selects the
+ *     rejected candidates (stlabx_c on reception, stelab_c on transmission; stelab_c with -v);
  *   - the target at the light time of its centre (spkezp_c without stellar aberration), then at the light time of the
  *     point where the ray meets its ellipsoid read there (surfpt_c), once for LT and XLT, iterated for CN and XCN until
  *     the light time changes by no more than 1e-17 of itself (ten iterations at most); where the ray misses, the light
@@ -63,6 +64,7 @@ typedef struct {
     double trgepc;
     double srfvec[3];  /* observer to point, body-fixed at trgepc, km */
     double lt;         /* light time used for the final read, s */
+    double readEpoch;  /* epoch of the final read */
     int reads;         /* reads of the target */
 } Intercept;
 
@@ -177,6 +179,7 @@ final:
     surfpt_c(vertex, dir, radii[0], radii[1], radii[2], r.spoint, &r.found);
     vsub_c(r.spoint, vertex, r.srfvec);
     r.lt = lt;
+    r.readEpoch = epoch;
     /* sincpt's target epoch: the epoch at the light time of the distance to the final point, not of the final read */
     r.trgepc = (c.uselt && r.found) ? et + (c.xmit ? 1.0 : -1.0) * vnorm_c(r.srfvec) / C_LIGHT : epoch;
     return r;
@@ -236,6 +239,7 @@ typedef struct {
 
 static double worstPoint[3][2], worstEpoch[3][2]; /* [missRule][extraStep] */
 static double worstFound[3][2];
+static double worstReadEpoch; /* the alternative of R5: the epoch of the final read as target epoch */
 
 static void run_case(const Scene *s, const char *label, const double dvec[3]) {
     printf("  %-22s", label);
@@ -259,6 +263,7 @@ static void run_case(const Scene *s, const char *label, const double dvec[3]) {
             }
         if (found) {
             Intercept mine = my_sincpt(ab, s->trg, s->fixref, s->et, s->obs, dvec, MISS_RAY_NEAR_ELLIPSOID, 1, CN_INTERCEPT);
+            if (fabs(mine.readEpoch - trgepc) > worstReadEpoch) worstReadEpoch = fabs(mine.readEpoch - trgepc);
             printf("  reads %d  re-impl %.3e m %.3e s", mine.reads, mine.found ? km2m(vdist_c(mine.spoint, spoint)) : -1.0, mine.trgepc - trgepc);
             Intercept naive = centre_light_time(ab, s->trg, s->fixref, s->et, s->obs, dvec);
             if (naive.found) printf("  centre-LT %.3e m", km2m(vdist_c(naive.spoint, spoint)));
@@ -283,6 +288,32 @@ static void run_case(const Scene *s, const char *label, const double dvec[3]) {
 
 /* ilumin_c against the normal of surfnm_c and three readings of the Sun */
 static double worstIlum[3];
+static double worstOwnObs[3], worstSincptObs;
+
+/* The observer-to-point vector of a point fixed on the body, light time to it updated `updates` times from the
+   geometric distance (1: one update as spkezr's LT, 10 to convergence as CN); body-fixed at the target epoch */
+static void fixed_point_vector(int trg, const char *fixref, double et, int obs, const double point[3], int xmit, int updates,
+                               double out[3], double *trgepc) {
+    double stobs[6], lt = 0.0, sign = xmit ? 1.0 : -1.0;
+    spkssb_c(obs, et, "J2000", stobs);
+    for (int i = 0; i <= updates; i++) {
+        double epoch = et + sign * lt, ssbtrg[6], rot[3][3], pj[3], rel[3];
+        spkssb_c(trg, epoch, "J2000", ssbtrg);
+        pxform_c(fixref, "J2000", epoch, rot);
+        mxv_c(rot, point, pj);
+        vadd_c(ssbtrg, pj, rel);
+        vsub_c(rel, stobs, rel);
+        double next = vnorm_c(rel) / C_LIGHT;
+        if (i == updates || (updates > 1 && fabs(next - lt) <= 1e-17 * next)) {
+            double back[3][3];
+            xpose_c(rot, back);
+            mxv_c(back, rel, out);
+            *trgepc = epoch;
+            return;
+        }
+        lt = next;
+    }
+}
 static void run_ilumin(const Scene *s, const double dvec[3]) {
     for (int k = 0; k < NCORR; k++) {
         const char *ab = CORRECTIONS[k];
@@ -314,6 +345,34 @@ static void run_ilumin(const Scene *s, const double dvec[3]) {
         }
         vequ_c(st, sun[2]);
         double dsrf = km2m(vdist_c(srf2, srfvec));
+        /* the observer side re-implemented: the light time to the fixed point, 1 or 2 updates for LT, converged for CN */
+        if (strcmp(ab, "NONE") != 0) {
+            Correction cc = parse(ab);
+            for (int u = 0; u < 3; u++) {
+                int updates = cc.converged ? 10 : u + 1;
+                double own[3], ep;
+                fixed_point_vector(s->trg, s->fixref, s->et, s->obs, spoint, cc.xmit, updates, own, &ep);
+                if (cc.stellar) {
+                    /* stellar aberration of the observer's SSB velocity, in J2000, on the observer-to-point vector */
+                    double st[6], rot[3][3], j[3], ap[3], back[3][3];
+                    spkssb_c(s->obs, s->et, "J2000", st);
+                    pxform_c(s->fixref, "J2000", ep, rot);
+                    mxv_c(rot, own, j);
+                    if (cc.xmit) stlabx_c(j, st + 3, ap); else stelab_c(j, st + 3, ap);
+                    xpose_c(rot, back);
+                    mxv_c(back, ap, own);
+                }
+                vminus_c(own, own);
+                double e = fabs(vsep_c(normal, own) - vsep_c(normal, toObs));
+                if (e > worstOwnObs[u]) worstOwnObs[u] = e;
+            }
+            /* the angles with sincpt_c's observer vector instead of ilumin's: open point 2 */
+            double so[3];
+            vminus_c(srfvec, so);
+            double e1 = fabs(vsep_c(normal, so) - em), e2 = fabs(vsep_c(so, sun[2]) - phase);
+            if (e1 > worstSincptObs) worstSincptObs = e1;
+            if (e2 > worstSincptObs) worstSincptObs = e2;
+        }
         printf("    %-6s ilumin srfvec vs sincpt %.3e m, trgepc %.3e s;", ab, dsrf, trg2 - trgepc);
         for (int v = 0; v < 3; v++) {
             double di = fabs(vsep_c(normal, sun[v]) - inc), dp = fabs(vsep_c(toObs, sun[v]) - phase);
@@ -401,6 +460,8 @@ int main(int argc, char **argv) {
             printf("  miss rule %-32s extra step on a miss %d: point %.3e m, epoch %.3e s, found mismatches %.0f\n",
                    missNames[m], x, worstPoint[m][x], worstEpoch[m][x], worstFound[m][x]);
 
+    printf("  the epoch of the final read as target epoch instead (rule R5's alternative): %.3e s\n", worstReadEpoch);
+
     printf("\n# ilumin_c at sincpt_c's point: |angle - ilumin| (rad) for the Sun read (0) from the centre with the correction,"
            " (1) from the centre geometric, (2) from the surface point with the correction\n");
     for (int i = 0; i < nScenes; i++) {
@@ -418,6 +479,9 @@ int main(int argc, char **argv) {
         if (failed_c()) { char msg[1841]; getmsg_c("LONG", sizeof msg, msg); printf("SPICE error: %s\n", msg); reset_c(); }
     }
     printf("  worst: sun0 %.3e, sun1 %.3e, sun2 %.3e rad\n", worstIlum[0], worstIlum[1], worstIlum[2]);
+    printf("  emission with the observer vector re-implemented (light time to the fixed point; LT: 1 update, 2 updates, 3"
+           " updates; CN converged in all three): %.3e, %.3e, %.3e rad\n", worstOwnObs[0], worstOwnObs[1], worstOwnObs[2]);
+    printf("  emission and phase with sincpt_c's observer vector instead of ilumin_c's: %.3e rad\n", worstSincptObs);
 
     printf("\n# Geodetic coordinates of an Earth intercept on the PCK ellipsoid and on WGS84 (#995)\n");
     {
