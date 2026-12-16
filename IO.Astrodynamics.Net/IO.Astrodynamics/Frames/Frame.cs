@@ -242,7 +242,7 @@ public class Frame : IEquatable<Frame>
     /// at the epoch of the frame's last read is read once the frame has read another epoch.
     /// The orientation of ICRF to itself (<see cref="ICRF"/>, or a base frame named <c>J2000</c>) is the identity, (1, 0, 0, 0)
     /// and a zero angular velocity, given without asking the data provider: exactly what SPICE's <c>sxform_c</c> from J2000 to
-    /// J2000 gives, read at every epoch before 12.0.0, 2.4 µs of every <see cref="ToFrame"/> with ICRF at one end; a custom
+    /// J2000 gives, read at every epoch before 12.1.0, 2.4 µs of every <see cref="ToFrame"/> with ICRF at one end; a custom
     /// provider that answered ICRF otherwise is no longer asked, as for <see cref="GetRotationToICRF"/> (#971, decided by
     /// S. Guillet, 2026-12-14).
     /// </remarks>
