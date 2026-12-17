@@ -88,17 +88,22 @@ The library reads the ISG format v2.0 of the International Service for the Geoid
 `isgeoid.polimi.it`, to be verified by S. Guillet): a comment section, a header between `begin_of_head` and
 `end_of_head` (a keyword, `:` or `=`, a value), then one line per row of the grid. It reads:
 
-- a grid (`data format`) of geodetic coordinates (`coord type`), in `deg` or `dms` (`coord units`), of undulations in
-  `meters` (`data units`), ordered from north to south and west to east (`data ordering`, `N-to-S, W-to-E`);
+- a grid (`data format`) of geodetic coordinates (`coord type`), in `deg` or `dms` (`coord units`; the degrees, minutes
+  and seconds separated by any characters, `°` `'` `"`, `’` `”`, `′` `″`, or a Latin-1 degree sign), of undulations in
+  `meters` (`data units`), ordered from north to south and west to east (`data ordering`, `N-to-S, W-to-E` or
+  `N-S, W-E`, the forms of the format's examples), the values of a row separated by blanks (the format allows no tabs);
 - `data type` `geoid` or `quasi-geoid`; `ref ellipsoid` WGS84 or GRS80 (`WGS 84`, `GRS 1980` and other spellings);
   `tide system` `tide-free` (or `non-tidal`), `zero-tide` or `mean-tide`; `ISG format` 2.0;
 - the extent (`lat min`, `lat max`, `lon min`, `lon max`, in [−90°, 90°] and at most 360° of longitude), the steps
   (`delta lat`, `delta lon`, checked against the extent and `nrows`, `ncols`, to 1e-6° in `deg` and half a second in
   `dms`), `nodata` for the knots without a value.
 
-Sparse data, projected coordinates, feet, another ordering, ellipsoid, tide system or version, a header keyword missing
-or repeated, a data line that does not hold `ncols` numbers, more or fewer rows than `nrows`: `FormatException` naming
-the line. A grid that spans 360° of longitude wraps; one that reaches a pole interpolates across it.
+An extent of `nrows` − 1 steps is a grid of nodes, the rule of the format (its Example 2); an extent of `nrows` steps a
+grid of cells, its nodes the centres of the cells half a step inside (its Example 1, the same data): both read the same
+values. Sparse data, projected coordinates, feet, another ordering, ellipsoid, tide system or version, a header keyword
+missing or repeated, a grid of more nodes than an array holds, a data line that does not hold `ncols` numbers, more or
+fewer rows than `nrows`: `FormatException` naming the line. A grid whose columns span 360° of longitude wraps, its column
+of the first longitude + 360° repeated or not; one whose nodes reach a pole interpolates across it.
 
 ### EGM2008
 
@@ -133,7 +138,9 @@ file), 150 MB in memory.
 Bicubic, Catmull-Rom (Keys, a = −1/2), on the 4 × 4 nodes about the point; across a pole through the node at
 longitude + 180° on a global grid that reaches it, across the antimeridian on a grid that spans 360°. A cell whose
 stencil leaves a regional grid or touches a `nodata` knot takes the bilinear of its four corners; a point outside the
-grid, or with a `nodata` corner, has no value. At a node the bicubic is the node: NGA's test points of `hsynth_WGS84`
+grid, or with a `nodata` corner of non-zero weight, has no value (a node next to `nodata` is its own value). The edges of
+a grid are those of its own datum: a point given on another datum on the latitude of an edge may lie outside (on the
+Earth's PCK ellipsoid, 35° N is 1.3 cm south of WGS84's). At a node the bicubic is the node: NGA's test points of `hsynth_WGS84`
 (as NRL's TrackerComponentLibrary quotes them, to be verified by S. Guillet) are read within 0.5 mm, their digits.
 
 ## Tide systems

@@ -24,24 +24,26 @@ namespace IO.Astrodynamics.Physics;
 /// What is read (ISG format v2.0, 2020-06-25, to be verified by S. Guillet): a grid (<c>data format</c>) of geodetic
 /// coordinates (<c>coord type</c>) in degrees or dms (<c>coord units</c>), of undulations in meters (<c>data units</c>),
 /// ordered from north to south and west to east (<c>data ordering</c>), on WGS84 or GRS80 (<c>ref ellipsoid</c>), in a
-/// tide system the header names (<c>tide system</c>); <c>nodata</c> marks the knots without a value. Anything else is a
+/// tide system the header names (<c>tide system</c>); <c>nodata</c> marks the knots without a value; the values of a row
+/// separated by blanks (the format allows no tabs). An extent of nrows − 1 steps is a grid of nodes, the rule of the
+/// format; one of nrows steps a grid of cells, its nodes their centres (Example 1 of the format). Anything else is a
 /// <see cref="FormatException"/> naming its line.
 /// </para>
 /// <para>Immutable once read: one instance serves any number of reads on any thread.</para>
 /// </remarks>
 public sealed partial class GeoidModel
 {
-    private readonly float[] _values;      // row-major, row 0 at LatitudeMax (north), column 0 at LongitudeMin
+    private readonly float[][] _values;    // the rows, row 0 at the northernmost nodes, column 0 at the westernmost
     private readonly int _rows;
     private readonly int _columns;         // columns stored
     private readonly int _period;          // columns in 360°, for a global grid; 0 for a regional one
-    private readonly double _latitudeMax;  // deg
-    private readonly double _longitudeMin; // deg
-    private readonly double _step;         // deg, latitude and longitude
-    private readonly double _stepLongitude;
+    private readonly double _latitudeMax;  // deg, the latitude of the northernmost nodes
+    private readonly double _longitudeMin; // deg, the longitude of the westernmost nodes
+    private readonly double _step;         // deg, the latitude step
+    private readonly double _stepLongitude; // deg, the longitude step
 
     private GeoidModel(string name, Coordinates.ReferenceEllipsoid datum, TideSystem tideSystem, bool isQuasiGeoid, string referenceFrame,
-        string heightDatum, float[] values, int rows, int columns, double latitudeMax, double longitudeMin, double step,
+        string heightDatum, float[][] values, int rows, int columns, double latitudeMax, double longitudeMin, double step,
         double stepLongitude, int period)
     {
         Name = name;
@@ -94,6 +96,8 @@ public sealed partial class GeoidModel
     /// <exception cref="FormatException">The file is not a grid the library reads, at its line (see
     /// <see cref="Parse(TextReader)"/>).</exception>
     /// <exception cref="IOException">The file cannot be read, as <see cref="File.OpenText"/> throws.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not read the file, as <see cref="File.OpenText"/>
+    /// throws.</exception>
     public static GeoidModel Load(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -143,6 +147,8 @@ public sealed partial class GeoidModel
     /// <returns>Whether the file was read: false for a null path, a file that does not exist or a text that is not a grid the
     /// library reads, as <c>IersEarthOrientationParameters.TryLoad</c>.</returns>
     /// <exception cref="IOException">An existing file cannot be read, as <see cref="File.OpenText"/> throws.</exception>
+    /// <exception cref="UnauthorizedAccessException">The process may not read the file, as <see cref="File.OpenText"/>
+    /// throws.</exception>
     public static bool TryLoad(string path, [NotNullWhen(true)] out GeoidModel result)
     {
         result = null;
@@ -227,8 +233,9 @@ public sealed partial class GeoidModel
         double offset = longitude * Constants.Rad2Deg - _longitudeMin;
         offset -= 360.0 * System.Math.Floor(offset / 360.0);    // [0, 360)
         double fj = offset / _stepLongitude;
-        // Nodes within 1e-9 of a step of the grid's edges are on it (the rounding of an angle converted to radians and back)
-        const double edge = 1e-9;
+        // Nodes within 1e-7 of a step of the grid's edges are on it (0.5 mm at 2.5′): the rounding of an angle converted
+        // to radians and back, and of the latitude a datum change finds for a point given on another datum's edge
+        const double edge = 1e-7;
         if (fi < -edge || fi > _rows - 1 + edge)
         {
             return double.NaN;
@@ -262,15 +269,53 @@ public sealed partial class GeoidModel
             j %= _period;
         }
 
-        // The four corners
-        double n00 = Node(i, j), n01 = Node(i, j + 1), n10 = Node(i + 1, j), n11 = Node(i + 1, j + 1);
-        if (double.IsNaN(n00) || double.IsNaN(n01) || double.IsNaN(n10) || double.IsNaN(n11))
+        // A point within 1e-9 of a step of a node line is on it: the weights across it are then exactly 0, so that a
+        // nodata knot beyond it does not take the value away (a node next to nodata is its own value)
+        const double snap = 1e-9;
+        if (u < snap)
         {
-            return double.NaN;
+            u = 0.0;
+        }
+        else if (u > 1.0 - snap && i < _rows - 2)
+        {
+            i++;
+            u = 0.0;
+        }
+
+        if (v < snap)
+        {
+            v = 0.0;
+        }
+        else if (v > 1.0 - snap && (_period > 0 || j < _columns - 2))
+        {
+            j++;
+            v = 0.0;
+        }
+
+        // The four corners, those of zero weight left out
+        double bilinear = 0.0;
+        for (int a = 0; a < 2; a++)
+        {
+            for (int b = 0; b < 2; b++)
+            {
+                double weight = (a == 0 ? 1.0 - u : u) * (b == 0 ? 1.0 - v : v);
+                if (weight == 0.0)
+                {
+                    continue;
+                }
+
+                double corner = Node(i + a, j + b);
+                if (double.IsNaN(corner))
+                {
+                    return double.NaN;
+                }
+
+                bilinear += weight * corner;
+            }
         }
 
         // Catmull-Rom (Keys, a = -1/2) on the 4 x 4 stencil, through the pole and across the antimeridian on a global
-        // grid; the bilinear of the corners where the stencil leaves the grid or touches nodata
+        // grid; the bilinear of the corners where a node of non-zero weight leaves the grid or is nodata
         Span<double> wu = stackalloc double[4];
         Span<double> wv = stackalloc double[4];
         CatmullRom(u, wu);
@@ -280,13 +325,19 @@ public sealed partial class GeoidModel
         {
             for (int b = 0; b < 4; b++)
             {
+                double weight = wu[a] * wv[b];
+                if (weight == 0.0)
+                {
+                    continue;
+                }
+
                 double node = StencilNode(i - 1 + a, j - 1 + b);
                 if (double.IsNaN(node))
                 {
-                    return (1.0 - u) * ((1.0 - v) * n00 + v * n01) + u * ((1.0 - v) * n10 + v * n11);
+                    return bilinear;
                 }
 
-                sum += wu[a] * wv[b] * node;
+                sum += weight * node;
             }
         }
 
@@ -314,7 +365,7 @@ public sealed partial class GeoidModel
             return double.NaN;
         }
 
-        return _values[row * _columns + column];
+        return _values[row][column];
     }
 
     // A node of the stencil: across a pole the node of the row on the other side, at longitude + 180°, on a global grid
@@ -429,7 +480,7 @@ public sealed partial class GeoidModel
             Expect(keys, "coord type", "geodetic", "the library reads geodetic coordinates, not projected ones");
             Expect(keys, "data units", "meters", "the library reads undulations in meters");
             if (keys.TryGetValue("data ordering", out var ordering) && !IsNull(ordering.Value) &&
-                Simplify(ordering.Value) != "ntoswtoe")
+                Simplify(ordering.Value) is not ("ntoswtoe" or "nswe"))
             {
                 throw new FormatException($"Line {ordering.Line}: data ordering \"{ordering.Value}\": the library reads the grids ordered from north to south and west to east (\"N-to-S, W-to-E\").");
             }
@@ -484,21 +535,36 @@ public sealed partial class GeoidModel
                 throw new FormatException($"Line {keys["nrows"].Line}: a grid of {rows} x {columns} nodes: 2 x 2 at least.");
             }
 
-            double stepLat = (latMax - latMin) / (rows - 1), stepLon = (lonMax - lonMin) / (columns - 1);
-            // The steps of the header against those of the extent, to the rounding of the header: 1e-6 degree in deg
-            // (%11.6f), half a second in dms
+            // The extent of a grid of nodes spans nrows − 1 steps (the rule of the format); that of a grid of cells, as
+            // Example 1 of the format writes it, nrows steps, its nodes the centres of the cells, half a step inside
+            // (the step of the header decides, to its rounding: 1e-6 degree in deg (%11.6f), half a second in dms)
             double tolerance = dms ? 0.5 / 3600.0 : 1.0e-6;
+            bool cells = IsCellExtent(latMax - latMin, rows, deltaLat, tolerance) && IsCellExtent(lonMax - lonMin, columns, deltaLon, tolerance);
+            double stepLat = (latMax - latMin) / (cells ? rows : rows - 1), stepLon = (lonMax - lonMin) / (cells ? columns : columns - 1);
             CheckStep(keys, "delta lat", deltaLat, stepLat, tolerance, "nrows");
             CheckStep(keys, "delta lon", deltaLon, stepLon, tolerance, "ncols");
-
-            int period = 0;
-            double turns = 360.0 / stepLon;
-            if (System.Math.Abs(turns - System.Math.Round(turns)) < 1e-6 && (int)System.Math.Round(turns) <= columns)
+            if (cells)
             {
-                period = (int)System.Math.Round(turns); // a global grid, its column of lonMin + 360° a repetition
+                latMax -= 0.5 * stepLat;
+                lonMin += 0.5 * stepLon;
             }
 
-            var values = new float[rows * columns];
+            // A global grid: its columns span 360°, the column of the first longitude + 360° repeated or not
+            int period = 0;
+            int turns = (int)System.Math.Round(360.0 / stepLon);
+            if (turns <= columns && System.Math.Abs(turns * stepLon - 360.0) <= tolerance)
+            {
+                period = turns;
+            }
+
+            long size = (long)rows * columns;
+            if (size > Array.MaxLength)
+            {
+                throw new FormatException($"Line {keys["nrows"].Line}: a grid of {rows} x {columns} nodes, more than an array holds.");
+            }
+
+            // Each row allocated as it is read, so a header that announces more rows than the text holds costs nothing
+            var values = new float[rows][];
             int row = 0;
             while ((line = reader.ReadLine()) != null)
             {
@@ -513,6 +579,8 @@ public sealed partial class GeoidModel
                     throw new FormatException($"Line {lineNumber}: a data line after the {rows} rows of nrows.");
                 }
 
+                var rowValues = new float[columns];
+                values[row] = rowValues;
                 int column = 0;
                 int position = 0;
                 while (true)
@@ -545,7 +613,7 @@ public sealed partial class GeoidModel
                         throw new FormatException($"Line {lineNumber}: value {column + 1}, \"{field.ToString()}\", is not a number.");
                     }
 
-                    values[row * columns + column] = value == nodata ? float.NaN : (float)value;
+                    rowValues[column] = value == nodata ? float.NaN : (float)value;
                     column++;
                 }
 
@@ -631,18 +699,39 @@ public sealed partial class GeoidModel
             var (value, line) = keys[key];
             string text = value.Trim();
             bool negative = text.StartsWith('-');
-            string[] parts = text.TrimStart('-', '+').Split(['°', '\'', '"'], StringSplitOptions.RemoveEmptyEntries);
+            // The degrees, minutes and seconds, whatever separates them: ° ' " of the format, ’ ” of its text, ′ ″, or the
+            // byte of a degree sign the reader decoded as U+FFFD (a Latin-1 file)
+            var parts = new List<string>(3);
+            var current = new System.Text.StringBuilder();
+            foreach (char c in text.TrimStart('-', '+'))
+            {
+                if (char.IsAsciiDigit(c) || c == '.')
+                {
+                    current.Append(c);
+                }
+                else if (current.Length > 0)
+                {
+                    parts.Add(current.ToString());
+                    current.Clear();
+                }
+            }
+
+            if (current.Length > 0)
+            {
+                parts.Add(current.ToString());
+            }
+
             double result = 0.0;
             double scale = 1.0;
-            if (parts.Length is < 1 or > 3)
+            if (parts.Count is < 1 or > 3)
             {
                 throw new FormatException($"Line {line}: {key} \"{value}\" is not an angle in dms (d°mm'ss\").");
             }
 
             foreach (var part in parts)
             {
-                if (!double.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ||
-                    !double.IsFinite(number) || number < 0.0 || (scale < 1.0 && number >= 60.0))
+                if (!double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ||
+                    !double.IsFinite(number) || (scale < 1.0 && number >= 60.0))
                 {
                     throw new FormatException($"Line {line}: {key} \"{value}\" is not an angle in dms (d°mm'ss\").");
                 }
@@ -653,6 +742,11 @@ public sealed partial class GeoidModel
 
             return negative ? -result : result;
         }
+
+        // Whether an extent spans n steps of the header (a grid of cells) rather than n − 1 (a grid of nodes)
+        private static bool IsCellExtent(double extent, int count, double delta, double tolerance) =>
+            count >= 1 && System.Math.Abs(extent / count - delta) <= tolerance &&
+            (count < 2 || System.Math.Abs(extent / (count - 1) - delta) > tolerance);
 
         private static void CheckStep(Dictionary<string, (string Value, int Line)> keys, string key, double given, double extent,
             double tolerance, string count)

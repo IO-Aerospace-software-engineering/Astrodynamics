@@ -53,6 +53,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Added**
+
+- **`GeoidModel` and `TideSystem`** ([#998](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/998), design PR [#1010](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1010), decided by S. Guillet, 2026-12-17): the undulation N of a geoid grid of the ISG 2.0 format the application loads (nothing embedded; NGA's EGM2008 grid converted by `tools/geoid_reference/geoid_measure.py isg`) and the height above it H = h − N, the altitude above mean sea level (`GetUndulation`, `GetHeightAboveGeoid`, `ToPlanetodetic`, `Covers`), on the datum of the coordinates (#995), bicubic, within 1.0 mm RMS and 2.2 cm of NGA's 1′ grid at 2.5′ ([Geoid](../reference/geoid.md)).
+
 ### 12.1.0
 
 A minor version of 12.0.0 that carries the work merged after it: Φ, Ψ and P inside an RK7(8) step are the continuous extension of the variational equations ([#970](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/970)), the ephemeris reads, the grids of a propagation and the reads of a solution are faster, bit for bit ([#962](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/962), [#963](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/963), [#965](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/965), [#966](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/966), [#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), [#975](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/975), [#980](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/980)), with opt-in read replicas of CSPICE for propagators built on several threads, and a frame decision and its SPICE read take one lock ([#983](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/983)). It adds API and moves the values of Φ, Ψ and P inside a step, within the error of the integrator, hence the minor version; no change breaks the API.

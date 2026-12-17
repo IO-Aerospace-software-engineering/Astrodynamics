@@ -226,6 +226,25 @@ public class GeoidModelTests
         return text.ToString();
     }
 
+    // The text of the small grid with several keywords replaced
+    private static string SmallWith(params (string Key, string Value)[] replaced)
+    {
+        var text = new StringBuilder("begin_of_head\n");
+        foreach (var (k, s, v) in SmallHead)
+        {
+            var match = replaced.FirstOrDefault(r => r.Key == k);
+            text.Append($"{k,-14} {s} {match.Value ?? v}\n");
+        }
+
+        text.Append("end_of_head\n");
+        foreach (var line in SmallData)
+        {
+            text.Append(line).Append('\n');
+        }
+
+        return text.ToString();
+    }
+
     [Fact]
     public void SmallGrid_IsReadWithItsHeader()
     {
@@ -385,6 +404,137 @@ public class GeoidModelTests
         Assert.Throws<ArgumentNullException>(() => GeoidModel.Load(null));
         Assert.Throws<ArgumentNullException>(() => GeoidModel.Parse((string)null));
         Assert.Throws<ArgumentNullException>(() => GeoidModel.Parse((TextReader)null));
+    }
+
+    // ---- The examples of the format and the review of #998 -------------------------------------------------------
+
+    private const string ExampleData =
+        "   30.1234    31.2222    32.3456    33.4444    34.5678    36.6666\n" +
+        "   41.1111    42.2345    43.3333    44.4567    45.5555    46.6789\n" +
+        "   51.4321    52.9753    53.6543    54.8642 -9999.0000 -9999.0000\n" +
+        "   61.9999    62.8888    63.7777    64.6666 -9999.0000 -9999.0000\n";
+
+    private static string Example(string ordering, string units, string latMin, string latMax, string lonMin, string lonMax, string delta) =>
+        "These data are freely available under a Creative Commons Attribution 4.0\nInternational Licence (CC BY 4.0)\n\n" +
+        "begin_of_head ================================================\n" +
+        "model name     : EXAMPLE\nmodel year     : 2020\nmodel type     : gravimetric\ndata type      : geoid\n" +
+        "data units     : meters\ndata format    : grid\n" +
+        $"data ordering  : {ordering}\n" +
+        "ref ellipsoid  : GRS80\nref frame      : ITRF2014\nheight datum   : ---\ntide system    : mean-tide\n" +
+        "coord type     : geodetic\n" +
+        $"coord units    : {units}\n" +
+        "map projection : ---\nEPSG code      : 7912\n" +
+        $"lat min        = {latMin}\nlat max        = {latMax}\nlon min        = {lonMin}\nlon max        = {lonMax}\n" +
+        $"delta lat      = {delta}\ndelta lon      = {delta}\n" +
+        "nrows          =           4\nncols          =           6\nnodata         =  -9999.0000\n" +
+        "creation date  =  31/05/2020\nISG format     =         2.0\n" +
+        "end_of_head ==================================================\n" + ExampleData + "\n\n";
+
+    // Examples 1 (dms, the extent of the cells) and 2 (deg, "N-S, W-E", the extent of the nodes) of the ISG format v2.0:
+    // the same data, the same values at the nodes 40° N to 41° N, 120° E to 121.667° E, nodata in the last two columns of
+    // the two southern rows
+    [Fact]
+    public void FormatExamples1And2_AreTheSameGrid()
+    {
+        var example1 = GeoidModel.Parse(Example("N-to-S, W-to-E", "dms", "  39°50'00\"", "  41°10'00\"", " 119°50'00\"", " 121°50'00\"", "   0°20'00\""));
+        var example2 = GeoidModel.Parse(Example("N-S, W-E", "deg", "  40.000000", "  41.000000", " 120.000000", " 121.666667", "   0.333333"));
+        double third = 1.0 / 3.0;
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 6; j++)
+            {
+                double latitude = (41.0 - i * third) * Deg, longitude = (120.0 + j * third) * Deg;
+                double one = example1.UndulationOnModelDatum(longitude, latitude);
+                double two = example2.UndulationOnModelDatum(longitude, latitude);
+                if (i >= 2 && j >= 4)
+                {
+                    Assert.True(double.IsNaN(one) && double.IsNaN(two));
+                    continue;
+                }
+
+                double expected = double.Parse(ExampleData.Split('\n')[i].Split(' ', StringSplitOptions.RemoveEmptyEntries)[j], CultureInfo.InvariantCulture);
+                Assert.Equal(expected, one, 4);
+                Assert.Equal(expected, two, 4);
+            }
+        }
+
+        Assert.True(double.IsNaN(example1.UndulationOnModelDatum(119.9 * Deg, 40.5 * Deg)));
+        Assert.Equal(example1.UndulationOnModelDatum(120.5 * Deg, 40.5 * Deg), example2.UndulationOnModelDatum(120.5 * Deg, 40.5 * Deg), 6);
+    }
+
+    // The separators of dms other than ASCII: the typographic ones of the format's text and a Latin-1 degree sign read
+    // as UTF-8 (U+FFFD)
+    [Theory]
+    [InlineData("\u2019", "\u201D")]
+    [InlineData("\u2032", "\u2033")]
+    public void Dms_TypographicSeparators(string minute, string second)
+    {
+        string text = Example("N-to-S, W-to-E", "dms", $"  39\uFFFD50{minute}00{second}", $"  41º10{minute}00{second}", $" 119°50{minute}00{second}",
+            $" 121°50{minute}00{second}", $"   0°20{minute}00{second}");
+        Assert.Equal(30.1234, GeoidModel.Parse(text).UndulationOnModelDatum(120.0 * Deg, 41.0 * Deg), 4);
+    }
+
+    // A global grid in deg without the column of +360°: the rounding of %11.6f over thousands of columns
+    [Theory]
+    [InlineData(0.0, 359.958333, 8640, 2.5)]
+    [InlineData(-179.979167, 179.979167, 8640, 2.5)]
+    [InlineData(0.0, 359.983333, 21600, 1.0)]
+    public void GlobalGridInDeg_WithoutTheRepeatedColumn_Wraps(double lonMin, double lonMax, int columns, double minutes)
+    {
+        var text = new StringBuilder();
+        text.Append("begin_of_head\n");
+        foreach (var (k, s, v) in SmallHead)
+        {
+            string value = k switch
+            {
+                "lat min" => "-1.000000", "lat max" => "1.000000",
+                "lon min" => lonMin.ToString("F6", CultureInfo.InvariantCulture), "lon max" => lonMax.ToString("F6", CultureInfo.InvariantCulture),
+                "delta lat" => "1.000000", "delta lon" => (minutes / 60.0).ToString("F6", CultureInfo.InvariantCulture),
+                "nrows" => "3", "ncols" => columns.ToString(CultureInfo.InvariantCulture), _ => v
+            };
+            text.Append($"{k,-14} {s} {value}\n");
+        }
+
+        text.Append("end_of_head\n");
+        // N = the column index: the seam lies between the last column and the first
+        string row = string.Join(' ', Enumerable.Range(0, columns).Select(j => j.ToString("F4", CultureInfo.InvariantCulture)));
+        for (int i = 0; i < 3; i++)
+        {
+            text.Append(row).Append('\n');
+        }
+
+        var model = GeoidModel.Parse(text.ToString());
+        double seam = lonMin + 360.0 - 0.5 * minutes / 60.0;
+        double n = model.UndulationOnModelDatum(seam * Deg, 0.0);
+        Assert.False(double.IsNaN(n));
+        // the bilinear of the two columns across the seam would be (columns − 1) / 2; the bicubic of the stencil on both sides
+        Assert.InRange(n, 0.0, columns - 1.0);
+        Assert.True(model.Covers(seam * Deg, 0.0));
+    }
+
+    // A regional grid written in 0..360 across the antimeridian, a grid that stops short of the poles
+    [Fact]
+    public void RegionalAcrossTheAntimeridian_AndShortOfThePoles()
+    {
+        var model = GeoidModel.Parse(SmallWith(("lon min", "179.000000"), ("lon max", "182.000000"), ("lat min", "87.000000"),
+            ("lat max", "89.000000")));
+        // N = 1 + (89 − φ) 4 + (λ − 179), a plane, across 180°
+        Assert.Equal(1.0 + 0.5 * 4 + 1.5, model.UndulationOnModelDatum(-179.5 * Deg, 88.5 * Deg), 9);
+        Assert.Equal(1.0 + 0.5 * 4 + 0.5, model.UndulationOnModelDatum(179.5 * Deg, 88.5 * Deg), 9);
+        Assert.True(double.IsNaN(model.UndulationOnModelDatum(0.0, 89.5 * Deg)));
+        Assert.True(double.IsNaN(model.UndulationOnModelDatum(-177.5 * Deg, 88.0 * Deg)));
+    }
+
+    // A header that agrees with itself but announces more nodes than an array holds, or rows the text lacks
+    [Fact]
+    public void OversizedHeader_IsAFormatException()
+    {
+        string huge = SmallWith(("delta lat", "0.000010"), ("delta lon", "0.000010"), ("nrows", "200001"), ("ncols", "300001"));
+        Assert.Contains("more than an array holds", Assert.Throws<FormatException>(() => GeoidModel.Parse(huge)).Message);
+        Assert.False(GeoidModel.TryParse(huge, out _));
+        string announced = SmallWith(("delta lat", "0.000200"), ("delta lon", "0.000200"), ("nrows", "10001"), ("ncols", "15001"));
+        // the first data line of 4 values refuses it, before any of the 10001 x 15001 nodes is allocated
+        Assert.Contains("values where ncols gives 15001", Assert.Throws<FormatException>(() => GeoidModel.Parse(announced)).Message);
     }
 
     // The nodes of an ISG file written by geoid_measure.py isg, read independently of GeoidModel

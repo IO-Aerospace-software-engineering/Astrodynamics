@@ -183,6 +183,16 @@ public class GeoidModelDatumTests
         Assert.True(model.Covers(-119.0 * Deg, 37.0 * Deg));
         Assert.True(model.Covers(-119.0 * Deg, 37.0 * Deg, ReferenceEllipsoid.Grs80));
         Assert.False(model.Covers(-122.0 * Deg, 37.0 * Deg));
+        // the nodes of the edges given on GRS80: the latitude the datum steps find on WGS84 lies within 1e-9° of the edge
+        foreach (var (lat, lon) in new[] { (35.0, -121.0), (35.0, -115.0), (39.0, -121.0), (39.0, -115.0), (35.0, -118.0) })
+        {
+            Assert.True(model.Covers(lon * Deg, lat * Deg, ReferenceEllipsoid.Grs80), $"({lat}, {lon})");
+        }
+
+        // given on the PCK ellipsoid, 35° N is 1.2e-7° (1.3 cm) south of the WGS84 35° N of the grid's southern edge: outside
+        Assert.False(model.Covers(-118.0 * Deg, 35.0 * Deg, PlanetsAndMoons.EarthBody.GeodeticDatum));
+        Assert.True(model.Covers(-118.0 * Deg, 35.000001 * Deg, PlanetsAndMoons.EarthBody.GeodeticDatum));
+
         Assert.False(model.Covers(-119.0 * Deg, 40.0 * Deg, Sphere));
         Assert.Throws<InvalidOperationException>(() => model.GetUndulation(-122.0 * Deg, 37.0 * Deg));
         Assert.Throws<InvalidOperationException>(() => model.ToPlanetodetic(-122.0 * Deg, 37.0 * Deg, 0.0));
