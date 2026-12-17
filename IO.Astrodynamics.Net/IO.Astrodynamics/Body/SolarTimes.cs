@@ -87,11 +87,11 @@ internal static class SolarTimes
 
     /// <summary>
     /// The rotation of ICRF to the mean equator and equinox of date: the IAU 2006 bias-precession matrix of
-    /// <see cref="Iau2006Model.FukushimaWilliamsAngles"/>, SOFA <c>iauPmat06</c>, at the TDB centuries of the epoch.
+    /// <see cref="Iau2006Model.FukushimaWilliamsAngles"/>, SOFA <c>iauPmat06</c>, at the TT centuries of the epoch.
     /// </summary>
     internal static Matrix IcrfToMeanOfDate(in Time epoch)
     {
-        var (gamb, phib, psib, epsa) = Iau2006Model.FukushimaWilliamsAngles(epoch.ConvertTo(TimeScale.TDB).Centuries());
+        var (gamb, phib, psib, epsa) = Iau2006Model.FukushimaWilliamsAngles(epoch.ConvertTo(TimeScale.TT).Centuries());
         return Iau2006Model.FukushimaWilliamsMatrix(gamb, phib, psib, epsa);
     }
 

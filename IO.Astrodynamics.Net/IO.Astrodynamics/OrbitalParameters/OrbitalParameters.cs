@@ -1539,7 +1539,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// on the equator of date, not on the ICRF equator, from which the precession alone moved it by about 0.36° (1.4 min)
     /// by 2026. A <see cref="Tle"/> gives the plane of its SGP4 state at its epoch.</remarks>
     /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/> or is the Sun, the
-    /// plane holds no node (within 1e-12 rad of the equator), the elements are mean elements, which have no state, or the data of the
+    /// plane holds no node (within 1e-12 rad of the equator), the elements are mean elements other than a <see cref="Tle"/>, which have no
+    /// state, or the data of the
     /// epoch are missing (the provider's exception).</exception>
     /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> about a body other than the Earth.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a member of

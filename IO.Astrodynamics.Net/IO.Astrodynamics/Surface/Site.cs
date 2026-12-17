@@ -173,7 +173,8 @@ namespace IO.Astrodynamics.Surface
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a member of
         /// <see cref="SolarTimeKind"/>.</exception>
         /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> on a body other than the Earth.</exception>
-        /// <exception cref="InvalidOperationException">The data of the epoch are missing (the provider's exception).</exception>
+        /// <exception cref="InvalidOperationException">The site is on the Sun, or the data of the epoch are missing (the
+        /// provider's exception).</exception>
         public TimeSpan LocalSolarTime(in Time epoch, SolarTimeKind kind = SolarTimeKind.True)
         {
             return CelestialBody.LocalSolarTime(Planetodetic.Longitude, epoch, kind);

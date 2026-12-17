@@ -333,7 +333,8 @@ public class LocalSolarTimeTests
     [Fact]
     public void PresentSunSynchronousOrbits_AreDawnDuskWithTheDocumentedNode()
     {
-        // The node the documentation of the present overloads states (M2 of the design, #1008): a true LTDN 0 to 6 s after
+        // A documented claim, not a measured threshold: the node the documentation of the present overloads states (M2 of
+        // the design, #1008, 0.4 to 5.5 s measured over 2021 and 2025, CSPICE's `lst_ref nodes`): a true LTDN 0 to 6 s after
         // 06:00 from late September to the March equinox, after 18:00 from the March equinox to late September
         foreach (var (month, day, hour) in new[] { (1, 1, 6), (3, 15, 6), (4, 1, 18), (9, 15, 18), (10, 1, 6), (11, 22, 6) })
         {
@@ -371,6 +372,12 @@ public class LocalSolarTimeTests
             Earth.SunSynchronousOrbit(7000000.0, 0.0, epoch, TimeSpan.FromDays(1))).ParamName);
         Assert.Equal("localTimeOfNode", Assert.Throws<ArgumentOutOfRangeException>(() =>
             Earth.SunSynchronousOrbit(7000000.0, 0.0, epoch, TimeSpan.FromTicks(-1))).ParamName);
+        Assert.Equal("eccentricity", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Earth.SunSynchronousOrbit(7000000.0, double.NaN, epoch, TimeSpan.Zero)).ParamName);
+        Assert.Equal("eccentricity", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Earth.SunSynchronousOrbit(7000000.0, -0.1, epoch, TimeSpan.Zero)).ParamName);
+        Assert.Equal("eccentricity", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Earth.SunSynchronousOrbit(7000000.0, 1.0, epoch, TimeSpan.Zero)).ParamName);
         Assert.Equal("node", Assert.Throws<ArgumentOutOfRangeException>(() =>
             Earth.SunSynchronousOrbit(7000000.0, 0.0, epoch, TimeSpan.Zero, (OrbitalNode)2)).ParamName);
         Assert.Equal("kind", Assert.Throws<ArgumentOutOfRangeException>(() =>

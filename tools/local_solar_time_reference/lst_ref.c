@@ -10,6 +10,9 @@
  *   lst_ref <kernel dir> table
  *       The sub-second references of the managed tests: true local solar time on the Earth and Mars, mean on the Earth.
  *
+ *   lst_ref <kernel dir> nodes mars < lines "ET RAAN INC"
+ *       The true LTAN of orbit planes about Mars (IAU_MARS), lines "ET RAAN INC LTAN".
+ *
  *   lst_ref <kernel dir> nodes < lines "ET RAAN INC"   (ET in TDB seconds past J2000, angles in rad, in J2000)
  *       The local time of the ascending and descending nodes of each orbit plane at ET, true (the Sun of et2lst_c, LT+S,
  *       in ITRF93) and mean (UT1 + longitude of the node, UT1 taken as UTC, and Aoki et al. 1982's right ascension of
@@ -176,6 +179,23 @@ static double mean_sun_ra(double t)
     return norm2pi(s / 86400.0 * twopi_c());
 }
 
+/* The true LTAN of orbit planes about Mars ("nodes mars"): the node and the LT+S Sun in IAU_MARS. */
+static void mars_nodes(void)
+{
+    mars_at_barycentre("lst_ref_mars499.bsp");
+    double et, raan, inc;
+    while (scanf("%lf %lf %lf", &et, &raan, &inc) == 3)
+    {
+        double h[3] = {sin(inc) * sin(raan), -sin(inc) * cos(raan), cos(inc)};
+        double m[3][3], hb[3], node[3], z[3] = {0, 0, 1}, r, lon, lat;
+        pxform_c("J2000", "IAU_MARS", et, m);
+        mxv_c(m, h, hb);
+        ucrss_c(z, hb, node);
+        reclat_c(node, &r, &lon, &lat);
+        printf("%.0f %.17g %.17g %.9f\n", et, raan, inc, true_lst(499, "IAU_MARS", "LT+S", et, lon));
+    }
+}
+
 static void nodes(void)
 {
     double et, raan, inc;
@@ -307,7 +327,7 @@ int main(int argc, char **argv)
     erract_c("SET", 0, "ABORT");
     load(argv[1]);
     if (!strcmp(argv[2], "probe")) probe();
-    else if (!strcmp(argv[2], "nodes")) nodes();
+    else if (!strcmp(argv[2], "nodes")) { if (argc > 3 && !strcmp(argv[3], "mars")) mars_nodes(); else nodes(); }
     else if (!strcmp(argv[2], "eot")) eot();
     else if (!strcmp(argv[2], "table")) table();
     else if (!strcmp(argv[2], "tle")) tle(argc > 3 ? argv[3] : NULL);

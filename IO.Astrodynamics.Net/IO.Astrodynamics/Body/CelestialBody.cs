@@ -722,20 +722,24 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <see cref="OrbitalParameters.OrbitalParameters.Ltan"/> and <see cref="OrbitalParameters.OrbitalParameters.Ltdn"/>
     /// of the elements of a kind give back <paramref name="localTimeOfNode"/> to the rounding.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="localTimeOfNode"/> is outside [0, 24 h),
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="eccentricity"/> is not finite or outside [0, 1),
+    /// <paramref name="localTimeOfNode"/> is outside [0, 24 h),
     /// <paramref name="node"/> or <paramref name="kind"/> is not a member of its enumeration,
     /// <paramref name="argumentOfPeriapsis"/> is not finite, or <paramref name="semiMajorAxis"/> has no sun-synchronous
     /// inclination (|cos i| &gt; 1: above about 12 350 km for the Earth).</exception>
     /// <exception cref="ArgumentException">The perigee is below the equatorial radius, or <see cref="SolarTimeKind.Mean"/>
     /// about a body other than the Earth.</exception>
-    /// <exception cref="InvalidOperationException">The body is the Sun, has no J2, or its pole is 90° or more from the
-    /// angular momentum of its heliocentric orbit (Venus, Uranus), where the Sun moves retrograde on its equator; or the
-    /// data of the epoch are missing (the provider's exception).</exception>
+    /// <exception cref="InvalidOperationException">The body is the Sun, has no J2, or the pole of its body-fixed frame is
+    /// 90° or more from the angular momentum of its heliocentric orbit, where the Sun moves retrograde on its equator (the
+    /// IAU frames of SPICE give every planet its north pole on the north side of the invariable plane, so none of them);
+    /// or the data of the epoch are missing (the provider's exception).</exception>
     public KeplerianElements SunSynchronousOrbit(double semiMajorAxis, double eccentricity, in Time epoch, TimeSpan localTimeOfNode,
         OrbitalNode node = OrbitalNode.Ascending, SolarTimeKind kind = SolarTimeKind.True, double argumentOfPeriapsis = Constants.HalfPi)
     {
         if (localTimeOfNode < TimeSpan.Zero || localTimeOfNode >= TimeSpan.FromDays(1))
             throw new ArgumentOutOfRangeException(nameof(localTimeOfNode), localTimeOfNode, "The local time of the node must be in [0, 24 h).");
+        if (!(eccentricity >= 0.0 && eccentricity < 1.0))
+            throw new ArgumentOutOfRangeException(nameof(eccentricity), eccentricity, "The eccentricity must be finite and in [0, 1).");
         if (!Enum.IsDefined(node))
             throw new ArgumentOutOfRangeException(nameof(node), node, "The node is not a member of OrbitalNode.");
         if (!double.IsFinite(argumentOfPeriapsis))
@@ -842,9 +846,9 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <returns>A time of day in [0, 24 h), to the nearest tick, CSPICE <c>et2lst_c</c>'s without its rounding to the
     /// second. About a body other than the Earth it is a clock reading in local hours, 1/24 of the body's true solar day,
     /// not an SI duration: adding it to a <see cref="Time"/> has no meaning.</returns>
-    /// <remarks>The mean kind reads UT1 − UTC from the Earth orientation data of the process; without them UT1 is UTC,
-    /// within 0.9 s, while the true kind reads the real rotation of the body-fixed frame (ITRF93 holds the real UT1), so the
-    /// two kinds can then differ by up to 0.9 s beyond the equation of time.</remarks>
+    /// <remarks>The mean kind takes UT1 = UTC, within 0.9 s, while the true kind reads the real rotation of the body-fixed
+    /// frame (ITRF93 holds the real UT1), so the two kinds can differ by up to 0.9 s beyond the equation of time, until the
+    /// Earth orientation data of the process (#994) are read for UT1 − UTC.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="longitude"/> is not finite, or <paramref name="kind"/>
     /// is not a member of <see cref="SolarTimeKind"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> on a body other than the Earth.</exception>

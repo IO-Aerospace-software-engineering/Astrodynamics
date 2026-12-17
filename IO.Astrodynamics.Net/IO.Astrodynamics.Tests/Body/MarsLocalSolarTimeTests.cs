@@ -29,6 +29,7 @@ public class MarsLocalSolarTimeTests : IClassFixture<MarsAtBarycentreKernel>
     // Twice the worst value over Linux, Windows and macOS arm64 of the MEASURE line (CI logs), the rounding to the nearest
     // tick (5e-8 s) included
     private const double TrueThresholdSeconds = 1e-7;
+    private const double NodeThresholdSeconds = 1e-7; // the harness prints the nanosecond
 
     private readonly ITestOutputHelper _output;
 
@@ -66,12 +67,46 @@ public class MarsLocalSolarTimeTests : IClassFixture<MarsAtBarycentreKernel>
         var jezero = new Site(4001, "LST_JEZERO", mars, new Planetodetic(77.45 * IO.Astrodynamics.Constants.Deg2Rad, 18.44 * IO.Astrodynamics.Constants.Deg2Rad, 0.0));
         Assert.Equal(mars.LocalSolarTime(jezero.Planetodetic.Longitude, epoch), jezero.LocalSolarTime(epoch));
 
-        // A node of an orbit about Mars: the true local time at the longitude of its node in IAU_MARS
-        var orbit = new KeplerianElements(3800000.0, 0.0, 1.6, 0.7, 0.0, 0.0, mars, epoch, Frames.Frame.ICRF);
+    }
+
+    [Fact]
+    public void LocalTimeOfNodes_MatchSpice()
+    {
+        // lst_ref nodes mars: the node and the LT+S Sun in IAU_MARS, planes of 92.6°, 45°, 150° and 1.5°
+        var mars = Mars;
+        double worst = 0.0;
+        foreach (var f in File.ReadLines(Path.Combine("Data", "LocalSolarTimeReference", "mars_node_local_times.txt"))
+                     .Select(line => line.Split(' ').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray()))
+        {
+            var orbit = new KeplerianElements(3800000.0, 0.0, f[2], f[1], 0.0, 0.0, mars, TimeSystem.Time.Create(f[0], TimeScale.TDB), Frames.Frame.ICRF);
+            worst = System.Math.Max(worst, System.Math.Abs(LocalSolarTimeTests.DayDifference(orbit.Ltan(), f[3])));
+            worst = System.Math.Max(worst, System.Math.Abs(LocalSolarTimeTests.DayDifference(orbit.Ltdn(), f[3] + 43200.0)));
+        }
+
+        _output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"MEASURE LTAN about Mars, 4 planes: {worst:E3} s"));
+        Assert.True(worst <= NodeThresholdSeconds, $"{worst:E3} s");
+    }
+
+    [Theory]
+    [InlineData(OrbitalNode.Ascending, 15.0)]
+    [InlineData(OrbitalNode.Descending, 3.25)]
+    public void SunSynchronousOrbit_AboutMars(OrbitalNode node, double hours)
+    {
+        // BODY499_J2 of the fixture; the inclination of the closed form against the equator of IAU_MARS, the local time back
+        var mars = Mars;
+        var epoch = new TimeSystem.Time(2021, 2, 18, 0, 0, 0, TimeScale.TDB);
+        double a = 3800000.0, e = 0.001;
+        var orbit = mars.SunSynchronousOrbit(a, e, epoch, TimeSpan.FromHours(hours), node);
+        double n = mars.GetEphemeris(epoch, Stars.SunBody, Frames.Frame.ICRF, Aberration.LT).MeanMotion();
+        double expected = System.Math.Acos(2.0 * System.Math.Pow(a, 3.5) * System.Math.Pow(1 - e * e, 2) * n
+                                           / (3.0 * System.Math.Sqrt(mars.GM) * -mars.J2 * mars.EquatorialRadius * mars.EquatorialRadius));
         var sv = orbit.ToStateVector();
-        var h = sv.Position.Cross(sv.Velocity).Rotate(Frames.Frame.ICRF.ToFrame(mars.Frame, epoch).Rotation);
-        var node = Vector3.VectorZ.Cross(h);
-        Assert.Equal(mars.LocalSolarTime(System.Math.Atan2(node.Y, node.X), epoch), orbit.Ltan());
+        var q = Frames.Frame.ICRF.ToFrame(mars.Frame, epoch).Rotation;
+        var h = sv.Position.Cross(sv.Velocity).Rotate(q);
+        Assert.True(System.Math.Abs(System.Math.Acos(h.Z / h.Magnitude()) - expected) < 1e-12);
+        var read = node == OrbitalNode.Ascending ? orbit.Ltan() : orbit.Ltdn();
+        Assert.True(System.Math.Abs(LocalSolarTimeTests.DayDifference(read, hours * 3600.0)) <= 1e-7);
+        Assert.True(System.Math.Abs(sv.Position.Rotate(q).Z) < 1e-9 * sv.Position.Magnitude());
     }
 
     [Fact]
@@ -84,15 +119,21 @@ public class MarsLocalSolarTimeTests : IClassFixture<MarsAtBarycentreKernel>
         Assert.Equal("kind", Assert.Throws<ArgumentException>(() => orbit.Ltdn(SolarTimeKind.Mean)).ParamName);
         Assert.Equal("kind", Assert.Throws<ArgumentException>(() =>
             mars.SunSynchronousOrbit(3800000.0, 0.0, epoch, TimeSpan.FromHours(15), kind: SolarTimeKind.Mean)).ParamName);
-        // No BODY499_J2 in the kernels of the tests
-        Assert.Throws<InvalidOperationException>(() => mars.SunSynchronousOrbit(3800000.0, 0.0, epoch, TimeSpan.FromHours(15)));
+        // No sun-synchronous inclination far from Mars
+        Assert.Equal("semiMajorAxis", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            mars.SunSynchronousOrbit(30000000.0, 0.0, epoch, TimeSpan.FromHours(15))).ParamName);
     }
 }
 
-/// <summary>An SPK of Mars (499) at its barycentre (4), zero offset, from 1999 to 2051, loaded for one class.</summary>
+/// <summary>
+/// An SPK of Mars (499) at its barycentre (4), zero offset, from 1999 to 2051, and a text kernel of BODY499_J2, which no
+/// kernel of Data/SolarSystem defines (1.9566e-3, Konopliv et al. 2016's C20 unnormalized, a test input), loaded for one
+/// class.
+/// </summary>
 public sealed class MarsAtBarycentreKernel : IDisposable
 {
     private readonly FileInfo _file;
+    private readonly FileInfo _j2;
 
     public MarsAtBarycentreKernel()
     {
@@ -106,10 +147,15 @@ public sealed class MarsAtBarycentreKernel : IDisposable
             .ToArray();
         SpiceApi.Instance.WriteEphemeris(_file, 499, states);
         SpiceApi.Instance.LoadKernels(_file);
+        _j2 = new FileInfo(Path.Combine(Path.GetTempPath(), $"mars_j2_{Guid.NewGuid():N}.tpc"));
+        File.WriteAllText(_j2.FullName, "KPL/PCK\n\\begindata\nBODY499_J2 = ( 1.9566D-3 )\n\\begintext\n");
+        SpiceApi.Instance.LoadKernels(_j2);
     }
 
     public void Dispose()
     {
+        SpiceApi.Instance.UnloadKernels(_j2);
+        _j2.Delete();
         SpiceApi.Instance.UnloadKernels(_file);
         _file.Delete();
     }
