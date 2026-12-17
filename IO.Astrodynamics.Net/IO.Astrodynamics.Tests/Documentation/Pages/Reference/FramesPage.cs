@@ -75,4 +75,16 @@ internal static class FramesPage
         var positionIcrf = positionItrs.Rotate(itrsToIcrf.Rotation);
         #endregion
     }
+
+    // docs/reference/frames.md, "Example": the ITRS as the Earth's frame of the process (#994)
+    internal static void Block03(Time epoch, StateVector state)
+    {
+        #region docs/reference/frames.md:3
+        // Inputs: epoch (Time), state (StateVector), an orbit about the Earth
+        Configuration.Instance.SetEarthOrientationParameters(IersEarthOrientationParameters.Load("finals2000A.all"));
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);   // earth.Frame is the ITRS of the file
+        var geodetic = state.ToPlanetodetic();                  // in the ITRS
+        var groundToIcrf = earth.Frame.GetStateOrientationToIcrf(epoch);
+        #endregion
+    }
 }
