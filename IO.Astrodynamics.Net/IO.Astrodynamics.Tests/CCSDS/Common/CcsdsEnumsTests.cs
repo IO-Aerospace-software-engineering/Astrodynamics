@@ -47,6 +47,14 @@ namespace IO.Astrodynamics.Tests.CCSDS.Common
         [InlineData(CcsdsReferenceFrame.ECLIPB1950, "ECLIPB1950")]
         [InlineData(CcsdsReferenceFrame.B1950, "B1950")]
         [InlineData(CcsdsReferenceFrame.FK4, "FK4")]
+        [InlineData(CcsdsReferenceFrame.ITRF, "ITRF")]
+        [InlineData(CcsdsReferenceFrame.Itrf1993, "ITRF-93")]
+        [InlineData(CcsdsReferenceFrame.Itrf1997, "ITRF-97")]
+        [InlineData(CcsdsReferenceFrame.ITRF2000, "ITRF2000")]
+        [InlineData(CcsdsReferenceFrame.ITRF2005, "ITRF2005")]
+        [InlineData(CcsdsReferenceFrame.ITRF2008, "ITRF2008")]
+        [InlineData(CcsdsReferenceFrame.ITRF2014, "ITRF2014")]
+        [InlineData(CcsdsReferenceFrame.ITRF2020, "ITRF2020")]
         public void CcsdsReferenceFrame_HasCorrectDescriptions(CcsdsReferenceFrame frame, string expectedDescription)
         {
             var description = GetEnumDescription(frame);
@@ -68,7 +76,9 @@ namespace IO.Astrodynamics.Tests.CCSDS.Common
             Assert.Contains(CcsdsReferenceFrame.ECLIPB1950, values);
             Assert.Contains(CcsdsReferenceFrame.B1950, values);
             Assert.Contains(CcsdsReferenceFrame.FK4, values);
-            Assert.Equal(9, values.Length);
+            // The ITRF names of #994, appended after FK4 so that the earlier values keep their numbers
+            Assert.Equal(9, (int)CcsdsReferenceFrame.ITRF);
+            Assert.Equal(17, values.Length);
         }
 
         [Theory]

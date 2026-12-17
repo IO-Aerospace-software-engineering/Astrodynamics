@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Ccsds;
 /// </summary>
 /// <remarks>
 /// <see cref="Frame.ICRF"/> is the SPICE frame <c>J2000</c>, which the library treats as the ICRF axes: its CCSDS name is
-/// <c>ICRF</c>. Every other frame keeps its name, which is the CCSDS one for <see cref="Frame.GCRF"/> (<c>GCRF</c>),
+/// <c>ICRF</c>. An <see cref="ItrsFrame"/> is written <c>ITRF2000</c> (#994). Every other frame keeps its name, which is the CCSDS one for <see cref="Frame.GCRF"/> (<c>GCRF</c>),
 /// <see cref="Frame.TEME"/> (<c>TEME</c>), <c>ITRF93</c>, <c>ECLIPJ2000</c>, <c>B1950</c> and <c>FK4</c>, the values of
 /// <see cref="CcsdsReferenceFrame"/>. Before 11.0.0 the writers wrote <c>J2000</c>, which no CCSDS list holds and
 /// <c>OpmValidator</c> reported as not a standard CCSDS frame. The reader maps <c>ICRF</c> and <c>GCRF</c> back onto
@@ -24,8 +24,15 @@ internal static class CcsdsFrameNames
     internal const string Icrf = "ICRF";
 
     /// <summary>
+    /// The name written for a state in the ITRS (an <see cref="ItrsFrame"/>, #994): <c>ITRF2000</c>, the realization the
+    /// design of #994 proposes until the SANA registry is read (its spellings, and the realization of IERS Bulletin A, to
+    /// be verified by S. Guillet). Every ITRF name is read back as the Earth's body-fixed frame of the process.
+    /// </summary>
+    internal const string Itrs = "ITRF2000";
+
+    /// <summary>
     /// The CCSDS name of a frame: <c>ICRF</c> for the SPICE frame <c>J2000</c> (<see cref="Frame.ICRF"/>, in any letter case),
-    /// the frame's own name otherwise.
+    /// <see cref="Itrs"/> (<c>ITRF2000</c>) for an <see cref="ItrsFrame"/> (#994), the frame's own name otherwise.
     /// </summary>
     /// <param name="frame">The frame.</param>
     /// <returns>The name to write under <c>REF_FRAME</c> or <c>MAN_REF_FRAME</c>.</returns>
@@ -33,13 +40,19 @@ internal static class CcsdsFrameNames
     internal static string ToCcsdsName(Frame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        if (frame is ItrsFrame)
+        {
+            return Itrs;
+        }
+
         return string.Equals(frame.Name, Frame.ICRF.Name, StringComparison.OrdinalIgnoreCase) ? Icrf : frame.Name;
     }
 
     /// <summary>
     /// The frame of a <c>REF_FRAME</c>: CCSDS <c>ICRF</c>, <c>GCRF</c> and <c>EME2000</c> onto <see cref="Frame.ICRF"/> (the
-    /// ~23 mas frame bias of EME2000 ignored), <c>TEME</c> onto <see cref="Frame.TEME"/>, <c>ITRF93</c> onto the SPICE frame
-    /// of that name, any other value the frame of its name, trimmed (#749).
+    /// ~23 mas frame bias of EME2000 ignored), <c>TEME</c> onto <see cref="Frame.TEME"/>, every ITRF name
+    /// (<see cref="IsItrf"/>) onto the Earth's body-fixed frame of the process (<see cref="EarthFixedFrame"/>, #994), any
+    /// other value the frame of its name, trimmed (#749).
     /// </summary>
     /// <param name="frame">The parsed frame, null when the value is none of <see cref="CcsdsReferenceFrame"/>.</param>
     /// <param name="name">The value of <c>REF_FRAME</c> as the message gives it.</param>
@@ -50,7 +63,27 @@ internal static class CcsdsFrameNames
         CcsdsReferenceFrame.EME2000 => Frame.ICRF,
         CcsdsReferenceFrame.GCRF => Frame.ICRF,
         CcsdsReferenceFrame.TEME => Frame.TEME,
-        CcsdsReferenceFrame.ITRF93 => new Frame("ITRF93"),
+        { } itrf when IsItrf(itrf) => EarthFixedFrame(),
         _ => new Frame(name.Trim())
     };
+
+    /// <summary>
+    /// Whether a <c>REF_FRAME</c> names the ITRF: <c>ITRF93</c> (SPICE's spelling), <c>ITRF</c>, <c>ITRF-93</c>,
+    /// <c>ITRF-97</c>, <c>ITRF2000</c>, <c>ITRF2005</c>, <c>ITRF2008</c>, <c>ITRF2014</c> and <c>ITRF2020</c> (#994).
+    /// </summary>
+    /// <param name="frame">The parsed frame.</param>
+    /// <returns>True for an ITRF name.</returns>
+    internal static bool IsItrf(CcsdsReferenceFrame frame) => frame is CcsdsReferenceFrame.ITRF93 or CcsdsReferenceFrame.ITRF
+        or CcsdsReferenceFrame.Itrf1993 or CcsdsReferenceFrame.Itrf1997 or CcsdsReferenceFrame.ITRF2000
+        or CcsdsReferenceFrame.ITRF2005 or CcsdsReferenceFrame.ITRF2008 or CcsdsReferenceFrame.ITRF2014
+        or CcsdsReferenceFrame.ITRF2020;
+
+    /// <summary>
+    /// The Earth's body-fixed frame of the process, the frame every ITRF name of a message is read in (#994, choice E):
+    /// the ITRS of <see cref="Configuration.EarthOrientationParameters"/> when they are set (an explicit <c>ITRF93</c>
+    /// then reinterpreted by up to 27 cm, on purpose), otherwise SPICE's <c>ITRF93</c>, the frame <c>ITRF93</c> gave
+    /// before, bit for bit.
+    /// </summary>
+    /// <returns>The frame.</returns>
+    internal static Frame EarthFixedFrame() => (Frame)Configuration.Instance.EarthFixedFrame ?? new Frame("ITRF93");
 }
