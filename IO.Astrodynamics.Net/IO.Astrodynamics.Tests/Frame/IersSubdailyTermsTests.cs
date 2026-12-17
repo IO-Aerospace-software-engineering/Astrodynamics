@@ -58,8 +58,8 @@ public class IersSubdailyTermsTests
         Assert.True(largestPole > 500.0 && largestUt1 > 50.0);
         // The rounding of the merged sums by products against the routines' own loops: measured 1.24e-12 µas (x_p),
         // 9.4e-13 µas (y_p) and 9.5e-14 µs on Linux x64, 2026-12-17 (1.77e-12, 1.19e-12 µas and 1.36e-13 µs on the 100000
-        // epochs of the tool's dump), twice each; to be confirmed by the CI logs of Windows and macOS arm64, whose SinCos
-        // may differ from glibc's by an ulp
+        // epochs of the tool's dump), twice each; the same on Windows x64 and macOS arm64
+        // (CI run 50045887092, 2026-12-17)
         Assert.True(worstX < 2.5e-12, $"x_p deviates by {worstX:E3} µas");
         Assert.True(worstY < 1.9e-12, $"y_p deviates by {worstY:E3} µas");
         Assert.True(worstUt1 < 1.9e-13, $"UT1 deviates by {worstUt1:E3} µs");

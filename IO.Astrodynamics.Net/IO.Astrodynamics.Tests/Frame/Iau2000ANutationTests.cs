@@ -150,8 +150,8 @@ public class Iau2000ANutationTests
         Assert.Equal(0, allocated);
     }
 
-    // Thresholds: twice the worst measured over the 400 epochs on Linux x64, 2026-12-17 (to be confirmed on Windows and
-    // macOS arm64 by the CI logs, which print the worst of each test):
+    // Thresholds: twice the worst measured over the 400 epochs on Linux x64, 2026-12-17, the same on Windows x64 and
+    // macOS arm64 (CI run 50045887092, 2026-12-17, whose logs print the worst of each test):
     // - dpsi, deps against iauNut00a and iauNut06a: measured 2.71e-20 rad (dpsi) and 1.36e-20 rad (deps), the evaluation
     //   by table against SOFA's term-by-term sum (no reduction of the arguments, the angle-addition recurrence).
     private const double NutationTolerance = 5.5e-20;

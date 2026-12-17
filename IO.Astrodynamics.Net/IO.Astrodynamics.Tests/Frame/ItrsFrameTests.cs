@@ -113,8 +113,8 @@ public class ItrsFrameTests
         _output.WriteLine($"against SOFA's IERS conventional rotation: ITRS {itrs:E3} rad, TIRS {tirs:E3} rad, CIRS {cirs:E3} rad");
         // The same model and the same EOP on both sides (#993), so the resolution of the dates in double, as the ERA of
         // Iau2006SofaSweepTests: measured 8.4e-12, 8.4e-12 and 1.1e-14 rad on Linux x64,
-        // 2026-12-17 (the ITRS's 8.4e-12 of the IAU 2006/2000B emulation before #993), twice each; to be confirmed by the CI logs
-        // of Windows x64 and macOS arm64
+        // 2026-12-17 (the ITRS's 8.4e-12 of the IAU 2006/2000B emulation before #993), twice each; the same on
+        // Windows x64 and macOS arm64 (CI run 50045887092, 2026-12-17)
         Assert.True(itrs < 1.7e-11, $"ITRS deviates from SOFA by {itrs:E3} rad");
         Assert.True(tirs < 1.7e-11, $"TIRS deviates from SOFA by {tirs:E3} rad");
         Assert.True(cirs < 2.2e-14, $"CIRS deviates from SOFA by {cirs:E3} rad");
