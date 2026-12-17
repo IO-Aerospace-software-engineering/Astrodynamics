@@ -14,9 +14,13 @@
 !                                              max and RMS of each correction and of the differences between models over
 !                                              a grid of STEPMIN minutes; with SHIFT_S, the change of each correction when
 !                                              its MJD argument is moved by SHIFT_S seconds (UTC -> TT: 69.184 s)
+!   subdaily_ref json N MJD0 MJD1 FILE         the reference of the library's IersSubdailyTerms: N epochs (the generator of
+!                                              dump, another seed) and the corrections of `corrections`, as JSON
+!   subdaily_ref at FILE                       one MJD of UTC per line of FILE; prints `mjd dxp dyp dut1` per line, the
+!                                              corrections of `corrections` (for tools/sofa_reference/itrs_ref.c)
 program subdaily_ref
   implicit none
-  character(len=64) :: mode, a1, a2, a3, a4, a5
+  character(len=1024) :: mode, a1, a2, a3, a4, a5
   integer :: n
   double precision :: m0, m1, step, shift
 
@@ -39,8 +43,17 @@ program subdaily_ref
       call get_command_argument(5, a5); read (a5, *) shift
     end if
     call stats(m0, m1, step, shift)
+  case ('json')
+    call get_command_argument(2, a1); read (a1, *) n
+    call get_command_argument(3, a2); read (a2, *) m0
+    call get_command_argument(4, a3); read (a3, *) m1
+    call get_command_argument(5, a4)
+    call json(n, m0, m1, trim(a4))
+  case ('at')
+    call get_command_argument(2, a1)
+    call at(trim(a1))
   case default
-    print *, 'mode: tests | dump | stats'
+    print *, 'mode: tests | dump | stats | json | at'
   end select
 
 contains
@@ -62,6 +75,67 @@ contains
     call ORTHO_EOP(mjd, eop)
     c(9) = eop(1); c(10) = eop(2); c(11) = eop(3)
   end subroutine all
+
+  ! The corrections the library adds to the interpolated EOP (#993, choice D), at an MJD of UTC: x_p, y_p the sum
+  ! PMUT1_OCEANS + PM_GRAVI of interp.f in radians (the Fortran's arcseconds times pi / 648000, in double), UT1 the
+  ! PMUT1_OCEANS correction (s) plus UTLIBR (us times 1e-6), in seconds
+  subroutine corrections(mjd, xp, yp, ut1)
+    double precision, intent(in) :: mjd
+    double precision, intent(out) :: xp, yp, ut1
+    double precision, parameter :: as2r = 3.141592653589793238462643d0 / 648000d0
+    double precision :: cx, cy, cu, cl, gx, gy, du, dl
+    call PMUT1_OCEANS(mjd, cx, cy, cu, cl)
+    call PM_GRAVI(mjd, gx, gy)
+    call UTLIBR(mjd, du, dl)
+    xp = (cx + gx) * as2r
+    yp = (cy + gy) * as2r
+    ut1 = cu + du * 1d-6
+  end subroutine corrections
+
+  subroutine json(n, m0, m1, file)
+    integer, intent(in) :: n
+    double precision, intent(in) :: m0, m1
+    character(len=*), intent(in) :: file
+    integer :: i, u
+    integer(kind=8) :: s
+    double precision :: mjd, r, xp, yp, ut1
+    open (newunit=u, file=file, status='replace', action='write')
+    write (u, '(a)') '{'
+    write (u, '(a)') '"source": "tools/subdaily_eop_reference/subdaily_ref.f90 json: interp.f PMUT1_OCEANS + PM_GRAVI '// &
+      '(xp, yp, rad), PMUT1_OCEANS + UTLIBR (ut1, s), at the MJD of UTC, gfortran",'
+    write (u, '(a)') '"epochs": ['
+    s = 20261217_8
+    do i = 1, n
+      s = s * 6364136223846793005_8 + 1442695040888963407_8
+      r = dble(ishft(s, -11)) / 9007199254740992d0
+      mjd = m0 + (m1 - m0) * r
+      call corrections(mjd, xp, yp, ut1)
+      if (i < n) then
+        write (u, '(a,es25.17e3,a,es25.17e3,a,es25.17e3,a,es25.17e3,a)') '{"mjd": ', mjd, ', "xp": ', xp, ', "yp": ', yp, &
+          ', "ut1": ', ut1, '},'
+      else
+        write (u, '(a,es25.17e3,a,es25.17e3,a,es25.17e3,a,es25.17e3,a)') '{"mjd": ', mjd, ', "xp": ', xp, ', "yp": ', yp, &
+          ', "ut1": ', ut1, '}'
+      end if
+    end do
+    write (u, '(a)') ']'
+    write (u, '(a)') '}'
+    close (u)
+  end subroutine json
+
+  subroutine at(file)
+    character(len=*), intent(in) :: file
+    integer :: u, ios
+    double precision :: mjd, xp, yp, ut1
+    open (newunit=u, file=file, status='old', action='read')
+    do
+      read (u, *, iostat=ios) mjd
+      if (ios /= 0) exit
+      call corrections(mjd, xp, yp, ut1)
+      write (*, '(4es26.17e3)') mjd, xp, yp, ut1
+    end do
+    close (u)
+  end subroutine at
 
   subroutine tests()
     double precision :: pm(2), du, dl, eop(3), l, lp, f, d, om, h(12), cx, cy, cu, cl

@@ -4,7 +4,8 @@ Scope item 3 of #993: the diurnal and semi-diurnal corrections of the polar moti
 daily Earth orientation parameters (EOP) after their interpolation. This directory measures them for the design: what
 each IERS routine implements, their time arguments, their size from 1990 to 2040, and a C# prototype checked against
 the gfortran-compiled IERS routines. It is a developer tool, run by hand; the build and the tests never run it, and the
-C# project is not in the solution. Figures measured 2026-12-16.
+C# project is not in the solution. Figures measured 2026-12-16. Since the implementation (2026-12-17) it also generates the
+library's coefficients and the reference of its tests (section 7).
 
 ## Sources (not committed)
 
@@ -38,6 +39,8 @@ $O/subdaily_ref tests                                   # the test cases of the 
 $O/subdaily_ref stats 47892 66154 7                     # 1990-01-01 to 2040-01-01, every 7 min
 $O/subdaily_ref stats 47892 66154 7 69.184              # the change of each correction for an MJD moved by TT - UTC
 $O/subdaily_ref dump 100000 47892 66154 $O/dump.txt     # 100000 pseudo-random epochs, raw outputs
+$O/subdaily_ref json 2000 47892 66154 $O/subdaily_reference.json   # the reference of the library's tests (section 7)
+$O/subdaily_ref at $O/mjds.txt                          # the corrections at the MJDs of a file (section 7)
 
 dotnet build -c Release tools/subdaily_eop_reference/prototype --artifacts-path $O/artifacts
 P="dotnet $O/artifacts/bin/SubdailyEopReference/release/SubdailyEopReference.dll"
@@ -45,6 +48,9 @@ $P tables $E $E/icc5.txt $E/icc8.txt                    # read the tables from t
 $P compare $E $O/dump.txt                               # the C# ports against gfortran
 $P timeargs $E 47892 66154 7                            # the time scales of the arguments
 $P bench $E                                             # the cost of a call
+$P generate $E $O/dump.txt IO.Astrodynamics.Net/IO.Astrodynamics/Frames/IersSubdailyTermsData.cs   # section 7
+dotnet build -c Release tools/subdaily_eop_reference/prototype --artifacts-path $O/artifacts      # again, with the library
+$P library $E $O/dump.txt                               # the library's IersSubdailyTerms against gfortran, its cost
 ```
 
 `subdaily_ref tests` reproduces every test case of the routine headers to the 18 digits printed (PMSDNUT2 at MJD 54335,
@@ -247,6 +253,52 @@ double) read `GetXp`, `GetYp`, `GetDeltaUT1` without them.
   interp.f measured; its peak-to-peak "about 0.105 mas" (measured: 3.72 µs ≈ 0.056 mas amplitude).
 - Whether a later interp.f includes UTLIBR: to be verified by S. Guillet (the file measured says "Corrected: September
   2007").
+
+## 7. The library's implementation (#993, choice D)
+
+`IO.Astrodynamics.Net/IO.Astrodynamics/Frames/IersSubdailyTerms.cs` (internal) holds the corrections the library adds to
+the interpolated EOP, `IersSubdailyTerms.Evaluate(double mjdUtc, out double xp, out double yp, out double ut1)`: x_p, y_p
+in radians, `PMUT1_OCEANS` + `PM_GRAVI` of interp.f, and UT1 in seconds, `PMUT1_OCEANS` + `UTLIBR`, all at the MJD of UTC
+the interpolation uses (section 2). It is the merged form by products of section 4: the 71 ocean arguments of interp.f,
+the 10 `PM_GRAVI` coefficients added to the x_p, y_p coefficients of their argument, 6 SinCos per call. Two details of the
+arguments:
+
+- `PM_GRAVI`'s l′ (the sign of its T³ term flipped) is not computed: its 10 rows have a multiplier 0 on l′, and `PM_GRAVI`
+  evaluated on the ocean arguments is `PM_GRAVI` bit for bit on the 100000 epochs of the dump (`generate` prints it).
+- `UTLIBR` takes FUNDARG's Ω (−6962890.5431″/cy against interp.f's −6962890.2665″/cy) and its own GMST: evaluated on
+  interp.f's arguments it differs from `UTLIBR` by up to 3.726e-6 µs (1.7e-9 m) on the dump. So each `UTLIBR` term is
+  turned by the difference of its own argument from interp.f's (computed from both sets of arguments, reduced to
+  (−π, π], at most 1.1e-6 rad from 1990 to 2040; its sine and cosine by their Taylor series to the third order).
+
+**The generator.** The mode `generate` of the prototype reads the DATA statements of `PMUT1_OCEANS`, `PM_GRAVI` (interp.f)
+and `UTLIBR` (UTLIBR.F) with `FortranDataTables`, as gfortran holds them (single precision widened), checks the row counts,
+the distinct arguments, the multipliers within −3 to 3 and that every libration argument is an ocean argument, and
+refuses to write unless the ports of the three routines on those tables reproduce gfortran bit for bit on every epoch of
+the dump (100000 epochs, 1990-2040). It then writes `IersSubdailyTermsData.cs` (internal), each coefficient in its
+shortest round-trip form (`"R"`, read back to the bit), with the provenance and the licence statement in its header.
+
+**The modes of `subdaily_ref` for the library.** Both evaluate one subroutine, `corrections`: x_p, y_p =
+(`PMUT1_OCEANS` + `PM_GRAVI`, arcseconds) × π/648000 in double, UT1 = `PMUT1_OCEANS` (s) + `UTLIBR` (µs) × 1e-6.
+- `json N MJD0 MJD1 FILE`: N epochs of the dump's generator (another seed), `{"mjd", "xp", "yp", "ut1"}` with 18
+  significant digits. `IO.Astrodynamics.Tests/Data/SubdailyReference/subdaily_reference.json` is
+  `json 2000 47892 66154`, read by `IersSubdailyTermsTests`; regenerated only for an intended change.
+- `at FILE`: one MJD of UTC per line of FILE (any Fortran real, e.g. `%.17g`), printed back with `dxp dyp dut1` in the
+  same units, one line per MJD, `4es26.17e3` (18 significant digits), for `tools/sofa_reference/itrs_ref.c`, which builds
+  the SOFA reference of the full IERS rotation with the same corrections.
+
+**The mode `library`** (built when `IersSubdailyTermsData.cs` exists: the project then compiles the library's two files)
+gives, on the 100000 epochs of the dump against gfortran (Linux x64, 2026-12-17):
+
+| | max \|library − gfortran\| | equal doubles |
+|---|---|---|
+| x_p | 1.770e-12 µas | 9919 |
+| y_p | 1.194e-12 µas | 9539 |
+| UT1 | 1.355e-13 µs | 7674 |
+
+and on the 2000 epochs of the test's JSON 1.24e-12 µas, 9.4e-13 µas and 9.5e-14 µs (the test's thresholds twice those,
+to be confirmed by the CI logs of Windows and macOS arm64). Cost: 864 to 888 ns per call (min), 926 to 961 ns (median),
+0 B allocated, against 898 / 925 ns for the prototype's merged form by products measured in the same session (the
+extra arithmetic of the `UTLIBR` turn is within the noise of this VM; 775 ns was measured on 2026-12-16).
 
 ## Licences (verbatim; their use, the coefficients of the Conventions' tables carried as numbers in code, confirmed by S. Guillet, 2026-12-17)
 

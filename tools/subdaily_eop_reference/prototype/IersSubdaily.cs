@@ -160,6 +160,50 @@ internal sealed class IersSubdaily
         return dut1;
     }
 
+    /// <summary>
+    /// UTLIBR evaluated on the arguments of PMUT1_OCEANS (interp.f's Ω and GMST) instead of its own: what a merged form
+    /// that does not turn the libration terms by the difference of the arguments would give (µs).
+    /// </summary>
+    public double UtlibrOnInterpArguments(double rmjd)
+    {
+        Span<double> arg = stackalloc double[6];
+        InterpArguments(rmjd, arg, gravi: false);
+        double dut1 = 0.0;
+        var iarg = _utlibr.Multipliers;
+        for (int j = 0; j < iarg.Length; j++)
+        {
+            double angle = 0.0;
+            for (int i = 0; i < 6; i++)
+                angle = angle + iarg[j][i] * arg[i];
+            angle = angle % TwoPi;
+            dut1 = dut1 + _uS[j] * Math.Sin(angle) + _uC[j] * Math.Cos(angle);
+        }
+
+        return dut1;
+    }
+
+    /// <summary>PM_GRAVI evaluated on the arguments of PMUT1_OCEANS (the sign of its l' T³ term not flipped), arcseconds.</summary>
+    public void PmGraviOnOceanArguments(double rjd, out double corX, out double corY)
+    {
+        Span<double> arg = stackalloc double[6];
+        InterpArguments(rjd, arg, gravi: false);
+        corX = 0.0; corY = 0.0;
+        var narg = _gravi.Multipliers;
+        for (int j = 0; j < narg.Length; j++)
+        {
+            double ag = 0.0;
+            for (int i = 0; i < 6; i++)
+                ag = ag + narg[j][i] * arg[i];
+            ag = ag % (4.0 * HalfPi);
+            double c = Math.Cos(ag), s = Math.Sin(ag);
+            corX = corX + _gXc[j] * c + _gXs[j] * s;
+            corY = corY + _gYc[j] * c + _gYs[j] * s;
+        }
+
+        corX = corX * 1.0e-6;
+        corY = corY * 1.0e-6;
+    }
+
     // GMST + π as PMSDNUT2.F and UTLIBR.F compute it (from the MJD of GMST), the Delaunay arguments of FUNDARG.F (from
     // the MJD of the Delaunay arguments): one MJD for both in the Fortran
     private static void ConventionsArguments(double mjdGmst, double mjdDelaunay, Span<double> arg)
