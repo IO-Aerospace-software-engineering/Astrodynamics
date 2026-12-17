@@ -330,10 +330,10 @@ S. Guillet, 2026-12-17):
 - **Without the setting** every result is the same as before, bit for bit.
 
 Measured on Linux x64 (2026-12-17, the implementation with the IERS conventional rotation of #993): a grid of the Earth's
-orientation for a day (1441 points every 60 s, which a propagation reads once) in 52.9 µs a point for the ITRS (IAU
-2006/2000A, the celestial pole offsets and the sub-daily terms) against 2.0 µs for SPICE's batched read; a LEO day with
-EGM2008 and NRLMSISE-00 builds its propagator about 72 ms slower (83.5 ms against 10.1 ms at 10×10), runs in the same
-time and the same steps, and moves by 2.6 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
+orientation for a day (1441 points every 60 s, which a propagation reads once) in 12.3 µs a point for the ITRS (IAU
+2006/2000A, the celestial pole offsets and the sub-daily terms; one evaluation of the chain a point) against 1.8 µs for
+SPICE's batched read (Release build); a LEO day with EGM2008 and NRLMSISE-00 builds its propagator 15 to 23 ms slower
+(31.5 ms against 8.0 ms at 10×10, 22.9 ms against 7.9 ms at 70×70), runs in the same time and the same steps, and moves by 2.6 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
 Earth and in SSB mode, on Linux x64, Windows x64 and macOS arm64); a grid read for a managed frame takes no SPICE lock.
 The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost 0.6 to 2.3
 times `gfoclt` and 1.2 to 3.7 times `gftfov`, the coordinate searches 1.0 to 1.1 times `gfposc` (CI run 50106474510, the
