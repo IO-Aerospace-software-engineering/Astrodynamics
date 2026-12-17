@@ -20,14 +20,14 @@ namespace IO.Astrodynamics.Tests.Surface;
 public class SubPointGeometryTests : IClassFixture<SubPointReference>
 {
     // Thresholds, relative to the equatorial radius (and to the distance of the position for the altitude): twice the
-    // worst measured on Linux (2026-12-17: near point 3.9e-16, altitude 3.7e-16, intercept 3.7e-16), to be confirmed on
-    // Windows and macOS arm64 from the CI logs, which print the measured values
+    // worst measured on Linux, Windows and macOS arm64 (CI runs 50045322211 and 50049200544, 2026-12-17, the three alike:
+    // near point 3.9e-16, altitude 3.7e-16, intercept 3.7e-16)
     private const double NearPointTolerance = 7.8e-16;
     private const double AltitudeTolerance = 7.5e-16;
     private const double InterceptTolerance = 7.5e-16;
 
     // On the triaxial ellipsoids: the residual of the implicit equation and the sine of the angle between the normal
-    // and the line to the position, twice the worst measured on Linux (to be confirmed from the CI logs)
+    // and the line to the position, twice the worst measured on Linux, Windows and macOS arm64 (the same CI runs, alike)
     private const double ResidualTolerance = ResidualMeasured * 2.0;
     private const double NormalTolerance = NormalMeasured * 2.0;
     private const double ResidualMeasured = 1.25e-14;
