@@ -115,7 +115,7 @@ default `NullEop` (`Frame.TIRS`, `new TirsFrame()`):
 SPICE body-fixed frames, such as `ITRF93` with `earth_latest_high_prec.bpc`, include the EOP and are
 not affected. With the IERS values of `IersEarthOrientationParameters`, `ItrsFrame` is SOFA's IERS conventional rotation
 (IAU 2006/2000A with dX/dY, #993) to 8.4e-12 rad given the same EOP; with Bulletin A against the EOP of IERS 20 C04 it is
-within 7.2 cm (RMS 1.16 cm) from 2010 to 2026, Bulletin A's own UT1 the largest part, and within 28 cm of SPICE's `ITRF93`
+within 7.2 cm (RMS 1.16 cm) from 2010 to 2026, Bulletin A's own UT1 the largest part, and within 27.5 cm of SPICE's `ITRF93`
 (finals2000A from 2016-12 to 2026-02); see [The ITRS](reference/frames.md#the-itrs). Before #993 (IAU 2006/2000B, no
 dX/dY, no sub-daily terms), 3.6 cm from the conventional rotation with the EOP of 20 C04.
 

@@ -273,7 +273,7 @@ corrected read at the start of the coverage can fall just before it.
 |---------|-----------|---------|
 | SOFA's IERS conventional rotation (the route of `iauC2t06a`, IAU 2006/2000A, dX/dY), the same EOP, sub-daily terms included on both sides | finals2000A, 2016-12 to 2017-01 and 2025-01 to 2027-12 | 8.4e-12 rad, 0.05 mm (the resolution of the dates); CIRS 1.1e-14 rad |
 | SOFA's IERS conventional rotation with the EOP of IERS 20 C04, no sub-daily terms on either side | finals2000A's Bulletin A, 2010 to 2026 | 2.31 mas, 7.2 cm (RMS 1.16 cm), Bulletin A's own UT1 against C04 (2023 to 2026: 1.34 mas, 4.2 cm, RMS 1.23 cm; 1.64 and 1.81 cm RMS before #993) |
-| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 28 cm |
+| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.9 mas, 27.5 cm (RMS 21 cm; 8.7 mas, 26.8 cm before #993), the file of 2026-12-16 |
 | Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
 | Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, confirmed by S. Guillet, 2026-12-05) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
 | `new TirsFrame(eop)`, real UT1 and no polar motion | IERS 20 C04, 2000 to 2026 | 17 m |

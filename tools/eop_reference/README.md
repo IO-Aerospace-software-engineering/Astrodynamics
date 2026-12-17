@@ -183,3 +183,12 @@ the mean dX of Bulletin A, Bulletin B and 20 C04 and the RMS of A − C04 and B 
 B's dX drifts from −17.4 mas (1973, RMS 17.6 mas from C04, A 0.74) through −2.9 mas (1980; 4.1 against 0.89) to
 RMS 2.65 against 0.55 (1985), 1.40 against 0.32 (1990) and 0.46 against 0.29 (1995); C04 has no offsets before 1984.
 B's offsets before about 1984 are of another reference, and B is further from C04 than A up to 2022.
+
+### The conventional ITRS against SPICE's ITRF93 (`itrf93_conventional`, #993)
+
+`tools/eop_reference/itrf93_conventional` is a console program on the library (`dotnet run -c Release --
+<Data/SolarSystem> <finals2000A.all>`, the native library copied next to it as for the tests): `new ItrsFrame(eop)`, the
+IERS conventional rotation of #993 (IAU 2006/2000A, dX/dY, the sub-daily terms), against SPICE's `ITRF93` of
+`earth_latest_high_prec.bpc` from 2016-12-01 to 2026-02-12 every 1.31 days, the span of the mode `spicefinals` above.
+Measured 2026-12-17 with the `finals2000A.all` of 2026-12-16: 8.88 mas (0.275 m) at most, RMS 0.209 m, on 2565 epochs
+(8.66 mas, 26.8 cm, for the IAU 2006/2000B model before #993).
