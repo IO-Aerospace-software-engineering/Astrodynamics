@@ -9,7 +9,11 @@
  *   - the ray (given in J2000), unaberrated for "+S": by default the exact inverse of stelab_c (stlabx_c on
  *     transmission) for the observer's SSB velocity, found by fixed-point iteration; a second argument 0 or 1 selects the
  *     rejected candidates (stlabx_c on reception, stelab_c on transmission; stelab_c with -v);
- *   - the target at the light time of its centre (spkezp_c without stellar aberration), then at the light time of the
+ *   - the first estimate: spkezp_c's position of the target centre (without stellar aberration), which spkltc reads at
+ *     its previous light-time iterate, with the orientation at the light time it returns (R8: reading the position at
+ *     the returned light time instead left up to 0.96 m near the limb with LT and XLT, the "unexplained" gap of the
+ *     design); without correction, spkezp_c's geometric position;
+ *   - the target at the light time of its centre, then at the light time of the
  *     point where the ray meets its ellipsoid read there (surfpt_c), once for LT and XLT, iterated for CN and XCN until
  *     the light time changes by no more than 1e-17 of itself (ten iterations at most); where the ray misses, the light
  *     time of a point of the ray near the ellipsoid (three candidates below);
@@ -150,7 +154,16 @@ static Intercept my_sincpt(const char *abcorr, int trg, const char *fixref, doub
         spkezp_c(trg, et, "J2000", loc, obs, ptarg, &lt);
         r.reads++;
         int found;
-        read_target(trg, fixref, et, sign, lt, stobs, ray, vertex, dir, &epoch);
+        /* R8, the first estimate: spkezp's position, read at its previous light-time iterate, with the orientation at
+           the light time it returns, the distance of that position (spkltc's), as ApparentPositionReader.Position */
+        {
+            double rot[3][3];
+            epoch = et + sign * lt;
+            pxform_c("J2000", fixref, epoch, rot);
+            mxv_c(rot, ptarg, vertex);
+            vminus_c(vertex, vertex);
+            mxv_c(rot, ray, dir);
+        }
         double d = surface_distance(vertex, dir, missRule, 0, &found, r.spoint);
         if (!found && extraStepOnMiss) {
             lt = d / C_LIGHT;
@@ -174,7 +187,18 @@ static Intercept my_sincpt(const char *abcorr, int trg, const char *fixref, doub
         }
     }
 final:
-    read_target(trg, fixref, et, sign, lt, stobs, ray, vertex, dir, &epoch);
+    if (!c.uselt) {
+        /* without correction, spkezp's geometric position, as sincpt reads it (the order of its sums) */
+        double ptarg[3], lt0, rot[3][3];
+        spkezp_c(trg, et, "J2000", "NONE", obs, ptarg, &lt0);
+        pxform_c("J2000", fixref, et, rot);
+        mxv_c(rot, ptarg, vertex);
+        vminus_c(vertex, vertex);
+        mxv_c(rot, ray, dir);
+        epoch = et;
+        r.reads++;
+    } else
+        read_target(trg, fixref, et, sign, lt, stobs, ray, vertex, dir, &epoch);
     r.reads++;
     surfpt_c(vertex, dir, radii[0], radii[1], radii[2], r.spoint, &r.found);
     vsub_c(r.spoint, vertex, r.srfvec);

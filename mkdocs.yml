@@ -66,6 +66,7 @@ nav:
       - Sites: reference/sites.md
       - Stars: reference/stars.md
       - Occultations & Eclipses: reference/occultations.md
+      - Surface Points: reference/surface-points.md
     - Orbital Mechanics:
       - StateVector: reference/state-vector.md
       - Keplerian Elements: reference/keplerian-elements.md
