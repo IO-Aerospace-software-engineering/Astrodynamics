@@ -471,6 +471,36 @@ public class EphemerisTests
     }
 
     [Fact]
+    public void SubPointNearPointPlanetodetic()
+    {
+        using (Configuration.Lock())
+        {
+            var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--method", "near-point");
+
+            // The near point of the Moon on the Earth without correction: the longitude and latitude of SPICE recgeo_c of
+            // the Moon relative to the Earth in ITRF93 at J2000 TDB on the ellipsoid of pck00011 (tools/geodetic_reference/
+            // test_values_ref.c, the values of SubPointPlanetodetic), the point on the ellipsoid, its altitude 0 (#996)
+            var match = System.Text.RegularExpressions.Regex.Match(res,
+                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = [^ ]+ \}\r?\n$");
+            Assert.True(match.Success, res);
+            // The longitude of the point, atan2 of its own components, 1.2e-14 rad from that of the Moon (measured on Linux)
+            Assert.InRange(double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture) - -1.0078683256327345, -2.4e-14, 2.4e-14);
+            Assert.Equal(-0.19022670497171018, double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture), 14);
+            Assert.Equal(0.0, double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture), 6);
+        }
+    }
+
+    [Fact]
+    public void SubPoint_UnknownMethod_IsAnInputError()
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(2, "sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--method", "nadir");
+            Assert.Contains("--method", error);
+        }
+    }
+
+    [Fact]
     public void SubPointPlanetodetic()
     {
         using (Configuration.Lock())

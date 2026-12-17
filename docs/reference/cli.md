@@ -256,7 +256,7 @@ Options:
 
 <!-- generated: astro sub-point --help -->
 ```text
-Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|wgs84|grs80>] [--help] object body unexpected0 ... unexpectedN
+Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|wgs84|grs80>] [--method <intercept|near-point>] [--help] object body unexpected0 ... unexpectedN
 
 The sub-observer point of an object on a celestial body, in planetocentric, planetodetic or planetocentric cartesian coordinates
 
@@ -273,6 +273,7 @@ Options:
   --verbose                                       Write the trace of an error after its message
   --as <planetocentric|planetodetic|cartesian>    Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface (Default: planetocentric)
   --datum <body|wgs84|grs80>                      Datum of the planetodetic coordinates: the body's own ellipsoid, WGS84 or GRS80 (Default: body)
+  --method <intercept|near-point>                 Point: intercept, the coordinates of the object read from the body (the line to its centre); near-point, the point of the body's ellipsoid nearest the object as CSPICE's subpnt_c computes it, its light time included (Default: intercept)
   -h, --help                                      Show help message
 ```
 

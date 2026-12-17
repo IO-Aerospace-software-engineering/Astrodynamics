@@ -531,8 +531,17 @@ namespace IO.Astrodynamics.Surface
         /// <param name="epoch">The epoch of the read.</param>
         /// <param name="aberration">The aberration correction of the read.</param>
         /// <returns>The longitude and planetocentric latitude (rad) and the distance to the target's centre (m).</returns>
-        /// <remarks>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
-        /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</remarks>
+        /// <remarks>
+        /// <para>
+        /// The coordinates of the site, those of SPICE's <c>INTERCEPT/ELLIPSOID</c> point; for the geodetic point,
+        /// <c>NEAR POINT/ELLIPSOID</c>, and the point itself, use the extension
+        /// <see cref="Body.SurfacePoints.SubObserverPoint(ILocalizable, CelestialBody, in Time, Body.SubPointMethod, Aberration, Coordinates.ReferenceEllipsoid)"/>
+        /// (#996). With a correction the read is the site seen from the target, at the light time from its centre, not
+        /// <c>subpnt_c</c>'s; without correction the same point.
+        /// </para>
+        /// <para>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
+        /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</para>
+        /// </remarks>
         public Planetocentric SubObserverPoint(CelestialBody target, in Time epoch, Aberration aberration)
         {
             var position = GetEphemeris(epoch, target, target.Frame, aberration).Position;
