@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.TimeSystem;
 
@@ -206,6 +207,17 @@ internal static class CliValues
             throw new CliInputException(e.Message.Replace($" (Parameter '{argument}')", string.Empty), e);
         }
     }
+
+    /// <summary>
+    /// The datum of geodetic coordinates (#995): <c>body</c> (null, the body's own geodetic datum), <c>wgs84</c> or
+    /// <c>grs80</c>, in any case.
+    /// </summary>
+    internal static ReferenceEllipsoid Datum(string text, string argument) => Choice(text, argument, "body", "wgs84", "grs80") switch
+    {
+        "wgs84" => ReferenceEllipsoid.Wgs84,
+        "grs80" => ReferenceEllipsoid.Grs80,
+        _ => null
+    };
 
     /// <summary>
     /// One of <paramref name="values"/>, in any case, as the lower-case value; <paramref name="text"/> null gives null.
