@@ -32,7 +32,14 @@ internal enum SurfacePointRule
     /// CSPICE's <c>subpnt</c>, method <c>NEAR POINT/ELLIPSOID</c> (#996): the point of the ellipsoid nearest the observer
     /// (<see cref="SubPointGeometry.NearPoint"/>, <c>nearpt</c>).
     /// </summary>
-    NearPoint
+    NearPoint,
+
+    /// <summary>
+    /// CSPICE's <c>subpnt</c>, method <c>INTERCEPT/ELLIPSOID</c> (#996): the point where the line from the observer to the
+    /// centre of the body read meets the ellipsoid (<see cref="SubPointGeometry.Intercept"/>), the line taken again at each
+    /// read, as the centre moves between reads; a fixed ray (<see cref="Intercept"/>) is some 60 m off from a LEO.
+    /// </summary>
+    CentreIntercept
 }
 
 /// <summary>
@@ -97,7 +104,7 @@ internal static class SurfaceLightTime
         {
             SurfacePointRule.Limb => Limb(model, body, ray, iterations, read),
             SurfacePointRule.Intercept => Intercept(model, body, ray, iterations, read, epoch, lightTimeSign),
-            SurfacePointRule.NearPoint => NearPoint(model, body, ray, iterations, read, epoch, lightTimeSign),
+            SurfacePointRule.NearPoint or SurfacePointRule.CentreIntercept => ObserverPoint(model, body, ray, iterations, rule, read, epoch, lightTimeSign),
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, null)
         };
     }
@@ -188,32 +195,33 @@ internal static class SurfaceLightTime
         return Final(body, direction, SurfacePointRule.Intercept, epoch, lightTimeSign, reads);
     }
 
-    // subpnt's reads, NEAR POINT/ELLIPSOID (#996)
-    private static SurfaceRead NearPoint(OccultationBodyModel model, OccultationBody body, in Vector3 ray, int iterations,
-        Func<double, (Vector3 Position, Time OrientationEpoch)> read, in Time epoch, double lightTimeSign)
+    // subpnt's reads, NEAR POINT/ELLIPSOID and INTERCEPT/ELLIPSOID (#996): the surface point of the observer's position
+    // on each body read, its near point or the intercept of the line to the centre
+    private static SurfaceRead ObserverPoint(OccultationBodyModel model, OccultationBody body, in Vector3 ray, int iterations,
+        SurfacePointRule rule, Func<double, (Vector3 Position, Time OrientationEpoch)> read, in Time epoch, double lightTimeSign)
     {
         int reads = 0;
-        double lightTime = NearPointDistance(body) / Constants.SpeedOfLight;
+        double lightTime = ObserverPointDistance(body, rule) / Constants.SpeedOfLight;
         if (iterations == 1)
         {
             body = Read(model, read, lightTime, ref reads);
-            return Final(body, ray, SurfacePointRule.NearPoint, epoch, lightTimeSign, reads);
+            return Final(body, ray, rule, epoch, lightTimeSign, reads);
         }
 
         for (int i = 0; i < iterations; i++)
         {
             body = Read(model, read, lightTime, ref reads);
-            double next = NearPointDistance(body) / Constants.SpeedOfLight;
+            double next = ObserverPointDistance(body, rule) / Constants.SpeedOfLight;
             if (System.Math.Abs(next - lightTime) <= ConvergenceThreshold * System.Math.Abs(next))
             {
-                return Final(body, ray, SurfacePointRule.NearPoint, epoch, lightTimeSign, reads);
+                return Final(body, ray, rule, epoch, lightTimeSign, reads);
             }
 
             lightTime = next;
         }
 
         body = Read(model, read, lightTime, ref reads);
-        return Final(body, ray, SurfacePointRule.NearPoint, epoch, lightTimeSign, reads);
+        return Final(body, ray, rule, epoch, lightTimeSign, reads);
     }
 
     // The point of the rule on the body as read last
@@ -234,9 +242,10 @@ internal static class SurfaceLightTime
                 return new SurfaceRead(body, point, entry, TargetEpoch(epoch, lightTimeSign, entry), reads);
             }
             case SurfacePointRule.NearPoint:
+            case SurfacePointRule.CentreIntercept:
             {
                 var observer = body.ToBodyFixed(body.Center * -1.0);
-                var point = SubPointGeometry.NearPoint(observer, body.Radii, out _);
+                var point = ObserverSurfacePoint(body, observer, rule);
                 double distance = (point - observer).Magnitude();
                 return new SurfaceRead(body, point, distance, TargetEpoch(epoch, lightTimeSign, distance), reads);
             }
@@ -270,9 +279,17 @@ internal static class SurfaceLightTime
         return System.Math.Max(body.RayClosestApproach(direction), 0.0) / Constants.SpeedOfLight;
     }
 
-    private static double NearPointDistance(in OccultationBody body)
+    // The distance from the observer to its surface point on the body read
+    private static double ObserverPointDistance(in OccultationBody body, SurfacePointRule rule)
     {
         var observer = body.ToBodyFixed(body.Center * -1.0);
-        return (SubPointGeometry.NearPoint(observer, body.Radii, out _) - observer).Magnitude();
+        return (ObserverSurfacePoint(body, observer, rule) - observer).Magnitude();
+    }
+
+    private static Vector3 ObserverSurfacePoint(in OccultationBody body, in Vector3 observer, SurfacePointRule rule)
+    {
+        return rule == SurfacePointRule.NearPoint
+            ? SubPointGeometry.NearPoint(observer, body.Radii, out _)
+            : SubPointGeometry.Intercept(observer, body.Radii);
     }
 }
