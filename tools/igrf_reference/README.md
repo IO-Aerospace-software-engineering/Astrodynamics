@@ -14,7 +14,7 @@ tool, run by hand; the build and the tests never run it.
 
 ## Data
 
-The coefficients are not committed (their licence is to be verified by S. Guillet). Download them into a directory of
+The coefficients are not committed here (their licence confirmed by S. Guillet, 2026-12-17; the tests of the implementation read a frozen dated copy under `Data/`). Download them into a directory of
 their own:
 
 ```bash

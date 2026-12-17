@@ -2,7 +2,7 @@
 """Independent IGRF-14 synthesis in double precision, the reference of the design of #1001.
 
 Written from the published model (IAGA Working Group V-MOD, IGRF-14: Beggan et al., Earth Planets Space 78, 127,
-2026, to be verified by S. Guillet): V = a sum_n sum_m (a/r)^(n+1) (g_n^m cos m phi + h_n^m sin m phi) P_n^m(cos theta),
+2026, confirmed by S. Guillet, 2026-12-17): V = a sum_n sum_m (a/r)^(n+1) (g_n^m cos m phi + h_n^m sin m phi) P_n^m(cos theta),
 Schmidt quasi-normalised P_n^m, a = 6371.2 km, B = -grad V; the main-field coefficients of the 5-year epochs
 interpolated linearly in decimal years, the secular variation of the last epoch extrapolating it to 2030.0.
 It reads the coefficient table igrf14coeffs.txt of NCEI (not committed) and runs no code of the IGRF programs.
