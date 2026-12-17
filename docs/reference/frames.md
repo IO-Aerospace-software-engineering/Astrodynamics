@@ -193,8 +193,8 @@ it by at most 8.5e-14 rad). A provider of the application's own (a constant UT1,
 the offsets it returns: `GetDX` and `GetDY` are 0 by default, so a wrapper forwards them. A frame is its name (#562):
 `Frame.CIRS` and `new CirsFrame(eop)`, up to 3 to 4 cm apart on the ground, are equal, `ToFrame` between them is the
 identity, `Frame.CIRS` → `new TirsFrame(eop)` is no longer R3(ERA) alone, and `new TemeFrame(eop)` →
-`new TirsFrame(eop)` no longer R3(GMST82) alone: keep one instance per provider. One IAU 2000A evaluation costs about
-three IAU 2000B ones (see [The cost of an orientation](#the-cost-of-an-orientation)).
+`new TirsFrame(eop)` no longer R3(GMST82) alone: keep one instance per provider. The IAU 2000A pole is interpolated from nodes 3 h apart (#1018), so an orientation costs
+about the IAU 2000B one (see [The cost of an orientation](#the-cost-of-an-orientation)).
 
 Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
 instant, the label of the second before plus one second, plus UT1 − UTC read at that label, the day of the leap second
@@ -456,6 +456,19 @@ carries them, the provenance to be verified by S. Guillet) were extracted from `
 `tools/sofa_reference/extract_nut00a.c`, which prints them only once it reproduces `iauNut00a` to the bit. SOFA's other
 route, the CIP series of `iauXy06`, is up to 2.3 µas (0.07 mm) from this one; the design of #993 chose the route of
 `iauC2t06a` (decided by S. Guillet, 2026-12-17). The public members of `Iau2006Model` stay those of IAU 2006/2000B.
+
+A frame does not evaluate that series at each epoch: it interpolates the CIP X, Y and the CIO locator s of the series from
+nodes at fixed epochs of TT, 3 h apart from J2000 (k × 3 h, whatever the epochs read), by Lagrange's polynomial of the 8
+nodes around the epoch, the series evaluated once per node
+([#1018](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1018)). The value at an epoch depends
+on the epoch alone, never on the reads before it or on the thread: each frame instance keeps a window of 16 nodes, an
+immutable object replaced as a whole when an epoch leaves it, as it keeps the orientation of its last epoch (#541). From
+1990 to 2040 the interpolated X, Y and s are within 6.9e-18, 3.4e-16 and 5.0e-19 rad of the series (`CipNodesTests`): the
+difference in Y is the rounding of the series itself, the same with nodes 1.5 h or 45 min apart, while X, which rounds
+less, shows the truncation of the polynomial; the shortest terms of the series, 4.7 days and more, are resolved far below
+it (nodes 6 h apart: 3.5e-16 rad in X). The rotation of the ITRS is within 1.4e-15 rad of the same rotation from the
+series, below the 8.4e-12 rad of its agreement with SOFA, which stays. The model without data (`NullEop`) and `TemeFrame`,
+IAU 2006/2000B, evaluate their series at each epoch, bit for bit.
 
 The implementation follows the
 [IERS Conventions 2010](https://www.iers.org/IERS/EN/Publications/TechnicalNotes/tn36.html). The

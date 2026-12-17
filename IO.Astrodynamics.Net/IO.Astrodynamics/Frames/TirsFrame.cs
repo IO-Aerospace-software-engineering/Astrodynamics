@@ -36,6 +36,7 @@ public sealed class TirsFrame : Frame
     internal const double EarthRotationRate = 2.0 * System.Math.PI * 1.00273781191135448 / 86400.0;
 
     private readonly IEarthOrientationParameters _eop;
+    private readonly CipNodes _nodes = new();
 
     /// <summary>
     /// Builds a TIRS frame without Earth orientation parameters (<see cref="NullEop"/>, UT1 = UTC).
@@ -68,7 +69,7 @@ public sealed class TirsFrame : Frame
     private StateOrientation ComputeOrientation(Time date)
     {
         var rotation = IauChain.IsConventional(_eop)
-            ? TirsToIcrf(date, EarthOrientationValues.Ut1AndOffsetsOf(_eop, date.ConvertTo(TimeScale.UTC)))
+            ? TirsToIcrf(date, EarthOrientationValues.Ut1AndOffsetsOf(_eop, date.ConvertTo(TimeScale.UTC)), _nodes)
             : TirsToIcrf(date, _eop);
 
         // Angular velocity of ICRF relative to TIRS, in TIRS axes: the convention of the SPICE frames, see
@@ -90,12 +91,12 @@ public sealed class TirsFrame : Frame
 
     /// <summary>
     /// TIRS → ICRF of the IERS conventional rotation (#993): IAU 2006/2000A with the celestial pole offsets of
-    /// <paramref name="values"/>, UT1 from them.
+    /// <paramref name="values"/>, UT1 from them, the CIP of the model interpolated from the nodes of the frame (#1018).
     /// </summary>
-    internal static Quaternion TirsToIcrf(Time date, in EarthOrientationValues values)
+    internal static Quaternion TirsToIcrf(Time date, in EarthOrientationValues values, CipNodes nodes)
     {
         var tdb = date.ConvertTo(TimeScale.TDB);
-        return TirsToIcrf(date, IauChain.Conventional(tdb.Centuries(), values.DX, values.DY), Ut1.DaysFromJ2000(date, values.DeltaUt1));
+        return TirsToIcrf(date, IauChain.Conventional(nodes, tdb.Centuries(), values.DX, values.DY), Ut1.DaysFromJ2000(date, values.DeltaUt1));
     }
 
     private static Quaternion TirsToIcrf(Time date, in Rotation3 qt, double ut1DaysFromJ2000)
