@@ -33,8 +33,8 @@ public class GeomagneticModelTests
 
     // Records of the agreement with the reference, twice the worst over Linux, Windows and macOS arm64 (the worst is
     // printed by each test)
-    private const double GeodeticLimit = 2.5e-10; // nT, the components north, east, down: 1.24e-10 on Linux
-    private const double GeocentricLimit = 2.0e-9; // nT, the vector in the body-fixed frame: 1.00e-9 on Linux
+    private const double GeodeticLimit = 2.5e-10; // nT, the components north, east, down: 1.24e-10 on Linux and macOS arm64, 1.16e-10 on Windows (CI run of 65521e5)
+    private const double GeocentricLimit = 2.1e-9; // nT, the vector in the body-fixed frame: 1.00e-9 on Linux and Windows, 0.96e-9 on macOS arm64 (CI run of 65521e5)
     private const double DipoleLimit = 1e-11; // nT, g10, g11, h11
 
     private static readonly Lazy<GeomagneticModel> Igrf14 = new(() => GeomagneticModel.Load(CoefficientsPath));
@@ -395,7 +395,8 @@ public class GeomagneticModelTests
             var expected = dss13.GetEphemeris(epoch, earth, frame, Aberration.None).Position;
             double difference = (probe.ToFrame(frame) - expected).Magnitude();
             _output.WriteLine($"{frame.Name}: {difference:R} m");
-            Assert.True(difference < 1e-6, $"{frame.Name}: {difference:R} m");
+            // 5.12e-9 m at most, the same on Linux, Windows and macOS arm64 (CI run of 65521e5)
+            Assert.True(difference < 1.1e-8, $"{frame.Name}: {difference:R} m");
         }
     }
 
