@@ -788,7 +788,9 @@ public class AttitudeRecordTests
                 var start = sc.InitialOrbitalParameters.Epoch;
                 while (!token.IsCancellationRequested)
                 {
-                    sc.Frame.GetStateOrientationToIcrf(start.AddSeconds(during % 3700 + 0.37));
+                    // Inside the window: once the run publishes its solution, a read past its end throws (#527),
+                    // and the token is cancelled only after that (#1013)
+                    sc.Frame.GetStateOrientationToIcrf(start.AddSeconds(during % Length + 0.37));
                     during++;
                 }
             },
