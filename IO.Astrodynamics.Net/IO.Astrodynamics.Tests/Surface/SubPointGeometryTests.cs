@@ -121,6 +121,58 @@ public class SubPointGeometryTests : IClassFixture<SubPointReference>
         Assert.Equal(5000.0 - c, h);
     }
 
+    /// <summary>
+    /// The degenerate positions of Eberly's method on the triaxial ellipsoid of radii 3, 2 and 1 km and on the prolate
+    /// spheroid of radii 3, 1 and 1 km: on each coordinate plane, inside the evolute of the plane z = 0 (the point leaves
+    /// the plane) and inside its section's bounds but outside its evolute, inside the evolute of a principal section of the spheroid, and on the surface (the residual exactly 0
+    /// in doubles, the point itself). Each near point lies on the ellipsoid with its normal along the line to the
+    /// position, and no point of a dense sample is nearer.
+    /// </summary>
+    [Theory]
+    [InlineData(3000.0, 2000.0, 1000.0, 0.0, 1500.0, 1500.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, 2500.0, 0.0, 1500.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, 100.0, 100.0, 0.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, -100.0, 100.0, -0.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, 5000.0, 4000.0, 0.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, 2400.0, 900.0, 0.0)]
+    [InlineData(3000.0, 1000.0, 1000.0, 100.0, 0.0, 0.0)]
+    [InlineData(3000.0, 1000.0, 1000.0, 5000.0, 0.0, 0.0)]
+    [InlineData(3000.0, 2000.0, 1000.0, 2789.328597365477, 736.248878291636, 0.7853980826519387)]
+    [InlineData(3000.0, 2000.0, 1000.0, 2999.9998519559354, 0.0, 0.31415926019126655)]
+    public void NearPoint_OfADegeneratePosition_SatisfiesItsDefinition(double a, double b, double c, double x, double y, double z)
+    {
+        var radii = new Vector3(a, b, c);
+        var position = new Vector3(x, y, z);
+        var near = SubPointGeometry.NearPoint(position, radii, out double altitude);
+
+        double onEllipsoid = near.X * near.X / (a * a) + near.Y * near.Y / (b * b) + near.Z * near.Z / (c * c) - 1.0;
+        Assert.True(System.Math.Abs(onEllipsoid) <= ResidualTolerance, $"residual {onEllipsoid:E3}");
+        var line = position - near;
+        Assert.Equal(line.Magnitude(), System.Math.Abs(altitude), 1e-9);
+        if (line.Magnitude() > 1e-6)
+        {
+            var normal = new Vector3(near.X / (a * a), near.Y / (b * b), near.Z / (c * c));
+            Assert.True(normal.Normalize().Cross(line.Normalize()).Magnitude() <= NormalTolerance, $"{near}");
+        }
+        else
+        {
+            Assert.Equal(position, near);
+        }
+
+        double nearest = double.MaxValue;
+        for (int u = 0; u < 360; u++)
+        {
+            for (int v = 0; v <= 180; v++)
+            {
+                double lon = u * System.Math.PI / 180.0, lat = v * System.Math.PI / 180.0 - System.Math.PI / 2.0;
+                var sample = new Vector3(a * System.Math.Cos(lat) * System.Math.Cos(lon), b * System.Math.Cos(lat) * System.Math.Sin(lon), c * System.Math.Sin(lat));
+                nearest = System.Math.Min(nearest, (sample - position).Magnitude());
+            }
+        }
+
+        Assert.True(line.Magnitude() <= nearest + 1e-9, $"{line.Magnitude()} > {nearest}");
+    }
+
     /// <summary>The centre has no intercept: <c>subpnt_c</c> refuses an observer at the centre too.</summary>
     [Fact]
     public void Intercept_OfTheCentre_Throws()
