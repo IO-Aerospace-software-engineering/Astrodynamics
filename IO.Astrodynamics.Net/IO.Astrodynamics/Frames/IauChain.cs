@@ -31,10 +31,17 @@ internal static class IauChain
     /// <param name="t">Julian centuries TT since J2000.0.</param>
     /// <param name="dx">dX (rad).</param>
     /// <param name="dy">dY (rad).</param>
-    internal static Rotation3 Conventional(double t, double dx, double dy)
+    internal static Rotation3 Conventional(double t, double dx, double dy) => Conventional(t, dx, dy, out _);
+
+    /// <summary>
+    /// <see cref="Conventional(double, double, double)"/>, and the Q(t) of the model without the offsets from the same CIP
+    /// (<see cref="CirsFrame"/>'s rate at the epoch), one IAU 2006/2000A evaluation for both.
+    /// </summary>
+    internal static Rotation3 Conventional(double t, double dx, double dy, out Rotation3 model)
     {
         var (x, y) = Iau2006Model.CipXY2000A(t);
         double s = Iau2006Model.CioLocator(t, x, y);
+        model = Iau2006Model.PrecessionNutation(x, y, s);
         return Iau2006Model.PrecessionNutation(x + dx, y + dy, s);
     }
 }

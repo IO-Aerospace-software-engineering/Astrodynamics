@@ -68,7 +68,7 @@ public sealed class TirsFrame : Frame
     private StateOrientation ComputeOrientation(Time date)
     {
         var rotation = IauChain.IsConventional(_eop)
-            ? TirsToIcrf(date, EarthOrientationValues.Of(_eop, date.ConvertTo(TimeScale.UTC)))
+            ? TirsToIcrf(date, EarthOrientationValues.Ut1AndOffsetsOf(_eop, date.ConvertTo(TimeScale.UTC)))
             : TirsToIcrf(date, _eop);
 
         // Angular velocity of ICRF relative to TIRS, in TIRS axes: the convention of the SPICE frames, see

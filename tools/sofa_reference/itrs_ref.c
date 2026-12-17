@@ -10,8 +10,8 @@
  *     epoch added back, in long double, plus the sub-daily corrections of interp.f (PMUT1_OCEANS, PM_GRAVI) and of the
  *     IERS Conventions' UTLIBR; dX, dY (Bulletin A, columns 98-106 and 117-125, in mas, no conversion) by the same window
  *     over the days that hold them, the first value held before them and the last after them;
- *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04 and 12 around the leap second of 2016-12-31, at varying times
- *     of day, the GCRS -> CIRS, GCRS -> TIRS and GCRS -> ITRS matrices of SOFA's IERS conventional rotation with those
+ *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04, 12 around the leap second of 2016-12-31 and one inside it
+ *     (23:59:60.5 UTC, given by its TAI label), at varying times of day, the GCRS -> CIRS, GCRS -> TIRS and GCRS -> ITRS matrices of SOFA's IERS conventional rotation with those
  *     values: the CIP of IAU 2006/2000A by the route of iauC2t06a (iauPnm06a, iauBpn2xy), s = iauS06 of that X, Y, then
  *     iauC2ixys(X + dX, Y + dY, s), iauEra00 of UT1 (iauUtcut1), iauPom00 with iauSp00, iauC2tcio.
  * The sub-daily corrections come from the IERS Fortran routines (tools/subdaily_eop_reference/subdaily_ref.f90, mode
@@ -198,8 +198,10 @@ static void read_corrections(const char *path) {
     fclose(f);
 }
 
-/* One row of the sweep: the conventional rotation of SOFA at a UTC label */
-static void sweep_row(const Series *s, const char *file, int mjd, double sod, int last) {
+/* One row of the sweep: the conventional rotation of SOFA at a UTC label; inside_leap: the instant sod + 1 s of the label
+ * 23:59:59.f (sod = 86399.f) of the eve of a leap second, 23:59:60.f, whose parameters the library reads at the label of
+ * the second before, as iauUtcut1 takes UT1 - UTC of the UTC day; the row gives the instant as its TAI label */
+static void sweep_row_at(const Series *s, const char *file, int mjd, double sod, int inside_leap, int last) {
     double xp, yp, dut1, dx, dy, sec, u1, u2, a1, a2, t1, t2, b1, b2, x, y, sp, rbpn[3][3], rc2i[3][3], rpom[3][3], r[3][3];
     double identity[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     int iy, im, id, ih, imin;
@@ -208,6 +210,8 @@ static void sweep_row(const Series *s, const char *file, int mjd, double sod, in
     if (listing)
         return;
     label(mjd, sod, text, &iy, &im, &id, &ih, &imin, &sec);
+    if (inside_leap)
+        sec += 1.0; /* 23:59:60.f */
     iauDtf2d("UTC", iy, im, id, ih, imin, sec, &u1, &u2);
     iauUtctai(u1, u2, &a1, &a2);
     iauTaitt(a1, a2, &t1, &t2);
@@ -217,7 +221,12 @@ static void sweep_row(const Series *s, const char *file, int mjd, double sod, in
     iauBpn2xy(rbpn, &x, &y);
     sp = iauS06(t1, t2, x, y);
     iauC2ixys(x + dx, y + dy, sp, rc2i);
-    printf("{\"file\": \"%s\", \"utc\": \"%s\", ", file, text);
+    if (inside_leap) {
+        int ihmsf[4], ty, tm, td;
+        iauD2dtf("TAI", 7, a1, a2, &ty, &tm, &td, ihmsf);
+        printf("{\"file\": \"%s\", \"tai\": \"%04d-%02d-%02dT%02d:%02d:%02d.%07d\", ", file, ty, tm, td, ihmsf[0], ihmsf[1], ihmsf[2], ihmsf[3]);
+    } else
+        printf("{\"file\": \"%s\", \"utc\": \"%s\", ", file, text);
     print_matrix("gcrs_to_cirs", rc2i);
     printf(", ");
     iauC2tcio(rc2i, era, identity, r);
@@ -227,6 +236,10 @@ static void sweep_row(const Series *s, const char *file, int mjd, double sod, in
     iauC2tcio(rc2i, era, rpom, r);
     print_matrix("gcrs_to_itrs", r);
     printf("}%s\n", last ? "" : ",");
+}
+
+static void sweep_row(const Series *s, const char *file, int mjd, double sod, int last) {
+    sweep_row_at(s, file, mjd, sod, 0, last);
 }
 
 int main(int argc, char **argv) {
@@ -290,6 +303,8 @@ int main(int argc, char **argv) {
         double sod = floor((m - mjd) * 86400.0 * 1e7 + 0.5) / 1e7;
         sweep_row(&leap, "finals2000A_2016-12_2017-01.all", mjd, sod, 0);
     }
+    /* Inside the leap second: 2016-12-31T23:59:60.5 UTC, read at its label 23:59:59.5 */
+    sweep_row_at(&leap, "finals2000A_2016-12_2017-01.all", 57753, 86399.5, 1, 0);
     for (int k = 0; k < 300; k++) {
         double m = 60676.0 + 0.137 + k * 3.57;
         int mjd = (int)floor(m);

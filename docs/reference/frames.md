@@ -188,7 +188,8 @@ SOFA's `iauC2t06a`), the celestial pole offsets dX, dY of the parameters added t
 the model's X, Y). Without them (`Frame.CIRS`, `Frame.TIRS`, the parameterless constructors, `NullEop`), the IAU 2006/2000B
 chain as before, bit for bit, since UT1 = UTC alone is 314 m off and the IAU 2000A nutation, up to 29.8 mm from 2000B, buys
 nothing there. `TemeFrame` keeps IAU 2006/2000B whatever its provider: TEME is defined by GMST82 and its PEF, and SGP4's
-own error is kilometres. A provider of the application's own (a constant UT1, a wrapper) takes the IAU 2000A route with
+own error is kilometres (with the IERS reader, the sub-daily terms of UT1, which cancel between GMST82 and the ERA, move
+it by at most 8.5e-14 rad). A provider of the application's own (a constant UT1, a wrapper) takes the IAU 2000A route with
 the offsets it returns: `GetDX` and `GetDY` are 0 by default, so a wrapper forwards them. A frame is its name (#562):
 `Frame.CIRS` and `new CirsFrame(eop)`, up to 3 to 4 cm apart on the ground, are equal, `ToFrame` between them is the
 identity, `Frame.CIRS` → `new TirsFrame(eop)` is no longer R3(ERA) alone, and `new TemeFrame(eop)` →
@@ -273,7 +274,7 @@ corrected read at the start of the coverage can fall just before it.
 |---------|-----------|---------|
 | SOFA's IERS conventional rotation (the route of `iauC2t06a`, IAU 2006/2000A, dX/dY), the same EOP, sub-daily terms included on both sides | finals2000A, 2016-12 to 2017-01 and 2025-01 to 2027-12 | 8.4e-12 rad, 0.05 mm (the resolution of the dates); CIRS 1.1e-14 rad |
 | SOFA's IERS conventional rotation with the EOP of IERS 20 C04, no sub-daily terms on either side | finals2000A's Bulletin A, 2010 to 2026 | 2.31 mas, 7.2 cm (RMS 1.16 cm), Bulletin A's own UT1 against C04 (2023 to 2026: 1.34 mas, 4.2 cm, RMS 1.23 cm; 1.64 and 1.81 cm RMS before #993) |
-| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.9 mas, 27.5 cm (RMS 21 cm; 8.7 mas, 26.8 cm before #993), the file of 2026-12-16 |
+| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.9 mas, 27.5 cm every 1.31 days with the file of 2026-12-16 (RMS 21 cm; 8.7 mas, 26.8 cm before #993), 9.1 mas, 0.28 m every 31.3 h of 2025-01 to 2026-02 with the frozen excerpt of the tests |
 | Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
 | Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, confirmed by S. Guillet, 2026-12-05) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
 | `new TirsFrame(eop)`, real UT1 and no polar motion | IERS 20 C04, 2000 to 2026 | 17 m |

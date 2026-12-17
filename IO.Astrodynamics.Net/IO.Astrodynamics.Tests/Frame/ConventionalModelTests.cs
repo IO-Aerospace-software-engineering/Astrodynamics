@@ -94,7 +94,9 @@ public class ConventionalModelTests
         var iau2000B = Frames.Frame.CIRS.GetStateOrientationToIcrf(Epoch).AngularVelocity;
         double difference = (conventional - iau2000B).Magnitude();
         _output.WriteLine($"CIRS rate, 2000A against 2000B: {difference:E3} rad/s, of {iau2000B.Magnitude():E3}");
-        Assert.True(difference < 1e-12, $"{difference:E3} rad/s");
+        // The short nutation terms 2000B leaves out and the rounding of the central difference: measured 6.8e-15 rad/s on
+        // Linux x64, Windows x64 and macOS arm64 alike (CI run 50045887092, 2026-12-17), twice it
+        Assert.True(difference < 1.4e-14, $"{difference:E3} rad/s");
         Assert.True(conventional.Magnitude() > 1e-12);
     }
 
@@ -125,6 +127,26 @@ public class ConventionalModelTests
         var parallel = new Quaternion[epochs.Length];
         Parallel.For(0, epochs.Length, i => parallel[i] = new ItrsFrame(eop).GetStateOrientationToIcrf(epochs[i]).Rotation);
         Assert.Equal(sequential, parallel);
+    }
+
+    [Fact]
+    public void TirsReadsNoPoleOfAProviderOfItsOwn()
+    {
+        // TIRS applies no polar motion: from a provider other than the IERS reader it reads UT1 and the offsets alone, so a
+        // provider without a pole (its getters throwing) serves it, as before #993
+        var eop = Recent;
+        var tirs = new TirsFrame(new Ut1AndOffsetsOnly(eop)).GetStateOrientationToIcrf(Epoch);
+        Assert.Equal(new TirsFrame(eop).GetStateOrientationToIcrf(Epoch).Rotation, tirs.Rotation);
+        Assert.Throws<NotSupportedException>(() => new ItrsFrame(new Ut1AndOffsetsOnly(eop)).GetStateOrientationToIcrf(Epoch));
+    }
+
+    private sealed class Ut1AndOffsetsOnly(IEarthOrientationParameters inner) : IEarthOrientationParameters
+    {
+        public double GetDeltaUT1(TimeSystem_Time utcEpoch) => inner.GetDeltaUT1(utcEpoch);
+        public double GetXp(TimeSystem_Time utcEpoch) => throw new NotSupportedException();
+        public double GetYp(TimeSystem_Time utcEpoch) => throw new NotSupportedException();
+        public double GetDX(TimeSystem_Time utcEpoch) => inner.GetDX(utcEpoch);
+        public double GetDY(TimeSystem_Time utcEpoch) => inner.GetDY(utcEpoch);
     }
 
     private sealed class Forwarding(IEarthOrientationParameters inner, bool forwardOffsets) : IEarthOrientationParameters

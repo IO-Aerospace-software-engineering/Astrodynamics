@@ -53,7 +53,12 @@ public class ItrsFrameTests
         var epochs = new List<SweepEpoch>();
         foreach (var e in document.RootElement.GetProperty("sweep").EnumerateArray())
         {
-            epochs.Add(new SweepEpoch(e.GetProperty("file").GetString(), IersEarthOrientationParametersTests.Utc(e.GetProperty("utc").GetString()),
+            // A row inside a leap second gives its instant by its TAI label, which no UTC label holds (#830)
+            var epoch = e.TryGetProperty("tai", out var tai)
+                ? new TimeSystem_Time(DateTime.ParseExact(tai.GetString(), "yyyy-MM-dd'T'HH:mm:ss.fffffff", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None), TimeScale.TAI)
+                : IersEarthOrientationParametersTests.Utc(e.GetProperty("utc").GetString());
+            epochs.Add(new SweepEpoch(e.GetProperty("file").GetString(), epoch,
                 ReadMatrix(e.GetProperty("gcrs_to_cirs")), ReadMatrix(e.GetProperty("gcrs_to_tirs")), ReadMatrix(e.GetProperty("gcrs_to_itrs"))));
         }
 
@@ -135,9 +140,11 @@ public class ItrsFrameTests
         }
 
         _output.WriteLine($"ITRS against SPICE ITRF93: {worst:E3} rad, {worst * 6378137.0:F3} m");
-        // The bpc's IAU 1976/1980 theory with nutation corrections, its Chebyshev fit and JPL's EOP: 8.7 mas (4.2e-8 rad)
-        // from 2016 to 2026 in tools/eop_reference; measured 4.4e-8 rad (0.28 m) over this span on Linux, 2026-12-17, with the
-        // IERS conventional rotation (#993; 4.2e-8 before it, 4.3e-8 before #908), within twice the 4.2e-8 of before
+        // The bpc's IAU 1976/1980 theory with nutation corrections, its Chebyshev fit and JPL's EOP: 8.9 mas (4.3e-8 rad)
+        // from 2016 to 2026 every 1.31 days in tools/eop_reference/itrf93_conventional (8.7 mas before #993); measured
+        // 4.41e-8 rad (9.1 mas, 0.28 m) over this span on Linux, Windows x64 and macOS arm64 alike, 2026-12-17, with the IERS
+        // conventional rotation (#993; 4.2e-8 before it, 4.3e-8 before #908); the bound, twice the 4.2e-8 of before, kept:
+        // the measurement moved by 5 %, the bound not relaxed
         Assert.True(worst < 8.5e-8, $"ITRS deviates from ITRF93 by {worst:E3} rad");
     }
 

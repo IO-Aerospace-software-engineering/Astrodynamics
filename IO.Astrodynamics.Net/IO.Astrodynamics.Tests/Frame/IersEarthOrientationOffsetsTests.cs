@@ -12,7 +12,8 @@ namespace IO.Astrodynamics.Tests.Frame;
 /// <summary>
 /// The celestial pole offsets dX, dY of the IERS reader (#993), its refusals, and the one read of the five values of an
 /// epoch, on the committed excerpts of finals2000A.all (Data/Eop, downloaded 2026-12-04). The interpolated values between
-/// the days are checked against the reference of <c>tools/sofa_reference/itrs_ref.c</c> by <see cref="ItrsConventionalTests"/>;
+/// the days are checked against the reference of <c>tools/sofa_reference/itrs_ref.c</c> by
+/// <see cref="IersEarthOrientationParametersTests"/> and <see cref="ItrsFrameTests"/>;
 /// here, the values at the days, which are the file's numbers exactly, and the rules around them.
 /// </summary>
 public class IersEarthOrientationOffsetsTests

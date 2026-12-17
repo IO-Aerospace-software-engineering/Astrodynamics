@@ -28,7 +28,7 @@ namespace IO.Astrodynamics.Frames;
 /// tide and libration terms. Measured on the ground (the equatorial radius): within 8.4e-12 rad (0.05 mm) of SOFA's
 /// conventional rotation given the same parameters; with those of <see cref="IersEarthOrientationParameters"/>
 /// (finals2000A, Bulletin A) within 7.2 cm (RMS 1.16 cm) of it with the parameters of IERS 20 C04 from 2010 to 2026,
-/// Bulletin A's own UT1 the most of it, and within 8.9 mas (27.5 cm) of SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>
+/// Bulletin A's own UT1 the most of it, and within 9.1 mas (28 cm) of SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>
 /// (IAU 1976/1980 theory) from 2016-12 to 2026-02 (<c>tools/eop_reference</c>, <c>tools/sofa_reference/itrs_ref.c</c>,
 /// <c>ItrsFrameTests</c>; before #993, the IAU 2006/2000B model without dX/dY was 3.6 cm from the conventional rotation).
 /// With <see cref="NullEop"/> the frame is the IAU 2006/2000B TIRS turned by s' alone. Without polar motion, TIRS with UT1

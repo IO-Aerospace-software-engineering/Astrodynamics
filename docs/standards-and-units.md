@@ -115,7 +115,7 @@ default `NullEop` (`Frame.TIRS`, `new TirsFrame()`):
 SPICE body-fixed frames, such as `ITRF93` with `earth_latest_high_prec.bpc`, include the EOP and are
 not affected. With the IERS values of `IersEarthOrientationParameters`, `ItrsFrame` is SOFA's IERS conventional rotation
 (IAU 2006/2000A with dX/dY, #993) to 8.4e-12 rad given the same EOP; with Bulletin A against the EOP of IERS 20 C04 it is
-within 7.2 cm (RMS 1.16 cm) from 2010 to 2026, Bulletin A's own UT1 the largest part, and within 27.5 cm of SPICE's `ITRF93`
+within 7.2 cm (RMS 1.16 cm) from 2010 to 2026, Bulletin A's own UT1 the largest part, and within 9.1 mas (28 cm) of SPICE's `ITRF93`
 (finals2000A from 2016-12 to 2026-02); see [The ITRS](reference/frames.md#the-itrs). Before #993 (IAU 2006/2000B, no
 dX/dY, no sub-daily terms), 3.6 cm from the conventional rotation with the EOP of 20 C04.
 
@@ -131,11 +131,10 @@ deviations, measured on 2026-10-04:
 | CIO locator s, from SOFA's X, Y | 9.3e-23 rad | 1e-11 rad | none: same series and arguments as `iauS06` |
 | Earth rotation angle | 1.3e-11 rad | 2e-11 rad | double resolution of the date |
 | GCRS to TIRS rotation | 4.2e-9 rad (0.87 mas) | 5e-9 rad | inherits the CIP deviation |
-| GCRS to ITRS rotation (`ItrsFrame` without dX/dY, before #993), the EOP of IERS finals2000A from 2025 to 2027, `ItrsFrameTests` against `tools/sofa_reference/itrs_ref.c`, measured 2026-12-04 | 4.0e-9 rad (0.82 mas) | 5e-9 rad | inherits the CIP deviation, the pole the same on both sides |
 
 Measured again on 2026-12-05, after the t² term of γ̄ took the sign of SOFA's `iauPfw06`
 ([#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908)): the same figures to the digits
-shown (CIP Y 2.7e-9 rad, 3.5e-9 before; GCRS to TIRS 4.21e-9, 4.23e-9 before; GCRS to ITRS 3.96e-9, 3.98e-9 before).
+shown (CIP Y 2.7e-9 rad, 3.5e-9 before; GCRS to TIRS 4.21e-9, 4.23e-9 before; GCRS to ITRS, a test retired by #993, 3.96e-9, 3.98e-9 before).
 
 `Iau2006ModelTests` also checks the nutation against SOFA `iauNut00b` with the P03 adjustments to
 1e-13 rad between 1990 and 2050, and the CIO locator against `iauS06` to 1e-11 rad where its
