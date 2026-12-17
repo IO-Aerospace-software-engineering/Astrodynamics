@@ -102,7 +102,9 @@ GM of 0 is refused where a GM is needed, as that of a body of the kernels withou
 | `GetOrientation(Frame, Time)` | Get body orientation |
 | `GeosynchronousOrbit(double, double, Time)` | Compute geosynchronous orbit, of the sidereal rotation period of the body frame at the epoch |
 | `GeosynchronousOrbit(double, double, Time, TimeSpan)` | Compute geosynchronous orbit of a declared period |
-| `SunSynchronousOrbit(double, double, Time)` | Compute helio-synchronous orbit |
+| `SunSynchronousOrbit(double, double, Time)` | Compute helio-synchronous orbit: a dawn-dusk orbit, the satellite at the descending node at the epoch, whose true local time of the descending node is 06:00 from late September to the March equinox and 18:00 from the March equinox to late September, the inclination applied against the ICRF equator (up to ±0.14° from the equator of date, about 4 s of local time of drift a day; measured in the design of [#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000), [#1008](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1008)); the overload of `nbOrbitPerDay` the same orbit |
+| `SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)` | A sun-synchronous orbit from the local time of a node ([#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000)): the satellite at that node at the epoch, the node and the inclination on the equator of date, ω π/2 by default; the overload `(eccentricity, epoch, nbOrbitPerDay, localTimeOfNode, …)` takes the semi-major axis of `nbOrbitPerDay` orbits per true solar day; see [Local solar time](#local-solar-time) |
+| `LocalSolarTime(double, in Time, SolarTimeKind)` | The local solar time at a planetocentric east longitude, a `TimeSpan` in [0, 24 h) ([#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000)); see [Local solar time](#local-solar-time) |
 | `FindDistanceWindows(...)` | Find the windows of the distance of a target seen from this item, the observer (`WindowSearches`) |
 | `FindCoordinateWindows(...)` | Find the windows of a coordinate of a target seen from this item, the observer (`WindowSearches`) |
 | `FindOccultationWindows(...)` | Find occultation/eclipse windows seen from this item, the observer (`WindowSearches`, [Occultations](occultations.md)) |
@@ -138,6 +140,48 @@ var earth = PlanetsAndMoons.EarthBody;
 var context = AtmosphericContext.FromPlanetodetic(
     new Planetodetic(longitude: 2.35 * Constants.Deg2Rad, latitude: 48.85 * Constants.Deg2Rad, altitude: 400e3), epoch);
 double density = earth.GetAirDensity(context); // kg/m³, NRLMSISE-00 at nominal space weather
+```
+
+### Local solar time
+
+The local solar time of a point of a body, the local time of the nodes of an orbit and the sun-synchronous orbits built
+from it ([#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000), design PR
+[#1009](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1009), approved by S. Guillet,
+2026-12-17). Each is a time of day, a `TimeSpan` in [0, 24 h) to the nearest tick, of one of two kinds
+(`SolarTimeKind`, `IO.Astrodynamics.TimeSystem`):
+
+| Kind | Definition | Bodies |
+|------|------------|--------|
+| `SolarTimeKind.True` (the default) | CSPICE `et2lst_c` without its rounding to the second: (λ − λ☉ + π), λ☉ the planetocentric longitude of the Sun seen from the centre of the body with LT+S, in its body-fixed frame (`CelestialBody.Frame`) at the epoch (the correction whose seconds equal `et2lst_c`'s at every one of 36 000 samples on the Earth and Mars) | Every body but the Sun; on a body other than the Earth a clock reading in local hours, 1/24 of the body's true solar day, not an SI duration |
+| `SolarTimeKind.Mean` | At a longitude, UT1 from midnight plus the longitude (mean solar time at Greenwich being UT1), UT1 − UTC from the Earth orientation data of the process, UT1 = UTC (within 0.9 s) without them, while the true kind reads the real rotation of the body frame: the two kinds can then differ by up to 0.9 s beyond the equation of time. For a node, 12 h + (α_node − α_m), the node on the IAU 2006 mean equator and equinox of date and α_m the right ascension of the mean Sun of Aoki et al. (1982), the IAU 1982 GMST relation (to be verified by S. Guillet), which reads no UT1 (2.5 ms for 0.9 s of UT1 − UTC) | The Earth only; another body throws `ArgumentException` (`kind`) |
+
+The two kinds differ by the equation of time, up to about 16 min.
+
+| Member | Description |
+|--------|-------------|
+| `CelestialBody.LocalSolarTime(double, in Time, SolarTimeKind)` | At a planetocentric (or geodetic, the same angle) east longitude, rad: any finite longitude, reduced; one not finite `ArgumentOutOfRangeException` (`longitude`) |
+| `Site.LocalSolarTime(in Time, SolarTimeKind)` | The body's at the longitude of the site's `Planetodetic` |
+| `OrbitalParameters.Ltan(SolarTimeKind)` / `Ltdn(SolarTimeKind)` | The local time of the ascending (descending) node of the orbit at its epoch, on its observer: the node of the plane of r × v of the osculating state on the equator of date (the body frame for the true kind, the mean equator of date for the mean), not on the ICRF equator, from which the precession alone moved it by about 1.4 min of local time by 2026; LTDN = LTAN + 12 h exactly. The geometric local time of the node at the epoch, not that of the next crossing, which differs by \|Ω̇ − n☉\| times the time to it (none for a sun-synchronous orbit). `InvalidOperationException` for an observer that is not a `CelestialBody` or is the Sun, a plane within 1e-12 rad of the equator, or mean elements; a `Tle` gives the plane of its SGP4 state |
+| `CelestialBody.SunSynchronousOrbit(double semiMajorAxis, double eccentricity, in Time epoch, TimeSpan localTimeOfNode, OrbitalNode node = Ascending, SolarTimeKind kind = True, double argumentOfPeriapsis = π/2)` | The elements in ICRF, the satellite at the node `node` at the epoch, the node at the local time given (`Ltan`/`Ltdn` of the elements give it back to the rounding), the inclination of the closed form cos i = 2 a^3.5 (1 − e²)² n / (3 √GM (−J2) R²) on the equator of date of the kind (J2 acts about the pole of date), ω from the node on that equator. `ArgumentOutOfRangeException` for a local time outside [0, 24 h), a non-finite ω, or a semi-major axis without a sun-synchronous inclination (above about 12 350 km for the Earth); `InvalidOperationException` for the Sun, a body without J2, or one whose pole is 90° or more from its orbital angular momentum (the Sun moves retrograde on its equator) |
+| `CelestialBody.SunSynchronousOrbit(double eccentricity, in Time epoch, int nbOrbitPerDay, TimeSpan localTimeOfNode, …)` | The same with the semi-major axis of `nbOrbitPerDay` orbits per `TrueSolarDay`, bit for bit that of `SunSynchronousOrbit(double, Time, int)`; `nbOrbitPerDay` below 1 `ArgumentOutOfRangeException` |
+
+Checked against `tools/local_solar_time_reference`: the true time within half a tick (the rounding of the `TimeSpan`) of
+`et2lst_c`'s arithmetic on the Earth and Mars, the mean within a tick of UT1 = UTC plus the longitude, the true local time
+of the nodes within the microsecond of CSPICE and the mean within 7.1e-3 s times max(1, |cot i|) of Aoki's mean Sun on
+the IAU 1976 mean equator of date, and Landsat 8: mean LTDN 10:12:35 on 2026-05-01, within its specified
+10:00 ± 15 min.
+
+```csharp
+// Inputs: epoch (Time)
+var earth = PlanetsAndMoons.EarthBody;
+TimeSpan toulouse = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch);                     // true, et2lst_c's
+TimeSpan toulouseMean = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch, SolarTimeKind.Mean);
+
+// A sun-synchronous orbit of mean local time of the descending node 10:30, the satellite at the node at the epoch
+var sso = earth.SunSynchronousOrbit(7_080_000.0, 0.0012, epoch, TimeSpan.FromHours(10.5),
+    OrbitalNode.Descending, SolarTimeKind.Mean);
+TimeSpan ltdn = sso.Ltdn(SolarTimeKind.Mean); // 10:30, to the rounding
+TimeSpan ltan = sso.Ltan();                   // the true local time of the ascending node
 ```
 
 ## CelestialItem

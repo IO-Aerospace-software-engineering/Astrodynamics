@@ -142,10 +142,29 @@ Console.WriteLine($"SSO inclination: {ssoOrbit.Inclination() * Constants.Rad2Deg
 ```
 
 The inclination is computed to produce the required nodal precession rate (~0.9856 deg/day) for Sun synchronism.
+This overload builds a dawn-dusk orbit, the satellite at its descending node at the epoch: its local time of the
+descending node is 06:00 or 18:00 depending on the half of the year
+([#1008](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1008)).
+
+A mission is specified by the local time of a node. Build the orbit from it, and read the local time of the nodes of any
+orbit with `Ltan` and `Ltdn` ([Local solar time](../reference/celestial-bodies.md#local-solar-time)):
+
+```csharp
+// Inputs: earth (CelestialBody), epoch (Time)
+var sentinelLike = earth.SunSynchronousOrbit(
+    semiMajorAxis: 7_167_000.0,
+    eccentricity: 0.0001,
+    epoch: epoch,
+    localTimeOfNode: TimeSpan.FromHours(10.5),
+    node: OrbitalNode.Descending,
+    kind: SolarTimeKind.Mean);
+
+Console.WriteLine($"Mean LTDN: {sentinelLike.Ltdn(SolarTimeKind.Mean):hh\\:mm\\:ss}, true LTDN: {sentinelLike.Ltdn():hh\\:mm\\:ss}");
+```
 
 ## Summary
 
 - Use `StateVector` for Cartesian, `KeplerianElements` for classical, and `ToEquinoctial` for a representation without singularity at e = 0 or i = 0.
 - All representations share the same property methods (`SemiMajorAxis()`, `Eccentricity()`, `Period()`, etc.).
 - `AtEpoch` provides fast two-body analytical propagation from Keplerian elements.
-- `GeosynchronousOrbit` and `SunSynchronousOrbit` are convenience builders for common orbit types.
+- `GeosynchronousOrbit` and `SunSynchronousOrbit` are convenience builders for common orbit types; `Ltan` and `Ltdn` give the local time of the nodes of an orbit.

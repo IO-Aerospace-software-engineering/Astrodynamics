@@ -32,6 +32,16 @@ see [Time & Windows](time-and-windows.md#time-scales).
 | `UTC` | Coordinated Universal Time |
 | `GPS` | GPS time, TAI − 19 s |
 
+## SolarTimeKind
+
+The Sun a local solar time is measured against (`IO.Astrodynamics.TimeSystem`, [#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000));
+see [Local solar time](celestial-bodies.md#local-solar-time).
+
+| Value | Description |
+|-------|-------------|
+| `True` | The apparent Sun seen from the centre of the body (LT+S) in its body-fixed frame, CSPICE `et2lst_c`'s: every body but the Sun; the default |
+| `Mean` | The mean Sun of UT1 (the IAU 1982 GMST relation, Aoki et al. 1982), which differs from the true one by the equation of time, up to about 16 min: the Earth only |
+
 ## RelationalOperator
 
 Used in geometry-finder constraint searches.
@@ -79,6 +89,15 @@ the search window less the crossings of `Equal` (#482; [Sites](sites.md#window-s
 
 !!! warning
     Mean elements cannot call `ToStateVector()` directly. Use `Tle.ToOsculating()` instead.
+
+## OrbitalNode
+
+A node of an orbit on the equator of its central body (`IO.Astrodynamics.OrbitalParameters`, [#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000)): the node whose local time `SunSynchronousOrbit` is given and where the satellite is at the epoch.
+
+| Value | Description |
+|-------|-------------|
+| `Ascending` | The ascending node, where the orbit crosses the equator northward |
+| `Descending` | The descending node, where the orbit crosses the equator southward |
 
 ## EncounterQualityFlags
 
