@@ -257,6 +257,9 @@ public class TopocentricStateTests
         var epoch = new TimeSystem.Time(2023, 12, 20, 3, 0, 0, TimeScale.TDB);
         Assert.Equal("target", Assert.Throws<ArgumentNullException>(() => site.GetTopocentricState(epoch, null)).ParamName);
         Assert.Equal("axes", Assert.Throws<ArgumentOutOfRangeException>(() => site.GetTopocentricState(epoch, _moon, Aberration.None, (TopocentricAxes)3)).ParamName);
+        // The constructor's own guard, which GetTopocentricState's check of the axes keeps off the public path
+        Assert.Equal("axes", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new TopocentricState(epoch, (TopocentricAxes)(-1), new Vector3(1.0, 2.0, 3.0), Vector3.Zero)).ParamName);
     }
 
     [Fact]
