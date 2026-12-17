@@ -189,6 +189,7 @@ public static class SurfacePoints
         var last = read.Body;
         var observerFixed = last.ToBodyFixed(last.Center * -1.0);
         var point = read.Point;
+        var observerPosition = observerFixed;
         if (stellar)
         {
             // stelab_c (stlabx_c in transmission) of the vector from the observer to the point, from the observer's velocity
@@ -205,7 +206,9 @@ public static class SurfacePoints
             point = SurfacePointOf(method, observerFixed, last.Radii);
         }
 
-        return new SurfacePoint(target, observer, epoch, aberration, read.TargetEpoch, point, point - observerFixed, datum);
+        // ObserverToPoint is subpnt_c's srfvec, the apparent vector under +S; the observer's altitude is that of its geometric
+        // position
+        return new SurfacePoint(target, observer, epoch, aberration, read.TargetEpoch, point, point - observerFixed, datum, observerPosition);
 
         (Vector3 Position, Time OrientationEpoch) ReadAt(double lightTime)
         {

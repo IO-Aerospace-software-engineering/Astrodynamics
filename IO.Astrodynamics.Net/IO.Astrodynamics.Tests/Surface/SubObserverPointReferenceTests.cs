@@ -45,7 +45,7 @@ public class SubObserverPointReferenceTests : IClassFixture<SubPointReference>
     {
         ["NONE"] = [3.3e-5, 2.4e-7, 4.3e-5, 8.3e-11, 2.6e-7, 3.7e-5],
         ["LT/CN"] = [6.0e-3, 2.4e-7, 7.3e-3, 2.2e-8, 2.5e-5, 6.4e-3],
-        ["+S"] = [3.2e-2, 2.4e-7, 1.34e-1, 2.2e-8, 2.0e-5, 1.34e-1]
+        ["+S"] = [3.2e-2, 2.4e-7, 1.34e-1, 2.2e-8, 2.0e-5, 5.2e-2]
     };
 
     private static readonly string[] Quantities = ["point", "target epoch", "srfvec", "longitude/latitude", "altitude", "observer altitude"];
@@ -126,7 +126,9 @@ public class SubObserverPointReferenceTests : IClassFixture<SubPointReference>
                 w[3] = System.Math.Max(w[3], System.Math.Max(System.Math.Abs(p.Planetodetic.Latitude - v[9]),
                     System.Math.Abs(System.Math.IEEERemainder(p.Planetodetic.Longitude - v[8], 2.0 * System.Math.PI))));
                 w[4] = System.Math.Max(w[4], System.Math.Abs(p.Planetodetic.Altitude - v[10]));
-                w[5] = System.Math.Max(w[5], System.Math.Abs(p.ObserverAltitude - v[11]));
+                // The observer's altitude is that of its geometric position (column 12); column 11, the point minus
+                // srfvec, is the apparent position under +S
+                w[5] = System.Math.Max(w[5], System.Math.Abs(p.ObserverAltitude - v[12]));
             }
         }
 

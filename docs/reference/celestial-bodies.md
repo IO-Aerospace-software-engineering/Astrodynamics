@@ -232,7 +232,9 @@ map draws.
 The result is a `SurfacePoint` (`IO.Astrodynamics.Surface`, shared with the surface intercept of
 [#999](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/999)): `Position` and `ObserverToPoint`
 (`subpnt_c`'s `srfvec`) in the body-fixed frame of the target at `TargetEpoch` (`trgepc`), `Range`, `Planetodetic` and
-`Planetocentric` of the point, and `ObserverAltitude`, the geodetic altitude of the observer.
+`Planetocentric` of the point, and `ObserverAltitude`, the geodetic altitude of the observer's geometric position. Under
+the "+S" corrections `ObserverToPoint` is `subpnt_c`'s apparent vector, the line of sight corrected for the stellar
+aberration, so `Position` − `ObserverToPoint` is not the observer's position.
 
 **The datum.** The point is always on the shape of the target, the ellipsoid of its three radii; `datum` is the datum of
 the coordinates returned only, `CelestialBody.GeodeticDatum` of the target by default
