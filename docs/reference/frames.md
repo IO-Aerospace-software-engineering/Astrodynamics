@@ -379,8 +379,8 @@ With Earth orientation parameters the CIP is interpolated from its nodes, about 
 each epoch: what remains is the parameters' read (about 1.1 µs, the sub-daily terms 0.85 µs of it), the time conversions
 and the products of the chain. Before #1018 the IAU 2000A series ran at each epoch: 43.7 µs for CIRS, 17.1 µs for TIRS,
 18.1 µs for the ITRS. A propagation reads the orientation of the Earth on its 60 s grid, 1445 orientations for a day:
-about 3.6 to 4.4 ms for the ITRS of the IERS parameters, 3.0 to 4.2 ms for `ITRF93` (`ItrsCostTests`, 22.5 ms before
-#1018).
+about 3.6 to 4.4 ms for the ITRS of the IERS parameters, 3.0 to 4.2 ms for `ITRF93` (`ItrsCostTests`, 22.5 ms
+before #1018).
 
 ### TEME
 
