@@ -28,7 +28,8 @@ namespace IO.Astrodynamics.Tests.Body;
 /// </summary>
 public class LocalSolarTimeTests
 {
-    // Thresholds: twice the worst value over Linux, Windows and macOS arm64 of the MEASURE lines (CI logs). A time of day is
+    // Thresholds: twice the worst value over Linux, Windows and macOS arm64 of the MEASURE lines (CI logs; the same figures on
+    // the three platforms in CI run 50047126216, 2026-12-17). A time of day is
     // rounded to the nearest tick, so a reference read at its sub-second value is within half a tick (5e-8 s) of it at best
     // (4.9e-8 s measured); the UTC of the mean is itself rounded to a tick (9.2e-8 s measured)
     private const double TrueThresholdSeconds = 1e-7;

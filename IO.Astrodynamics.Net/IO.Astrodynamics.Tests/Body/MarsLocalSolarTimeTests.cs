@@ -26,8 +26,8 @@ namespace IO.Astrodynamics.Tests.Body;
 [Collection(nameof(MarsEphemerisCollection))]
 public class MarsLocalSolarTimeTests : IClassFixture<MarsAtBarycentreKernel>
 {
-    // Twice the worst value over Linux, Windows and macOS arm64 of the MEASURE line (CI logs), the rounding to the nearest
-    // tick (5e-8 s) included
+    // Twice the worst value over Linux, Windows and macOS arm64 of the MEASURE line (CI logs; 4.9e-8 s and 4.1e-8 s on the
+    // three platforms in CI run 50047126216, 2026-12-17), the rounding to the nearest tick (5e-8 s) included
     private const double TrueThresholdSeconds = 1e-7;
     private const double NodeThresholdSeconds = 1e-7; // the harness prints the nanosecond
 
@@ -107,6 +107,38 @@ public class MarsLocalSolarTimeTests : IClassFixture<MarsAtBarycentreKernel>
         var read = node == OrbitalNode.Ascending ? orbit.Ltan() : orbit.Ltdn();
         Assert.True(System.Math.Abs(LocalSolarTimeTests.DayDifference(read, hours * 3600.0)) <= 1e-7);
         Assert.True(System.Math.Abs(sv.Position.Rotate(q).Z) < 1e-9 * sv.Position.Magnitude());
+    }
+
+    [Fact]
+    public void SunSynchronousOrbit_PoleAwayFromTheOrbitNormal_Throws()
+    {
+        // A body whose frame has its pole 90° or more from the angular momentum of its heliocentric orbit: Mars associated
+        // with IAU_MARS turned by 180° about its X axis, for this test only (the class runs alone); the Sun moves retrograde
+        // on that equator and the overload refuses it. No planet frame of SPICE does this (their north pole is on the north
+        // side of the invariable plane)
+        var kernel = new FileInfo(Path.Combine(Path.GetTempPath(), $"lst_flipped_mars_{Guid.NewGuid():N}.tf"));
+        File.WriteAllText(kernel.FullName, string.Join("\n",
+            "KPL/FK", "\\begindata",
+            "OBJECT_MARS_FRAME = 'LST_FLIPPED_MARS'",
+            "FRAME_LST_FLIPPED_MARS = 1499001", "FRAME_1499001_NAME = 'LST_FLIPPED_MARS'", "FRAME_1499001_CLASS = 4",
+            "FRAME_1499001_CLASS_ID = 1499001", "FRAME_1499001_CENTER = 499", "TKFRAME_1499001_RELATIVE = 'IAU_MARS'",
+            "TKFRAME_1499001_SPEC = 'ANGLES'", "TKFRAME_1499001_UNITS = 'DEGREES'", "TKFRAME_1499001_AXES = ( 1, 2, 3 )",
+            "TKFRAME_1499001_ANGLES = ( 180.0, 0.0, 0.0 )", "\\begintext", ""));
+        try
+        {
+            SpiceApi.Instance.LoadKernels(kernel);
+            var flipped = Mars;
+            Assert.Equal("LST_FLIPPED_MARS", flipped.Frame.Name);
+            var epoch = new TimeSystem.Time(2021, 2, 18, 0, 0, 0, TimeScale.TDB);
+            Assert.Throws<InvalidOperationException>(() => flipped.SunSynchronousOrbit(3800000.0, 0.001, epoch, TimeSpan.FromHours(15)));
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(kernel);
+            kernel.Delete();
+        }
+
+        Assert.Equal("IAU_MARS", Mars.Frame.Name);
     }
 
     [Fact]
