@@ -31,8 +31,7 @@ namespace IO.Astrodynamics.Tests.Frame;
 [Collection(nameof(EarthOrientationCollection))]
 public class EarthOrientationSearchTests : IClassFixture<FieldOfViewReferenceKernels>
 {
-    // Twice the Linux value measured (2026-12-17), to be set from the three platforms (twice the worst over Linux, Windows and
-    // macOS arm64, read from the MEASURE lines of the CI logs). Linux: occultation 5.0e-7 s (Any; Full and Partial 2.0e-7 s),
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17), the same on the three: occultation 5.0e-7 s (Any; Full and Partial 2.0e-7 s),
     // field of view 1.4e-6 s (LT; NONE 2.0e-7 s), at the 1 µs convergence of both searches; the geodetic latitude 7.4e-5 s,
     // the ITRS 0.27 m from ITRF93 (about 4e-8 rad of the pole) over a latitude rate of about 1e-3 rad/s
     private const double OccultationLimit = 1.0e-6;

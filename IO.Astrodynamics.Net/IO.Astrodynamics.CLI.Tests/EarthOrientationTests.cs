@@ -206,15 +206,15 @@ public class EarthOrientationTests
             var angle = Angle(itrs.ToCartesianCoordinates(), expected.ToCartesianCoordinates());
             var radius = System.Math.Abs(itrs.Radius - expected.Radius) / expected.Radius;
             _output.WriteLine($"MEASURE #994 SubPoint_WithEop_IsInTheItrs: CLI ITRS sub-point to the library's ITRS {angle:E2} rad, radius {radius:E2} relative");
-            // The same computation, 0 measured on Linux: 1e-15 a bound meanwhile, to be set from the three platforms (twice the worst)
-            Assert.True(angle <= 1e-15, $"{angle:E2} rad");
-            Assert.True(radius <= 1e-15, $"{radius:E2} relative");
+            // The same computation, 0 measured on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17): bit for bit
+            Assert.True(angle == 0.0, $"{angle:E2} rad");
+            Assert.True(radius == 0.0, $"{radius:E2} relative");
 
             // The ITRF93 sub-point of the run without the option against SPICE's ITRF93 position: the same as before
             var itrf93Expected = ReclatReference.Of(inItrf93);
             var itrf93Angle = Angle(itrf93.ToCartesianCoordinates(), itrf93Expected.ToCartesianCoordinates());
             _output.WriteLine($"MEASURE #994 SubPoint_WithEop_IsInTheItrs: CLI ITRF93 sub-point to SPICE's ITRF93 {itrf93Angle:E2} rad");
-            Assert.True(itrf93Angle <= 1e-15, $"{itrf93Angle:E2} rad");
+            Assert.True(itrf93Angle == 0.0, $"{itrf93Angle:E2} rad");
 
             // The move between the two runs is the angle the two frames make on the direction of the Moon
             var move = Angle(itrs.ToCartesianCoordinates(), itrf93.ToCartesianCoordinates());
@@ -222,9 +222,9 @@ public class EarthOrientationTests
             _output.WriteLine(
                 $"MEASURE #994 SubPoint_WithEop_IsInTheItrs: move of the sub-point {move:E3} rad ({move * earth.EquatorialRadius:E3} m at the equatorial radius), angle of the frames on the direction {frames:E3} rad, difference {System.Math.Abs(move - frames):E2} rad");
             Assert.InRange(move * earth.EquatorialRadius, 0.01, 0.30);
-            // 9.05e-17 rad on Linux, the rounding of the planetocentric round trip: 1e-15 a bound meanwhile, to be set from
-            // the three platforms (twice the worst)
-            Assert.True(System.Math.Abs(move - frames) <= 1e-15, $"{System.Math.Abs(move - frames):E2} rad");
+            // 9.05e-17 rad on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17), the rounding of the planetocentric
+            // round trip: twice it
+            Assert.True(System.Math.Abs(move - frames) <= 1.9e-16, $"{System.Math.Abs(move - frames):E2} rad");
 
             // The geodetic coordinates: those of the library's ITRS sub-point on the Earth's ellipsoid
             var json = JsonDocument.Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch, "--format", "json", "--as", "planetodetic",
@@ -235,10 +235,10 @@ public class EarthOrientationTests
             var dAltitude = System.Math.Abs(json.GetProperty("altitude_m").GetDouble() - geodetic.Altitude);
             _output.WriteLine(
                 $"MEASURE #994 SubPoint_WithEop_IsInTheItrs: CLI ITRS planetodetic to the library's: longitude {dLongitude:E2} rad, latitude {dLatitude:E2} rad, altitude {dAltitude:E2} m");
-            // The same computation, 0 measured on Linux: bounds meanwhile, to be set from the three platforms (twice the worst)
-            Assert.True(dLongitude <= 1e-15, $"{dLongitude:E2} rad");
-            Assert.True(dLatitude <= 1e-15, $"{dLatitude:E2} rad");
-            Assert.True(dAltitude <= 1e-6, $"{dAltitude:E2} m");
+            // The same computation, 0 measured on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17): bit for bit
+            Assert.True(dLongitude == 0.0, $"{dLongitude:E2} rad");
+            Assert.True(dLatitude == 0.0, $"{dLatitude:E2} rad");
+            Assert.True(dAltitude == 0.0, $"{dAltitude:E2} m");
 
             // Without the option: the output of before, bit for bit SPICE's ITRF93 read by the run that preceded
             Assert.Equal(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch), $"{itrf93}{Environment.NewLine}");
@@ -273,9 +273,9 @@ public class EarthOrientationTests
                 var fromItrf93 = RotationAngle(itrf93[i].Rotation, itrs[i].Rotation);
                 _output.WriteLine(
                     $"MEASURE #994 Orientation_WithEop: epoch {i}: CLI ITRS to the library's ITRS {angle:E2} rad, angular velocity {rate:E2} rad/s; ITRS to the ITRF93 of the run without --eop {fromItrf93:E3} rad");
-                // The same computation, 0 measured on Linux: 1e-15 a bound meanwhile, to be set from the three platforms (twice the worst)
-                Assert.True(angle <= 1e-15, $"{angle:E2} rad");
-                Assert.True(rate <= 1e-18, $"{rate:E2} rad/s");
+                // The same computation, 0 measured on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17): bit for bit
+                Assert.True(angle == 0.0, $"{angle:E2} rad");
+                Assert.True(rate == 0.0, $"{rate:E2} rad/s");
                 Assert.InRange(fromItrf93, 1e-9, 4.3e-8);
             }
 
@@ -291,8 +291,8 @@ public class EarthOrientationTests
                 var fromIdentity = RotationAngle(Quaternion.Identity, named[i].Rotation);
                 _output.WriteLine(
                     $"MEASURE #994 Orientation_WithEop: epoch {i}: --frame ITRF93, CLI to the library's ITRF93 to ITRS {angle:E2} rad, rotation {fromIdentity:E3} rad");
-                // The same computation, 0 measured on Linux: 1e-15 a bound meanwhile, to be set from the three platforms (twice the worst)
-                Assert.True(angle <= 1e-15, $"{angle:E2} rad");
+                // The same computation, 0 measured on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17): bit for bit
+                Assert.True(angle == 0.0, $"{angle:E2} rad");
                 Assert.InRange(fromIdentity, 1e-9, 4.3e-8);
             }
 
@@ -382,9 +382,9 @@ public class EarthOrientationTests
                 var error = (withEop - library).Magnitude();
                 var move = (withEop - withoutEop).Magnitude();
                 _output.WriteLine($"MEASURE #994 Propagate_WithEop: CLI SPK with --eop to the library run in the ITRS {error:E2} m; move from the run without --eop {move:E3} m");
-                // The reading of the type-9 SPK, 4.66e-10 m on Linux: the bound of PropagateTests, set from the three platforms
-                // (twice the Windows worst, 3.8e-9 m); to be confirmed from the CI logs of this test
-                Assert.True(error < 3.8e-9, $"{error:E2} m");
+                // The reading of the type-9 SPK, 4.66e-10 m on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17):
+                // twice it
+                Assert.True(error < 9.4e-10, $"{error:E2} m");
                 Assert.True(move > 0.0, $"{move:E2} m");
             }
         }

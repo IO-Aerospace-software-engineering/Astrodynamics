@@ -198,8 +198,9 @@ public class EarthOrientationSettingTests
         }
 
         _output.WriteLine($"MEASURE #994 Earth-fixed position and longitude against SOFA's rotation: {worstAngle:E3} rad");
-        // The rotation of the sweep (1.7e-11 rad), plus the rounding of the position: set from the three platforms
-        Assert.True(worstAngle < 2.0e-11, $"{worstAngle:E3} rad");
+        // The rotation of the sweep, plus the rounding of the position: 8.441e-12 rad on Linux x64, Windows x64 and macOS
+        // arm64 (CI run 50106474510, 2026-12-17), twice it
+        Assert.True(worstAngle < 1.7e-11, $"{worstAngle:E3} rad");
     }
 
     // A field of J2 alone (C20 of EGM2008), its harmonics with the kernel GM so that they scale by 1
@@ -240,9 +241,9 @@ public class EarthOrientationSettingTests
         }
 
         _output.WriteLine($"MEASURE #994 J2 acceleration in the Earth's frame against its closed form about SOFA's pole: {worst:E3} relative");
-        // The rounding of the sum (a few ulps of the central term) and the pole within 1.7e-11 rad times J2: set from the
-        // three platforms
-        Assert.True(worst < 1.0e-14, $"{worst:E3}");
+        // The rounding of the sum (a few ulps of the central term) and the pole within 1.7e-11 rad times J2: 1.030e-15 at
+        // worst over Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17), twice it
+        Assert.True(worst < 2.1e-15, $"{worst:E3}");
     }
 
     private static readonly TimeSystem_Time LeoEpoch = new(2025, 6, 1, 0, 0, 0, TimeScale.TDB);
@@ -300,8 +301,8 @@ public class EarthOrientationSettingTests
         Assert.True(moved > 0.0, "the setting changed nothing");
         // The ITRS turns the field and the atmosphere by 8.7 mas at most: millimetres over 3 h, measured on Linux x64
         // (2026-12-17) 2.4e-3 m (RK7(8)) and 6.0e-3 m (Velocity-Verlet) about the Earth, 5.9e-3 m and 8.2e-4 m in SSB mode;
-        // twice the worst, to be set from the three platforms
-        Assert.True(moved < 1.2e-2, $"{moved:E3} m");
+        // the worst of Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17) 6.361e-3 m (RK7(8) in SSB mode on macOS): twice it
+        Assert.True(moved < 1.3e-2, $"{moved:E3} m");
     }
 
     [Fact]

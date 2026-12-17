@@ -174,13 +174,13 @@ public class SiteEarthOrientationTests
         }
     }
 
-    // Measured on Linux x64 (2026-12-17): 2.286e-16 rad between the topocentric frame of a site from coordinates and the
-    // ITRS turned by the closed-form topocentric matrix. Twice the Linux value, to be set from the three platforms
-    private const double TopocentricClosedFormThreshold = 4.6e-16;
+    // Measured between the topocentric frame of a site from coordinates and the ITRS turned by the closed-form topocentric
+    // matrix: 2.286e-16 rad on Linux x64 and Windows x64, 2.862e-16 rad on macOS arm64 (CI run 50106474510, 2026-12-17). Twice the worst
+    private const double TopocentricClosedFormThreshold = 5.8e-16;
 
     // Measured on Linux x64 (2026-12-17): 8.354e-2 m between a site of DSS-13's coordinates in the ITRS and in ITRF93 at
     // 2025-10-15T12:00 TDB (the rotation between the two frames, 9 mas at most over 2025-01 to 2026-02, ItrsFrameTests).
-    // Twice the Linux value, to be set from the three platforms
+    // The same on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17); twice it
     private const double ItrsAgainstItrf93Threshold = 0.17;
 
     /// <summary>
@@ -221,9 +221,9 @@ public class SiteEarthOrientationTests
         Assert.True(distance <= ItrsAgainstItrf93Threshold, $"{distance:E3} m");
     }
 
-    // Measured on Linux x64 (2026-12-17) over 2025-10-15: the frame kernel SPICE reads against the library's ITRS
+    // Measured on Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17) over 2025-10-15: the frame kernel SPICE reads against the library's ITRS
     // topocentric frame, 3.804e-8 rad at worst (0.243 m at the Earth's equatorial radius), and the site of the SPK against
-    // the library's, 8.354e-2 m at worst. Twice the Linux values, to be set from the three platforms
+    // the library's, 8.354e-2 m at worst, the same on the three. Twice them
     private const double WrittenFrameThreshold = 7.7e-8;
     private const double WrittenPositionThreshold = 0.17;
 
