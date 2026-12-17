@@ -32,13 +32,16 @@ Targets: the Moon (301) and LRO (-85), the latter in lunar orbit, about 1.6 km/s
    for the corrections NONE, LT, LT+S, CN+S, XLT and XCN+S at the three epochs.
 
 Run from this directory (needs spiceypy, CSPICE N0067):
-  python3 -I topocentric_reference.py
+  python3 -I topocentric_reference.py [--datum pck|wgs84]
+--datum gives the datum of the sites given by their coordinates: pck, the ellipsoid of pck00011 (the default), or
+wgs84, whose radii the script also puts in the kernel pool for azlcpo_c, which reads its zenith from them.
 It prints the figures and writes
 IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/TopocentricReference/topocentric_reference.json.
 """
 import json
 import math
 import os
+import sys
 
 import numpy as np
 import spiceypy as sp
@@ -49,6 +52,11 @@ EXTENSIONS = ('.tls', '.bsp', '.tpc', '.bpc', '.tf', '.ker')
 CORRECTIONS = ('NONE', 'LT', 'LT+S', 'CN', 'CN+S', 'XLT', 'XLT+S', 'XCN+S')
 
 OUT = os.path.join(DATA, 'TopocentricReference', 'topocentric_reference.json')
+# The datum of the sites given by their coordinates (--datum pck|wgs84): the Earth's geodetic default of the library,
+# pck00011's ellipsoid before #995 made it WGS84 (decided by S. Guillet, 2026-12-17)
+DATUM = sys.argv[sys.argv.index('--datum') + 1] if '--datum' in sys.argv else 'pck'
+WGS84_A_KM = 6378.137
+WGS84_INVERSE_FLATTENING = 298.257223563
 DATES = ('2023-12-20 00:00:00 TDB', '2023-12-20 06:00:00 TDB', '2023-12-20 12:00:00 TDB')
 TEST_CORRECTIONS = ('NONE', 'LT', 'LT+S', 'CN+S', 'XLT', 'XCN+S')
 
@@ -208,8 +216,14 @@ def main():
 
 def test_references():
     """The references of TopocentricStateTests, in m, m/s and rad."""
-    radii = sp.bodvrd('EARTH', 'RADII', 3)[1]
-    re, flattening = radii[0], (radii[0] - radii[2]) / radii[0]
+    if DATUM == 'wgs84':
+        re, flattening = WGS84_A_KM, 1.0 / WGS84_INVERSE_FLATTENING
+        # azlcpo_c takes its zenith from the radii of the pool (ELLIPSOID): the pool given the datum's, so that the
+        # zenith is the geodetic normal of the coordinates on that datum, as the library's site frame
+        sp.pdpool('BODY399_RADII', [re, re, re * (1.0 - flattening)])
+    else:
+        radii = sp.bodvrd('EARTH', 'RADII', 3)[1]
+        re, flattening = radii[0], (radii[0] - radii[2]) / radii[0]
     sites = [('equator lon 0', 0.0, 0.0, 0.0), ('equator lon 90', 90.0, 0.0, 0.0), ('north pole lon 0', 0.0, 90.0, 0.0),
              ('north pole lon 120', 120.0, 90.0, 0.0), ('south pole lon 0', 0.0, -90.0, 0.0), ('G', -117.0, 34.0, 1000.0)]
     kernel_basis = enu_basis(DSS13_LON, DSS13_LAT)
@@ -239,7 +253,7 @@ def test_references():
                         row.update({'range': azl[0] * 1e3, 'azimuth': azl[1], 'elevation': azl[2], 'rangeRate': azl[3] * 1e3})
                     coordinate_rows.append(row)
     print(f'sites from coordinates: r . v / |r| of spkcpo against the range rate of azlcpo <= {worst_rr:.1e} m/s')
-    return {'equatorialRadius': re * 1e3, 'flattening': flattening, 'kernelSite': kernel_rows,
+    return {'datum': DATUM, 'equatorialRadius': re * 1e3, 'flattening': flattening, 'kernelSite': kernel_rows,
             'coordinateSites': coordinate_rows}
 
 
