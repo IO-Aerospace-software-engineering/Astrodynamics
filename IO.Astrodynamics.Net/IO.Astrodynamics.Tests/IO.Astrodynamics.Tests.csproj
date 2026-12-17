@@ -165,6 +165,9 @@
       <None Update="Data\SofaReference\itrs_sweep.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Data\Igrf\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Data\Eop\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
