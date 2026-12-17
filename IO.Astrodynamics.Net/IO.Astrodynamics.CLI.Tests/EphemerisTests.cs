@@ -1,4 +1,5 @@
 using System.Globalization;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.TimeSystem;
 using Xunit.Abstractions;
 
@@ -480,12 +481,54 @@ public class EphemerisTests
             // (tools/geodetic_reference/test_values_ref.c). Before #411: latitude −0.1914579069599901 rad and altitude
             // 396 166 994.97 m, the latitude relation of the surface applied 396 000 km above it
             var match = System.Text.RegularExpressions.Regex.Match(res,
-                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^ ]+) \}\r?\n$");
+                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = EARTH \}\r?\n$");
             Assert.True(match.Success, res);
             Assert.Equal(-1.0078683256327345, double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), 15);
             Assert.Equal(-0.19022670497171018, double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture), 15);
             Assert.Equal(396071266.51515061, double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture), 6);
         }
+    }
+
+    [Fact]
+    public void SubPointPlanetodetic_OnTheDatumAsked()
+    {
+        using (Configuration.Lock())
+        {
+            // The same point as on the body's datum, read on WGS84 (#995): the coordinates of SubPointPlanetodetic put on
+            // WGS84 by georec_c on the pck00011 ellipsoid then recgeo_c on WGS84, 0.40 m lower above the larger ellipsoid
+            var onBody = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic"), "EARTH");
+            var wgs84 = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "WGS84"), "WGS84");
+            var grs80 = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "grs80"), "GRS80");
+            var earth = new IO.Astrodynamics.Body.CelestialBody(399);
+            var expected = new Planetodetic(onBody.lon, onBody.lat, onBody.alt, earth.GeodeticDatum).ToDatum(ReferenceEllipsoid.Wgs84);
+            Assert.Equal(expected.Longitude, wgs84.lon, 15);
+            Assert.Equal(expected.Latitude, wgs84.lat, 15);
+            Assert.Equal(expected.Altitude, wgs84.alt, 6);
+            Assert.InRange(onBody.alt - wgs84.alt, 0.40, 0.415);
+            Assert.InRange(System.Math.Abs(grs80.alt - wgs84.alt), 0.0, 1.3e-4);
+            Assert.Equal(onBody, Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "body"), "EARTH"));
+            var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic",
+                "--datum", "wgs84", "--format", "json"));
+            Assert.Equal("WGS84", json.RootElement.GetProperty("datum").GetString());
+            Assert.Equal(wgs84.alt, json.RootElement.GetProperty("altitude_m").GetDouble());
+
+            var error = CliRun.Run("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--datum", "wgs84");
+            Assert.Equal(2, error.ExitCode);
+            Assert.Contains("--datum", error.Error);
+            var unknown = CliRun.Run("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "nad27");
+            Assert.Equal(2, unknown.ExitCode);
+            Assert.Contains("--datum", unknown.Error);
+        }
+    }
+
+    private static (double lon, double lat, double alt) Parse(string text, string datum)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text,
+            @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = (?<datum>[^ ]+) \}\r?\n$");
+        Assert.True(match.Success, text);
+        Assert.Equal(datum, match.Groups["datum"].Value);
+        return (double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture),
+            double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture));
     }
 
     [Fact]

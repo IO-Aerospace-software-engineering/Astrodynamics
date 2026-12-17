@@ -102,6 +102,24 @@ namespace IO.Astrodynamics.Coordinates
         }
 
         /// <summary>
+        /// The same point on the ellipsoid of a radius and a flattening, the shape of a body, for the native layer, which
+        /// converts on the body's radii (CSPICE <c>georec_c</c>; #995, choice E, so that it needs no change): these
+        /// coordinates when they carry no datum or a datum of that radius and flattening, otherwise their body-fixed
+        /// position read on that shape (the round trip within 2.4e-8 m, <c>tools/geodetic_reference/datum_ref.c</c>), with
+        /// no datum.
+        /// </summary>
+        internal Planetodetic OnShape(double equatorialRadius, double flattening)
+        {
+            if (Datum is null || (Datum.EquatorialRadius.Equals(equatorialRadius) && Datum.Flattening.Equals(flattening)))
+            {
+                return this with { Datum = null };
+            }
+
+            var position = ToPlanetocentric(Datum.Flattening, Datum.EquatorialRadius).ToCartesianCoordinates();
+            return Planetocentric.FromBodyFixed(position).ToPlanetodetic(flattening, equatorialRadius);
+        }
+
+        /// <summary>
         /// The three values as the record printed them, then the name of <see cref="Datum"/> when it is not null:
         /// <c>Planetodetic { Longitude = 0.1, Latitude = -0.2, Altitude = 1000, Datum = WGS84 }</c>.
         /// </summary>
