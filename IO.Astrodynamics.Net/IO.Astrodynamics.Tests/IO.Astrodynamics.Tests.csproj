@@ -165,6 +165,14 @@
       <None Update="Data\SofaReference\itrs_sweep.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <!-- The gfortran reference of the sub-daily EOP corrections, interp.f and UTLIBR (#993). -->
+      <None Update="Data\SubdailyReference\subdaily_reference.json">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <!-- The SOFA reference of the internal IAU 2000A nutation and CIP (#993). -->
+      <None Update="Data\SofaReference\nutation2000a_sweep.json">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Data\Eop\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
