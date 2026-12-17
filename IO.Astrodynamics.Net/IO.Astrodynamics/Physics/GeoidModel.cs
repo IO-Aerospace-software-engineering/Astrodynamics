@@ -389,12 +389,8 @@ public sealed partial class GeoidModel
             return double.NaN;
         }
 
+        // The stencil reaches one row beyond an edge at most: row 1 or rows − 2 across the pole, in a grid of 2 rows or more
         int mirrored = northPole ? -row : 2 * (_rows - 1) - row;
-        if (mirrored < 0 || mirrored >= _rows)
-        {
-            return double.NaN;
-        }
-
         return Node(mirrored, column + _period / 2);
     }
 

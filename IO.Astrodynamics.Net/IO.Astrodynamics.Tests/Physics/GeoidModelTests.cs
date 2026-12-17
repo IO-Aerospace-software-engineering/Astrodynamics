@@ -537,6 +537,64 @@ public class GeoidModelTests
         Assert.Contains("values where ncols gives 15001", Assert.Throws<FormatException>(() => GeoidModel.Parse(announced)).Message);
     }
 
+    // A global grid of a plane in latitude (N = latitude in degrees), its rows short of the poles or reaching one with two
+    // rows: the stencil that would cross a pole it does not reach, or mirror a row it does not hold, takes the bilinear
+    [Theory]
+    [InlineData(-80.0, 80.0, 17)]
+    [InlineData(89.0, 90.0, 2)]
+    public void GlobalGrid_ThePolesItDoesNotReach(double latMin, double latMax, int rows)
+    {
+        double step = (latMax - latMin) / (rows - 1);
+        var text = new StringBuilder();
+        text.Append("begin_of_head\n");
+        foreach (var (k, sep, v) in SmallHead)
+        {
+            string value = k switch
+            {
+                "lat min" => latMin.ToString("F6", CultureInfo.InvariantCulture), "lat max" => latMax.ToString("F6", CultureInfo.InvariantCulture),
+                "lon min" => "-180.000000", "lon max" => "180.000000", "delta lat" => step.ToString("F6", CultureInfo.InvariantCulture),
+                "delta lon" => "90.000000", "nrows" => rows.ToString(CultureInfo.InvariantCulture), "ncols" => "5", _ => v
+            };
+            text.Append($"{k,-14} {sep} {value}\n");
+        }
+
+        text.Append("end_of_head\n");
+        for (int i = 0; i < rows; i++)
+        {
+            double latitude = latMax - i * step;
+            text.Append(string.Join(' ', Enumerable.Repeat(latitude.ToString("F4", CultureInfo.InvariantCulture), 5))).Append('\n');
+        }
+
+        var model = GeoidModel.Parse(text.ToString());
+        double near = latMax - 0.25 * step;
+        // a plane in latitude: the bilinear and the bicubic both give the latitude
+        Assert.Equal(near, model.UndulationOnModelDatum(10.0 * Deg, near * Deg), 9);
+        if (latMax < 90.0)
+        {
+            Assert.True(double.IsNaN(model.UndulationOnModelDatum(0.0, 85.0 * Deg)));
+        }
+    }
+
+    [Theory]
+    [InlineData("1°2'3\"4")]
+    [InlineData("10°75'00\"")]
+    [InlineData("10°20'60\"")]
+    [InlineData("°'\"")]
+    public void Dms_Malformed_NamesTheLine(string value)
+    {
+        string text = Example("N-to-S, W-to-E", "dms", "  39°50'00\"", value, " 119°50'00\"", " 121°50'00\"", "   0°20'00\"");
+        var exception = Assert.Throws<FormatException>(() => GeoidModel.Parse(text));
+        Assert.Contains("lat max", exception.Message);
+        Assert.Contains("is not an angle in dms", exception.Message);
+    }
+
+    [Fact]
+    public void Dms_WithoutTheSecondsMark_IsRead()
+    {
+        var model = GeoidModel.Parse(Example("N-to-S, W-to-E", "dms", "  39°50'00", "  41°10'00", " 119°50'00", " 121°50'00", "   0°20'00"));
+        Assert.Equal(30.1234, model.UndulationOnModelDatum(120.0 * Deg, 41.0 * Deg), 4);
+    }
+
     // The nodes of an ISG file written by geoid_measure.py isg, read independently of GeoidModel
     internal static double[,] Nodes(string path)
     {
