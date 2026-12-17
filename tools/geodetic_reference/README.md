@@ -57,3 +57,20 @@ The kernel site DSS-13 agrees with `DSS-13_TOPO` to 1.6e-16 rad (117.89631808999
 it took the frame of its coordinates at J2000 on `pck00011` (117.89632135112616°), up to 6.5e-6° away in azimuth, the
 plate motion between J2000 and 2020-10-23 and the difference between the two ellipsoids (9.5e-7° in the latitude of
 the station). A site built from these coordinates still takes their frame.
+
+`datum_ref.c` (#995, CSPICE alone, `external-lib/cspice.a`) measures the geodetic datum of the Earth: one geodetic
+triplet put on the `pck00011` ellipsoid, WGS84 and GRS80 (the distance, its vertical and horizontal parts and the
+first-order closed form ∂P/∂a Δa + ∂P/∂f Δf), one point read on two ellipsoids (latitude and altitude), the 17 DSN
+stations of `earth_topo_201023.tf` from the WGS84 coordinates of its comments against `earthstns_itrf93_201023.bsp` at
+2020-10-23 TDB, and the round trip WGS84 → position → `recgeo_c` on `pck00011` → `georec_c` on `pck00011`. Its output
+of 2026-12-16 (Linux, gcc) is `datum_reference.txt`:
+
+| Measurement | Value |
+|---|---|
+| One triplet, `pck00011` against WGS84 | 0.400 m (equator) to 0.414 m (pole), vertical; horizontal at most 1.4 cm (45°); the same at 0, 400 km and 35 786 km |
+| First-order closed form against `georec_c` | within 7.3e-9 m |
+| One triplet, GRS80 against WGS84 | at most 1.2e-4 m |
+| One point, latitude on `pck00011` minus on WGS84 | at most 2.24e-9 rad (1.4 cm on the ground) |
+| DSN stations from their WGS84 coordinates, against the station SPK | at most 2.85e-6 m on WGS84; 0.4050 to 0.4062 m on `pck00011` |
+| Round trip through the `pck00011` ellipsoid | at most 2.4e-8 m (1332 points) |
+

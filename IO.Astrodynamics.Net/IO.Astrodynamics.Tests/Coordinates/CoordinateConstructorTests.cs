@@ -17,16 +17,21 @@ namespace IO.Astrodynamics.Tests.Coordinates;
 public class CoordinateConstructorTests
 {
     [Theory]
-    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" })]
-    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" })]
-    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" })]
-    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names)
+    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" }, "datum")]
+    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" }, null)]
+    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" }, null)]
+    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names, string optional)
     {
         var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
             .Where(c => c.GetParameters().Length > 0).ToArray();
         // The constructor of the components, and no other (the record struct's copy constructor is private)
         var constructor = Assert.Single(constructors);
-        Assert.Equal(names, constructor.GetParameters().Select(p => p.Name));
+        // The datum of a Planetodetic, an optional last parameter that Deconstruct leaves out (#995)
+        Assert.Equal(optional == null ? names : names.Append(optional), constructor.GetParameters().Select(p => p.Name));
+        if (optional != null)
+        {
+            Assert.True(constructor.GetParameters()[^1].IsOptional);
+        }
 
         var deconstruct = Assert.Single(type.GetMethods(BindingFlags.Public | BindingFlags.Instance), m => m.Name == "Deconstruct");
         Assert.Equal(names, deconstruct.GetParameters().Select(p => p.Name));
