@@ -50,7 +50,7 @@ public class SiteIlluminationNormalTests
     }
 
     private static CelestialBody Earth => new(PlanetsAndMoons.Earth);
-    private static Site Dss13 => new(13, "DSS-13", Earth);
+    private static Site Dss13 => new(13, "DSS-13", Earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth));
 
     // The points of the reference: the longitude of DSS-13, the latitude (NaN: DSS-13's), the altitude and the threshold
     public static IEnumerable<object[]> Points()
@@ -69,9 +69,9 @@ public class SiteIlluminationNormalTests
 
     private static Planetodetic PointOf(double latitudeDeg, double altitude)
     {
-        var dss13 = Dss13.Planetodetic;
+        var dss13 = Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth));
         double latitude = double.IsNaN(latitudeDeg) ? dss13.Latitude : latitudeDeg * IO.Astrodynamics.Constants.Deg2Rad;
-        return new Planetodetic(longitude: dss13.Longitude, latitude: latitude, altitude: altitude);
+        return new Planetodetic(longitude: dss13.Longitude, latitude: latitude, altitude: altitude, datum: IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody));
     }
 
     private static string Key(string label, double thresholdDeg) =>
@@ -173,7 +173,7 @@ public class SiteIlluminationNormalTests
         // geodetic normal; for DSS-13 of the kernels the elevation is that of DSS-13_TOPO, whose zenith is 7.8e-8 rad from
         // the normal at its coordinates at J2000 (#690). Before #654 DSS-13's day windows were gfilum's, 4.1e-3 to 4.8e-3 s
         // from those of its coordinates
-        var site = fromKernels ? Dss13 : new Site(94, "DSS13DAY", Earth, Dss13.Planetodetic);
+        var site = fromKernels ? Dss13 : new Site(94, "DSS13DAY", Earth, Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)));
         double twilight = twilightDeg * IO.Astrodynamics.Constants.Deg2Rad;
         var days = Edges(site.FindDayWindows(SearchWindow, twilight));
         var elevation = Edges(site.FindHorizontalWindows(SearchWindow, Stars.SunBody, HorizontalCoordinate.Elevation, RelationalOperator.GreaterThan, -twilight,

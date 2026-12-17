@@ -205,7 +205,7 @@ public class DocumentationPagesExamplesTests
     #region The blocks as a reader compiles them
 
     // The using directives a console application of the .NET SDK holds implicitly (ImplicitUsings of Microsoft.NET.Sdk),
-    // then the eleven the package adds to it, read from the props file it packs (build/IO.Astrodynamics.props, N7 of D2,
+    // then the twelve the package adds to it, read from the props file it packs (build/IO.Astrodynamics.props, N7 of D2,
     // #668, lot L9)
     private static readonly string[] ImplicitUsings =
         new[] { "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Threading", "System.Threading.Tasks" }
@@ -788,6 +788,17 @@ public class DocumentationPagesExamplesTests
     {
         DocumentationPageSamples.Reference.SitesPage.Block02(PlanetsAndMoons.EarthBody, new TimeSystem.Time(2024, 1, 1, 12, 0, 0, TimeScale.TDB),
             new CelestialBody(PlanetsAndMoons.Moon));
+    }
+
+    /// <summary>The datum example of sites.md runs with its inputs, a state about the Earth (#995).</summary>
+    [Fact]
+    public void SitesReference_Datum_Runs()
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var epoch = new TimeSystem.Time(2024, 1, 1, 12, 0, 0, TimeScale.TDB);
+        var state = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(6800000.0, 0.0, 0.0), new IO.Astrodynamics.Math.Vector3(0.0, 7500.0, 0.0), earth, epoch,
+            Frames.Frame.ICRF);
+        DocumentationPageSamples.Reference.SitesPage.Block03(earth, state);
     }
 
     /// <summary>

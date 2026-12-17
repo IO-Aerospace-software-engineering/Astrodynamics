@@ -28,7 +28,7 @@ public class InitialOrbitDeterminationTests
         for (int i = 1; i <= 5; i++)
         {
             var timespan = TimeSpan.FromMinutes(i * 2);
-            Site site = new Site(80, "MyStation", TestHelpers.EarthAtJ2000, new Planetodetic(0.0, 45.0 * Constants.DEG_RAD, 0.0));
+            Site site = new Site(80, "MyStation", TestHelpers.EarthAtJ2000, new Planetodetic(0.0, 45.0 * Constants.DEG_RAD, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
             var e2 = new TimeSystem.Time(2024, 1, 2, TimeScale.TDB);
 
@@ -122,7 +122,7 @@ public class InitialOrbitDeterminationTests
         Equatorial.FromRightAscensionDeclination(5.5588517883210384, 0.81897935661301124, 893559.82174179261, MiddleEpoch);
 
     private static Site MarylandSite() => new(99, "Maryland university", TestHelpers.EarthAtJ2000,
-        new Planetodetic(-76.95667 * Constants.DEG_RAD, 39.00167 * Constants.DEG_RAD, 53.0));
+        new Planetodetic(-76.95667 * Constants.DEG_RAD, 39.00167 * Constants.DEG_RAD, 53.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
     private static StateVector ReferenceOrbit() => new(new Vector3(3520000.0, -4310000.0, 4645000.0),
         new Vector3(-4026.0, 2616.0, 5468.0), TestHelpers.EarthAtJ2000, MiddleEpoch, Frames.Frame.ICRF);

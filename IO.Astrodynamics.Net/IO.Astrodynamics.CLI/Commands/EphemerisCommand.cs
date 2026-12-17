@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cocona;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.CLI.Cli;
 using IO.Astrodynamics.CLI.Commands.Parameters;
 
@@ -94,6 +95,8 @@ public class EphemerisCommand
         OutputOptions output,
         [Option("as", ValueName = "planetocentric|planetodetic|cartesian", Description = "Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface")]
         string @as = "planetocentric",
+        [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the planetodetic coordinates: the body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
+        string datum = "body",
         [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
@@ -102,6 +105,12 @@ public class EphemerisCommand
             CliValues.NoMore(unexpected);
             var format = CliOutput.Format(output.Format, tabular: false);
             var kind = CliValues.Choice(@as, "--as", "planetocentric", "planetodetic", "cartesian");
+            CelestialBody shapeBody = null;
+            var geodeticDatum = CliValues.Datum(datum, "--datum", () => ReferenceEllipsoid.Of(shapeBody));
+            if (!string.Equals(datum?.Trim(), "body", System.StringComparison.OrdinalIgnoreCase) && kind != "planetodetic")
+            {
+                throw new CliInputException("--datum: the datum applies to the planetodetic coordinates, --as planetodetic.");
+            }
             var at = CliValues.Epoch(epoch.Epoch, "--epoch");
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
             CliEarthOrientation.Set(earthOrientation.Eop);
@@ -128,7 +137,8 @@ public class EphemerisCommand
                     Write(format, position.ToString(), CliOutput.Cartesian(position));
                     break;
                 case "planetodetic":
-                    var planetodetic = planetocentric.ToPlanetodetic(celestialBody);
+                    shapeBody = celestialBody;
+                    var planetodetic = planetocentric.ToPlanetodetic(celestialBody, geodeticDatum());
                     Write(format, planetodetic.ToString(), CliOutput.Planetodetic(planetodetic));
                     break;
                 default:

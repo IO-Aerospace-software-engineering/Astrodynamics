@@ -57,7 +57,7 @@ public class CspiceWindowCapacityTests
         SpiceApi.Instance.FindWindowsOnDistanceConstraint(window, 301, -85, relation, value, Aberration.None, TimeSpan.FromSeconds(60.0));
 
     private static IEnumerable<Window> Illumination(Window window, RelationalOperator relation) =>
-        SpiceApi.Instance.FindWindowsOnIlluminationConstraint(window, 301, 399, new Frames.Frame("IAU_EARTH"), new Planetodetic(0.0, 0.0, 0.0),
+        SpiceApi.Instance.FindWindowsOnIlluminationConstraint(window, 301, 399, new Frames.Frame("IAU_EARTH"), new Planetodetic(0.0, 0.0, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
             IlluminationAngle.Incidence, relation, System.Math.PI / 2.0, 0.0, Aberration.None, TimeSpan.FromHours(1.0), 10);
 
     private static IEnumerable<Window> Occultation(Window window) =>
