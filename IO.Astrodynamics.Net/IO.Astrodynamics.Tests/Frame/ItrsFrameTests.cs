@@ -18,9 +18,10 @@ using TimeSystem_Time = IO.Astrodynamics.TimeSystem.Time;
 namespace IO.Astrodynamics.Tests.Frame;
 
 /// <summary>
-/// The ITRS of the IAU chain with the polar motion of the IERS (#340): against SOFA (Data/SofaReference/itrs_sweep.json of
-/// <c>tools/sofa_reference/itrs_ref.c</c>, iauC2tcio with the interpolated EOP of the committed finals2000A excerpt) and
-/// against SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>.
+/// The ITRS of the IAU chain with the polar motion of the IERS (#340), the IERS conventional rotation (#993): against SOFA
+/// (Data/SofaReference/itrs_sweep.json of <c>tools/sofa_reference/itrs_ref.c</c>: the route of iauC2t06a, IAU 2006/2000A,
+/// with dX, dY and the EOP of the frozen finals2000A excerpts, the sub-daily terms of the IERS routines added) and against
+/// SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>.
 /// </summary>
 public class ItrsFrameTests
 {
@@ -38,7 +39,13 @@ public class ItrsFrameTests
         TestKernels.EnsureSolarSystem();
     }
 
-    private sealed record SweepEpoch(TimeSystem_Time Utc, Matrix Sofa2000A, Matrix SofaModel);
+    private static readonly Lazy<IersEarthOrientationParameters> Leap =
+        new(() => IersEarthOrientationParameters.Load(IersEarthOrientationParametersTests.LeapExcerpt));
+
+    private sealed record SweepEpoch(string File, TimeSystem_Time Utc, Matrix Cirs, Matrix Tirs, Matrix Itrs)
+    {
+        internal IersEarthOrientationParameters Eop => File == "finals2000A_2016-12_2017-01.all" ? Leap.Value : Recent.Value;
+    }
 
     private static readonly Lazy<IReadOnlyList<SweepEpoch>> Sweep = new(() =>
     {
@@ -46,12 +53,30 @@ public class ItrsFrameTests
         var epochs = new List<SweepEpoch>();
         foreach (var e in document.RootElement.GetProperty("sweep").EnumerateArray())
         {
-            epochs.Add(new SweepEpoch(IersEarthOrientationParametersTests.Utc(e.GetProperty("utc").GetString()),
-                ReadMatrix(e.GetProperty("gcrs_to_itrs_2000a")), ReadMatrix(e.GetProperty("gcrs_to_itrs_model"))));
+            epochs.Add(new SweepEpoch(e.GetProperty("file").GetString(), IersEarthOrientationParametersTests.Utc(e.GetProperty("utc").GetString()),
+                ReadMatrix(e.GetProperty("gcrs_to_cirs")), ReadMatrix(e.GetProperty("gcrs_to_tirs")), ReadMatrix(e.GetProperty("gcrs_to_itrs"))));
         }
 
         return epochs;
     });
+
+    // The worst angle over the sweep between SOFA and the frame of each epoch's file
+    private static double Worst(Func<IersEarthOrientationParameters, Frames.Frame> frame, Func<SweepEpoch, Matrix> sofa)
+    {
+        var frames = new Dictionary<IersEarthOrientationParameters, Frames.Frame>();
+        double worst = 0.0;
+        foreach (var epoch in Sweep.Value)
+        {
+            if (!frames.TryGetValue(epoch.Eop, out var f))
+            {
+                frames[epoch.Eop] = f = frame(epoch.Eop);
+            }
+
+            worst = System.Math.Max(worst, Angle(GcrsTo(f, epoch.Utc), sofa(epoch)));
+        }
+
+        return worst;
+    }
 
     private static Matrix ReadMatrix(JsonElement element)
     {
@@ -80,37 +105,19 @@ public class ItrsFrameTests
         Matrix.FromQuaternion(frame.GetStateOrientationToIcrf(epoch).Rotation).Transpose();
 
     [Fact]
-    public void MatchesSofaIau2006Of2000A()
+    public void MatchesTheIersConventionalRotationOfSofa()
     {
-        var itrs = new ItrsFrame(Recent.Value);
-        double worst = 0.0;
-        foreach (var epoch in Sweep.Value)
-        {
-            worst = System.Math.Max(worst, Angle(GcrsTo(itrs, epoch.Utc), epoch.Sofa2000A));
-        }
-
-        _output.WriteLine($"ITRS against SOFA 2006/2000A (no dX/dY): {worst:E3} rad");
-        // The IAU 2000B nutation of the chain against 2000A, a model budget and not a noise: the tolerance of
-        // Iau2006SofaSweepTests' GCRS -> TIRS, the pole the same on both sides; measured 3.96e-9 rad on Linux, 2026-12-05
-        // (3.98e-9 before #908)
-        Assert.True(worst < 5e-9, $"ITRS deviates from SOFA by {worst:E3} rad");
-    }
-
-    [Fact]
-    public void MatchesSofaEmulatingItsModel()
-    {
-        var itrs = new ItrsFrame(Recent.Value);
-        double worst = 0.0;
-        foreach (var epoch in Sweep.Value)
-        {
-            worst = System.Math.Max(worst, Angle(GcrsTo(itrs, epoch.Utc), epoch.SofaModel));
-        }
-
-        _output.WriteLine($"ITRS against SOFA emulating its model: {worst:E3} rad");
-        // The same model on both sides (#908: the t² term of γ̄ of the opposite sign put them 1.0e-9 rad apart), so the
-        // resolution of the dates in double, as the ERA of Iau2006SofaSweepTests: measured 8.4e-12 rad on Linux x64,
-        // Windows x64 and macOS arm64 alike (CI run 47500512305, 2026-12-05), twice it
-        Assert.True(worst < 1.7e-11, $"ITRS deviates from SOFA emulating its model by {worst:E3} rad");
+        double itrs = Worst(eop => new ItrsFrame(eop), e => e.Itrs);
+        double tirs = Worst(eop => new TirsFrame(eop), e => e.Tirs);
+        double cirs = Worst(eop => new CirsFrame(eop), e => e.Cirs);
+        _output.WriteLine($"against SOFA's IERS conventional rotation: ITRS {itrs:E3} rad, TIRS {tirs:E3} rad, CIRS {cirs:E3} rad");
+        // The same model and the same EOP on both sides (#993), so the resolution of the dates in double, as the ERA of
+        // Iau2006SofaSweepTests: measured 8.4e-12, 8.4e-12 and 1.1e-14 rad on Linux x64,
+        // 2026-12-17 (the ITRS's 8.4e-12 of the IAU 2006/2000B emulation before #993), twice each; to be confirmed by the CI logs
+        // of Windows x64 and macOS arm64
+        Assert.True(itrs < 1.7e-11, $"ITRS deviates from SOFA by {itrs:E3} rad");
+        Assert.True(tirs < 1.7e-11, $"TIRS deviates from SOFA by {tirs:E3} rad");
+        Assert.True(cirs < 2.2e-14, $"CIRS deviates from SOFA by {cirs:E3} rad");
     }
 
     [Fact]
@@ -129,8 +136,8 @@ public class ItrsFrameTests
 
         _output.WriteLine($"ITRS against SPICE ITRF93: {worst:E3} rad, {worst * 6378137.0:F3} m");
         // The bpc's IAU 1976/1980 theory with nutation corrections, its Chebyshev fit and JPL's EOP: 8.7 mas (4.2e-8 rad)
-        // from 2016 to 2026 in tools/eop_reference; measured 4.2e-8 rad (0.27 m) over this span on Linux, 2026-12-05 (4.3e-8
-        // before #908), twice it
+        // from 2016 to 2026 in tools/eop_reference; measured 4.4e-8 rad (0.28 m) over this span on Linux, 2026-12-17, with the
+        // IERS conventional rotation (#993; 4.2e-8 before it, 4.3e-8 before #908), within twice the 4.2e-8 of before
         Assert.True(worst < 8.5e-8, $"ITRS deviates from ITRF93 by {worst:E3} rad");
     }
 
@@ -209,7 +216,8 @@ public class ItrsFrameTests
         double velocity = inItrs.Velocity.Magnitude();
         _output.WriteLine($"ground point ITRS - ITRF93: {position:E3} m, velocity {velocity:E3} m/s");
         // The 4.2e-8 rad of the two frames on 6.5e6 m, measured 0.19 m; the angular velocities of the two frames differ by
-        // about 2e-12 rad/s, measured 1.4e-5 m/s, on Linux, 2026-12-04: twice each
+        // about 2e-12 rad/s, measured 1.4e-5 m/s, on Linux, 2026-12-04: twice each (0.21 m and 1.4e-5 m/s with the IERS
+        // conventional rotation, #993, 2026-12-17)
         Assert.True(position < 0.38, $"{position:E3} m");
         Assert.True(velocity < 2.8e-5, $"{velocity:E3} m/s");
     }
@@ -226,7 +234,7 @@ public class ItrsFrameTests
         var inItrf93 = moon.GetEphemeris(epoch, earth, Frames.Frame.ITRF93, Aberration.LT);
         double difference = (inItrs.Position - inItrf93.Position).Magnitude();
         _output.WriteLine($"Moon with LT, ITRS - ITRF93: {difference:F3} m");
-        // The two frames, 4.2e-8 rad at most, at the Moon's distance: measured 5.7 m on Linux, 2026-12-05 (5.9 m before #908),
+        // The two frames, 4.2e-8 rad at most, at the Moon's distance: measured 5.7 m on Linux, 2026-12-05 (5.9 m before #908; 5.1 m with the IERS conventional rotation, #993),
         // twice it
         Assert.True(difference < 11.4, $"{difference:F3} m");
     }

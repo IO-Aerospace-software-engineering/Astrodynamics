@@ -11,9 +11,17 @@ namespace IO.Astrodynamics.Frames;
 /// <c>TIRS → ICRF</c>, from <see cref="GetStateOrientationToIcrf(Time)"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Polar motion, which leads to the ITRS, is not applied: only UT1 - UTC is taken from the Earth orientation parameters
 /// (<see cref="IersEarthOrientationParameters"/> reads those of the IERS), up to 17 m on the ground from the ITRS
 /// between 2000 and 2026; <see cref="ItrsFrame"/> adds the pole (#340).
+/// </para>
+/// <para>
+/// The model follows the data (#993): without Earth orientation parameters (<see cref="TirsFrame()"/>, <see cref="NullEop"/>,
+/// <see cref="Frame.TIRS"/>) the precession-nutation is IAU 2006/2000B, as before; with any other provider, the IERS
+/// conventional IAU 2006/2000A with the provider's celestial pole offsets dX, dY (<see cref="CirsFrame"/>), up to 29.8 mm
+/// of the model and the offsets apart. Two instances are equal by their name (#562), whatever their models.
+/// </para>
 /// </remarks>
 public sealed class TirsFrame : Frame
 {
@@ -42,7 +50,8 @@ public sealed class TirsFrame : Frame
     /// Builds a TIRS frame that takes UT1 - UTC from the given provider.
     /// </summary>
     /// <param name="eop">Earth orientation parameters; <c>null</c> falls back to <see cref="NullEop"/>,
-    /// with the accuracy described on <see cref="TirsFrame()"/>.</param>
+    /// with the accuracy described on <see cref="TirsFrame()"/>. A provider other than <see cref="NullEop"/> gives the
+    /// IAU 2006/2000A precession-nutation with its celestial pole offsets (#993).</param>
     public TirsFrame(IEarthOrientationParameters eop) : base("TIRS")
     {
         _eop = eop ?? NullEop.Instance;
@@ -58,30 +67,46 @@ public sealed class TirsFrame : Frame
 
     private StateOrientation ComputeOrientation(Time date)
     {
-        var tdb = date.ConvertTo(TimeScale.TDB);
-        double t = tdb.Centuries();
-
-        // Build Q(t), the CIO-based precession-nutation matrix (ICRF -> CIRS).
-        var (x, y) = Iau2006Model.CipXY(t);
-        double s = Iau2006Model.CioLocator(t, x, y);
-        var qt = Iau2006Model.PrecessionNutation(x, y, s);
-
-        // Earth Rotation Angle
-        // Two-part Julian date (J2000 + days elapsed), so that the ERA keeps the 0.1 µs resolution of the epoch; inside a
-        // leap second UT1 follows iauUtcut1 (#830)
-        double jdUt1High = TimeSystem.Time.JulianDateJ2000;
-        double jdUt1Low = Ut1.DaysFromJ2000(date, _eop);
-        double era = Iau2006Model.EarthRotationAngle(jdUt1High, jdUt1Low);
-
-        // Compose the inverse of the standard ICRF -> TIRS chain to obtain TIRS -> ICRF.
-        var eraMatrix = Rotation3.Z(era);
-        var tirs2icrf = qt.Transpose().Multiply(eraMatrix);
-        var rotation = tirs2icrf.ToQuaternion();
+        var rotation = IauChain.IsConventional(_eop)
+            ? TirsToIcrf(date, EarthOrientationValues.Of(_eop, date.ConvertTo(TimeScale.UTC)))
+            : TirsToIcrf(date, _eop);
 
         // Angular velocity of ICRF relative to TIRS, in TIRS axes: the convention of the SPICE frames, see
         // GetStateOrientationToIcrf. TIRS turns at the ERA rate about the CIP, its z-axis.
         var angularVelocity = new Vector3(0.0, 0.0, -EarthRotationRate);
 
         return new StateOrientation(rotation, angularVelocity, date, this);
+    }
+
+    /// <summary>
+    /// TIRS → ICRF of IAU 2006/2000B with UT1 from the provider (<see cref="NullEop"/>: UT1 = UTC), the model of a frame
+    /// without Earth orientation parameters, bit for bit as before #993.
+    /// </summary>
+    internal static Quaternion TirsToIcrf(Time date, IEarthOrientationParameters eop)
+    {
+        var tdb = date.ConvertTo(TimeScale.TDB);
+        return TirsToIcrf(date, IauChain.Iau2000B(tdb.Centuries()), Ut1.DaysFromJ2000(date, eop));
+    }
+
+    /// <summary>
+    /// TIRS → ICRF of the IERS conventional rotation (#993): IAU 2006/2000A with the celestial pole offsets of
+    /// <paramref name="values"/>, UT1 from them.
+    /// </summary>
+    internal static Quaternion TirsToIcrf(Time date, in EarthOrientationValues values)
+    {
+        var tdb = date.ConvertTo(TimeScale.TDB);
+        return TirsToIcrf(date, IauChain.Conventional(tdb.Centuries(), values.DX, values.DY), Ut1.DaysFromJ2000(date, values.DeltaUt1));
+    }
+
+    private static Quaternion TirsToIcrf(Time date, in Rotation3 qt, double ut1DaysFromJ2000)
+    {
+        // Earth Rotation Angle
+        // Two-part Julian date (J2000 + days elapsed), so that the ERA keeps the 0.1 µs resolution of the epoch; inside a
+        // leap second UT1 follows iauUtcut1 (#830)
+        double era = Iau2006Model.EarthRotationAngle(TimeSystem.Time.JulianDateJ2000, ut1DaysFromJ2000);
+
+        // Compose the inverse of the standard ICRF -> TIRS chain to obtain TIRS -> ICRF.
+        var eraMatrix = Rotation3.Z(era);
+        return qt.Transpose().Multiply(eraMatrix).ToQuaternion();
     }
 }

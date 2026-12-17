@@ -41,7 +41,6 @@ namespace IO.Astrodynamics.Frames;
 public sealed class ItrsFrame : Frame
 {
     private readonly IEarthOrientationParameters _eop;
-    private readonly TirsFrame _tirs;
 
     /// <summary>
     /// Builds the ITRS of the given Earth orientation parameters.
@@ -60,7 +59,6 @@ public sealed class ItrsFrame : Frame
     {
         ArgumentNullException.ThrowIfNull(eop);
         _eop = eop;
-        _tirs = new TirsFrame(eop);
     }
 
     /// <remarks>
@@ -77,13 +75,28 @@ public sealed class ItrsFrame : Frame
 
     private StateOrientation ComputeOrientation(Time date)
     {
-        // TIRS -> ICRF, UT1 from the provider
-        var tirsToIcrf = Matrix.FromQuaternion(_tirs.GetStateOrientationToIcrf(date).Rotation);
+        // The parameters of the epoch, read once (#993); TIRS -> ICRF, UT1 from them, the IERS conventional rotation
+        // (IAU 2006/2000A and dX, dY) for a provider other than NullEop, IAU 2006/2000B with UT1 = UTC and no pole for it
+        var utc = date.ConvertTo(TimeScale.UTC);
+        double xp, yp;
+        Quaternion tirs;
+        if (IauChain.IsConventional(_eop))
+        {
+            var values = EarthOrientationValues.Of(_eop, utc);
+            tirs = TirsFrame.TirsToIcrf(date, values);
+            (xp, yp) = (values.Xp, values.Yp);
+        }
+        else
+        {
+            tirs = TirsFrame.TirsToIcrf(date, _eop);
+            (xp, yp) = (_eop.GetXp(utc), _eop.GetYp(utc));
+        }
+
+        var tirsToIcrf = Matrix.FromQuaternion(tirs);
 
         // rpom, TIRS -> ITRS, at the TIO locator s' of TT centuries (from TDB, as the chain: 1e-12 rad of precession)
-        var utc = date.ConvertTo(TimeScale.UTC);
         double sp = Iau2006Model.TioLocator(date.ConvertTo(TimeScale.TDB).Centuries());
-        var rpom = Iau2006Model.PolarMotionMatrix(_eop.GetXp(utc), _eop.GetYp(utc), sp);
+        var rpom = Iau2006Model.PolarMotionMatrix(xp, yp, sp);
 
         // ITRS -> ICRF = (TIRS -> ICRF) · rpomᵀ
         var rotation = tirsToIcrf.Multiply(rpom.Transpose()).ToQuaternion();
