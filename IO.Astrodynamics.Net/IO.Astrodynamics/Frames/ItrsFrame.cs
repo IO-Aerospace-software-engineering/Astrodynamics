@@ -22,13 +22,17 @@ namespace IO.Astrodynamics.Frames;
 /// is for TIRS.
 /// </para>
 /// <para>
-/// Measured on the ground (the equatorial radius), the IAU 2000B nutation and the dX/dY the frame leaves out its
-/// error: with the EOP of IERS 20 C04 from 2000 to 2026, within 1.16 mas (3.6 cm) of SOFA's IERS conventional rotation
-/// (IAU 2006/2000A with dX/dY); with those of <see cref="IersEarthOrientationParameters"/> (finals2000A), within 0.82 mas
-/// of SOFA's IAU 2006/2000A rotation from 2025 to 2027, and within 8.7 mas (27 cm) of SPICE's ITRF93 of
-/// <c>earth_latest_high_prec.bpc</c> (IAU 1976/1980 theory) from 2016-12 to 2026-02 (<c>tools/eop_reference</c>,
-/// <c>ItrsFrameTests</c>). Without polar motion, TIRS with UT1 is up to 17 m from the ITRS; <see cref="Frame.TIRS"/>
-/// (UT1 = UTC) up to 314 m, from 2000 to 2026. The diurnal tidal terms of the EOP, a few cm, are in none of them.
+/// The IERS conventional rotation of the IERS Conventions (2010), chapter 5, for a provider other than <see cref="NullEop"/>
+/// (#993): the precession-nutation of IAU 2006/2000A with the provider's celestial pole offsets dX, dY, the route of SOFA's
+/// <c>iauC2t06a</c>, and, with <see cref="IersEarthOrientationParameters"/>, the pole and UT1 carrying the sub-daily ocean
+/// tide and libration terms. Measured on the ground (the equatorial radius): within 8.4e-12 rad (0.05 mm) of SOFA's
+/// conventional rotation given the same parameters; with those of <see cref="IersEarthOrientationParameters"/>
+/// (finals2000A, Bulletin A) within 7.2 cm (RMS 1.16 cm) of it with the parameters of IERS 20 C04 from 2010 to 2026,
+/// Bulletin A's own UT1 the most of it, and within 9.1 mas (28 cm) of SPICE's ITRF93 of <c>earth_latest_high_prec.bpc</c>
+/// (IAU 1976/1980 theory) from 2016-12 to 2026-02 (<c>tools/eop_reference</c>, <c>tools/sofa_reference/itrs_ref.c</c>,
+/// <c>ItrsFrameTests</c>; before #993, the IAU 2006/2000B model without dX/dY was 3.6 cm from the conventional rotation).
+/// With <see cref="NullEop"/> the frame is the IAU 2006/2000B TIRS turned by s' alone. Without polar motion, TIRS with UT1
+/// is up to 17 m from the ITRS; <see cref="Frame.TIRS"/> (UT1 = UTC) up to 314 m, from 2000 to 2026.
 /// </para>
 /// <para>
 /// The frame is routed by its type, as <see cref="TirsFrame"/>, by both data providers, the ephemeris reads and
@@ -41,7 +45,6 @@ namespace IO.Astrodynamics.Frames;
 public sealed class ItrsFrame : Frame
 {
     private readonly IEarthOrientationParameters _eop;
-    private readonly TirsFrame _tirs;
 
     /// <summary>
     /// Builds the ITRS of the given Earth orientation parameters.
@@ -60,7 +63,6 @@ public sealed class ItrsFrame : Frame
     {
         ArgumentNullException.ThrowIfNull(eop);
         _eop = eop;
-        _tirs = new TirsFrame(eop);
     }
 
     /// <remarks>
@@ -77,13 +79,28 @@ public sealed class ItrsFrame : Frame
 
     private StateOrientation ComputeOrientation(Time date)
     {
-        // TIRS -> ICRF, UT1 from the provider
-        var tirsToIcrf = Matrix.FromQuaternion(_tirs.GetStateOrientationToIcrf(date).Rotation);
+        // The parameters of the epoch, read once (#993); TIRS -> ICRF, UT1 from them, the IERS conventional rotation
+        // (IAU 2006/2000A and dX, dY) for a provider other than NullEop, IAU 2006/2000B with UT1 = UTC and no pole for it
+        var utc = date.ConvertTo(TimeScale.UTC);
+        double xp, yp;
+        Quaternion tirs;
+        if (IauChain.IsConventional(_eop))
+        {
+            var values = EarthOrientationValues.Of(_eop, utc);
+            tirs = TirsFrame.TirsToIcrf(date, values);
+            (xp, yp) = (values.Xp, values.Yp);
+        }
+        else
+        {
+            tirs = TirsFrame.TirsToIcrf(date, _eop);
+            (xp, yp) = (_eop.GetXp(utc), _eop.GetYp(utc));
+        }
+
+        var tirsToIcrf = Matrix.FromQuaternion(tirs);
 
         // rpom, TIRS -> ITRS, at the TIO locator s' of TT centuries (from TDB, as the chain: 1e-12 rad of precession)
-        var utc = date.ConvertTo(TimeScale.UTC);
         double sp = Iau2006Model.TioLocator(date.ConvertTo(TimeScale.TDB).Centuries());
-        var rpom = Iau2006Model.PolarMotionMatrix(_eop.GetXp(utc), _eop.GetYp(utc), sp);
+        var rpom = Iau2006Model.PolarMotionMatrix(xp, yp, sp);
 
         // ITRS -> ICRF = (TIRS -> ICRF) · rpomᵀ
         var rotation = tirsToIcrf.Multiply(rpom.Transpose()).ToQuaternion();

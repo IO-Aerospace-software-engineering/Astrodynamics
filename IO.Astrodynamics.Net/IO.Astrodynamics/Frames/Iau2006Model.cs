@@ -7,7 +7,9 @@ namespace IO.Astrodynamics.Frames;
 /// <summary>
 /// IAU 2006 precession with IAU 2000B nutation, CIO based.
 /// Provides the CIO-based chain GCRS → CIRS → TIRS → ITRS used by <see cref="GcrfFrame"/>,
-/// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/>.
+/// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/> without Earth orientation parameters;
+/// built with them, those frames take, internally, the IAU 2006/2000A nutation and the celestial pole offsets of the IERS
+/// conventional rotation (#993).
 ///
 /// Uses IAU 2006 precession (Fukushima-Williams angles) with IAU 2000B nutation (77 luni-solar terms).
 /// Accuracy: ~1 mas for nutation, sub-µas for precession and frame bias. The Fukushima-Williams angles are SOFA's
@@ -225,6 +227,34 @@ public static class Iau2006Model
     {
         var (gamb, phib, psib, epsa) = FukushimaWilliamsAngles(t);
         var (dpsi, deps) = Nutation(t);
+
+        return FukushimaWilliams(gamb, phib, psib + dpsi, epsa + deps);
+    }
+
+    /// <summary>
+    /// The IAU 2000A nutation with the P03 adjustments, in radians: SOFA <c>iauNut06a</c>, whose series
+    /// (<c>iauNut00a</c>, 678 luni-solar and 687 planetary terms) is evaluated by table (#993). Internal: the public
+    /// members of this class stay IAU 2000B.
+    /// </summary>
+    /// <param name="t">Julian centuries TT since J2000.0.</param>
+    internal static (double dpsi, double deps) Nutation2000A(double t) => Iau2000ANutation.Nut06a(t);
+
+    /// <summary>
+    /// The CIP coordinates X, Y of IAU 2006/2000A in radians, from the NPB matrix of the Fukushima-Williams angles with
+    /// <see cref="Nutation2000A"/>: the route of SOFA <c>iauXys06a</c> (<c>iauPnm06a</c>, <c>iauBpn2xy</c>) (#993).
+    /// </summary>
+    /// <param name="t">Julian centuries TT since J2000.0.</param>
+    internal static (double X, double Y) CipXY2000A(double t)
+    {
+        var npb = Npb2000A(t);
+        return (npb.M20, npb.M21);
+    }
+
+    // The NPB matrix of IAU 2006/2000A: Npb with Nutation2000A in place of Nutation (iauPnm06a)
+    internal static Rotation3 Npb2000A(double t)
+    {
+        var (gamb, phib, psib, epsa) = FukushimaWilliamsAngles(t);
+        var (dpsi, deps) = Nutation2000A(t);
 
         return FukushimaWilliams(gamb, phib, psib + dpsi, epsa + deps);
     }

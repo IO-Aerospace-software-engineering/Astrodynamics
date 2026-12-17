@@ -1,21 +1,28 @@
 /*
- * Reference of the ITRS frame and of the IERS Earth orientation parameter reader (#340).
+ * Reference of the ITRS frame and of the IERS Earth orientation parameter reader (#340), the IERS conventional rotation
+ * (#993).
  *
- * Reads the excerpts of finals2000A committed under IO.Astrodynamics.Tests/Data/Eop and prints, as JSON:
- *   - "eop": x_p, y_p (rad) and UT1 - UTC (s) at chosen UTC epochs, interpolated by Lagrange's polynomial of 4 points (two
- *     on each side, the window shifted inward in the first and last interval, as LAGINT of the IERS program interp.f) of
- *     x_p, y_p and UT1 - TAI, the TAI - UTC of SOFA's iauDat removed at each node and that of the day of the epoch added
- *     back; computed in long double;
- *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04, at varying times of day, the GCRS -> ITRS matrix of SOFA
- *     (iauC2tcio: IAU 2006/2000A CIP from iauXy06, iauS06, iauEra00, iauPom00 with iauSp00), without the nutation offsets
- *     dX/dY, with the interpolated EOP;
- *   - in the same rows, the GCRS -> ITRS matrix of SOFA emulating the library's model (#908): the CIP of the IAU 2006
- *     precession (iauPn06, so iauPfw06) with the IAU 2000B nutation (iauNut00b) adjusted for P03 as iauNut06a adjusts
- *     IAU 2000A (Iau2006Model.CipXY), then iauS06, iauEra00 and iauPom00 as above.
+ * Reads the excerpts of finals2000A committed under IO.Astrodynamics.Tests/Data/Eop (frozen: downloaded 2026-12-04) and the
+ * sub-daily corrections of the IERS routines at the epochs it uses, and prints, as JSON:
+ *   - "eop": x_p, y_p (rad), UT1 - UTC (s), dX, dY (rad) at chosen UTC epochs: x_p, y_p and UT1 - TAI interpolated by
+ *     Lagrange's polynomial of 4 points (two on each side, the window shifted inward in the first and last interval, as
+ *     LAGINT of the IERS program interp.f), the TAI - UTC of SOFA's iauDat removed at each node and that of the day of the
+ *     epoch added back, in long double, plus the sub-daily corrections of interp.f (PMUT1_OCEANS, PM_GRAVI) and of the
+ *     IERS Conventions' UTLIBR; dX, dY (Bulletin A, columns 98-106 and 117-125, in mas, no conversion) by the same window
+ *     over the days that hold them, the first value held before them and the last after them;
+ *   - "sweep": on 300 epochs from 2025-01-01 to 2027-12-04, 12 around the leap second of 2016-12-31 and one inside it
+ *     (23:59:60.5 UTC, given by its TAI label), at varying times of day, the GCRS -> CIRS, GCRS -> TIRS and GCRS -> ITRS matrices of SOFA's IERS conventional rotation with those
+ *     values: the CIP of IAU 2006/2000A by the route of iauC2t06a (iauPnm06a, iauBpn2xy), s = iauS06 of that X, Y, then
+ *     iauC2ixys(X + dX, Y + dY, s), iauEra00 of UT1 (iauUtcut1), iauPom00 with iauSp00, iauC2tcio.
+ * The sub-daily corrections come from the IERS Fortran routines (tools/subdaily_eop_reference/subdaily_ref.f90, mode
+ * "at"), given the MJDs this program lists: the UTC MJD of the epoch, (ticks of 100 ns from the MJD origin) / 864e9.
  *
  * Build and run from the repository root (SOFA release 2023-10-11, vendored):
  *   gcc -O2 -I external-lib/sofa-src tools/sofa_reference/itrs_ref.c external-lib/sofa-src/[a-z]*.c -lm -o itrs_ref
- *   ./itrs_ref IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/Eop > IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SofaReference/itrs_sweep.json
+ *   D=IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data
+ *   ./itrs_ref $D/Eop --epochs > mjd.txt
+ *   subdaily_ref at mjd.txt > subdaily.txt          (tools/subdaily_eop_reference/README.md)
+ *   ./itrs_ref $D/Eop subdaily.txt > $D/SofaReference/itrs_sweep.json
  */
 #include <math.h>
 #include <stdio.h>
@@ -31,7 +38,15 @@ typedef struct {
     int n;
     double mjd0;
     long double xp[NMAX], yp[NMAX], ut1tai[NMAX];
+    int n_offsets, first_offset; /* the days first_offset to first_offset + n_offsets - 1 hold dX, dY */
+    long double dx[NMAX], dy[NMAX];
 } Series;
+
+/* The sub-daily corrections of the IERS routines, read from the output of subdaily_ref (mode "at") */
+#define CMAX 1000
+static int n_corrections;
+static double c_mjd[CMAX], c_xp[CMAX], c_yp[CMAX], c_ut1[CMAX];
+static int listing; /* --epochs: list the MJDs, print nothing else */
 
 static int field(const char *line, int first, int last, double *value) {
     char text[32];
@@ -66,6 +81,7 @@ static void read_series(const char *path, Series *s) {
     }
     char line[512];
     s->n = 0;
+    s->n_offsets = 0;
     while (fgets(line, sizeof line, f)) {
         double mjd, xp, yp, dut1;
         if (!field(line, 19, 27, &xp) || !field(line, 38, 46, &yp) || !field(line, 59, 68, &dut1))
@@ -76,6 +92,14 @@ static void read_series(const char *path, Series *s) {
         s->xp[s->n] = (long double)xp * DAS2R;
         s->yp[s->n] = (long double)yp * DAS2R;
         s->ut1tai[s->n] = (long double)dut1 - tai_minus_utc((int)mjd);
+        double dx, dy;
+        if (field(line, 98, 106, &dx) && field(line, 117, 125, &dy)) {
+            if (s->n_offsets == 0)
+                s->first_offset = s->n;
+            s->dx[s->n_offsets] = (long double)dx * DAS2R / 1000.0L;
+            s->dy[s->n_offsets] = (long double)dy * DAS2R / 1000.0L;
+            s->n_offsets++;
+        }
         s->n++;
     }
     fclose(f);
@@ -104,12 +128,45 @@ static long double lagrange(const long double *y, int n, long double position) {
     return value;
 }
 
-/* EOP at the UTC label (day mjd, seconds of day sod < 86400) */
-static void eop(const Series *s, int mjd, double sod, double *xp, double *yp, double *dut1) {
+/* The UTC MJD of a label as the library forms it: the ticks of 100 ns from the MJD origin over the ticks of a day */
+static double utc_mjd(int mjd, double sod) {
+    long long ticks = (long long)mjd * 864000000000LL + (long long)llround(sod * 1e7);
+    return (double)ticks / 864e9;
+}
+
+/* The sub-daily corrections at an MJD; in --epochs mode the MJD is listed instead */
+static void corrections(double mjd, double *xp, double *yp, double *ut1) {
+    if (listing) {
+        printf("%.17g\n", mjd);
+        *xp = *yp = *ut1 = 0.0;
+        return;
+    }
+    for (int k = 0; k < n_corrections; k++)
+        if (c_mjd[k] == mjd) {
+            *xp = c_xp[k];
+            *yp = c_yp[k];
+            *ut1 = c_ut1[k];
+            return;
+        }
+    fprintf(stderr, "no sub-daily correction at MJD %.17g: run subdaily_ref at the list of --epochs\n", mjd);
+    exit(1);
+}
+
+/* EOP at the UTC label (day mjd, seconds of day sod < 86400), the sub-daily corrections added, and the offsets */
+static void eop(const Series *s, int mjd, double sod, double *xp, double *yp, double *dut1, double *dx, double *dy) {
     long double position = (long double)(mjd - s->mjd0) + (long double)sod / 86400.0L;
-    *xp = (double)lagrange(s->xp, s->n, position);
-    *yp = (double)lagrange(s->yp, s->n, position);
-    *dut1 = (double)(lagrange(s->ut1tai, s->n, position) + tai_minus_utc(mjd));
+    double cx, cy, cu;
+    corrections(utc_mjd(mjd, sod), &cx, &cy, &cu);
+    *xp = (double)(lagrange(s->xp, s->n, position) + cx);
+    *yp = (double)(lagrange(s->yp, s->n, position) + cy);
+    *dut1 = (double)(lagrange(s->ut1tai, s->n, position) + tai_minus_utc(mjd) + cu);
+    long double p = position - s->first_offset;
+    if (p < 0.0L)
+        p = 0.0L;
+    if (p > s->n_offsets - 1)
+        p = s->n_offsets - 1;
+    *dx = (double)lagrange(s->dx, s->n_offsets, p);
+    *dy = (double)lagrange(s->dy, s->n_offsets, p);
 }
 
 static void label(int mjd, double sod, char *text, int *iy, int *im, int *id, int *ih, int *imin, double *sec) {
@@ -121,18 +178,6 @@ static void label(int mjd, double sod, char *text, int *iy, int *im, int *id, in
     sprintf(text, "%04d-%02d-%02dT%02d:%02d:%010.7f", *iy, *im, *id, *ih, *imin, *sec);
 }
 
-/* The CIP of the library's model: IAU 2006 precession, IAU 2000B nutation with the P03 adjustments of iauNut06a */
-static void model_xy(double tt1, double tt2, double *x, double *y) {
-    double dpsi, deps, epsa, rb[3][3], rp[3][3], rbp[3][3], rn[3][3], rbpn[3][3];
-    iauNut00b(tt1, tt2, &dpsi, &deps);
-    double t = ((tt1 - DJ00) + tt2) / DJC;
-    double fj2 = -2.7774e-6 * t;
-    dpsi += dpsi * (0.4697e-6 + fj2);
-    deps += deps * fj2;
-    iauPn06(tt1, tt2, dpsi, deps, &epsa, rb, rp, rbp, rn, rbpn);
-    iauBpn2xy(rbpn, x, y);
-}
-
 static void print_matrix(const char *name, double r[3][3]) {
     printf("\"%s\": [", name);
     for (int i = 0; i < 3; i++)
@@ -140,19 +185,79 @@ static void print_matrix(const char *name, double r[3][3]) {
             printf("%.17e%s", r[i][j], (i == 2 && j == 2) ? "]" : ", ");
 }
 
+static void read_corrections(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        fprintf(stderr, "cannot read %s\n", path);
+        exit(1);
+    }
+    n_corrections = 0;
+    while (n_corrections < CMAX && fscanf(f, "%lf %lf %lf %lf", &c_mjd[n_corrections], &c_xp[n_corrections],
+                                          &c_yp[n_corrections], &c_ut1[n_corrections]) == 4)
+        n_corrections++;
+    fclose(f);
+}
+
+/* One row of the sweep: the conventional rotation of SOFA at a UTC label; inside_leap: the instant sod + 1 s of the label
+ * 23:59:59.f (sod = 86399.f) of the eve of a leap second, 23:59:60.f, whose parameters the library reads at the label of
+ * the second before, as iauUtcut1 takes UT1 - UTC of the UTC day; the row gives the instant as its TAI label */
+static void sweep_row_at(const Series *s, const char *file, int mjd, double sod, int inside_leap, int last) {
+    double xp, yp, dut1, dx, dy, sec, u1, u2, a1, a2, t1, t2, b1, b2, x, y, sp, rbpn[3][3], rc2i[3][3], rpom[3][3], r[3][3];
+    double identity[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    int iy, im, id, ih, imin;
+    char text[64];
+    eop(s, mjd, sod, &xp, &yp, &dut1, &dx, &dy);
+    if (listing)
+        return;
+    label(mjd, sod, text, &iy, &im, &id, &ih, &imin, &sec);
+    if (inside_leap)
+        sec += 1.0; /* 23:59:60.f */
+    iauDtf2d("UTC", iy, im, id, ih, imin, sec, &u1, &u2);
+    iauUtctai(u1, u2, &a1, &a2);
+    iauTaitt(a1, a2, &t1, &t2);
+    iauUtcut1(u1, u2, dut1, &b1, &b2);
+    double era = iauEra00(b1, b2);
+    iauPnm06a(t1, t2, rbpn);
+    iauBpn2xy(rbpn, &x, &y);
+    sp = iauS06(t1, t2, x, y);
+    iauC2ixys(x + dx, y + dy, sp, rc2i);
+    if (inside_leap) {
+        int ihmsf[4], ty, tm, td;
+        iauD2dtf("TAI", 7, a1, a2, &ty, &tm, &td, ihmsf);
+        printf("{\"file\": \"%s\", \"tai\": \"%04d-%02d-%02dT%02d:%02d:%02d.%07d\", ", file, ty, tm, td, ihmsf[0], ihmsf[1], ihmsf[2], ihmsf[3]);
+    } else
+        printf("{\"file\": \"%s\", \"utc\": \"%s\", ", file, text);
+    print_matrix("gcrs_to_cirs", rc2i);
+    printf(", ");
+    iauC2tcio(rc2i, era, identity, r);
+    print_matrix("gcrs_to_tirs", r);
+    printf(", ");
+    iauPom00(xp, yp, iauSp00(t1, t2), rpom);
+    iauC2tcio(rc2i, era, rpom, r);
+    print_matrix("gcrs_to_itrs", r);
+    printf("}%s\n", last ? "" : ",");
+}
+
+static void sweep_row(const Series *s, const char *file, int mjd, double sod, int last) {
+    sweep_row_at(s, file, mjd, sod, 0, last);
+}
+
 int main(int argc, char **argv) {
-    if (argc < 2) {
-        fprintf(stderr, "usage: itrs_ref <directory of the EOP excerpts>\n");
+    if (argc < 3) {
+        fprintf(stderr, "usage: itrs_ref <directory of the EOP excerpts> --epochs | <sub-daily corrections>\n");
         return 1;
     }
+    listing = strcmp(argv[2], "--epochs") == 0;
+    if (!listing)
+        read_corrections(argv[2]);
     static Series leap, recent;
     char path[1024];
     snprintf(path, sizeof path, "%s/finals2000A_2016-12_2017-01.all", argv[1]);
     read_series(path, &leap);
     snprintf(path, sizeof path, "%s/finals2000A_2025-01_end.all", argv[1]);
     read_series(path, &recent);
-
-    printf("{\n\"eop\": [\n");
+    if (!listing)
+        printf("{\n\"eop\": [\n");
     struct {
         const Series *s;
         const char *file;
@@ -172,50 +277,41 @@ int main(int argc, char **argv) {
         {&recent, "finals2000A_2025-01_end.all", 60676, 3600.0},
         {&recent, "finals2000A_2025-01_end.all", 60800, 12345.6789},
         {&recent, "finals2000A_2025-01_end.all", 61384, 43200.0},    /* a predicted day (the first is MJD 61378) */
+        {&recent, "finals2000A_2025-01_end.all", 61456, 50000.0},    /* the last interval of the offsets (to MJD 61458) */
+        {&recent, "finals2000A_2025-01_end.all", 61458, 3600.0},     /* past the last day of the offsets: held */
         {&recent, "finals2000A_2025-01_end.all", 61500, 70000.0},
         {&recent, "finals2000A_2025-01_end.all", 61748, 72000.0},    /* last interval */
     };
     int np = sizeof points / sizeof points[0];
     for (int k = 0; k < np; k++) {
-        double xp, yp, dut1, sec;
+        double xp, yp, dut1, dx, dy, sec;
         int iy, im, id, ih, imin;
         char text[64];
-        eop(points[k].s, points[k].mjd, points[k].sod, &xp, &yp, &dut1);
+        eop(points[k].s, points[k].mjd, points[k].sod, &xp, &yp, &dut1, &dx, &dy);
+        if (listing)
+            continue;
         label(points[k].mjd, points[k].sod, text, &iy, &im, &id, &ih, &imin, &sec);
-        printf("{\"file\": \"%s\", \"utc\": \"%s\", \"xp\": %.17e, \"yp\": %.17e, \"dut1\": %.17e}%s\n", points[k].file, text,
-               xp, yp, dut1, k < np - 1 ? "," : "");
+        printf("{\"file\": \"%s\", \"utc\": \"%s\", \"xp\": %.17e, \"yp\": %.17e, \"dut1\": %.17e, \"dx\": %.17e, \"dy\": %.17e}%s\n",
+               points[k].file, text, xp, yp, dut1, dx, dy, k < np - 1 ? "," : "");
     }
-
-    printf("],\n\"sweep\": [\n");
+    if (!listing)
+        printf("],\n\"sweep\": [\n");
+    /* Around the leap second of 2016-12-31, from 2016-12-29 to 2017-01-03, every 0.43 day */
+    for (int k = 0; k < 12; k++) {
+        double m = 57751.0 + 0.0731 + k * 0.43;
+        int mjd = (int)floor(m);
+        double sod = floor((m - mjd) * 86400.0 * 1e7 + 0.5) / 1e7;
+        sweep_row(&leap, "finals2000A_2016-12_2017-01.all", mjd, sod, 0);
+    }
+    /* Inside the leap second: 2016-12-31T23:59:60.5 UTC, read at its label 23:59:59.5 */
+    sweep_row_at(&leap, "finals2000A_2016-12_2017-01.all", 57753, 86399.5, 1, 0);
     for (int k = 0; k < 300; k++) {
         double m = 60676.0 + 0.137 + k * 3.57;
         int mjd = (int)floor(m);
         double sod = floor((m - mjd) * 86400.0 * 1e7 + 0.5) / 1e7;
-        double xp, yp, dut1, sec, u1, u2, a1, a2, t1, t2, b1, b2, x, y, s, rc2i[3][3], rpom[3][3], r[3][3];
-        int iy, im, id, ih, imin;
-        char text[64];
-        eop(&recent, mjd, sod, &xp, &yp, &dut1);
-        label(mjd, sod, text, &iy, &im, &id, &ih, &imin, &sec);
-        iauDtf2d("UTC", iy, im, id, ih, imin, sec, &u1, &u2);
-        iauUtctai(u1, u2, &a1, &a2);
-        iauTaitt(a1, a2, &t1, &t2);
-        iauUtcut1(u1, u2, dut1, &b1, &b2);
-        double era = iauEra00(b1, b2);
-        iauPom00(xp, yp, iauSp00(t1, t2), rpom);
-        printf("{\"utc\": \"%s\", \"xp\": %.17e, \"yp\": %.17e, \"dut1\": %.17e, ", text, xp, yp, dut1);
-        iauXy06(t1, t2, &x, &y);
-        s = iauS06(t1, t2, x, y);
-        iauC2ixys(x, y, s, rc2i);
-        iauC2tcio(rc2i, era, rpom, r);
-        print_matrix("gcrs_to_itrs_2000a", r);
-        printf(", ");
-        model_xy(t1, t2, &x, &y);
-        s = iauS06(t1, t2, x, y);
-        iauC2ixys(x, y, s, rc2i);
-        iauC2tcio(rc2i, era, rpom, r);
-        print_matrix("gcrs_to_itrs_model", r);
-        printf("}%s\n", k < 299 ? "," : "");
+        sweep_row(&recent, "finals2000A_2025-01_end.all", mjd, sod, k == 299);
     }
-    printf("]\n}\n");
+    if (!listing)
+        printf("]\n}\n");
     return 0;
 }
