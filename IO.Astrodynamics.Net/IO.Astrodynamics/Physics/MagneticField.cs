@@ -3,6 +3,7 @@
 using System;
 using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 using Vector3 = IO.Astrodynamics.Math.Vector3;
 
@@ -19,11 +20,10 @@ namespace IO.Astrodynamics.Physics;
 /// </remarks>
 public sealed record MagneticField
 {
-    internal MagneticField(Time epoch, Frame frame, Vector3 position, Vector3 vector, Planetodetic coordinates, double north,
+    internal MagneticField(Time epoch, Vector3 position, Vector3 vector, Planetodetic coordinates, double north,
         double east, double down, double geomagneticLatitude, double geomagneticLongitude)
     {
         Epoch = epoch;
-        Frame = frame;
         Position = position;
         Vector = vector;
         Coordinates = coordinates;
@@ -38,8 +38,10 @@ public sealed record MagneticField
     public Time Epoch { get; }
 
     /// <summary>The body-fixed frame of the Earth (its <see cref="IO.Astrodynamics.Body.CelestialBody.Frame"/>) of <see cref="Position"/> and
-    /// <see cref="Vector"/>.</summary>
-    public Frame Frame { get; }
+    /// <see cref="Vector"/>, read from the data provider at each read (the field itself reads none).</summary>
+    /// <exception cref="InvalidOperationException">The data provider gives no data of the Earth (SPICE before its kernels are
+    /// loaded).</exception>
+    public Frame Frame => PlanetsAndMoons.EarthBody.Frame;
 
     /// <summary>The point, m, in <see cref="Frame"/>.</summary>
     public Vector3 Position { get; }
@@ -67,7 +69,7 @@ public sealed record MagneticField
     public double HorizontalIntensity => System.Math.Sqrt(North * North + East * East);
 
     /// <summary>The declination, D = atan2(Y, X), rad, positive east of north, in (−π, π].</summary>
-    public double Declination => System.Math.Atan2(East, North);
+    public double Declination => Angles.HalfOpen(System.Math.Atan2(East, North));
 
     /// <summary>The inclination, I = atan2(Z, H), rad, positive downward, in [−π/2, π/2].</summary>
     public double Inclination => System.Math.Atan2(Down, HorizontalIntensity);
@@ -87,7 +89,8 @@ public sealed record MagneticField
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
     /// <exception cref="ArgumentException">The data provider knows no frame of the name of <paramref name="frame"/>, as
     /// <see cref="Frame.ToFrame(Frame, Time)"/>.</exception>
-    /// <exception cref="InvalidOperationException">The data do not give the orientation of a frame at the epoch.</exception>
+    /// <exception cref="InvalidOperationException">The data do not give the orientation of a frame at the epoch, or no data of
+    /// the Earth.</exception>
     public Vector3 ToFrame(Frame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);

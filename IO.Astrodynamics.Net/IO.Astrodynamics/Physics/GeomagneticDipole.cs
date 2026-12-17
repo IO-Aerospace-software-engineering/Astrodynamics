@@ -23,7 +23,7 @@ public sealed record GeomagneticDipole
         Epoch = epoch;
         ReferenceField = System.Math.Sqrt(g10 * g10 + g11 * g11 + h11 * h11);
         NorthPoleLatitude = Constants.HalfPi - System.Math.Acos(-g10 / ReferenceField);
-        NorthPoleLongitude = System.Math.Atan2(-h11, -g11);
+        NorthPoleLongitude = Angles.HalfOpen(System.Math.Atan2(-h11, -g11));
         double r = GeomagneticModel.ReferenceRadius;
         Moment = ReferenceField * r * r * r / MagneticConstantOver4Pi;
     }

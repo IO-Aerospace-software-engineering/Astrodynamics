@@ -172,7 +172,7 @@ public static class WindowSearches
     /// <exception cref="ArgumentException">The step is not given, an aberration or a datum is set, or an adjustment value
     /// with a relation other than an absolute extreme (<c>options</c>).</exception>
     /// <exception cref="InvalidOperationException">An epoch is outside the model's coverage, the observer is below
-    /// <see cref="GeomagneticModel.MinimumRadius"/> from the centre of the Earth, or its state cannot be read.</exception>
+    /// 3485 km from the centre of the Earth, or its state cannot be read.</exception>
     public static IReadOnlyList<Window> FindMagneticFieldWindows(this ILocalizable observer, in Window window,
         RelationalOperator relationalOperator, double value, GeomagneticModel model, WindowSearchOptions options = null)
     {

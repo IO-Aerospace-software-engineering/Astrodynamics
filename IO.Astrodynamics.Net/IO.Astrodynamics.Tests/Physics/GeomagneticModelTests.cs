@@ -364,8 +364,6 @@ public class GeomagneticModelTests
         var field = Model.GetField(new Vector3(-2000000.0, 5000000.0, 3500000.0), epoch);
         Assert.Equal(PlanetsAndMoons.EarthBody.Frame, field.Frame);
 
-        // The rotation that takes the vector to ICRF takes the position to the position SPICE reads in ICRF (spkezr_c of a
-        // site of these body-fixed coordinates, read through a state rotated by the library: the same rotation)
         var inIcrf = field.ToFrame(Frame.ICRF);
         Assert.Equal(field.Magnitude, inIcrf.Magnitude(), 1e-18);
         var expected = field.Vector.Rotate(PlanetsAndMoons.EarthBody.Frame.ToFrame(Frame.ICRF, epoch).Rotation);
@@ -376,6 +374,29 @@ public class GeomagneticModelTests
 
         Assert.Equal("frame", Assert.Throws<ArgumentNullException>(() => field.ToFrame(null)).ParamName);
         Assert.Equal("frame", Assert.Throws<ArgumentException>(() => field.ToFrame(new Frame("NOT_A_FRAME_1001"))).ParamName);
+    }
+
+    /// <summary>
+    /// The rotation of ToFrame against SPICE: a field whose vector is the position of DSS-13 in the Earth's frame, read from
+    /// its SPK, rotated into ICRF, ECLIPJ2000 and IAU_EARTH, is the position spkezr_c reads in that frame (the station's SPK
+    /// read in each frame), to the rounding of the positions.
+    /// </summary>
+    [Fact]
+    public void ToFrame_AgainstSpice()
+    {
+        var epoch = new Time(2025, 3, 1, 12, 0, 0, TimeScale.TDB);
+        var earth = PlanetsAndMoons.EarthBody;
+        var dss13 = new IO.Astrodynamics.Surface.Site(GroundStations.Dss13, earth);
+        var bodyFixed = dss13.GetEphemeris(epoch, earth, earth.Frame, Aberration.None).Position;
+        var probe = new MagneticField(epoch, bodyFixed, bodyFixed, new Planetodetic(0.0, 0.0, 0.0, ReferenceEllipsoid.Wgs84), 0.0, 0.0, 0.0,
+            0.0, 0.0);
+        foreach (var frame in new[] { Frame.ICRF, Frame.ECLIPJ2000, new Frame("IAU_EARTH") })
+        {
+            var expected = dss13.GetEphemeris(epoch, earth, frame, Aberration.None).Position;
+            double difference = (probe.ToFrame(frame) - expected).Magnitude();
+            _output.WriteLine($"{frame.Name}: {difference:R} m");
+            Assert.True(difference < 1e-6, $"{frame.Name}: {difference:R} m");
+        }
     }
 
     [Fact]
@@ -416,6 +437,10 @@ public class GeomagneticModelTests
         AssertRefused(header + "g 1 0 -30000 10\n", "fields");
         AssertRefused(header + "k 1 0 -30000 -29900 10\n", "neither g nor h");
         AssertRefused(header + "g 0 0 1 1 1\n", "degree");
+        // A degree above 100 is refused before anything is built (the review of #1001: a degree of 46000 ran out of memory
+        // in TryParse)
+        AssertRefused(header + "g 101 0 1 1 1\n", "from 1 to 100");
+        Assert.False(GeomagneticModel.TryParse("g/h n m 2000.0 2005.0 sv\ng 46000 0 1 1 1\n", out _));
         AssertRefused(header + "g 1 2 1 1 1\n", "order");
         AssertRefused(header + "h 1 0 1 1 1\n", "order 1 or more");
         AssertRefused(header + "g 1 0 NaN 1 1\n", "finite");

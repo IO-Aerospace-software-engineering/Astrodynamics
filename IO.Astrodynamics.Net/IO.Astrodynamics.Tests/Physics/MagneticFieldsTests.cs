@@ -80,8 +80,59 @@ public class MagneticFieldsTests
         var twoBody = new Spacecraft(-10014, "MAG10014", 1000.0, orbit.ToFrame(Frame.ECLIPJ2000));
         AssertModelAtPosition(twoBody, epoch, twoBody.GetMagneticField(epoch, Model));
 
+        // The magnitude windows on both integrators: each end inside the window a crossing of the threshold
+        foreach (var spacecraft in new[] { rk, vv })
+        {
+            AssertCrossings(spacecraft, window);
+        }
+
         // A propagated spacecraft outside its trajectory: the read's exception
         Assert.Throws<InvalidOperationException>(() => rk.GetMagneticField(start.AddSeconds(7200.0), Model));
+    }
+
+    // The windows below the median magnitude of the window: each end inside it a crossing, to the 1 µs of the search
+    private static void AssertCrossings(ILocalizable observer, Window window)
+    {
+        var samples = window.Sample(TimeSpan.FromSeconds(30.0), includeEnd: true).Select(t => observer.GetMagneticField(t, Model).Magnitude)
+            .OrderBy(v => v).ToArray();
+        double threshold = samples[samples.Length / 2];
+        var windows = observer.FindMagneticFieldWindows(window, RelationalOperator.LessThan, threshold, Model,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(30.0) });
+        Assert.NotEmpty(windows);
+        foreach (var end in windows.SelectMany(w => new[] { w.StartDate, w.EndDate }).Where(t => t > window.StartDate && t < window.EndDate))
+        {
+            // |dB/dt| below 100 nT/s along a low orbit: 1 µs moves the magnitude by 1e-13 T at most
+            Assert.True(System.Math.Abs(observer.GetMagneticField(end, Model).Magnitude - threshold) <= 1e-13, $"{end}");
+        }
+    }
+
+    /// <summary>The kernel-backed LRO of Data/LRO: the field of the Earth at the Moon, read through SPICE.</summary>
+    [Fact]
+    public void KernelSpacecraft()
+    {
+        TestKernels.EnsureLro();
+        var epoch = Time.CreateTdb(755900000.0);
+        var lro = new Spacecraft(-85, "LRO", epoch: epoch);
+        var field = lro.GetMagneticField(epoch, Model);
+        AssertModelAtPosition(lro, epoch, field);
+        Assert.InRange(field.Magnitude, 0.05e-9, 0.5e-9);
+    }
+
+    /// <summary>A UTC search window across the leap second of 2016-12-31: the windows labelled in UTC, an end inside the
+    /// leap second in TDB, each end a crossing.</summary>
+    [Fact]
+    public void Search_AcrossALeapSecond()
+    {
+        var start = new Time(2016, 12, 31, 22, 0, 0, TimeScale.UTC);
+        var window = new Window(start, new Time(2017, 1, 1, 2, 0, 0, TimeScale.UTC));
+        var earth = PlanetsAndMoons.EarthBody;
+        var orbit = new KeplerianElements(6798137.0, 0.0005, 0.9, 0.4, 1.1, 0.3, earth, start.ToTdb(), Frame.ICRF).ToStateVector();
+        var spacecraft = new Spacecraft(-10021, "MAG10021", 1000.0, orbit);
+        AssertCrossings(spacecraft, window);
+        var windows = spacecraft.FindMagneticFieldWindows(window, RelationalOperator.LessThan, 30e-6, Model,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(30.0) });
+        Assert.All(windows, w => Assert.Contains(w.StartDate.Scale, new[] { TimeScale.UTC, TimeScale.TDB }));
+        Assert.NotEmpty(windows);
     }
 
     [Fact]

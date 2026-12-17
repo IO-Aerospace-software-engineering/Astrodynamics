@@ -31,7 +31,7 @@ public static class MagneticFields
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="localizable"/> or <paramref name="model"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The epoch is outside the model's coverage, the object is below
-    /// <see cref="GeomagneticModel.MinimumRadius"/> from the centre of the Earth, or its state cannot be read at the epoch.</exception>
+    /// 3485 km from the centre of the Earth, or its state cannot be read at the epoch.</exception>
     public static MagneticField GetMagneticField(this ILocalizable localizable, in Time epoch, GeomagneticModel model,
         ReferenceEllipsoid datum = null)
     {
@@ -52,7 +52,7 @@ public static class MagneticFields
     /// <exception cref="ArgumentNullException"><paramref name="localizable"/> or <paramref name="model"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is zero or less.</exception>
     /// <exception cref="InvalidOperationException">An epoch is outside the model's coverage, the object is below
-    /// <see cref="GeomagneticModel.MinimumRadius"/> from the centre of the Earth, or its state cannot be read.</exception>
+    /// 3485 km from the centre of the Earth, or its state cannot be read.</exception>
     public static IReadOnlyList<MagneticField> GetMagneticField(this ILocalizable localizable, in Window window, TimeSpan step,
         GeomagneticModel model, ReferenceEllipsoid datum = null)
     {

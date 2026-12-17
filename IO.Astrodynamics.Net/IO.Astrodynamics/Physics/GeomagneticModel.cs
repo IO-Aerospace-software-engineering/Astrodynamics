@@ -7,7 +7,6 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using IO.Astrodynamics.Coordinates;
-using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 using Vector3 = IO.Astrodynamics.Math.Vector3;
 
@@ -46,13 +45,16 @@ namespace IO.Astrodynamics.Physics;
 /// </remarks>
 public sealed class GeomagneticModel
 {
-    /// <summary>The reference radius of the IGRF, 6371.2 km, in m.</summary>
-    public const double ReferenceRadius = 6371200.0;
+    // The reference radius of the IGRF, 6371.2 km, in m
+    internal const double ReferenceRadius = 6371200.0;
 
-    /// <summary>The smallest distance from the centre of the Earth the model accepts, 3485 km in m: the radius of the core.</summary>
-    public const double MinimumRadius = 3485000.0;
+    // The smallest distance from the centre of the Earth the model accepts, 3485 km in m: the radius of the core
+    internal const double MinimumRadius = 3485000.0;
 
     private const double NanoTesla = 1e-9;
+
+    // The highest degree a table may hold: the synthesis keeps its Legendre functions on the stack (IGRF-14: 13)
+    internal const int MaximumTableDegree = 100;
     private static readonly Regex GenerationPattern = new(@"(\d+)(?:st|nd|rd|th)\s+Generation", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private readonly double[] _epochs; // decimal years
@@ -179,9 +181,9 @@ public sealed class GeomagneticModel
                 throw Error(lineNumber, $"the kind '{fields[0]}' is neither g nor h");
             }
 
-            if (!int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1)
+            if (!int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || n > MaximumTableDegree)
             {
-                throw Error(lineNumber, $"the degree '{fields[1]}' is not a whole number of 1 or more");
+                throw Error(lineNumber, $"the degree '{fields[1]}' is not a whole number from 1 to {MaximumTableDegree}");
             }
 
             if (!int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out var m) || m > n)
@@ -221,7 +223,13 @@ public sealed class GeomagneticModel
             throw Error(lineNumber, "no coefficient");
         }
 
+        // Every (n, m) up to the highest degree, g and h of order 1 or more: checked before the arrays are built
         int count = Index(maximumDegree, maximumDegree) + 1;
+        if (values.Count != count + count - maximumDegree)
+        {
+            throw Error(lineNumber, MissingCoefficient(values, maximumDegree));
+        }
+
         var g = new double[epochs.Length][];
         var h = new double[epochs.Length][];
         for (int e = 0; e < epochs.Length; e++)
@@ -236,16 +244,8 @@ public sealed class GeomagneticModel
         {
             for (int m = 0; m <= n; m++)
             {
-                if (!values.TryGetValue(('g', n, m), out var gRow))
-                {
-                    throw Error(lineNumber, $"g of degree {n} and order {m} is missing");
-                }
-
-                double[] hRow = null;
-                if (m > 0 && !values.TryGetValue(('h', n, m), out hRow))
-                {
-                    throw Error(lineNumber, $"h of degree {n} and order {m} is missing");
-                }
+                var gRow = values[('g', n, m)];
+                var hRow = m > 0 ? values[('h', n, m)] : null;
 
                 int k = Index(n, m);
                 for (int e = 0; e < epochs.Length; e++)
@@ -319,15 +319,16 @@ public sealed class GeomagneticModel
     }
 
     /// <summary>
-    /// The field at a position of the Earth in its body-fixed frame. The result carries the Earth's
-    /// <see cref="IO.Astrodynamics.Body.CelestialBody.Frame"/>; any realisation of an Earth-fixed frame gives the same field to 0.003 nT.
+    /// The field at a position of the Earth in its body-fixed frame; any realisation of an Earth-fixed frame gives the same
+    /// field to 0.003 nT. No data provider is read: only <see cref="MagneticField.Frame"/> and
+    /// <see cref="MagneticField.ToFrame"/> read the Earth's frame.
     /// </summary>
     /// <param name="position">The position, m, in the Earth's body-fixed frame.</param>
     /// <param name="epoch">The epoch.</param>
     /// <param name="datum">The datum of the north, east and down components; null: <see cref="Datum"/>, WGS84.</param>
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentException">A component of <paramref name="position"/> is not finite.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The position is below <see cref="MinimumRadius"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The position is below 3485 km.</exception>
     /// <exception cref="InvalidOperationException">The epoch is outside <see cref="Coverage"/>.</exception>
     public MagneticField GetField(in Vector3 position, in Time epoch, ReferenceEllipsoid datum = null)
     {
@@ -348,7 +349,7 @@ public sealed class GeomagneticModel
     /// <param name="epoch">The epoch.</param>
     /// <returns>The field.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A latitude not finite or outside [−π/2, π/2], a longitude or an
-    /// altitude not finite, or a point below <see cref="MinimumRadius"/> (<c>coordinates</c>).</exception>
+    /// altitude not finite, or a point below 3485 km (<c>coordinates</c>).</exception>
     /// <exception cref="InvalidOperationException">The epoch is outside <see cref="Coverage"/>.</exception>
     public MagneticField GetField(in Planetodetic coordinates, in Time epoch)
     {
@@ -407,8 +408,8 @@ public sealed class GeomagneticModel
         double geomagneticLatitude = System.Math.Asin(System.Math.Clamp(rHat.Dot(axisZ), -1.0, 1.0));
         double geomagneticLongitude = System.Math.Atan2(rHat.Dot(axisY), rHat.Dot(axisX));
 
-        return new MagneticField(epoch, PlanetsAndMoons.EarthBody.Frame, position, vector, coordinates, bNorth, bEast, bDown,
-            geomagneticLatitude, geomagneticLongitude);
+        return new MagneticField(epoch, position, vector, coordinates, bNorth, bEast, bDown, geomagneticLatitude,
+            Angles.HalfOpen(geomagneticLongitude));
     }
 
     // B_r, B_θ, B_φ (T) of the coefficients at r (m), θ and φ. Schmidt quasi-normalised Pₙᵐ and dPₙᵐ/dθ by the recursions
@@ -549,6 +550,28 @@ public sealed class GeomagneticModel
             throw new ArgumentOutOfRangeException(parameterName, radius,
                 $"The position is {radius.ToString("R", CultureInfo.InvariantCulture)} m from the centre of the Earth, below the radius of its core, {MinimumRadius.ToString(CultureInfo.InvariantCulture)} m, where the model does not represent the field.");
         }
+    }
+
+    // The first coefficient missing from a table of a highest degree
+    private static string MissingCoefficient(Dictionary<(char Kind, int N, int M), double[]> values, int maximumDegree)
+    {
+        for (int n = 1; n <= maximumDegree; n++)
+        {
+            for (int m = 0; m <= n; m++)
+            {
+                if (!values.ContainsKey(('g', n, m)))
+                {
+                    return $"g of degree {n} and order {m} is missing";
+                }
+
+                if (m > 0 && !values.ContainsKey(('h', n, m)))
+                {
+                    return $"h of degree {n} and order {m} is missing";
+                }
+            }
+        }
+
+        return "a coefficient is missing";
     }
 
     // The index of (n, m), n from 1, in the arrays of coefficients

@@ -2,6 +2,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -66,6 +67,8 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// parent gives through <c>TZ</c>, see <see cref="CcsdsLocalTimeChild"/> (#617).
 /// The mode <c>tle-text</c> takes no schedule and loads no kernel: each malformed TLE must throw the error of its text,
 /// and nothing may be written on the standard output (#675).
+/// The mode <c>geomagnetic-without-kernels</c> takes the path of an IGRF table and loads no kernel: the field of a
+/// geomagnetic model reads no data provider, its frame does (#1001).
 /// </para>
 /// <para>
 /// The schedules: <c>race</c> starts the two threads behind a <see cref="Barrier"/>, the reproduction of #623;
@@ -156,6 +159,12 @@ internal static class Program
         if (args.Length == 3 && args[1] == "ccsds-local-time")
         {
             return CcsdsLocalTimeChild.Run(args[2]);
+        }
+
+        // No kernel loaded: the field of a geomagnetic model reads no data provider, its frame does (#1001)
+        if (args.Length == 3 && args[1] == "geomagnetic-without-kernels")
+        {
+            return GeomagneticWithoutKernels(args[2]);
         }
 
         // Before the schedule check and before any kernel is loaded: the text of a TLE is checked before any SPICE read
@@ -438,6 +447,29 @@ internal static class Program
         }
 
         return failures;
+    }
+
+    // The field at a position, at coordinates and the dipole without kernels; the Earth's frame then throws the provider's
+    // error (#1001)
+    private static int GeomagneticWithoutKernels(string table)
+    {
+        var model = IO.Astrodynamics.Physics.GeomagneticModel.Load(table);
+        var epoch = new IO.Astrodynamics.TimeSystem.Time(2025, 1, 1, IO.Astrodynamics.TimeSystem.TimeScale.UTC);
+        var atPosition = model.GetField(new IO.Astrodynamics.Math.Vector3(7000000.0, 0.0, 0.0), epoch);
+        var atCoordinates = model.GetField(new IO.Astrodynamics.Coordinates.Planetodetic(0.1, 0.8, 100.0), epoch);
+        var dipole = model.GetDipole(epoch);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"MEASURE #1001 without kernels: |B| {atPosition.Magnitude:R} T, {atCoordinates.Magnitude:R} T, B0 {dipole.ReferenceField:R} T"));
+        try
+        {
+            _ = atPosition.Frame;
+            Console.Error.WriteLine("The Earth's frame was read without kernels.");
+            return 1;
+        }
+        catch (InvalidOperationException)
+        {
+            return 0;
+        }
     }
 
     private static int CheckTleTextWithoutKernels()

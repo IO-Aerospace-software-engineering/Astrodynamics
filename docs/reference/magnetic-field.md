@@ -47,7 +47,8 @@ generation*, Earth Planets Space 78, 127 (2026), doi:10.1186/s40623-025-02360-0.
 | `WindowSearches.FindMagneticFieldWindows` | The windows of the magnitude, `GeometryFinder.FindWindows` of it |
 
 Nothing is embedded: you load the table of the generation you choose, so that a new release never changes a result
-silently. The library reads no network.
+silently. The library reads no network. `GetField` and `GetDipole` read no data provider, so they need no kernel; `MagneticField.Frame`
+and `ToFrame` read the Earth's frame from it. A table holds degrees 1 to 100.
 
 ## Units, frames and conventions
 
@@ -78,6 +79,7 @@ about the Sun.
 | Coordinates of a latitude outside [−π/2, π/2] or a value not finite | `ArgumentOutOfRangeException` (`coordinates`) |
 | An `ILocalizable` below 3485 km from the centre (the Earth itself) | `InvalidOperationException` naming it |
 | A null model | `ArgumentNullException` (`model`) |
+| `MagneticField.Frame` or `ToFrame` without data of the Earth (SPICE before its kernels) | `InvalidOperationException` |
 | A step of zero or less | `ArgumentOutOfRangeException` (`step`) |
 | `WindowSearchOptions` without a step, or with an `Aberration` or a `Datum` | `ArgumentException` (`options`) |
 
@@ -96,4 +98,5 @@ model) on a frozen copy of IGRF-14 (`GeomagneticModelTests`): 1.2e-10 nT on 1215
 them, the equator, the antimeridian, from the surface to 35 786 km, nine epochs from 1900 to 2030), 1.0e-9 nT on 675
 body-fixed positions from 3500 km to the geostationary radius, the polar axis included. Against the published references:
 0.010 nT from the 12 test values of BGS's pyIGRF14 (2 decimals), and within the 1 nT rounding of BGS's IGRF-14 calculator
-on 22 points (0.56 nT at most, the declination 0.0026° at the poles). One synthesis of degree 13 costs about 0.6 µs.
+on 22 points (0.56 nT at most, the declination 0.0026° at the poles). `ToFrame` rotates as SPICE: the position of DSS-13
+rotated into ICRF, ECLIPJ2000 and IAU_EARTH is the position `spkezr_c` reads there within 5.2e-9 m. One synthesis of degree 13 costs about 0.6 µs.
