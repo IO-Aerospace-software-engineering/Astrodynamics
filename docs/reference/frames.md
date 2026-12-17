@@ -329,13 +329,15 @@ S. Guillet, 2026-12-17):
   the epochs at which the Earth's orientation is used.
 - **Without the setting** every result is the same as before, bit for bit.
 
-Measured on Linux x64 (2026-12-16 and 2026-12-17; to be measured again on the three platforms): a grid of the Earth's
-orientation for a day (1441 points every 60 s, which a propagation reads once) in 5.7 µs a point for the ITRS of
-IAU 2006/2000B against 2.8 µs for SPICE's batched read, about 11.5 µs for the ITRS of #993 (its own estimate); a LEO day
-with EGM2008 and NRLMSISE-00 builds its propagator 4 to 15 ms slower (about 17 ms with #993), runs in the same time, and
-moves by 2.5 to 3.0 cm (3 h: 0.8 to 6.0 mm, both integrators, about the Earth and in SSB mode); a grid read for a managed
-frame takes no SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the
-ITRS, cost 1.5 to 9 times `gfoclt` and `gftfov`, the coordinate searches about twice `gfposc` (0.3 to 1.9 times). The
+Measured on Linux x64 (2026-12-17, the implementation with the IERS conventional rotation of #993): a grid of the Earth's
+orientation for a day (1441 points every 60 s, which a propagation reads once) in 52.9 µs a point for the ITRS (IAU
+2006/2000A, the celestial pole offsets and the sub-daily terms) against 2.0 µs for SPICE's batched read; a LEO day with
+EGM2008 and NRLMSISE-00 builds its propagator about 72 ms slower (83.5 ms against 10.1 ms at 10×10), runs in the same
+time and the same steps, and moves by 2.6 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
+Earth and in SSB mode, on Linux x64, Windows x64 and macOS arm64); a grid read for a managed frame takes no SPICE lock.
+The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost 0.6 to 2.3
+times `gfoclt` and 1.2 to 3.7 times `gftfov`, the coordinate searches 1.0 to 1.1 times `gfposc` (CI run 50106474510, the
+three platforms), their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
 27 cm between the ITRS and `ITRF93` hold where `earth_latest_high_prec.bpc` carries observed EOP (to 2026-02-12 for the
 committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m on 2026-03-31.
 
