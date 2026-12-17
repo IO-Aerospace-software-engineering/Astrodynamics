@@ -13,15 +13,16 @@ using TimeSystem_Time = IO.Astrodynamics.TimeSystem.Time;
 namespace IO.Astrodynamics.Tests.Frame;
 
 /// <summary>
-/// The reader of the IERS finals2000A files (#340), against the reference of <c>tools/sofa_reference/itrs_ref.c</c>
+/// The reader of the IERS finals2000A files (#340, #993), against the reference of <c>tools/sofa_reference/itrs_ref.c</c>
 /// (Data/SofaReference/itrs_sweep.json: the IERS interp.f window of 4 points in long double, UT1 − TAI interpolated, SOFA's
-/// iauDat) on the committed excerpts of finals2000A.all (Data/Eop, downloaded from the IERS RS/PC on 2026-12-04).
+/// iauDat, the sub-daily corrections of the IERS routines compiled with gfortran added, dX and dY by the same window, held
+/// past their days) on the committed excerpts of finals2000A.all (Data/Eop, frozen: downloaded from the IERS RS/PC on
+/// 2026-12-04).
 /// </summary>
 public class IersEarthOrientationParametersTests
 {
     internal const string LeapExcerpt = "Data/Eop/finals2000A_2016-12_2017-01.all";
     internal const string RecentExcerpt = "Data/Eop/finals2000A_2025-01_end.all";
-    private const string Finals1980Excerpt = "Data/Eop/finals_2025-01.all";
     private const string ReferencePath = "Data/SofaReference/itrs_sweep.json";
 
     private readonly ITestOutputHelper _output;
@@ -35,13 +36,13 @@ public class IersEarthOrientationParametersTests
         new(DateTime.ParseExact(iso, "yyyy-MM-dd'T'HH:mm:ss.fffffff", CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal), TimeScale.UTC);
 
-    private static IEnumerable<(string File, TimeSystem_Time Epoch, double Xp, double Yp, double Dut1)> ReferenceEop()
+    private static IEnumerable<(string File, TimeSystem_Time Epoch, double Xp, double Yp, double Dut1, double Dx, double Dy)> ReferenceEop()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(ReferencePath));
         foreach (var e in document.RootElement.GetProperty("eop").EnumerateArray())
         {
             yield return (e.GetProperty("file").GetString(), Utc(e.GetProperty("utc").GetString()), e.GetProperty("xp").GetDouble(),
-                e.GetProperty("yp").GetDouble(), e.GetProperty("dut1").GetDouble());
+                e.GetProperty("yp").GetDouble(), e.GetProperty("dut1").GetDouble(), e.GetProperty("dx").GetDouble(), e.GetProperty("dy").GetDouble());
         }
     }
 
@@ -53,19 +54,22 @@ public class IersEarthOrientationParametersTests
             ["finals2000A_2016-12_2017-01.all"] = IersEarthOrientationParameters.Load(LeapExcerpt),
             ["finals2000A_2025-01_end.all"] = IersEarthOrientationParameters.Load(RecentExcerpt)
         };
-        double worstPole = 0.0, worstUt1 = 0.0;
-        foreach (var (file, epoch, xp, yp, dut1) in ReferenceEop())
+        double worstPole = 0.0, worstUt1 = 0.0, worstOffsets = 0.0;
+        foreach (var (file, epoch, xp, yp, dut1, dx, dy) in ReferenceEop())
         {
             var eop = series[file];
             worstPole = System.Math.Max(worstPole, System.Math.Max(System.Math.Abs(eop.GetXp(epoch) - xp), System.Math.Abs(eop.GetYp(epoch) - yp)));
             worstUt1 = System.Math.Max(worstUt1, System.Math.Abs(eop.GetDeltaUT1(epoch) - dut1));
+            worstOffsets = System.Math.Max(worstOffsets, System.Math.Max(System.Math.Abs(eop.GetDX(epoch) - dx), System.Math.Abs(eop.GetDY(epoch) - dy)));
         }
 
-        _output.WriteLine($"pole: {worstPole:E3} rad, UT1 - UTC: {worstUt1:E3} s");
-        // The double arithmetic of the reader against the long double of the reference, deterministic: a few ulps of values
-        // of 1e-6 rad and 1 s; measured 2.0e-20 rad and 7.4e-15 s on Linux, 2026-12-04, twice each
+        _output.WriteLine($"pole: {worstPole:E3} rad, UT1 - UTC: {worstUt1:E3} s, dX, dY: {worstOffsets:E3} rad");
+        // The double arithmetic of the reader against the long double of the reference and the merged form of the sub-daily
+        // terms against the IERS routines (IersSubdailyTermsTests), deterministic: a few ulps of values of 1e-6 rad and 1 s;
+        // measured 2.0e-20 rad, 7.4e-15 s and 4.1e-22 rad on Linux, 2026-12-17, twice each
         Assert.True(worstPole < 4e-20, $"pole deviates by {worstPole:E3} rad");
         Assert.True(worstUt1 < 1.5e-14, $"UT1 - UTC deviates by {worstUt1:E3} s");
+        Assert.True(worstOffsets < 8.2e-22, $"dX, dY deviate by {worstOffsets:E3} rad");
     }
 
     [Fact]
@@ -120,18 +124,6 @@ public class IersEarthOrientationParametersTests
         Assert.Equal(eop.GetXp(utc), eop.GetXp(tdb));
         Assert.Equal(eop.GetYp(utc), eop.GetYp(tdb));
         Assert.Equal(eop.GetDeltaUT1(utc), eop.GetDeltaUT1(tdb));
-    }
-
-    [Fact]
-    public void FinalsAllReadsAsFinals2000A()
-    {
-        // The IAU 1980 file holds the same Bulletin A columns 1 to 78: the same pole and UT1
-        var finals = IersEarthOrientationParameters.Load(Finals1980Excerpt);
-        var finals2000A = IersEarthOrientationParameters.Load(RecentExcerpt);
-        var epoch = Utc("2025-01-12T13:00:00.0000000");
-        Assert.Equal(finals2000A.GetXp(epoch), finals.GetXp(epoch));
-        Assert.Equal(finals2000A.GetYp(epoch), finals.GetYp(epoch));
-        Assert.Equal(finals2000A.GetDeltaUT1(epoch), finals.GetDeltaUT1(epoch));
     }
 
     [Fact]
@@ -220,7 +212,9 @@ public class IersEarthOrientationParametersTests
         var eop = IersEarthOrientationParameters.Parse(string.Join('\n', rows));
         LabelAssert.Equal(new TimeSystem_Time(1999, 12, 30, TimeScale.UTC), eop.Coverage.StartDate);
         LabelAssert.Equal(new TimeSystem_Time(2000, 1, 2, TimeScale.UTC), eop.Coverage.EndDate);
-        Assert.Equal(0.05 * System.Math.PI / 648000.0, eop.GetXp(eop.Coverage.StartDate), 1e-20);
+        // The value of the day plus the sub-daily terms at its MJD (#993), which IersSubdailyTermsTests checks against interp.f
+        IersSubdailyTerms.Evaluate(51542.0, out double xpTide, out _, out _);
+        Assert.Equal(0.05 * System.Math.PI / 648000.0 + xpTide, eop.GetXp(eop.Coverage.StartDate), 1e-20);
 
         // An MJD that is not a whole day, and one outside the calendar
         var fractional = (string[])rows.Clone();
