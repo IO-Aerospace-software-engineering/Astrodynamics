@@ -318,11 +318,11 @@ LRO, the resolution of a numerical derivative, `tools/topocentric_reference`). `
 the azimuth, the elevation and the range, from the same read.
 
 Against SPICE (the Moon and LRO from DSS-13 at 2023-12-20, NONE, LT, LT+S, CN+S, XLT and XCN+S), East-North-Up is
-within 1.5e-13 rad and the range rate within 4.7e-10 m/s of the state of `spkezr_c` projected on the East-North-Up basis
+within 1.5e-13 rad and the range rate within 4.8e-10 m/s of the state of `spkezr_c` projected on the East-North-Up basis
 of the station's WGS84 coordinates (LRO within 3.8e-16 rad; the Moon seen from a site, which the library corrects on its
 reference-body path as `spkaps`, within 1.5e-13 rad), and for sites built from coordinates on the equator, at both poles
 and at −117°, 34°, 1000 m within 9.7e-14 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
-(`TopocentricStateTests`, measured on Linux x64).
+(`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI run 50045422244).
 
 ```csharp
 // Inputs: site (Site), spacecraft (ILocalizable), epoch (Time), window (Window)
