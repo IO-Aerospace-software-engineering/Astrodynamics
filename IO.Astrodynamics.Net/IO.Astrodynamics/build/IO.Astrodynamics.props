@@ -1,6 +1,7 @@
 <Project>
-    <!-- The implicit usings of IO.Astrodynamics (N7 of D2, #668, lot L9): a project that references the package and turns
-         ImplicitUsings on imports the eleven namespaces most programs read, beside the SDK's; the property
+    <!-- The implicit usings of IO.Astrodynamics (N7 of D2, #668, lot L9; IO.Astrodynamics.Coordinates since #995, decided by
+         S. Guillet, 2026-12-17): a project that references the package and turns
+         ImplicitUsings on imports the twelve namespaces most programs read, beside the SDK's; the property
          IOAstrodynamicsImplicitUsings set to false turns them off. NuGet imports this file into every project that
          references the package (build/<PackageId>.props); the items are evaluated after the project's properties, so the
          conditions read the project's own ImplicitUsings. -->
@@ -16,5 +17,6 @@
         <Using Include="IO.Astrodynamics.Propagator.Integrators" />
         <Using Include="IO.Astrodynamics.Maneuver" />
         <Using Include="IO.Astrodynamics.Math" />
+        <Using Include="IO.Astrodynamics.Coordinates" />
     </ItemGroup>
 </Project>

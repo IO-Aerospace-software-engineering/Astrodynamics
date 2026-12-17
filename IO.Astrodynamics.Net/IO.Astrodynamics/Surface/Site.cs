@@ -27,7 +27,10 @@ namespace IO.Astrodynamics.Surface
 
         /// <summary>
         /// The planetodetic coordinates of the site: longitude and latitude in rad, altitude in m above the ellipsoid of
-        /// its body. For a site from the kernels, those of its position at J2000 TDB, which a search of
+        /// their <see cref="Planetodetic.Datum"/> (#995): the datum the coordinates were given on, or the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> when they carried none, resolved when the site is built (null only for a
+        /// body without radii, whose site fails at its first conversion as before). For a site from the kernels, those of its
+        /// position at J2000 TDB on the datum given to its constructor (the body's by default), which a search of
         /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE took as the
         /// site before #654 (#488), and whose geodetic normal the illumination angles take (#654). The frame of a site from the kernels is
         /// not built from them when a loaded kernel defines the frame of its id (<see cref="SiteFrame"/>, #690).
@@ -52,11 +55,13 @@ namespace IO.Astrodynamics.Surface
         /// <param name="userId">The unique identifier for the site.</param>
         /// <param name="name">The name of the site.</param>
         /// <param name="celestialItem">The celestial body associated with the site.</param>
+        /// <param name="datum">The datum of its <see cref="Planetodetic"/>; null: the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> (#995). Its position is that of the kernels whatever the datum.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="celestialItem"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="userId"/> is less than or equal to zero.</exception>
         /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
-        public Site(int userId, string name, CelestialBody celestialItem) : this(userId, name, celestialItem,
-            new Planetodetic(double.NaN, double.NaN, double.NaN))
+        public Site(int userId, string name, CelestialBody celestialItem, ReferenceEllipsoid datum = null) : this(userId, name, celestialItem,
+            new Planetodetic(double.NaN, double.NaN, double.NaN, datum))
         {
         }
 
@@ -67,6 +72,8 @@ namespace IO.Astrodynamics.Surface
         /// <param name="station">The NAIF identifier of the site, its body's times 1000 plus its own (399013 for DSS-13), and its
         /// SPICE name.</param>
         /// <param name="celestialItem">The body of the site, whose NAIF identifier times 1000 the station's holds.</param>
+        /// <param name="datum">The datum of its <see cref="Planetodetic"/>; null: the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> (#995). Its position is that of the kernels whatever the datum.</param>
         /// <remarks>
         /// The constructor of <paramref name="station"/>'s user identifier (its NAIF identifier minus 1000 times the body's)
         /// and name, which reads the site's position from the kernels. NOTO (398989) and NEW NORCIA (398990) are not sites of
@@ -77,7 +84,7 @@ namespace IO.Astrodynamics.Surface
         /// <exception cref="ArgumentException">Thrown when the identifier of <paramref name="station"/> is not that of a site
         /// of <paramref name="celestialItem"/> (from its identifier times 1000 plus 1 to plus 999), or its name is null or
         /// empty.</exception>
-        public Site(NaifObject station, CelestialBody celestialItem) : this(SiteId(station, celestialItem), station.Name, celestialItem)
+        public Site(NaifObject station, CelestialBody celestialItem, ReferenceEllipsoid datum = null) : this(SiteId(station, celestialItem), station.Name, celestialItem, datum)
         {
         }
 
@@ -103,7 +110,10 @@ namespace IO.Astrodynamics.Surface
         /// <param name="userId">The unique identifier for the site.</param>
         /// <param name="name">The name of the site.</param>
         /// <param name="celestialItem">The celestial body associated with the site.</param>
-        /// <param name="planetodetic">The planetodetic coordinates of the site.</param>
+        /// <param name="planetodetic">The planetodetic coordinates of the site, on their <see cref="Planetodetic.Datum"/>:
+        /// <c>new Planetodetic(longitude, latitude, altitude, ReferenceEllipsoid.Wgs84)</c> for GPS coordinates; null, the
+        /// body's <see cref="CelestialBody.GeodeticDatum"/> (#995). NaN coordinates make a site from the kernels, its
+        /// <see cref="Planetodetic"/> on their datum.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="celestialItem"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="userId"/> is less than or equal to zero.</exception>
         /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
@@ -122,11 +132,15 @@ namespace IO.Astrodynamics.Surface
             {
                 _isFromKernel = true;
                 InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, celestialItem, celestialItem.Frame, Aberration.None);
-                Planetodetic = GetPlanetocentricCoordinates().ToPlanetodetic(CelestialBody);
+                Planetodetic = GetPlanetocentricCoordinates().ToPlanetodetic(CelestialBody, planetodetic.Datum);
             }
             else
             {
-                Planetodetic = planetodetic;
+                // The coordinates carry their datum, the body's when given none (#995); a body without radii keeps none,
+                // and fails at its first conversion as before
+                Planetodetic = planetodetic.Datum is null && celestialItem.EquatorialRadius > 0.0
+                    ? planetodetic with { Datum = celestialItem.GeodeticDatum }
+                    : planetodetic;
                 InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, CelestialBody, CelestialBody.Frame, Aberration.None);
             }
 
@@ -210,7 +224,8 @@ namespace IO.Astrodynamics.Surface
         /// nothing rounded: East-North-Up (−y, x, z), North-East-Down (x, −y, −z) of the site frame's (x north, y west, z
         /// zenith). The velocity is relative to the site frame, which turns with the body, as SPICE's state in a topocentric
         /// frame. The zenith and the north are those of the site frame: for a site from coordinates the geodetic normal at
-        /// <see cref="Planetodetic"/> and the north of its longitude, at a pole too; for a site of the kernels the frame the
+        /// <see cref="Planetodetic"/> on its datum (<see cref="Coordinates.Planetodetic.Datum"/>, #995) and the north of its
+        /// longitude, at a pole too; for a site of the kernels the frame the
         /// loaded kernels define for it (<c>DSS-13_TOPO</c>), or the frame of its J2000 coordinates when none does
         /// (<see cref="SiteFrame"/>).
         /// </remarks>
@@ -423,6 +438,7 @@ namespace IO.Astrodynamics.Surface
 
             GeometryFinder.CheckIlluminationThreshold(relationalOperator, value);
             options ??= WindowSearchOptions.Default;
+            WindowSearchSettings.RejectDatum(options, "the illumination search (the normal of a site is that of its own coordinates)");
             WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
             var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
             var aberration = options.Aberration ?? Aberration.None;
@@ -456,6 +472,7 @@ namespace IO.Astrodynamics.Surface
         public IReadOnlyList<Window> FindHorizontalWindows(in Window window, ILocalizable target, HorizontalCoordinate coordinate,
             RelationalOperator relationalOperator, double value, WindowSearchOptions options = null)
         {
+            WindowSearchSettings.RejectDatum(options, "the horizontal search");
             bool extreme = GeometryFinder.IsExtremeOperator(relationalOperator);
             switch (coordinate)
             {

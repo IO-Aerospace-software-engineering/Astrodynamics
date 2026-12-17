@@ -44,6 +44,42 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
 
     private readonly Vector3 _radii;
 
+    // The last GeodeticDatum built, kept while the radii it was built from hold (a deferred body reads its data again
+    // after a change of the kernel pool)
+    private ReferenceEllipsoid _geodeticDatum;
+
+    /// <summary>
+    /// The datum of the body's geodetic coordinates, the one a null datum resolves to (<see cref="Planetodetic.Datum"/>,
+    /// the <c>datum</c> parameters): <see cref="ReferenceEllipsoid.Of"/> of the body, its radii, for every body (#995,
+    /// choice B: the Earth's becomes <see cref="ReferenceEllipsoid.Wgs84"/> in the next major release). The shape of the
+    /// body stays <see cref="EquatorialRadius"/>, <see cref="PolarRadius"/> and <see cref="Flattening"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The body has no radii (<c>BODYnnn_RADII</c>).</exception>
+    public ReferenceEllipsoid GeodeticDatum
+    {
+        get
+        {
+            var held = _geodeticDatum;
+            if (held is not null && held.EquatorialRadius.Equals(EquatorialRadius) && held.Flattening.Equals(Flattening))
+            {
+                return held;
+            }
+
+            ReferenceEllipsoid datum;
+            try
+            {
+                datum = ReferenceEllipsoid.Of(this);
+            }
+            catch (ArgumentException e)
+            {
+                throw new InvalidOperationException($"{Name} ({NaifId}) has no geodetic datum: {e.Message}", e);
+            }
+
+            _geodeticDatum = datum;
+            return datum;
+        }
+    }
+
     /// <summary>
     /// Gets or sets the sphere of influence of the celestial body.
     /// </summary>

@@ -17,18 +17,23 @@ namespace IO.Astrodynamics.Tests.Coordinates;
 public class CoordinateConstructorTests
 {
     [Theory]
-    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" }, null)]
-    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" }, null)]
+    // Planetodetic: the datum, an optional last parameter of its constructor that Deconstruct leaves out (#995)
+    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" }, "datum", null)]
+    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" }, null, null)]
     // Horizontal: the range rate since #997, a second constructor and a second Deconstruct, the four of before kept
-    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" }, new[] { "azimuth", "elevation", "range", "rangeRate", "epoch" })]
-    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names, string[] extendedNames)
+    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" }, null, new[] { "azimuth", "elevation", "range", "rangeRate", "epoch" })]
+    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names, string optional, string[] extendedNames)
     {
         var expected = extendedNames == null ? new[] { names } : new[] { names, extendedNames };
         var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
             .Where(c => c.GetParameters().Length > 0).ToArray();
         // The constructors of the components, and no other (the record struct's copy constructor is private)
-        Assert.Equal(expected.Select(n => string.Join(",", n)).Order(),
+        Assert.Equal(expected.Select(n => string.Join(",", optional == null ? n : n.Append(optional))).Order(),
             constructors.Select(c => string.Join(",", c.GetParameters().Select(p => p.Name))).Order());
+        if (optional != null)
+        {
+            Assert.All(constructors, c => Assert.True(c.GetParameters()[^1].IsOptional));
+        }
 
         var deconstructs = type.GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(m => m.Name == "Deconstruct");
         Assert.Equal(expected.Select(n => string.Join(",", n)).Order(),

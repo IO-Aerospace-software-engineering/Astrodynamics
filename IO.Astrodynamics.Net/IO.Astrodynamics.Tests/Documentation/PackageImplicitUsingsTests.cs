@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Tests.Documentation;
 
 /// <summary>
 /// The implicit usings of the package (N7 of D2, #668, lot L9): build/IO.Astrodynamics.props, which NuGet imports into
-/// every project that references the package, adds the eleven namespaces of the decision when the project turns
+/// every project that references the package, adds the twelve namespaces of the decisions (N7 and #995) when the project turns
 /// ImplicitUsings on, unless it sets IOAstrodynamicsImplicitUsings to false. The docs tests give a reader's application
 /// the namespaces this file lists (DocumentationPagesExamplesTests), and the SmokeTests compile against the packed file.
 /// </summary>
@@ -20,17 +20,17 @@ public class PackageImplicitUsingsTests
 {
     private static readonly string Props = Path.Combine(AppContext.BaseDirectory, "Docs", "IO.Astrodynamics.props");
 
-    // The namespaces N7 names, in its order
+    // The namespaces N7 names, in its order, then IO.Astrodynamics.Coordinates (#995, decided by S. Guillet, 2026-12-17)
     private static readonly string[] Decided =
     {
         "IO.Astrodynamics", "IO.Astrodynamics.Body", "IO.Astrodynamics.Body.Spacecraft", "IO.Astrodynamics.TimeSystem",
         "IO.Astrodynamics.Frames", "IO.Astrodynamics.OrbitalParameters", "IO.Astrodynamics.SolarSystemObjects",
         "IO.Astrodynamics.Propagator", "IO.Astrodynamics.Propagator.Integrators", "IO.Astrodynamics.Maneuver",
-        "IO.Astrodynamics.Math"
+        "IO.Astrodynamics.Math", "IO.Astrodynamics.Coordinates"
     };
 
     [Fact]
-    public void Props_AddsTheElevenNamespacesOfN7()
+    public void Props_AddsTheTwelveNamespaces()
     {
         Assert.Equal(Decided, DocumentationPagesExamplesTests.PackageImplicitUsings());
     }
@@ -59,7 +59,7 @@ public class PackageImplicitUsingsTests
     };
 
     /// <summary>
-    /// N8 of D2: no two public types of the eleven namespaces share a simple name (and generic arity), and none shares one
+    /// N8 of D2: no two public types of the twelve namespaces share a simple name (and generic arity), and none shares one
     /// with a public type of the SDK's implicit namespaces, so that a program with ImplicitUsings names each without a
     /// CS0104 ambiguity. <c>TLE.Configuration</c> against <c>IO.Astrodynamics.Configuration</c> was the one such pair
     /// before lot L9 (decision 113 of #668).
