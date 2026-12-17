@@ -557,12 +557,13 @@ public class GeoidModelTests
 }
 
 /// <summary>
-/// The thresholds of the geoid tests: twice the worst value measured, rounded up (Linux x64, 2026-12-17: rms 0.1329 m,
-/// max 0.8260 m, bicubic 4.1e-14 m; to be confirmed on Windows x64 and macOS arm64 from the CI logs).
+/// The thresholds of the geoid tests: twice the worst value of Linux x64, Windows x64 and macOS arm64, rounded up (CI run
+/// 50047612875, 2026-12-17, the same on the three: the 15′ grid against the 2.5′ nodes rms 0.1327 m, max 0.8260 m; the
+/// bicubic against the numpy reference 4.086e-14 m).
 /// </summary>
 internal static class GeoidThresholds
 {
     internal const double California15Rms = 0.27;
     internal const double California15Max = 1.66;
-    internal const double BicubicReference = 1.0e-13;
+    internal const double BicubicReference = 8.2e-14;
 }

@@ -219,14 +219,15 @@ public class GeoidModelDatumTests
 }
 
 /// <summary>
-/// The thresholds of the datum tests: twice the worst value measured, rounded up (Linux x64, 2026-12-17: 1.9e-9 m on every
-/// datum against the bisection, the rounding of the body-fixed coordinates; 4.9e-9 m for H across datums; 6.8e-5 m for
-/// the round trip, H (1 − cos Δ) on the sphere; to be confirmed on Windows x64 and macOS arm64 from the CI logs).
+/// The thresholds of the datum tests: twice the worst value of Linux x64, Windows x64 and macOS arm64, rounded up (CI run
+/// 50047612875, 2026-12-17: against the bisection 2.143e-9 m on WGS84 (macOS arm64; 1.874e-9 m on Linux and Windows),
+/// 1.819e-9 m on the sphere, the rounding of the body-fixed coordinates; 4.871e-9 m for H across datums; 6.828e-5 m for
+/// the round trip, H (1 − cos Δ) on the sphere).
 /// </summary>
 internal static class GeoidDatumThresholds
 {
-    internal const double NearDatums = 4e-9;
-    internal const double Sphere = 4e-9;
-    internal const double HeightAcrossDatums = 1e-8;
+    internal const double NearDatums = 4.3e-9;
+    internal const double Sphere = 3.7e-9;
+    internal const double HeightAcrossDatums = 9.8e-9;
     internal const double RoundTrip = 1.4e-4;
 }
