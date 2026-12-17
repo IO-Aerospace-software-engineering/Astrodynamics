@@ -237,7 +237,7 @@ the "+S" corrections `ObserverToPoint` is `subpnt_c`'s apparent vector, the line
 aberration, so `Position` − `ObserverToPoint` is not the observer's position.
 
 **The datum.** The point is always on the shape of the target, the ellipsoid of its three radii; `datum` is the datum of
-the coordinates returned only, `CelestialBody.GeodeticDatum` of the target by default
+the coordinates returned only, `CelestialBody.GeodeticDatum` of the target by default (WGS84 for the Earth)
 ([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)). On WGS84 a point of the
 `pck00011` Earth has an altitude of −0.400 m (equator) to −0.414 m (poles), and `ObserverAltitude` is the observer's
 height above WGS84, `Range` plus that altitude for the near point; the near point of the shape read on WGS84 is within
