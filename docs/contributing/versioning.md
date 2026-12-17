@@ -53,6 +53,17 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Added**
+
+- **`Site.GetTopocentricState`, `TopocentricState` and `TopocentricAxes`** ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)): the position and velocity of a target seen from a site on East-North-Up (the default), North-East-Down or the site frame's North-West-Up axes, with its range and range rate, a permutation of the state in the site frame, exact; see [Topocentric states](../reference/sites.md#topocentric-states).
+- **`Horizontal.RangeRate`** ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)): the range rate, m/s, which `Site.GetHorizontalCoordinates` gives from the velocity it reads, with the constructor `Horizontal(azimuth, elevation, range, rangeRate, epoch)` and a `Deconstruct` of five values; the azimuth, the elevation and the range unchanged, bit for bit; see [Horizontal](../reference/sites.md#horizontal).
+
+**Changed**
+
+- **The range rate takes part in the equality and the text of `Horizontal`** ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)): the coordinates `GetHorizontalCoordinates` reads no longer equal a `Horizontal` built from their other four values, whose range rate is NaN, and `ToString` writes `RangeRate`; see [Horizontal](../reference/sites.md#horizontal). **Breaking**: compare `Azimuth`, `Elevation`, `Range` and `Epoch`, or build the value with its range rate.
+
 ### 12.1.0
 
 A minor version of 12.0.0 that carries the work merged after it: Φ, Ψ and P inside an RK7(8) step are the continuous extension of the variational equations ([#970](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/970)), the ephemeris reads, the grids of a propagation and the reads of a solution are faster, bit for bit ([#962](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/962), [#963](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/963), [#965](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/965), [#966](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/966), [#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), [#975](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/975), [#980](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/980)), with opt-in read replicas of CSPICE for propagators built on several threads, and a frame decision and its SPICE read take one lock ([#983](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/983)). It adds API and moves the values of Φ, Ψ and P inside a step, within the error of the integrator, hence the minor version; no change breaks the API.

@@ -333,6 +333,16 @@ A coordinate of `Site.FindHorizontalWindows`, as `GetHorizontalCoordinates` give
 | `Elevation` | Elevation above the horizon, rad, in [−π/2, π/2] |
 | `Range` | Range, m |
 
+## TopocentricAxes
+
+The axes of `Site.GetTopocentricState` ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997), [Topocentric states](sites.md#topocentric-states)), each a permutation and negation of the components in the site frame (x north, y west, z zenith).
+
+| Value | Description |
+|-------|-------------|
+| `NorthWestUp` | X north, Y west, Z zenith: the site frame, SPICE's `<NAME>_TOPO` convention |
+| `EastNorthUp` | X east, Y north, Z zenith: (−y, x, z) |
+| `NorthEastDown` | X north, Y east, Z nadir: (x, −y, −z) |
+
 ## EventAction
 
 What an [event detector](event-detection.md) asks of the integration once its event is handled (`EventResult.Action`).

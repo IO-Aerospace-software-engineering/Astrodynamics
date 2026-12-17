@@ -17,9 +17,24 @@ from a site, and the range rate.
 
 Targets: the Moon (301) and LRO (-85), the latter in lunar orbit, about 1.6 km/s about the Moon, at 2023-12-20 TDB.
 
+3. References of the tests (in m and m/s, TDB seconds from J2000):
+   - DSS-13, a site of the kernels: the East-North-Up state of the Moon and of LRO, the WGS84 basis of 1. applied to the
+     state turned to ITRF93 at t (independent of the frame kernel), and the range rate r . v / |r| of spkezr's state in
+     DSS-13_TOPO;
+   - sites given by their coordinates on the ellipsoid of pck00011 (as the library places a site given by its
+     coordinates, its geodetic default for the Earth): the equator at longitudes 0 and 90 deg, the north pole at
+     longitudes 0 and 120 deg, the south pole at longitude 0 (altitude 0), and G (longitude -117 deg, latitude 34 deg,
+     altitude 1000 m, the site of tools/light_time_reference): the state of spkcpo_c (observer fixed in ITRF93 at
+     georec_c of the coordinates, output frame ITRF93, locus OBSERVER) projected on the analytic East-North-Up basis of
+     the coordinates, and the range, azimuth, elevation and their rates of azlcpo_c (ELLIPSOID, azimuth clockwise from
+     the north, elevation positive up), an independent range rate, except at the poles, where azlcpo_c defines no north
+     (SPICE(DEPENDENTVECTORS)) and the range rate is r . v / |r| of spkcpo_c's state;
+   for the corrections NONE, LT, LT+S, CN+S, XLT and XCN+S at the three epochs.
+
 Run from this directory (needs spiceypy, CSPICE N0067):
   python3 -I topocentric_reference.py
-It prints the figures and writes topocentric_reference.json beside this script.
+It prints the figures and writes
+IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/TopocentricReference/topocentric_reference.json.
 """
 import json
 import math
@@ -32,6 +47,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, '..', '..', 'IO.Astrodynamics.Net', 'IO.Astrodynamics.Tests', 'Data')
 EXTENSIONS = ('.tls', '.bsp', '.tpc', '.bpc', '.tf', '.ker')
 CORRECTIONS = ('NONE', 'LT', 'LT+S', 'CN', 'CN+S', 'XLT', 'XLT+S', 'XCN+S')
+
+OUT = os.path.join(DATA, 'TopocentricReference', 'topocentric_reference.json')
+DATES = ('2023-12-20 00:00:00 TDB', '2023-12-20 06:00:00 TDB', '2023-12-20 12:00:00 TDB')
+TEST_CORRECTIONS = ('NONE', 'LT', 'LT+S', 'CN+S', 'XLT', 'XCN+S')
 
 # DSS-13 on the WGS84 spheroid, the comment of DSS-13_TOPO in earth_topo_201023.tf
 DSS13_LON = math.radians(-116.7944627147624)
@@ -180,8 +199,48 @@ def main():
                   f'|v - dp/dt| <= {1e3 * max(r["velocityMinusPositionDerivative"] for r in rows):.1e} m/s, '
                   f'|rr| from {1e3 * min(abs(r["topo"]) for r in rows):.1f} to {1e3 * max(abs(r["topo"]) for r in rows):.1f} m/s')
 
-    with open(os.path.join(HERE, 'topocentric_reference.json'), 'w') as f:
-        json.dump(out, f, indent=1)
+    tests = test_references()
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, 'w') as f:
+        json.dump(tests, f, indent=1)
+        f.write('\n')
+
+
+def test_references():
+    """The references of TopocentricStateTests, in m, m/s and rad."""
+    radii = sp.bodvrd('EARTH', 'RADII', 3)[1]
+    re, flattening = radii[0], (radii[0] - radii[2]) / radii[0]
+    sites = [('equator lon 0', 0.0, 0.0, 0.0), ('equator lon 90', 90.0, 0.0, 0.0), ('north pole lon 0', 0.0, 90.0, 0.0),
+             ('north pole lon 120', 120.0, 90.0, 0.0), ('south pole lon 0', 0.0, -90.0, 0.0), ('G', -117.0, 34.0, 1000.0)]
+    kernel_basis = enu_basis(DSS13_LON, DSS13_LAT)
+    kernel_rows, coordinate_rows = [], []
+    worst_rr = 0.0
+    for target in ('MOON', 'LRO'):
+        for date in DATES:
+            et = sp.str2et(date)
+            for corr in TEST_CORRECTIONS:
+                topo = np.array(sp.spkezr(target, et, 'DSS-13_TOPO', corr, 'DSS-13')[0]) * 1e3
+                fixed = np.array(sp.sxform('J2000', 'ITRF93', et)) @ (np.array(sp.spkezr(target, et, 'J2000', corr, 'DSS-13')[0]) * 1e3)
+                kernel_rows.append({'target': target, 'et': et, 'aberration': corr,
+                                    'enu': np.concatenate([kernel_basis @ fixed[:3], kernel_basis @ fixed[3:]]).tolist(),
+                                    'rangeRate': range_rate(topo)})
+                for name, lon_deg, lat_deg, alt in sites:
+                    lon, lat = math.radians(lon_deg), math.radians(lat_deg)
+                    obspos = sp.georec(lon, lat, alt / 1e3, re, flattening)
+                    state = np.array(sp.spkcpo(target, et, 'ITRF93', 'OBSERVER', corr, obspos, 'EARTH', 'ITRF93')[0]) * 1e3
+                    basis = enu_basis(lon, lat)
+                    row = {'site': name, 'longitude': lon, 'latitude': lat, 'altitude': alt, 'target': target, 'et': et,
+                           'aberration': corr, 'enu': np.concatenate([basis @ state[:3], basis @ state[3:]]).tolist(),
+                           'rangeRate': range_rate(state)}
+                    if abs(lat_deg) < 90.0:
+                        # azlcpo defines no north at a pole (SPICE(DEPENDENTVECTORS)): there the range rate of spkcpo's state
+                        azl = np.array(sp.azlcpo('ELLIPSOID', target, et, corr, False, True, obspos, 'EARTH', 'ITRF93')[0])
+                        worst_rr = max(worst_rr, abs(range_rate(state) - azl[3] * 1e3))
+                        row.update({'range': azl[0] * 1e3, 'azimuth': azl[1], 'elevation': azl[2], 'rangeRate': azl[3] * 1e3})
+                    coordinate_rows.append(row)
+    print(f'sites from coordinates: r . v / |r| of spkcpo against the range rate of azlcpo <= {worst_rr:.1e} m/s')
+    return {'equatorialRadius': re * 1e3, 'flattening': flattening, 'kernelSite': kernel_rows,
+            'coordinateSites': coordinate_rows}
 
 
 if __name__ == '__main__':
