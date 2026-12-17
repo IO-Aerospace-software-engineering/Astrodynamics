@@ -256,7 +256,7 @@ Options:
 
 <!-- generated: astro sub-point --help -->
 ```text
-Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--help] object body unexpected0 ... unexpectedN
+Usage: astro sub-point [--kernels <path>...] [--eop <file>] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--help] object body unexpected0 ... unexpectedN
 
 The sub-observer point of an object on a celestial body, in planetocentric, planetodetic or planetocentric cartesian coordinates
 
@@ -267,6 +267,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...                         A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
+  --eop <file>                                    An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
   --epoch <epoch>                                 Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --aberration <correction>                       Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
   --format <text|csv|json>                        Output format: text (default), csv for the commands that write rows, json for those that write one record
@@ -302,7 +303,7 @@ Options:
 
 <!-- generated: astro orientation --help -->
 ```text
-Usage: astro orientation [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object unexpected0 ... unexpectedN
+Usage: astro orientation [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object unexpected0 ... unexpectedN
 
 The orientations of a celestial body or a spacecraft relative to a frame over a window: the rotation from the frame and the angular velocity
 
@@ -312,6 +313,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
+  --eop <file>                         An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
   --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
@@ -547,7 +549,7 @@ Options:
 
 <!-- generated: astro celestial-body-info --help -->
 ```text
-Usage: astro celestial-body-info [--kernels <path>...] [--format <text|csv|json>] [--verbose] [--help] body unexpected0 ... unexpectedN
+Usage: astro celestial-body-info [--kernels <path>...] [--eop <file>] [--format <text|csv|json>] [--verbose] [--help] body unexpected0 ... unexpectedN
 
 The information of a celestial body: identifier, name, mass, GM, fixed frame, radii, flattening, J2 to J4
 
@@ -557,6 +559,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
+  --eop <file>                An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
   --format <text|csv|json>    Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                   Write the trace of an error after its message
   -h, --help                  Show help message
@@ -566,7 +569,7 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name unexpected0 ... unexpectedN
+Usage: astro propagate [--output <directory>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name unexpected0 ... unexpectedN
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -582,6 +585,7 @@ Options:
   --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; not given for a TLE
   --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
+  --eop <file>                                An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
   --begin <epoch>                             Start of the propagation: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --end <epoch>                               End of the propagation, in the same forms (Required)
   --step <step>                               Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)

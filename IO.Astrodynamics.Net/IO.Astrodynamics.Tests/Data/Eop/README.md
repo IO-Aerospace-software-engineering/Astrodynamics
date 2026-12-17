@@ -13,6 +13,8 @@ government, in the public domain (confirmed by S. Guillet, 2026-12-04), credited
 Read by `IersEarthOrientationParametersTests`, `IersEarthOrientationOffsetsTests`, `ConventionalModelTests` and
 `ItrsFrameTests`, and by `tools/sofa_reference/itrs_ref.c`, which writes `Data/SofaReference/itrs_sweep.json` from them
 with the sub-daily corrections of the IERS routines (`tools/subdaily_eop_reference`, mode `at`; #993).
+`finals2000A_2016-12_2017-01.all` is also linked into `IO.Astrodynamics.CLI.Tests` (`Eop/`), read by its
+`EarthOrientationTests` through `--eop` (#994).
 
 The excerpts are frozen (decided by S. Guillet, 2026-12-17): the tests read only these dated snapshots, never a download,
 so the tests do not move when the IERS publishes; a new fixture is a new dated snapshot here, with its source and its date
