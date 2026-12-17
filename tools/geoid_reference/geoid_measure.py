@@ -437,8 +437,38 @@ def mode_isg(nga_path, out_path, lat_min, lat_max, lon_min, lon_max, step_minute
     print(f"{out_path}: {sub.shape[0]} x {sub.shape[1]} nodes, {os.path.getsize(out_path) / 1e3:.1f} kB")
 
 
+def read_isg_global(path):
+    """The values of a global ISG grid written by mode isg (N-to-S, W-to-E, -180 to 180), as float32 then float64, the
+    storage of GeoidModel."""
+    text = open(path, encoding='utf-8').read().split('end_of_head', 1)[1].split('\n', 1)[1]
+    rows = [[float(v) for v in line.split()] for line in text.split('\n') if line.strip()]
+    return np.array(rows, dtype=np.float32).astype(np.float64)
+
+
+def mode_bicubic_reference(isg_path, out_path, count):
+    """Reference values of the bicubic of a global ISG grid at random points, the poles and the antimeridian, by the
+    numpy Catmull-Rom of this file (bicubic_at, its pole crossing through longitude + 180): an implementation independent
+    of GeoidModel's, for GeoidModelTests."""
+    import json
+    g = read_isg_global(isg_path)[:, :-1]          # the column of +180 repeats -180
+    step = 180.0 / (g.shape[0] - 1)
+    rng = np.random.default_rng(998)
+    lat = np.concatenate([rng.uniform(-90, 90, count), [90.0, -90.0, 89.9, -89.9, 0.0, 45.0, -45.0, 1.0]])
+    lon = np.concatenate([rng.uniform(-180, 180, count), [0.0, 0.0, 17.0, -163.0, 179.999, -179.999, 180.0, -180.0]])
+    v = bicubic_at(g, 90.0, step, lat, np.where(lon >= 180.0, lon - 360.0, lon))
+    points = [dict(latitude=float(a), longitude=float(b), undulation=float(c)) for a, b, c in zip(lat, lon, v)]
+    with open(out_path, 'w') as fh:
+        json.dump(dict(source=os.path.basename(isg_path), method="Catmull-Rom (Keys a = -1/2), numpy, geoid_measure.py",
+                       points=points), fh, indent=1)
+    print(f"{out_path}: {len(points)} points")
+
+
 if __name__ == '__main__':
+    import os
     mode = sys.argv[1]
+    if mode == 'bicubic':
+        mode_bicubic_reference(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+        sys.exit(0)
     if mode == 'isg':
         mode_isg(sys.argv[2], sys.argv[3], *(float(a) for a in sys.argv[4:9]))
         sys.exit(0)
