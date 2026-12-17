@@ -20,7 +20,7 @@ also imports twelve namespaces of the package, beside the SDK's: `IO.Astrodynami
 `IO.Astrodynamics.Body.Spacecraft`, `IO.Astrodynamics.TimeSystem`, `IO.Astrodynamics.Frames`,
 `IO.Astrodynamics.OrbitalParameters`, `IO.Astrodynamics.SolarSystemObjects`, `IO.Astrodynamics.Propagator`,
 `IO.Astrodynamics.Propagator.Integrators`, `IO.Astrodynamics.Maneuver`, `IO.Astrodynamics.Math` (the package's
-`build/IO.Astrodynamics.props`, 11.0.0) and `IO.Astrodynamics.Coordinates` (`Planetodetic`, `ReferenceEllipsoid`, 13.0.0,
+`build/IO.Astrodynamics.props`, 11.0.0) and `IO.Astrodynamics.Coordinates` (`Planetodetic`, `ReferenceEllipsoid`,
 [#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)). `<IOAstrodynamicsImplicitUsings>false</IOAstrodynamicsImplicitUsings>` turns
 them off; the other namespaces (`IO.Astrodynamics.Ccsds`, `IO.Astrodynamics.Ssa`, ...) are imported as usual.
 

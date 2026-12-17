@@ -53,9 +53,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### 13.0.0
-
-The next major version, in preparation: the geodetic datum of the coordinates, separate from the shape of a body ([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)). It breaks the API (equality of computed coordinates, optional parameters added), hence the major version.
+### Unreleased
 
 **Added**
 
