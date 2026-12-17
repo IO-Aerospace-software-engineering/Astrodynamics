@@ -45,6 +45,7 @@ namespace IO.Astrodynamics.Frames;
 public sealed class ItrsFrame : Frame
 {
     private readonly IEarthOrientationParameters _eop;
+    private readonly CipNodes _nodes = new();
 
     /// <summary>
     /// Builds the ITRS of the given Earth orientation parameters.
@@ -87,7 +88,7 @@ public sealed class ItrsFrame : Frame
         if (IauChain.IsConventional(_eop))
         {
             var values = EarthOrientationValues.Of(_eop, utc);
-            tirs = TirsFrame.TirsToIcrf(date, values);
+            tirs = TirsFrame.TirsToIcrf(date, values, _nodes);
             (xp, yp) = (values.Xp, values.Yp);
         }
         else

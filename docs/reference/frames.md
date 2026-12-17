@@ -193,8 +193,8 @@ it by at most 8.5e-14 rad). A provider of the application's own (a constant UT1,
 the offsets it returns: `GetDX` and `GetDY` are 0 by default, so a wrapper forwards them. A frame is its name (#562):
 `Frame.CIRS` and `new CirsFrame(eop)`, up to 3 to 4 cm apart on the ground, are equal, `ToFrame` between them is the
 identity, `Frame.CIRS` → `new TirsFrame(eop)` is no longer R3(ERA) alone, and `new TemeFrame(eop)` →
-`new TirsFrame(eop)` no longer R3(GMST82) alone: keep one instance per provider. One IAU 2000A evaluation costs about
-three IAU 2000B ones (see [The cost of an orientation](#the-cost-of-an-orientation)).
+`new TirsFrame(eop)` no longer R3(GMST82) alone: keep one instance per provider. The IAU 2000A pole is interpolated from nodes 3 h apart (#1018), so an orientation costs
+about the IAU 2000B one (see [The cost of an orientation](#the-cost-of-an-orientation)).
 
 Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
 instant, the label of the second before plus one second, plus UT1 − UTC read at that label, the day of the leap second
@@ -329,11 +329,12 @@ S. Guillet, 2026-12-17):
   the epochs at which the Earth's orientation is used.
 - **Without the setting** every result is the same as before, bit for bit.
 
-Measured on Linux x64 (2026-12-17, the implementation with the IERS conventional rotation of #993): a grid of the Earth's
-orientation for a day (1441 points every 60 s, which a propagation reads once) in 12.3 µs a point for the ITRS (IAU
-2006/2000A, the celestial pole offsets and the sub-daily terms; one evaluation of the chain a point) against 1.8 µs for
-SPICE's batched read (Release build); a LEO day with EGM2008 and NRLMSISE-00 builds its propagator 15 to 23 ms slower
-(31.5 ms against 8.0 ms at 10×10, 22.9 ms against 7.9 ms at 70×70), runs in the same time and the same steps, and moves by 2.6 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
+Measured on Linux x64 (2026-12-17, Release, tier 1 reached, the pole interpolated from nodes of #1018): a grid of the
+Earth's orientation for a day (1441 points every 60 s, which a propagation reads once, one evaluation of the chain a
+point) in 2.2 µs a point for the ITRS (IAU 2006/2000A, the celestial pole offsets and the sub-daily terms) against
+1.9 µs for SPICE's batched read (12.7 µs before #1018); a LEO day with EGM2008 and NRLMSISE-00 builds its propagator in
+7.9 to 8.8 ms against 7.6 to 8.2 ms with `ITRF93` (about 23 ms before #1018), runs in the same time and the same steps,
+and moves by 2.3 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
 Earth and in SSB mode, on Linux x64, Windows x64 and macOS arm64); a grid read for a managed frame takes no SPICE lock.
 The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost 0.6 to 2.3
 times `gfoclt` and 1.2 to 3.7 times `gftfov`, the coordinate searches 1.0 to 1.1 times `gfposc` (CI run 50106474510, the
@@ -514,6 +515,19 @@ carries them, the provenance to be verified by S. Guillet) were extracted from `
 `tools/sofa_reference/extract_nut00a.c`, which prints them only once it reproduces `iauNut00a` to the bit. SOFA's other
 route, the CIP series of `iauXy06`, is up to 2.3 µas (0.07 mm) from this one; the design of #993 chose the route of
 `iauC2t06a` (decided by S. Guillet, 2026-12-17). The public members of `Iau2006Model` stay those of IAU 2006/2000B.
+
+A frame does not evaluate that series at each epoch: it interpolates the CIP X, Y and the CIO locator s of the series from
+nodes at fixed epochs of TT, 3 h apart from J2000 (k × 3 h, whatever the epochs read), by Lagrange's polynomial of the 8
+nodes around the epoch, the series evaluated once per node
+([#1018](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1018)). The value at an epoch depends
+on the epoch alone, never on the reads before it or on the thread: each frame instance keeps a window of 16 nodes, an
+immutable object replaced as a whole when an epoch leaves it, as it keeps the orientation of its last epoch (#541). From
+1990 to 2040 the interpolated X, Y and s are within 6.9e-18, 3.4e-16 and 5.0e-19 rad of the series (`CipNodesTests`): the
+difference in Y is the rounding of the series itself, the same with nodes 1.5 h or 45 min apart, while X, which rounds
+less, shows the truncation of the polynomial; the shortest terms of the series, 4.7 days and more, are resolved far below
+it (nodes 6 h apart: 3.5e-16 rad in X). The rotation of the ITRS is within 1.4e-15 rad of the same rotation from the
+series, below the 8.4e-12 rad of its agreement with SOFA, which stays. The model without data (`NullEop`) and `TemeFrame`,
+IAU 2006/2000B, evaluate their series at each epoch, bit for bit.
 
 The implementation follows the
 [IERS Conventions 2010](https://www.iers.org/IERS/EN/Publications/TechnicalNotes/tn36.html). The
