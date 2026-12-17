@@ -65,6 +65,28 @@ internal readonly struct OccultationBody
     }
 
     /// <summary>
+    /// The semi-axes of the ellipsoid along its first, second and third axes, m: the radii of its body (zero for a point).
+    /// </summary>
+    internal Vector3 Radii => new(System.Math.Sqrt(_squaredLength1), System.Math.Sqrt(_squaredLength2), System.Math.Sqrt(_squaredLength3));
+
+    /// <summary>
+    /// The coordinates of <paramref name="y"/> (ICRF) on the axes of the ellipsoid: its body-fixed coordinates, for a body
+    /// whose axes its frame gave (<see cref="OccultationBodyModel"/> built with its orientation, #999).
+    /// </summary>
+    internal Vector3 ToBodyFixed(in Vector3 y)
+    {
+        return new Vector3(_axis1.Dot(y) / System.Math.Sqrt(_squaredLength1), _axis2.Dot(y) / System.Math.Sqrt(_squaredLength2),
+            _axis3.Dot(y) / System.Math.Sqrt(_squaredLength3));
+    }
+
+    /// <summary>The vector of ICRF whose body-fixed coordinates are <paramref name="x"/>, the inverse of <see cref="ToBodyFixed"/>.</summary>
+    internal Vector3 FromBodyFixed(in Vector3 x)
+    {
+        return _axis1 * (x.X / System.Math.Sqrt(_squaredLength1)) + _axis2 * (x.Y / System.Math.Sqrt(_squaredLength2)) +
+               _axis3 * (x.Z / System.Math.Sqrt(_squaredLength3));
+    }
+
+    /// <summary>
     /// A⁻¹ y: the coordinates of the vector <paramref name="y"/> in the space where the ellipsoid is the unit sphere.
     /// </summary>
     internal Vector3 ToUnitSphere(in Vector3 y)

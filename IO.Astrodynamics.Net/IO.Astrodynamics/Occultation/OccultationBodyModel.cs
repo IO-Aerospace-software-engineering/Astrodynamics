@@ -19,8 +19,11 @@ internal sealed class OccultationBodyModel
     /// <param name="item">The body.</param>
     /// <param name="shape">Its shape: a point, or the ellipsoid of its radii (a <see cref="CelestialBody"/>).</param>
     /// <param name="frame">The body-fixed frame of the ellipsoid, or null for the body's own frame.</param>
+    /// <param name="oriented">Whether a sphere is read with its orientation too, so that the axes of its bodies are those
+    /// of its frame (<see cref="OccultationBody.ToBodyFixed"/>, the surface points of #999); the occultations read a sphere
+    /// without it.</param>
     /// <exception cref="ArgumentException">An ellipsoid is asked for a body without radii.</exception>
-    internal OccultationBodyModel(ILocalizable item, ShapeType shape, Frame frame)
+    internal OccultationBodyModel(ILocalizable item, ShapeType shape, Frame frame, bool oriented = false)
     {
         Item = item;
         IsPoint = shape == ShapeType.Point;
@@ -32,7 +35,7 @@ internal sealed class OccultationBodyModel
         CheckShape(item, shape);
         var body = (CelestialBody)item;
         _radii = body.Radii;
-        _isSphere = _radii.X == _radii.Y && _radii.Y == _radii.Z;
+        _isSphere = !oriented && _radii.X == _radii.Y && _radii.Y == _radii.Z;
         _frame = frame ?? body.Frame;
     }
 
