@@ -248,7 +248,7 @@ double) read `GetXp`, `GetYp`, `GetDeltaUT1` without them.
 - Whether a later interp.f includes UTLIBR: to be verified by S. Guillet (the file measured says "Corrected: September
   2007").
 
-## Licences (verbatim, to be verified by S. Guillet)
+## Licences (verbatim; their use, the coefficients of the Conventions' tables carried as numbers in code, confirmed by S. Guillet, 2026-12-17)
 
 `interp.f` carries no licence or copyright statement; its only provenance lines are "coded by Ch. BIZOUARD (Observatoire
 de Paris) : November 2002 / Corrected : September 2007" (INTERP) and "coded by Ch. Bizouard (2002), initially coded by
