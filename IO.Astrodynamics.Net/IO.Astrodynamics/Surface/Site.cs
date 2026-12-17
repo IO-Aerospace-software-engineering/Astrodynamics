@@ -31,6 +31,10 @@ namespace IO.Astrodynamics.Surface
         /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE took as the
         /// site before #654 (#488), and whose geodetic normal the illumination angles take (#654). The frame of a site from the kernels is
         /// not built from them when a loaded kernel defines the frame of its id (<see cref="SiteFrame"/>, #690).
+        /// They are coordinates in the frame of the body's data for a site from the kernels (ITRF93 for the Earth with the
+        /// kernels, whatever the Earth orientation parameters), and in the body's <see cref="Body.CelestialBody.Frame"/> for a
+        /// site from coordinates, the ITRS when <see cref="Configuration.SetEarthOrientationParameters"/> set parameters
+        /// (#994): the same coordinates in the two frames are about 27 cm apart at most.
         /// </summary>
         public Planetodetic Planetodetic { get; }
 
@@ -45,6 +49,15 @@ namespace IO.Astrodynamics.Surface
         public double GM { get; } = 0.0;
         public double Mass { get; } = 0.0;
         public bool IsSpiceBacked => _isFromKernel;
+
+        /// <summary>
+        /// The body-fixed frame of the site's <see cref="Planetodetic"/> coordinates, in which the site is fixed: for a site from
+        /// the kernels the frame of its body's data (<see cref="Body.CelestialBody.DataFrame"/>, ITRF93 for the Earth with the
+        /// kernels, the frame of the DSN stations' states and topocentric frames), whatever the Earth orientation parameters;
+        /// for a site from coordinates the body's <see cref="Body.CelestialBody.Frame"/>, the ITRS when they are set (#994, D,
+        /// decided by S. Guillet, 2026-12-17). Without the setting both are the body's frame.
+        /// </summary>
+        internal Frame BodyFixedFrame => _isFromKernel ? CelestialBody.DataFrame : CelestialBody.Frame;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="Site"/> class with default planetodetic coordinates.
@@ -121,12 +134,15 @@ namespace IO.Astrodynamics.Surface
             if (double.IsNaN(planetodetic.Latitude))
             {
                 _isFromKernel = true;
-                InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, celestialItem, celestialItem.Frame, Aberration.None);
+                // The frame of the body's data, which the station's SPK is given in, whatever the Earth orientation parameters (#994, D)
+                InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, celestialItem, celestialItem.DataFrame, Aberration.None);
                 Planetodetic = GetPlanetocentricCoordinates().ToPlanetodetic(CelestialBody);
             }
             else
             {
                 Planetodetic = planetodetic;
+                // The position in the body's own frame, which needs no rotation and so reads no orientation of the body at
+                // J2000 (an Earth orientation file need not cover 2000, #994)
                 InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, CelestialBody, CelestialBody.Frame, Aberration.None);
             }
 
@@ -509,7 +525,7 @@ namespace IO.Astrodynamics.Surface
             double cosLatitude = System.Math.Cos(Planetodetic.Latitude);
             var normal = new Vector3(cosLatitude * System.Math.Cos(Planetodetic.Longitude), cosLatitude * System.Math.Sin(Planetodetic.Longitude),
                 System.Math.Sin(Planetodetic.Latitude));
-            return normal.Rotate(CelestialBody.Frame.ToFrame(Frames.Frame.ICRF, date).Rotation);
+            return normal.Rotate(BodyFixedFrame.ToFrame(Frames.Frame.ICRF, date).Rotation);
         }
 
         /// <summary>
@@ -565,6 +581,12 @@ namespace IO.Astrodynamics.Surface
         /// Writes the states of the site relative to its body, in the body's frame, every minute of the window, as an SPK
         /// through the native writer (<see cref="SpiceApi.WriteEphemeris"/>).
         /// </summary>
+        /// <remarks>The SPK is in the frame of the body's data, a frame SPICE knows (ITRF93 for the Earth with the kernels;
+        /// #994, G, decided by S. Guillet, 2026-12-17): for a site from coordinates of an Earth whose frame is the ITRS of the
+        /// Earth orientation parameters, the constant position in the ITRS is written as it is under the name ITRF93, so that
+        /// SPICE reads the site within the rotation between the two frames, about 27 cm at most. A site from the kernels is
+        /// read in the frame of the body's data whatever the setting. Without the setting the file is the same as
+        /// before, byte for byte.</remarks>
         /// <param name="window">The window, sampled every minute from its start.</param>
         /// <param name="outputFile">The SPK to write; a file it replaces that <see cref="SpiceApi.LoadKernels(FileSystemInfo)"/> loaded is
         /// unloaded first, and the new one is left unloaded (#706).</param>
@@ -574,8 +596,15 @@ namespace IO.Astrodynamics.Surface
         /// <see cref="SpiceApi.WriteEphemeris"/> for the others.</exception>
         public void WriteEphemeris(Window window, FileInfo outputFile)
         {
-            var ephemeris = GetEphemeris(window, CelestialBody, CelestialBody.Frame, Aberration.None, TimeSpan.FromMinutes(1.0));
-            SpiceApi.Instance.WriteEphemeris(outputFile, NaifId, ephemeris.Select(x => x.ToStateVector()).ToArray());
+            var dataFrame = CelestialBody.DataFrame;
+            var ephemeris = GetEphemeris(window, CelestialBody, BodyFixedFrame, Aberration.None, TimeSpan.FromMinutes(1.0));
+            // A frame SPICE knows (#994, G): the states of a site from coordinates in the ITRS, written as they are under the
+            // name of the frame of the body's data (ITRF93), the rotation between the two (27 cm at most) not applied
+            SpiceApi.Instance.WriteEphemeris(outputFile, NaifId, ephemeris
+                .Select(x => x.Frame == dataFrame
+                    ? x
+                    : new StateVector(x.Position, x.Velocity, x.Observer, x.Epoch, dataFrame))
+                .ToArray());
         }
 
         /// <summary>

@@ -481,6 +481,14 @@ public class SpiceApi
     /// those names included, #451, #656), and for the frame of a site or a spacecraft whose frame id no loaded kernel defines under that
     /// name; true for any other frame, whose name is handed as it is (third review of #690).
     /// </summary>
+    /// <summary>
+    /// Whether a frame handed to a CSPICE search is one only the library computes: a frame <see cref="ManagedReadFrame"/>
+    /// resolves (the ITRS of the Earth orientation parameters, TEME, CIRS, TIRS, a frame of a site or a spacecraft of the
+    /// library) that SPICE does not know by the name it is handed, so that a site or spacecraft frame whose kernels are
+    /// loaded stays CSPICE's, as before #994. Called under the lock of the search.
+    /// </summary>
+    internal static bool LibraryOnlyFrame(Frame frame) => frame != null && ManagedReadFrame(frame) != null && !SpiceKnowsFrame(frame);
+
     internal static bool SpiceKnowsFrame(Frame frame)
     {
         lock (lockObject)
@@ -3186,7 +3194,8 @@ public class SpiceApi
 
     /// <summary>
     /// The lock of every CSPICE call, for the tests that call CSPICE directly in the process, and for
-    /// <c>Spacecraft.WriteKernels</c>, which holds it from its load-scope checks to its last load (decision 80 of #668).
+    /// <c>Spacecraft.WriteKernels</c>, which holds it from its load-scope checks to its last load (decision 80 of #668), and for
+    /// the occultation and field-of-view searches, which decide under it whether CSPICE runs (#994, choice C; #983's rule).
     /// </summary>
     internal static object SyncRoot => lockObject;
 

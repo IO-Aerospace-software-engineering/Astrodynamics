@@ -10,7 +10,9 @@ namespace IO.Astrodynamics.Ccsds;
 /// <remarks>
 /// The CCSDS OMM schema allows any string for REF_FRAME, but this enum
 /// is restricted to frames that can be processed by the framework.
-/// Maps to IO.Astrodynamics.Frames.Frame instances.
+/// Maps to IO.Astrodynamics.Frames.Frame instances. The ITRF names (<see cref="ITRF93"/> and the values after
+/// <see cref="FK4"/>, added by #994 at the end so that the earlier values keep their numbers) give the Earth's body-fixed
+/// frame of the process.
 /// </remarks>
 public enum CcsdsReferenceFrame
 {
@@ -44,7 +46,10 @@ public enum CcsdsReferenceFrame
     TEME,
 
     /// <summary>
-    /// International Terrestrial Reference Frame 1993 (Earth body-fixed).
+    /// International Terrestrial Reference Frame 1993 (Earth body-fixed), SPICE's spelling.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise
+    /// (an explicit <c>ITRF93</c> then reinterpreted as the ITRS, by up to 27 cm).
     /// </summary>
     [Description("ITRF93")]
     ITRF93,
@@ -75,5 +80,79 @@ public enum CcsdsReferenceFrame
     /// Maps to Frame.FK4.
     /// </summary>
     [Description("FK4")]
-    FK4
+    FK4,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame, no realization named (the CDM's only terrestrial value).
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF")]
+    ITRF,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 1993, CCSDS's spelling <c>ITRF-93</c> (a name the standard does not
+    /// write as a C# identifier, so in Pascal case, as <see cref="Aberration.LtS"/>).
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF-93")]
+    Itrf1993,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 1997, CCSDS's spelling <c>ITRF-97</c> (in Pascal case, as
+    /// <see cref="Itrf1993"/>).
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF-97")]
+    Itrf1997,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 2000. The name written for a state in the ITRS (an <see cref="Frames.ItrsFrame"/>) in an OPM or OMM.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF2000")]
+    ITRF2000,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 2005.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF2005")]
+    ITRF2005,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 2008.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF2008")]
+    ITRF2008,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 2014.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF2014")]
+    ITRF2014,
+
+    /// <summary>
+    /// The International Terrestrial Reference Frame 2020.
+    /// Read as the Earth's body-fixed frame of the process, as every ITRF name (#994): the ITRS of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, SPICE's <c>ITRF93</c> otherwise.
+    /// The SANA spelling of this name is to be verified by S. Guillet.
+    /// </summary>
+    [Description("ITRF2020")]
+    ITRF2020
 }

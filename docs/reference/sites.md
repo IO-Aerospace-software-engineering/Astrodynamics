@@ -267,6 +267,26 @@ with `LT`), and the window of the example about 340 s wider at each end. `Orbita
 Aberration)` keeps its behaviour: it holds one state, not the trajectory of the object, so its correction applies to the
 new origin as seen from the current one (decided by S. Guillet, 2026-11-17).
 
+### Sites and the Earth orientation parameters
+
+With Earth orientation parameters set for the process (`Configuration.SetEarthOrientationParameters`,
+[#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994), see
+[Frames](frames.md#the-body-fixed-frame-of-the-earth)), the Earth's body-fixed frame is the ITRS, and the two kinds of
+sites part:
+
+- **A site built from coordinates** follows the Earth's frame: its `Planetodetic` coordinates are coordinates in the
+  ITRS, and so are its topocentric frame, its state and the normal of its illumination searches. It reads no Earth
+  orientation when it is built (its position at J2000 in its own body frame needs no rotation), so the parameters need
+  not cover 2000.
+- **A site from the kernels** (DSS-13 and the DSN stations) keeps the frame of its body's data, `ITRF93`, on every path,
+  bit for bit: its state and coordinates of the SPK, its topocentric frame of `earth_topo_201023.tf` (relative to
+  `ITRF93`), the frame of its coordinates where no frame kernel defines it, and the normal of `FindIlluminationWindows`
+  and `FindDayWindows`. The same coordinates are up to 27 cm apart in the two frames (8.4 cm for DSS-13 at 2025-10-15).
+- **The kernels of a site** (`Site.WriteFrame`, `SiteFrame.Write`, `Site.WriteEphemeris`, the Cosmographia export) name
+  `ITRF93`, the frame SPICE knows, whatever the setting: a site from coordinates is written with its ITRS numbers, so
+  SPICE reads it within the rotation between the two frames (3.8e-8 rad, 8 cm measured at 2025-10-15). Without the
+  setting the files are byte for byte as before.
+
 ### Example
 
 ```csharp

@@ -65,7 +65,13 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// the ITRS of the Earth orientation parameters set by <see cref="Configuration.SetEarthOrientationParameters"/>, read
     /// at each access (#994).
     /// </summary>
-    public Frame Frame => NaifId == EarthNaifId && Configuration.Instance.EarthFixedFrame is { } itrs ? itrs : DataFrame;
+    /// <remarks>Inside a propagation and the evaluations of its solution, the Earth's frame is the one of the setting when
+    /// its propagator was built, held by the orientation cache active on the thread, so that a run is one Earth frame.</remarks>
+    public Frame Frame => NaifId == EarthNaifId && EarthFixedFrameInForce is { } itrs ? itrs : DataFrame;
+
+    // The ITRS of the propagation running or evaluated on this thread, or else of the process setting
+    private static ItrsFrame EarthFixedFrameInForce =>
+        Frame.ActiveOrientationCache is { } run ? run.EarthFixedFrame : Configuration.Instance.EarthFixedFrame;
 
     /// <summary>
     /// The body-fixed frame of the body's data, the frame its data provider names (ITRF93 for the Earth with the kernels),
@@ -73,7 +79,6 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// </summary>
     internal Frame DataFrame => IsDeferred ? BodyData.Frame : _frame;
 
-    private const int EarthNaifId = 399;
 
     private readonly Frame _frame;
 
