@@ -122,6 +122,15 @@ another `TIME_SYSTEM` throws `ArgumentException` (`data`).
 a padded value was an unknown one: `TimeSystemEnum` null, the epoch conversions throwing `InvalidOperationException`
 naming the value and the validator warning.
 
+The terrestrial frames ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)):
+`REF_FRAME` of `ITRF`, `ITRF93`, `ITRF-93`, `ITRF-97`, `ITRF2000`, `ITRF2005`, `ITRF2008`, `ITRF2014` and `ITRF2020` is
+read as the Earth's body-fixed frame of the process, SPICE's `ITRF93` without Earth orientation parameters and the ITRS
+with them (`Configuration.SetEarthOrientationParameters`, see [Frames](frames.md#the-body-fixed-frame-of-the-earth)), an
+explicit `ITRF93` included, which is then read in the ITRS, the numbers unchanged (the two frames differ by a rotation of
+27 cm at most on the ground where the Earth's binary PCK holds observed data). A state in the ITRS is written
+`REF_FRAME = ITRF2000`; the validators do not warn for these names, and keep warning for `ITRS`, which is no CCSDS frame
+(the SANA spellings and the realization written to be verified by S. Guillet).
+
 A state vector component (`X` ... `Z_DOT`, km, km/s) whose value in m or m/s, its product by 1000, is beyond the range of
 a `double` (above about 1.8e305), and a covariance term (`CX_X` ... `CZ_DOT_Z_DOT`) whose product by 1e6 is, throw
 `OpmParseException` naming the keyword and the text, as the CDM reader refuses such a value
@@ -186,7 +195,7 @@ written as its clock reading under every time system. The library's own conversi
 
 | Method | Description |
 |--------|-------------|
-| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`), the frame's own name otherwise (`GCRF`, `TEME`, `ECLIPJ2000`, ...); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)) |
+| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`), the frame's own name otherwise (`GCRF`, `TEME`, `ECLIPJ2000`, ...), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)) |
 | `Opm.CreateMinimal(...)` | Create a minimal OPM with required fields only |
 
 ### Conversion

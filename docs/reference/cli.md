@@ -24,6 +24,26 @@ environment variable `ASTRO_KERNELS`, separated by the path separator of the pla
 first, then those of `-K` in order. A command that reads the kernels without any, or with a path that does not exist,
 or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel.
 
+## Earth orientation parameters
+
+`--eop <file>` gives an IERS `finals2000A` file (`finals2000A.all`, `.data` or `.daily`) to the commands that read the
+Earth's body-fixed frame: `celestial-body-info`, `sub-point`, `orientation` and `propagate`
+([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)). The file of the environment
+variable `ASTRO_EOP` is the default, a blank value none, and `--eop` wins over it. With a file, the Earth's frame is the
+ITRS of its parameters (`Configuration.SetEarthOrientationParameters`, see
+[Frames](frames.md#the-body-fixed-frame-of-the-earth)) instead of SPICE's `ITRF93`: `celestial-body-info 399` prints
+`fixed_frame` `ITRS`, `sub-point` on the Earth gives ITRS coordinates, `orientation 399` the rotation to the ITRS, and
+`propagate` about the Earth runs its geopotential and its drag in the ITRS. A missing file, or one not of that format, is
+an input error naming `--eop` or `ASTRO_EOP` and the file, exit code 2, checked before the kernels are loaded; an epoch
+outside the file throws where the Earth's orientation is read. Without the option and the variable every output is the
+same as before, byte for byte.
+
+A frame named on the command line keeps its meaning: `--frame ITRF93` stays SPICE's `ITRF93` with `--eop` (so
+`orientation 399 --frame ITRF93 --eop f` is the rotation between ITRF93 and the ITRS, a few 1e-8 rad, no longer the
+identity), and `--frame ITRS` stays refused, since a name carries no parameters. `geometry-finder`, `ephemeris`,
+`angular-separation`, `frame-converter` and `orbital-parameters-converter` take no `--eop`: they hand SPICE its frames by
+name, and their sites are those of the kernels.
+
 ## Objects, values, epochs and steps
 
 - **Objects.** A NAIF identifier (`399`, `-1000`, a negative number given bare) or a name SPICE knows, built in or given

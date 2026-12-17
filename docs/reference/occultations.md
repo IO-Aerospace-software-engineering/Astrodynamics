@@ -37,6 +37,18 @@ point otherwise, and `OccultationType` to `Any`. A body modeled as `ShapeType.El
 `ITRF93` when `earth_assoc_itrf93.tf` is loaded, `IAU_EARTH` otherwise), or `OccultationSearchOptions.FrontFrame` and
 `TargetFrame`, the `fframe` and `bframe` of `gfoclt`. A sphere (the Sun and the Moon of `pck00011`) needs no frame.
 
+With Earth orientation parameters set for the process (`Configuration.SetEarthOrientationParameters`,
+[#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)), the Earth's own frame is the
+ITRS, which SPICE does not hold: a search with the Earth as an ellipsoid takes the library's path below whatever its
+participants. So does a search, setting or not, whose ellipsoid is given a frame the library computes (an `ItrsFrame`,
+TEME, CIRS, TIRS, the frame of a site from coordinates or of a managed spacecraft with an attitude), where CSPICE threw
+`ArgumentException` (`options`) before; the choice is made under the SPICE lock of the search (#983), a point reads no
+frame, and without the setting every search runs where it ran, bit for bit. The field-of-view search follows the same
+rule for an ellipsoid target ([Instrument](spacecraft.md)). Measured on Linux (2026-12-17, FOVLEO of
+`tools/fov_reference`, 2026-03-31): the library's windows in the ITRS within 2e-7 to 5e-7 s of `gfoclt` in ITRF93
+(any, full and partial occultations of the Sun by the Earth) and within 1.4e-6 s of `gftfov`, at 1.5 to 2.4 times the cost
+of `gfoclt` and 4.8 to 9 times that of `gftfov`.
+
 ## Two paths
 
 - **CSPICE.** When the observer, the target and the front body are in the kernels, the observer is not a site and the

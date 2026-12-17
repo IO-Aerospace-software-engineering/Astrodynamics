@@ -330,9 +330,13 @@ S. Guillet, 2026-12-17):
 
 Measured on Linux x64 (2026-12-16 and 2026-12-17; to be measured again on the three platforms): a grid of the Earth's
 orientation for a day (1441 points every 60 s, which a propagation reads once) in 5.7 µs a point for the ITRS of
-IAU 2006/2000B against 2.8 µs for SPICE's batched read, the ITRS of #993 measured again by its own PR; a LEO day with
-EGM2008 and NRLMSISE-00 builds its propagator 4 to 15 ms slower, runs in the same time, and moves by 2.5 to 3.0 cm; a
-grid read for a managed frame takes no SPICE lock.
+IAU 2006/2000B against 2.8 µs for SPICE's batched read, about 11.5 µs for the ITRS of #993 (its own estimate); a LEO day
+with EGM2008 and NRLMSISE-00 builds its propagator 4 to 15 ms slower (about 17 ms with #993), runs in the same time, and
+moves by 2.5 to 3.0 cm (3 h: 0.8 to 6.0 mm, both integrators, about the Earth and in SSB mode); a grid read for a managed
+frame takes no SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the
+ITRS, cost 1.5 to 9 times `gfoclt` and `gftfov`, the coordinate searches about twice `gfposc` (0.3 to 1.9 times). The
+27 cm between the ITRS and `ITRF93` hold where `earth_latest_high_prec.bpc` carries observed EOP (to 2026-02-12 for the
+committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m on 2026-03-31.
 
 
 ### ICRF, GCRF And EME2000
