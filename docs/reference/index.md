@@ -18,6 +18,7 @@ Foundation services for kernel loading, time, frames, celestial bodies, and spac
 - [Sites](sites.md) — ground sites, launch sites, horizontal coordinates
 - [Stars](stars.md) — `Star`: catalog units and conventions, the straight-line space motion, its accuracy and limits, a Gaia DR3 record
 - [Occultations & Eclipses](occultations.md) — `FindOccultationWindows`, `OccultationSearchOptions`, shapes, frames, step rule, labels, accuracy
+- [Magnetic Field](magnetic-field.md) — `GeomagneticModel` (IGRF), `MagneticField`, geomagnetic coordinates, the South Atlantic Anomaly
 
 ## Orbital Mechanics
 

@@ -65,6 +65,7 @@ public static class MagneticFields
     // The field at the geometric position of the object relative to the Earth, in the Earth's body-fixed frame
     internal static MagneticField FieldAt(ILocalizable localizable, Time epoch, GeomagneticModel model, ReferenceEllipsoid datum)
     {
+        model.CheckCoverage(epoch);
         var earth = PlanetsAndMoons.EarthBody;
         var position = localizable.GetEphemeris(epoch, earth, earth.Frame, Aberration.None).Position;
         double radius = position.Magnitude();

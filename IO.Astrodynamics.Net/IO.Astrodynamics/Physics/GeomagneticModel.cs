@@ -485,11 +485,7 @@ public sealed class GeomagneticModel
     // The coefficients at an epoch: linear between the epochs, the secular variation after the last
     private (double[] G, double[] H) Coefficients(in Time epoch)
     {
-        if (epoch < Coverage.StartDate || epoch > Coverage.EndDate)
-        {
-            throw new InvalidOperationException(
-                $"The epoch {epoch} is outside the coverage of {Name}, {Coverage.StartDate} to {Coverage.EndDate}.");
-        }
+        CheckCoverage(epoch);
 
         double year = DecimalYear(epoch);
         int count = _gRate.Length;
@@ -517,6 +513,16 @@ public sealed class GeomagneticModel
         }
 
         return (g, h);
+    }
+
+    // An epoch outside the coverage throws, before anything else is read
+    internal void CheckCoverage(in Time epoch)
+    {
+        if (epoch < Coverage.StartDate || epoch > Coverage.EndDate)
+        {
+            throw new InvalidOperationException(
+                $"The epoch {epoch} is outside the coverage of {Name}, {Coverage.StartDate} to {Coverage.EndDate}.");
+        }
     }
 
     // The calendar decimal year of the UTC label of an epoch (inside a leap second, the second before)
