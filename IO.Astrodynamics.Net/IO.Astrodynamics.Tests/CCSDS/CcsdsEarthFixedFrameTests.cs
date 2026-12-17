@@ -75,6 +75,7 @@ public class CcsdsEarthFixedFrameTests
     }
 
     [Fact]
+    [Trait("Category", "Validation")] // sxform_c of CspiceDirect: the Linux build exports it
     public void Itrf93_WithoutTheSetting_IsSpicesItrf93()
     {
         // The state rotated to ICRF by SPICE's ITRF93, sxform_c at the epoch
@@ -278,6 +279,7 @@ public class CcsdsEarthFixedFrameTests
     }
 
     [Fact]
+    [Trait("Category", "Validation")] // sxform_c of CspiceDirect: the Linux build exports it
     public void CdmToStateVector_Itrf_WithTheSetting_IsInTheItrs_RotatedByIt()
     {
         using var _ = EarthOrientation.Set(EarthOrientation.From2025.Value);
