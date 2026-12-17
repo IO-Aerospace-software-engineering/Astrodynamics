@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Measurements for the design of #993 (IAU 2006/2000A in the CIO-based chain). A developer tool, not in the solution:
+      see README.md. It references the library only to check that its copy of the present IAU 2006/2000B chain
+      (Baseline2000B) is the library's bit for bit; the prototypes and the benchmarks run on the copies.
+    -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <ServerGarbageCollection>false</ServerGarbageCollection>
+        <NoWarn>$(NoWarn);CS0436;CS1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The coefficient tables of the library, compiled here as they are (internal there). -->
+        <Compile Include="../../IO.Astrodynamics.Net/IO.Astrodynamics/Frames/Iau2006NutationData.cs" Link="Library/Iau2006NutationData.cs" />
+        <Compile Include="../../IO.Astrodynamics.Net/IO.Astrodynamics/Frames/Iau2006CioLocatorData.cs" Link="Library/Iau2006CioLocatorData.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../IO.Astrodynamics.Net/IO.Astrodynamics/IO.Astrodynamics.csproj" />
+    </ItemGroup>
+
+</Project>
