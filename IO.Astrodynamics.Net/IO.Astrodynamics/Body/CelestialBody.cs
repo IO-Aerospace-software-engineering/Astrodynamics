@@ -61,9 +61,19 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     private double _sphereOfInfluence;
 
     /// <summary>
-    /// Gets the reference frame of the celestial body.
+    /// Gets the body-fixed frame of the celestial body: the frame its data provider names, or for the Earth (NAIF id 399)
+    /// the ITRS of the Earth orientation parameters set by <see cref="Configuration.SetEarthOrientationParameters"/>, read
+    /// at each access (#994).
     /// </summary>
-    public Frame Frame => IsDeferred ? BodyData.Frame : _frame;
+    public Frame Frame => NaifId == EarthNaifId && Configuration.Instance.EarthFixedFrame is { } itrs ? itrs : DataFrame;
+
+    /// <summary>
+    /// The body-fixed frame of the body's data, the frame its data provider names (ITRF93 for the Earth with the kernels),
+    /// whatever the Earth orientation parameters: the frame of the kernels' sites of the Earth (#994, D).
+    /// </summary>
+    internal Frame DataFrame => IsDeferred ? BodyData.Frame : _frame;
+
+    private const int EarthNaifId = 399;
 
     private readonly Frame _frame;
 
