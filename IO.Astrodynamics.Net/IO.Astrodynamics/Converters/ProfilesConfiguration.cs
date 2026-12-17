@@ -82,8 +82,7 @@ internal static class ProfilesConfiguration
 
     internal static DTO.Site Convert(this Site site)
     {
-        return new DTO.Site(site.NaifId, site.CelestialBody.NaifId,
-            site.Planetodetic.OnShape(site.CelestialBody.EquatorialRadius, site.CelestialBody.Flattening).Convert(), site.Name, string.Empty);
+        return new DTO.Site(site.NaifId, site.CelestialBody.NaifId, site.Planetodetic.Convert(), site.Name, string.Empty);
     }
 
     internal static DTO.Launch Convert(this Launch launch)

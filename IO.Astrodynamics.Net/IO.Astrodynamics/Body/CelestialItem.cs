@@ -1851,7 +1851,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
                 evaluateCoordinates = date =>
                 {
                     var stateVector = target.GetEphemeris(date, observer, frame, aberration);
-                    var geodetic = stateVector.ToPlanetodetic(datum);
+                    // Without a datum, on the observer body's ellipsoid in its body-fixed frame, as before #995; with one, the
+                    // position in the search frame read on the datum, as gfposc_c reads it on the radii it is given (#995)
+                    var geodetic = datum is null ? stateVector.ToPlanetodetic() : datum.ToPlanetodetic(stateVector.Position);
                     return coordinate switch
                     {
                         Coordinate.Latitude => geodetic.Latitude,

@@ -103,7 +103,7 @@ public class GeodeticDatumTests
             Assert.Equal(gps.Frame.GetStateOrientationToIcrf(TopoEpoch).Rotation, onPck.Frame.GetStateOrientationToIcrf(TopoEpoch).Rotation);
         }
 
-        _output.WriteLine(FormattableString.Invariant($"WGS84: {worstWgs84:E3} m; PCK: {bestPck:F4} to {worstPck:F4} m"));
+        _output.WriteLine(FormattableString.Invariant($"MEASURE #995 DSN stations from their WGS84 coordinates: {worstWgs84:E3} m; on the PCK ellipsoid {bestPck:F4} to {worstPck:F4} m"));
         Assert.True(worstWgs84 <= StationTolerance, $"WGS84 {worstWgs84:E3} m");
         Assert.InRange(bestPck, 0.404, 0.407);
         Assert.InRange(worstPck, 0.404, 0.407);
@@ -183,12 +183,44 @@ public class GeodeticDatumTests
         double wgs84 = Worst(Reference("alt", "wgs84"), onWgs84);
         // The two datums move the crossings by about 10 ms: the search tells them apart
         double apart = Worst(Reference("alt", "pck"), onWgs84);
-        _output.WriteLine(FormattableString.Invariant($"against gfposc_c: PCK {pck:E3} s, WGS84 {wgs84:E3} s; WGS84 against the PCK windows {apart:E3} s"));
+        _output.WriteLine(FormattableString.Invariant($"MEASURE #995 geodetic search against gfposc_c: PCK {pck:E3} s, WGS84 {wgs84:E3} s; WGS84 against the PCK windows {apart:E3} s"));
         Assert.True(pck <= ManagedSearchTolerance, $"PCK {pck:E3} s");
         Assert.True(wgs84 <= ManagedSearchTolerance, $"WGS84 {wgs84:E3} s");
         Assert.True(apart > 1000 * ManagedSearchTolerance, $"apart {apart:E3} s");
         LabelAssert.Equal(onBody, explicitBody);
     }
+
+    [Fact]
+    public void GeodeticSearchWithADatum_ReadsThePositionInTheSearchFrame_FromAnyObserver()
+    {
+        // As gfposc_c given the WGS84 radii: the position of the target from the observer in the search frame, read on the
+        // datum; a frame other than the body's (IAU_EARTH, 9 ms from ITRF93 on these crossings) and a site observer
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        var window = new Window(TimeSystem.Time.CreateTdb(662731200.0), TimeSystem.Time.CreateTdb(667828800.0));
+        var options = new WindowSearchOptions { Step = TimeSpan.FromHours(6.0), Datum = ReferenceEllipsoid.Wgs84 };
+        var iauEarth = new Frames.Frame("IAU_EARTH");
+        var inIau = earth.FindCoordinateWindows(window, moon, iauEarth, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8, options);
+        var dss13 = new Site(GroundStations.Dss13, earth);
+        var fromSite = dss13.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8, options);
+        double iau = Worst(Reference("alt", "iau-wgs84"), inIau);
+        double site = Worst(Reference("alt", "dss13-wgs84"), fromSite);
+        _output.WriteLine(FormattableString.Invariant($"MEASURE #995 geodetic search with a datum against gfposc_c: IAU_EARTH {iau:E3} s, from DSS-13 {site:E3} s"));
+        Assert.True(iau <= ManagedSearchTolerance, $"IAU_EARTH {iau:E3} s");
+        Assert.True(site <= ManagedSearchTolerance, $"DSS-13 {site:E3} s");
+        Assert.True(Worst(Reference("alt", "wgs84"), inIau) > 1000 * ManagedSearchTolerance);
+    }
+
+    [Fact]
+    public void BodyWithoutRadii_HasNoDatum()
+    {
+        var body = new RadiiLessBody();
+        Assert.Equal("body", Assert.Throws<ArgumentException>(() => ReferenceEllipsoid.Of(body)).ParamName);
+        Assert.IsType<ArgumentException>(Assert.Throws<InvalidOperationException>(() => body.GeodeticDatum).InnerException);
+        Assert.Throws<InvalidOperationException>(() => IO.Astrodynamics.Atmosphere.AtmosphericContext.FromPlanetodetic(new Planetodetic(0.0, 0.0, 1.0, ReferenceEllipsoid.Wgs84), TopoEpoch, body));
+    }
+
+    private sealed class RadiiLessBody() : CelestialBody(2000995, "IOA_995_NO_RADII", 1.0e20);
 
     [Fact]
     public void CspiceGeodeticSearch_RunsOnTheShapeDatum_AndTheLibrarySearchOnAnother()
@@ -213,7 +245,7 @@ public class GeodeticDatumTests
             RelationalOperator.GreaterThan, 1.0e5, options with { Datum = sphere, ConvergenceTolerance = TimeSpan.FromTicks(5) }));
         double onShape = Worst(Reference("lro", "moon"), cspice);
         double onSphere = Worst(Reference("lro", "sphere1738.4"), managed);
-        _output.WriteLine(FormattableString.Invariant($"LRO: CSPICE {onShape:E3} s, the library's search on another datum {onSphere:E3} s"));
+        _output.WriteLine(FormattableString.Invariant($"MEASURE #995 LRO geodetic search: CSPICE {onShape:E3} s, the library's search on another datum {onSphere:E3} s"));
         Assert.True(onShape <= 1.0e-6, $"CSPICE {onShape:E3} s");
         Assert.True(onSphere <= ManagedSearchTolerance, $"sphere {onSphere:E3} s");
     }

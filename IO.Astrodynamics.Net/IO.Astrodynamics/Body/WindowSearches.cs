@@ -243,14 +243,15 @@ public static class WindowSearches
     internal static ArgumentException FrameError(ArgumentException error, string record, string property) =>
         new($"{record}.{property} names a frame SPICE does not know.", "options", error.InnerException ?? error);
 
-    // Whether CSPICE runs a distance or coordinate search of the target seen from the observer
     // Whether CSPICE's gfposc_c converts geodetic coordinates on the datum asked (#995): no datum, the routing of before, or the
-    // shape of the observer body when the search frame is that body's own, the frame whose centre gives gfposc_c its radii
+    // shape of the observer body when the search frame is that body's own, the frame whose centre gives gfposc_c its radii;
+    // any other datum the library's search, in the search frame as gfposc_c (CelestialItem.CoordinateQuantity)
     private static bool CspiceTakesDatum(ILocalizable observer, Frame frame, ReferenceEllipsoid datum) =>
         datum is null || observer is CelestialBody body && frame is not null &&
         string.Equals(frame.Name, body.Frame?.Name, StringComparison.OrdinalIgnoreCase) &&
         datum.EquatorialRadius.Equals(body.EquatorialRadius) && datum.Flattening.Equals(body.Flattening);
 
+    // Whether CSPICE runs a distance or coordinate search of the target seen from the observer
     private static bool SearchesOnSpice(ILocalizable observer, ILocalizable target) => target switch
     {
         CelestialItem item => item.SearchesOnSpice(observer),

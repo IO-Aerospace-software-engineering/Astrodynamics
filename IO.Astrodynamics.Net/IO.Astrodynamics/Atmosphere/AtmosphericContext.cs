@@ -82,6 +82,11 @@ public record AtmosphericContext : IAtmosphericContext
     public static AtmosphericContext FromPlanetodetic(Planetodetic planetodetic, Time epoch, Body.CelestialBody body)
     {
         System.ArgumentNullException.ThrowIfNull(body);
+        if (!(body.EquatorialRadius > 0.0))
+        {
+            throw new System.InvalidOperationException($"{body.Name} ({body.NaifId}) has no radii, above which the altitude of an atmosphere is measured.");
+        }
+
         var onDatum = planetodetic with { Datum = planetodetic.Datum ?? body.GeodeticDatum };
         return FromShapeCoordinates(onDatum.OnShape(body.EquatorialRadius, body.Flattening), epoch);
     }

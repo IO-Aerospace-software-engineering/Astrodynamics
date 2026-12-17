@@ -27,8 +27,9 @@ namespace IO.Astrodynamics.Surface
 
         /// <summary>
         /// The planetodetic coordinates of the site: longitude and latitude in rad, altitude in m above the ellipsoid of
-        /// their <see cref="Planetodetic.Datum"/>, never null (#995): the datum the coordinates were given on, or the body's
-        /// <see cref="CelestialBody.GeodeticDatum"/> when they carried none. For a site from the kernels, those of its
+        /// their <see cref="Planetodetic.Datum"/> (#995): the datum the coordinates were given on, or the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> when they carried none, resolved when the site is built (null only for a
+        /// body without radii, whose site fails at its first conversion as before). For a site from the kernels, those of its
         /// position at J2000 TDB on the datum given to its constructor (the body's by default), which a search of
         /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE took as the
         /// site before #654 (#488), and whose geodetic normal the illumination angles take (#654). The frame of a site from the kernels is

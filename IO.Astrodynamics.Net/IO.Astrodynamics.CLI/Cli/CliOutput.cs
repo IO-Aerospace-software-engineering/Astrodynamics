@@ -200,9 +200,8 @@ internal static class CliOutput
         [new("longitude_rad", p.Longitude), new("latitude_rad", p.Latitude), new("radius_m", p.Radius)];
 
     // The datum the coordinates were computed on, named (#995)
-    internal static Field[] Planetodetic(Planetodetic p) => p.Datum is null
-        ? [new("longitude_rad", p.Longitude), new("latitude_rad", p.Latitude), new("altitude_m", p.Altitude)]
-        : [new("longitude_rad", p.Longitude), new("latitude_rad", p.Latitude), new("altitude_m", p.Altitude), new("datum", p.Datum.Name)];
+    internal static Field[] Planetodetic(Planetodetic p) =>
+        [new("longitude_rad", p.Longitude), new("latitude_rad", p.Latitude), new("altitude_m", p.Altitude), new("datum", p.Datum?.Name ?? "body")];
 
     internal static Field[] Cartesian(Vector3 v) => [new("x_m", v.X), new("y_m", v.Y), new("z_m", v.Z)];
 }

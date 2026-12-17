@@ -2186,8 +2186,7 @@ public class SpiceApi
             // The native layer converts on the radii of the target body (georec_c): coordinates of another datum are put on
             // them first, the same point within 2.4e-8 m (#995, choice E)
             var radii = GetCelestialBodyInfo(targetBodyId).Radii;
-            double flattening = (radii.X - radii.Z) / radii.X;
-            planetodetic = planetodetic.OnShape(radii.X, double.IsNaN(flattening) ? 0.0 : flattening);
+            planetodetic = planetodetic.OnShape(radii.X, (radii.X - radii.Z) / radii.X);
         }
 
         return SearchWindows(searchWindow, relationalOperator, relation =>

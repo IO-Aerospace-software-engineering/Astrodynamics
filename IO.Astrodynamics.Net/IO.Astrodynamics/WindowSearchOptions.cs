@@ -196,12 +196,6 @@ internal static class WindowSearchSettings
         }
     }
 
-    /// <summary>
-    /// The windows of a search on the observer labelled in the scale of the search window's start (R15 of #668, lot L6,
-    /// decided by S. Guillet, 2026-11-19; IC-7 and IC-8): an end at a bound of the search window is that bound, as given;
-    /// every other end the same instant in the scale of the start, but where no label of that scale holds the instant (an
-    /// end inside a UTC leap second), which keeps its label.
-    /// </summary>
     /// <summary>A datum set on a search that has no geodetic coordinate: <see cref="ArgumentException"/> naming <c>options</c> (#995).</summary>
     internal static void RejectDatum(WindowSearchOptions options, string search)
     {
@@ -213,6 +207,12 @@ internal static class WindowSearchSettings
         }
     }
 
+    /// <summary>
+    /// The windows of a search on the observer labelled in the scale of the search window's start (R15 of #668, lot L6,
+    /// decided by S. Guillet, 2026-11-19; IC-7 and IC-8): an end at a bound of the search window is that bound, as given;
+    /// every other end the same instant in the scale of the start, but where no label of that scale holds the instant (an
+    /// end inside a UTC leap second), which keeps its label.
+    /// </summary>
     internal static IReadOnlyList<Window> InScaleOf(IReadOnlyList<Window> windows, in Window searchWindow)
     {
         var start = searchWindow.StartDate;

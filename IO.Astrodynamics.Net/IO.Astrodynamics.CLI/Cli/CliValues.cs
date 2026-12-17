@@ -209,9 +209,6 @@ internal static class CliValues
     }
 
     /// <summary>
-    /// One of <paramref name="values"/>, in any case, as the lower-case value; <paramref name="text"/> null gives null.
-    /// </summary>
-    /// <summary>
     /// The datum of geodetic coordinates (#995): <c>body</c> (null, the body's own geodetic datum), <c>wgs84</c> or
     /// <c>grs80</c>, in any case.
     /// </summary>
@@ -222,6 +219,9 @@ internal static class CliValues
         _ => null
     };
 
+    /// <summary>
+    /// One of <paramref name="values"/>, in any case, as the lower-case value; <paramref name="text"/> null gives null.
+    /// </summary>
     internal static string Choice(string text, string argument, params string[] values)
     {
         if (text == null) return null;

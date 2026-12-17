@@ -20,7 +20,7 @@ Ground-based observation or tracking site.
 | `Name` | Site name |
 | `NaifId` | NAIF ID (bodyId * 1000 + siteId) |
 | `CelestialBody` | Parent body |
-| `Planetodetic` | Its geodetic coordinates, carrying their datum, never null (#995) |
+| `Planetodetic` | Its geodetic coordinates, carrying their datum, the body's `GeodeticDatum` resolved when the site is built when given none (#995) |
 
 ### Methods
 

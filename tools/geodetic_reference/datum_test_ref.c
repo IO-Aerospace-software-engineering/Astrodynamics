@@ -9,6 +9,8 @@
  *      correction, step 6 h, 2021-01-01 to 2021-03-01 TDB, in the coverage of earth_latest_high_prec.bpc), first with BODY399_RADII of pck00011, then with the radii of
  *      WGS84 put in the pool by pdpool_c: the datum of the search. One line per window,
  *      "alt <pck|wgs84> <start ET> <end ET>".
+ *      Then, the WGS84 radii still in the pool, the same search in IAU_EARTH ("alt iau-wgs84 ...", a search frame other
+ *      than the body's) and seen from DSS-13 in ITRF93 ("alt dss13-wgs84 ...", a site observer), threshold 3.8e5 km.
  *   3. The geodetic altitude of LRO (Data/LRO) above the Moon in MOON_ME above 100 km (gfposc_c, no correction, step 10
  *      min, ET 755870700 to 755957100, the window of WindowSearchAngleGuardTests): with BODY301_RADII of pck00011 (the
  *      CSPICE path of the library's search), then with a sphere of 1738.4 km put in the pool by pdpool_c (a datum other
@@ -42,6 +44,23 @@ static void grid(const char *name, double a, double f)
         double p[3] = {axis[i][0] / 1000.0, axis[i][1] / 1000.0, axis[i][2] / 1000.0}, l2, b2, h2;
         recgeo_c(p, a / 1000.0, f, &l2, &b2, &h2);
         printf("pos %s %.17g %.17g %.17g %.17g %.17g %.17g\n", name, axis[i][0], axis[i][1], axis[i][2], l2, b2, h2 * 1000.0);
+    }
+}
+
+static void searchFrom(const char *label, const char *observer, const char *frame)
+{
+    SPICEDOUBLE_CELL(cnfine, 2000);
+    SPICEDOUBLE_CELL(result, 2000);
+    double et0, et1;
+    str2et_c("2021-01-01 00:00:00 TDB", &et0);
+    str2et_c("2021-03-01 00:00:00 TDB", &et1);
+    wninsd_c(et0, et1, &cnfine);
+    gfposc_c("MOON", frame, "NONE", observer, "GEODETIC", "ALTITUDE", ">", 380000.0, 0.0, 21600.0, 2000, &cnfine, &result);
+    for (SpiceInt i = 0; i < wncard_c(&result); i++)
+    {
+        double s, e;
+        wnfetd_c(&result, i, &s, &e);
+        printf("alt %s %.17g %.17g\n", label, s, e);
     }
 }
 
@@ -95,6 +114,10 @@ int main(void)
     double wgs[3] = {WGS84_A / 1000.0, WGS84_A / 1000.0, WGS84_A * (1.0 - 1.0 / WGS84_INVF) / 1000.0};
     pdpool_c("BODY399_RADII", 3, wgs);
     search("wgs84");
+    searchFrom("iau-wgs84", "EARTH", "IAU_EARTH");
+    snprintf(path, sizeof(path), "%searthstns_itrf93_201023.bsp", data);
+    furnsh_c(path);
+    searchFrom("dss13-wgs84", "DSS-13", "ITRF93");
 
     const char *moon[] = {"moon_080317.tf", "moon_assoc_me.tf", "moon_pa_de421_1900-2050.bpc"};
     for (size_t i = 0; i < sizeof(moon) / sizeof(moon[0]); i++)
