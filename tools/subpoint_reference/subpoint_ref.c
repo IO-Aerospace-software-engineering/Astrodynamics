@@ -209,6 +209,10 @@ static void model_point(int mode, int near, const char *obs, const char *target,
     double tpos[3], lt;
     spkezp_c(tc, et, "J2000", base, oc, tpos, &lt);
     observer_fixed(tc, fixref, et, s, lt, obsssb, obsfix, trgepc, r);
+    /* The first estimate as subpnt_c takes it (rule R8 of #999): spkezp_c's centre position, read at the previous
+       light-time iterate, with the orientation at the light time it returns */
+    mxv_c(r, tpos, obsfix);
+    vminus_c(obsfix, obsfix);
     surface_point(near, obsfix, rad, sp);
     if (st && mode != 2)
         stellar(near, s, obsssb, r, rad, obsfix, sp);

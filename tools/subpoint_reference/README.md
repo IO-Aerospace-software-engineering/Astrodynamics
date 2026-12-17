@@ -15,7 +15,7 @@ corrections, it compares `subpnt_c` (`NEAR POINT/ELLIPSOID` and `INTERCEPT/ELLIP
 |---|---|
 | BYHAND | The point as the library computes `SubObserverPoint` today: the observer read from the body, in the body's frame, with the correction (`spkezr_c(observer, et, fixref, abcorr, body)`), then `nearpt_c` or `surfpt_c` toward the centre |
 | CENTRE | `subpnt_c`'s geometry (the observer at et, the body's position and orientation at et ∓ lt) with the light time of the body's centre |
-| SURFACE | The same with the light time of the surface point: one update for LT and XLT, iterated for CN and XCN; with +S, the stellar aberration (`stelab_c`, `stlabx_c` in transmission) of the vector from the observer to the surface point applied as a shift of the body, at each step |
+| SURFACE | The same with the light time of the surface point: the first estimate as `subpnt_c` takes it (`spkezp_c`'s centre position, read at the previous light-time iterate, with the orientation at the light time it returns: rule R8 of #999), then one update for LT and XLT, iterated for CN and XCN; with +S, the stellar aberration (`stelab_c`, `stlabx_c` in transmission) of the vector from the observer to the surface point applied as a shift of the body, at each step |
 
 Then two grids on the `pck00011` Earth: the latitude of the observer against the planetocentric latitude and the distance
 between the near point and the intercept; and the near point of the `pck00011` ellipsoid read on WGS84 against the WGS84
@@ -28,21 +28,24 @@ gcc -O2 -I external-lib/includeLinux tools/subpoint_reference/subpoint_ref.c ext
 ./subpoint_ref IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data > subpoint_ref_output.txt
 ```
 
-Measured on 2026-12-16 (Linux, gcc 13), the largest distance on the surface over the day:
+Measured on 2026-12-16, SURFACE again on 2026-12-17 with R8 (Linux, gcc 13), the largest distance on the surface over the day:
 
 | Observer | BYHAND, no +S | CENTRE, no +S | SURFACE, no +S | SURFACE, +S | The correction itself (LT against NONE) |
 |---|---|---|---|---|---|
-| LEO 700 km | 865 m | 578 m | 3.1 mm | 1.7 cm | 66 m |
+| LEO 700 km | 865 m | 578 m | 0 | 1.7 cm | 66 m |
 | LEO 420 km | 786 m | 614 m | 0 | 9.7 mm | 41 m |
-| LEO polar 500 km | 847 m | 594 m | 3.3 mm | 1.6 cm | 49 m |
-| GEO | 1.31 km | 107 m | 0.6 mm | 5.2 mm | 602 m |
-| HEO (Molniya) | 1.14 km | 594 m | 1.1 mm | 2.0 cm | 528 m |
-| LRO (Moon) | 182 m | 161 m | 3.2 mm | 2.9 mm | 9.4 m |
-| DSS-13 on the Moon | 346 m | 0.82 m | 1.7e-5 m | 4.0e-5 m | 173 m |
+| LEO polar 500 km | 847 m | 594 m | 0 | 1.6 cm | 49 m |
+| GEO | 1.31 km | 107 m | 0 | 5.2 mm | 602 m |
+| HEO (Molniya) | 1.14 km | 594 m | 0 | 2.0 cm | 528 m |
+| LRO (Moon) | 182 m | 161 m | 0 | 0.46 mm | 9.4 m |
+| DSS-13 on the Moon | 346 m | 0.82 m | 0 | 2.6e-5 m | 173 m |
 | DSS-13 on the Earth | 652 m | 652 m | 0 | 1.6e-4 m | 0.13 m |
 
-Without correction the three models are `subpnt_c` within 1.4e-5 m (BYHAND exactly). The CN and XCN rows of SURFACE are
-`subpnt_c` bit for bit; the LT and XLT rows within 3.3 mm, their target epochs within 2.1 µs. CN and XCN move the light
+Without correction the three models are `subpnt_c` within 1.4e-5 m (BYHAND exactly). Without +S, SURFACE is `subpnt_c` bit
+for bit, every correction (before R8 was adopted, 2026-12-17, the LT and XLT rows were within 3.3 mm); its target epochs are
+`et` ∓ the distance of the final point over c, `subpnt_c`'s `trgepc` within 2.1 µs. The library reads the corrected epoch
+exactly, where CSPICE forms et ∓ lt in double (1.2e-7 s in 2024, 3.6 mm at the 30 km/s of the Earth): the managed reads
+are within 3.0 mm of `subpnt_c` with LT and CN. CN and XCN move the light
 time by more than 1e-12 s in 2 updates (6721 cases), 3 (63766) or 4 (40) after the first estimate, one case oscillating
 at 1.2e-11 s (0.1 µm on the ground).
 

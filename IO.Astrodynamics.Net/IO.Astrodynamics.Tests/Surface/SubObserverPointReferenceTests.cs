@@ -37,8 +37,10 @@ public class SubObserverPointReferenceTests : IClassFixture<SubPointReference>
     // Thresholds per kind of correction, twice the worst over the observers (Linux, 2026-12-17; the CI logs print the
     // figures of Linux, Windows and macOS arm64): the point and srfvec in m, the target epoch in s, the WGS84 longitude
     // and latitude in rad, the WGS84 altitude of the point and of the observer in m. Without correction the reads differ
-    // by the rounding of the ephemerides; with LT and CN by the reading of the target at the corrected epoch (one tick,
-    // carried by the velocity, ApparentPositionReader); with +S by the model of the stellar aberration (M1 of the design)
+    // by the rounding of the ephemerides; with LT and CN by CSPICE's own corrected epoch, et ∓ lt in double, which resolves
+    // 1.2e-7 s in 2024 (3.6 mm at the 30 km/s of the Earth, the C model of tools/subpoint_reference with the epochs rounded
+    // to the tick reproduces it), the library reading the exact epoch (ApparentPositionReader); with +S by the model of the
+    // stellar aberration (M1 of the design)
     private static readonly Dictionary<string, double[]> Tolerances = new()
     {
         ["NONE"] = [3.3e-5, 2.4e-7, 4.3e-5, 8.3e-11, 2.6e-7, 3.7e-5],
