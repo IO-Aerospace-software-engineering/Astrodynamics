@@ -45,3 +45,20 @@ Without correction the three models are `subpnt_c` within 1.4e-5 m (BYHAND exact
 `subpnt_c` bit for bit; the LT and XLT rows within 3.3 mm, their target epochs within 2.1 µs. CN and XCN move the light
 time by more than 1e-12 s in 2 updates (6721 cases), 3 (63766) or 4 (40) after the first estimate, one case oscillating
 at 1.2e-11 s (0.1 µm on the ground).
+
+## The reference values of the tests
+
+`subpoint_tests.c` writes the kernel and the values the tests of the sub-observer point read
+(`IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SubPointReference`):
+
+| File | What it holds |
+|---|---|
+| `subpoint.bsp` | The five two-body orbits above (`spkw05_c`, J2000 about the Earth, ids −990001 to −990005, 2024-01-09T22:00 to 2024-01-11T02:00 TDB) and a point fixed in `ITRF93` (`spkw08_c`, id −990010) at the geodetic coordinates 0.025133 rad, 0.761107 rad, 150 m on the `pck00011` ellipsoid, the position of a site built from them |
+| `subpoint_reference.json` | `subpnt_c` (`NEAR POINT/ELLIPSOID` and `INTERCEPT/ELLIPSOID`, the nine corrections) of the five orbits, LRO and the point on the Earth seen on the Moon, DSS-13 on the Moon and on the Earth, every 3600 s over 2024-01-10 TDB: the point, the target epoch and `srfvec` (m), the WGS84 geodetic coordinates of the point and the WGS84 altitude of the observer (`recgeo_c`); `nearpt_c` and `surfpt_c` toward the centre of synthetic positions on the Earth, the Moon and Mars, at the poles (exactly on the polar axis), on the equator, 1e-7° from the equator and from the pole, at 45° and −60°, at −5 km (inside the ellipsoid), 1 m, 400 km and 35 786 km |
+
+Build and run from the repository root:
+
+```bash
+gcc -O2 -I external-lib/includeLinux tools/subpoint_reference/subpoint_tests.c external-lib/cspice.a -lm -o subpoint_tests
+./subpoint_tests IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SubPointReference
+```
