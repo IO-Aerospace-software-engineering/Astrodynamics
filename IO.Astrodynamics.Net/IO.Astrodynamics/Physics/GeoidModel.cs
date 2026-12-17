@@ -40,12 +40,12 @@ public sealed partial class GeoidModel
     private readonly double _step;         // deg, latitude and longitude
     private readonly double _stepLongitude;
 
-    private GeoidModel(string name, string datumName, TideSystem tideSystem, bool isQuasiGeoid, string referenceFrame,
+    private GeoidModel(string name, Coordinates.ReferenceEllipsoid datum, TideSystem tideSystem, bool isQuasiGeoid, string referenceFrame,
         string heightDatum, float[] values, int rows, int columns, double latitudeMax, double longitudeMin, double step,
         double stepLongitude, int period)
     {
         Name = name;
-        DatumName = datumName;
+        Datum = datum;
         TideSystem = tideSystem;
         IsQuasiGeoid = isQuasiGeoid;
         ReferenceFrame = referenceFrame;
@@ -84,9 +84,6 @@ public sealed partial class GeoidModel
     /// system its heights belong to, or null when the header gives none (<c>---</c>).
     /// </summary>
     public string HeightDatum { get; }
-
-    /// <summary>The ellipsoid the header names, normalized: WGS84 or GRS80.</summary>
-    internal string DatumName { get; }
 
     /// <summary>
     /// Reads a model from an ISG 2.0 file.
@@ -445,10 +442,10 @@ public sealed partial class GeoidModel
                 _ => throw new FormatException($"Line {dataType.Line}: data type \"{dataType.Value}\": geoid or quasi-geoid.")
             };
             var ellipsoid = keys["ref ellipsoid"];
-            string datumName = Simplify(ellipsoid.Value) switch
+            var datum = Simplify(ellipsoid.Value) switch
             {
-                "wgs84" => "WGS84",
-                "grs80" or "grs1980" => "GRS80",
+                "wgs84" => Coordinates.ReferenceEllipsoid.Wgs84,
+                "grs80" or "grs1980" => Coordinates.ReferenceEllipsoid.Grs80,
                 _ => throw new FormatException($"Line {ellipsoid.Line}: ref ellipsoid \"{ellipsoid.Value}\": the library reads WGS84 and GRS80.")
             };
             var tide = keys["tide system"];
@@ -567,8 +564,8 @@ public sealed partial class GeoidModel
 
             string name = keys.TryGetValue("model name", out var modelName) && !IsNull(modelName.Value) ? modelName.Value : null;
             string frame = keys.TryGetValue("ref frame", out var refFrame) && !IsNull(refFrame.Value) ? refFrame.Value : null;
-            string heightDatum = keys.TryGetValue("height datum", out var datum) && !IsNull(datum.Value) ? datum.Value : null;
-            return new GeoidModel(name, datumName, tideSystem, isQuasiGeoid, frame, heightDatum, values, rows, columns,
+            string heightDatum = keys.TryGetValue("height datum", out var levelling) && !IsNull(levelling.Value) ? levelling.Value : null;
+            return new GeoidModel(name, datum, tideSystem, isQuasiGeoid, frame, heightDatum, values, rows, columns,
                 latMax, lonMin, stepLat, stepLon, period);
         }
 

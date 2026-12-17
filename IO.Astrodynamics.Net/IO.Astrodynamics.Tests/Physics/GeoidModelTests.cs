@@ -120,7 +120,7 @@ public class GeoidModelTests
         Assert.False(model.IsQuasiGeoid);
         Assert.Null(model.ReferenceFrame);
         Assert.Null(model.HeightDatum);
-        Assert.Equal("WGS84", model.DatumName);
+        Assert.Same(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Wgs84, model.Datum);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class GeoidModelTests
     {
         var model = GeoidModel.Parse(Small());
         Assert.Equal("TEST", model.Name);
-        Assert.Equal("GRS80", model.DatumName);
+        Assert.Same(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Grs80, model.Datum);
         Assert.Equal(TideSystem.MeanTide, model.TideSystem);
         Assert.Equal("ITRF2014", model.ReferenceFrame);
         Assert.Equal("NGF-IGN69", model.HeightDatum);
@@ -269,7 +269,7 @@ public class GeoidModelTests
     [InlineData("GRS80", "GRS80")]
     public void Ellipsoids_AreRead(string value, string expected)
     {
-        Assert.Equal(expected, GeoidModel.Parse(Small("ref ellipsoid", value)).DatumName);
+        Assert.Equal(expected, GeoidModel.Parse(Small("ref ellipsoid", value)).Datum.Name);
     }
 
     [Fact]
