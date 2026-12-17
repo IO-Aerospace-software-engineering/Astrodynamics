@@ -12,10 +12,11 @@ namespace IO.Astrodynamics.Frames;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Within the rounding floor of the direct series, about 7e-18 rad from 1990 to 2040 (the design of #993, M4,
-/// <c>tools/iers_rotation_cost</c>; <c>CipNodesTests</c>): the shortest terms of the series, 4.7 to 9 days, are resolved by 8
-/// nodes 3 h apart far below the rounding of X and Y. A read costs the 8 Lagrange weights and three sums, and one
-/// evaluation of the series (about 10 µs) each time the window moves by a node, once every 3 h of a propagation's grid.
+/// Within 6.9e-18 rad (X), 3.4e-16 rad (Y) and 5.0e-19 rad (s) of the direct series from 1990 to 2040 (<c>CipNodesTests</c>):
+/// the difference in Y is the rounding of the series itself, the same with nodes 1.5 h or 45 min apart, while X shows the
+/// truncation of the polynomial; the shortest terms of the series, 4.7 days and more, are resolved far below it. A read
+/// costs the 8 Lagrange weights and three sums, about 0.2 µs, and the series, about 10 µs a node, is evaluated for the
+/// nodes a window adds, 8 of them every 24 h of a sequence of epochs.
 /// </para>
 /// <para>
 /// One instance per frame instance: the window of nodes, 16 of them, is an immutable object replaced as a whole by
