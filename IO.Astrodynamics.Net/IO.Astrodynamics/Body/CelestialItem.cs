@@ -1814,7 +1814,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <paramref name="start"/>); null for a coordinate system it does not know.
     /// </summary>
     internal static Func<Time, double> CoordinateQuantity(ILocalizable target, ILocalizable observer, Frame frame, CoordinateSystem coordinateSystem,
-        Coordinate coordinate, Aberration aberration, Time start)
+        Coordinate coordinate, Aberration aberration, Time start, ReferenceEllipsoid datum = null)
     {
         Func<Time, double> evaluateCoordinates = null;
         switch (coordinateSystem)
@@ -1851,7 +1851,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
                 evaluateCoordinates = date =>
                 {
                     var stateVector = target.GetEphemeris(date, observer, frame, aberration);
-                    var geodetic = stateVector.ToPlanetodetic();
+                    // Without a datum, on the observer body's ellipsoid in its body-fixed frame, as before #995; with one, the
+                    // position in the search frame read on the datum, as gfposc_c reads it on the radii it is given (#995)
+                    var geodetic = datum is null ? stateVector.ToPlanetodetic() : datum.ToPlanetodetic(stateVector.Position);
                     return coordinate switch
                     {
                         Coordinate.Latitude => geodetic.Latitude,
