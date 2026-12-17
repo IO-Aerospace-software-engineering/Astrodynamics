@@ -19,10 +19,11 @@ internal static class SolarTimes
     private const double SecondsPerDay = 86400.0;
 
     /// <summary>
-    /// The provider of UT1 − UTC of the mean solar time at a longitude: none (UT1 = UTC, within 0.9 s) until the
-    /// Earth orientation data of the process of #994 (PR #1007) are read here.
+    /// The provider of UT1 − UTC of the mean solar time at a longitude: the Earth orientation parameters of the process
+    /// (<see cref="Configuration.EarthOrientationParameters"/>, #994), none (UT1 = UTC, within 0.9 s) when they are not set.
     /// </summary>
-    internal static IEarthOrientationParameters EarthOrientation => NullEop.Instance;
+    internal static IEarthOrientationParameters EarthOrientation =>
+        Configuration.Instance.EarthOrientationParameters ?? NullEop.Instance;
 
     /// <summary>The time of day of an hour angle: (angle mod 2π) · 86400 s / 2π, the nearest tick, 24 h read as 0.</summary>
     internal static TimeSpan TimeOfDay(double hourAngle)

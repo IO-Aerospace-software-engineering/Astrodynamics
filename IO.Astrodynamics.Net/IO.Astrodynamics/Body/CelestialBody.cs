@@ -856,9 +856,10 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <returns>A time of day in [0, 24 h), to the nearest tick, CSPICE <c>et2lst_c</c>'s without its rounding to the
     /// second. About a body other than the Earth it is a clock reading in local hours, 1/24 of the body's true solar day,
     /// not an SI duration: adding it to a <see cref="Time"/> has no meaning.</returns>
-    /// <remarks>The mean kind takes UT1 = UTC, within 0.9 s, while the true kind reads the real rotation of the body-fixed
-    /// frame (ITRF93 holds the real UT1), so the two kinds can differ by up to 0.9 s beyond the equation of time, until the
-    /// Earth orientation data of the process (#994) are read for UT1 − UTC.</remarks>
+    /// <remarks>The mean kind reads UT1 − UTC from the Earth orientation parameters of the process
+    /// (<see cref="Configuration.SetEarthOrientationParameters"/>, which also make the ITRS the body-fixed frame of the
+    /// Earth). Without them it takes UT1 = UTC, within 0.9 s, while the true kind reads the real rotation of ITRF93, so the
+    /// two kinds can then differ by up to 0.9 s beyond the equation of time.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="longitude"/> is not finite, or <paramref name="kind"/>
     /// is not a member of <see cref="SolarTimeKind"/>.</exception>
     /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> on a body other than the Earth.</exception>
