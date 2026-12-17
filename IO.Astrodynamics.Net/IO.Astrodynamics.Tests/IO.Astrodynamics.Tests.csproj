@@ -174,6 +174,9 @@
       <None Update="Data\GeodeticReference\reclat_recgeo_edges.txt">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Data\GeodeticReference\datum_test_reference.txt">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Data\ShadowFunctionReference\shadow_fraction_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>

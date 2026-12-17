@@ -74,3 +74,8 @@ of 2026-12-16 (Linux, gcc) is `datum_reference.txt`:
 | DSN stations from their WGS84 coordinates, against the station SPK | at most 2.85e-6 m on WGS84; 0.4050 to 0.4062 m on `pck00011` |
 | Round trip through the `pck00011` ellipsoid | at most 2.4e-8 m (1332 points) |
 
+`datum_test_ref.c` (#995, CSPICE alone) gives the reference values of `ReferenceEllipsoidTests` and `GeodeticDatumTests`
+(`Data/GeodeticReference/datum_test_reference.txt`): `georec_c` and `recgeo_c` on WGS84 and GRS80 at the poles, the
+equator, the polar axis and near the poles, at 0 m, 400 km and 35 786 km; `gfposc_c` GEODETIC ALTITUDE of the Moon from
+the Earth in ITRF93 with `BODY399_RADII` of `pck00011` and of WGS84 put in the pool by `pdpool_c` (the datum of the
+search), and of LRO above the Moon with its radii and with a sphere of 1738.4 km. Build and run it as `datum_ref.c`.

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics;
@@ -76,6 +77,16 @@ public sealed record WindowSearchOptions
             _adjustValue = value;
         }
     }
+
+    /// <summary>
+    /// The datum of the geodetic coordinates of <see cref="CoordinateSystem.Geodetic"/> in
+    /// <c>WindowSearches.FindCoordinateWindows</c> (#995); null for the observer body's
+    /// <see cref="Body.CelestialBody.GeodeticDatum"/>. A datum other than the shape of the observer body (CSPICE's
+    /// <c>gfposc_c</c> converts on the radii of the centre of the search frame) takes the library's search. Set on any
+    /// other search (another coordinate system, the distance, horizontal and illumination searches,
+    /// <c>GeometryFinder.FindWindows</c>), it throws <see cref="ArgumentException"/> naming <c>options</c>.
+    /// </summary>
+    public ReferenceEllipsoid Datum { get; init; }
 }
 
 /// <summary>
@@ -191,6 +202,17 @@ internal static class WindowSearchSettings
     /// every other end the same instant in the scale of the start, but where no label of that scale holds the instant (an
     /// end inside a UTC leap second), which keeps its label.
     /// </summary>
+    /// <summary>A datum set on a search that has no geodetic coordinate: <see cref="ArgumentException"/> naming <c>options</c> (#995).</summary>
+    internal static void RejectDatum(WindowSearchOptions options, string search)
+    {
+        if (options?.Datum is not null)
+        {
+            throw new ArgumentException(
+                $"WindowSearchOptions.Datum applies to the geodetic coordinates of FindCoordinateWindows only, not to {search}. Leave it null.",
+                "options");
+        }
+    }
+
     internal static IReadOnlyList<Window> InScaleOf(IReadOnlyList<Window> windows, in Window searchWindow)
     {
         var start = searchWindow.StartDate;

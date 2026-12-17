@@ -237,6 +237,28 @@ public class GeometryFinderTests
     }
 
     /// <summary>
+    /// The coordinates of <c>--site</c> on the datum of <c>--datum</c> (#995): on WGS84, the same windows as the same point
+    /// given on the target's own ellipsoid (WGS84 put on pck00011, georec_c then recgeo_c), another point than the same
+    /// values on it; <c>body</c> the search of before.
+    /// </summary>
+    [Fact]
+    public void IlluminationConstraint_SiteOnTheDatumAsked()
+    {
+        using (Configuration.Lock())
+        {
+            string threshold = R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad));
+            var onBody = CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold));
+            Assert.Equal(onBody, CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "body")));
+            var gps = new IO.Astrodynamics.Coordinates.Planetodetic(0.0349, 0.8378, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Wgs84);
+            var earth = new IO.Astrodynamics.Body.CelestialBody(399);
+            var onShape = gps.ToDatum(earth.GeodeticDatum);
+            var site = string.Join(' ', new[] { onShape.Longitude, onShape.Latitude, onShape.Altitude }.Select(R));
+            Assert.Equal(CliRun.Ok(Illumination(site, threshold)), CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "WGS84")));
+            Assert.StartsWith("Error: --datum:", CliRun.Fails(2, Illumination("0.0349 0.8378 0.0", threshold, "--datum", "itrf")));
+        }
+    }
+
+    /// <summary>
     /// A site west of Greenwich, a negative longitude given bare (R29 of #668: before, Cocona read "-0.0349 …" as an
     /// option), and its values in degrees and km: the search of the library with the same values in rad and m.
     /// </summary>

@@ -2181,6 +2181,15 @@ public class SpiceApi
         if (fixedFrame == null) throw new ArgumentNullException(nameof(fixedFrame));
         GeometryFinder.CheckIlluminationThreshold(relationalOperator, value);
         method = CheckIlluminationMethod(method);
+        if (planetodetic.Datum is not null)
+        {
+            // The native layer converts on the radii of the target body (georec_c): coordinates of another datum are put on
+            // them first, the same point within 2.4e-8 m (#995, choice E)
+            var radii = GetCelestialBodyInfo(targetBodyId).Radii;
+            double flattening = (radii.X - radii.Z) / radii.X;
+            planetodetic = planetodetic.OnShape(radii.X, double.IsNaN(flattening) ? 0.0 : flattening);
+        }
+
         return SearchWindows(searchWindow, relationalOperator, relation =>
         {
             lock (lockObject)
