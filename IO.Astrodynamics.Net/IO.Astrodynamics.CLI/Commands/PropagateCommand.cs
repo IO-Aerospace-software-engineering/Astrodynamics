@@ -30,6 +30,7 @@ public class PropagateCommand
         string output,
         OrbitOptions orbit,
         KernelOptions kernels,
+        EarthOrientationOptions earthOrientation,
         PropagationWindowOptions window,
         VerboseOptions outputOptions,
         [Option("integrator", ValueName = "rk78|vv", Description = "Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s")]
@@ -85,6 +86,7 @@ public class PropagateCommand
                 throw new CliInputException("--output: a directory is required.");
             }
 
+            CliEarthOrientation.Set(earthOrientation.Eop);
             CliKernels.Load(kernels.Kernels);
             // The centre without models: its geopotential and atmosphere are the fallbacks of the options (implementer
             // choice 16 of decision 100), and a TLE starts from its SGP4 state at the window start on its own Earth (#675),
