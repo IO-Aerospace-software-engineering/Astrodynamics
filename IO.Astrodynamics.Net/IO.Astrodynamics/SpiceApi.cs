@@ -3186,7 +3186,8 @@ public class SpiceApi
 
     /// <summary>
     /// The lock of every CSPICE call, for the tests that call CSPICE directly in the process, and for
-    /// <c>Spacecraft.WriteKernels</c>, which holds it from its load-scope checks to its last load (decision 80 of #668).
+    /// <c>Spacecraft.WriteKernels</c>, which holds it from its load-scope checks to its last load (decision 80 of #668), and for
+    /// the occultation and field-of-view searches, which decide under it whether CSPICE runs (#994, choice C; #983's rule).
     /// </summary>
     internal static object SyncRoot => lockObject;
 

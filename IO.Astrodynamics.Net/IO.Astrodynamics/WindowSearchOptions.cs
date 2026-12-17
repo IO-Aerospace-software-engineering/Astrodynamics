@@ -86,7 +86,11 @@ public sealed record WindowSearchOptions
 /// <see cref="Step"/> is required (<see cref="ArgumentException"/> naming it when null). <see cref="Aberration"/> null is
 /// <see cref="IO.Astrodynamics.Aberration.None"/>, <see cref="ConvergenceTolerance"/> null 1 µs (set on CSPICE's
 /// <c>gftfov</c>, which cannot take it, it throws), <see cref="TargetShape"/> null an ellipsoid for a target with radii and
-/// a point otherwise, <see cref="TargetFrame"/> null the target's own body-fixed frame.
+/// a point otherwise, <see cref="TargetFrame"/> null the target's own body-fixed frame. Where the frame of an ellipsoid target
+/// is one the library computes (the ITRS of the Earth orientation parameters, TEME, CIRS, TIRS, the frame of a site or a
+/// spacecraft of the library), the library's search runs, whatever the participants (#994, choice C, decided by S. Guillet,
+/// 2026-12-17; before, CSPICE ran on participants of the kernels and threw <see cref="ArgumentException"/> for such a frame
+/// given here).
 /// </remarks>
 public sealed record FieldOfViewSearchOptions
 {

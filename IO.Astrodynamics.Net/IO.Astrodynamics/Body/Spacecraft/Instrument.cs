@@ -209,7 +209,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </para>
         /// <para>
         /// <b>The two paths.</b> When the instrument's spacecraft and the target are both in the kernels, the search is
-        /// CSPICE's <c>gftfov</c>, which reads the instrument and frame kernels loaded under <see cref="NaifId"/>. Otherwise
+        /// CSPICE's <c>gftfov</c>, which reads the instrument and frame kernels loaded under <see cref="NaifId"/>, unless the
+        /// target is an ellipsoid whose frame is one the library computes (the ITRS of the Earth orientation parameters, the
+        /// Earth's frame once <see cref="Configuration.SetEarthOrientationParameters"/> set them, TEME, CIRS, TIRS, the frame
+        /// of a site or a spacecraft of the library), decided under the lock of the search (#994, choice C, decided by
+        /// S. Guillet, 2026-12-17; before, CSPICE ran and threw <see cref="ArgumentException"/> for such a frame given in
+        /// the options). Otherwise
         /// it is the managed search of the library, which computes what <c>gftfov</c> computes, without writing a kernel: a
         /// continuous margin of the target in the field, positive in view and zero at the contact (for a circle or an ellipse,
         /// <c>gftfov</c>'s construction, an ellipsoid whose limb is the field's cone, and the overlap margin of the occultation
@@ -259,7 +264,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <returns>The windows, in time order, labelled in the scale of the search window's start (<see cref="WindowSearches"/>).</returns>
         /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
         /// <exception cref="ArgumentException">The step is not given, a convergence tolerance is given on CSPICE's search, or
-        /// SPICE does not know the target frame (<c>options</c>, SPICE's error as inner exception); the target is the
+        /// SPICE does not know the target frame of an ellipsoid on CSPICE's search (<c>options</c>, SPICE's error as inner exception); the target is the
         /// instrument's spacecraft, or an ellipsoid without radii.</exception>
         /// <exception cref="InvalidOperationException">On the managed path, the search window leaves the propagated trajectory of
         /// the instrument's spacecraft or of a spacecraft target, which would be extrapolated, or meets a gap between the
@@ -289,16 +294,26 @@ namespace IO.Astrodynamics.Body.Spacecraft
             var aberration = options.Aberration ?? Aberration.None;
             try
             {
-                if (!(Spacecraft.IsSpiceBacked && target.IsSpiceBacked))
+                if (Spacecraft.IsSpiceBacked && target.IsSpiceBacked)
                 {
-                    return WindowSearchSettings.InScaleOf(FieldOfViewSearch.Managed(this, window, target, shape, frame, aberration, step,
-                        options.ConvergenceTolerance), window);
+                    // CSPICE searches an ellipsoid target only in a frame SPICE reads as the library does (the ITRS of the Earth
+                    // orientation parameters is the library's), decided under the lock of the search (#994, choice C; #983's rule);
+                    // a point target reads no frame
+                    lock (SpiceApi.SyncRoot)
+                    {
+                        if (shape != ShapeType.Ellipsoid || SpiceApi.ManagedReadFrame(frame) == null)
+                        {
+                            WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(FieldOfViewSearchOptions), "gftfov_c");
+                            FieldOfViewSearch.Check(this, window, target, shape, step);
+                            return WindowSearchSettings.InScaleOf(
+                                SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(window, Spacecraft.NaifId, NaifId, target.NaifId, frame, shape, aberration, step),
+                                window);
+                        }
+                    }
                 }
 
-                WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(FieldOfViewSearchOptions), "gftfov_c");
-                FieldOfViewSearch.Check(this, window, target, shape, step);
-                return WindowSearchSettings.InScaleOf(
-                    SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(window, Spacecraft.NaifId, NaifId, target.NaifId, frame, shape, aberration, step), window);
+                return WindowSearchSettings.InScaleOf(FieldOfViewSearch.Managed(this, window, target, shape, frame, aberration, step,
+                    options.ConvergenceTolerance), window);
             }
             catch (ArgumentException e) when (e.ParamName == "targetFrame")
             {

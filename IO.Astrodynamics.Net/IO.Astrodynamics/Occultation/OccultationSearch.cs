@@ -11,7 +11,8 @@ namespace IO.Astrodynamics.Occultation;
 
 /// <summary>
 /// The two paths of an occultation search behind <see cref="Body.WindowSearches.FindOccultationWindows"/>: the managed search of the
-/// library, and CSPICE's <c>gfoclt</c> when every participant is in the kernels. Both apply the same rules to the
+/// library, and CSPICE's <c>gfoclt</c> when every participant is in the kernels and the frame of every ellipsoid is one SPICE
+/// reads (<see cref="SpiceOrNull"/>). Both apply the same rules to the
 /// shapes and to <see cref="OccultationType.None"/>.
 /// </summary>
 internal static class OccultationSearch
@@ -41,6 +42,46 @@ internal static class OccultationSearch
             searchWindow.StartDate.ToTdb());
         return OccultationFinder.FindWindows(evaluator, searchWindow, occultationType, stepSize,
             options.ConvergenceTolerance ?? OccultationSearchOptions.DefaultConvergenceTolerance);
+    }
+
+    /// <summary>
+    /// <see cref="Spice"/>, or null where the frame of a body modeled as an ellipsoid is one whose reads are the library's
+    /// (<see cref="SpiceApi.ManagedReadFrame"/>: the ITRS of the Earth orientation parameters, TEME, CIRS, TIRS, the frame of a
+    /// site or a spacecraft of the library), which the library's search reads (#994, choice C, decided by S. Guillet,
+    /// 2026-12-17). The decision, <paramref name="onCspice"/> and the search take one lock, the lock of the SPICE calls, so that
+    /// they see the same kernel pool (#983's rule).
+    /// </summary>
+    /// <param name="searchWindow">The search window.</param>
+    /// <param name="observerId">The NAIF id of the observer.</param>
+    /// <param name="targetId">The NAIF id of the target.</param>
+    /// <param name="targetShape">The shape of the target.</param>
+    /// <param name="frontBodyId">The NAIF id of the front body.</param>
+    /// <param name="frontShape">The shape of the front body.</param>
+    /// <param name="occultationType">The type of occultation.</param>
+    /// <param name="aberration">The aberration correction.</param>
+    /// <param name="options">The options, whose frames CSPICE is handed as before (null for the frames the kernels associate
+    /// with the bodies).</param>
+    /// <param name="targetEllipsoidFrame">The frame of the target's ellipsoid the decision reads (the options' or the
+    /// body's), null for a point or a body without a frame of the library's types.</param>
+    /// <param name="frontEllipsoidFrame">The frame of the front body's ellipsoid the decision reads, likewise.</param>
+    /// <param name="onCspice">The checks of the CSPICE path, run where the search is CSPICE's, before it, under the lock; it
+    /// returns the step of the search and calls no SPICE and takes no other lock.</param>
+    /// <returns>The windows, in TDB, or null where the library's search runs.</returns>
+    internal static IReadOnlyList<Window> SpiceOrNull(in Window searchWindow, int observerId, int targetId, ShapeType targetShape,
+        int frontBodyId, ShapeType frontShape, OccultationType occultationType, Aberration aberration, OccultationSearchOptions options,
+        Frame targetEllipsoidFrame, Frame frontEllipsoidFrame, Func<TimeSpan> onCspice)
+    {
+        lock (SpiceApi.SyncRoot)
+        {
+            if (targetEllipsoidFrame != null && SpiceApi.ManagedReadFrame(targetEllipsoidFrame) != null ||
+                frontEllipsoidFrame != null && SpiceApi.ManagedReadFrame(frontEllipsoidFrame) != null)
+            {
+                return null;
+            }
+
+            var stepSize = onCspice();
+            return Spice(searchWindow, observerId, targetId, targetShape, frontBodyId, frontShape, occultationType, aberration, stepSize, options);
+        }
     }
 
     /// <summary>
