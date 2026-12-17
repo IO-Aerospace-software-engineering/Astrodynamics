@@ -33,19 +33,21 @@ namespace IO.Astrodynamics.Tests.Surface;
 public class TopocentricStateTests
 {
     // Thresholds: twice the worst over Linux x64, Windows x64 and macOS arm64, rounded up at the second significant digit
-    // (#997, the MEASURE lines of CI run 50045422244, 2026-12-17): DSS-13 1.467e-13 rad (the three), 1.378e-13 relative
-    // (Linux, Windows; macOS 1.377e-13), 4.759e-10 m/s (macOS; Linux and Windows 4.732e-10), the Moon with a light-time
-    // correction, which the library corrects on its reference-body path as spkaps (#491; LRO, read by spkezr_c, within
-    // 3.8e-16 rad); the sites from coordinates 9.633e-14 rad, 6.554e-12 relative, 1.214e-7 m/s (the three), against
-    // azlcpo_c 9.301e-14 rad (Linux, macOS; Windows 9.281e-14) and 1.025e-14 relative in range (the three)
+    // (#997, the MEASURE lines of the CI logs). DSS-13 (CI run 50045422244, 2026-12-17): 1.467e-13 rad (the three),
+    // 1.378e-13 relative (Linux, Windows; macOS 1.377e-13), 4.759e-10 m/s (macOS; Linux and Windows 4.732e-10), the Moon
+    // with a light-time correction, which the library corrects on its reference-body path as spkaps (#491; LRO, read by
+    // spkezr_c, within 3.8e-16 rad). The sites from coordinates on WGS84, the Earth's geodetic datum since #995 (decided by
+    // S. Guillet, 2026-12-17; the references of tools/topocentric_reference --datum wgs84), measured on Linux x64:
+    // 1.114e-13 rad, 6.549e-12 relative, 1.214e-7 m/s, against azlcpo_c 1.110e-13 rad and 1.432e-14 relative in range (on
+    // the ellipsoid of pck00011 before: 9.633e-14 rad, 6.554e-12, 1.214e-7 m/s, 9.301e-14 rad and 1.025e-14, the three)
     private const double KernelPositionAngle = 3.0e-13;
     private const double KernelVelocityRelative = 2.8e-13;
     private const double KernelRangeRate = 9.6e-10;
-    private const double CoordinatePositionAngle = 2.0e-13;
+    private const double CoordinatePositionAngle = 2.3e-13;
     private const double CoordinateVelocityRelative = 1.4e-11;
     private const double CoordinateRangeRate = 2.5e-7;
-    private const double CoordinateHorizontalAngle = 1.9e-13;
-    private const double CoordinateRangeRelative = 2.1e-14;
+    private const double CoordinateHorizontalAngle = 2.3e-13;
+    private const double CoordinateRangeRelative = 2.9e-14;
 
     private readonly ITestOutputHelper _output;
     private readonly JsonElement _reference;

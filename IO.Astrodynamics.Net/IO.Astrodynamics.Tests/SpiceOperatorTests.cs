@@ -125,7 +125,7 @@ public class SpiceOperatorTests
     {
         // The Moon's Z in DSS-13's topocentric frame against 0, as SpiceApiTest.FindWindowsOnCoordinateConstraint
         var site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
-            new Planetodetic(-116.7944627147624 * IO.Astrodynamics.Constants.Deg2Rad, 35.2471635434595 * IO.Astrodynamics.Constants.Deg2Rad, 0.107));
+            new Planetodetic(-116.7944627147624 * IO.Astrodynamics.Constants.Deg2Rad, 35.2471635434595 * IO.Astrodynamics.Constants.Deg2Rad, 0.107, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var res = SpiceApi.Instance.FindWindowsOnCoordinateConstraint(
             new Window(TimeSystem.Time.CreateTdb(730036800.0), TimeSystem.Time.CreateTdb(730123200)), site.NaifId, 301, site.Frame,
             CoordinateSystem.Rectangular, Astrodynamics.Coordinate.Z, relation, 0.0, 0.0, Aberration.None, TimeSpan.FromSeconds(60.0));
@@ -157,7 +157,7 @@ public class SpiceOperatorTests
         // The Sun's incidence at a point against 90.8 deg, as SpiceApiTest.FindWindowsOnIlluminationConstraint
         var res = SpiceApi.Instance.FindWindowsOnIlluminationConstraint(
             new Window(TimeSystem.Time.CreateTdb(674524800), TimeSystem.Time.CreateTdb(674611200)), 10, 399, new Frames.Frame("ITRF93"),
-            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0),
+            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
             IlluminationAngle.Incidence, relation, System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad), 0.0,
             Aberration.CnS, TimeSpan.FromHours(4.5), 10);
         AssertWindows(Illumination[relation], res);

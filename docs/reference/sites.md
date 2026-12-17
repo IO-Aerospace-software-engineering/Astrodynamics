@@ -323,7 +323,7 @@ Against SPICE (the Moon and LRO from DSS-13 at 2023-12-20, NONE, LT, LT+S, CN+S,
 within 1.5e-13 rad and the range rate within 4.8e-10 m/s of the state of `spkezr_c` projected on the East-North-Up basis
 of the station's WGS84 coordinates (LRO within 3.8e-16 rad; the Moon seen from a site, which the library corrects on its
 reference-body path as `spkaps`, within 1.5e-13 rad), and for sites built from coordinates on the equator, at both poles
-and at −117°, 34°, 1000 m within 9.7e-14 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
+and at −117°, 34°, 1000 m, on WGS84, within 1.2e-13 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
 (`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI run 50045422244).
 
 ```csharp
@@ -384,7 +384,8 @@ normal to the ellipsoid through the point, and the altitude is measured along it
 are covered; the flattening must be below 1. The conversion from Cartesian coordinates is the closed form of Vermeille
 (2002) with the changes of Karney (2011), without iteration; both directions agree with CSPICE `georec_c`/`recgeo_c` to
 about 1e-15 (see [Validation](../guides/validation.md#reference-validations)). A custom site is placed by this
-conversion on the ellipsoid of its body; the topocentric frame of a site built from coordinates is built from them on
+conversion on the datum of its coordinates, WGS84 for the Earth when they give none
+([The datum of the coordinates](#the-datum-of-the-coordinates)); the topocentric frame of a site built from coordinates is built from them on
 that same ellipsoid, so it can differ slightly from a frame kernel built on another spheroid (DSS-13: 9.5e-7° in
 latitude between the `pck00011` ellipsoid and the WGS84 spheroid of `earth_topo_201023.tf`, 2.1e-9 rad of the axes). A
 site from the kernels has the kernel frame of its id ([Reads in the site's frame](#reads-in-the-sites-frame), #690).
@@ -418,13 +419,15 @@ searches, of the occultations and of the altitude of an atmosphere); the datum o
 | `ReferenceEllipsoid(name, equatorialRadius, flattening)`, `FromInverseFlattening(name, equatorialRadius, inverseFlattening)` | Another datum; a radius not finite and above 0, a flattening not finite and below 1 `ArgumentOutOfRangeException` |
 | `ToCartesianCoordinates(Planetodetic)` | The body-fixed position on this ellipsoid (`georec_c`); coordinates of another datum `ArgumentException`, a latitude outside [−π/2, π/2] or a value not finite `ArgumentOutOfRangeException` (`coordinates`), any finite longitude accepted |
 | `ToPlanetodetic(Vector3)` | The geodetic coordinates of a body-fixed position on this ellipsoid (`recgeo_c`), carrying it |
-| `CelestialBody.GeodeticDatum` | The datum a null datum resolves to: `ReferenceEllipsoid.Of(body)` for every body (for the Earth, WGS84 in the next major release, choice B) |
+| `CelestialBody.GeodeticDatum` | The datum a null datum resolves to: `ReferenceEllipsoid.Wgs84` for the Earth (NAIF id 399), `ReferenceEllipsoid.Of(body)` for every other body (decided by S. Guillet, 2026-12-17) |
 | `Planetodetic.ToDatum(datum)` | The same point on another datum; coordinates without a datum `InvalidOperationException` |
 
 One rule: coordinates the user gives carry their datum (`Planetodetic.Datum`), and a member that returns geodetic
 coordinates takes `ReferenceEllipsoid datum = null` and gives the datum it computed on, never null
 (`StateVector.ToPlanetodetic(datum)`, `Planetocentric.ToPlanetodetic(body, datum)`, `Site.Planetodetic`). Coordinates
-without a datum are on the body's `GeodeticDatum`, so every call that gives none keeps its results bit for bit. Two
+without a datum are on the body's `GeodeticDatum`: WGS84 for the Earth, so that GPS coordinates need no datum, the body's
+own shape for every other body, whose results stay bit for bit. The PCK ellipsoid of the Earth stays reachable as
+`ReferenceEllipsoid.Of(earth)`, the shape of every search, occultation and atmosphere. Two
 coordinates are equal when their values and their datums are; two datums when their radius and flattening are, the name
 a label.
 
@@ -435,30 +438,33 @@ from GPS coordinates therefore states WGS84: the 17 DSN stations built from the 
 `earth_topo_201023.tf` are within 2.85e-6 m of their positions in `earthstns_itrf93_201023.bsp`, 0.405 m on the PCK
 ellipsoid. The frame of a site built from coordinates depends on their longitude and latitude alone, so it is the same
 whatever their datum; a site from the kernels has the position of its SPK whatever the datum of its `Planetodetic`, whose
-latitude moves by at most 2.24e-9 rad between two datums.
+latitude moves by at most 2.24e-9 rad between two datums, and so does the geodetic normal its illumination searches take
+(the day windows of DSS-13 move by up to 1.35e-4 s between the PCK ellipsoid and WGS84).
 
 ```csharp
 // Inputs: earth (CelestialBody), state (StateVector about the Earth)
 // A launch pad from its GPS coordinates
 var pad = new Site(1, "PAD", earth,
     new Planetodetic(-80.6 * Constants.Deg2Rad, 28.6 * Constants.Deg2Rad, 3.0, ReferenceEllipsoid.Wgs84));
-// The coordinates of a spacecraft as a GPS receiver gives them, and on the body's own datum
-Planetodetic gps = state.ToPlanetodetic(ReferenceEllipsoid.Wgs84);
-Planetodetic onBody = state.ToPlanetodetic();
+// The coordinates of a spacecraft as a GPS receiver gives them: WGS84, the Earth's geodetic datum
+Planetodetic gps = state.ToPlanetodetic();
+// On the PCK ellipsoid of the Earth, its shape
+Planetodetic onShape = state.ToPlanetodetic(ReferenceEllipsoid.Of(earth));
 // The same point, about 0.4 m higher above the PCK ellipsoid than above WGS84
-Planetodetic converted = gps.ToDatum(earth.GeodeticDatum);
+Planetodetic converted = gps.ToDatum(ReferenceEllipsoid.Of(earth));
 ```
 
 A geodetic coordinate search (`FindCoordinateWindows` with `CoordinateSystem.Geodetic`) takes its datum from
-`WindowSearchOptions.Datum`, null for the observer body's `GeodeticDatum`: CSPICE's `gfposc_c` runs where it ran on the
-datum of the shape of the observer body in its own frame, the library's search on any other (within 5e-7 s of
+`WindowSearchOptions.Datum`, null for the observer body's `GeodeticDatum` (WGS84 for the Earth): CSPICE's `gfposc_c`
+runs on the datum of the shape of the observer body in its own frame (`ReferenceEllipsoid.Of(earth)` for the Earth's
+search of before), the library's search on any other, the default about the Earth included (within 5e-7 s of
 `gfposc_c` given that datum in the pool, `tools/geodetic_reference/datum_test_ref.c`, measured on Linux; the crossings of
 the Moon's altitude above the Earth move by 10.5 ms between the PCK ellipsoid and WGS84). Every other search refuses a datum with
 `ArgumentException` (`options`). `AtmosphericContext.FromPlanetodetic(planetodetic, epoch, body)` puts coordinates of
 any datum on the shape of the body, above which an atmosphere's altitude is measured, and the overload without a body
 refuses coordinates that carry a datum. The native layer converts on the radii of a body: the raw
 `SpiceApi.FindWindowsOnIlluminationConstraint` puts a site of another datum on them first, the same point within
-2.4e-8 m. The CLI takes `--datum body|wgs84|grs80` for `sub-point --as planetodetic` and the `--site` of
+2.4e-8 m. The CLI takes `--datum body|shape|wgs84|grs80` (`shape` the radii of the body) for `sub-point --as planetodetic` and the `--site` of
 `find-windows-from-illumination-constraint`.
 
 ### Horizontal

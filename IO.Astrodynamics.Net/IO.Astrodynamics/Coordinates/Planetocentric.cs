@@ -106,7 +106,11 @@ namespace IO.Astrodynamics.Coordinates
                 return ToPlanetodetic(datum.Flattening, datum.EquatorialRadius) with { Datum = datum };
             }
 
-            var coordinates = ToPlanetodetic(body.Flattening, body.EquatorialRadius);
+            // The body's geodetic datum: WGS84 for the Earth, its own radii for every other body
+            var standard = CelestialBody.StandardGeodeticDatum(body.NaifId);
+            var coordinates = standard is null
+                ? ToPlanetodetic(body.Flattening, body.EquatorialRadius)
+                : ToPlanetodetic(standard.Flattening, standard.EquatorialRadius);
             return coordinates with { Datum = body.GeodeticDatum };
         }
 

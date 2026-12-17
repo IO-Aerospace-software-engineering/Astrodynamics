@@ -127,7 +127,10 @@ public static class WindowSearches
         var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
         var aberration = options.Aberration ?? Aberration.None;
         double adjust = options.AdjustValue ?? 0.0;
-        var datum = options.Datum;
+        // A datum not given is the observer body's geodetic datum where it is not the body's shape (the Earth's WGS84, #995,
+        // decided by S. Guillet, 2026-12-17), which gfposc_c, on the radii of the kernels, cannot take; otherwise the search
+        // of before, bit for bit
+        var datum = options.Datum ?? DefaultDatumOtherThanShape(observer);
         // CSPICE searches only in a frame SPICE reads as the library does (third review of #690), decided under the lock of the
         // search itself, so that the decision and the search see the same kernel pool (#983: decided under a lock of its own
         // before, a frame kernel unloaded between them made the CSPICE path refuse a frame the library searches in)
@@ -250,6 +253,24 @@ public static class WindowSearches
         datum is null || observer is CelestialBody body && frame is not null &&
         string.Equals(frame.Name, body.Frame?.Name, StringComparison.OrdinalIgnoreCase) &&
         datum.EquatorialRadius.Equals(body.EquatorialRadius) && datum.Flattening.Equals(body.Flattening);
+
+    // The geodetic datum of the observer's body (a site's body for a site) when it is not the shape of the body, else null
+    private static ReferenceEllipsoid DefaultDatumOtherThanShape(ILocalizable observer)
+    {
+        var body = observer switch
+        {
+            CelestialBody celestialBody => celestialBody,
+            Site site => site.CelestialBody,
+            _ => null
+        };
+        if (body is null || !(body.EquatorialRadius > 0.0))
+        {
+            return null;
+        }
+
+        var datum = body.GeodeticDatum;
+        return datum.EquatorialRadius.Equals(body.EquatorialRadius) && datum.Flattening.Equals(body.Flattening) ? null : datum;
+    }
 
     // Whether CSPICE runs a distance or coordinate search of the target seen from the observer
     private static bool SearchesOnSpice(ILocalizable observer, ILocalizable target) => target switch
