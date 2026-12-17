@@ -36,7 +36,7 @@ namespace IO.Astrodynamics.Tests.Surface;
 public class SurfaceInterceptTests
 {
     // Twice the worst over Linux, Windows and macOS arm64, rounded up at the second significant digit, read from the
-    // MEASURE lines (provisional: Linux x64 of the development container, 2026-12-17, until the CI of the three platforms).
+    // MEASURE lines of CI run 50153975694 (2026-12-17), the same figures on the three platforms.
     // The floor is the epoch of each read: the light-time corrected epoch reaches SPICE as a double ET, whose ulp at 8e8 s
     // is 1.2e-7 s, during which the Earth and the Moon move 3.6 mm about the Sun (the trace of choice 10 of #515, the
     // field-of-view search); without correction the managed intercept is within 1e-5 m of sincpt_c. sincpt_c's own
