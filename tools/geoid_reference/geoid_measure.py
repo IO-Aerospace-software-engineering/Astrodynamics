@@ -395,8 +395,53 @@ def mode_nodes(nga_path, pgm_path):
     print(f"GeographicLib egm2008-1 - PROJ us_nga_egm08_25 at 5' nodes: {fmt(wstats(d, lats[gi]))}")
 
 
+def mode_isg(nga_path, out_path, lat_min, lat_max, lon_min, lon_max, step_minutes):
+    """Writes an ISG 2.0 file of NGA's 2.5' nodes over an extent (deg) at a step (minutes, a multiple of 2.5): the
+    conversion a user runs to load NGA's grid, and the extracts the tests read. Every value is NGA's node, %10.4f."""
+    g, lats, lons = load_nga(nga_path)
+    k = round(step_minutes / 2.5)
+    if abs(k * 2.5 - step_minutes) > 1e-9:
+        raise SystemExit("the step must be a multiple of 2.5'")
+    step = step_minutes / 60.0
+    rows = [round((90.0 - la) * 24) for la in np.arange(lat_max, lat_min - step / 2, -step)]
+    cols = [round((lo + 180.0) * 24) % g.shape[1] for lo in np.arange(lon_min, lon_max + step / 2, step)]
+    sub = g[np.ix_(rows, cols)]
+    def dms(x):          # ISG's "%4d°%02d'%02d\"": exact for every multiple of 2.5'
+        sec = round(abs(x) * 3600)
+        return f"{'-' if x < 0 else ''}{sec // 3600}°{sec // 60 % 60:02d}'{sec % 60:02d}\"".rjust(11)
+
+    head = [
+        ("model name", ":", "EGM2008"), ("model year", ":", "2008"), ("model type", ":", "gravimetric"),
+        ("data type", ":", "geoid"), ("data units", ":", "meters"), ("data format", ":", "grid"),
+        ("data ordering", ":", "N-to-S, W-to-E"), ("ref ellipsoid", ":", "WGS84"), ("ref frame", ":", "---"),
+        ("height datum", ":", "---"), ("tide system", ":", "tide-free"), ("coord type", ":", "geodetic"),
+        ("coord units", ":", "dms"), ("map projection", ":", "---"), ("EPSG code", ":", "---"),
+        ("lat min", "=", dms(lat_min)), ("lat max", "=", dms(lat_max)),
+        ("lon min", "=", dms(lon_min)), ("lon max", "=", dms(lon_max)),
+        ("delta lat", "=", dms(step)), ("delta lon", "=", dms(step)),
+        ("nrows", "=", f"{sub.shape[0]:11d}"), ("ncols", "=", f"{sub.shape[1]:11d}"),
+        ("nodata", "=", f"{-9999.0:11.4f}"), ("creation date", "=", "17/12/2026"), ("ISG format", "=", "2.0"),
+    ]
+    with open(out_path, 'w', newline='\n', encoding='utf-8') as fh:
+        fh.write("EGM2008 geoid undulations, NGA's 2.5' grid (egm08_25, as distributed by PROJ, us_nga_egm08_25.tif),\n"
+                 f"nodes taken every {step_minutes}' by tools/geoid_reference/geoid_measure.py (isg mode), unchanged.\n"
+                 "Source: U.S. National Geospatial-Intelligence Agency (NGA), EGM2008; licence confirmed by S. Guillet,\n"
+                 "2026-12-17.\n")
+        fh.write("begin_of_head ================================================\n")
+        for key, sep, val in head:
+            fh.write(f"{key:<14s} {sep} {val}\n")
+        fh.write("end_of_head ==================================================\n")
+        for row in sub:
+            fh.write(" ".join(f"{v:10.4f}" for v in row) + "\n")
+    import os
+    print(f"{out_path}: {sub.shape[0]} x {sub.shape[1]} nodes, {os.path.getsize(out_path) / 1e3:.1f} kB")
+
+
 if __name__ == '__main__':
     mode = sys.argv[1]
+    if mode == 'isg':
+        mode_isg(sys.argv[2], sys.argv[3], *(float(a) for a in sys.argv[4:9]))
+        sys.exit(0)
     if mode == 'a1':
         mode_a1(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 70)
     elif mode == 'degrees':

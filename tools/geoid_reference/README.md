@@ -17,7 +17,7 @@ tar -xjf egm2008-1.tar.bz2                             # geoids/egm2008-1.pgm, u
 pip install numpy scipy tifffile imagecodecs
 ```
 
-The PROJ file states "Derived from work by NGA. Public Domain" in its TIFF `Copyright` tag (to be verified by S. Guillet).
+The PROJ file states "Derived from work by NGA. Public Domain" in its TIFF `Copyright` tag; the licence of NGA's EGM2008 grid is confirmed by S. Guillet, 2026-12-17.
 NGA's test points of `hsynth_WGS84.f` (six entries, four distinct points) (EGM2008 to degree 2190, `isw = 82`, tide free) are those quoted by NRL's
 TrackerComponentLibrary (`Gravity/getEGMGeoidHeight.m`); the constants are those of `hsynth_WGS84.f` (Holmes and
 Pavlis, 2008): the WGS84 normal field of a = 6378137 m, GM = 3.986004418e14 m³/s², ω = 7.292115e-5 rad/s,
@@ -31,8 +31,19 @@ python3 tools/geoid_reference/geoid_measure.py a1 /tmp/geoid/us_nga_egm08_25.tif
 python3 tools/geoid_reference/geoid_measure.py degrees /tmp/geoid/us_nga_egm08_25.tif x  # needs diff70.npy
 python3 tools/geoid_reference/geoid_measure.py tide /tmp/geoid/us_nga_egm08_25.tif           # needs both .npy
 python3 tools/geoid_reference/geoid_measure.py grids /tmp/geoid/us_nga_egm08_25.tif
+# an ISG 2.0 file of NGA's nodes over an extent (deg) at a step (minutes, a multiple of 2.5), extent and steps in dms:
+#   isg <grid> <out.isg> <lat min> <lat max> <lon min> <lon max> <step>
+python3 tools/geoid_reference/geoid_measure.py isg /tmp/geoid/us_nga_egm08_25.tif egm2008_2.5min.isg -90 90 -180 180 2.5
 python3 tools/geoid_reference/geoid_measure.py nodes /tmp/geoid/us_nga_egm08_25.tif /tmp/geoid/geoids/egm2008-1.pgm
 ```
+
+## Converting NGA's grid for the library
+
+The library embeds no geoid (decided by S. Guillet, 2026-12-17): the user loads an ISG 2.0 file. Mode `isg` writes NGA's
+nodes, unchanged (%10.4f), as an ISG 2.0 file over any extent, at any multiple of 2.5′: the globe at 2.5′ is
+4321 × 8641 nodes, about 410 MB. The test extracts it writes (to be committed under `Data/Geoid/` with the
+implementation): 35° N to 39° N, 121° W to 115° W at 2.5′ (97 × 145, 156 kB) and at 15′ (17 × 25, 6 kB); the globe at 2°
+(91 × 181, 182 kB). The licence of NGA's EGM2008 grid is confirmed by S. Guillet, 2026-12-17.
 
 ## Results (2026-12-16, Linux x64, numpy 2.5.3)
 
