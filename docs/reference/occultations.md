@@ -40,9 +40,10 @@ point otherwise, and `OccultationType` to `Any`. A body modeled as `ShapeType.El
 With Earth orientation parameters set for the process (`Configuration.SetEarthOrientationParameters`,
 [#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)), the Earth's own frame is the
 ITRS, which SPICE does not hold: a search with the Earth as an ellipsoid takes the library's path below whatever its
-participants. So does a search, setting or not, whose ellipsoid is given a frame the library computes (an `ItrsFrame`,
-TEME, CIRS, TIRS, the frame of a site from coordinates or of a managed spacecraft with an attitude), where CSPICE threw
-`ArgumentException` (`options`) before; the choice is made under the SPICE lock of the search (#983), a point reads no
+participants. So does a search, setting or not, whose ellipsoid is given a frame the library computes and SPICE does not
+know by its name (an `ItrsFrame`, TEME, CIRS, TIRS, the frame of a site from coordinates or of a managed spacecraft
+whose kernels are not loaded), where CSPICE threw `ArgumentException` (`options`) before; a site or spacecraft frame
+whose kernels are loaded stays CSPICE's; the choice is made under the SPICE lock of the search (#983), a point reads no
 frame, and without the setting every search runs where it ran, bit for bit. The field-of-view search follows the same
 rule for an ellipsoid target ([Instrument](spacecraft.md)). Measured on Linux (2026-12-17, FOVLEO of
 `tools/fov_reference`, 2026-03-31): the library's windows in the ITRS within 2e-7 to 5e-7 s of `gfoclt` in ITRF93

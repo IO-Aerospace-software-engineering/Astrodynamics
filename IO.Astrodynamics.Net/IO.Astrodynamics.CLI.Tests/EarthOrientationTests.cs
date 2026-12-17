@@ -153,6 +153,14 @@ public class EarthOrientationTests
                     $"Error: --eop: {malformed} is not an IERS finals2000A file of Earth orientation parameters: {CliContext.OneLine(fromLibrary.Message)}{Environment.NewLine}",
                     CliRun.Fails(2, [.. command, "-K", "Data", "--eop", malformed]));
                 Assert.False(Directory.Exists("EOP994"));
+
+                // A file that exists but cannot be read, held without sharing: an input error too, not exit code 1
+                File.Copy(EopFile, malformed, overwrite: true);
+                using (new FileStream(malformed, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    var error = CliRun.Fails(2, [.. command, "-K", "Data", "--eop", malformed]);
+                    Assert.StartsWith($"Error: --eop: the Earth orientation parameters file {malformed} cannot be read: ", error);
+                }
             }
             finally
             {

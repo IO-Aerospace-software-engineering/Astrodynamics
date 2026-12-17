@@ -65,7 +65,8 @@ public class Configuration
     /// <para>
     /// Every Earth reads the setting at each read of its frame, the static <see cref="SolarSystemObjects.PlanetsAndMoons.EarthBody"/>, the
     /// Earth of a TLE and the observers the library keeps included, so the process has one Earth frame at any time. A
-    /// propagation keeps the frame its propagator was built with. Set it once at start-up: a state labelled ITRS under
+    /// propagation keeps the setting of the build of its propagator, for its run and every later read of its solution
+    /// (its orientation cache holds it). Set it once at start-up: a state labelled ITRS under
     /// some parameters is equal by name to the ITRS of others (#562), so changing the setting does not convert it.
     /// </para>
     /// <para>

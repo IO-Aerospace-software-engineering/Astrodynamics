@@ -73,8 +73,7 @@ internal static class OccultationSearch
     {
         lock (SpiceApi.SyncRoot)
         {
-            if (targetEllipsoidFrame != null && SpiceApi.ManagedReadFrame(targetEllipsoidFrame) != null ||
-                frontEllipsoidFrame != null && SpiceApi.ManagedReadFrame(frontEllipsoidFrame) != null)
+            if (SpiceApi.LibraryOnlyFrame(targetEllipsoidFrame) || SpiceApi.LibraryOnlyFrame(frontEllipsoidFrame))
             {
                 return null;
             }

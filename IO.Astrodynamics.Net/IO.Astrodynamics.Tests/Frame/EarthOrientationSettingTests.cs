@@ -314,4 +314,61 @@ public class EarthOrientationSettingTests
         Assert.True(pointMass.Magnitude() > 6.0e6);
         Assert.Throws<InvalidOperationException>(() => RunLeo(true, false, epoch, drag: true, degree: 0));
     }
+
+    private static (CentralBodyPropagator Propagator, Window Window) LeoPropagator(bool rk78)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch, GeopotentialModelParameters.Egm2008(10),
+            new Nrlmsise00Model(SpaceWeather.Nominal));
+        var window = new Window(LeoEpoch, TimeSpan.FromHours(1.0));
+        return (new CentralBodyPropagator(window, Leo(earth, LeoEpoch), new PropagationOptions
+        {
+            Integrator = rk78 ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) },
+            ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody],
+            AtmosphericDrag = true,
+            CovariancePropagation = CovariancePropagationOptions.None
+        }), window);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APropagation_IsOneEarthFrame_TheSettingOfItsBuild(bool rk78)
+    {
+        StateVector[] Reads(PropagationSolution solution, Window window) =>
+            window.Sample(TimeSpan.FromSeconds(1234.5), includeEnd: true).Select(t => solution.GetStateVector(t)).ToArray();
+
+        // Twins built under the setting: the first run and read under it; the second run and read after it is cleared,
+        // and the solution of the first read again after the clear on epochs no earlier read extended (the continuous
+        // extension of RK7(8) computed at those reads evaluates the forces of the run): the same states, bit for bit, the
+        // orientation cache of the run serving its frame (before, the run keyed it on the central body's frame read again,
+        // ITRF93 after the clear, and computed the ITRS of its forces outside the cache, 1.8e-10 m off in 20 min)
+        StateVector[] expected;
+        PropagationSolution first;
+        CentralBodyPropagator second;
+        Window window;
+        using (EarthOrientation.Set(EarthOrientation.From2025.Value))
+        {
+            var (p1, w) = LeoPropagator(rk78);
+            window = w;
+            (second, _) = LeoPropagator(rk78);
+            first = p1.Propagate();
+            expected = Reads(first, window);
+        }
+
+        Assert.Equal(expected, Reads(second.Propagate(), window));
+        var shifted = new Window(window.StartDate.AddSeconds(17.0), window.EndDate);
+        var lateFirst = Reads(first, shifted);
+        Assert.Equal(lateFirst, Reads(second.Propagate(), shifted));
+
+        // Twins built without the setting, the second run under it: ITRF93, as the first
+        var (q1, _) = LeoPropagator(rk78);
+        var (q2, _) = LeoPropagator(rk78);
+        var itrf93 = Reads(q1.Propagate(), window);
+        using (EarthOrientation.Set(EarthOrientation.From2025.Value))
+        {
+            Assert.Equal(itrf93, Reads(q2.Propagate(), window));
+        }
+
+        Assert.NotEqual(expected[^1].Position, itrf93[^1].Position);
+    }
 }

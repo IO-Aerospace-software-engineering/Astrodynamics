@@ -481,6 +481,14 @@ public class SpiceApi
     /// those names included, #451, #656), and for the frame of a site or a spacecraft whose frame id no loaded kernel defines under that
     /// name; true for any other frame, whose name is handed as it is (third review of #690).
     /// </summary>
+    /// <summary>
+    /// Whether a frame handed to a CSPICE search is one only the library computes: a frame <see cref="ManagedReadFrame"/>
+    /// resolves (the ITRS of the Earth orientation parameters, TEME, CIRS, TIRS, a frame of a site or a spacecraft of the
+    /// library) that SPICE does not know by the name it is handed, so that a site or spacecraft frame whose kernels are
+    /// loaded stays CSPICE's, as before #994. Called under the lock of the search.
+    /// </summary>
+    internal static bool LibraryOnlyFrame(Frame frame) => frame != null && ManagedReadFrame(frame) != null && !SpiceKnowsFrame(frame);
+
     internal static bool SpiceKnowsFrame(Frame frame)
     {
         lock (lockObject)

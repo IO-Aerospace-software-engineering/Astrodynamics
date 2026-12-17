@@ -310,7 +310,8 @@ S. Guillet, 2026-12-17):
   provider: a body built before the call, the static `PlanetsAndMoons.EarthBody`, the Earth of a TLE and of its SGP4
   states, the observers the library keeps for its ephemeris reads and the CCSDS centres alike, so the process has one
   Earth frame at any time. The other bodies keep their frames. Set the parameters once at start-up: a propagation keeps
-  the frame its propagator was built with, and a state labelled `ITRS` under some parameters is equal by name to the ITRS
+  the setting of the build of its propagator, for its run and every later read of its solution (its orientation cache
+  holds it), and a state labelled `ITRS` under some parameters is equal by name to the ITRS
   of others (#562), so changing the setting does not convert it.
 - **What follows it.** Every Earth-fixed path: the geopotential and the drag of a propagation about the Earth (and of a
   listed Earth in SSB mode), the planetocentric and planetodetic coordinates, the sub-observer points, a site built from

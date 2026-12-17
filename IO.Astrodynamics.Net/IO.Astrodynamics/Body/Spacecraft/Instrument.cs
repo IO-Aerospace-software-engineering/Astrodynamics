@@ -301,7 +301,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     // a point target reads no frame
                     lock (SpiceApi.SyncRoot)
                     {
-                        if (shape != ShapeType.Ellipsoid || SpiceApi.ManagedReadFrame(frame) == null)
+                        if (shape != ShapeType.Ellipsoid || !SpiceApi.LibraryOnlyFrame(frame))
                         {
                             WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(FieldOfViewSearchOptions), "gftfov_c");
                             FieldOfViewSearch.Check(this, window, target, shape, step);

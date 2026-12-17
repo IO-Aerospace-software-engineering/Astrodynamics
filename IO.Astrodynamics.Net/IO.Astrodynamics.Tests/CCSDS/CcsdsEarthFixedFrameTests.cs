@@ -75,7 +75,7 @@ public class CcsdsEarthFixedFrameTests
     }
 
     [Fact]
-    public void Itrf93_WithoutTheSetting_IsBitForBitTheStateOfBefore()
+    public void Itrf93_WithoutTheSetting_IsSpicesItrf93()
     {
         // The state rotated to ICRF by SPICE's ITRF93, sxform_c at the epoch
         var state = OpmOf("ITRF93", Position, Velocity).ToStateVector();
@@ -258,7 +258,7 @@ public class CcsdsEarthFixedFrameTests
     }
 
     [Fact]
-    public void ACdmInTheItrs_IsReadBackInTheItrs_BitForBit()
+    public void ACdmInTheItrs_RoundTripsInTheItrs()
     {
         using var _ = EarthOrientation.Set(EarthOrientation.From2025.Value);
         var itrs = Configuration.Instance.EarthFixedFrame!;
@@ -272,6 +272,8 @@ public class CcsdsEarthFixedFrameTests
         Assert.Same(itrs, read.Frame);
         Assert.Equal(Position, read.Position);
         Assert.Equal(Velocity, read.Velocity);
+        // A round trip: the covariance read back is the one of the CDM before it was written (its rotation into the ITRS is
+        // checked against the ITRS directly by CdmToStateVector_Itrf_WithTheSetting_IsInTheItrs_RotatedByIt)
         Assert.Equal(cdm.ToStateVector(CdmObjectRole.Object1).Covariance, read.Covariance);
     }
 

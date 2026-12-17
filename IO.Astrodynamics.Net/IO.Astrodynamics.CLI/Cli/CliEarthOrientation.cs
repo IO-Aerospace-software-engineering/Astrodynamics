@@ -59,6 +59,11 @@ internal static class CliEarthOrientation
         {
             throw new CliInputException($"{source}: {path} is not an IERS finals2000A file of Earth orientation parameters: {e.Message}", e);
         }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // A file that exists but cannot be read (a directory, no permission, locked): an input error too
+            throw new CliInputException($"{source}: the Earth orientation parameters file {path} cannot be read: {e.Message}", e);
+        }
 
         Configuration.Instance.SetEarthOrientationParameters(parameters);
     }

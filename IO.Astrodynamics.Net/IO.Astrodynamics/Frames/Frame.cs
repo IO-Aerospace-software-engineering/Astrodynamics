@@ -39,6 +39,12 @@ public class Frame : IEquatable<Frame>
         ReferenceEquals(_cachedFrame, this) ? _activeCache : null;
 
     /// <summary>
+    /// The orientation cache active on the current thread, whatever its frame, or null: inside a propagation or an
+    /// evaluation of its solution, the cache of that propagation, which holds its Earth frame (#994).
+    /// </summary>
+    internal static PropagationFrameOrientationCache ActiveOrientationCache => _activeCache;
+
+    /// <summary>
     /// Make <paramref name="cache"/> the orientation cache of <paramref name="frame"/> on the current thread until the
     /// returned scope is disposed, which restores the previous one. A null frame or cache leaves the thread unchanged.
     /// </summary>
