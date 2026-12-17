@@ -22,15 +22,16 @@ namespace IO.Astrodynamics.Tests.Surface;
 /// poles, on the equator and below the surface, whose near point is the closed form of its coordinates; the datum; the
 /// ground track's epochs and points; and the exceptions.
 /// </summary>
-public class SurfacePointsTests : IClassFixture<SubPointReference>
+[Collection(nameof(SubPointReferenceCollection))]
+public class SurfacePointsTests
 {
     private static readonly TimeSystem.Time Start = TimeSystem.Time.Parse("2024-01-10T00:00:00 TDB");
-    private readonly SubPointReference _reference;
+    private readonly SubPointReferenceKernels _reference;
     private readonly ITestOutputHelper _output;
     private readonly CelestialBody _earth = new(PlanetsAndMoons.Earth);
     private readonly CelestialBody _moon = new(PlanetsAndMoons.Moon);
 
-    public SurfacePointsTests(SubPointReference reference, ITestOutputHelper output)
+    public SurfacePointsTests(SubPointReferenceKernels reference, ITestOutputHelper output)
     {
         _reference = reference;
         _output = output;
@@ -126,6 +127,31 @@ public class SurfacePointsTests : IClassFixture<SubPointReference>
         Assert.Same(site, point.Observer);
         Assert.Equal(_earth.Frame, point.Frame);
         Assert.Equal(Aberration.None, point.Aberration);
+    }
+
+    /// <summary>
+    /// The intercept of the line to the centre: the site scaled onto the shape, k = 1 / √(x²/a² + y²/b² + z²/c²), on the
+    /// near side from outside and, from inside, on the far side, as <c>surfpt_c</c> and <c>subpnt_c</c> INTERCEPT give it.
+    /// </summary>
+    [Theory]
+    [InlineData(0.3, System.Math.PI / 2.0, 150.0)]
+    [InlineData(1.0, 0.0, 150.0)]
+    [InlineData(-3.0, System.Math.PI / 4.0, 2500.0)]
+    [InlineData(2.5, -0.7, -1000.0)]
+    public void Site_Intercept_IsTheSiteScaledOntoTheShape(double longitude, double latitude, double altitude)
+    {
+        var shape = ReferenceEllipsoid.Of(_earth);
+        var site = new Site(992, "SUBPOINT_INTERCEPT", _earth, new Planetodetic(longitude, latitude, altitude, shape));
+        var point = site.SubObserverPoint(_earth, Start, SubPointMethod.Intercept, Aberration.None, shape);
+
+        var position = shape.ToCartesianCoordinates(new Planetodetic(longitude, latitude, altitude, shape));
+        var radii = _earth.Radii;
+        var k = 1.0 / System.Math.Sqrt(System.Math.Pow(position.X / radii.X, 2) + System.Math.Pow(position.Y / radii.Y, 2) +
+                                       System.Math.Pow(position.Z / radii.Z, 2));
+        var expected = (altitude >= 0.0 ? k : -k) * position;
+        _output.WriteLine($"{latitude}: {(point.Position - expected).Magnitude():E3} m");
+        Assert.True((point.Position - expected).Magnitude() <= 2e-8, $"{(point.Position - expected).Magnitude():E3}");
+        Assert.Equal((point.Position - position).Magnitude(), point.Range, 1e-7);
     }
 
     /// <summary>

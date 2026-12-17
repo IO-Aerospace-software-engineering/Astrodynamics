@@ -23,14 +23,16 @@ namespace IO.Astrodynamics.Tests.Surface;
 /// position of those coordinates on the <c>pck00011</c> ellipsoid); the point, the target epoch, the vector from the
 /// observer, the WGS84 coordinates of the point and the WGS84 altitude of the observer (<c>recgeo_c</c>).
 /// </summary>
-public class SubObserverPointReferenceTests : IClassFixture<SubPointReference>
+[Collection(nameof(SubPointReferenceCollection))]
+public class SubObserverPointReferenceTests
 {
-    private readonly SubPointReference _reference;
+    private readonly SubPointReferenceKernels _reference;
     private readonly ITestOutputHelper _output;
 
-    public SubObserverPointReferenceTests(SubPointReference reference, ITestOutputHelper output)
+    public SubObserverPointReferenceTests(SubPointReferenceKernels reference, ITestOutputHelper output)
     {
         _reference = reference;
+        TestKernels.EnsureLro();
         _output = output;
     }
 
@@ -89,6 +91,12 @@ public class SubObserverPointReferenceTests : IClassFixture<SubPointReference>
     public void NearPoint_IsSubpntNearPoint()
     {
         Measure("NEAR POINT/ELLIPSOID", SubPointMethod.NearPoint);
+    }
+
+    [Fact]
+    public void Intercept_IsSubpntIntercept()
+    {
+        Measure("INTERCEPT/ELLIPSOID", SubPointMethod.Intercept);
     }
 
     private void Measure(string spiceMethod, SubPointMethod method)

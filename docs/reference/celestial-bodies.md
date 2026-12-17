@@ -247,7 +247,7 @@ height above WGS84, `Range` plus that altitude for the near point; the near poin
 the sub-observer point (CSPICE's `zzsfxcor`: one update for LT and XLT, converged for CN and XCN), the stellar aberration
 of the "+S" corrections on the line of sight of the point. Against `subpnt_c` (`tools/subpoint_reference`, five Earth
 orbits from LEO to GEO and a Molniya, LRO on the Moon, DSS-13 and a site from coordinates on the Moon and the Earth),
-the near point is within 1.6e-5 m without correction, 3.0 mm with LT and CN, 1.6 cm with "+S", the target epoch within
+the near point and the intercept are within 1.7e-5 m without correction, 3.1 mm with LT and CN, 1.6 cm with "+S", the target epoch within
 one tick (`SubObserverPointReferenceTests`). The planetocentric `SubObserverPoint(CelestialBody, Time, Aberration)` of
 `CelestialItem` and `Site` keeps reading the observer from the target, the light time from its centre: 0.18 km (LRO) to
 1.3 km (GEO) from `subpnt_c` with a correction, the same point without.

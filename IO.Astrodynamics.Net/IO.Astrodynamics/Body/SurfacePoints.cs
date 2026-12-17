@@ -183,7 +183,7 @@ public static class SurfacePoints
         }
 
         var body = model.ToBody(centre, orientationEpoch);
-        var rule = method == SubPointMethod.NearPoint ? SurfacePointRule.NearPoint : SurfacePointRule.Intercept;
+        var rule = method == SubPointMethod.NearPoint ? SurfacePointRule.NearPoint : SurfacePointRule.CentreIntercept;
         var read = SurfaceLightTime.Converge(model, body, centre, reader.SurfaceIterations, rule, ReadAt, at, sign);
 
         var last = read.Body;

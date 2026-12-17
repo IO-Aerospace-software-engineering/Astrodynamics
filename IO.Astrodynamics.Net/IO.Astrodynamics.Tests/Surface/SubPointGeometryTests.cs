@@ -17,7 +17,8 @@ namespace IO.Astrodynamics.Tests.Surface;
 /// pole, 45° and −60°, at −5 km (inside the ellipsoid), 1 m, 400 km and 35 786 km; and on triaxial ellipsoids against
 /// their closed forms.
 /// </summary>
-public class SubPointGeometryTests : IClassFixture<SubPointReference>
+[Collection(nameof(SubPointReferenceCollection))]
+public class SubPointGeometryTests
 {
     // Thresholds, relative to the equatorial radius (and to the distance of the position for the altitude): twice the
     // worst measured on Linux, Windows and macOS arm64 (CI runs 50045322211 and 50049200544, 2026-12-17, the three alike:
@@ -33,10 +34,10 @@ public class SubPointGeometryTests : IClassFixture<SubPointReference>
     private const double ResidualMeasured = 1.25e-14;
     private const double NormalMeasured = 9.5e-14;
 
-    private readonly SubPointReference _reference;
+    private readonly SubPointReferenceKernels _reference;
     private readonly ITestOutputHelper _output;
 
-    public SubPointGeometryTests(SubPointReference reference, ITestOutputHelper output)
+    public SubPointGeometryTests(SubPointReferenceKernels reference, ITestOutputHelper output)
     {
         _reference = reference;
         _output = output;
