@@ -65,22 +65,21 @@ the members read the datum of the coordinates they are given:
 - the members that take a bare longitude and latitude (`GetUndulation`, `Covers`, `ToPlanetodetic`) read them on their
   `datum` argument, and on the model's own `Datum` when it is null: `GetUndulation(lon, lat)` is NGA's value;
 - `GetHeightAboveGeoid` reads the point on its `Planetodetic.Datum`, and on the Earth's `CelestialBody.GeodeticDatum`
-  when it is null ([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)): today the
-  ellipsoid of `pck00011.tpc`, about 0.40 m smaller than WGS84.
+  when it is null ([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)): WGS84.
 
-So `GetHeightAboveGeoid(new Planetodetic(lon, lat, h))` reads the point on the PCK ellipsoid and differs by 0.400 to
-0.414 m (0.408 m at Paris) from `h - GetUndulation(lon, lat)`, which reads (lon, lat) on WGS84. Give the datum of the
-coordinates, `new Planetodetic(lon, lat, h, ReferenceEllipsoid.Wgs84)`, to agree; the coordinates the library computes
-carry theirs.
+So, for a model on WGS84 (NGA's EGM2008 grid among them), `GetHeightAboveGeoid(new Planetodetic(lon, lat, h))` is
+`h - GetUndulation(lon, lat)`. The coordinates the library computes carry their datum. Coordinates on the ellipsoid of
+the Earth's radii in `pck00011.tpc` (`ReferenceEllipsoid.Of(earth)`, the Earth's datum before #995, about 0.40 m smaller
+than WGS84) state it: the same doubles lie 0.400 to 0.414 m apart on the two ellipsoids (0.408 m at Paris).
 
-On another datum D than the model's M, N is where the normal of D at (λ, φ) meets the geoid: from the point
-P = (λ, φ, 0) of D read on M, N_M(λ, φ_M) − h_M(P), refined by fixed-point steps along the normal of D, within the
-rounding of the body-fixed coordinates (1.9e-9 m against a bisection along the normal on WGS84, GRS80, the PCK ellipsoid
-and a sphere). The closed form alone is off by about |N_D| Δ ε (Δ the angle between the normals, ε the slope of the
-geoid, up to about 3e-4): below 1e-9 m between WGS84, GRS80 and the PCK ellipsoid, up to about 2 cm on a sphere, where
-N_D reaches kilometres. On the PCK ellipsoid N is 0.400 to 0.414 m above its WGS84 value. H does not depend on the datum
-the point is given in: the point is read on M, H = h_M − N_M (within 1e-8 m across WGS84, GRS80, the PCK ellipsoid and a
-sphere); `ToPlanetodetic` then `GetHeightAboveGeoid` returns H within H (1 − cos Δ), 6.8e-5 m for 12 m on a sphere.
+On another datum D than the model's M, N is where the normal of D at (λ, φ) meets the geoid: from the point P = (λ, φ,
+0) of D read on M, N_M(λ, φ_M) − h_M(P), refined by fixed-point steps along the normal of D, within the rounding of the
+body-fixed coordinates (1.9e-9 m against a bisection along the normal on WGS84, GRS80, `Of(earth)` and a sphere). The
+closed form alone is off by about |N_D| Δ ε (Δ the angle between the normals, ε the slope of the geoid, up to about
+3e-4): below 1e-9 m between WGS84, GRS80 and `Of(earth)`, up to about 2 cm on a sphere, where N_D reaches kilometres. On
+`Of(earth)` N is 0.400 to 0.414 m above its WGS84 value. H does not depend on the datum the point is given in: the point
+is read on M, H = h_M − N_M (within 1e-8 m across WGS84, GRS80, `Of(earth)` and a sphere); `ToPlanetodetic` then
+`GetHeightAboveGeoid` returns H within H (1 − cos Δ), 6.8e-5 m for 12 m on a sphere.
 
 ## The grid file
 
@@ -135,13 +134,14 @@ file), 150 MB in memory.
 
 ## Interpolation
 
-Bicubic, Catmull-Rom (Keys, a = −1/2), on the 4 × 4 nodes about the point; across a pole through the node at
-longitude + 180° on a global grid that reaches it, across the antimeridian on a grid that spans 360°. A cell whose
-stencil leaves a regional grid or touches a `nodata` knot takes the bilinear of its four corners; a point outside the
-grid, or with a `nodata` corner of non-zero weight, has no value (a node next to `nodata` is its own value). The edges of
-a grid are those of its own datum: a point given on another datum on the latitude of an edge may lie outside (on the
-Earth's PCK ellipsoid, 35° N is 1.3 cm south of WGS84's). At a node the bicubic is the node: NGA's test points of `hsynth_WGS84`
-(as NRL's TrackerComponentLibrary quotes them, to be verified by S. Guillet) are read within 0.5 mm, their digits.
+Bicubic, Catmull-Rom (Keys, a = −1/2), on the 4 × 4 nodes about the point; across a pole through the node at longitude +
+180° on a global grid that reaches it, across the antimeridian on a grid that spans 360°. A cell whose stencil leaves a
+regional grid or touches a `nodata` knot takes the bilinear of its four corners; a point outside the grid, or with a
+`nodata` corner of non-zero weight, has no value (a node next to `nodata` is its own value). The edges of a grid are
+those of its own datum: a point given on another datum on the latitude of an edge may lie outside (on the Earth's radii
+in the kernels, 35° N is 1.3 cm south of WGS84's). At a node the bicubic is the node: NGA's test points of
+`hsynth_WGS84` (as NRL's TrackerComponentLibrary quotes them, to be verified by S. Guillet) are read within 0.5 mm,
+their digits.
 
 ## Tide systems
 

@@ -48,17 +48,31 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     // after a change of the kernel pool)
     private ReferenceEllipsoid _geodeticDatum;
 
+    private const int EarthNaifId = 399;
+
+    /// <summary>The geodetic datum of a body other than its shape, by its NAIF id: WGS84 for the Earth, null otherwise (#995).</summary>
+    internal static ReferenceEllipsoid StandardGeodeticDatum(int naifId) => naifId == EarthNaifId ? ReferenceEllipsoid.Wgs84 : null;
+
     /// <summary>
     /// The datum of the body's geodetic coordinates, the one a null datum resolves to (<see cref="Planetodetic.Datum"/>,
-    /// the <c>datum</c> parameters): <see cref="ReferenceEllipsoid.Of"/> of the body, its radii, for every body (#995,
-    /// choice B: the Earth's becomes <see cref="ReferenceEllipsoid.Wgs84"/> in the next major release). The shape of the
-    /// body stays <see cref="EquatorialRadius"/>, <see cref="PolarRadius"/> and <see cref="Flattening"/>.
+    /// the <c>datum</c> parameters): <see cref="ReferenceEllipsoid.Wgs84"/> for the Earth (NAIF id 399), the datum of GPS
+    /// coordinates, and <see cref="ReferenceEllipsoid.Of"/> of the body, its radii, for every other body (#995, decided by
+    /// S. Guillet, 2026-12-17). The shape of the body stays <see cref="EquatorialRadius"/>, <see cref="PolarRadius"/> and
+    /// <see cref="Flattening"/>, the radii of <c>BODYnnn_RADII</c>: for the Earth, 0.400 m (equator) to 0.414 m (pole)
+    /// inside WGS84; the geodetic coordinates of the Earth on its radii are those of <c>ReferenceEllipsoid.Of(earth)</c>,
+    /// given explicitly.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The body has no radii (<c>BODYnnn_RADII</c>).</exception>
+    /// <exception cref="InvalidOperationException">A body other than the Earth has no radii (<c>BODYnnn_RADII</c>).</exception>
     public ReferenceEllipsoid GeodeticDatum
     {
         get
         {
+            var standard = StandardGeodeticDatum(NaifId);
+            if (standard is not null)
+            {
+                return standard;
+            }
+
             var held = _geodeticDatum;
             if (held is not null && held.EquatorialRadius.Equals(EquatorialRadius) && held.Flattening.Equals(Flattening))
             {

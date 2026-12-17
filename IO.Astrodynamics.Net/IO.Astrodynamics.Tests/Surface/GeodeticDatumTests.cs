@@ -91,6 +91,9 @@ public class GeodeticDatumTests
             var gps = new Site(900 + id, name + "-WGS84", earth,
                 new Planetodetic(longitude * IO.Astrodynamics.Constants.Deg2Rad, latitude * IO.Astrodynamics.Constants.Deg2Rad, altitude * 1000.0, ReferenceEllipsoid.Wgs84));
             var onPck = new Site(950 - id, name + "-PCK", earth,
+                new Planetodetic(longitude * IO.Astrodynamics.Constants.Deg2Rad, latitude * IO.Astrodynamics.Constants.Deg2Rad, altitude * 1000.0, ReferenceEllipsoid.Of(earth)));
+            // Coordinates without a datum are on the Earth's geodetic datum, WGS84: GPS coordinates need none
+            var plain = new Site(1000 + id, name + "-PLAIN", earth,
                 new Planetodetic(longitude * IO.Astrodynamics.Constants.Deg2Rad, latitude * IO.Astrodynamics.Constants.Deg2Rad, altitude * 1000.0));
             double dWgs84 = (gps.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position - expected).Magnitude();
             double dPck = (onPck.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position - expected).Magnitude();
@@ -99,7 +102,9 @@ public class GeodeticDatumTests
             worstPck = System.Math.Max(worstPck, dPck);
             // The site carries the datum it was given; the frame depends on the longitude and latitude alone
             Assert.Same(ReferenceEllipsoid.Wgs84, gps.Planetodetic.Datum);
-            Assert.Same(earth.GeodeticDatum, onPck.Planetodetic.Datum);
+            Assert.Equal(ReferenceEllipsoid.Of(earth), onPck.Planetodetic.Datum);
+            Assert.Same(ReferenceEllipsoid.Wgs84, plain.Planetodetic.Datum);
+            Assert.Equal(gps.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position, plain.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position);
             Assert.Equal(gps.Frame.GetStateOrientationToIcrf(TopoEpoch).Rotation, onPck.Frame.GetStateOrientationToIcrf(TopoEpoch).Rotation);
         }
 
@@ -115,17 +120,20 @@ public class GeodeticDatumTests
         var earth = Earth;
         var onBody = new Site(GroundStations.Dss13, earth);
         var gps = new Site(GroundStations.Dss13, earth, ReferenceEllipsoid.Wgs84);
+        var onShape = new Site(GroundStations.Dss13, earth, ReferenceEllipsoid.Of(earth));
         var viaCoordinates = new Site(13, "DSS-13", earth, new Planetodetic(double.NaN, double.NaN, double.NaN, ReferenceEllipsoid.Grs80));
         Assert.Same(earth.GeodeticDatum, onBody.Planetodetic.Datum);
-        Assert.Same(ReferenceEllipsoid.Wgs84, gps.Planetodetic.Datum);
+        Assert.Same(ReferenceEllipsoid.Wgs84, onBody.Planetodetic.Datum);
+        Assert.Equal(gps.Planetodetic, onBody.Planetodetic);
+        Assert.Equal(ReferenceEllipsoid.Of(earth), onShape.Planetodetic.Datum);
         Assert.Same(ReferenceEllipsoid.Grs80, viaCoordinates.Planetodetic.Datum);
         Assert.True(viaCoordinates.IsSpiceBacked);
-        Assert.Equal(onBody.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position,
+        Assert.Equal(onShape.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position,
             gps.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position);
         // One point read on two datums: the latitude 2.11e-9 rad apart at DSS-13 (datum_ref.c), the altitude about 0.405 m
-        Assert.InRange(onBody.Planetodetic.Latitude - gps.Planetodetic.Latitude, 2.0e-9, 2.2e-9);
-        Assert.InRange(onBody.Planetodetic.Altitude - gps.Planetodetic.Altitude, 0.404, 0.407);
-        Assert.Equal(gps.Planetodetic, onBody.Planetodetic.ToDatum(ReferenceEllipsoid.Wgs84) with { }, new PlanetodeticComparer(1e-15, 2e-8));
+        Assert.InRange(onShape.Planetodetic.Latitude - gps.Planetodetic.Latitude, 2.0e-9, 2.2e-9);
+        Assert.InRange(onShape.Planetodetic.Altitude - gps.Planetodetic.Altitude, 0.404, 0.407);
+        Assert.Equal(gps.Planetodetic, onShape.Planetodetic.ToDatum(ReferenceEllipsoid.Wgs84) with { }, new PlanetodeticComparer(1e-15, 2e-8));
     }
 
     private sealed class PlanetodeticComparer(double angle, double length) : IEqualityComparer<Planetodetic>
@@ -137,16 +145,48 @@ public class GeodeticDatumTests
     }
 
     [Fact]
-    public void SiteFromCoordinatesWithoutDatum_IsStampedWithTheBodyDatum_AndKeepsItsPositionBitForBit()
+    public void SiteFromCoordinatesWithoutDatum_IsStampedWithTheBodyDatum_Wgs84ForTheEarth_TheShapeOtherwise()
     {
         var earth = Earth;
         var given = new Planetodetic(0.5, 0.6, 100.0);
         var site = new Site(500, "PLAIN", earth, given);
-        Assert.Equal(given with { Datum = earth.GeodeticDatum }, site.Planetodetic);
-        // The internal form of before #995: the body's flattening and radius
-        var expected = given.ToPlanetocentric(earth.Flattening, earth.EquatorialRadius).ToCartesianCoordinates();
+        Assert.Same(ReferenceEllipsoid.Wgs84, earth.GeodeticDatum);
+        Assert.Equal(given with { Datum = ReferenceEllipsoid.Wgs84 }, site.Planetodetic);
+        var expected = given.ToPlanetocentric(ReferenceEllipsoid.Wgs84.Flattening, ReferenceEllipsoid.Wgs84.EquatorialRadius).ToCartesianCoordinates();
         Assert.Equal(expected, site.Planetodetic.ToCartesianCoordinates(earth));
+        Assert.Equal(expected, given.ToCartesianCoordinates(earth));
         Assert.Equal(expected, site.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position);
+        // The body's radii, the results of before #995, given explicitly: 0.40 to 0.41 m from WGS84
+        var onShape = new Site(501, "SHAPE", earth, given with { Datum = ReferenceEllipsoid.Of(earth) });
+        var before = given.ToPlanetocentric(earth.Flattening, earth.EquatorialRadius).ToCartesianCoordinates();
+        Assert.Equal(before, onShape.GetEphemeris(TopoEpoch, earth, earth.Frame, Aberration.None).Position);
+        Assert.InRange((expected - before).Magnitude(), 0.400, 0.414);
+        // Another body keeps its shape, bit for bit
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        Assert.Equal(ReferenceEllipsoid.Of(moon), moon.GeodeticDatum);
+        var lunar = new Site(502, "LUNAR", moon, given);
+        Assert.Equal(given.ToPlanetocentric(moon.Flattening, moon.EquatorialRadius).ToCartesianCoordinates(),
+            lunar.GetEphemeris(TopoEpoch, moon, moon.Frame, Aberration.None).Position);
+    }
+
+    [Fact]
+    public void ComputedCoordinatesWithoutDatum_AreOnTheBodyDatum_Wgs84ForTheEarth_TheShapeOtherwise()
+    {
+        var earth = Earth;
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        foreach (var (body, datum) in new[] { (earth, ReferenceEllipsoid.Wgs84), (moon, ReferenceEllipsoid.Of(moon)) })
+        {
+            var state = new IO.Astrodynamics.OrbitalParameters.StateVector(new Vector3(4.0e6, 3.0e6, 5.0e6), new Vector3(0.0, 1.0, 0.0), body, TopoEpoch, body.Frame);
+            Assert.Equal(state.ToPlanetodetic(datum), state.ToPlanetodetic());
+            var planetocentric = state.ToPlanetocentric();
+            Assert.Equal(planetocentric.ToPlanetodetic(body, datum), planetocentric.ToPlanetodetic(body));
+            var given = new Planetodetic(0.3, -0.4, 250.0);
+            Assert.Equal(given.ToCartesianCoordinates(body), (given with { Datum = datum }).ToCartesianCoordinates(body));
+        }
+
+        // On the Earth's shape, the values of before #995, about 0.40 m higher above the smaller ellipsoid
+        var earthState = new IO.Astrodynamics.OrbitalParameters.StateVector(new Vector3(6.4e6, 1.0e5, 2.0e5), new Vector3(0.0, 1.0, 0.0), earth, TopoEpoch, earth.Frame);
+        Assert.InRange(earthState.ToPlanetodetic(ReferenceEllipsoid.Of(earth)).Altitude - earthState.ToPlanetodetic().Altitude, 0.400, 0.414);
     }
 
     private static IReadOnlyList<Window> Reference(string kind, string label) =>
@@ -174,11 +214,13 @@ public class GeodeticDatumTests
         var moon = new CelestialBody(PlanetsAndMoons.Moon);
         var window = new Window(TimeSystem.Time.CreateTdb(662731200.0), TimeSystem.Time.CreateTdb(667828800.0));
         var options = new WindowSearchOptions { Step = TimeSpan.FromHours(6.0) };
-        var onBody = earth.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8, options);
+        // The default about the Earth is WGS84, its geodetic datum, the library's search; the shape CSPICE's gfposc_c
+        var byDefault = earth.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8, options);
         var onWgs84 = earth.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8,
             options with { Datum = ReferenceEllipsoid.Wgs84 });
-        var explicitBody = earth.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8,
-            options with { Datum = earth.GeodeticDatum });
+        var onBody = earth.FindCoordinateWindows(window, moon, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude, RelationalOperator.GreaterThan, 3.8e8,
+            options with { Datum = ReferenceEllipsoid.Of(earth) });
+        LabelAssert.Equal(onWgs84, byDefault);
         double pck = Worst(Reference("alt", "pck"), onBody);
         double wgs84 = Worst(Reference("alt", "wgs84"), onWgs84);
         // The two datums move the crossings by about 10 ms: the search tells them apart
@@ -187,7 +229,6 @@ public class GeodeticDatumTests
         Assert.True(pck <= ManagedSearchTolerance, $"PCK {pck:E3} s");
         Assert.True(wgs84 <= ManagedSearchTolerance, $"WGS84 {wgs84:E3} s");
         Assert.True(apart > 1000 * ManagedSearchTolerance, $"apart {apart:E3} s");
-        LabelAssert.Equal(onBody, explicitBody);
     }
 
     [Fact]
@@ -280,14 +321,16 @@ public class GeodeticDatumTests
         var gps = new Planetodetic(-116.8 * IO.Astrodynamics.Constants.Deg2Rad, 35.2 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0, ReferenceEllipsoid.Wgs84);
         var onShape = gps.OnShape(earth.EquatorialRadius, earth.Flattening);
         Assert.Null(onShape.Datum);
-        Assert.True((gps.ToCartesianCoordinates(earth) - onShape.ToCartesianCoordinates(earth)).Magnitude() < 3e-8);
+        Assert.True((gps.ToCartesianCoordinates(earth) - (onShape with { Datum = ReferenceEllipsoid.Of(earth) }).ToCartesianCoordinates(earth)).Magnitude() < 3e-8);
         IReadOnlyList<Window> Search(Planetodetic p) => SpiceApi.Instance.FindWindowsOnIlluminationConstraint(window, 301, 399, earth.Frame, p,
             IlluminationAngle.Incidence, RelationalOperator.LessThan, IO.Astrodynamics.Constants.HalfPi, 0.0, Aberration.None, TimeSpan.FromHours(1.0), 10);
         var withDatum = Search(gps);
-        LabelAssert.Equal(Search(onShape), withDatum);
+        LabelAssert.Equal(Search(onShape with { Datum = ReferenceEllipsoid.Of(earth) }), withDatum);
+        // Coordinates without a datum are on the Earth's geodetic datum, WGS84
+        LabelAssert.Equal(withDatum, Search(gps with { Datum = null }));
         // The same values read on the body's radii are another point, 0.40 m lower: not the same search
-        Assert.NotEqual(Search(gps with { Datum = null }).Select(w => w.EndDate.TaiTicks()), withDatum.Select(w => w.EndDate.TaiTicks()));
+        Assert.NotEqual(Search(gps with { Datum = ReferenceEllipsoid.Of(earth) }).Select(w => w.EndDate.TaiTicks()), withDatum.Select(w => w.EndDate.TaiTicks()));
         // Coordinates of the shape's datum go through as given
-        Assert.Equal(new Planetodetic(0.1, 0.2, 3.0), new Planetodetic(0.1, 0.2, 3.0, earth.GeodeticDatum).OnShape(earth.EquatorialRadius, earth.Flattening));
+        Assert.Equal(new Planetodetic(0.1, 0.2, 3.0), new Planetodetic(0.1, 0.2, 3.0, ReferenceEllipsoid.Of(earth)).OnShape(earth.EquatorialRadius, earth.Flattening));
     }
 }

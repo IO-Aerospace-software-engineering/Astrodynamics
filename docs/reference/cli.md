@@ -83,6 +83,20 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   illumination angle are read by their SPICE name (`LT+S`, `<=`, `RA/DEC`, `RIGHT ASCENSION`) or their member name
   (`LtS`, `LessThanOrEqual`, `RaDec`, `RightAscension`), in any case.
 
+### The datum of geodetic coordinates
+
+`sub-point --as planetodetic` and the `--site` of `find-windows-from-illumination-constraint` take `--datum`
+([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)); `body` and `shape` are not
+synonyms:
+
+| `--datum` | The ellipsoid of the coordinates |
+|---|---|
+| `body` (default) | The body's geodetic datum, `CelestialBody.GeodeticDatum`: WGS84 for the Earth, the body's radii for every other body |
+| `shape` | The body's radii (`BODYnnn_RADII`, `ReferenceEllipsoid.Of(body)`): the `pck00011` ellipsoid for the Earth, 0.400 to 0.414 m inside WGS84, the results of 12.x and before |
+| `wgs84`, `grs80` | WGS84 or GRS80, whatever the body |
+
+See [The datum of the coordinates](sites.md#the-datum-of-the-coordinates).
+
 ## Output
 
 `--format` chooses the output: `text`, the default, writes the lines of the library's `ToString`; `csv` writes the rows
@@ -256,7 +270,7 @@ Options:
 
 <!-- generated: astro sub-point --help -->
 ```text
-Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|wgs84|grs80>] [--help] object body unexpected0 ... unexpectedN
+Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|shape|wgs84|grs80>] [--help] object body unexpected0 ... unexpectedN
 
 The sub-observer point of an object on a celestial body, in planetocentric, planetodetic or planetocentric cartesian coordinates
 
@@ -272,7 +286,7 @@ Options:
   --format <text|csv|json>                        Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                                       Write the trace of an error after its message
   --as <planetocentric|planetodetic|cartesian>    Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface (Default: planetocentric)
-  --datum <body|wgs84|grs80>                      Datum of the planetodetic coordinates: the body's own ellipsoid, WGS84 or GRS80 (Default: body)
+  --datum <body|shape|wgs84|grs80>                Datum of the planetodetic coordinates: the body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80 (Default: body)
   -h, --help                                      Show help message
 ```
 
@@ -442,7 +456,7 @@ Options:
 
 <!-- generated: astro find-windows-from-illumination-constraint --help -->
 ```text
-Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--datum <body|wgs84|grs80>] [--help] observer target source unexpected0 ... unexpectedN
+Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--datum <body|shape|wgs84|grs80>] [--help] observer target source unexpected0 ... unexpectedN
 
 The windows where an illumination angle at a site of a target body, seen from an observer, meets a relation (CSPICE gfilum)
 
@@ -467,7 +481,7 @@ Options:
   --format <text|csv|json>                  Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                                 Write the trace of an error after its message
   --adjust <angle>                          Adjustment of ABSMIN and ABSMAX: the windows where the value is within it of the absolute extremum, in the unit of --value (Default: 0)
-  --datum <body|wgs84|grs80>                Datum of the coordinates of --site: the target body's own ellipsoid, WGS84 or GRS80 (Default: body)
+  --datum <body|shape|wgs84|grs80>          Datum of the coordinates of --site: the target body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80 (Default: body)
   -h, --help                                Show help message
 ```
 

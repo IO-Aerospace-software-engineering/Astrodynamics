@@ -105,7 +105,7 @@ public partial class SpiceApiTest
         var res = SpiceApi.Instance.FindWindowsOnIlluminationConstraint(
             new Window(TimeSystem.Time.CreateTdb(674524800), TimeSystem.Time.CreateTdb(674611200)),
             TestHelpers.Sun.NaifId, TestHelpers.EarthAtJ2000.NaifId, new Frames.Frame("ITRF93"),
-            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0),
+            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
             IlluminationAngle.Incidence, RelationalOperator.LessThan,
             System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad), 0.0, Aberration.CnS,
             TimeSpan.FromHours(4.5), TestHelpers.Sun.NaifId);
@@ -122,7 +122,7 @@ public partial class SpiceApiTest
     {
         Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
             new Planetodetic(-116.7944627147624 * IO.Astrodynamics.Constants.Deg2Rad,
-                35.2471635434595 * IO.Astrodynamics.Constants.Deg2Rad, 0.107));
+                35.2471635434595 * IO.Astrodynamics.Constants.Deg2Rad, 0.107, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         //Find time windows when the moon will be above the horizon relative to Deep Space Station 13
         var res = SpiceApi.Instance.FindWindowsOnCoordinateConstraint(
             new Window(TimeSystem.Time.CreateTdb(730036800.0), TimeSystem.Time.CreateTdb(730123200)), site.NaifId,
@@ -143,7 +143,7 @@ public partial class SpiceApiTest
         var res = SpiceApi.Instance.FindWindowsOnIlluminationConstraint(
             new Window(TimeSystem.Time.CreateTdb(674524800), TimeSystem.Time.CreateTdb(674611200)),
             TestHelpers.Sun.NaifId, TestHelpers.EarthAtJ2000.NaifId, new Frames.Frame("ITRF93"),
-            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0),
+            new Planetodetic(2.2 * IO.Astrodynamics.Constants.Deg2Rad, 48.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
             IlluminationAngle.Incidence, RelationalOperator.LessThan,
             System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad), 0.0, Aberration.CnS,
             TimeSpan.FromHours(4.5), TestHelpers.Sun.NaifId);
@@ -501,7 +501,7 @@ public partial class SpiceApiTest
     public void ReadEphemeris_FromAnUnnamedWrittenSite_ThrowsAndTheTargetReadWorks()
     {
         var epoch = new TimeSystem.Time(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
-        var site = new Site(786, "RE786", PlanetsAndMoons.EarthBody, new Planetodetic(0.5, 0.2, 1000.0));
+        var site = new Site(786, "RE786", PlanetsAndMoons.EarthBody, new Planetodetic(0.5, 0.2, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var spk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site786", ".bsp");
         var fk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site786_names");
         site.WriteEphemeris(new Window(epoch.AddDays(-1.0), epoch.AddDays(1.0)), spk);

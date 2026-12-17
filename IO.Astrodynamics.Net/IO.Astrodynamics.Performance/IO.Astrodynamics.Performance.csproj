@@ -152,6 +152,13 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- The frozen IERS excerpt of the tests, read by FrameOrientationBenchmarks (#993) -->
+      <None Include="..\IO.Astrodynamics.Tests\Data\Eop\finals2000A_2025-01_end.all" Link="Data\Eop\finals2000A_2025-01_end.all">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+
+    <ItemGroup>
       <ProjectReference Include="..\IO.Astrodynamics\IO.Astrodynamics.csproj" />
     </ItemGroup>
 

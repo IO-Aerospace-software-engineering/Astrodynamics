@@ -39,9 +39,8 @@ public sealed partial class GeoidModel
     /// Given no datum, the model's own <see cref="Datum"/>: NGA's value for NGA's EGM2008 grid. On another datum D, the
     /// intersection of D's normal at (λ, φ) with the geoid of the model, found from the point P = (λ, φ, 0) of D read on
     /// the model's ellipsoid M, N_M(λ, φ_M(P)) − h_M(P), by fixed-point steps along D's normal to the rounding of the
-    /// body-fixed coordinates (about 1e-9 m). On the Earth's PCK ellipsoid (the
-    /// <see cref="IO.Astrodynamics.Body.CelestialBody.GeodeticDatum"/> of the Earth today) N is about 0.40 m above its
-    /// WGS84 value.
+    /// body-fixed coordinates (about 1e-9 m). On the ellipsoid of the Earth's radii in the kernels
+    /// (<c>ReferenceEllipsoid.Of(earth)</c>) N is about 0.40 m above its WGS84 value.
     /// </para>
     /// </remarks>
     /// <param name="longitude">The geodetic longitude on <paramref name="datum"/>, rad, any finite value.</param>
@@ -66,19 +65,18 @@ public sealed partial class GeoidModel
     /// </summary>
     /// <remarks>
     /// The point is read on its <see cref="Planetodetic.Datum"/>, or, when null, on the Earth's
-    /// <see cref="IO.Astrodynamics.Body.CelestialBody.GeodeticDatum"/> (#995): the PCK ellipsoid today. So
-    /// <c>GetHeightAboveGeoid(new Planetodetic(lon, lat, h))</c> reads the point on the PCK ellipsoid and differs by
-    /// about 0.40 m from <c>h - GetUndulation(lon, lat)</c>, which reads (lon, lat) on the model's WGS84; give the datum of
-    /// the coordinates (<c>new Planetodetic(lon, lat, h, ReferenceEllipsoid.Wgs84)</c>) to agree. The coordinates the
-    /// library computes carry their datum. H does not depend on the datum the point is given in: the point is read on the
+    /// <see cref="IO.Astrodynamics.Body.CelestialBody.GeodeticDatum"/> (#995), WGS84, so that
+    /// <c>GetHeightAboveGeoid(new Planetodetic(lon, lat, h))</c> is <c>h - GetUndulation(lon, lat)</c> for a model on
+    /// WGS84, NGA's EGM2008 grid among them. The coordinates the library computes carry their datum; coordinates on the
+    /// Earth's radii in the kernels (<c>ReferenceEllipsoid.Of(earth)</c>, the Earth's datum before #995) state it, the same
+    /// doubles lying 0.400 to 0.414 m apart on the two ellipsoids. H does not depend on the datum the point is given in: the point is read on the
     /// model's ellipsoid, H = h_M − N_M.
     /// </remarks>
     /// <param name="point">The geodetic coordinates of the point.</param>
     /// <returns>H, m.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A latitude not finite or outside [−π/2, π/2], a longitude or an
     /// altitude not finite, named by its property.</exception>
-    /// <exception cref="InvalidOperationException">The model holds no value there; or the point carries no datum and the
-    /// Earth's data cannot be read (no kernel loaded).</exception>
+    /// <exception cref="InvalidOperationException">The model holds no value there.</exception>
     public double GetHeightAboveGeoid(in Planetodetic point)
     {
         ReferenceEllipsoid.CheckCoordinates(point, null);
@@ -101,7 +99,7 @@ public sealed partial class GeoidModel
     /// <param name="datum">The datum of the coordinates and of the result; null: the model's own <see cref="Datum"/>.</param>
     /// <returns>The longitude and latitude given, the altitude H + N above the datum, carrying the datum. Read back by
     /// <see cref="GetHeightAboveGeoid"/>, H comes back within H (1 − cos Δ), Δ the angle between the normals of the datum
-    /// and of the model's ellipsoid: below 1e-9 m between WGS84, GRS80 and the Earth's PCK ellipsoid.</returns>
+    /// and of the model's ellipsoid: below 1e-9 m between WGS84, GRS80 and the ellipsoid of the Earth's radii in the kernels.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A longitude not finite, a latitude not finite or outside
     /// [−π/2, π/2], a height not finite, named.</exception>
     /// <exception cref="InvalidOperationException">The model holds no value there.</exception>

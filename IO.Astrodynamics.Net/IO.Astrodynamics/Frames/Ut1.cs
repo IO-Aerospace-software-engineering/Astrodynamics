@@ -22,10 +22,16 @@ internal static class Ut1
     /// </summary>
     /// <param name="date">The instant, in any time scale.</param>
     /// <param name="eop">The provider of UT1 − UTC.</param>
-    internal static double DaysFromJ2000(in Time date, IEarthOrientationParameters eop)
+    internal static double DaysFromJ2000(in Time date, IEarthOrientationParameters eop) =>
+        DaysFromJ2000(date, eop.GetDeltaUT1(date.ConvertTo(TimeScale.UTC)));
+
+    /// <summary>
+    /// <see cref="DaysFromJ2000(in Time, IEarthOrientationParameters)"/> with UT1 − UTC already read at the UTC of
+    /// <paramref name="date"/>, as the frames that read every parameter of an epoch at once give it (#993).
+    /// </summary>
+    internal static double DaysFromJ2000(in Time date, double deltaUt1)
     {
         var utc = date.ConvertTo(TimeScale.UTC);
-        double deltaUt1 = eop.GetDeltaUT1(utc);
         // Inside a leap second the UTC label is the second before (LS1)
         var continuous = TimeScaleConversions.IsInLeapSecond(date) ? utc.AddTicks(TimeSpan.TicksPerSecond) : utc;
         return continuous.DaysFromJ2000() + deltaUt1 / 86400.0;

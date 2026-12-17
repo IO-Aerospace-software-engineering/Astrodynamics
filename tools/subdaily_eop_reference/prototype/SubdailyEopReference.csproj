@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A developer tool of #993, run by hand (README.md): not in the solution, built and run by none of the workflows. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredPGO>true</TieredPGO>
+    <LibraryFrames>$(MSBuildThisFileDirectory)../../../IO.Astrodynamics.Net/IO.Astrodynamics/Frames/</LibraryFrames>
+  </PropertyGroup>
+  <!-- The library's sub-daily terms, compiled into the tool for the mode library once generate has written their data -->
+  <PropertyGroup Condition="Exists('$(LibraryFrames)IersSubdailyTermsData.cs')">
+    <DefineConstants>$(DefineConstants);LIBRARY_TERMS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(LibraryFrames)IersSubdailyTermsData.cs')">
+    <Compile Include="$(LibraryFrames)IersSubdailyTerms.cs;$(LibraryFrames)IersSubdailyTermsData.cs" LinkBase="Library" />
+  </ItemGroup>
+</Project>

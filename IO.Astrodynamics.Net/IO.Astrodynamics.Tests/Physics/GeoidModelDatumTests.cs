@@ -104,7 +104,7 @@ public class GeoidModelDatumTests
     public void Undulation_WithoutDatum_IsTheModels_AndOnThePckDatum_About40cmAbove()
     {
         var model = GeoidModel.Load(GeoidModelTests.Global2);
-        var pck = PlanetsAndMoons.EarthBody.GeodeticDatum;
+        var pck = ReferenceEllipsoid.Of(PlanetsAndMoons.EarthBody);
         foreach (var (latitude, longitude) in Points)
         {
             double n = model.GetUndulation(longitude * Deg, latitude * Deg);
@@ -120,7 +120,7 @@ public class GeoidModelDatumTests
     public void HeightAboveGeoid_DoesNotDependOnTheDatumOfThePoint()
     {
         var model = GeoidModel.Load(GeoidModelTests.Global2);
-        var pck = PlanetsAndMoons.EarthBody.GeodeticDatum;
+        var pck = ReferenceEllipsoid.Of(PlanetsAndMoons.EarthBody);
         double worst = 0.0;
         foreach (var (latitude, longitude) in Points)
         {
@@ -146,17 +146,21 @@ public class GeoidModelDatumTests
         var bare = new Planetodetic(2.35 * Deg, 48.85 * Deg, 100.0);
         double h = model.GetHeightAboveGeoid(bare);
         Assert.Equal(model.GetHeightAboveGeoid(bare with { Datum = earth.GeodeticDatum }), h);
-        // The trap the documentation names: h − GetUndulation(lon, lat) reads (lon, lat) on the model's WGS84
-        double trap = 100.0 - model.GetUndulation(bare.Longitude, bare.Latitude) - h;
-        _output.WriteLine($"Paris, a point without datum: {trap:F4} m between the two readings");
-        Assert.InRange(trap, 0.399, 0.415);
+        // The Earth's geodetic datum is WGS84 (#995), the model's: a point without datum reads as h − GetUndulation(lon, lat)
+        Assert.Equal(ReferenceEllipsoid.Wgs84, earth.GeodeticDatum);
+        Assert.Equal(100.0 - model.GetUndulation(bare.Longitude, bare.Latitude), h);
+        // The same doubles on the PCK ellipsoid, given explicitly, read the point 0.40 m apart
+        double offset = 100.0 - model.GetUndulation(bare.Longitude, bare.Latitude)
+                        - model.GetHeightAboveGeoid(bare with { Datum = ReferenceEllipsoid.Of(earth) });
+        _output.WriteLine($"Paris, the same doubles on the PCK ellipsoid: {offset:F4} m");
+        Assert.InRange(offset, 0.399, 0.415);
     }
 
     [Fact]
     public void ToPlanetodetic_RoundTrips()
     {
         var model = GeoidModel.Load(GeoidModelTests.Global2);
-        var pck = PlanetsAndMoons.EarthBody.GeodeticDatum;
+        var pck = ReferenceEllipsoid.Of(PlanetsAndMoons.EarthBody);
         double worst = 0.0;
         foreach (var (latitude, longitude) in Points)
         {
@@ -190,8 +194,8 @@ public class GeoidModelDatumTests
         }
 
         // given on the PCK ellipsoid, 35° N is 1.2e-7° (1.3 cm) south of the WGS84 35° N of the grid's southern edge: outside
-        Assert.False(model.Covers(-118.0 * Deg, 35.0 * Deg, PlanetsAndMoons.EarthBody.GeodeticDatum));
-        Assert.True(model.Covers(-118.0 * Deg, 35.000001 * Deg, PlanetsAndMoons.EarthBody.GeodeticDatum));
+        Assert.False(model.Covers(-118.0 * Deg, 35.0 * Deg, ReferenceEllipsoid.Of(PlanetsAndMoons.EarthBody)));
+        Assert.True(model.Covers(-118.0 * Deg, 35.000001 * Deg, ReferenceEllipsoid.Of(PlanetsAndMoons.EarthBody)));
 
         Assert.False(model.Covers(-119.0 * Deg, 40.0 * Deg, Sphere));
         Assert.Throws<InvalidOperationException>(() => model.GetUndulation(-122.0 * Deg, 37.0 * Deg));
