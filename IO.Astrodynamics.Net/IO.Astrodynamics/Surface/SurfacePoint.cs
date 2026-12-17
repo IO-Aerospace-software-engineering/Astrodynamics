@@ -11,7 +11,7 @@ namespace IO.Astrodynamics.Surface;
 
 /// <summary>
 /// A point of the surface of a body as an observer finds it at an epoch: the intercept of a ray
-/// (<c>CelestialBody.Intercept</c>, CSPICE's <c>sincpt_c</c>, #999) or a sub-observer point (#996). The point lies
+/// (<see cref="CelestialBody.Intercept"/>, CSPICE's <c>sincpt_c</c>, #999) or a sub-observer point (#996). The point lies
 /// on the shape of the body, the ellipsoid of its radii; its geodetic coordinates are on a datum, which
 /// <see cref="Planetodetic"/> carries (#995): on WGS84, the default datum of the Earth, a point of the Earth's shape has
 /// an altitude of −0.400 m at the equator to −0.414 m at the poles.
@@ -23,7 +23,7 @@ namespace IO.Astrodynamics.Surface;
 public sealed record SurfacePoint
 {
     internal SurfacePoint(CelestialBody body, ILocalizable observer, in Time epoch, Aberration aberration, in Time targetEpoch,
-        in Vector3 position, in Vector3 observerToPoint, ReferenceEllipsoid datum)
+        in Vector3 position, in Vector3 observerToPoint, ReferenceEllipsoid datum, Vector3? observerPosition = null)
     {
         Body = body ?? throw new ArgumentNullException(nameof(body));
         Observer = observer ?? throw new ArgumentNullException(nameof(observer));
@@ -37,7 +37,7 @@ public sealed record SurfacePoint
         Range = observerToPoint.Magnitude();
         Planetodetic = datum.ToPlanetodetic(position);
         Planetocentric = Planetocentric.FromBodyFixed(position);
-        ObserverAltitude = datum.ToPlanetodetic(position - observerToPoint).Altitude;
+        ObserverAltitude = datum.ToPlanetodetic(observerPosition ?? position - observerToPoint).Altitude;
     }
 
     /// <summary>The body whose surface holds the point.</summary>
@@ -68,7 +68,9 @@ public sealed record SurfacePoint
 
     /// <summary>
     /// The vector from the observer to the point in <see cref="Frame"/> at <see cref="TargetEpoch"/>, m:
-    /// <c>sincpt_c</c>'s <c>srfvec</c>, corrected as the point is.
+    /// <c>sincpt_c</c>'s <c>srfvec</c>, corrected as the point is. Under a "+S" correction it is the apparent vector, along
+    /// the direction the observer sees, which the stellar aberration turns from the geometric one (2.5 km for a GEO):
+    /// <see cref="Position"/> − <see cref="ObserverToPoint"/> is then not the observer's position.
     /// </summary>
     public Vector3 ObserverToPoint { get; }
 
@@ -87,8 +89,23 @@ public sealed record SurfacePoint
     public Planetocentric Planetocentric { get; }
 
     /// <summary>
-    /// The geodetic altitude of the observer on the datum of <see cref="Planetodetic"/>, m, at the observer's position
-    /// <see cref="Position"/> − <see cref="ObserverToPoint"/> in the body-fixed frame at <see cref="TargetEpoch"/> (#996).
+    /// The geodetic altitude of the observer on the datum of <see cref="Planetodetic"/>, m (#996): of the observer's
+    /// position relative to the body in the body-fixed frame at <see cref="TargetEpoch"/>, the light time corrected but not
+    /// the stellar aberration.
     /// </summary>
     public double ObserverAltitude { get; }
+
+    /// <summary>
+    /// The illumination angles at this point, seen by <see cref="Observer"/> at <see cref="Epoch"/> with
+    /// <see cref="Aberration"/>, lit by <paramref name="source"/>: <see cref="CelestialBody.GetIllumination"/> of
+    /// <see cref="Body"/> at <see cref="Position"/>, as CSPICE's <c>ilumin_c</c> (#999).
+    /// </summary>
+    /// <param name="source">The source of illumination; null for the Sun.</param>
+    /// <returns>The angles.</returns>
+    /// <exception cref="ArgumentException"><paramref name="source"/> is <see cref="Body"/>.</exception>
+    /// <exception cref="InvalidOperationException">The data give no state or orientation at an epoch read.</exception>
+    public SurfaceIllumination GetIllumination(ILocalizable source = null)
+    {
+        return Body.GetIllumination(Observer, Position, Epoch, Aberration, source);
+    }
 }
