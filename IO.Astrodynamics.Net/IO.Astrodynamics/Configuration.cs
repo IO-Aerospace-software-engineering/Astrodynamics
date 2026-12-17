@@ -37,7 +37,11 @@ public class Configuration
     }
 
     // The parameters and the one ITRS built on them, published together (#994)
-    private sealed record EarthOrientationSetting(IEarthOrientationParameters Parameters, ItrsFrame Frame);
+    private sealed class EarthOrientationSetting(IEarthOrientationParameters parameters, ItrsFrame frame)
+    {
+        public IEarthOrientationParameters Parameters { get; } = parameters;
+        public ItrsFrame Frame { get; } = frame;
+    }
 
     private volatile EarthOrientationSetting _earthOrientation;
 
