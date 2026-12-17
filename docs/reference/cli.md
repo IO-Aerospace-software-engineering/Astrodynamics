@@ -83,6 +83,20 @@ or a file SPICE refuses, ends with exit code 3. `time-converter` reads no kernel
   illumination angle are read by their SPICE name (`LT+S`, `<=`, `RA/DEC`, `RIGHT ASCENSION`) or their member name
   (`LtS`, `LessThanOrEqual`, `RaDec`, `RightAscension`), in any case.
 
+### The datum of geodetic coordinates
+
+`sub-point --as planetodetic` and the `--site` of `find-windows-from-illumination-constraint` take `--datum`
+([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)); `body` and `shape` are not
+synonyms:
+
+| `--datum` | The ellipsoid of the coordinates |
+|---|---|
+| `body` (default) | The body's geodetic datum, `CelestialBody.GeodeticDatum`: WGS84 for the Earth, the body's radii for every other body |
+| `shape` | The body's radii (`BODYnnn_RADII`, `ReferenceEllipsoid.Of(body)`): the `pck00011` ellipsoid for the Earth, 0.400 to 0.414 m inside WGS84, the results of 12.x and before |
+| `wgs84`, `grs80` | WGS84 or GRS80, whatever the body |
+
+See [The datum of the coordinates](sites.md#the-datum-of-the-coordinates).
+
 ## Output
 
 `--format` chooses the output: `text`, the default, writes the lines of the library's `ToString`; `csv` writes the rows
