@@ -135,7 +135,7 @@ namespace IO.Astrodynamics.Tests.Surface
             // these coordinates were 1073.24 m and 35.24719501°, and the custom site was 1.3 m away
             var site = new Site(339, "TestSite", TestHelpers.EarthAtJ2000,
                 new Planetodetic(-116.79445837193671 * IO.Astrodynamics.Constants.Deg2Rad,
-                    35.247164496550241 * IO.Astrodynamics.Constants.Deg2Rad, 1070.8505951920122));
+                    35.247164496550241 * IO.Astrodynamics.Constants.Deg2Rad, 1070.8505951920122, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var hor = site.GetHorizontalCoordinates(epoch, TestHelpers.MoonAtJ2000, Aberration.None);
             Assert.Equal(312.54263018434767, hor.Azimuth * IO.Astrodynamics.Constants.Rad2Deg, 9);
             Assert.Equal(-33.618936771066764, hor.Elevation * IO.Astrodynamics.Constants.Rad2Deg, 9);
@@ -288,7 +288,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public void FindWindowsOnIlluminationConstraint(Aberration aberration, string reference)
         {
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
-                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059));
+                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
             var res = site.FindIlluminationWindows(new Window(TimeSystem.Time.CreateTdb(674524800), TimeSystem.Time.CreateTdb(674611200)), IlluminationAngle.Incidence, RelationalOperator.LessThan, System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad), TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromSeconds(3600), Aberration = aberration });
 
@@ -301,10 +301,10 @@ namespace IO.Astrodynamics.Tests.Surface
         public void Equality()
         {
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
-                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059));
+                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
             Site site2 = new Site(14, "DSS-14", TestHelpers.EarthAtJ2000,
-                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059));
+                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
             Assert.True(site != site2);
             Assert.False(site == site2);
@@ -320,7 +320,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public void Mass()
         {
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
-                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059));
+                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             Assert.Equal(0.0, site.Mass);
             Assert.Equal(0.0, site.GM);
         }
@@ -329,7 +329,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public void CenterOfMotion()
         {
             Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000,
-                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059));
+                new Planetodetic(-116.79445837 * Astrodynamics.Constants.Deg2Rad, 35.24716450 * Astrodynamics.Constants.Deg2Rad, 1070.85059, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var res = site.GetCentersOfMotion().ToArray();
             Assert.Equal(3, res.Count());
             Assert.Equal(399, res[0].NaifId);
@@ -342,7 +342,7 @@ namespace IO.Astrodynamics.Tests.Surface
         {
             Window window = new Window(new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB), new TimeSystem.Time(2000, 1, 2, 12, 0, 0, TimeScale.TDB));
 
-            Site site = new Site(339, "S339", TestHelpers.EarthAtJ2000, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0));
+            Site site = new Site(339, "S339", TestHelpers.EarthAtJ2000, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var spk = new FileInfo(Path.Combine(Constants.OutputPath.CreateSubdirectory("Sites").CreateSubdirectory(site.Name).FullName, "sitetest339.spk"));
             site.WriteEphemeris(window, spk);
             SpiceApi.Instance.LoadKernels(spk);
@@ -378,7 +378,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public async Task WriteFrame()
         {
-            Site site = new Site(33, "S33", TestHelpers.EarthAtJ2000, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0));
+            Site site = new Site(33, "S33", TestHelpers.EarthAtJ2000, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             site.WriteFrame(new FileInfo("sites33.tf"));
             TextReader tr = new StreamReader("sites33.tf");
             var res = await tr.ReadToEndAsync();
@@ -463,7 +463,7 @@ namespace IO.Astrodynamics.Tests.Surface
             var spk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site777", ".bsp");
             var frameKernel = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site777_inertial");
             var fk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site777_written");
-            new Site(777, "RV690", earth, new Planetodetic(0.1, 0.6, 100.0))
+            new Site(777, "RV690", earth, new Planetodetic(0.1, 0.6, 100.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)))
                 .WriteEphemeris(new Window(TimeSystem.Time.J2000Tdb.AddDays(-1.0), TimeSystem.Time.J2000Tdb.AddDays(1.0)), spk);
             await File.WriteAllTextAsync(frameKernel.FullName,
                 "KPL/FK\n\\begindata\nFRAME_RV690_TOPO = 1399777\nFRAME_1399777_NAME = 'RV690_TOPO'\nFRAME_1399777_CLASS = 4\n" +
@@ -521,7 +521,7 @@ namespace IO.Astrodynamics.Tests.Surface
         private static FileInfo KernelSiteSpk(int id, string name)
         {
             var spk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile($"site{id}", ".bsp");
-            new Site(id, name, PlanetsAndMoons.EarthBody, new Planetodetic(0.1, 0.6, 100.0))
+            new Site(id, name, PlanetsAndMoons.EarthBody, new Planetodetic(0.1, 0.6, 100.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)))
                 .WriteEphemeris(new Window(TimeSystem.Time.J2000Tdb.AddDays(-1.0), TimeSystem.Time.J2000Tdb.AddDays(3.0)), spk);
             return spk;
         }
@@ -783,7 +783,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public async Task TransformFrame_SiteFromCoordinates_MatchesSpiceInItsWrittenFrame()
         {
             // Arrange
-            var site = new Site(774, "TF774", PlanetsAndMoons.EarthBody, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0));
+            var site = new Site(774, "TF774", PlanetsAndMoons.EarthBody, new Planetodetic(30 * Astrodynamics.Constants.Deg2Rad, 10 * Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var fk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site774_written");
             var renamed = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site774_renamed");
             try
@@ -842,7 +842,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void TransformFrame_SiteFromCoordinates_IsTheFrameOfTheLibrary()
         {
-            var site = new Site(775, "TF775", PlanetsAndMoons.EarthBody, new Planetodetic(-1.2, -0.4, 250.0));
+            var site = new Site(775, "TF775", PlanetsAndMoons.EarthBody, new Planetodetic(-1.2, -0.4, 250.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             foreach (var epoch in new[] { TimeSystem.Time.Parse("2000-01-02T00:00:00 TDB"), TimeSystem.Time.Parse("2024-03-01T12:00:00 TDB") })
             {
                 var toIcrf = SpiceApi.Instance.TransformFrame(epoch, site.Frame, Frames.Frame.ICRF).Rotation;
@@ -903,7 +903,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void IlluminationIncidence()
         {
-            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
+            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(TestHelpers.EarthAtJ2000));
             var res = site.IlluminationIncidence(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
             // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
@@ -914,7 +914,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void IlluminationEmission()
         {
-            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
+            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(TestHelpers.EarthAtJ2000));
             var res = site.IlluminationEmission(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
             // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
@@ -925,7 +925,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void IlluminationPhase()
         {
-            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
+            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(TestHelpers.EarthAtJ2000));
             var res = site.IlluminationPhase(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, TestHelpers.Sun, Aberration.None);
             Assert.Equal(0.0, res,6);
         }
@@ -933,7 +933,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void IlluminationIncidenceFromMoon()
         {
-            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
+            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(TestHelpers.EarthAtJ2000));
             var res = site.IlluminationIncidence(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Aberration.None);
             // SPICE: the angle of the Sun to the normal of the ellipsoid of pck00011 at the geodetic coordinates of DSS-13 at
             // J2000 TDB, the geodetic normal of every site's illumination (#654; tools/geodetic_reference/dss13_topo.c, its zenith of the 'pck00011
@@ -944,7 +944,7 @@ namespace IO.Astrodynamics.Tests.Surface
         [Fact]
         public void IlluminationEmissionFromMoon()
         {
-            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000);
+            Site site = new Site(13, "DSS-13", TestHelpers.EarthAtJ2000, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(TestHelpers.EarthAtJ2000));
             var res = site.IlluminationEmission(TimeSystem.Time.J2000Tdb, TestHelpers.Moon, Aberration.None);
             // SPICE, as for the Sun (tools/geodetic_reference/dss13_topo.c)
             Assert.Equal(1.2777447332497456, res, 12);
@@ -969,7 +969,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public void WriteFrame_NameSpiceCannotRead_Throws(string name)
         {
             // Arrange
-            var site = new Site(801, name, new CelestialBody(PlanetsAndMoons.Earth), new Planetodetic(0.5, 0.6, 100.0));
+            var site = new Site(801, name, new CelestialBody(PlanetsAndMoons.Earth), new Planetodetic(0.5, 0.6, 100.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var fk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site_refused");
 
             // Act
@@ -990,7 +990,7 @@ namespace IO.Astrodynamics.Tests.Surface
         public void WriteFrame_BoundaryNames_LoadInSpice()
         {
             // Arrange
-            var site = new Site(802, "ABCDEFGHIJKLMNOPQRSTU", new CelestialBody(PlanetsAndMoons.Earth), new Planetodetic(0.5, 0.6, 100.0));
+            var site = new Site(802, "ABCDEFGHIJKLMNOPQRSTU", new CelestialBody(PlanetsAndMoons.Earth), new Planetodetic(0.5, 0.6, 100.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var fk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile("site_boundary");
             Assert.Equal(32, System.Text.Encoding.UTF8.GetByteCount("FRAME_ABCDEFGHIJKLMNOPQRSTU_TOPO"));
 
@@ -1163,7 +1163,7 @@ namespace IO.Astrodynamics.Tests.Surface
         {
             var earth = new CelestialBody(PlanetsAndMoons.Earth);
             var moon = new CelestialBody(PlanetsAndMoons.Moon);
-            var site = new Site(682, "F07CUSTOM", earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0));
+            var site = new Site(682, "F07CUSTOM", earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var start = new TimeSystem.Time(2024, 3, 1, TimeScale.TDB);
             foreach (var observer in new ILocalizable[] { moon, TestHelpers.Sun })
             {
@@ -1223,7 +1223,7 @@ namespace IO.Astrodynamics.Tests.Surface
         {
             var earth = new CelestialBody(PlanetsAndMoons.Earth);
             var moon = new CelestialBody(PlanetsAndMoons.Moon);
-            var site = new Site(917, "F07SITE", earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0));
+            var site = new Site(917, "F07SITE", earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var epochs = Enumerable.Range(0, 5).Select(k => new TimeSystem.Time(2024, 3, 1, TimeScale.TDB).AddSeconds(7.0 * 3600.0 * k)).ToArray();
             var library = epochs.Select(t => site.GetEphemeris(t, moon, site.Frame, Aberration.None)).ToArray();
 

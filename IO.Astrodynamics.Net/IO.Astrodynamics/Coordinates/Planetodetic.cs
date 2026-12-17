@@ -71,9 +71,11 @@ namespace IO.Astrodynamics.Coordinates
         public Planetocentric ToPlanetocentric(CelestialBody body)
         {
             System.ArgumentNullException.ThrowIfNull(body);
-            return Datum is null
+            // Without a datum: the body's geodetic datum, WGS84 for the Earth, its own radii for every other body
+            var datum = Datum ?? CelestialBody.StandardGeodeticDatum(body.NaifId);
+            return datum is null
                 ? ToPlanetocentric(body.Flattening, body.EquatorialRadius)
-                : ToPlanetocentric(Datum.Flattening, Datum.EquatorialRadius);
+                : ToPlanetocentric(datum.Flattening, datum.EquatorialRadius);
         }
 
         /// <summary>

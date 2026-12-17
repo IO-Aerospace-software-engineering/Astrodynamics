@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cocona;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.CLI.Cli;
 using IO.Astrodynamics.CLI.Commands.Parameters;
 
@@ -93,7 +94,7 @@ public class EphemerisCommand
         OutputOptions output,
         [Option("as", ValueName = "planetocentric|planetodetic|cartesian", Description = "Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface")]
         string @as = "planetocentric",
-        [Option("datum", ValueName = "body|wgs84|grs80", Description = "Datum of the planetodetic coordinates: the body's own ellipsoid, WGS84 or GRS80")]
+        [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the planetodetic coordinates: the body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
         string datum = "body",
         [Option("method", ValueName = "intercept|near-point", Description = "Point: intercept, the coordinates of the object read from the body (the line to its centre); near-point, the point of the body's ellipsoid nearest the object as CSPICE's subpnt_c computes it, its light time included")]
         string method = "intercept",
@@ -106,8 +107,9 @@ public class EphemerisCommand
             var format = CliOutput.Format(output.Format, tabular: false);
             var kind = CliValues.Choice(@as, "--as", "planetocentric", "planetodetic", "cartesian");
             var point = CliValues.Choice(method, "--method", "intercept", "near-point");
-            var geodeticDatum = CliValues.Datum(datum, "--datum");
-            if (geodeticDatum != null && kind != "planetodetic")
+            CelestialBody shapeBody = null;
+            var geodeticDatum = CliValues.Datum(datum, "--datum", () => ReferenceEllipsoid.Of(shapeBody));
+            if (!string.Equals(datum?.Trim(), "body", System.StringComparison.OrdinalIgnoreCase) && kind != "planetodetic")
             {
                 throw new CliInputException("--datum: the datum applies to the planetodetic coordinates, --as planetodetic.");
             }
@@ -130,7 +132,8 @@ public class EphemerisCommand
             if (point == "near-point")
             {
                 // The point of subpnt_c's NEAR POINT/ELLIPSOID, its coordinates on the datum (#996)
-                var nearPoint = celestialItem.SubObserverPoint(celestialBody, at, SubPointMethod.NearPoint, correction, geodeticDatum);
+                shapeBody = celestialBody;
+                var nearPoint = celestialItem.SubObserverPoint(celestialBody, at, SubPointMethod.NearPoint, correction, geodeticDatum());
                 switch (kind)
                 {
                     case "cartesian":
@@ -156,7 +159,8 @@ public class EphemerisCommand
                     Write(format, position.ToString(), CliOutput.Cartesian(position));
                     break;
                 case "planetodetic":
-                    var planetodetic = planetocentric.ToPlanetodetic(celestialBody, geodeticDatum);
+                    shapeBody = celestialBody;
+                    var planetodetic = planetocentric.ToPlanetodetic(celestialBody, geodeticDatum());
                     Write(format, planetodetic.ToString(), CliOutput.Planetodetic(planetodetic));
                     break;
                 default:
