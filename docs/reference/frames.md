@@ -368,10 +368,10 @@ IERS parameters of the frozen excerpt of the tests), beside SPICE's `ITRF93` (`s
 
 | Frame | Without Earth orientation parameters (IAU 2006/2000B) | With them (IAU 2006/2000A, dX/dY, sub-daily terms; #993) |
 |-------|------|------|
-| CIRS (three evaluations of the model: the rotation and the central difference of its rate) | 15.9 µs | 63.3 µs |
-| TIRS | 4.8 µs | 16.8 µs |
-| ITRS (`new ItrsFrame(NullEop.Instance)` without) | 6.0 µs | 17.1 µs |
-| SPICE `ITRF93` | 4.2 µs | |
+| CIRS (three evaluations of the model: the rotation, and the two ends of the central difference of its rate) | 12.4 µs | 43.7 µs |
+| TIRS | 4.6 µs | 17.1 µs |
+| ITRS (`new ItrsFrame(NullEop.Instance)` without) | 5.1 µs | 18.1 µs |
+| SPICE `ITRF93` | 3.5 µs | |
 
 The IAU 2000A nutation is most of the difference, about 11 µs on this machine (8 µs on the quieter run of the design's
 measurements, `tools/iers_rotation_cost`), the sub-daily terms about 0.9 µs, read once per epoch with the pole, UT1 and
