@@ -1,5 +1,6 @@
 using System;
 using IO.Astrodynamics.DataProvider;
+using IO.Astrodynamics.Frames;
 
 namespace IO.Astrodynamics;
 
@@ -33,6 +34,68 @@ public class Configuration
     public void SetDataProvider(IDataProvider dataProvider)
     {
         DataProvider = dataProvider ?? throw new ArgumentNullException(nameof(dataProvider));
+    }
+
+    // The parameters and the one ITRS built on them, published together (#994)
+    private sealed record EarthOrientationSetting(IEarthOrientationParameters Parameters, ItrsFrame Frame);
+
+    private volatile EarthOrientationSetting _earthOrientation;
+
+    /// <summary>
+    /// The Earth orientation parameters of the process, null (the default) when none are set: the body-fixed frame of the
+    /// Earth is then SPICE's ITRF93, as before (#994).
+    /// </summary>
+    /// <remarks>Read by the <see cref="Body.CelestialBody.Frame"/> of the Earth at each access, and by the mean local solar
+    /// time for its UT1 (#1000). See <see cref="SetEarthOrientationParameters"/>.</remarks>
+    public IEarthOrientationParameters EarthOrientationParameters => _earthOrientation?.Parameters;
+
+    /// <summary>
+    /// The ITRS of the parameters set, the body-fixed frame of the Earth, or null without parameters (#994): one instance
+    /// per setting, so that every Earth of the process holds the same frame and the caches of the propagations match it by
+    /// reference.
+    /// </summary>
+    internal ItrsFrame EarthFixedFrame => _earthOrientation?.Frame;
+
+    /// <summary>
+    /// Makes the body-fixed frame of the Earth (the <see cref="Body.CelestialBody.Frame"/> of NAIF id 399, whatever the data
+    /// provider) the ITRS of these Earth orientation parameters, an <see cref="ItrsFrame"/>, in place of SPICE's ITRF93; null
+    /// clears the setting, the frame then ITRF93 again (#994, decided by S. Guillet, 2026-12-17).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every Earth reads the setting at each read of its frame, the static <see cref="SolarSystemObjects.PlanetsAndMoons.EarthBody"/>, the
+    /// Earth of a TLE and the observers the library keeps included, so the process has one Earth frame at any time. A
+    /// propagation keeps the frame its propagator was built with. Set it once at start-up: a state labelled ITRS under
+    /// some parameters is equal by name to the ITRS of others (#562), so changing the setting does not convert it.
+    /// </para>
+    /// <para>
+    /// The parameters are those the application loads and keeps up to date (<see cref="IersEarthOrientationParameters.Load"/>
+    /// of an IERS <c>finals2000A</c> file): the library embeds none and reads no network. An epoch outside them throws
+    /// <see cref="InvalidOperationException"/> wherever the Earth's orientation is read, as the binary PCK does outside its
+    /// coverage. Without the setting every result is the same as before, bit for bit.
+    /// </para>
+    /// </remarks>
+    /// <param name="earthOrientationParameters">The parameters, or null for SPICE's ITRF93.</param>
+    /// <exception cref="ArgumentException"><paramref name="earthOrientationParameters"/> is <see cref="NullEop.Instance"/>,
+    /// which gives TIRS turned by s' alone, up to 314 m from the ITRS.</exception>
+    public void SetEarthOrientationParameters(IEarthOrientationParameters earthOrientationParameters)
+    {
+        if (earthOrientationParameters is NullEop)
+        {
+            throw new ArgumentException(
+                "NullEop gives no Earth orientation (UT1 = UTC, no polar motion, up to 314 m from the ITRS): give parameters such as " +
+                "IersEarthOrientationParameters.Load reads, or null for SPICE's ITRF93.", nameof(earthOrientationParameters));
+        }
+
+        var current = _earthOrientation;
+        if (ReferenceEquals(current?.Parameters, earthOrientationParameters))
+        {
+            return;
+        }
+
+        _earthOrientation = earthOrientationParameters == null
+            ? null
+            : new EarthOrientationSetting(earthOrientationParameters, new ItrsFrame(earthOrientationParameters));
     }
 
     /// <summary>
