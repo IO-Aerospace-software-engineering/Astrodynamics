@@ -68,7 +68,7 @@ public class LightTimeCorrectionTests
         _sun = new CelestialBody(Stars.Sun);
         var site = _reference.GetProperty("site");
         _site = new Site(491, "G491", _earth, new Planetodetic(site.GetProperty("longitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad,
-            site.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, site.GetProperty("altitude_m").GetDouble()));
+            site.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, site.GetProperty("altitude_m").GetDouble(), IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         _dss13 = new Site(13, "DSS-13", _earth);
         var s0 = _reference.GetProperty("spacecraft_state_e0").EnumerateArray().Select(e => e.GetDouble()).ToArray();
         _spacecraft = new Spacecraft(-1001, "S491", 100.0, new StateVector(new Vector3(s0[0], s0[1], s0[2]), new Vector3(s0[3], s0[4], s0[5]), _earth, _epochs[0], Frames.Frame.ICRF), 1000.0,
@@ -180,7 +180,7 @@ public class LightTimeCorrectionTests
 
     private Site CoordinateSite(int id, double longitudeDeg, double latitudeDeg, double altitude) =>
         new(id, $"G489{id}", _earth, new Planetodetic(longitudeDeg * global::IO.Astrodynamics.Constants.Deg2Rad,
-            latitudeDeg * global::IO.Astrodynamics.Constants.Deg2Rad, altitude));
+            latitudeDeg * global::IO.Astrodynamics.Constants.Deg2Rad, altitude, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
 
     // #489: a site given by its coordinates as the target of an observer SPICE knows (spkcpt_c): before 11.0.0 the
     // correction was that of the observer seen from the site's body (82.7 km from the Moon with LT), and none from that body
@@ -337,7 +337,7 @@ public class LightTimeCorrectionTests
     {
         var other = _reference.GetProperty("other_site");
         return new Site(492, "H491", _earth, new Planetodetic(other.GetProperty("longitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad,
-            other.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, other.GetProperty("altitude_m").GetDouble()));
+            other.GetProperty("latitude_deg").GetDouble() * global::IO.Astrodynamics.Constants.Deg2Rad, other.GetProperty("altitude_m").GetDouble(), IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
     }
 
     /// <summary>The frame of S oriented as ITRF93: S propagated over the epochs of the reference (300 s each side) with an
@@ -631,7 +631,7 @@ public class LightTimeCorrectionTests
     {
         var copy = _reference.GetProperty("dss13_copy");
         var site = new Site(913, "DSS13COPY", _earth, new Planetodetic(copy.GetProperty("longitude_rad").GetDouble(), copy.GetProperty("latitude_rad").GetDouble(),
-            copy.GetProperty("altitude_m").GetDouble()));
+            copy.GetProperty("altitude_m").GetDouble(), IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var planetodetic = _dss13.Planetodetic;
         _output.WriteLine($"MEASURE DSS-13 coordinates of the library minus recgeo_c: longitude {planetodetic.Longitude - site.Planetodetic.Longitude:E3} rad, " +
                           $"latitude {planetodetic.Latitude - site.Planetodetic.Latitude:E3} rad, altitude {planetodetic.Altitude - site.Planetodetic.Altitude:E3} m");

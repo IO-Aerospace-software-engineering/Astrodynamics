@@ -229,7 +229,8 @@ public class GeometryFinderTests
         //Find time windows when the planetodetic point is illuminated by the sun (Official twilight 0.8° bellow horizon)
         using (Configuration.Lock())
         {
-            var res = CliRun.Ok(Illumination("0.0349 0.8378 0.0", R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad))));
+            // gfilum_c on the radii of pck00011: the site given on the Earth's shape (#995)
+            var res = CliRun.Ok(Illumination("0.0349 0.8378 0.0", R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad)), "--datum", "shape"));
             Assert.Equal(
                 $"From 2021-05-17T12:00:00.0000000 TDB to 2021-05-17T19:36:13.5596726 TDB - Length 07:36:13.5596726{Environment.NewLine}From 2021-05-18T04:19:19.9753258 TDB to 2021-05-18T12:00:00.0000000 TDB - Length 07:40:40.0246742{Environment.NewLine}"
                 , res);
@@ -237,9 +238,9 @@ public class GeometryFinderTests
     }
 
     /// <summary>
-    /// The coordinates of <c>--site</c> on the datum of <c>--datum</c> (#995): on WGS84, the same windows as the same point
-    /// given on the target's own ellipsoid (WGS84 put on pck00011, georec_c then recgeo_c), another point than the same
-    /// values on it; <c>body</c> the search of before.
+    /// The coordinates of <c>--site</c> on the datum of <c>--datum</c> (#995): <c>body</c>, the default, the Earth's
+    /// geodetic datum WGS84, the same windows as the same point given on the target's shape (WGS84 put on pck00011,
+    /// georec_c then recgeo_c), another point than the same values on the shape (<c>shape</c>, the search of before).
     /// </summary>
     [Fact]
     public void IlluminationConstraint_SiteOnTheDatumAsked()
@@ -247,13 +248,15 @@ public class GeometryFinderTests
         using (Configuration.Lock())
         {
             string threshold = R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad));
-            var onBody = CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold));
-            Assert.Equal(onBody, CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "body")));
+            var byDefault = CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold));
+            Assert.Equal(byDefault, CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "body")));
+            Assert.Equal(byDefault, CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "WGS84")));
             var gps = new IO.Astrodynamics.Coordinates.Planetodetic(0.0349, 0.8378, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Wgs84);
             var earth = new IO.Astrodynamics.Body.CelestialBody(399);
-            var onShape = gps.ToDatum(earth.GeodeticDatum);
+            var onShape = gps.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
             var site = string.Join(' ', new[] { onShape.Longitude, onShape.Latitude, onShape.Altitude }.Select(R));
-            Assert.Equal(CliRun.Ok(Illumination(site, threshold)), CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "WGS84")));
+            Assert.Equal(byDefault, CliRun.Ok(Illumination(site, threshold, "--datum", "shape")));
+            Assert.NotEqual(byDefault, CliRun.Ok(Illumination("0.0349 0.8378 0.0", threshold, "--datum", "shape")));
             Assert.StartsWith("Error: --datum:", CliRun.Fails(2, Illumination("0.0349 0.8378 0.0", threshold, "--datum", "itrf")));
         }
     }
@@ -290,7 +293,7 @@ public class GeometryFinderTests
         // 6.8 ms from those at 0 m above
         using (Configuration.Lock())
         {
-            var res = CliRun.Ok(Illumination("0.0349 0.8378 1071.0", R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad))));
+            var res = CliRun.Ok(Illumination("0.0349 0.8378 1071.0", R(System.Math.PI * 0.5 - (-0.8 * IO.Astrodynamics.Constants.Deg2Rad)), "--datum", "shape"));
             Assert.Equal(
                 $"From 2021-05-17T12:00:00.0000000 TDB to 2021-05-17T19:36:13.5664368 TDB - Length 07:36:13.5664368{Environment.NewLine}From 2021-05-18T04:19:19.9685371 TDB to 2021-05-18T12:00:00.0000000 TDB - Length 07:40:40.0314629{Environment.NewLine}"
                 , res);

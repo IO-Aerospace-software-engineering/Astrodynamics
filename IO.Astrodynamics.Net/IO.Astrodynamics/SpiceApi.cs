@@ -2181,6 +2181,8 @@ public class SpiceApi
         if (fixedFrame == null) throw new ArgumentNullException(nameof(fixedFrame));
         GeometryFinder.CheckIlluminationThreshold(relationalOperator, value);
         method = CheckIlluminationMethod(method);
+        // Coordinates without a datum are on the geodetic datum of the target body (WGS84 for the Earth), its shape otherwise
+        planetodetic = planetodetic with { Datum = planetodetic.Datum ?? Body.CelestialBody.StandardGeodeticDatum(targetBodyId) };
         if (planetodetic.Datum is not null)
         {
             // The native layer converts on the radii of the target body (georec_c): coordinates of another datum are put on
