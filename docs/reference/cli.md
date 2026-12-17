@@ -256,7 +256,7 @@ Options:
 
 <!-- generated: astro sub-point --help -->
 ```text
-Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--help] object body unexpected0 ... unexpectedN
+Usage: astro sub-point [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|wgs84|grs80>] [--help] object body unexpected0 ... unexpectedN
 
 The sub-observer point of an object on a celestial body, in planetocentric, planetodetic or planetocentric cartesian coordinates
 
@@ -272,6 +272,7 @@ Options:
   --format <text|csv|json>                        Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                                       Write the trace of an error after its message
   --as <planetocentric|planetodetic|cartesian>    Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface (Default: planetocentric)
+  --datum <body|wgs84|grs80>                      Datum of the planetodetic coordinates: the body's own ellipsoid, WGS84 or GRS80 (Default: body)
   -h, --help                                      Show help message
 ```
 
@@ -441,7 +442,7 @@ Options:
 
 <!-- generated: astro find-windows-from-illumination-constraint --help -->
 ```text
-Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--help] observer target source unexpected0 ... unexpectedN
+Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--datum <body|wgs84|grs80>] [--help] observer target source unexpected0 ... unexpectedN
 
 The windows where an illumination angle at a site of a target body, seen from an observer, meets a relation (CSPICE gfilum)
 
@@ -466,6 +467,7 @@ Options:
   --format <text|csv|json>                  Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                                 Write the trace of an error after its message
   --adjust <angle>                          Adjustment of ABSMIN and ABSMAX: the windows where the value is within it of the absolute extremum, in the unit of --value (Default: 0)
+  --datum <body|wgs84|grs80>                Datum of the coordinates of --site: the target body's own ellipsoid, WGS84 or GRS80 (Default: body)
   -h, --help                                Show help message
 ```
 
