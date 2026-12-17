@@ -387,6 +387,9 @@ internal sealed class PropagationFrameOrientationCache
     {
         try
         {
+            // Outside the cache of the thread, as the grid is read: the read of a managed frame (an ItrsFrame of the Earth,
+            // #994) goes through GetStateOrientationToIcrf, which would come back to this cache without end
+            using var noCache = Frame.SuspendOrientationCache();
             return _frame.ReadStateOrientationToICRF(epoch);
         }
         catch (InvalidOperationException exception)

@@ -1,0 +1,317 @@
+// Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using IO.Astrodynamics.Atmosphere;
+using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Propagator.Integrators;
+using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
+using Xunit;
+using Xunit.Abstractions;
+using TimeSystem_Time = IO.Astrodynamics.TimeSystem.Time;
+
+namespace IO.Astrodynamics.Tests.Frame;
+
+/// <summary>
+/// The Earth orientation parameters of the process (#994, design PR #1007, decided by S. Guillet, 2026-12-17): the
+/// body-fixed frame of every Earth is the ITRS of the setting, read at each access, checked against SOFA's IERS
+/// conventional rotation (Data/SofaReference/itrs_sweep.json of <c>tools/sofa_reference/itrs_ref.c</c>, on the committed
+/// EOP excerpts), the geopotential against the closed form of J2 about SOFA's pole, and without the setting SPICE's
+/// ITRF93 as before.
+/// </summary>
+[Collection(nameof(EarthOrientationCollection))]
+public class EarthOrientationSettingTests
+{
+    private const string ReferencePath = "Data/SofaReference/itrs_sweep.json";
+    private const string RecentFile = "finals2000A_2025-01_end.all";
+
+    private readonly ITestOutputHelper _output;
+
+    public EarthOrientationSettingTests(ITestOutputHelper output)
+    {
+        _output = output;
+        TestKernels.EnsureSolarSystem();
+    }
+
+    private sealed record SweepEpoch(string File, TimeSystem_Time Epoch, Matrix GcrsToItrs)
+    {
+        internal IersEarthOrientationParameters Eop => File == RecentFile ? EarthOrientation.From2025.Value : EarthOrientation.Around2017.Value;
+    }
+
+    private static readonly Lazy<IReadOnlyList<SweepEpoch>> Sweep = new(() =>
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(ReferencePath));
+        var epochs = new List<SweepEpoch>();
+        foreach (var e in document.RootElement.GetProperty("sweep").EnumerateArray())
+        {
+            // The rows inside a leap second (a TAI label only) are ItrsFrameTests'; the setting reads the same frame
+            if (e.TryGetProperty("tai", out _)) continue;
+            var terms = new double[3, 3];
+            int i = 0;
+            foreach (var value in e.GetProperty("gcrs_to_itrs").EnumerateArray())
+            {
+                terms[i / 3, i % 3] = value.GetDouble();
+                i++;
+            }
+
+            epochs.Add(new SweepEpoch(e.GetProperty("file").GetString(), IersEarthOrientationParametersTests.Utc(e.GetProperty("utc").GetString()),
+                new Matrix(terms)));
+        }
+
+        return epochs;
+    });
+
+    // The angle of the rotation a · bᵀ, from its skew-symmetric part and its trace (full precision for small angles)
+    private static double Angle(Matrix a, Matrix b)
+    {
+        var r = a.Multiply(b.Transpose());
+        double trace = r[0, 0] + r[1, 1] + r[2, 2];
+        var axis = new Vector3(r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]);
+        return System.Math.Atan2(axis.Magnitude() / 2.0, (trace - 1.0) / 2.0);
+    }
+
+    [Fact]
+    public void WithoutTheSetting_TheEarthKeepsTheFrameOfItsData()
+    {
+        Assert.Null(Configuration.Instance.EarthOrientationParameters);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth);
+        Assert.Same(earth.DataFrame, earth.Frame);
+        Assert.Equal(Frames.Frame.ITRF93, earth.Frame);
+        Assert.IsNotType<ItrsFrame>(PlanetsAndMoons.EarthBody.Frame);
+    }
+
+    [Fact]
+    public void NullEop_IsRefused_AndNullClears()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Configuration.Instance.SetEarthOrientationParameters(NullEop.Instance));
+        Assert.Equal("earthOrientationParameters", error.ParamName);
+        Assert.Null(Configuration.Instance.EarthOrientationParameters);
+
+        var eop = EarthOrientation.From2025.Value;
+        using (EarthOrientation.Set(eop))
+        {
+            Assert.Same(eop, Configuration.Instance.EarthOrientationParameters);
+            var frame = Configuration.Instance.EarthFixedFrame;
+            Assert.NotNull(frame);
+
+            // The same parameters again keep the one frame instance, which the caches of the propagations match by reference
+            Configuration.Instance.SetEarthOrientationParameters(eop);
+            Assert.Same(frame, Configuration.Instance.EarthFixedFrame);
+
+            // Other parameters give another instance
+            Configuration.Instance.SetEarthOrientationParameters(EarthOrientation.Around2017.Value);
+            Assert.NotSame(frame, Configuration.Instance.EarthFixedFrame);
+        }
+
+        Assert.Null(Configuration.Instance.EarthOrientationParameters);
+        Assert.Null(Configuration.Instance.EarthFixedFrame);
+    }
+
+    [Fact]
+    public void EveryEarth_ReadsTheSettingAtEachAccess()
+    {
+        var builtBefore = new CelestialBody(PlanetsAndMoons.Earth);
+        var tle = new Tle("ISS",
+            "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
+            "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
+        var moon = new CelestialBody(PlanetsAndMoons.Moon);
+        var moonFrame = moon.Frame;
+        var dataFrame = builtBefore.DataFrame;
+
+        using (EarthOrientation.Set(EarthOrientation.From2025.Value))
+        {
+            var itrs = Configuration.Instance.EarthFixedFrame;
+            Assert.IsType<ItrsFrame>(itrs);
+            Assert.Equal("ITRS", itrs.Name);
+
+            // A body built before the setting, one built after, the static Earth, the Earth of a TLE and of its states
+            Assert.Same(itrs, builtBefore.Frame);
+            Assert.Same(itrs, new CelestialBody(399).Frame);
+            Assert.Same(itrs, PlanetsAndMoons.EarthBody.Frame);
+            var observer = Assert.IsType<CelestialBody>(tle.ToStateVector().Observer);
+            Assert.Same(itrs, observer.Frame);
+
+            // The data frame and the other bodies are unchanged
+            Assert.Same(dataFrame, builtBefore.DataFrame);
+            Assert.Same(moonFrame, moon.Frame);
+        }
+
+        Assert.Same(dataFrame, builtBefore.Frame);
+    }
+
+    [Fact]
+    public void TheEarthFrame_IsTheIersConventionalRotationOfSofa()
+    {
+        double worst = 0.0;
+        foreach (var group in Sweep.Value.GroupBy(e => e.File))
+        {
+            using var _ = EarthOrientation.Set(group.First().Eop);
+            var earth = new CelestialBody(PlanetsAndMoons.Earth);
+            foreach (var epoch in group)
+            {
+                var gcrsToFrame = Matrix.FromQuaternion(earth.Frame.GetStateOrientationToIcrf(epoch.Epoch).Rotation).Transpose();
+                worst = System.Math.Max(worst, Angle(gcrsToFrame, epoch.GcrsToItrs));
+            }
+        }
+
+        _output.WriteLine($"MEASURE #994 earth.Frame against SOFA's IERS conventional rotation, {Sweep.Value.Count} epochs: {worst:E3} rad");
+        // The frame of ItrsFrameTests through the setting: its threshold, 1.7e-11 rad (twice 8.4e-12 rad measured on Linux
+        // x64, Windows x64 and macOS arm64, CI run 50045887092 of #993)
+        Assert.True(worst < 1.7e-11, $"{worst:E3} rad");
+    }
+
+    [Fact]
+    public void GeodeticCoordinates_AreThoseOfTheSofaRotation()
+    {
+        // A LEO position in ICRF at each epoch of the sweep; its longitude, geocentric latitude and radius in the Earth's
+        // frame against those of SOFA's GCRS -> ITRS matrix times the position
+        var r = new Vector3(5442162.5926801835, -4068949.8468206248, 1345685.1447751518);
+        double worstAngle = 0.0;
+        foreach (var group in Sweep.Value.GroupBy(e => e.File))
+        {
+            using var _ = EarthOrientation.Set(group.First().Eop);
+            var earth = new CelestialBody(PlanetsAndMoons.Earth);
+            foreach (var epoch in group)
+            {
+                var state = new StateVector(r, new Vector3(0.0, 7000.0, 1000.0), earth, epoch.Epoch, Frames.Frame.ICRF);
+                var fixedPosition = state.ToFrame(earth.Frame).Position;
+                var sofa = epoch.GcrsToItrs * r;
+                // The angle from the cross product, full precision for small angles (an arccosine resolves 1e-8 rad)
+                worstAngle = System.Math.Max(worstAngle, System.Math.Atan2(fixedPosition.Cross(sofa).Magnitude(), fixedPosition.Dot(sofa)));
+
+                var geocentric = state.ToPlanetocentric();
+                double longitude = System.Math.Atan2(sofa.Y, sofa.X);
+                double difference = System.Math.Abs(SpecialFunctions.NormalizeAngle(geocentric.Longitude - longitude + System.Math.PI) - System.Math.PI);
+                worstAngle = System.Math.Max(worstAngle, difference);
+            }
+        }
+
+        _output.WriteLine($"MEASURE #994 Earth-fixed position and longitude against SOFA's rotation: {worstAngle:E3} rad");
+        // The rotation of the sweep (1.7e-11 rad), plus the rounding of the position: set from the three platforms
+        Assert.True(worstAngle < 2.0e-11, $"{worstAngle:E3} rad");
+    }
+
+    // A field of J2 alone (C20 of EGM2008), its harmonics with the kernel GM so that they scale by 1
+    private static GeopotentialModelParameters J2Only(double gm)
+    {
+        const string coefficients =
+            "    2    0   -0.484165143790815D-03    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
+            "    2    1    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
+            "    2    2    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n";
+        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, gm, 6378136.3);
+    }
+
+    [Fact]
+    public void TheGeopotential_TurnsWithTheItrs()
+    {
+        // The closed form of J2 about SOFA's pole (the third row of GCRS -> ITRS): a = −μ r/r³ − 3/2 J2 μ R²/r⁵ ((1 − 5 z²/r²) r + 2 z p)
+        double c20 = -0.484165143790815e-03;
+        double j2 = -System.Math.Sqrt(5.0) * c20;
+        const double re = 6378136.3;
+        var r = new Vector3(5442162.5926801835, -4068949.8468206248, 1345685.1447751518);
+        double worst = 0.0;
+        foreach (var group in Sweep.Value.GroupBy(e => e.File))
+        {
+            using var _ = EarthOrientation.Set(group.First().Eop);
+            var probe = new CelestialBody(PlanetsAndMoons.Earth);
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: J2Only(probe.GM));
+            double mu = earth.GM;
+            foreach (var epoch in group)
+            {
+                var a = earth.EvaluateGravitationalAcceleration(new StateVector(r, Vector3.Zero, earth, epoch.Epoch, Frames.Frame.ICRF));
+                var p = new Vector3(epoch.GcrsToItrs[2, 0], epoch.GcrsToItrs[2, 1], epoch.GcrsToItrs[2, 2]);
+                double rr = r.Magnitude();
+                double z = r.Dot(p);
+                double k = -1.5 * j2 * mu * re * re / System.Math.Pow(rr, 5);
+                var expected = r * (-mu / (rr * rr * rr)) + (r * (1.0 - 5.0 * z * z / (rr * rr)) + p * (2.0 * z)) * k;
+                worst = System.Math.Max(worst, (a - expected).Magnitude() / expected.Magnitude());
+            }
+        }
+
+        _output.WriteLine($"MEASURE #994 J2 acceleration in the Earth's frame against its closed form about SOFA's pole: {worst:E3} relative");
+        // The rounding of the sum (a few ulps of the central term) and the pole within 1.7e-11 rad times J2: set from the
+        // three platforms
+        Assert.True(worst < 1.0e-14, $"{worst:E3}");
+    }
+
+    private static readonly TimeSystem_Time LeoEpoch = new(2025, 6, 1, 0, 0, 0, TimeScale.TDB);
+    private static int _nextId = -994100;
+
+    private static Spacecraft Leo(CelestialItem centre, TimeSystem_Time epoch)
+    {
+        int id = System.Threading.Interlocked.Decrement(ref _nextId);
+        var earth = centre as CelestialBody ?? PlanetsAndMoons.EarthBody;
+        double r0 = 6778137.0;
+        double v0 = System.Math.Sqrt(earth.GM / r0);
+        var geocentric = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0 * System.Math.Cos(0.9), v0 * System.Math.Sin(0.9)),
+            earth, epoch, Frames.Frame.ICRF);
+        var initial = centre is CelestialBody ? geocentric : geocentric.RelativeTo(centre, Aberration.None).ToStateVector();
+        return new Spacecraft(id, $"EOP{-id}", 100.0, initial, sectionalArea: 10.0, dragCoefficient: 2.2);
+    }
+
+    private static Vector3 RunLeo(bool rk78, bool ssb, TimeSystem_Time epoch, bool drag, int degree)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
+            degree > 1 ? GeopotentialModelParameters.Egm2008(degree) : null, new Nrlmsise00Model(SpaceWeather.Nominal));
+        var spacecraft = Leo(ssb ? Barycenters.SolarSystemBarycenter : earth, epoch);
+        var window = new Window(epoch, TimeSpan.FromHours(3.0));
+        var solution = spacecraft.Propagate(window, new PropagationOptions
+        {
+            Integrator = rk78 ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) },
+            ThirdBodies = ssb ? [earth, Stars.SunBody] : [earth, PlanetsAndMoons.MoonBody, Stars.SunBody],
+            AtmosphericDrag = drag,
+            CovariancePropagation = CovariancePropagationOptions.None
+        });
+        var end = solution.GetStateVector(window.EndDate);
+        return ssb ? end.RelativeTo(earth, Aberration.None).ToStateVector().Position : end.Position;
+    }
+
+    public static TheoryData<bool, bool> Paths() => new() { { true, false }, { false, false }, { true, true }, { false, true } };
+
+    [Theory]
+    [MemberData(nameof(Paths))]
+    public void APropagation_ReadsTheItrs_ByAFewCentimetres(bool rk78, bool ssb)
+    {
+        // A LEO of 3 h with drag (NRLMSISE-00), and EGM2008 10x10 about the Earth: the Earth's orientation enters the drag
+        // (co-rotation, geodetic altitude) and the field; with the setting it is the ITRS, 27 cm at most from ITRF93 on
+        // the ground (frames.md), so the trajectory moves by centimetres; without it, ITRF93 as before
+        var without = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+        Vector3 with;
+        using (EarthOrientation.Set(EarthOrientation.From2025.Value))
+        {
+            with = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+        }
+
+        var again = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+        double moved = (with - without).Magnitude();
+        _output.WriteLine($"MEASURE #994 {(rk78 ? "RK7(8)" : "Velocity-Verlet")} {(ssb ? "SSB mode, listed Earth with drag" : "about the Earth, EGM2008 10x10 and drag")}, 3 h: ITRS against ITRF93 {moved:E3} m");
+        Assert.Equal(without, again);
+        Assert.True(moved > 0.0, "the setting changed nothing");
+        // The ITRS turns the field and the atmosphere by 8.7 mas at most: millimetres over 3 h, measured on Linux x64
+        // (2026-12-17) 2.4e-3 m (RK7(8)) and 6.0e-3 m (Velocity-Verlet) about the Earth, 5.9e-3 m and 8.2e-4 m in SSB mode;
+        // twice the worst, to be set from the three platforms
+        Assert.True(moved < 1.2e-2, $"{moved:E3} m");
+    }
+
+    [Fact]
+    public void OutsideTheParameters_OnlyAPropagationThatReadsTheOrientationThrows()
+    {
+        // 2024-03-01: before the first day of the excerpt (2025-01-01); a point mass without drag reads no orientation (#595)
+        var epoch = new TimeSystem_Time(2024, 3, 1, 0, 0, 0, TimeScale.TDB);
+        using var _ = EarthOrientation.Set(EarthOrientation.From2025.Value);
+        var pointMass = RunLeo(true, false, epoch, drag: false, degree: 0);
+        Assert.True(pointMass.Magnitude() > 6.0e6);
+        Assert.Throws<InvalidOperationException>(() => RunLeo(true, false, epoch, drag: true, degree: 0));
+    }
+}
