@@ -2,7 +2,7 @@
 
 ## FOVLEO over the Earth (ITRF93), et 828274834.500, limb at 1.209141571 rad from the centre direction
   nadir                 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.391e-07 m 0.000e+00 s  centre-LT 2.391e-07 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.391e-07 m
     LT     found 1  et-trgepc 1.445412635803e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.928e+02 m  vs NONE 1.991e+01 m
     LT+S   found 1  et-trgepc 1.445412635803e-03 s  reads 2  re-impl 2.260e-03 m 0.000e+00 s  centre-LT 2.929e+02 m  vs LT 2.564e+01 m
     CN     found 1  et-trgepc 1.445412635803e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.928e+02 m  occultation-CN 2.928e+02 m  vs LT 2.466e-02 m
@@ -12,7 +12,7 @@
     XCN    found 1  et-trgepc -1.445770263672e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.929e+02 m  occultation-CN 2.929e+02 m  vs XLT 2.466e-02 m
     XCN+S  found 1  et-trgepc -1.445770263672e-03 s  reads 5  re-impl 2.260e-03 m 0.000e+00 s  centre-LT 2.928e+02 m  occultation-CN 2.928e+02 m  vs XCN 2.564e+01 m
   off-nadir 40% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 3.631e-07 m 0.000e+00 s  centre-LT 3.631e-07 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.631e-07 m
     LT     found 1  et-trgepc 1.651287078857e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.525e+01 m  vs NONE 2.765e+00 m
     LT+S   found 1  et-trgepc 1.651287078857e-03 s  reads 2  re-impl 1.511e-03 m 0.000e+00 s  centre-LT 3.527e+01 m  vs LT 1.483e+01 m
     CN     found 1  et-trgepc 1.651287078857e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.525e+01 m  occultation-CN 3.093e+01 m  vs LT 3.557e-03 m
@@ -22,7 +22,7 @@
     XCN    found 1  et-trgepc -1.651525497437e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.526e+01 m  occultation-CN 3.094e+01 m  vs XLT 3.586e-03 m
     XCN+S  found 1  et-trgepc -1.651644706726e-03 s  reads 5  re-impl 1.511e-03 m 0.000e+00 s  centre-LT 3.524e+01 m  occultation-CN 3.092e+01 m  vs XCN 1.483e+01 m
   off-nadir 90% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.151e-06 m 0.000e+00 s  centre-LT 1.151e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.151e-06 m
     LT     found 1  et-trgepc 3.679156303406e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.014e+03 m  vs NONE 1.962e+02 m
     LT+S   found 1  et-trgepc 3.679752349854e-03 s  reads 2  re-impl 1.642e-02 m 0.000e+00 s  centre-LT 1.015e+03 m  vs LT 1.901e+02 m
     CN     found 1  et-trgepc 3.679156303406e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.014e+03 m  occultation-CN 3.639e+02 m  vs LT 2.546e-01 m
@@ -32,7 +32,7 @@
     XCN    found 1  et-trgepc -3.680944442749e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.015e+03 m  occultation-CN 3.640e+02 m  vs XLT 2.546e-01 m
     XCN+S  found 1  et-trgepc -3.680348396301e-03 s  reads 5  re-impl 1.641e-02 m 0.000e+00 s  centre-LT 1.014e+03 m  occultation-CN 3.640e+02 m  vs XCN 1.902e+02 m
   1e-4 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 4.243e-05 m 0.000e+00 s  centre-LT 4.243e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.243e-05 m
     LT     found 1  et-trgepc 7.745981216431e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.316e+04 m  vs NONE 1.546e+04 m
     LT+S   found 1  et-trgepc 7.796406745911e-03 s  reads 2  re-impl 1.377e+00 m 0.000e+00 s  centre-LT 2.757e+04 m  vs LT 1.513e+04 m
     CN     found 1  et-trgepc 7.745504379272e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.302e+04 m  occultation-CN 4.224e+02 m  vs LT 1.399e+02 m
@@ -42,7 +42,7 @@
     XCN    found 1  et-trgepc -7.874608039856e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT miss  occultation-CN 4.266e+02 m  vs XLT 5.589e+00 m
     XCN+S  found 1  et-trgepc -7.800459861755e-03 s  reads 6  re-impl 1.379e+00 m 0.000e+00 s  centre-LT miss  occultation-CN 4.241e+02 m  vs XCN 2.224e+04 m
   1e-6 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 4.260e-04 m 0.000e+00 s  centre-LT 4.260e-04 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.260e-04 m
     LT     found 1  et-trgepc 7.830858230591e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.147e+04 m  vs NONE 3.912e+04 m
     LT+S   found 1  et-trgepc 7.957696914673e-03 s  reads 2  re-impl 1.245e+01 m 0.000e+00 s  centre-LT 5.564e+04 m  vs LT 3.802e+04 m
     CN     found 1  et-trgepc 7.829904556274e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.117e+04 m  occultation-CN 4.220e+02 m  vs LT 2.979e+02 m
@@ -74,7 +74,7 @@
 
 ## FOVLEO over the Earth (IAU_EARTH), et 828277921.000, limb at 1.214811979 rad from the centre direction
   nadir                 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.807e-05 m 0.000e+00 s  centre-LT 1.807e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.807e-05 m
     LT     found 1  et-trgepc 1.446604728699e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.810e+02 m  vs NONE 2.599e+01 m
     LT+S   found 1  et-trgepc 1.446604728699e-03 s  reads 2  re-impl 1.592e-03 m 0.000e+00 s  centre-LT 3.809e+02 m  vs LT 2.022e+01 m
     CN     found 1  et-trgepc 1.446604728699e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.810e+02 m  occultation-CN 3.810e+02 m  vs LT 2.996e-02 m
@@ -84,7 +84,7 @@
     XCN    found 1  et-trgepc -1.446485519409e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.809e+02 m  occultation-CN 3.809e+02 m  vs XLT 2.996e-02 m
     XCN+S  found 1  et-trgepc -1.446485519409e-03 s  reads 5  re-impl 1.592e-03 m 0.000e+00 s  centre-LT 3.809e+02 m  occultation-CN 3.809e+02 m  vs XCN 2.022e+01 m
   off-nadir 40% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.114e-05 m 0.000e+00 s  centre-LT 2.114e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.114e-05 m
     LT     found 1  et-trgepc 1.649022102356e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 5.789e+02 m  vs NONE 4.544e+01 m
     LT+S   found 1  et-trgepc 1.648902893066e-03 s  reads 2  re-impl 2.179e-03 m 0.000e+00 s  centre-LT 5.788e+02 m  vs LT 4.266e+01 m
     CN     found 1  et-trgepc 1.649022102356e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 5.789e+02 m  occultation-CN 5.063e+02 m  vs LT 5.251e-02 m
@@ -94,7 +94,7 @@
     XCN    found 1  et-trgepc -1.648664474487e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 5.788e+02 m  occultation-CN 5.062e+02 m  vs XLT 5.250e-02 m
     XCN+S  found 1  et-trgepc -1.648783683777e-03 s  reads 5  re-impl 2.179e-03 m 0.000e+00 s  centre-LT 5.789e+02 m  occultation-CN 5.062e+02 m  vs XCN 4.266e+01 m
   off-nadir 90% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 4.099e-05 m 0.000e+00 s  centre-LT 4.099e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.099e-05 m
     LT     found 1  et-trgepc 3.673076629639e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.552e+03 m  vs NONE 3.003e+02 m
     LT+S   found 1  et-trgepc 3.672122955322e-03 s  reads 2  re-impl 2.802e-04 m 0.000e+00 s  centre-LT 1.552e+03 m  vs LT 3.038e+02 m
     CN     found 1  et-trgepc 3.673076629639e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.553e+03 m  occultation-CN 5.552e+02 m  vs LT 4.088e-01 m
@@ -104,17 +104,17 @@
     XCN    found 1  et-trgepc -3.671169281006e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.551e+03 m  occultation-CN 5.550e+02 m  vs XLT 3.990e-01 m
     XCN+S  found 1  et-trgepc -3.672122955322e-03 s  reads 5  re-impl 2.778e-04 m 0.000e+00 s  centre-LT 1.552e+03 m  occultation-CN 5.550e+02 m  vs XCN 3.036e+02 m
   1e-4 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.330e-03 m 0.000e+00 s  centre-LT 1.330e-03 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.330e-03 m
     LT     found 1  et-trgepc 7.897496223450e-03 s  reads 3  re-impl 0.000e+00 m 0.000e+00 s  centre-LT miss  vs NONE 3.394e+04 m
     LT+S   found 1  et-trgepc 7.782936096191e-03 s  reads 3  re-impl 2.260e-01 m 0.000e+00 s  centre-LT miss  vs LT 3.437e+04 m
     CN     found 1  et-trgepc 7.897496223450e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT miss  occultation-CN 5.533e+02 m  vs LT 1.384e+01 m
     CN+S   found 1  et-trgepc 7.782816886902e-03 s  reads 7  re-impl 2.260e-01 m 0.000e+00 s  centre-LT miss  occultation-CN 5.494e+02 m  vs CN 3.436e+04 m
-    XLT    found 1  et-trgepc -7.720112800598e-03 s  reads 2  re-impl 2.614e-01 m -1.192e-07 s  centre-LT 2.790e+04 m  vs NONE 1.929e+04 m
+    XLT    found 1  et-trgepc -7.720112800598e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.790e+04 m  vs NONE 1.929e+04 m
     XLT+S  found 1  et-trgepc -7.786989212036e-03 s  reads 2  re-impl 2.362e-01 m 0.000e+00 s  centre-LT 3.459e+04 m  vs XLT 2.008e+04 m
     XCN    found 1  et-trgepc -7.719397544861e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.770e+04 m  occultation-CN 5.443e+02 m  vs XLT 2.031e+02 m
     XCN+S  found 1  et-trgepc -7.785916328430e-03 s  reads 6  re-impl 2.346e-01 m 0.000e+00 s  centre-LT 3.424e+04 m  occultation-CN 5.431e+02 m  vs XCN 1.994e+04 m
   1e-6 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.330e-02 m 0.000e+00 s  centre-LT 1.330e-02 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.330e-02 m
     LT     found 0
     LT+S   found 1  et-trgepc 7.936239242554e-03 s  reads 3  re-impl 1.368e+00 m 0.000e+00 s  centre-LT miss
     CN     found 0
@@ -146,7 +146,7 @@
 
 ## GEO over the Earth (ITRF93), et 825616800.000, limb at 0.151350717 rad from the centre direction
   nadir                 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.111e-05 m 0.000e+00 s  centre-LT 2.111e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.111e-05 m
     LT     found 1  et-trgepc 1.193598508835e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.970e+02 m  vs NONE 2.227e+03 m
     LT+S   found 1  et-trgepc 1.193598508835e-01 s  reads 2  re-impl 1.975e-01 m 0.000e+00 s  centre-LT 3.972e+02 m  vs LT 2.484e+03 m
     CN     found 1  et-trgepc 1.193598508835e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.970e+02 m  occultation-CN 3.970e+02 m  vs LT 3.113e-02 m
@@ -156,7 +156,7 @@
     XCN    found 1  et-trgepc -1.193788051605e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.970e+02 m  occultation-CN 3.970e+02 m  vs XLT 3.336e-02 m
     XCN+S  found 1  et-trgepc -1.193788051605e-01 s  reads 5  re-impl 1.975e-01 m 0.000e+00 s  centre-LT 3.968e+02 m  occultation-CN 3.968e+02 m  vs XCN 2.484e+03 m
   off-nadir 40% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.111e-05 m 0.000e+00 s  centre-LT 2.111e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.111e-05 m
     LT     found 1  et-trgepc 1.208852529526e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.008e+02 m  vs NONE 2.453e+03 m
     LT+S   found 1  et-trgepc 1.208875179291e-01 s  reads 2  re-impl 2.079e-01 m 0.000e+00 s  centre-LT 4.010e+02 m  vs LT 2.696e+03 m
     CN     found 1  et-trgepc 1.208852529526e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.007e+02 m  occultation-CN 3.955e+02 m  vs LT 3.869e-02 m
@@ -166,7 +166,7 @@
     XCN    found 1  et-trgepc -1.209083795547e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.008e+02 m  occultation-CN 3.955e+02 m  vs XLT 3.875e-02 m
     XCN+S  found 1  et-trgepc -1.209061145782e-01 s  reads 5  re-impl 2.079e-01 m 0.000e+00 s  centre-LT 4.006e+02 m  occultation-CN 3.953e+02 m  vs XCN 2.697e+03 m
   off-nadir 90% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.111e-05 m 0.000e+00 s  centre-LT 2.111e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.111e-05 m
     LT     found 1  et-trgepc 1.300581693649e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.821e+02 m  vs NONE 4.702e+03 m
     LT+S   found 1  et-trgepc 1.300710439682e-01 s  reads 2  re-impl 3.587e-01 m 0.000e+00 s  centre-LT 3.826e+02 m  vs LT 4.863e+03 m
     CN     found 1  et-trgepc 1.300581693649e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.820e+02 m  occultation-CN 3.344e+02 m  vs LT 6.460e-02 m
@@ -176,9 +176,9 @@
     XCN    found 1  et-trgepc -1.301032304764e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.823e+02 m  occultation-CN 3.344e+02 m  vs XLT 6.479e-02 m
     XCN+S  found 1  et-trgepc -1.300902366638e-01 s  reads 5  re-impl 3.586e-01 m 0.000e+00 s  centre-LT 3.818e+02 m  occultation-CN 3.341e+02 m  vs XCN 4.870e+03 m
   1e-4 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.117e-05 m 0.000e+00 s  centre-LT 2.117e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.117e-05 m
     LT     found 1  et-trgepc 1.380687952042e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 8.549e+02 m  vs NONE 5.058e+04 m
-    LT+S   found 1  et-trgepc 1.382372379303e-01 s  reads 2  re-impl 4.106e+00 m 0.000e+00 s  centre-LT 9.786e+02 m  vs LT 5.060e+04 m
+    LT+S   found 1  et-trgepc 1.382372379303e-01 s  reads 2  re-impl 4.058e+00 m 0.000e+00 s  centre-LT 9.786e+02 m  vs LT 5.060e+04 m
     CN     found 1  et-trgepc 1.380687952042e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 8.539e+02 m  occultation-CN 3.128e+02 m  vs LT 9.939e-01 m
     CN+S   found 1  et-trgepc 1.382372379303e-01 s  reads 5  re-impl 4.106e+00 m 0.000e+00 s  centre-LT 9.773e+02 m  occultation-CN 3.169e+02 m  vs CN 5.060e+04 m
     XLT    found 1  et-trgepc -1.384760141373e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.239e+03 m  vs NONE 6.558e+04 m
@@ -186,13 +186,13 @@
     XCN    found 1  et-trgepc -1.384760141373e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.241e+03 m  occultation-CN 3.133e+02 m  vs XLT 2.435e+00 m
     XCN+S  found 1  et-trgepc -1.382575035095e-01 s  reads 5  re-impl 4.143e+00 m -1.192e-07 s  centre-LT 9.711e+02 m  occultation-CN 3.090e+02 m  vs XCN 6.559e+04 m
   1e-6 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 2.639e-05 m 0.000e+00 s  centre-LT 2.639e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.639e-05 m
     LT     found 1  et-trgepc 1.384623050690e-01 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.249e+03 m  vs NONE 1.397e+05 m
-    LT+S   found 1  et-trgepc 1.389286518097e-01 s  reads 2  re-impl 4.195e+01 m 1.192e-07 s  centre-LT 6.311e+03 m  vs LT 1.399e+05 m
+    LT+S   found 1  et-trgepc 1.389286518097e-01 s  reads 2  re-impl 4.145e+01 m 1.192e-07 s  centre-LT 6.311e+03 m  vs LT 1.399e+05 m
     CN     found 1  et-trgepc 1.384623050690e-01 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.246e+03 m  occultation-CN 3.126e+02 m  vs LT 2.473e+00 m
     CN+S   found 1  et-trgepc 1.389284133911e-01 s  reads 6  re-impl 4.130e+01 m 1.192e-07 s  centre-LT 6.225e+03 m  occultation-CN 3.520e+02 m  vs CN 1.398e+05 m
     XLT    found 0
-    XLT+S  found 1  et-trgepc -1.389490365982e-01 s  reads 2  re-impl 4.085e+01 m -1.192e-07 s  centre-LT 8.167e+03 m
+    XLT+S  found 1  et-trgepc -1.389490365982e-01 s  reads 2  re-impl 4.133e+01 m -1.192e-07 s  centre-LT 8.167e+03 m
     XCN    found 0
     XCN+S  found 1  et-trgepc -1.389486789703e-01 s  reads 6  re-impl 4.114e+01 m -1.192e-07 s  centre-LT 8.278e+03 m  occultation-CN 2.739e+02 m
   1e-6 rad outside limb 
@@ -218,7 +218,7 @@
 
 ## LRO over the Moon, et 758592000.000, limb at 1.285759639 rad from the centre direction
   nadir                 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 8.117e-06 m 0.000e+00 s  centre-LT 8.117e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 8.117e-06 m
     LT     found 1  et-trgepc 2.436637878418e-04 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.712e+02 m  vs NONE 7.200e+00 m
     LT+S   found 1  et-trgepc 2.436637878418e-04 s  reads 2  re-impl 5.854e-05 m 0.000e+00 s  centre-LT 1.712e+02 m  vs LT 7.084e+00 m
     CN     found 1  et-trgepc 2.436637878418e-04 s  reads 4  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.712e+02 m  occultation-CN 1.712e+02 m  vs LT 0.000e+00 m
@@ -228,7 +228,7 @@
     XCN    found 1  et-trgepc -2.436637878418e-04 s  reads 4  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.712e+02 m  occultation-CN 1.712e+02 m  vs XLT 0.000e+00 m
     XCN+S  found 1  et-trgepc -2.436637878418e-04 s  reads 4  re-impl 5.861e-05 m 0.000e+00 s  centre-LT 1.712e+02 m  occultation-CN 1.712e+02 m  vs XCN 7.084e+00 m
   off-nadir 40% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 7.492e-06 m 0.000e+00 s  centre-LT 7.492e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.492e-06 m
     LT     found 1  et-trgepc 2.818107604980e-04 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.714e+02 m  vs NONE 8.386e+00 m
     LT+S   found 1  et-trgepc 2.818107604980e-04 s  reads 2  re-impl 1.160e-05 m 0.000e+00 s  centre-LT 1.714e+02 m  vs LT 8.278e+00 m
     CN     found 1  et-trgepc 2.818107604980e-04 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.714e+02 m  occultation-CN 1.481e+02 m  vs LT 3.547e-03 m
@@ -238,7 +238,7 @@
     XCN    found 1  et-trgepc -2.818107604980e-04 s  reads 4  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.714e+02 m  occultation-CN 1.481e+02 m  vs XLT 0.000e+00 m
     XCN+S  found 1  et-trgepc -2.818107604980e-04 s  reads 4  re-impl 1.153e-05 m 0.000e+00 s  centre-LT 1.714e+02 m  occultation-CN 1.481e+02 m  vs XCN 8.278e+00 m
   off-nadir 90% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 6.646e-06 m 0.000e+00 s  centre-LT 6.646e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 6.646e-06 m
     LT     found 1  et-trgepc 6.929636001587e-04 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.706e+02 m  vs NONE 2.211e+01 m
     LT+S   found 1  et-trgepc 6.929636001587e-04 s  reads 2  re-impl 2.822e-04 m 0.000e+00 s  centre-LT 1.707e+02 m  vs LT 2.226e+01 m
     CN     found 1  et-trgepc 6.929636001587e-04 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.706e+02 m  occultation-CN 5.536e+01 m  vs LT 7.606e-03 m
@@ -248,7 +248,7 @@
     XCN    found 1  et-trgepc -6.929636001587e-04 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.707e+02 m  occultation-CN 5.536e+01 m  vs XLT 3.795e-03 m
     XCN+S  found 1  et-trgepc -6.929636001587e-04 s  reads 5  re-impl 2.820e-04 m 0.000e+00 s  centre-LT 1.707e+02 m  occultation-CN 5.536e+01 m  vs XCN 2.226e+01 m
   1e-4 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.039e-04 m 0.000e+00 s  centre-LT 1.039e-04 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.039e-04 m
     LT     found 1  et-trgepc 1.652002334595e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.766e+03 m  vs NONE 7.221e+02 m
     LT+S   found 1  et-trgepc 1.654624938965e-03 s  reads 2  re-impl 1.215e-02 m 0.000e+00 s  centre-LT 1.864e+03 m  vs LT 8.136e+02 m
     CN     found 1  et-trgepc 1.651883125305e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.764e+03 m  occultation-CN 2.001e+01 m  vs LT 2.445e+00 m
@@ -258,7 +258,7 @@
     XCN    found 1  et-trgepc -1.656889915466e-03 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.307e+03 m  occultation-CN 2.002e+01 m  vs XLT 3.649e+00 m
     XCN+S  found 1  et-trgepc -1.654028892517e-03 s  reads 5  re-impl 1.194e-02 m 0.000e+00 s  centre-LT 2.128e+03 m  occultation-CN 2.000e+01 m  vs XCN 8.568e+02 m
   1e-6 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.038e-03 m 0.000e+00 s  centre-LT 1.038e-03 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.038e-03 m
     LT     found 1  et-trgepc 1.682639122009e-03 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.940e+03 m  vs NONE 3.332e+03 m
     LT+S   found 0
     CN     found 1  et-trgepc 1.682519912720e-03 s  reads 6  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.924e+03 m  occultation-CN 1.992e+01 m  vs LT 1.664e+01 m
@@ -290,17 +290,17 @@
 
 ## DSS-13 to the Moon (site), et 758991600.000, limb at 0.004614358 rad from the centre direction
   nadir                 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 4.689e-06 m 0.000e+00 s  centre-LT 4.689e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.689e-06 m
     LT     found 1  et-trgepc 1.250260710716e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.940e+01 m  vs NONE 1.713e+04 m
     LT+S   found 1  et-trgepc 1.250260472298e+00 s  reads 2  re-impl 1.492e+00 m 0.000e+00 s  centre-LT 7.790e+01 m  vs LT 1.630e+04 m
     CN     found 1  et-trgepc 1.250260710716e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.941e+01 m  occultation-CN 7.941e+01 m  vs LT 8.168e-03 m
     CN+S   found 1  et-trgepc 1.250260472298e+00 s  reads 5  re-impl 1.492e+00 m 0.000e+00 s  centre-LT 7.791e+01 m  occultation-CN 7.791e+01 m  vs CN 1.630e+04 m
     XLT    found 1  et-trgepc -1.250031948090e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.940e+01 m  vs NONE 1.713e+04 m
-    XLT+S  found 1  et-trgepc -1.250031709671e+00 s  reads 2  re-impl 1.494e+00 m 0.000e+00 s  centre-LT 8.090e+01 m  vs XLT 1.630e+04 m
+    XLT+S  found 1  et-trgepc -1.250031709671e+00 s  reads 2  re-impl 1.492e+00 m 0.000e+00 s  centre-LT 8.090e+01 m  vs XLT 1.630e+04 m
     XCN    found 1  et-trgepc -1.250031948090e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.939e+01 m  occultation-CN 7.939e+01 m  vs XLT 6.544e-03 m
     XCN+S  found 1  et-trgepc -1.250031709671e+00 s  reads 5  re-impl 1.492e+00 m 0.000e+00 s  centre-LT 8.089e+01 m  occultation-CN 8.089e+01 m  vs XCN 1.630e+04 m
   off-nadir 40% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 4.912e-06 m 0.000e+00 s  centre-LT 4.912e-06 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.912e-06 m
     LT     found 1  et-trgepc 1.250751137733e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.374e+01 m  vs NONE 1.737e+04 m
     LT+S   found 1  et-trgepc 1.250742793083e+00 s  reads 2  re-impl 1.511e+00 m 0.000e+00 s  centre-LT 7.222e+01 m  vs LT 1.652e+04 m
     CN     found 1  et-trgepc 1.250751137733e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.375e+01 m  occultation-CN 7.372e+01 m  vs LT 8.290e-03 m
@@ -310,8 +310,8 @@
     XCN    found 1  et-trgepc -1.250504970551e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 7.373e+01 m  occultation-CN 7.370e+01 m  vs XLT 6.600e-03 m
     XCN+S  found 1  et-trgepc -1.250512719154e+00 s  reads 5  re-impl 1.511e+00 m 0.000e+00 s  centre-LT 7.525e+01 m  occultation-CN 7.522e+01 m  vs XCN 1.649e+04 m
   off-nadir 90% of limb 
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 8.074e-06 m 0.000e+00 s  centre-LT 8.074e-06 m
-    LT     found 1  et-trgepc 1.253561973572e+00 s  reads 2  re-impl 2.075e-03 m 0.000e+00 s  centre-LT 4.315e+01 m  vs NONE 2.150e+04 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 8.074e-06 m
+    LT     found 1  et-trgepc 1.253561973572e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.315e+01 m  vs NONE 2.150e+04 m
     LT+S   found 1  et-trgepc 1.253522038460e+00 s  reads 2  re-impl 1.843e+00 m 0.000e+00 s  centre-LT 4.128e+01 m  vs LT 2.030e+04 m
     CN     found 1  et-trgepc 1.253561973572e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.315e+01 m  occultation-CN 4.296e+01 m  vs LT 4.124e-03 m
     CN+S   found 1  et-trgepc 1.253522038460e+00 s  reads 5  re-impl 1.843e+00 m 0.000e+00 s  centre-LT 4.129e+01 m  occultation-CN 4.110e+01 m  vs CN 2.030e+04 m
@@ -320,7 +320,7 @@
     XCN    found 1  et-trgepc -1.253249049187e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 4.313e+01 m  occultation-CN 4.295e+01 m  vs XLT 5.972e-03 m
     XCN+S  found 1  et-trgepc -1.253286957741e+00 s  reads 5  re-impl 1.840e+00 m 0.000e+00 s  centre-LT 4.499e+01 m  occultation-CN 4.481e+01 m  vs XCN 1.995e+04 m
   1e-4 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.577e-05 m 0.000e+00 s  centre-LT 1.577e-05 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.577e-05 m
     LT     found 1  et-trgepc 1.254945158958e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.249e+01 m  vs NONE 3.507e+04 m
     LT+S   found 1  et-trgepc 1.254850149155e+00 s  reads 2  re-impl 2.890e+00 m 0.000e+00 s  centre-LT 2.955e+01 m  vs LT 3.290e+04 m
     CN     found 1  et-trgepc 1.254945158958e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.250e+01 m  occultation-CN 3.212e+01 m  vs LT 6.938e-03 m
@@ -330,7 +330,7 @@
     XCN    found 1  et-trgepc -1.254522681236e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 3.243e+01 m  occultation-CN 3.211e+01 m  vs XLT 5.921e-03 m
     XCN+S  found 1  et-trgepc -1.254607319832e+00 s  reads 5  re-impl 2.861e+00 m 0.000e+00 s  centre-LT 3.533e+01 m  occultation-CN 3.499e+01 m  vs XCN 3.020e+04 m
   1e-6 rad inside limb  
-    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 1  re-impl 1.533e-04 m 0.000e+00 s  centre-LT 1.533e-04 m
+    NONE   found 1  et-trgepc 0.000000000000e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 1.533e-04 m
     LT     found 0
     LT+S   found 0
     CN     found 0
@@ -345,8 +345,8 @@
     LT+S   found 0
     CN     found 0
     CN+S   found 0
-    XLT    found 1  et-trgepc -1.255346179008e+00 s  reads 2  re-impl 7.094e-03 m 0.000e+00 s  centre-LT 2.895e+01 m
-    XLT+S  found 1  et-trgepc -1.255769968033e+00 s  reads 2  re-impl 6.957e+01 m -2.384e-07 s  centre-LT 1.064e+02 m  vs XLT 1.281e+05 m
+    XLT    found 1  et-trgepc -1.255346179008e+00 s  reads 2  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.895e+01 m
+    XLT+S  found 1  et-trgepc -1.255769968033e+00 s  reads 2  re-impl 6.941e+01 m -2.384e-07 s  centre-LT 1.064e+02 m  vs XLT 1.281e+05 m
     XCN    found 1  et-trgepc -1.255346179008e+00 s  reads 5  re-impl 0.000e+00 m 0.000e+00 s  centre-LT 2.893e+01 m  occultation-CN 2.813e+01 m  vs XLT 1.427e-02 m
     XCN+S  found 1  et-trgepc -1.255769968033e+00 s  reads 5  re-impl 6.941e+01 m -2.384e-07 s  centre-LT 1.062e+02 m  occultation-CN 9.755e+01 m  vs XCN 1.281e+05 m
   1e-3 rad outside (miss)
@@ -362,11 +362,11 @@
 
 # Worst differences from sincpt_c over every found case (point m, target epoch s, found mismatches)
   miss rule ray point nearest the ellipsoid  extra step on a miss 0: point 5.435e+02 m, epoch 1.788e-06 s, found mismatches 0
-  miss rule ray point nearest the ellipsoid  extra step on a miss 1: point 6.957e+01 m, epoch 2.384e-07 s, found mismatches 0
+  miss rule ray point nearest the ellipsoid  extra step on a miss 1: point 6.941e+01 m, epoch 2.384e-07 s, found mismatches 0
   miss rule ellipsoid point nearest the ray  extra step on a miss 0: point 5.435e+02 m, epoch 1.788e-06 s, found mismatches 0
-  miss rule ellipsoid point nearest the ray  extra step on a miss 1: point 6.957e+01 m, epoch 2.384e-07 s, found mismatches 0
+  miss rule ellipsoid point nearest the ray  extra step on a miss 1: point 6.941e+01 m, epoch 2.384e-07 s, found mismatches 0
   miss rule unit-sphere closest approach     extra step on a miss 0: point 5.435e+02 m, epoch 1.788e-06 s, found mismatches 0
-  miss rule unit-sphere closest approach     extra step on a miss 1: point 6.957e+01 m, epoch 2.384e-07 s, found mismatches 0
+  miss rule unit-sphere closest approach     extra step on a miss 1: point 6.941e+01 m, epoch 2.384e-07 s, found mismatches 0
   the epoch of the final read as target epoch instead (rule R5's alternative): 1.867e-04 s
 
 # ilumin_c at sincpt_c's point: |angle - ilumin| (rad) for the Sun read (0) from the centre with the correction, (1) from the centre geometric, (2) from the surface point with the correction
@@ -484,6 +484,6 @@
   worst point difference 5.995e-02 m
 
 # Cost of one sincpt_c call (CN+S, FOVLEO nadir), and of LT, NONE
-  NONE  10.90 us per call
-  LT    12.79 us per call
-  CN+S  15.10 us per call
+  NONE  11.73 us per call
+  LT    13.13 us per call
+  CN+S  15.52 us per call
