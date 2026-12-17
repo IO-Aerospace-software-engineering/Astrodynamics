@@ -324,7 +324,7 @@ within 1.5e-13 rad and the range rate within 4.8e-10 m/s of the state of `spkezr
 of the station's WGS84 coordinates (LRO within 3.8e-16 rad; the Moon seen from a site, which the library corrects on its
 reference-body path as `spkaps`, within 1.5e-13 rad), and for sites built from coordinates on the equator, at both poles
 and at −117°, 34°, 1000 m, on WGS84, within 1.2e-13 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
-(`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI run 50045422244).
+(`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI runs 50045422244 and, on WGS84, 50164602890).
 
 ```csharp
 // Inputs: site (Site), spacecraft (ILocalizable), epoch (Time), window (Window)

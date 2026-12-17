@@ -37,9 +37,9 @@ public class TopocentricStateTests
     // 1.378e-13 relative (Linux, Windows; macOS 1.377e-13), 4.759e-10 m/s (macOS; Linux and Windows 4.732e-10), the Moon
     // with a light-time correction, which the library corrects on its reference-body path as spkaps (#491; LRO, read by
     // spkezr_c, within 3.8e-16 rad). The sites from coordinates on WGS84, the Earth's geodetic datum since #995 (decided by
-    // S. Guillet, 2026-12-17; the references of tools/topocentric_reference --datum wgs84), measured on Linux x64:
-    // 1.114e-13 rad, 6.549e-12 relative, 1.214e-7 m/s, against azlcpo_c 1.110e-13 rad and 1.432e-14 relative in range (on
-    // the ellipsoid of pck00011 before: 9.633e-14 rad, 6.554e-12, 1.214e-7 m/s, 9.301e-14 rad and 1.025e-14, the three)
+    // S. Guillet, 2026-12-17; the references of tools/topocentric_reference --datum wgs84; CI run 50164602890,
+    // the three): 1.114e-13 rad, 6.549e-12 relative, 1.214e-7 m/s, against azlcpo_c 1.110e-13 rad and 1.432e-14 relative in
+    // range (on the ellipsoid of pck00011 before: 9.633e-14 rad, 6.554e-12, 1.214e-7 m/s, 9.301e-14 rad and 1.025e-14)
     private const double KernelPositionAngle = 3.0e-13;
     private const double KernelVelocityRelative = 2.8e-13;
     private const double KernelRangeRate = 9.6e-10;
