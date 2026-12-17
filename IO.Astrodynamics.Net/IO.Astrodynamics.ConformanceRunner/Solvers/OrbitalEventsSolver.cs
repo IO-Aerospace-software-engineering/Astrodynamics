@@ -75,7 +75,9 @@ public class OrbitalEventsSolver : ICategorySolver
                 case OrbitalEventRequest.Altitude:
                     var above = center.FindCoordinateWindows(window, spacecraft, center.Frame, CoordinateSystem.Geodetic, Coordinate.Altitude,
                         RelationalOperator.GreaterThan, UnitConversion.KmToM(request.ValueKm!.Value),
-                        new WindowSearchOptions { Step = step, Aberration = Aberration.None }).ToList();
+                        // The altitude above the body's radii, the pck00011 ellipsoid of the references (#995: the Earth's
+                        // geodetic datum is WGS84 when none is given)
+                        new WindowSearchOptions { Step = step, Aberration = Aberration.None, Datum = ReferenceEllipsoid.Of(center) }).ToList();
                     if (request.Direction != OrbitalEventRequest.Down)
                     {
                         Add(outputs, "altitude_up", Crossings(above, window, true), window.StartDate);

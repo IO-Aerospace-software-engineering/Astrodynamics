@@ -75,7 +75,10 @@ public class GroundStationSolver : ICategorySolver
             new Planetodetic(
                 UnitConversion.DegToRad(inputs.Location.LongitudeDeg),
                 UnitConversion.DegToRad(inputs.Location.LatitudeDeg),
-                UnitConversion.KmToM(inputs.Location.HeightKm)));
+                UnitConversion.KmToM(inputs.Location.HeightKm),
+                // The case's coordinates are on the body's radii, the ellipsoid CheckEllipsoid compared (#995: the Earth's
+                // geodetic datum is WGS84 when none is given)
+                ReferenceEllipsoid.Of(earth)));
         var occulters = inputs.OccultingBodies.Select(Occulter).ToList();
 
         var window = new Window(EpochParser.Parse(inputs.SearchWindow.Start), EpochParser.Parse(inputs.SearchWindow.End));

@@ -17,7 +17,10 @@ namespace IO.Astrodynamics.Tests.Surface
             LaunchSite site = new LaunchSite(33,"l1", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 2.0, 3.0), new AzimuthRange(1.0, 2.0));
             Assert.Equal("l1", site.Name);
             Assert.Equal(TestHelpers.EarthAtJ2000, site.CelestialBody);
-            Assert.Equal(new Planetodetic(1.0, 2.0, 3.0), site.Planetodetic);
+            // The coordinates of a site carry their datum, the body's when given none (#995)
+            Assert.Equal(new Planetodetic(1.0, 2.0, 3.0, TestHelpers.EarthAtJ2000.GeodeticDatum), site.Planetodetic);
+            var gps = new LaunchSite(34, "l2", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 0.5, 3.0, ReferenceEllipsoid.Wgs84), new AzimuthRange(1.0, 2.0));
+            Assert.Same(ReferenceEllipsoid.Wgs84, gps.Planetodetic.Datum);
             Assert.Single(site.AzimuthRanges);
             Assert.Equal(new AzimuthRange(1.0, 2.0), site.AzimuthRanges.First());
         }

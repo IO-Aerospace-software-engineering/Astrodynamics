@@ -82,4 +82,21 @@ internal static class SitesPage
             new WindowSearchOptions { Step = TimeSpan.FromMinutes(10), Aberration = Aberration.LT });
         #endregion
     }
+
+    // docs/reference/sites.md, "The datum of the coordinates"
+    internal static void Block03(CelestialBody earth, StateVector state)
+    {
+        #region docs/reference/sites.md:3
+        // Inputs: earth (CelestialBody), state (StateVector about the Earth)
+        // A launch pad from its GPS coordinates
+        var pad = new Site(1, "PAD", earth,
+            new Planetodetic(-80.6 * Constants.Deg2Rad, 28.6 * Constants.Deg2Rad, 3.0, ReferenceEllipsoid.Wgs84));
+        // The coordinates of a spacecraft as a GPS receiver gives them: WGS84, the Earth's geodetic datum
+        Planetodetic gps = state.ToPlanetodetic();
+        // On the PCK ellipsoid of the Earth, its shape
+        Planetodetic onShape = state.ToPlanetodetic(ReferenceEllipsoid.Of(earth));
+        // The same point, about 0.4 m higher above the PCK ellipsoid than above WGS84
+        Planetodetic converted = gps.ToDatum(ReferenceEllipsoid.Of(earth));
+        #endregion
+    }
 }

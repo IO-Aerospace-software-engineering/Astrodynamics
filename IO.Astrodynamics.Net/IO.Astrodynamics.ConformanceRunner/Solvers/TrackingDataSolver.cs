@@ -58,7 +58,10 @@ public class TrackingDataSolver : ICategorySolver
             new Planetodetic(
                 UnitConversion.DegToRad(inputs.Location.LongitudeDeg),
                 UnitConversion.DegToRad(inputs.Location.LatitudeDeg),
-                UnitConversion.KmToM(inputs.Location.HeightKm)));
+                UnitConversion.KmToM(inputs.Location.HeightKm),
+                // The case's coordinates are on the body's radii, the ellipsoid CheckEllipsoid compared (#995: the Earth's
+                // geodetic datum is WGS84 when none is given)
+                ReferenceEllipsoid.Of(earth)));
 
         // Create kernel-backed spacecraft
         var windowStart = EpochParser.Parse(inputs.SearchWindow.Start);
