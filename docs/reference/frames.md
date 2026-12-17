@@ -168,8 +168,8 @@ under those names.
 | Frame | Description |
 |-------|-------------|
 | `Frame.GCRF` | ICRS axes centred on the Earth: same axes as `Frame.ICRF` |
-| `Frame.CIRS` | Celestial intermediate reference system using CIO-based precession-nutation |
-| `Frame.TIRS` | Terrestrial intermediate reference system adding Earth rotation angle |
+| `Frame.CIRS` | Celestial intermediate reference system using CIO-based precession-nutation (IAU 2006/2000B); `new CirsFrame(eop)` takes IAU 2006/2000A with the celestial pole offsets of its parameters |
+| `Frame.TIRS` | Terrestrial intermediate reference system adding Earth rotation angle (IAU 2006/2000B, UT1 = UTC); `new TirsFrame(eop)` takes UT1, IAU 2006/2000A and the offsets of its parameters |
 | `ItrsFrame` | International terrestrial reference system: TIRS turned by the polar motion of its Earth orientation parameters (see [The ITRS](#the-itrs)) |
 
 `Frame.TIRS` uses `NullEop`, which returns zero for UT1-UTC and polar motion. Construct
@@ -179,6 +179,21 @@ reads, when you need real Earth orientation data. Without it, TIRS is off by the
 from 2000 to 2026). TIRS applies no polar motion, whatever its provider: with the real UT1 it is up to 17 m from the
 ITRS on the ground; `ItrsFrame` adds the pole. See
 [Accuracy Without EOP](../standards-and-units.md#accuracy-without-eop).
+
+**The model follows the data** ([#993](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/993)).
+A frame of the chain built with Earth orientation parameters other than `NullEop` (`new CirsFrame(eop)`,
+`new TirsFrame(eop)`, `new ItrsFrame(eop)`) is the IERS conventional rotation of the IERS Conventions (2010), chapter 5:
+the precession-nutation of IAU 2006/2000A (the 1365 terms of IAU 2000A nutation with the P03 adjustments, the route of
+SOFA's `iauC2t06a`), the celestial pole offsets dX, dY of the parameters added to the CIP X, Y (`GetDX`, `GetDY`; s from
+the model's X, Y). Without them (`Frame.CIRS`, `Frame.TIRS`, the parameterless constructors, `NullEop`), the IAU 2006/2000B
+chain as before, bit for bit, since UT1 = UTC alone is 314 m off and the IAU 2000A nutation, up to 29.8 mm from 2000B, buys
+nothing there. `TemeFrame` keeps IAU 2006/2000B whatever its provider: TEME is defined by GMST82 and its PEF, and SGP4's
+own error is kilometres. A provider of the application's own (a constant UT1, a wrapper) takes the IAU 2000A route with
+the offsets it returns: `GetDX` and `GetDY` are 0 by default, so a wrapper forwards them. A frame is its name (#562):
+`Frame.CIRS` and `new CirsFrame(eop)`, up to 3 to 4 cm apart on the ground, are equal, `ToFrame` between them is the
+identity, `Frame.CIRS` → `new TirsFrame(eop)` is no longer R3(ERA) alone, and `new TemeFrame(eop)` →
+`new TirsFrame(eop)` no longer R3(GMST82) alone: keep one instance per provider. One IAU 2000A evaluation costs about
+three IAU 2000B ones (see [The cost of an orientation](#the-cost-of-an-orientation)).
 
 Inside a UTC leap second (23:59:60.f, which no UTC label holds), UT1 is that of IAU SOFA `iauUtcut1`: the UTC of the
 instant, the label of the second before plus one second, plus UT1 − UTC read at that label, the day of the leap second
@@ -211,36 +226,62 @@ rate of the pole itself, about 1e-13 rad/s, is left out, as the CIP's is for TIR
 
 | Members | Description |
 |---------|-------------|
-| `ItrsFrame(IEarthOrientationParameters eop)` | The ITRS of the parameters; `ArgumentNullException` for none (`NullEop.Instance`, given explicitly, makes it TIRS turned by `s'` alone) |
-| `IersEarthOrientationParameters.Load`, `Parse`, `TryLoad`, `TryParse` | Read an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`) or a `finals.all` of the same layout, blank rows before the first day skipped (`TryLoad` false for a missing file or a bad format, as `Tle.TryLoad`); a malformed line, a gap, a row with values after the end of the series, a jump of UT1 − TAI above 0.5 s or fewer than 4 days throw `FormatException` naming the line |
-| `IersEarthOrientationParameters.Coverage` | The days of the series in UTC, closed: an epoch outside throws `InvalidOperationException` |
-| `IersEarthOrientationParameters.PredictionStart` | The first day of Bulletin A's predictions (flag P), null when none |
-| `IersEarthOrientationParameters.GetDeltaUT1`, `GetXp`, `GetYp` | UT1 − UTC (s) and the pole (rad) at an epoch of any scale, interpolated |
+| `ItrsFrame(IEarthOrientationParameters eop)` | The ITRS of the parameters, the IERS conventional rotation; `ArgumentNullException` for none (`NullEop.Instance`, given explicitly, makes it the IAU 2006/2000B TIRS turned by `s'` alone) |
+| `CirsFrame(IEarthOrientationParameters eop)` | The CIRS of IAU 2006/2000A with the parameters' dX, dY (#993); null or `NullEop` the IAU 2006/2000B CIRS |
+| `IersEarthOrientationParameters.Load`, `Parse`, `TryLoad`, `TryParse` | Read an IERS `finals2000A` file (`finals2000A.all`, `.data`, `.daily`), blank rows before the first day skipped (`TryLoad` false for a missing file or a bad format, as `Tle.TryLoad`); a malformed line, a gap, a row with values after the end of the series, a jump of UT1 − TAI above 0.5 s or fewer than 4 days throw `FormatException` naming the line, and so do a row with dX and not dY or the reverse, offsets after a day of the series without them, fewer than 4 days of offsets and an offset above 20 mas, which marks a `finals.all` file (#993) |
+| `IersEarthOrientationParameters.Coverage` | The days of the pole and UT1 in UTC, closed: an epoch outside throws `InvalidOperationException` |
+| `IersEarthOrientationParameters.PredictionStart` | The first day of Bulletin A's predictions of the pole or UT1 (flag P), null when none |
+| `IersEarthOrientationParameters.GetDeltaUT1`, `GetXp`, `GetYp` | UT1 − UTC (s) and the pole (rad) at an epoch of any scale, interpolated, the sub-daily terms added |
+| `IersEarthOrientationParameters.GetDX`, `GetDY` | The celestial pole offsets (rad) at an epoch of any scale, interpolated, the first value held before their days and the last after them; 0 for a file without them (#993) |
+| `IEarthOrientationParameters.GetDX`, `GetDY` | The offsets of a provider, 0 by default (#993) |
 
-**The data.** `IersEarthOrientationParameters` reads the polar motion and UT1 − UTC of IERS Bulletin A from the files
-of the IERS Rapid Service/Prediction Centre at USNO (`https://maia.usno.navy.mil/ser7/`), a work of the U.S. government
-in the public domain (confirmed by S. Guillet, 2026-12-04): daily values since 1973 and a year of predictions. The
-library reads no network: the application downloads the file and refreshes it, as it does the SPICE kernels. The
-nutation offsets dX, dY are not read. Between the daily values, `x_p`, `y_p` and UT1 − TAI are interpolated by the
-4-point Lagrange window of the IERS program `interp.f` (shifted inward in the first and last interval), the leap
-seconds of the library's table removed at each node. Its diurnal and sub-diurnal ocean tide and libration terms are
-left out: tenths of a mas in the pole and tens of µs in UT1, a few cm on the ground (IERS Conventions 2010, §5.5.1 and
-§8.2, confirmed by S. Guillet, 2026-12-05), in none of the figures below. Rows without values before the first day are
-skipped. An epoch outside the file throws, so a light-time corrected read at the start of the coverage can fall just
-before it.
+**The data.** `IersEarthOrientationParameters` reads the polar motion, UT1 − UTC and the celestial pole offsets dX, dY
+of IERS Bulletin A from the `finals2000A` files of the IERS Rapid Service/Prediction Centre at USNO
+(`https://maia.usno.navy.mil/ser7/`), a work of the U.S. government in the public domain (confirmed by S. Guillet,
+2026-12-04): daily values since 1973 and a year of predictions. The application downloads the file and refreshes it, as
+it does the SPICE kernels: no file is embedded and the library reads no network (decided by S. Guillet, 2026-12-17).
+Between the daily values, `x_p`, `y_p`, UT1 − TAI, dX and dY are interpolated by the 4-point Lagrange window of the IERS
+program `interp.f` (shifted inward in the first and last interval), the leap seconds of the library's table removed at
+each node. Rows without values before the first day are skipped. An epoch outside the file throws, so a light-time
+corrected read at the start of the coverage can fall just before it.
 
-**Accuracy**, on the ground at the equatorial radius (`tools/eop_reference` and `ItrsFrameTests`, measured 2026-12-04):
+- **The offsets** (#993) are those of Bulletin A, columns 98–106 and 117–125, read as given, relative to IAU 2006/2000A
+  as those of IERS 20 C04: the readme of the file labels them "wrt IAU2000A Nutation", but they match C04's without
+  conversion, and converting them from IAU 2000A doubles their gap to C04 (218 against 97 µas RMS from 2023; the reference
+  to be verified by S. Guillet). They end 90 days after the last observed day, the pole and UT1 a year after: past their
+  last day the last value is held (about 5 mm RMS at a year, against 12 mm for zero), so `Coverage` stays that of the
+  pole and UT1. The Bulletin B columns are not read: before 2023 they are further from 20 C04 than Bulletin A, and
+  their offsets before 1984 are of another reference, up to 18.6 mas off (design of #993, decided by S. Guillet,
+  2026-12-17).
+- **A `finals.all` file is not read** (#993): its same columns hold the IAU 1980 nutation corrections dψ, dε, up to
+  125 mas (113 mas, 3.5 m, in January 2025), which no `finals2000A` file approaches (8.7 mas at most since 1973); an
+  offset above 20 mas throws `FormatException`.
+- **The sub-daily terms** (#993) are added after the interpolation, as `interp.f` adds them, since the IERS series leave
+  them out (IERS Conventions 2010, Eq. 5.11, §5.5.1.1, §5.5.3.1): the diurnal and semi-diurnal ocean tides of `x_p`,
+  `y_p` and UT1 (Tables 8.2a, 8.2b, 8.3a and 8.3b, the 71 terms of `interp.f`'s `PMUT1_OCEANS`), the diurnal libration of
+  the pole (Table 5.1a, `PM_GRAVI`) and the libration of UT1 (Table 5.1b, the Conventions' `UTLIBR`), all at the UTC MJD
+  of the interpolation, as `interp.f`: up to 0.95 mas in the pole and 90 µs in UT1, 4.8 cm on the ground (RMS 1.7 cm),
+  within 1.8e-12 µas and 1.4e-13 µs of the IERS routines compiled with gfortran (`tools/subdaily_eop_reference`). Their
+  coefficients are those of the IERS routines; their use, carried as numbers in code, confirmed by S. Guillet,
+  2026-12-17. The getters return the values to apply, so a provider of the application's own returns them with its
+  sub-daily terms, or the rotation goes without them.
+
+**Accuracy**, on the ground at the equatorial radius (`tools/eop_reference`, `tools/sofa_reference/itrs_ref.c` and
+`ItrsFrameTests`, measured 2026-12-16 and 2026-12-17):
 
 | Against | EOP, span | Largest |
 |---------|-----------|---------|
-| SOFA's IERS conventional rotation (IAU 2006/2000A with dX/dY) | IERS 20 C04, 2000 to 2026 | 1.16 mas, 3.6 cm (most of it the dX/dY left out) |
-| SOFA's IAU 2006/2000A rotation without dX/dY | finals2000A, 2025 to 2027 | 0.82 mas, 2.5 cm |
-| SOFA emulating the library's model (IAU 2006 precession, IAU 2000B nutation with the P03 adjustments), the same EOP (measured 2026-12-05, after [#908](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/908)) | finals2000A, 2025 to 2027 | 8.4e-12 rad, 0.05 mm (the resolution of the dates; 1.0e-9 rad, 6.5 mm, before #908) |
-| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 27 cm |
+| SOFA's IERS conventional rotation (the route of `iauC2t06a`, IAU 2006/2000A, dX/dY), the same EOP, sub-daily terms included on both sides | finals2000A, 2016-12 to 2017-01 and 2025-01 to 2027-12 | 8.4e-12 rad, 0.05 mm (the resolution of the dates); CIRS 1.1e-14 rad |
+| SOFA's IERS conventional rotation with the EOP of IERS 20 C04, no sub-daily terms on either side | finals2000A's Bulletin A, 2010 to 2026 | 2.31 mas, 7.2 cm (RMS 1.16 cm), Bulletin A's own UT1 against C04 (2023 to 2026: 1.34 mas, 4.2 cm, RMS 1.23 cm; 1.64 and 1.81 cm RMS before #993) |
+| SPICE `ITRF93` of `earth_latest_high_prec.bpc` (IAU 1976/1980 theory, JPL's EOP) | finals2000A, 2016-12 to 2026-02 | 8.7 mas, 28 cm |
 | Bulletin A's past values against IERS 20 C04 | 2000 to 2026 | 7.8 cm |
 | Bulletin A's predictions, the 1σ of its own formulas (Bulletin A of 2026-12-03, confirmed by S. Guillet, 2026-12-05) | | about 1.5 m at 30 days, 3.4 m at 90 days, 10 m at a year |
 | `new TirsFrame(eop)`, real UT1 and no polar motion | IERS 20 C04, 2000 to 2026 | 17 m |
 | `Frame.TIRS`, UT1 = UTC | 2000 to 2026 | 314 m |
+
+Before #993 the frame was the IAU 2006/2000B model without dX/dY and without the sub-daily terms: within 1.16 mas
+(3.6 cm) of the IERS conventional rotation with the EOP of IERS 20 C04 (2000 to 2026), and 8.4e-12 rad of SOFA emulating
+that model.
 
 **Routing by type.** An `ItrsFrame` is routed by its type, as a `TirsFrame` built with a provider, by both data
 providers, the ephemeris reads, the managed coordinate searches and `SpiceApi.TransformFrame`, which composes it through
@@ -318,6 +359,23 @@ centre's light time, three single-epoch SPICE reads per epoch:
 The rotation by the IAU chain, about 7 µs per epoch, is most of the cost of TIRS; the reads at the centre's epoch add
 about 11 µs per epoch.
 
+### The cost of an orientation
+
+One orientation of a frame of the IAU chain at an epoch it has not read before (`FrameOrientationBenchmarks`, 1000 epochs
+one minute apart, BenchmarkDotNet default job, Linux x64 container, Intel Xeon 2.3 GHz, .NET 10.0.16, 2026-12-17; the
+IERS parameters of the frozen excerpt of the tests), beside SPICE's `ITRF93` (`sxform_c` of the binary PCK):
+
+| Frame | Without Earth orientation parameters (IAU 2006/2000B) | With them (IAU 2006/2000A, dX/dY, sub-daily terms; #993) |
+|-------|------|------|
+| CIRS (three evaluations of the model: the rotation and the central difference of its rate) | 15.9 µs | 63.3 µs |
+| TIRS | 4.8 µs | 16.8 µs |
+| ITRS (`new ItrsFrame(NullEop.Instance)` without) | 6.0 µs | 17.1 µs |
+| SPICE `ITRF93` | 4.2 µs | |
+
+The IAU 2000A nutation is most of the difference, about 11 µs on this machine (8 µs on the quieter run of the design's
+measurements, `tools/iers_rotation_cost`), the sub-daily terms about 0.9 µs, read once per epoch with the pole, UT1 and
+the offsets. A propagation reads the orientation of the Earth on its 60 s grid, 1441 orientations for a day.
+
 ### TEME
 
 `Frame.TEME` is the True Equator, Mean Equinox frame of the SGP4/SDP4 states of a TLE, an instance of `TemeFrame`
@@ -385,6 +443,18 @@ the IAU 2006 (P03) adjustments. The CIO locator `s` uses the full IAU 2006 serie
 terms). IAU 2000B is specified at about 1 mas against IAU 2000A; precession and frame bias are
 sub-microarcsecond. The agreement measured against SOFA from 1990 to 2040 is published in
 [Standards & Units](../standards-and-units.md#measured-agreement-with-sofa).
+
+The frames built with Earth orientation parameters take, internally, the IAU 2000A nutation with the same P03 adjustments
+(#993): the 678 luni-solar and 687 planetary terms of SOFA's `iauNut00a`, with its own fundamental arguments (the MHB2000
+arguments of its planetary part), in the NPB of the same Fukushima-Williams angles, the route of SOFA's `iauPnm06a` and
+`iauC2t06a`. The series is evaluated by a table: one sine and cosine per fundamental argument, its multiples by the
+angle-addition recurrence, each term the product of the complex numbers of its arguments, within 8.7e-19 rad (X) and
+1.4e-16 rad (Y) of `iauXys06a` and 2.7e-20 rad of `iauNut06a` from 1990 to 2040 (`Iau2000ANutationTests`), about 8 µs
+where a sine and a cosine per term cost 55 µs. Its coefficients (Tables 5.3a and 5.3b of the IERS Conventions as SOFA
+carries them, the provenance to be verified by S. Guillet) were extracted from `nut00a.c` by
+`tools/sofa_reference/extract_nut00a.c`, which prints them only once it reproduces `iauNut00a` to the bit. SOFA's other
+route, the CIP series of `iauXy06`, is up to 2.3 µas (0.07 mm) from this one; the design of #993 chose the route of
+`iauC2t06a` (decided by S. Guillet, 2026-12-17). The public members of `Iau2006Model` stay those of IAU 2006/2000B.
 
 The implementation follows the
 [IERS Conventions 2010](https://www.iers.org/IERS/EN/Publications/TechnicalNotes/tn36.html). The
