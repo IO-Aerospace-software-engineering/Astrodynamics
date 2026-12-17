@@ -230,6 +230,34 @@ public static class Iau2006Model
     }
 
     /// <summary>
+    /// The IAU 2000A nutation with the P03 adjustments, in radians: SOFA <c>iauNut06a</c>, whose series
+    /// (<c>iauNut00a</c>, 678 luni-solar and 687 planetary terms) is evaluated by table (#993). Internal: the public
+    /// members of this class stay IAU 2000B.
+    /// </summary>
+    /// <param name="t">Julian centuries TT since J2000.0.</param>
+    internal static (double dpsi, double deps) Nutation2000A(double t) => Iau2000ANutation.Nut06a(t);
+
+    /// <summary>
+    /// The CIP coordinates X, Y of IAU 2006/2000A in radians, from the NPB matrix of the Fukushima-Williams angles with
+    /// <see cref="Nutation2000A"/>: the route of SOFA <c>iauXys06a</c> (<c>iauPnm06a</c>, <c>iauBpn2xy</c>) (#993).
+    /// </summary>
+    /// <param name="t">Julian centuries TT since J2000.0.</param>
+    internal static (double X, double Y) CipXY2000A(double t)
+    {
+        var npb = Npb2000A(t);
+        return (npb.M20, npb.M21);
+    }
+
+    // The NPB matrix of IAU 2006/2000A: Npb with Nutation2000A in place of Nutation (iauPnm06a)
+    internal static Rotation3 Npb2000A(double t)
+    {
+        var (gamb, phib, psib, epsa) = FukushimaWilliamsAngles(t);
+        var (dpsi, deps) = Nutation2000A(t);
+
+        return FukushimaWilliams(gamb, phib, psib + dpsi, epsa + deps);
+    }
+
+    /// <summary>
     /// Computes the CIO locator s in radians, given the CIP coordinates X, Y.
     /// Evaluates the full IAU 2006 series of <c>s + XY/2</c> (IERS Conventions 2010, Table 5.2d), as
     /// SOFA <c>iauS06</c> does: a polynomial plus 66 periodic terms, the largest being 2640.73 µas in sin Ω.
