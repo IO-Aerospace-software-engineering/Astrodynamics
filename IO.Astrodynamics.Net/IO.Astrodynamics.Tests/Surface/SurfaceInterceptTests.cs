@@ -402,4 +402,39 @@ public class SurfaceInterceptTests
         Assert.NotEqual(fromPoint.Incidence, byMoon.Incidence);
         Assert.Equal(fromPoint.Emission, byMoon.Emission);
     }
+
+    [Fact]
+    public void DirectionInAFrameCentredOnAThirdObject()
+    {
+        // sincpt_c reads a non-inertial frame of the ray at the epoch minus the light time from the observer to its centre:
+        // the Moon's frame for a ray toward the Earth, a site's frame, another spacecraft's frame
+        var observer = FovLeo();
+        var earth = PlanetsAndMoons.EarthBody;
+        var moon = PlanetsAndMoons.MoonBody;
+        var c = Reference.Value.GetProperty("geodetic")[1];
+        var epoch = Et(c.GetProperty("et").GetDouble());
+        var icrf = Vector(c.GetProperty("direction"));
+        var expected = earth.Intercept(observer, icrf, Frames.Frame.ICRF, epoch, Aberration.LT);
+
+        void Check(Frames.Frame frame, ILocalizable centre)
+        {
+            double lightTime = centre.GetEphemeris(epoch, observer, Frames.Frame.ICRF, Aberration.None).Position.Magnitude() / IO.Astrodynamics.Constants.SpeedOfLight;
+            var frameEpoch = epoch.AddSeconds(-lightTime);
+            var inFrame = icrf.Rotate(frame.GetRotationToICRF(frameEpoch).Conjugate());
+            var point = earth.Intercept(observer, inFrame, frame, epoch, Aberration.LT);
+            Assert.True((point.Position - expected.Position).Magnitude() < 1e-3, $"{frame.Name}: {(point.Position - expected.Position).Magnitude()} m");
+        }
+
+        Check(moon.Frame, moon);
+        var site = new Site(516, "IOA999FRAMESITE", earth, new Planetodetic(0.2, 0.5, 100.0, ReferenceEllipsoid.Wgs84));
+        Check(site.Frame, site);
+        // A managed spacecraft 10 km from the observer, its frame given one attitude
+        var near = observer.GetEphemeris(epoch, earth, Frames.Frame.ICRF, Aberration.None);
+        var other = new Spacecraft(-470902, "IOA999OTHER", 1000.0, new StateVector(near.Position + new Vector3(1.0e4, 0.0, 0.0), near.Velocity, earth, epoch, Frames.Frame.ICRF));
+        ((SpacecraftFrame)other.Frame).AddStateOrientationToIcrf(new StateOrientation(new Quaternion(0.9, 0.1, 0.3, 0.2).Normalize(), Vector3.Zero, epoch, other.Frame));
+        Check(other.Frame, other);
+
+        // A frame SPICE defines about an object the library cannot read as a body, here the CK frame of FOVLEO by name
+        Assert.Throws<InvalidOperationException>(() => earth.Intercept(PlanetsAndMoons.MoonBody, icrf, new Frames.Frame("FOVLEO_FRAME"), epoch, Aberration.LT));
+    }
 }

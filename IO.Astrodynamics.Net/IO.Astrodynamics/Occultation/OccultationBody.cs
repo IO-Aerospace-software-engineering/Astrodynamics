@@ -79,13 +79,6 @@ internal readonly struct OccultationBody
             _axis3.Dot(y) / System.Math.Sqrt(_squaredLength3));
     }
 
-    /// <summary>The vector of ICRF whose body-fixed coordinates are <paramref name="x"/>, the inverse of <see cref="ToBodyFixed"/>.</summary>
-    internal Vector3 FromBodyFixed(in Vector3 x)
-    {
-        return _axis1 * (x.X / System.Math.Sqrt(_squaredLength1)) + _axis2 * (x.Y / System.Math.Sqrt(_squaredLength2)) +
-               _axis3 * (x.Z / System.Math.Sqrt(_squaredLength3));
-    }
-
     /// <summary>
     /// A⁻¹ y: the coordinates of the vector <paramref name="y"/> in the space where the ellipsoid is the unit sphere.
     /// </summary>
