@@ -124,10 +124,12 @@ Console.WriteLine($"Latitude:  {coords.Latitude * Constants.Rad2Deg:F2} deg");
 Console.WriteLine($"Altitude:  {coords.Altitude:F0} m");
 ```
 
-Longitude and latitude are in radians; altitude is in meters above the reference ellipsoid.
+Longitude and latitude are in radians; altitude is in meters above the reference ellipsoid, the datum of the
+coordinates: WGS84 for the Earth when none is given, as GPS gives them, the body's own ellipsoid for every other body
+([The datum of the coordinates](../reference/sites.md#the-datum-of-the-coordinates)).
 
-Convert between geodetic and planetocentric coordinates with the ellipsoid of the body; the conversion is exact at any
-altitude, on the surface as in orbit:
+Convert between geodetic and planetocentric coordinates on that datum; the conversion is exact at any altitude, on the
+surface as in orbit:
 
 ```csharp
 // Inputs: coords (Planetodetic)
@@ -136,7 +138,8 @@ var planetocentric = coords.ToPlanetocentric(earth);
 var back = planetocentric.ToPlanetodetic(earth); // coords, to about 1e-15
 ```
 
-The geodetic coordinates of a state take one call, on the ellipsoid of its observer and in its body-fixed frame at the
+The geodetic coordinates of a state take one call, on the geodetic datum of its observer (WGS84 for the Earth;
+`ToPlanetodetic(ReferenceEllipsoid.Of(earth))` for the ellipsoid of the kernels) and in its body-fixed frame at the
 state's epoch (the body's `Frame`: ITRF93 for the Earth, not the `IAU_EARTH` of the block above; the geodetic
 coordinates are those of CSPICE `recgeo_c`, at the centre of the body and on the polar axis included, see
 [Sites](../reference/sites.md#planetodetic)) (an observer that is not a `CelestialBody` throws `InvalidOperationException`), and the body-fixed

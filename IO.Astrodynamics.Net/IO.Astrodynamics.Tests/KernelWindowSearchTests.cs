@@ -77,7 +77,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     private static Spacecraft Orbiter => new(-85901, "ORBITER", epoch: DistanceWindow.StartDate);
     private static CelestialBody Moon => new(PlanetsAndMoons.Moon);
     private static CelestialBody Earth => new(PlanetsAndMoons.Earth);
-    private static Site Dss13 => new(13, "DSS-13", Earth);
+    private static Site Dss13 => new(13, "DSS-13", Earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth));
 
     private void AssertWindows(string label, IEnumerable<Window> actual, double threshold, string path)
     {
@@ -186,7 +186,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         // #654: the site from the coordinates of the kernel site takes the same search, the same normal and so the same
         // windows; before, 4.8e-3 to 3.4e-2 s from the kernel site's, gfilum's (the normal of surfnm at a point above the
         // ellipsoid). The Sun is read from the kernel site's SPK (0.467 m from its coordinates at J2000 by 2024): 4e-12 rad
-        var fromCoordinates = new Site(99, "DSS13GEO", Earth, Dss13.Planetodetic);
+        var fromCoordinates = new Site(99, "DSS13GEO", Earth, Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)));
         AssertWindows(label + " geodetic", fromCoordinates.FindIlluminationWindows(IlluminationWindow, IlluminationAngle.Incidence, relation, angle, TestHelpers.Sun, new WindowSearchOptions { Step = Step, Aberration = aberration }), ManagedThreshold, "site from coordinates");
     }
 
@@ -265,11 +265,11 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     public void Illumination_SpiceApi_AltitudeInMetres(string label, double latitudeDeg, double altitude)
     {
         // #488: 1071 m read as 1071 km, 4.4 s off at the latitude of DSS-13
-        var dss13 = Dss13.Planetodetic;
+        var dss13 = Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth));
         double latitude = double.IsNaN(latitudeDeg) ? dss13.Latitude : latitudeDeg * IO.Astrodynamics.Constants.Deg2Rad;
         var earth = Earth;
         AssertWindows(label, SpiceApi.Instance.FindWindowsOnIlluminationConstraint(IlluminationWindow, 399013, 399, earth.Frame,
-            new Planetodetic(dss13.Longitude, latitude, altitude), IlluminationAngle.Incidence, RelationalOperator.GreaterThan, IO.Astrodynamics.Constants.HalfPi, 0.0,
+            new Planetodetic(dss13.Longitude, latitude, altitude, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), IlluminationAngle.Incidence, RelationalOperator.GreaterThan, IO.Astrodynamics.Constants.HalfPi, 0.0,
             Aberration.None, Step, 10), NativeThreshold, "SpiceApi");
     }
 
@@ -315,7 +315,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         // #678: the searches of a site built from DSS-13's planetodetic coordinates, the site seen from the LEO in its
         // topocentric frame (declination below -30 deg) and its range, against gfposc and gfdist on the fixed point of these
         // coordinates (a site from coordinates keeps its J2000 position, 9.2e-5 s from the kernel station's crossings)
-        var site = new Site(98, "DSS13COORDINATES", Earth, Dss13.Planetodetic);
+        var site = new Site(98, "DSS13COORDINATES", Earth, Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)));
         var step = TimeSpan.FromMinutes(stepMinutes);
         string path = $"site from coordinates, managed, step {stepMinutes} min";
         AssertWindows("dss13_coordinates_from_leo_declination < -30 deg", ManagedLeo.FindCoordinateWindows(LeoWindow, site, site.Frame, CoordinateSystem.RaDec, Coordinate.Declination, RelationalOperator.LessThan, -ThirtyDegrees, new WindowSearchOptions { Step = step }), ShortWindowThreshold, path);
@@ -378,7 +378,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     {
         // #678: 1 and 0 of the 3 windows. A site at the longitude and latitude of DSS-13 on the ellipsoid, where the geodetic
         // normal is gfilum's (#654); the Sun's incidence below 58.83 deg, its minimum over the 3 days plus 0.3 deg
-        var site = new Site(97, "DSS13GROUND", Earth, new Planetodetic(Dss13.Planetodetic.Longitude, Dss13.Planetodetic.Latitude, 0.0));
+        var site = new Site(97, "DSS13GROUND", Earth, new Planetodetic(Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)).Longitude, Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)).Latitude, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var window = new Window(IlluminationWindow.StartDate, IlluminationWindow.StartDate.AddSeconds(3.0 * 86400.0));
         AssertWindows("point_sun_incidence dss13 0 m < 58.83 deg NONE 3 days", site.FindIlluminationWindows(window, IlluminationAngle.Incidence, RelationalOperator.LessThan, 58.83 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.Sun, new WindowSearchOptions { Step = TimeSpan.FromHours(stepHours) }),
             ShortWindowThreshold, $"site from coordinates, managed, step {stepHours} h");
@@ -588,7 +588,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     [Fact]
     public void CustomSite_FromLro_InItsOwnFrame_EqualsTheIcrfReadRotated()
     {
-        var site = new Site(682, "F07CUSTOM", Earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0));
+        var site = new Site(682, "F07CUSTOM", Earth, new Planetodetic(-117.0 * IO.Astrodynamics.Constants.Deg2Rad, 34.0 * IO.Astrodynamics.Constants.Deg2Rad, 1000.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var lro = Lro;
         var start = new TimeSystem.Time(2024, 3, 1, TimeScale.TDB);
         foreach (var aberration in new[] { Aberration.None, Aberration.LT })
@@ -633,7 +633,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     // J2000 TDB, where a site from the kernels reads its planetodetic coordinates
     private static (FileInfo, FileInfo) KernelSiteSpks(int id, string name)
     {
-        var site = new Site(id, name, Earth, Dss13.Planetodetic);
+        var site = new Site(id, name, Earth, Dss13.Planetodetic.ToDatum(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth)));
         var spk = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile($"site{id}", ".bsp");
         var spkAtJ2000 = IO.Astrodynamics.Tests.Body.FrameKernelFiles.NewFile($"site{id}_j2000", ".bsp");
         site.WriteEphemeris(new Window(LeoWindow.StartDate.AddHours(-1.0), LeoWindow.EndDate.AddHours(1.0)), spk);

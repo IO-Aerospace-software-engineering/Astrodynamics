@@ -108,10 +108,10 @@ public class ReclatRecgeoEdgeTests
         {
             var state = new StateVector(p.Position, Vector3.Zero, earth, Epoch, earth.Frame);
             var centric = state.ToPlanetocentric();
-            var detic = state.ToPlanetodetic();
+            var detic = state.ToPlanetodetic(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
 
             // R20's one call, the two calls bit for bit
-            var twoCalls = centric.ToPlanetodetic(earth);
+            var twoCalls = centric.ToPlanetodetic(earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
             AssertSameBits(twoCalls.Longitude, detic.Longitude);
             AssertSameBits(twoCalls.Latitude, detic.Latitude);
             AssertSameBits(twoCalls.Altitude, detic.Altitude);
@@ -164,7 +164,7 @@ public class ReclatRecgeoEdgeTests
             AssertSameBits(0.0, centric.Longitude);
             AssertSameBits(0.0, centric.Latitude);
             AssertSameBits(0.0, centric.Radius);
-            var detic = state.ToPlanetodetic();
+            var detic = state.ToPlanetodetic(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
             AssertSameBits(0.0, detic.Longitude);
             AssertSameBits(System.Math.PI / 2.0, detic.Latitude);
             Assert.Equal(-b, detic.Altitude, 6);
@@ -200,7 +200,7 @@ public class ReclatRecgeoEdgeTests
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var moon = new CelestialBody(PlanetsAndMoons.Moon);
-        var site = new Site(13, "DSS-13", earth);
+        var site = new Site(13, "DSS-13", earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
         foreach (var aberration in new[] { Aberration.None, Aberration.LT })
         {
             var moonPosition = moon.GetEphemeris(Epoch, earth, earth.Frame, aberration).Position;
@@ -223,7 +223,7 @@ public class ReclatRecgeoEdgeTests
     public void KernelSite_Planetodetic_IsRecgeoOfItsJ2000Position()
     {
         // recgeo_c of the kernel station at J2000 TDB on the ellipsoid of pck00011 (tools/geodetic_reference/dss13_topo.c)
-        var site = new Site(13, "DSS-13", new CelestialBody(PlanetsAndMoons.Earth));
+        var site = new Site(13, "DSS-13", new CelestialBody(PlanetsAndMoons.Earth), IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(new CelestialBody(PlanetsAndMoons.Earth)));
         double longitude = -116.79445837193671 * Astrodynamics.Constants.Deg2Rad;
         double latitude = 35.247164496550241 * Astrodynamics.Constants.Deg2Rad;
         _output.WriteLine(FormattableString.Invariant(
