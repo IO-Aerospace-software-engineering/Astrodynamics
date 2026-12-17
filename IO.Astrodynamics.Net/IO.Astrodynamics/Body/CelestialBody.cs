@@ -73,7 +73,6 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// </summary>
     internal Frame DataFrame => IsDeferred ? BodyData.Frame : _frame;
 
-    private const int EarthNaifId = 399;
 
     private readonly Frame _frame;
 
