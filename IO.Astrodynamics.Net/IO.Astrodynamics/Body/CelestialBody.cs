@@ -598,6 +598,17 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="eccentricity">The eccentricity of the orbit.</param>
     /// <param name="descendingNodeEpoch">The epoch at the descending node.</param>
     /// <returns>The Keplerian elements for the heliosynchronous orbit.</returns>
+    /// <remarks>
+    /// The local time of its node is not a parameter: the orbit is a dawn-dusk orbit, the satellite at the descending
+    /// node at the epoch (ω = ν = 270°), whose true local time of the descending node is 06:00 from late September to the
+    /// March equinox and 18:00 from the March equinox to late September, 0.4 to 5.5 s after the hour, and whose
+    /// inclination is applied against the ICRF equator, up to ±0.14° from the equator of date, which moves its nodal rate
+    /// by about 4 s of local time a day (measured over 2021 and 2025 in the design of #1000, PR #1009; #1008). The
+    /// overloads that take the local time of the node,
+    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/> and
+    /// <see cref="SunSynchronousOrbit(double, in Time, int, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>, measure the
+    /// node and the inclination on the equator of date.
+    /// </remarks>
     /// <exception cref="System.ArgumentException">Thrown when
     /// the orbit perigee is lower than the equatorial radius.</exception>
     public KeplerianElements SunSynchronousOrbit(double semiMajorAxis, double eccentricity, Time descendingNodeEpoch)
@@ -676,12 +687,175 @@ public class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="descendingNodeEpoch">The epoch at the descending node</param>
     /// <param name="nbOrbitPerDay">The number of orbits per day</param>
     /// <returns>The calculated Keplerian elements</returns>
+    /// <remarks>The orbit of <see cref="SunSynchronousOrbit(double, double, Time)"/> at the semi-major axis of
+    /// <paramref name="nbOrbitPerDay"/> orbits per <see cref="TrueSolarDay"/>: a dawn-dusk orbit whose local time of the
+    /// descending node is 06:00 or 18:00 depending on the half of the year (#1008).</remarks>
     public KeplerianElements SunSynchronousOrbit(double eccentricity, Time descendingNodeEpoch, int nbOrbitPerDay)
     {
         var trueSolarDay = TrueSolarDay(descendingNodeEpoch);
         double t = trueSolarDay.TotalSeconds / nbOrbitPerDay;
         double a = System.Math.Cbrt(((t * t) * GM) / (4 * Constants.PI * Constants.PI));
         return SunSynchronousOrbit(a, eccentricity, descendingNodeEpoch);
+    }
+
+    /// <summary>
+    /// The Keplerian elements, in ICRF, of a sun-synchronous orbit whose node <paramref name="node"/> has the local time
+    /// <paramref name="localTimeOfNode"/>, the satellite at that node at the epoch (#1000).
+    /// </summary>
+    /// <param name="semiMajorAxis">The semi-major axis, m.</param>
+    /// <param name="eccentricity">The eccentricity.</param>
+    /// <param name="epoch">The epoch of the elements, at which the satellite is at the node.</param>
+    /// <param name="localTimeOfNode">The local time of the node, in [0, 24 h): the LTAN or the LTDN of the orbit.</param>
+    /// <param name="node">The node whose local time is given and where the satellite is at the epoch.</param>
+    /// <param name="kind">The Sun of the local time: <see cref="SolarTimeKind.True"/> (the default) the node placed on the
+    /// equator of the body-fixed frame at the longitude of that true solar time; <see cref="SolarTimeKind.Mean"/>, about
+    /// the Earth only, on the mean equator and equinox of date at the right ascension of that mean local time (the mean
+    /// Sun of Aoki et al. 1982), as <see cref="OrbitalParameters.OrbitalParameters.Ltan"/> reads them back.</param>
+    /// <param name="argumentOfPeriapsis">The argument of periapsis from the node on the equator of the body, rad: π/2 by
+    /// default, the frozen-orbit value of sun-synchronous designs (the overloads without a local time take 270°).</param>
+    /// <returns>The elements in ICRF at the epoch, the satellite at the node (argument of latitude 0 for the ascending
+    /// node, π for the descending one).</returns>
+    /// <remarks>
+    /// The inclination is that of <see cref="SunSynchronousOrbit(double, double, Time)"/>,
+    /// cos i = 2 a^3.5 (1 − e²)² n / (3 √GM (−J2) R²), n the mean motion of the body about the Sun, but taken against the
+    /// equator of date of the body, about whose pole J2 acts, then rotated to ICRF: the inclination in ICRF differs.
+    /// <see cref="OrbitalParameters.OrbitalParameters.Ltan"/> and <see cref="OrbitalParameters.OrbitalParameters.Ltdn"/>
+    /// of the elements of a kind give back <paramref name="localTimeOfNode"/> to the rounding.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="localTimeOfNode"/> is outside [0, 24 h),
+    /// <paramref name="node"/> or <paramref name="kind"/> is not a member of its enumeration,
+    /// <paramref name="argumentOfPeriapsis"/> is not finite, or <paramref name="semiMajorAxis"/> has no sun-synchronous
+    /// inclination (|cos i| &gt; 1: above about 12 350 km for the Earth).</exception>
+    /// <exception cref="ArgumentException">The perigee is below the equatorial radius, or <see cref="SolarTimeKind.Mean"/>
+    /// about a body other than the Earth.</exception>
+    /// <exception cref="InvalidOperationException">The body is the Sun, has no J2, or its pole is 90° or more from the
+    /// angular momentum of its heliocentric orbit (Venus, Uranus), where the Sun moves retrograde on its equator; or the
+    /// data of the epoch are missing (the provider's exception).</exception>
+    public KeplerianElements SunSynchronousOrbit(double semiMajorAxis, double eccentricity, in Time epoch, TimeSpan localTimeOfNode,
+        OrbitalNode node = OrbitalNode.Ascending, SolarTimeKind kind = SolarTimeKind.True, double argumentOfPeriapsis = Constants.HalfPi)
+    {
+        if (localTimeOfNode < TimeSpan.Zero || localTimeOfNode >= TimeSpan.FromDays(1))
+            throw new ArgumentOutOfRangeException(nameof(localTimeOfNode), localTimeOfNode, "The local time of the node must be in [0, 24 h).");
+        if (!Enum.IsDefined(node))
+            throw new ArgumentOutOfRangeException(nameof(node), node, "The node is not a member of OrbitalNode.");
+        if (!double.IsFinite(argumentOfPeriapsis))
+            throw new ArgumentOutOfRangeException(nameof(argumentOfPeriapsis), argumentOfPeriapsis, "The argument of periapsis must be finite.");
+        SolarTimes.Check(this, kind);
+        if (semiMajorAxis * (1 - eccentricity) < EquatorialRadius)
+            throw new ArgumentException("Orbit perigee is lower than equatorial radius", nameof(semiMajorAxis));
+        if (!double.IsFinite(J2) || J2 == 0.0)
+            throw new InvalidOperationException($"{Name} ({NaifId}) has no J2, which a sun-synchronous orbit needs (BODY{NaifId}_J2).");
+
+        var heliocentric = GetEphemeris(epoch, Stars.SunBody, Frame.ICRF, Aberration.LT);
+        var toIcrf = Frame.ToFrame(Frame.ICRF, epoch).Rotation;
+        var pole = Vector3.VectorZ.Rotate(toIcrf);
+        if (pole.Dot(heliocentric.Position.Cross(heliocentric.Velocity)) <= 0.0)
+            throw new InvalidOperationException(
+                $"The pole of {Name} ({NaifId}) is 90° or more from the angular momentum of its orbit about the Sun: the Sun moves retrograde on its equator, and no sun-synchronous orbit is built.");
+
+        double cosInclination = 2.0 * System.Math.Pow(semiMajorAxis, 3.5) * System.Math.Pow(1 - eccentricity * eccentricity, 2) * heliocentric.MeanMotion()
+                                / (3.0 * System.Math.Sqrt(GM) * -J2 * EquatorialRadius * EquatorialRadius);
+        if (!(System.Math.Abs(cosInclination) <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(semiMajorAxis), semiMajorAxis,
+                $"No sun-synchronous inclination exists for this semi-major axis and eccentricity about {Name}: cos i = {cosInclination:R}.");
+        double inclination = System.Math.Acos(cosInclination);
+
+        // The ascending node on the equator of date, in the body-fixed frame (true) or the mean equator and equinox of date
+        double ascendingHourAngle = SolarTimes.HourAngle(node == OrbitalNode.Ascending ? localTimeOfNode : SolarTimes.Opposite(localTimeOfNode));
+        double nodeAngle;
+        Math.Quaternion? toIcrfOfEquator = null;
+        Math.Matrix meanOfDateToIcrf = default;
+        if (kind == SolarTimeKind.Mean)
+        {
+            nodeAngle = SolarTimes.MeanSunRightAscension(epoch) + ascendingHourAngle - Constants.PI;
+            meanOfDateToIcrf = SolarTimes.IcrfToMeanOfDate(epoch).Transpose();
+        }
+        else
+        {
+            nodeAngle = SolarTimes.SunLongitude(this, epoch) + ascendingHourAngle - Constants.PI;
+            toIcrfOfEquator = toIcrf;
+        }
+
+        var nodeDirection = new Vector3(System.Math.Cos(nodeAngle), System.Math.Sin(nodeAngle), 0.0);
+        var inPlane = Vector3.VectorZ.Cross(nodeDirection);
+        var angularMomentum = System.Math.Cos(inclination) * Vector3.VectorZ - System.Math.Sin(inclination) * inPlane;
+        double argumentOfLatitude = node == OrbitalNode.Ascending ? 0.0 : Constants.PI;
+        var position = System.Math.Cos(argumentOfLatitude) * nodeDirection + System.Math.Sin(argumentOfLatitude) * angularMomentum.Cross(nodeDirection);
+
+        Vector3 ToIcrf(Vector3 v) => toIcrfOfEquator.HasValue ? v.Rotate(toIcrfOfEquator.Value) : meanOfDateToIcrf * v;
+        var h = ToIcrf(angularMomentum);
+        var r = ToIcrf(position);
+
+        // The elements of the plane in ICRF: its node, inclination and the argument of latitude of the satellite there
+        var icrfNode = Vector3.VectorZ.Cross(h);
+        double icrfInclination = System.Math.Acos(System.Math.Clamp(h.Z / h.Magnitude(), -1.0, 1.0));
+        double icrfAscendingNode = Math.SpecialFunctions.NormalizeAngle(System.Math.Atan2(icrfNode.Y, icrfNode.X));
+        double icrfArgumentOfLatitude = System.Math.Atan2(r.Dot(h.Cross(icrfNode).Normalize()), r.Dot(icrfNode.Normalize()));
+        double trueAnomaly = argumentOfLatitude - argumentOfPeriapsis;
+
+        return KeplerianElements.FromTrueAnomaly(semiMajorAxis, eccentricity, icrfInclination, icrfAscendingNode,
+            Math.SpecialFunctions.NormalizeAngle(icrfArgumentOfLatitude - trueAnomaly), Math.SpecialFunctions.NormalizeAngle(trueAnomaly), this, epoch, Frame.ICRF);
+    }
+
+    /// <summary>
+    /// The Keplerian elements, in ICRF, of a phased sun-synchronous orbit of <paramref name="nbOrbitPerDay"/> orbits per
+    /// <see cref="TrueSolarDay"/> whose node <paramref name="node"/> has the local time <paramref name="localTimeOfNode"/>,
+    /// the satellite at that node at the epoch (#1000): the semi-major axis of
+    /// <see cref="SunSynchronousOrbit(double, Time, int)"/>, bit for bit, then
+    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>.
+    /// </summary>
+    /// <param name="eccentricity">The eccentricity.</param>
+    /// <param name="epoch">The epoch of the elements, at which the satellite is at the node.</param>
+    /// <param name="nbOrbitPerDay">The number of orbits per true solar day, 1 or more.</param>
+    /// <param name="localTimeOfNode">The local time of the node, in [0, 24 h).</param>
+    /// <param name="node">The node whose local time is given and where the satellite is at the epoch.</param>
+    /// <param name="kind">The Sun of the local time.</param>
+    /// <param name="argumentOfPeriapsis">The argument of periapsis from the node on the equator of the body, rad, π/2 by
+    /// default.</param>
+    /// <returns>The elements in ICRF at the epoch, the satellite at the node.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="nbOrbitPerDay"/> is below 1, or as
+    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>.</exception>
+    /// <exception cref="ArgumentException">As
+    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a planet (<see cref="TrueSolarDay"/>), or as
+    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>.</exception>
+    public KeplerianElements SunSynchronousOrbit(double eccentricity, in Time epoch, int nbOrbitPerDay, TimeSpan localTimeOfNode,
+        OrbitalNode node = OrbitalNode.Ascending, SolarTimeKind kind = SolarTimeKind.True, double argumentOfPeriapsis = Constants.HalfPi)
+    {
+        if (nbOrbitPerDay < 1)
+            throw new ArgumentOutOfRangeException(nameof(nbOrbitPerDay), nbOrbitPerDay, "The number of orbits per day must be 1 or more.");
+        var trueSolarDay = TrueSolarDay(epoch);
+        double t = trueSolarDay.TotalSeconds / nbOrbitPerDay;
+        double a = System.Math.Cbrt(((t * t) * GM) / (4 * Constants.PI * Constants.PI));
+        return SunSynchronousOrbit(a, eccentricity, epoch, localTimeOfNode, node, kind, argumentOfPeriapsis);
+    }
+
+    /// <summary>
+    /// The local solar time at a planetocentric east longitude of the body at an epoch (#1000), a time of day in [0, 24 h).
+    /// </summary>
+    /// <param name="longitude">The planetocentric east longitude, rad, in the body-fixed frame (<see cref="Frame"/>); a
+    /// geodetic longitude is the same angle. Any finite longitude, reduced modulo 2π.</param>
+    /// <param name="epoch">The epoch.</param>
+    /// <param name="kind">The Sun of the local time: <see cref="SolarTimeKind.True"/> (the default) CSPICE <c>et2lst_c</c>'s,
+    /// (λ − λ☉ + π) with λ☉ the planetocentric longitude of the Sun seen from the centre of the body with LT+S;
+    /// <see cref="SolarTimeKind.Mean"/>, the Earth only, UT1 from midnight plus the longitude.</param>
+    /// <returns>A time of day in [0, 24 h), to the nearest tick, CSPICE <c>et2lst_c</c>'s without its rounding to the
+    /// second. About a body other than the Earth it is a clock reading in local hours, 1/24 of the body's true solar day,
+    /// not an SI duration: adding it to a <see cref="Time"/> has no meaning.</returns>
+    /// <remarks>The mean kind reads UT1 − UTC from the Earth orientation data of the process; without them UT1 is UTC,
+    /// within 0.9 s, while the true kind reads the real rotation of the body-fixed frame (ITRF93 holds the real UT1), so the
+    /// two kinds can then differ by up to 0.9 s beyond the equation of time.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="longitude"/> is not finite, or <paramref name="kind"/>
+    /// is not a member of <see cref="SolarTimeKind"/>.</exception>
+    /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> on a body other than the Earth.</exception>
+    /// <exception cref="InvalidOperationException">The body is the Sun, or the data of the epoch are missing (the provider's
+    /// exception).</exception>
+    public TimeSpan LocalSolarTime(double longitude, in Time epoch, SolarTimeKind kind = SolarTimeKind.True)
+    {
+        if (!double.IsFinite(longitude))
+            throw new ArgumentOutOfRangeException(nameof(longitude), longitude, "The longitude must be finite.");
+        SolarTimes.Check(this, kind);
+        return kind == SolarTimeKind.Mean ? SolarTimes.MeanAtLongitude(longitude, epoch) : SolarTimes.True(this, longitude, epoch);
     }
 
 

@@ -7,6 +7,9 @@
  *       epochs of 2000-01-02 to 2026-05-09 TDB (the coverage of earth_latest_high_prec.bpc): the correction whose truncated seconds equal those of et2lst_c at every sample is
  *       the one et2lst_c uses, and the sub-second value of that correction is the reference of the managed tests.
  *
+ *   lst_ref <kernel dir> table
+ *       The sub-second references of the managed tests: true local solar time on the Earth and Mars, mean on the Earth.
+ *
  *   lst_ref <kernel dir> nodes < lines "ET RAAN INC"   (ET in TDB seconds past J2000, angles in rad, in J2000)
  *       The local time of the ascending and descending nodes of each orbit plane at ET, true (the Sun of et2lst_c, LT+S,
  *       in ITRF93) and mean (UT1 + longitude of the node, UT1 taken as UTC, and Aoki et al. 1982's right ascension of
@@ -234,8 +237,46 @@ static void tle(const char *at)
     double meanLtan = norm2pi(raNode - mean_sun_ra((epoch - deltaEt) / 86400.0 / 36525.0) + pi_c()) * 86400.0 / twopi_c();
     char utc[40];
     et2utc_c(epoch, "ISOC", 3, 40, utc);
-    printf("{\"epoch\":\"%s\",\"inclinationDeg\":%.4f,\"trueLtdnHours\":%.6f,\"meanLtdnHours\":%.6f}\n", utc,
-           elems[3] * dpr_c(), fmod(trueLtan + 43200.0, 86400.0) / 3600.0, fmod(meanLtan + 43200.0, 86400.0) / 3600.0);
+    printf("{\"epoch\":\"%s\",\"inclinationDeg\":%.4f,\"trueLtdnHours\":%.6f,\"meanLtdnHours\":%.6f,\"trueLtdnSeconds\":%.6f,\"meanLtdnSeconds\":%.6f}\n",
+           utc, elems[3] * dpr_c(), fmod(trueLtan + 43200.0, 86400.0) / 3600.0, fmod(meanLtan + 43200.0, 86400.0) / 3600.0,
+           fmod(trueLtan + 43200.0, 86400.0), fmod(meanLtan + 43200.0, 86400.0));
+}
+
+/* The references of the managed tests: at integer TDB seconds (exact as a Time), the true local solar time (et2lst_c's
+ * arithmetic, LT+S, sub-second) on the Earth and Mars, and the mean (UT1 = UTC from midnight plus the longitude) on the
+ * Earth, at 24 epochs from 2000-01-05 to 2026-05-01 and 7 longitudes, ±π included. Lines "BODY ET LON TRUE MEAN UTC FRACTION", the UTC of the mean UTC + FRACTION seconds past J2000 UTC. */
+static void table(void)
+{
+    mars_at_barycentre("lst_ref_mars499.bsp");
+    double lons[] = {-pi_c(), -2.0, -0.5, 0.0, 0.75, 2.5, pi_c()};
+    double et0, et1;
+    str2et_c("2000-01-05 TDB", &et0);
+    str2et_c("2026-05-01 TDB", &et1);
+    for (int b = 0; b < 2; b++)
+        for (int k = 0; k < 24; k++)
+        {
+            double et = floor(et0 + (et1 - et0) * k / 23.0) + 37 * k; /* integer seconds, spread over the day */
+            if (et > et1) et = floor(et1);
+            for (int l = 0; l < 7; l++)
+            {
+                double lon = lons[l];
+                if (b == 0)
+                {
+                    double tr = true_lst(399, "ITRF93", "LT+S", et, lon);
+                    double deltaEt;
+                    deltet_c(et, "ET", &deltaEt);
+                    /* UTC seconds of the day from the integer ET without its rounding: fmod(et, 86400) is exact */
+                    double day = fmod(fmod(et, 86400.0) - deltaEt + 43200.0 + 86400.0, 86400.0);
+                    double mean = fmod(day + norm2pi(lon) * 86400.0 / twopi_c(), 86400.0);
+                    /* The UTC of the instant as SPICE converts it (deltet_c), integer seconds past J2000 UTC plus a
+                     * fraction, so that the mean is compared at the same UTC whatever the TDB - TT series of the reader */
+                    double whole = floor(deltaEt);
+                    printf("EARTH %.1f %.17g %.9f %.9f %.0f %.12f\n", et, lon, tr, mean, et - whole, whole - deltaEt);
+                }
+                else
+                    printf("MARS %.1f %.17g %.9f NaN 0 0\n", et, lon, true_lst(499, "IAU_MARS", "LT+S", et, lon));
+            }
+        }
 }
 
 static void eot(void)
@@ -262,12 +303,13 @@ static void eot(void)
 
 int main(int argc, char **argv)
 {
-    if (argc < 3) { fprintf(stderr, "usage: lst_ref <kernel dir> probe|nodes|tle|eot\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: lst_ref <kernel dir> probe|table|nodes|tle|eot\n"); return 2; }
     erract_c("SET", 0, "ABORT");
     load(argv[1]);
     if (!strcmp(argv[2], "probe")) probe();
     else if (!strcmp(argv[2], "nodes")) nodes();
     else if (!strcmp(argv[2], "eot")) eot();
+    else if (!strcmp(argv[2], "table")) table();
     else if (!strcmp(argv[2], "tle")) tle(argc > 3 ? argv[3] : NULL);
     else return 2;
     return 0;

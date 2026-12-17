@@ -1523,6 +1523,52 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
         return ToPlanetocentric().ToPlanetodetic(body);
     }
 
+    /// <summary>
+    /// The local time of the ascending node (LTAN) of the orbit at its epoch, on its observer (#1000): the local solar
+    /// time at the node of the orbit plane, the plane of r × v of the osculating state at the epoch.
+    /// </summary>
+    /// <param name="kind">The Sun of the local time: <see cref="SolarTimeKind.True"/> (the default) the node on the equator
+    /// of the observer's body-fixed frame and the true solar time at its longitude, as CSPICE <c>et2lst_c</c>;
+    /// <see cref="SolarTimeKind.Mean"/>, about the Earth only, the node on the mean equator and equinox of date (IAU 2006
+    /// precession) against the mean Sun of Aoki et al. (1982), 12 h + (α_node − α_m), which reads no UT1.</param>
+    /// <returns>A time of day in [0, 24 h), to the nearest tick. About a body other than the Earth it is a clock reading in
+    /// local hours, 1/24 of the body's true solar day as <c>et2lst_c</c>'s, not an SI duration.</returns>
+    /// <remarks>The geometric local time of the node at the epoch, not the local time at which the satellite next crosses
+    /// it: the two differ by the drift of the node relative to the Sun until then, |Ω̇ − n☉| times the time to the crossing
+    /// (none for a sun-synchronous orbit, about 100 s over 100 min at 400 km and 50° of inclination). The node is measured
+    /// on the equator of date, not on the ICRF equator, from which the precession alone moved it by about 0.36° (1.4 min)
+    /// by 2026. A <see cref="Tle"/> gives the plane of its SGP4 state at its epoch.</remarks>
+    /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/> or is the Sun, the
+    /// plane holds no node (within 1e-12 rad of the equator), the elements are mean elements, which have no state, or the data of the
+    /// epoch are missing (the provider's exception).</exception>
+    /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> about a body other than the Earth.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a member of
+    /// <see cref="SolarTimeKind"/>.</exception>
+    public TimeSpan Ltan(SolarTimeKind kind = SolarTimeKind.True)
+    {
+        var body = ObserverBody(nameof(Ltan));
+        SolarTimes.Check(body, kind);
+        var icrf = ToStateVector().ToFrame(Frame.ICRF);
+        var angularMomentum = icrf.Position.Cross(icrf.Velocity);
+        return kind == SolarTimeKind.Mean
+            ? SolarTimes.MeanOfNode(angularMomentum, Epoch)
+            : SolarTimes.TrueOfNode(body, angularMomentum, Epoch);
+    }
+
+    /// <summary>
+    /// The local time of the descending node (LTDN) of the orbit at its epoch, on its observer (#1000):
+    /// <see cref="Ltan"/> plus 12 h, modulo 24 h, of either kind.
+    /// </summary>
+    /// <param name="kind">The Sun of the local time, as <see cref="Ltan"/>'s.</param>
+    /// <returns>A time of day in [0, 24 h), as <see cref="Ltan"/>'s.</returns>
+    /// <exception cref="InvalidOperationException">As <see cref="Ltan"/>.</exception>
+    /// <exception cref="ArgumentException">As <see cref="Ltan"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="Ltan"/>.</exception>
+    public TimeSpan Ltdn(SolarTimeKind kind = SolarTimeKind.True)
+    {
+        return SolarTimes.Opposite(Ltan(kind));
+    }
+
     // The observer as the body whose frame and ellipsoid the coordinates take
     private CelestialBody ObserverBody(string conversion)
     {
