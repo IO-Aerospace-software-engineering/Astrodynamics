@@ -329,16 +329,17 @@ S. Guillet, 2026-12-17):
   the epochs at which the Earth's orientation is used.
 - **Without the setting** every result is the same as before, bit for bit.
 
-Measured on Linux x64 (2026-12-17, Release, tier 1 reached, the pole interpolated from nodes of #1018): a grid of the
-Earth's orientation for a day (1441 points every 60 s, which a propagation reads once, one evaluation of the chain a
-point) in 2.2 µs a point for the ITRS (IAU 2006/2000A, the celestial pole offsets and the sub-daily terms) against
-1.9 µs for SPICE's batched read (12.7 µs before #1018); a LEO day with EGM2008 and NRLMSISE-00 builds its propagator in
-7.9 to 8.8 ms against 7.6 to 8.2 ms with `ITRF93` (about 23 ms before #1018), runs in the same time and the same steps,
-and moves by 2.3 cm (70×70) to 5.2 cm (10×10) (3 h: 0.8 to 6.4 mm, both integrators, about the
-Earth and in SSB mode, on Linux x64, Windows x64 and macOS arm64); a grid read for a managed frame takes no SPICE lock.
-The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost 0.6 to 2.3
-times `gfoclt` and 1.2 to 3.7 times `gftfov`, the coordinate searches 1.0 to 1.1 times `gfposc` (CI run 50106474510, the
-three platforms), their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
+Measured in CI run 50167390545 (2026-12-17, Release, Linux x64, Windows x64 and macOS arm64, the pole interpolated from
+the nodes of #1018; `EarthOrientationSettingTests` and `EarthOrientationSearchTests` log them): a grid of the Earth's
+orientation for a day (1441 points every 60 s, which a propagation reads once, one evaluation of the chain a point) in
+2.0 to 2.9 µs a point for the ITRS (IAU 2006/2000A, the celestial pole offsets and the sub-daily terms) against 2.1 to
+2.6 µs for SPICE's batched read (10.2 to 13.7 µs before #1018, run 50162679826); a LEO day with EGM2008 10×10 and
+NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `ITRF93` (24.0 to 26.5 ms before
+#1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
+and 0.8 to 6.4 mm over 3 h (both integrators, about the Earth and in SSB mode); a grid read for a managed frame takes no
+SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost
+0.5 to 1.4 times `gfoclt` and 1.0 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`,
+their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
 27 cm between the ITRS and `ITRF93` hold where `earth_latest_high_prec.bpc` carries observed EOP (to 2026-02-12 for the
 committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m on 2026-03-31.
 
