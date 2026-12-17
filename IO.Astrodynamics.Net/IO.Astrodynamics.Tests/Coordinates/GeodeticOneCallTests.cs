@@ -96,9 +96,9 @@ public class GeodeticOneCallTests
             var state = new StateVector(p.SpiceXyz, Vector3.Zero, earth, Epoch, earth.Frame);
 
             // One call against the two it replaces (11.0.0 before R20: ToPlanetocentric(aberration).ToPlanetodetic(f, R))
-            var oneCall = state.ToPlanetodetic();
+            var oneCall = state.ToPlanetodetic(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
             var planetocentric = state.ToPlanetocentric();
-            AssertSameBits(planetocentric.ToPlanetodetic(earth), oneCall);
+            AssertSameBits(planetocentric.ToPlanetodetic(earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth)), oneCall);
             AssertSameBits(planetocentric.ToPlanetodetic(earth.Flattening, earth.EquatorialRadius), oneCall);
 
             // The planetocentric coordinates of #777 written out: reclat_c's latitude, that of the components divided by the
@@ -149,7 +149,7 @@ public class GeodeticOneCallTests
                 // On the axis, +0 in x and y: longitude 0 and latitude ±π/2 exactly (reclat_c, recgeo_c), altitude |z| − b
                 double z = sign * (b + h);
                 var onAxis = new StateVector(new Vector3(0.0, 0.0, z), Vector3.Zero, earth, Epoch, earth.Frame);
-                var geodetic = onAxis.ToPlanetodetic();
+                var geodetic = onAxis.ToPlanetodetic(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
                 var planetocentric = onAxis.ToPlanetocentric();
                 AssertSameBits(0.0, geodetic.Longitude);
                 AssertSameBits(sign * System.Math.PI / 2.0, geodetic.Latitude);
@@ -165,7 +165,7 @@ public class GeodeticOneCallTests
                 double r = a + h;
                 var position = new Vector3(r * System.Math.Cos(longitude), r * System.Math.Sin(longitude), 0.0);
                 var onEquator = new StateVector(position, Vector3.Zero, earth, Epoch, earth.Frame);
-                var geodetic = onEquator.ToPlanetodetic();
+                var geodetic = onEquator.ToPlanetodetic(IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
                 AssertSameBits(System.Math.Atan2(position.Y, position.X), geodetic.Longitude);
                 AssertSameBits(0.0, geodetic.Latitude);
                 worst = System.Math.Max(worst, System.Math.Abs(geodetic.Altitude - (position.Magnitude() - a)));
@@ -232,7 +232,7 @@ public class GeodeticOneCallTests
         double worst = 0.0;
         foreach (var p in EarthPoints())
         {
-            var geodetic = new Planetodetic(p.Longitude, p.Latitude, p.Altitude);
+            var geodetic = new Planetodetic(p.Longitude, p.Latitude, p.Altitude, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(earth));
             var position = geodetic.ToCartesianCoordinates(earth);
             // The two calls it replaces, bit for bit
             var twoCalls = geodetic.ToPlanetocentric(earth.Flattening, earth.EquatorialRadius).ToCartesianCoordinates();

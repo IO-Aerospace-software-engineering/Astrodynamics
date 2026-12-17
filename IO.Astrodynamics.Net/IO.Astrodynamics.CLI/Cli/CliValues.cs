@@ -209,15 +209,18 @@ internal static class CliValues
     }
 
     /// <summary>
-    /// The datum of geodetic coordinates (#995): <c>body</c> (null, the body's own geodetic datum), <c>wgs84</c> or
-    /// <c>grs80</c>, in any case.
+    /// The datum of geodetic coordinates (#995), in any case: <c>body</c> (null, the body's geodetic datum, WGS84 for the
+    /// Earth), <c>shape</c> (the radii of the body, given by <paramref name="shape"/> once the kernels are loaded),
+    /// <c>wgs84</c> or <c>grs80</c>.
     /// </summary>
-    internal static ReferenceEllipsoid Datum(string text, string argument) => Choice(text, argument, "body", "wgs84", "grs80") switch
-    {
-        "wgs84" => ReferenceEllipsoid.Wgs84,
-        "grs80" => ReferenceEllipsoid.Grs80,
-        _ => null
-    };
+    internal static Func<ReferenceEllipsoid> Datum(string text, string argument, Func<ReferenceEllipsoid> shape) =>
+        Choice(text, argument, "body", "shape", "wgs84", "grs80") switch
+        {
+            "wgs84" => () => ReferenceEllipsoid.Wgs84,
+            "grs80" => () => ReferenceEllipsoid.Grs80,
+            "shape" => shape,
+            _ => () => null
+        };
 
     /// <summary>
     /// One of <paramref name="values"/>, in any case, as the lower-case value; <paramref name="text"/> null gives null.

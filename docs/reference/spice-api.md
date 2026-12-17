@@ -271,7 +271,8 @@ The window searches take the units of the library, except the coordinate search:
 - `FindWindowsOnCoordinateConstraint`: the value as `gfposc_c` takes it, km for a distance coordinate (X, Y, Z, range,
   radius, altitude) and rad for an angle; `FindCoordinateWindows` converts its metres.
 - `FindWindowsOnIlluminationConstraint`: the surface point as `Planetodetic`, longitude and latitude in rad and the
-  altitude in m above the ellipsoid of the body (equatorial radius and flattening of the kernels); before 11.0.0 the
+  altitude in m above its datum (`Planetodetic.Datum`; none: the target's geodetic datum, WGS84 for the Earth, the
+  ellipsoid of the kernels for every other body, #995), put on the radii of the kernels before the call; before 11.0.0 the
   altitude was read in km ([#488](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/488)). So
   does the CLI command `find-windows-from-illumination-constraint`. The method is ELLIPSOID, the only one `gfilum_c`
   supports, whatever its case and its leading or trailing whitespace; any other, DSK forms included, throws

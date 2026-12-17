@@ -163,7 +163,7 @@ public class InstrumentPointingAttitudeTests
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var siteCoordinates = reference.GetProperty("site");
         var site = new Site(549, "G549", earth, new Planetodetic(siteCoordinates.GetProperty("longitude_deg").GetDouble() * IO.Astrodynamics.Constants.Deg2Rad,
-            siteCoordinates.GetProperty("latitude_deg").GetDouble() * IO.Astrodynamics.Constants.Deg2Rad, siteCoordinates.GetProperty("altitude_m").GetDouble()));
+            siteCoordinates.GetProperty("latitude_deg").GetDouble() * IO.Astrodynamics.Constants.Deg2Rad, siteCoordinates.GetProperty("altitude_m").GetDouble(), IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
         var epochs = reference.GetProperty("epochs_tdb").EnumerateArray().Select(e => TimeSystem.Time.CreateTdb(e.GetDouble())).ToArray();
         var states = reference.GetProperty("states");
         foreach (var flag in Flags)
