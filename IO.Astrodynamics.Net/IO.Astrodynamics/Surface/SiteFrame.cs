@@ -49,6 +49,12 @@ public class SiteFrame : Frame
     /// beside those kernels it assigns their frame again. Before 11.0.0 it wrote the frame of
     /// <see cref="Surface.Site.Planetodetic"/> under the id and, for a site named as its kernel frame, the name of the
     /// kernel frame: 7.76e-8 rad from DSS-13_TOPO.
+    /// The frame of the body the TK frame is relative to (<c>TKFRAME_&lt;id&gt;_RELATIVE</c>) is the frame of the body's
+    /// data, a frame SPICE knows (ITRF93 for the Earth with the kernels), whatever the Earth orientation parameters (#994, G,
+    /// decided by S. Guillet, 2026-12-17): for a site from coordinates of an Earth whose frame is the ITRS of
+    /// <see cref="Configuration.SetEarthOrientationParameters"/>, the angles of its ITRS topocentric frame are written as they
+    /// are relative to ITRF93, so that SPICE reads that frame within the rotation between the two, about 27 cm at most at
+    /// the surface. Without the setting the file is the same as before, byte for byte.
     /// </remarks>
     /// <param name="outputFile">The frame kernel to write.</param>
     /// <exception cref="InvalidOperationException">The name of the site, or of its kernel frame, makes a kernel variable
@@ -73,7 +79,7 @@ public class SiteFrame : Frame
             .Replace("{siteid}", Site.NaifId.ToString(CultureInfo.InvariantCulture))
             .Replace("{sitenametopo}", frameName.ToUpperInvariant())
             .Replace("{frameid}", Id!.Value.ToString(CultureInfo.InvariantCulture))
-            .Replace("{fixedframe}", Site.CelestialBody.Frame.Name.ToUpperInvariant())
+            .Replace("{fixedframe}", Site.CelestialBody.DataFrame.Name.ToUpperInvariant())
             .Replace("{matrix}", matrix)
             .Replace("{long}", (-Site.Planetodetic.Longitude).ToString(CultureInfo.InvariantCulture))
             .Replace("{colat}", (-(Constants.HalfPi - Site.Planetodetic.Latitude)).ToString(CultureInfo.InvariantCulture));
@@ -94,7 +100,8 @@ public class SiteFrame : Frame
     // a frame that is not fixed in the frame of the body is rejected (a TK frame of the body is the same at both)
     private string KernelFrameMatrix(string kernelFrameName)
     {
-        var bodyFrame = Site.CelestialBody.Frame;
+        // The frame of the body's data, which the kernel frame is a TK frame of, whatever the Earth orientation parameters (#994, D)
+        var bodyFrame = Site.CelestialBody.DataFrame;
         var atJ2000 = SpiceApi.Instance.TransformFrame(Time.J2000Tdb, this, bodyFrame).Rotation;
         var later = SpiceApi.Instance.TransformFrame(Time.J2000Tdb.AddSeconds(6.0 * 3600.0), this, bodyFrame).Rotation;
         var difference = atJ2000.Conjugate() * later;
@@ -133,6 +140,9 @@ public class SiteFrame : Frame
     /// defines keeps the frame of <see cref="Surface.Site.Planetodetic"/>, computed at each call, and an ephemeris read in
     /// it rotates by that frame, as for a site from coordinates (third review of #690; before, it reached SPICE by the
     /// site's own name and threw SPICE(UNKNOWNFRAME)).
+    /// The frame of the coordinates is fixed in the body's <see cref="Body.CelestialBody.Frame"/> for a site from
+    /// coordinates, the ITRS of the Earth orientation parameters when they are set, and in the frame of the body's data
+    /// (ITRF93 for the Earth with the kernels) for a site from the kernels, whatever the setting (#994, D).
     /// </remarks>
     public override StateOrientation GetStateOrientationToIcrf(Time epoch)
     {
@@ -173,7 +183,7 @@ public class SiteFrame : Frame
     // The frame of the planetodetic coordinates of the site: north, west and zenith, fixed in the frame of its body
     private StateOrientation FromPlanetodetic(Time epoch)
     {
-        var celestialBodyFrameToICRF = Site.CelestialBody.Frame.ToFrame(ICRF, epoch);
+        var celestialBodyFrameToICRF = Site.BodyFixedFrame.ToFrame(ICRF, epoch);
         double[,] rotationMatrix = new double[3, 3];
         rotationMatrix[0, 0] = -System.Math.Sin(Site.Planetodetic.Latitude) * System.Math.Cos(Site.Planetodetic.Longitude);
         rotationMatrix[0, 1] = -System.Math.Sin(Site.Planetodetic.Latitude) * System.Math.Sin(Site.Planetodetic.Longitude);
