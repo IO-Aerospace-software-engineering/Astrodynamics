@@ -422,6 +422,10 @@ public class GeomagneticModelTests
         const string header = "# a table\nc/s deg ord IGRF IGRF SV\ng/h n m 2000.0 2005.0 2005-10\n";
         const string rows = "g 1 0 -30000 -29900 10\ng 1 1 -2000 -1900 5\nh 1 1 5000 4900 -5\n";
         var minimal = GeomagneticModel.Parse(header + rows);
+        // Blank lines, a byte order mark, CR/LF and trailing blanks read as the same table
+        var spaced = GeomagneticModel.Parse("\uFEFF" + (header + "\n   \n" + rows).Replace("\n", "  \r\n"));
+        Assert.Equal(minimal.GetDipole(new Time(2003, 1, 1, TimeScale.UTC)).ReferenceField,
+            spaced.GetDipole(new Time(2003, 1, 1, TimeScale.UTC)).ReferenceField);
         Assert.Equal("IGRF", minimal.Name);
         Assert.Equal(1, minimal.MaximumDegree);
         LabelAssert.Equal(new Time(2010, 1, 1, TimeScale.UTC), minimal.Coverage.EndDate);

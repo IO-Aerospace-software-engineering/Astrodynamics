@@ -224,11 +224,23 @@ public sealed class GeomagneticModel
         }
 
         // Every (n, m) up to the highest degree, g and h of order 1 or more: checked before the arrays are built
-        int count = Index(maximumDegree, maximumDegree) + 1;
-        if (values.Count != count + count - maximumDegree)
+        for (int n = 1; n <= maximumDegree; n++)
         {
-            throw Error(lineNumber, MissingCoefficient(values, maximumDegree));
+            for (int m = 0; m <= n; m++)
+            {
+                if (!values.ContainsKey(('g', n, m)))
+                {
+                    throw Error(lineNumber, $"g of degree {n} and order {m} is missing");
+                }
+
+                if (m > 0 && !values.ContainsKey(('h', n, m)))
+                {
+                    throw Error(lineNumber, $"h of degree {n} and order {m} is missing");
+                }
+            }
         }
+
+        int count = Index(maximumDegree, maximumDegree) + 1;
 
         var g = new double[epochs.Length][];
         var h = new double[epochs.Length][];
@@ -550,28 +562,6 @@ public sealed class GeomagneticModel
             throw new ArgumentOutOfRangeException(parameterName, radius,
                 $"The position is {radius.ToString("R", CultureInfo.InvariantCulture)} m from the centre of the Earth, below the radius of its core, {MinimumRadius.ToString(CultureInfo.InvariantCulture)} m, where the model does not represent the field.");
         }
-    }
-
-    // The first coefficient missing from a table of a highest degree
-    private static string MissingCoefficient(Dictionary<(char Kind, int N, int M), double[]> values, int maximumDegree)
-    {
-        for (int n = 1; n <= maximumDegree; n++)
-        {
-            for (int m = 0; m <= n; m++)
-            {
-                if (!values.ContainsKey(('g', n, m)))
-                {
-                    return $"g of degree {n} and order {m} is missing";
-                }
-
-                if (m > 0 && !values.ContainsKey(('h', n, m)))
-                {
-                    return $"h of degree {n} and order {m} is missing";
-                }
-            }
-        }
-
-        return "a coefficient is missing";
     }
 
     // The index of (n, m), n from 1, in the arrays of coefficients
