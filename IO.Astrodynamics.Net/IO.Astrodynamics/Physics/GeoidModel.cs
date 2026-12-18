@@ -21,7 +21,7 @@ namespace IO.Astrodynamics.Physics;
 /// 1′ grid, that of its nodes every 15′ within 5.6 cm RMS and 1.65 m (<c>docs/reference/geoid.md</c>).
 /// </para>
 /// <para>
-/// What is read (ISG format v2.0, 2020-06-25, to be verified by S. Guillet): a grid (<c>data format</c>) of geodetic
+/// What is read (ISG format v2.0, 2020-06-25, confirmed by S. Guillet, 2026-12-18): a grid (<c>data format</c>) of geodetic
 /// coordinates (<c>coord type</c>) in degrees or dms (<c>coord units</c>), of undulations in meters (<c>data units</c>),
 /// ordered from north to south and west to east (<c>data ordering</c>), on WGS84 or GRS80 (<c>ref ellipsoid</c>), in a
 /// tide system the header names (<c>tide system</c>); <c>nodata</c> marks the knots without a value; the values of a row

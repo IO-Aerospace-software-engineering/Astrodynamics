@@ -249,7 +249,7 @@ corrected read at the start of the coverage can fall just before it.
 - **The offsets** (#993) are those of Bulletin A, columns 98–106 and 117–125, read as given, relative to IAU 2006/2000A
   as those of IERS 20 C04: the readme of the file labels them "wrt IAU2000A Nutation", but they match C04's without
   conversion, and converting them from IAU 2000A doubles their gap to C04 (218 against 97 µas RMS from 2023; the reference
-  to be verified by S. Guillet). They end 90 days after the last observed day, the pole and UT1 a year after: past their
+  confirmed by S. Guillet, 2026-12-18). They end 90 days after the last observed day, the pole and UT1 a year after: past their
   last day the last value is held (about 5 mm RMS at a year, against 12 mm for zero), so `Coverage` stays that of the
   pole and UT1. The Bulletin B columns are not read: before 2023 they are further from 20 C04 than Bulletin A, and
   their offsets before 1984 are of another reference, up to 18.6 mas off (design of #993, decided by S. Guillet,
@@ -517,7 +517,7 @@ arguments of its planetary part), in the NPB of the same Fukushima-Williams angl
 angle-addition recurrence, each term the product of the complex numbers of its arguments, within 8.7e-19 rad (X) and
 1.4e-16 rad (Y) of `iauXys06a` and 2.7e-20 rad of `iauNut06a` from 1990 to 2040 (`Iau2000ANutationTests`), about 8 µs
 where a sine and a cosine per term cost 55 µs. Its coefficients (Tables 5.3a and 5.3b of the IERS Conventions as SOFA
-carries them, the provenance to be verified by S. Guillet) were extracted from `nut00a.c` by
+carries them, the provenance confirmed by S. Guillet, 2026-12-18) were extracted from `nut00a.c` by
 `tools/sofa_reference/extract_nut00a.c`, which prints them only once it reproduces `iauNut00a` to the bit. SOFA's other
 route, the CIP series of `iauXy06`, is up to 2.3 µas (0.07 mm) from this one; the design of #993 chose the route of
 `iauC2t06a` (decided by S. Guillet, 2026-12-17). The public members of `Iau2006Model` stay those of IAU 2006/2000B.

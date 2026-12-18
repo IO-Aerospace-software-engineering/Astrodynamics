@@ -62,7 +62,7 @@ and `ToFrame` read the Earth's frame from it. A table holds degrees 1 to 100.
 | `Declination` | atan2(East, North), positive east, (−π, π] |
 | `Inclination` | atan2(Down, H), positive downward |
 | Epoch | the calendar decimal year of its UTC label (the year plus its elapsed days over the days of the year), as the IGRF programs take "years A.D."; inside a leap second the second before; TT against UTC moves the field by 7e-4 nT |
-| Geomagnetic coordinates | about the centred dipole of the epoch: z toward its boreal pole (80.789° N, 72.763° W at 2025.0), the prime meridian the half-plane of the geographic south pole (Laundal and Richmond, *Magnetic Coordinate Systems*, Space Sci. Rev. 206, 2017, §3.1, to be verified by S. Guillet) |
+| Geomagnetic coordinates | about the centred dipole of the epoch: z toward its boreal pole (80.789° N, 72.763° W at 2025.0), the prime meridian the half-plane of the geographic south pole (Laundal and Richmond, *Magnetic Coordinate Systems*, Space Sci. Rev. 206, 2017, §3.1, confirmed by S. Guillet, 2026-12-18) |
 
 ## Domain and exceptions
 

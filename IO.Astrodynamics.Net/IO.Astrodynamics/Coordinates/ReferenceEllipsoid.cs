@@ -25,13 +25,13 @@ public sealed record ReferenceEllipsoid
 {
     /// <summary>
     /// The World Geodetic System 1984: a = 6378137 m, 1/f = 298.257223563 (NIMA TR8350.2, 3rd edition, Amendment 1, 2000,
-    /// table 3.1; to be verified by S. Guillet), the datum of GPS coordinates.
+    /// table 3.1; confirmed by S. Guillet, 2026-12-18), the datum of GPS coordinates.
     /// </summary>
     public static ReferenceEllipsoid Wgs84 { get; } = FromInverseFlattening("WGS84", 6378137.0, 298.257223563);
 
     /// <summary>
     /// The Geodetic Reference System 1980: a = 6378137 m, 1/f = 298.257222101 (H. Moritz, "Geodetic Reference System
-    /// 1980", Bulletin Géodésique 54, 1980; IERS Conventions 2010, table 1.2; to be verified by S. Guillet), the datum of
+    /// 1980", Bulletin Géodésique 54, 1980; IERS Conventions 2010, table 1.2; confirmed by S. Guillet, 2026-12-18), the datum of
     /// ITRF coordinates.
     /// </summary>
     public static ReferenceEllipsoid Grs80 { get; } = FromInverseFlattening("GRS80", 6378137.0, 298.257222101);

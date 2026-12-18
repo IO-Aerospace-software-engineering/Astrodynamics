@@ -84,7 +84,7 @@ is read on M, H = h_M − N_M (within 1e-8 m across WGS84, GRS80, `Of(earth)` an
 ## The grid file
 
 The library reads the ISG format v2.0 of the International Service for the Geoid of the IAG (2020-06-25,
-`isgeoid.polimi.it`, to be verified by S. Guillet): a comment section, a header between `begin_of_head` and
+`isgeoid.polimi.it`, confirmed by S. Guillet, 2026-12-18): a comment section, a header between `begin_of_head` and
 `end_of_head` (a keyword, `:` or `=`, a value), then one line per row of the grid. It reads:
 
 - a grid (`data format`) of geodetic coordinates (`coord type`), in `deg` or `dms` (`coord units`; the degrees, minutes
@@ -140,12 +140,12 @@ regional grid or touches a `nodata` knot takes the bilinear of its four corners;
 `nodata` corner of non-zero weight, has no value (a node next to `nodata` is its own value). The edges of a grid are
 those of its own datum: a point given on another datum on the latitude of an edge may lie outside (on the Earth's radii
 in the kernels, 35° N is 1.3 cm south of WGS84's). At a node the bicubic is the node: NGA's test points of
-`hsynth_WGS84` (as NRL's TrackerComponentLibrary quotes them, to be verified by S. Guillet) are read within 0.5 mm,
+`hsynth_WGS84` (as NRL's TrackerComponentLibrary quotes them, confirmed by S. Guillet, 2026-12-18) are read within 0.5 mm,
 their digits.
 
 ## Tide systems
 
-The geoids of the three tide systems differ by a function of the latitude (Ekman, 1989, to be verified by S. Guillet):
+The geoids of the three tide systems differ by a function of the latitude (Ekman, 1989, confirmed by S. Guillet, 2026-12-18):
 zero tide − tide free = k (9.9 − 29.6 sin² φ) cm and mean tide − tide free = (1 + k) (9.9 − 29.6 sin² φ) cm,
 k = 0.3. EGM2008 and NGA's grid are tide free, as ITRF and GNSS coordinates conventionally are; `TideSystem` states the
 system of a model, and the library converts none.

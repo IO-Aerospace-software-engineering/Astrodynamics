@@ -183,7 +183,7 @@ int main(int argc, char **argv)
         printf("namespace IO.Astrodynamics.Frames;\n\n");
         printf("/// <summary>\n");
         printf("/// The IAU 2000A nutation series (Mathews, Herring and Buffett 2002, MHB2000): the coefficients of the IERS\n");
-        printf("/// Conventions 2010, Tables 5.3a and 5.3b, as SOFA iauNut00a carries them (to be verified by S. Guillet): %d\n", nls);
+        printf("/// Conventions 2010, Tables 5.3a and 5.3b, as SOFA iauNut00a carries them (confirmed by S. Guillet, 2026-12-18): %d\n", nls);
         printf("/// luni-solar and %d planetary terms, amplitudes in 0.1 microarcsecond, in the order of the SOFA tables. Read by\n", npl);
         printf("/// <see cref=\"Iau2000ANutation\"/> (#993). The generator reproduced iauNut00a to the bit from these numbers before\n");
         printf("/// printing them.\n");

@@ -412,7 +412,7 @@ public sealed class GeomagneticModel
         double bEast = vector.Dot(phiHat);
         double bDown = vector.Dot(down);
 
-        // Centred dipole coordinates (Laundal and Richmond, Space Sci. Rev. 206, 2017, §3.1, to be verified by S. Guillet):
+        // Centred dipole coordinates (Laundal and Richmond, Space Sci. Rev. 206, 2017, §3.1, confirmed by S. Guillet, 2026-12-18):
         // z along the boreal pole of the dipole, y = ẑ × z / |ẑ × z|, x = y × z, the prime meridian the half-plane of the
         // geographic south pole
         var dipole = new GeomagneticDipole(epoch, g[Index(1, 0)], g[Index(1, 1)], h[Index(1, 1)]);

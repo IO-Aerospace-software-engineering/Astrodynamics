@@ -354,7 +354,7 @@ public class ItrsFrameTests
         var state = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), PlanetsAndMoons.EarthBody,
             epoch, itrs);
         var opm = Opm.CreateFromStateVector("SAT", "2025-001A", state);
-        // An ITRF name of the CCSDS (#994, choice E: ITRF2000, the SANA spelling to be verified by S. Guillet), read back
+        // An ITRF name of the CCSDS (#994, choice E: ITRF2000, the SANA spelling confirmed by S. Guillet, 2026-12-18), read back
         // as the Earth's body-fixed frame of the process; ITRS before, which the validators report as not a CCSDS frame
         Assert.Equal("ITRF2000", opm.Metadata.ReferenceFrame);
     }

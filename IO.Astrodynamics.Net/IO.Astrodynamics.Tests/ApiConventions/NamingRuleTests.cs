@@ -54,7 +54,7 @@ public class NamingRuleTests
         "CcsdsReferenceFrame.ICRF", "CcsdsReferenceFrame.EME2000", "CcsdsReferenceFrame.GCRF", "CcsdsReferenceFrame.TEME",
         "CcsdsReferenceFrame.ITRF93", "CcsdsReferenceFrame.ECLIPJ2000", "CcsdsReferenceFrame.ECLIPB1950",
         "CcsdsReferenceFrame.B1950", "CcsdsReferenceFrame.FK4",
-        // The ITRF names of REF_FRAME (#994; SANA spellings to be verified by S. Guillet); ITRF-93 and ITRF-97, which a C#
+        // The ITRF names of REF_FRAME (#994; SANA spellings confirmed by S. Guillet, 2026-12-18); ITRF-93 and ITRF-97, which a C#
         // name cannot spell, are Itrf1993 and Itrf1997
         "CcsdsReferenceFrame.ITRF", "CcsdsReferenceFrame.ITRF2000", "CcsdsReferenceFrame.ITRF2005",
         "CcsdsReferenceFrame.ITRF2008", "CcsdsReferenceFrame.ITRF2014", "CcsdsReferenceFrame.ITRF2020",

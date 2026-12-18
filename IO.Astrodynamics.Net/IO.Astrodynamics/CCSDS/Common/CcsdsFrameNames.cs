@@ -25,8 +25,8 @@ internal static class CcsdsFrameNames
 
     /// <summary>
     /// The name written for a state in the ITRS (an <see cref="ItrsFrame"/>, #994): <c>ITRF2000</c>, the realization the
-    /// design of #994 proposes until the SANA registry is read (its spellings, and the realization of IERS Bulletin A, to
-    /// be verified by S. Guillet). Every ITRF name is read back as the Earth's body-fixed frame of the process.
+    /// design of #994 chose (its SANA spellings, and the realization of IERS Bulletin A, confirmed by S. Guillet,
+    /// 2026-12-18). Every ITRF name is read back as the Earth's body-fixed frame of the process.
     /// </summary>
     internal const string Itrs = "ITRF2000";
 

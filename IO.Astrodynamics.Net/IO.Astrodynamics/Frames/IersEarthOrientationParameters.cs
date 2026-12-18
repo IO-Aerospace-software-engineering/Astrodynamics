@@ -28,8 +28,8 @@ namespace IO.Astrodynamics.Frames;
 /// </para>
 /// <para>
 /// The offsets are read as given, relative to IAU 2006/2000A, as those of 20 C04 (the readme of the file labels them
-/// "wrt IAU2000A Nutation"; the data match C04's without conversion, design of #993; the reference to be verified by
-/// S. Guillet). They end before the pole and UT1 (90 days after the last observed day, against a year): past their last
+/// "wrt IAU2000A Nutation"; the data match C04's without conversion, design of #993; the reference confirmed by
+/// S. Guillet, 2026-12-18). They end before the pole and UT1 (90 days after the last observed day, against a year): past their last
 /// day the last value is held, before their first day the first, so <see cref="Coverage"/> stays that of the pole and
 /// UT1. A row with one offset and not the other, a day with offsets after a day without them, or fewer than 4 days of
 /// offsets is refused; so is an offset above 20 mas, which no <c>finals2000A</c> file holds (8.7 mas at most since 1973)
