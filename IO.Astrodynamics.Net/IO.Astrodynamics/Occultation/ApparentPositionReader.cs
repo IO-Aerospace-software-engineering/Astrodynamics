@@ -134,6 +134,61 @@ internal sealed class ApparentPositionReader
         return position;
     }
 
+    /// <summary>−1 for the reception corrections, +1 for the transmission ones, 0 without light time.</summary>
+    internal double LightTimeSign => _lightTimeSign;
+
+    /// <summary>Whether the correction is one of the "+S" corrections (whatever this reader applies).</summary>
+    internal static bool IsStellar(Aberration aberration) =>
+        aberration is Aberration.LtS or Aberration.CnS or Aberration.XltS or Aberration.XcnS;
+
+    /// <summary>
+    /// The observer's velocity from the solar system barycenter at the epoch, the velocity of its stellar aberration.
+    /// </summary>
+    /// <param name="epoch">The epoch.</param>
+    /// <param name="observer">The observer's geometric state relative to <see cref="Reference"/> at the epoch.</param>
+    /// <param name="referenceAtEpoch">The state of the reference body from the solar system barycenter at the epoch,
+    /// read once and shared by the readings of one epoch.</param>
+    internal Vector3 ObserverBarycentricVelocity(in Time epoch, StateVector observer, ref StateVector referenceAtEpoch)
+    {
+        var velocity = observer.Velocity;
+        if (Reference.NaifId != 0)
+        {
+            referenceAtEpoch ??= ReferenceFromBarycenter(epoch);
+            velocity += referenceAtEpoch.Velocity;
+        }
+
+        return velocity;
+    }
+
+    /// <summary>
+    /// The direction whose stellar aberration (<see cref="StellarAberration"/>, <c>stelab</c>; with the opposite velocity,
+    /// <c>stlabx</c>, for a transmission correction) is <paramref name="apparent"/>: the exact inverse, found by
+    /// fixed-point iteration, as <c>sincpt</c> takes its ray (rule R4 of #999, measured against <c>sincpt_c</c>:
+    /// <c>stlabx</c> on reception, a first-order inverse, was 69.4 m off near the limb). A unit vector.
+    /// </summary>
+    /// <param name="apparent">The apparent direction, any length.</param>
+    /// <param name="observerVelocity">The observer's velocity from the solar system barycenter.</param>
+    /// <param name="transmission">Whether the correction is a transmission one.</param>
+    internal static Vector3 RemoveStellarAberration(in Vector3 apparent, in Vector3 observerVelocity, bool transmission)
+    {
+        var velocity = transmission ? observerVelocity.Inverse() : observerVelocity;
+        var u = apparent.NormalizeOrZero();
+        var guess = u;
+        for (int i = 0; i < 20; i++)
+        {
+            var aberrated = StellarAberration(guess, velocity).NormalizeOrZero();
+            var correction = u - aberrated;
+            if (correction.Magnitude() <= 1e-17)
+            {
+                break;
+            }
+
+            guess = (guess + correction).NormalizeOrZero();
+        }
+
+        return guess;
+    }
+
     /// <summary>Whether the correction has a light time.</summary>
     internal bool CorrectsLightTime => _iterations > 0;
 

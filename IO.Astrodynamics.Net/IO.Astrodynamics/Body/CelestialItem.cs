@@ -1527,11 +1527,11 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
             if (back.IsPoint)
             {
-                front = OccultationEvaluator.AtSurfaceLightTime(frontModel, front, back.Center, reader.SurfaceIterations, ReadAt(frontModel));
+                front = SurfaceLightTime.Converge(frontModel, front, back.Center, reader.SurfaceIterations, SurfacePointRule.Limb, ReadAt(frontModel)).Body;
             }
             else
             {
-                back = OccultationEvaluator.AtSurfaceLightTime(backModel, back, front.Center, reader.SurfaceIterations, ReadAt(backModel));
+                back = SurfaceLightTime.Converge(backModel, back, front.Center, reader.SurfaceIterations, SurfacePointRule.Limb, ReadAt(backModel)).Body;
             }
         }
 

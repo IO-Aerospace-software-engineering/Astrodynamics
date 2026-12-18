@@ -14,6 +14,7 @@ using IO.Astrodynamics.Maneuver.Lambert;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.TimeSystem;
 using BodyInfo = IO.Astrodynamics.DataProvider.CelestialBodyInfo;
 
@@ -125,6 +126,7 @@ internal static class MemoryProviderChild
             CheckLagrangeIds(spiceLagrangeIds, spiceLagrangePoints);
             CheckOrientationCache();
             CheckUsersOfAGmThatIsNotAboveZero();
+            CheckTopocentricState();
             return 0;
         }
         catch (Exception e)
@@ -724,6 +726,54 @@ internal static class MemoryProviderChild
         Check("memory, the observer of a read by identifiers is the provider's",
             first.Observer is CelestialBody earth && earth.EquatorialRadius == EarthInfo.Radii.X && earth.GM == EarthInfo.GM);
         Check("memory, the reads by identifiers bit for bit", first.Position == second.Position && first.Velocity == second.Velocity);
+    }
+
+    // The topocentric state of a site from coordinates on a memory provider (#997): the geometric read is the state in the
+    // site frame permuted, with the range and range rate of the horizontal coordinates, bit for bit, and so is a read with a
+    // light-time correction, which the library computes from the provider's geometric states. The Earth's ITRF93 is a constant rotation of 0.4 rad about
+    // Z, stored at J2000 TDB (where a site reads its body) and over the hour of the states
+    private static void CheckTopocentricState()
+    {
+        var provider = Provider(EarthInfo, EarthBarycenterInfo, SsbInfo, SunInfo);
+        var itrf93 = new Frame("ITRF93");
+        foreach (var t in new[] { Time.J2000Tdb, T0, T0.AddSeconds(3600.0) })
+        {
+            provider.AddStateOrientationToIcrf(itrf93, t, new StateOrientation(new Quaternion(Vector3.VectorZ, 0.4), Vector3.Zero, t, itrf93));
+        }
+
+        foreach (var t in new[] { T0, T0.AddSeconds(3600.0) })
+        {
+            provider.AddStateVector(3, t, new StateVector(new Vector3(1.5e11, 0.0, 0.0), new Vector3(0.0, 3.0e4, 0.0), new Barycenter(0, t), t, Frame.ICRF));
+            provider.AddStateVector(10, t, new StateVector(Vector3.Zero, Vector3.Zero, new Barycenter(0, t), t, Frame.ICRF));
+            provider.AddStateVector(399, t, new StateVector(new Vector3(1.5e11 + 4.6e6, 0.0, 0.0), new Vector3(0.0, 3.0e4 + 12.0, 0.0),
+                new Barycenter(0, t), t, Frame.ICRF));
+        }
+
+        Configuration.Instance.SetDataProvider(provider);
+        var earth = new CelestialBody(399, Frame.ICRF, T0);
+        var sun = new CelestialBody(10, Frame.ICRF, T0);
+        var site = new Site(997, "M997", earth, new Planetodetic(0.5, 0.6, 100.0));
+        var epoch = T0.AddSeconds(1800.0);
+        var state = sun.GetEphemeris(epoch, site, site.Frame, Aberration.None);
+        var (p, v) = (state.Position, state.Velocity);
+        var enu = site.GetTopocentricState(epoch, sun);
+        var ned = site.GetTopocentricState(epoch, sun, Aberration.None, TopocentricAxes.NorthEastDown);
+        var horizontal = site.GetHorizontalCoordinates(epoch, sun, Aberration.None);
+        Console.WriteLine($"MEASURE #997 memory, the Sun from a site: range {horizontal.Range:R} m, range rate {horizontal.RangeRate:R} m/s");
+        Check("#997 memory, East-North-Up the state in the site frame permuted",
+            enu.Position == new Vector3(-p.Y, p.X, p.Z) && enu.Velocity == new Vector3(-v.Y, v.X, v.Z));
+        Check("#997 memory, North-East-Down the state in the site frame permuted",
+            ned.Position == new Vector3(p.X, -p.Y, -p.Z) && ned.Velocity == new Vector3(v.X, -v.Y, -v.Z));
+        Check("#997 memory, the range and range rate of the horizontal coordinates",
+            enu.Range.Equals(horizontal.Range) && enu.RangeRate.Equals(horizontal.RangeRate) && ned.RangeRate.Equals(horizontal.RangeRate)
+            && double.IsFinite(horizontal.RangeRate));
+        // A light-time correction: the reference-body path of a site from coordinates corrects in the library from the
+        // provider's geometric states (as spkcpo_c, #489), so it reads no corrected state from the provider and works
+        var corrected = sun.GetEphemeris(epoch, site, site.Frame, Aberration.LT);
+        var correctedEnu = site.GetTopocentricState(epoch, sun, Aberration.LT);
+        Check("#997 memory, with LT East-North-Up the corrected state in the site frame permuted",
+            correctedEnu.Position == new Vector3(-corrected.Position.Y, corrected.Position.X, corrected.Position.Z)
+            && correctedEnu.Velocity == new Vector3(-corrected.Velocity.Y, corrected.Velocity.X, corrected.Velocity.Z));
     }
 
     private static void Check(string label, bool condition)

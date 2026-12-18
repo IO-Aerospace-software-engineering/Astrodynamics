@@ -83,10 +83,36 @@ internal static class SitesPage
         #endregion
     }
 
-    // docs/reference/sites.md, "The datum of the coordinates"
-    internal static void Block03(CelestialBody earth, StateVector state)
+    // docs/reference/sites.md, "Topocentric states" (#997)
+    internal static (TopocentricState Enu, TopocentricState Ned, double RangeRate, IReadOnlyList<Window> Closest, IReadOnlyList<Window> Slow) Block03(
+        Site site, ILocalizable spacecraft, Time epoch, Window window)
     {
         #region docs/reference/sites.md:3
+        // Inputs: site (Site), spacecraft (ILocalizable), epoch (Time), window (Window)
+        // The state of the spacecraft in East-North-Up, geometric: its position (m), velocity (m/s), range and range rate
+        var enu = site.GetTopocentricState(epoch, spacecraft);
+        var ned = site.GetTopocentricState(epoch, spacecraft, Aberration.LT, TopocentricAxes.NorthEastDown);
+
+        // The azimuth, the elevation, the range and the range rate of one read
+        var (azimuth, elevation, range, rangeRate, _) = site.GetHorizontalCoordinates(epoch, spacecraft, Aberration.LT);
+
+        // The closest points of the passes: the local minima of the range
+        var closest = site.FindHorizontalWindows(window, spacecraft, HorizontalCoordinate.Range, RelationalOperator.LocalMin, 0.0,
+            new WindowSearchOptions { Step = TimeSpan.FromSeconds(30), Aberration = Aberration.LT });
+
+        // The windows where the target approaches or recedes slower than 1 km/s: the correction in the quantity, not in the
+        // options, which GeometryFinder.FindWindows refuses
+        var slow = GeometryFinder.FindWindows(window,
+            t => System.Math.Abs(site.GetHorizontalCoordinates(t, spacecraft, Aberration.LT).RangeRate),
+            RelationalOperator.LessThan, 1000.0, new WindowSearchOptions { Step = TimeSpan.FromSeconds(30) });
+        #endregion
+        return (enu, ned, rangeRate, closest, slow);
+    }
+
+    // docs/reference/sites.md, "The datum of the coordinates"
+    internal static void Block04(CelestialBody earth, StateVector state)
+    {
+        #region docs/reference/sites.md:4
         // Inputs: earth (CelestialBody), state (StateVector about the Earth)
         // A launch pad from its GPS coordinates
         var pad = new Site(1, "PAD", earth,

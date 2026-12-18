@@ -98,7 +98,8 @@ public class HorizontalTests
         var result = horizontal.ToString();
 
         // Assert
-        var expected = $"Horizontal {{ Azimuth = {azimuth}, Elevation = {elevation}, Range = {range}, Epoch = {epoch} }}";
+        // The range rate since #997, NaN from the constructor of four parameters
+        var expected = $"Horizontal {{ Azimuth = {azimuth}, Elevation = {elevation}, Range = {range}, RangeRate = {double.NaN}, Epoch = {epoch} }}";
         Assert.Equal(expected, result);
     }
 
@@ -121,5 +122,39 @@ public class HorizontalTests
         Assert.Equal(elevation, deconstructedElevation);
         Assert.Equal(range, deconstructedRange);
         Assert.Equal(epoch, deconstructedEpoch);
+    }
+
+    [Fact]
+    public void RangeRate()
+    {
+        var epoch = TimeSystem.Time.J2000Utc;
+        var given = new Horizontal(azimuth: 1.0, elevation: 0.5, range: 2e6, rangeRate: -3.5e3, epoch: epoch);
+        Assert.Equal(-3.5e3, given.RangeRate);
+        Assert.Equal(1.0, given.Azimuth);
+        Assert.Equal(0.5, given.Elevation);
+        Assert.Equal(2e6, given.Range);
+        LabelAssert.Equal(epoch, given.Epoch);
+
+        // Not given: NaN from the constructor of four parameters, which equals itself; 0 for default and an initializer
+        var notGiven = new Horizontal(1.0, 0.5, 2e6, epoch);
+        Assert.True(double.IsNaN(notGiven.RangeRate));
+        Assert.Equal(notGiven, new Horizontal(1.0, 0.5, 2e6, epoch));
+        Assert.Equal(notGiven.GetHashCode(), new Horizontal(1.0, 0.5, 2e6, epoch).GetHashCode());
+        Assert.NotEqual(notGiven, given);
+        Assert.Equal(0.0, default(Horizontal).RangeRate);
+        Assert.Equal(0.0, new Horizontal { Azimuth = 1.0 }.RangeRate);
+
+        // with keeps the range rate it does not set
+        Assert.Equal(-3.5e3, (given with { Range = 1e6 }).RangeRate);
+        Assert.Equal(7.0, (given with { RangeRate = 7.0 }).RangeRate);
+
+        var (azimuth, elevation, range, rangeRate, deconstructedEpoch) = given;
+        Assert.Equal(1.0, azimuth);
+        Assert.Equal(0.5, elevation);
+        Assert.Equal(2e6, range);
+        Assert.Equal(-3.5e3, rangeRate);
+        LabelAssert.Equal(epoch, deconstructedEpoch);
+        var (_, _, _, fourthOfFour) = given;
+        LabelAssert.Equal(epoch, fourthOfFour);
     }
 }
