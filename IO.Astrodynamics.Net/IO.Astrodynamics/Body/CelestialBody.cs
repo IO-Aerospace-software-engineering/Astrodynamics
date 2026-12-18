@@ -656,67 +656,6 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     }
 
     /// <summary>
-    /// Calculates the Keplerian elements for a heliosynchronous
-    /// orbit.
-    /// </summary>
-    /// <param name="semiMajorAxis">The semi-major axis of the orbit.</param>
-    /// <param name="eccentricity">The eccentricity of the orbit.</param>
-    /// <param name="descendingNodeEpoch">The epoch at the descending node.</param>
-    /// <returns>The Keplerian elements for the heliosynchronous orbit.</returns>
-    /// <remarks>
-    /// The local time of its node is not a parameter: the orbit is a dawn-dusk orbit, the satellite at the descending
-    /// node at the epoch (ω = ν = 270°), whose true local time of the descending node is 06:00 from late September to the
-    /// March equinox and 18:00 from the March equinox to late September, 0.4 to 5.5 s after the hour, and whose
-    /// inclination is applied against the ICRF equator, up to ±0.14° from the equator of date, which moves its nodal rate
-    /// by about 4 s of local time a day (measured over 2021 and 2025 in the design of #1000, PR #1009; #1008). The
-    /// overloads that take the local time of the node,
-    /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/> and
-    /// <see cref="SunSynchronousOrbit(double, in Time, int, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>, measure the
-    /// node and the inclination on the equator of date.
-    /// </remarks>
-    /// <exception cref="System.ArgumentException">Thrown when
-    /// the orbit perigee is lower than the equatorial radius.</exception>
-    public KeplerianElements SunSynchronousOrbit(double semiMajorAxis, double eccentricity, Time descendingNodeEpoch)
-    {
-        CelestialBody sun = Stars.SunBody;
-        double p = semiMajorAxis * (1 - eccentricity);
-        if (p < EquatorialRadius)
-        {
-            throw new ArgumentException("Orbit perigee is lower than equatorial radius");
-        }
-
-        double a72 = System.Math.Pow(semiMajorAxis, 3.5);
-        double e2 = eccentricity * eccentricity;
-        double e22 = (1 - e2) * (1 - e2);
-        double sqrtGM = System.Math.Sqrt(GM);
-        double re2 = EquatorialRadius * EquatorialRadius;
-        var ephemeris = GetEphemeris(descendingNodeEpoch, sun, Frame.ICRF, Aberration.LT);
-        double i = System.Math.Acos((2.0 * a72 * e22 * ephemeris.MeanMotion()) / (3.0 * sqrtGM * -J2 * re2));
-
-        var sunVector = ephemeris.ToStateVector().Position.Inverse();
-        Math.Plane sunPlane = new Math.Plane(Vector3.VectorZ.Rotate(Frame.ToFrame(Frame.ICRF, descendingNodeEpoch).Rotation).Cross(sunVector), 0.0);
-        double raanLongitude = sunPlane.GetAngle(Vector3.VectorY);
-
-        if (sunVector.Y > 0.0)
-        {
-            raanLongitude *= -1.0;
-        }
-
-        //Make raan in range 0.0->2PI
-        if (raanLongitude < 0.0)
-        {
-            raanLongitude += Constants.TwoPi;
-        }
-
-        var trueAnomaly = Constants.PI + Constants.HalfPi;
-
-        double m = OrbitalParameters.OrbitalParameters.TrueAnomalyToMeanAnomaly(trueAnomaly, eccentricity,
-            OrbitalParameters.OrbitalParameters.EllipticAnomaly(trueAnomaly, eccentricity));
-
-        return new KeplerianElements(semiMajorAxis, eccentricity, i, raanLongitude, Constants.PI + Constants.HalfPi, m, this, descendingNodeEpoch, Frame.ICRF);
-    }
-
-    /// <summary>
     /// Calculate the true solar day for a given epoch.
     /// </summary>
     /// <param name="epoch">The epoch for which to calculate the true solar day.</param>
@@ -745,25 +684,6 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     }
 
     /// <summary>
-    /// Calculates the Keplerian elements of a phased heliosynchronous
-    /// orbit
-    /// </summary>
-    /// <param name="eccentricity">The eccentricity of the orbit</param>
-    /// <param name="descendingNodeEpoch">The epoch at the descending node</param>
-    /// <param name="nbOrbitPerDay">The number of orbits per day</param>
-    /// <returns>The calculated Keplerian elements</returns>
-    /// <remarks>The orbit of <see cref="SunSynchronousOrbit(double, double, Time)"/> at the semi-major axis of
-    /// <paramref name="nbOrbitPerDay"/> orbits per <see cref="TrueSolarDay"/>: a dawn-dusk orbit whose local time of the
-    /// descending node is 06:00 or 18:00 depending on the half of the year (#1008).</remarks>
-    public KeplerianElements SunSynchronousOrbit(double eccentricity, Time descendingNodeEpoch, int nbOrbitPerDay)
-    {
-        var trueSolarDay = TrueSolarDay(descendingNodeEpoch);
-        double t = trueSolarDay.TotalSeconds / nbOrbitPerDay;
-        double a = System.Math.Cbrt(((t * t) * GM) / (4 * Constants.PI * Constants.PI));
-        return SunSynchronousOrbit(a, eccentricity, descendingNodeEpoch);
-    }
-
-    /// <summary>
     /// The Keplerian elements, in ICRF, of a sun-synchronous orbit whose node <paramref name="node"/> has the local time
     /// <paramref name="localTimeOfNode"/>, the satellite at that node at the epoch (#1000).
     /// </summary>
@@ -777,13 +697,16 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// the Earth only, on the mean equator and equinox of date at the right ascension of that mean local time (the mean
     /// Sun of Aoki et al. 1982), as <see cref="OrbitalParameters.OrbitalParameters.Ltan"/> reads them back.</param>
     /// <param name="argumentOfPeriapsis">The argument of periapsis from the node on the equator of the body, rad: π/2 by
-    /// default, the frozen-orbit value of sun-synchronous designs (the overloads without a local time take 270°).</param>
+    /// default, the frozen-orbit value of sun-synchronous designs.</param>
     /// <returns>The elements in ICRF at the epoch, the satellite at the node (argument of latitude 0 for the ascending
     /// node, π for the descending one).</returns>
     /// <remarks>
-    /// The inclination is that of <see cref="SunSynchronousOrbit(double, double, Time)"/>,
-    /// cos i = 2 a^3.5 (1 − e²)² n / (3 √GM (−J2) R²), n the mean motion of the body about the Sun, but taken against the
-    /// equator of date of the body, about whose pole J2 acts, then rotated to ICRF: the inclination in ICRF differs.
+    /// The inclination is the sun-synchronous one, cos i = 2 a^3.5 (1 − e²)² n / (3 √GM (−J2) R²), n the mean motion of
+    /// the body about the Sun, taken against the equator of date of the body, about whose pole J2 acts, then rotated to
+    /// ICRF: the inclination in ICRF differs. A dawn-dusk orbit, the satellite at its descending node at the epoch with
+    /// ν = 270°, is <c>SunSynchronousOrbit(a, e, epoch, TimeSpan.FromHours(6), OrbitalNode.Descending,
+    /// argumentOfPeriapsis: 3 * Constants.PI / 2)</c> (the overloads without a local time of 12.1.0 and before, removed by
+    /// #1008, gave a node at 06:00 or 18:00 depending on the half of the year).
     /// <see cref="OrbitalParameters.OrbitalParameters.Ltan"/> and <see cref="OrbitalParameters.OrbitalParameters.Ltdn"/>
     /// of the elements of a kind give back <paramref name="localTimeOfNode"/> to the rounding.
     /// </remarks>
@@ -869,8 +792,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <summary>
     /// The Keplerian elements, in ICRF, of a phased sun-synchronous orbit of <paramref name="nbOrbitPerDay"/> orbits per
     /// <see cref="TrueSolarDay"/> whose node <paramref name="node"/> has the local time <paramref name="localTimeOfNode"/>,
-    /// the satellite at that node at the epoch (#1000): the semi-major axis of
-    /// <see cref="SunSynchronousOrbit(double, Time, int)"/>, bit for bit, then
+    /// the satellite at that node at the epoch (#1000): the semi-major axis a = ∛(GM (T / nbOrbitPerDay)² / 4π²), T the
+    /// <see cref="TrueSolarDay"/> of the epoch, then
     /// <see cref="SunSynchronousOrbit(double, double, in Time, TimeSpan, OrbitalNode, SolarTimeKind, double)"/>.
     /// </summary>
     /// <param name="eccentricity">The eccentricity.</param>

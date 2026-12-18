@@ -164,7 +164,10 @@ internal static class OrbitCreationPage
         var ssoOrbit = earth.SunSynchronousOrbit(
             semiMajorAxis: 7000000.0,
             eccentricity: 0.001,
-            descendingNodeEpoch: epoch);
+            epoch: epoch,
+            localTimeOfNode: TimeSpan.FromHours(6),
+            node: OrbitalNode.Descending,
+            argumentOfPeriapsis: 3 * Constants.PI / 2);
 
         Console.WriteLine($"SSO inclination: {ssoOrbit.Inclination() * Constants.Rad2Deg:F4} deg");
         #endregion

@@ -129,22 +129,24 @@ var geoOrbit = earth.GeosynchronousOrbit(0.0, 0.0, epoch, TimeSpan.FromSeconds(8
 
 ### Sun-Synchronous Orbit
 
-Generate an SSO for a given semi-major axis and eccentricity:
+Generate an SSO for a given semi-major axis, eccentricity and local time of its node:
 
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time)
 var ssoOrbit = earth.SunSynchronousOrbit(
     semiMajorAxis: 7000000.0,
     eccentricity: 0.001,
-    descendingNodeEpoch: epoch);
+    epoch: epoch,
+    localTimeOfNode: TimeSpan.FromHours(6),
+    node: OrbitalNode.Descending,
+    argumentOfPeriapsis: 3 * Constants.PI / 2);
 
 Console.WriteLine($"SSO inclination: {ssoOrbit.Inclination() * Constants.Rad2Deg:F4} deg");
 ```
 
-The inclination is computed to produce the required nodal precession rate (~0.9856 deg/day) for Sun synchronism.
-This overload builds a dawn-dusk orbit, the satellite at its descending node at the epoch: its local time of the
-descending node is 06:00 or 18:00 depending on the half of the year
-([#1008](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1008)).
+The inclination is computed to produce the required nodal precession rate (~0.9856 deg/day) for Sun synchronism, on
+the equator of date. This is a dawn-dusk orbit: its true local time of the descending node is 06:00, the satellite at
+that node at the epoch with a true anomaly of 270°.
 
 A mission is specified by the local time of a node. Build the orbit from it, and read the local time of the nodes of any
 orbit with `Ltan` and `Ltdn` ([Local solar time](../reference/celestial-bodies.md#local-solar-time)):

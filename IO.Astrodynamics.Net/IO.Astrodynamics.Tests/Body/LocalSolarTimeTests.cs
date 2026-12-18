@@ -280,7 +280,7 @@ public class LocalSolarTimeTests
     public void SunSynchronousOrbit_InclinationAgainstTheEquatorOfDate_IsTheClosedForm(SolarTimeKind kind)
     {
         // cos i = 2 a^3.5 (1 − e²)² n / (3 √GM (−J2) R²), n the mean motion of the Earth about the Sun, i against the pole of
-        // ITRF93 at the epoch (where the present overloads take it against ICRF: #1008)
+        // ITRF93 at the epoch (the overloads removed by #1008 took it against ICRF)
         var epoch = new TimeSystem.Time(2021, 11, 22, 0, 0, 0, TimeScale.TDB);
         double a = 7080636.3, e = 0.0012;
         var orbit = Earth.SunSynchronousOrbit(a, e, epoch, TimeSpan.FromHours(10.5), OrbitalNode.Descending, kind);
@@ -319,31 +319,49 @@ public class LocalSolarTimeTests
     }
 
     [Fact]
-    public void PhasedSunSynchronousOrbit_KeepsThePresentSemiMajorAxis()
+    public void PhasedSunSynchronousOrbit_SemiMajorAxis_IsNbOrbitPerDayPerTrueSolarDay()
     {
+        // a = ∛(GM (T / n)² / 4π²), T the true solar day of the epoch
         var epoch = new TimeSystem.Time(2021, 11, 22, 0, 0, 0, TimeScale.TDB);
-        var present = Earth.SunSynchronousOrbit(0.0001724, epoch, 14);
+        double t = Earth.TrueSolarDay(epoch).TotalSeconds / 14;
+        double expected = System.Math.Cbrt(t * t * Earth.GM / (4 * IO.Astrodynamics.Constants.PI * IO.Astrodynamics.Constants.PI));
         foreach (var kind in new[] { SolarTimeKind.True, SolarTimeKind.Mean })
         {
             var phased = Earth.SunSynchronousOrbit(0.0001724, epoch, 14, TimeSpan.FromHours(22.5), OrbitalNode.Ascending, kind);
-            Assert.Equal(present.SemiMajorAxis(), phased.SemiMajorAxis());
+            Assert.Equal(expected, phased.SemiMajorAxis());
             Assert.True(System.Math.Abs(DayDifference(phased.Ltan(kind), TimeSpan.FromHours(22.5).TotalSeconds)) <= RoundTripThresholdSeconds);
         }
     }
 
     [Fact]
-    public void PresentSunSynchronousOrbits_AreDawnDuskWithTheDocumentedNode()
+    public void SunSynchronousOrbit_DawnDuskMigration_IsAtTheDescendingNodeAt0600AllYear()
     {
-        // A documented claim, not a measured threshold: the node the documentation of the present overloads states (M2 of
-        // the design, #1008, 0.4 to 5.5 s measured over 2021 and 2025, CSPICE's `lst_ref nodes`): a true LTDN 0 to 6 s after
-        // 06:00 from late September to the March equinox, after 18:00 from the March equinox to late September
-        foreach (var (month, day, hour) in new[] { (1, 1, 6), (3, 15, 6), (4, 1, 18), (9, 15, 18), (10, 1, 6), (11, 22, 6) })
+        // The migration line of the overloads removed by #1008 (decided by S. Guillet, 2026-12-18): a true LTDN of 06:00 the
+        // whole year, on both sides of the equinoxes where the removed overloads flipped to 18:00, the satellite at its
+        // descending node with ν = 270° (ω = 3π/2 from the node on the equator of date), the sun-synchronous inclination on
+        // the equator of date, and the phased overload at the semi-major axis of 14 orbits per true solar day. The local
+        // time against CSPICE: lst_ref nodes gives 06:00:00.000000 for the 96 orbits of the design (PR #1025)
+        const double omega = IO.Astrodynamics.Constants.PI + IO.Astrodynamics.Constants.HalfPi;
+        foreach (var (month, day) in new[] { (1, 1), (3, 15), (4, 1), (9, 15), (10, 1), (11, 22) })
         {
             var epoch = new TimeSystem.Time(2021, month, day, TimeScale.TDB);
-            foreach (var orbit in new[] { Earth.SunSynchronousOrbit(7080636.3, 0.0001724, epoch), Earth.SunSynchronousOrbit(0.0001724, epoch, 14) })
+            double n = Earth.GetEphemeris(epoch, Stars.SunBody, Frames.Frame.ICRF, Aberration.LT).MeanMotion();
+            foreach (var orbit in new[]
+                     {
+                         Earth.SunSynchronousOrbit(7080636.3, 0.0001724, epoch, TimeSpan.FromHours(6), OrbitalNode.Descending, argumentOfPeriapsis: omega),
+                         Earth.SunSynchronousOrbit(0.0001724, epoch, 14, TimeSpan.FromHours(6), OrbitalNode.Descending, argumentOfPeriapsis: omega)
+                     })
             {
-                double after = DayDifference(orbit.Ltdn(), hour * 3600.0);
-                Assert.InRange(after, 0.0, 6.0);
+                Assert.True(System.Math.Abs(DayDifference(orbit.Ltdn(), 6 * 3600.0)) <= RoundTripThresholdSeconds);
+                Assert.Equal(270.0, orbit.TrueAnomaly() * IO.Astrodynamics.Constants.Rad2Deg, 9);
+                var (position, velocity) = OnEquatorOfKind(orbit, SolarTimeKind.True, epoch);
+                Assert.True(System.Math.Abs(position.Z) < 1e-9 * position.Magnitude(), $"{position.Z} m");
+                Assert.Equal(-1, System.Math.Sign(velocity.Z));
+                double a = orbit.SemiMajorAxis(), e = orbit.Eccentricity();
+                double expected = System.Math.Acos(2.0 * System.Math.Pow(a, 3.5) * System.Math.Pow(1 - e * e, 2) * n
+                                                   / (3.0 * System.Math.Sqrt(Earth.GM) * -Earth.J2 * Earth.EquatorialRadius * Earth.EquatorialRadius));
+                var h = position.Cross(velocity);
+                Assert.True(System.Math.Abs(System.Math.Acos(h.Z / h.Magnitude()) - expected) < 1e-12);
             }
         }
     }
