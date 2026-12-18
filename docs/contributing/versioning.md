@@ -102,6 +102,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Fixed**
 
+- **A test of the version of the kernel set raced with the kernel loads of parallel classes** ([#1020](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1020)): `SpiceReadReplicasTests` compared two reads of the process-wide `SpiceApi.KernelSetVersion` around a frame read while another class could load or unload a kernel between them (`Expected: 530, Actual: 531`); the class runs alone in `SpiceReadReplicasCollection`; test infrastructure only, the library unchanged.
 - **The orientation cache of a propagation read a frame of the library back through itself** ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994), design PR [#1007](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1007), decided by S. Guillet, 2026-12-17): outside its grid it read the frame of an `ItrsFrame` (or a CIRS or TIRS) central body through the cache again, a stack overflow; it reads it outside the cache, as its grid
 - **`EncounterCase.ToCdm` of a state in an `ItrsFrame`** ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994), design PR [#1007](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1007), decided by S. Guillet, 2026-12-17): threw `InvalidOperationException`; it is written `REF_FRAME = ITRF`
 

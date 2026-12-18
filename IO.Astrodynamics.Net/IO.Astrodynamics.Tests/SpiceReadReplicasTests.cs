@@ -12,8 +12,11 @@ namespace IO.Astrodynamics.Tests;
 /// <summary>
 /// The rules of the read replicas of CSPICE that hold in the test process without turning them on (#966); the replicas
 /// themselves run in a child process, <c>ColdStartTests.ReadReplicas_ReadTheGridsOfTheMainInstance_BitForBit_AndScale</c>,
-/// since their number is a setting of the process.
+/// since their number is a setting of the process. The class runs alone (<see cref="SpiceReadReplicasCollection"/>): the
+/// version of the kernel set is a counter of the process, which a load or unload by a class running in parallel raises
+/// between two of its reads (#1020).
 /// </summary>
+[Collection(nameof(SpiceReadReplicasCollection))]
 public class SpiceReadReplicasTests
 {
     // The native entry points that read SPICE, or read nothing of it, and change none of the kernels it holds: a replica
@@ -97,3 +100,10 @@ public class SpiceReadReplicasTests
         Assert.Equal(0, Configuration.Instance.SpiceReadReplicas);
     }
 }
+
+/// <summary>
+/// The collection of <see cref="SpiceReadReplicasTests"/>, run alone after the test classes that run in parallel: no other
+/// class loads or unloads a kernel between the reads of the version of the kernel set its tests compare (#1020).
+/// </summary>
+[CollectionDefinition(nameof(SpiceReadReplicasCollection), DisableParallelization = true)]
+public class SpiceReadReplicasCollection;
