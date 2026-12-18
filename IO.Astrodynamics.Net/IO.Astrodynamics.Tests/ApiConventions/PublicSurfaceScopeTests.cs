@@ -179,7 +179,8 @@ public class PublicSurfaceScopeTests
     /// <see cref="IEnumerable{T}"/> of windows (R16 of #668, choice 2, decided by S. Guillet, 2026-11-19): the six raw
     /// searches of <c>SpiceApi</c> and <c>Site.FindDayWindows</c>, which returned the arrays and lists they build as an
     /// <c>IEnumerable&lt;Window&gt;</c> before 11.0.0, and the 8 searches on the observer of R15 (<c>WindowSearches</c>,
-    /// <c>Site</c>, <c>Instrument</c>, the static <c>GeometryFinder.FindWindows</c>), which replace the others.
+    /// <c>Site</c>, <c>Instrument</c>, the static <c>GeometryFinder.FindWindows</c>), which replace the others, and
+    /// <c>WindowSearches.FindMagneticFieldWindows</c> (#1001).
     /// </summary>
     [Fact]
     public void WindowSearches_ReturnAReadOnlyList()
@@ -188,7 +189,7 @@ public class PublicSurfaceScopeTests
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             .Where(m => m.Name.StartsWith("Find") && m.Name.Contains("Windows") && m.ReturnType != typeof(IEnumerable<LaunchWindow>))
             .ToList();
-        Assert.Equal(15, searches.Count);
+        Assert.Equal(16, searches.Count);
         Assert.All(searches, m => Assert.True(m.ReturnType == typeof(IReadOnlyList<Window>), $"{m.DeclaringType}.{m}"));
         Assert.DoesNotContain(PublicSurface.Types.SelectMany(t => t.GetMethods(PublicSurface.Declared)).Where(m => m.IsPublic || m.IsFamily),
             m => m.ReturnType == typeof(IEnumerable<Window>));

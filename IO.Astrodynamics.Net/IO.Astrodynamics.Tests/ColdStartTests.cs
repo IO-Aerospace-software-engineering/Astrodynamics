@@ -100,6 +100,17 @@ public class ColdStartTests
     }
 
     [Fact]
+    public void GeomagneticModel_WithoutKernels_GivesTheField_AndOnlyItsFrameReadsTheProvider()
+    {
+        // A child that loads no kernel (#1001): the field at a position, at coordinates and the dipole read no data provider;
+        // MagneticField.Frame throws the provider's error, checked by the child
+        string output = RunChild("(geomagnetic-without-kernels)",
+            new[] { "geomagnetic-without-kernels", Path.GetFullPath(IO.Astrodynamics.Tests.Physics.GeomagneticModelTests.CoefficientsPath) });
+        Assert.Single(output.Split('\n'), x => x.StartsWith("MEASURE #1001", StringComparison.Ordinal));
+        _output.WriteLine(output.Trim());
+    }
+
+    [Fact]
     public void Tle_ReadBeforeItsKernels_ThrowsSpicesError_AndWorksOnceTheyAreLoaded()
     {
         // A child that loads its kernels after the first read (#711): the read throws SPICE's KERNELVARNOTFOUND of BODY399_GM

@@ -19,6 +19,7 @@ Foundation services for kernel loading, time, frames, celestial bodies, and spac
 - [Stars](stars.md) — `Star`: catalog units and conventions, the straight-line space motion, its accuracy and limits, a Gaia DR3 record
 - [Occultations & Eclipses](occultations.md) — `FindOccultationWindows`, `OccultationSearchOptions`, shapes, frames, step rule, labels, accuracy
 - [Surface Points](surface-points.md) — `Intercept`, `BoresightIntercept`, `GetFootprint`, `GetIllumination`: the intercept of a ray, the footprint of an instrument and the illumination angles, as `sincpt_c` and `ilumin_c`
+- [Magnetic Field](magnetic-field.md) — `GeomagneticModel` (IGRF), `MagneticField`, geomagnetic coordinates, the South Atlantic Anomaly
 
 ## Orbital Mechanics
 
