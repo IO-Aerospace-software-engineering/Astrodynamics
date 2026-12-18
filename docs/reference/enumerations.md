@@ -39,7 +39,7 @@ A light-time or stellar-aberration correction is asked by name. It applies to:
   which had it already.
 
 The window form of `GetEphemeris` takes the aberration after the step, its last parameter as on the epoch form
-(Breaking in the release after 12.1.0): `GetEphemeris(Window, ILocalizable, Frame, TimeSpan, Aberration)`, the parameters
+(Breaking in 13.0.0): `GetEphemeris(Window, ILocalizable, Frame, TimeSpan, Aberration)`, the parameters
 `searchWindow`, `observer`, `frame`, `stepSize` and `aberration`, in place of `(searchWindow, observer, frame,
 aberration, stepSize)`.
 

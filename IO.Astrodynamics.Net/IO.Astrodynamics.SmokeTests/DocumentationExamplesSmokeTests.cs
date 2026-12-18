@@ -30,12 +30,14 @@ public class DocumentationExamplesSmokeTests
     }
 
     /// <summary>
-    /// The Moon from the custom site at 2024-01-01T12:00 TDB, LT: 399039.486050 km by CSPICE spkcpo (the site's
-    /// ITRF93 position, the kernels of IO.Astrodynamics.Tests/Data/SolarSystem; #483). Linux x64, 2026-11-11: 3.1e-5 m
-    /// off; the bound is the resolution of the reference, printed to 1e-6 km. Its window, the site within 400000 km of
-    /// the Moon with LT: 757374144.9969522 to 757390843.0285655 s TDB from J2000 by CSPICE spkcpt_c, 60 s samples and a
-    /// bisection to adjacent doubles (tools/light_time_reference, "guide_window_lt"; #489: before 11.0.0 about 340 s
-    /// wider at each end). Linux x64, 2026-11-17, the library's tests of the same window: 0 s and 1.0e-7 s off.
+    /// The Moon from the custom site at 2024-01-01T12:00 TDB, LT: 399039485.68693942 m by CSPICE spkcpo (the site's
+    /// ITRF93 position on WGS84, the Earth's default datum since #995, the kernels of
+    /// IO.Astrodynamics.Tests/Data/SolarSystem; #483, #1028). Linux x64, 2026-12-18: 1.1e-6 m off; the bound is that of
+    /// the reference of #483, printed to 1e-6 km. Its window, the site within 400000 km of the Moon with LT:
+    /// 757374144.99546504 to 757390843.03004777 s TDB from J2000 by CSPICE spkcpt_c, 60 s samples and a bisection to
+    /// adjacent doubles (tools/light_time_reference/site_example_wgs84_ref.c, the "guide_window_lt" of light_time_ref.c
+    /// on WGS84; #489: before 11.0.0 about 340 s wider at each end). Before #995 the site was on the pck00011 ellipsoid,
+    /// 0.36 m further from the Moon, and its window 1.5e-3 s later at its start.
     /// </summary>
     [Fact]
     public void TheSiteExampleRuns()
@@ -61,11 +63,11 @@ public class DocumentationExamplesSmokeTests
             mySite, RelationalOperator.LessThan, 400000000,
             new WindowSearchOptions { Step = TimeSpan.FromMinutes(10), Aberration = Aberration.LT });
 
-        _output.WriteLine($"Range {horizontal.Range:R} m, {horizontal.Range - 399039486.050:E3} m from spkcpo; {string.Join(", ", windows)}");
-        Assert.Equal(399039486.050, horizontal.Range, RangeBound);
+        _output.WriteLine($"Range {horizontal.Range:R} m, {horizontal.Range - 399039485.68693942:E3} m from spkcpo; {string.Join(", ", windows)}");
+        Assert.Equal(399039485.68693942, horizontal.Range, RangeBound);
         var window = Assert.Single(windows);
-        double start = (window.StartDate - Time.CreateTdb(757374144.9969522)).TotalSeconds;
-        double end = (window.EndDate - Time.CreateTdb(757390843.0285655)).TotalSeconds;
+        double start = (window.StartDate - Time.CreateTdb(757374144.99546504)).TotalSeconds;
+        double end = (window.EndDate - Time.CreateTdb(757390843.03004777)).TotalSeconds;
         _output.WriteLine($"MEASURE window start {start:E3} s, end {end:E3} s from spkcpt_c");
         Assert.InRange(start, -WindowBound, WindowBound);
         Assert.InRange(end, -WindowBound, WindowBound);

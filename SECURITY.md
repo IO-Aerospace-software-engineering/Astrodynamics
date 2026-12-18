@@ -4,9 +4,9 @@
 
 | Version | Supported           |
 |---------|---------------------|
+| 13.x.x  | :heavy_check_mark:  |
 | 12.x.x  | :heavy_check_mark:  |
-| 11.x.x  | :heavy_check_mark:  |
-| < 11.0  | :x:                 |
+| < 12.0  | :x:                 |
 
 
 ## Reporting a Vulnerability
