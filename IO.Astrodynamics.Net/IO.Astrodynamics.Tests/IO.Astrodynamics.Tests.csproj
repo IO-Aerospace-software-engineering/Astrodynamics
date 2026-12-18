@@ -323,6 +323,11 @@
       <Content Include="Data\LightTimeReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- CSPICE states of tools/topocentric_reference, for the topocentric states and the range rate of a site (#997). -->
+      <None Remove="Data\TopocentricReference\*" />
+      <Content Include="Data\TopocentricReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- CSPICE sincpt_c and ilumin_c values of tools/intercept_reference, for the surface intercept (#999). -->
       <None Remove="Data\InterceptReference\*" />
       <Content Include="Data\InterceptReference\*">

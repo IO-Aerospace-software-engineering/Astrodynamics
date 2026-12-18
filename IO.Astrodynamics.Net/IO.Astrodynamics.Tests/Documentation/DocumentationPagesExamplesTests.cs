@@ -798,7 +798,29 @@ public class DocumentationPagesExamplesTests
         var epoch = new TimeSystem.Time(2024, 1, 1, 12, 0, 0, TimeScale.TDB);
         var state = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(6800000.0, 0.0, 0.0), new IO.Astrodynamics.Math.Vector3(0.0, 7500.0, 0.0), earth, epoch,
             Frames.Frame.ICRF);
-        DocumentationPageSamples.Reference.SitesPage.Block03(earth, state);
+        DocumentationPageSamples.Reference.SitesPage.Block04(earth, state);
+    }
+
+    /// <summary>
+    /// The topocentric example of sites.md runs with its inputs (#997): LRO from DSS-13 over a day, its East-North-Up and
+    /// North-East-Down states, the range rate of its horizontal coordinates, the closest points of its passes (local minima of
+    /// the range, one per lunar revolution of about 2 h seen from the station) and the windows of a range rate below 1 km/s.
+    /// </summary>
+    [Fact]
+    public void SitesReference_Topocentric_Runs()
+    {
+        TestKernels.EnsureLro();
+        var epoch = new TimeSystem.Time(2023, 12, 20, 6, 0, 0, TimeScale.TDB);
+        var lro = new Spacecraft(-85, "LRO", epoch: epoch);
+        var site = new IO.Astrodynamics.Surface.Site(13, "DSS-13", PlanetsAndMoons.EarthBody);
+        var (enu, ned, rangeRate, closest, slow) = DocumentationPageSamples.Reference.SitesPage.Block03(site, lro, epoch,
+            new Window(epoch, epoch.AddHours(12.0)));
+        Assert.Equal(IO.Astrodynamics.Coordinates.TopocentricAxes.EastNorthUp, enu.Axes);
+        Assert.Equal(IO.Astrodynamics.Coordinates.TopocentricAxes.NorthEastDown, ned.Axes);
+        Assert.True(double.IsFinite(rangeRate));
+        _output.WriteLine($"MEASURE #997 sites.md topocentric example: {closest.Count} closest points, {slow.Count} windows below 1 km/s");
+        Assert.NotEmpty(closest);
+        Assert.NotEmpty(slow);
     }
 
     /// <summary>
