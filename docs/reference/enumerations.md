@@ -242,6 +242,17 @@ the constants of the model. See [Force Models](force-models.md#the-central-term-
 | `BodyGravitationalParameter` | The GM of the body, from its kernels (the default) |
 | `ModelGravitationalParameter` | The GM of the model: the whole field takes the constants of the model, as GMAT applies a `.cof` header |
 
+## TideSystem
+
+The treatment of the permanent tide in a geoid, the ISG keyword `tide system` (`GeoidModel.TideSystem`). See
+[Geoid](geoid.md#tide-systems).
+
+| Value | Description |
+|-------|-------------|
+| `TideFree` | The permanent tide and its deformation removed (ISG `tide-free`): EGM2008, NGA's grid, ITRF and GNSS coordinates |
+| `ZeroTide` | The permanent deformation kept, the tide potential removed (ISG `zero-tide`) |
+| `MeanTide` | The permanent tide and its deformation kept (ISG `mean-tide`) |
+
 ## OrbitalDirection
 
 Used with [`OrbitalDirectionTarget`](attitudes.md#orbitaldirectiontarget) for TRIAD attitude targets.
