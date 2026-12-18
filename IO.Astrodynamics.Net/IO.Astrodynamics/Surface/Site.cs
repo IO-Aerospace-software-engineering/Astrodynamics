@@ -190,15 +190,27 @@ namespace IO.Astrodynamics.Surface
         }
 
         /// <summary>
-        /// Get horizontal coordinates
+        /// The horizontal coordinates of <paramref name="target"/> seen from the site at <paramref name="epoch"/>, corrected by
+        /// <paramref name="aberration"/>: from the state read in the site frame (<see cref="Frame"/>, X north, Y west, Z
+        /// zenith), the azimuth −atan2(y, x) in [0, 2π), from the north toward the east, the elevation asin(z / r), the
+        /// range r and the range rate r · v / r (#997), positive when the target recedes.
         /// </summary>
-        /// <param name="epoch"></param>
-        /// <param name="target"></param>
-        /// <param name="aberration"></param>
-        /// <returns></returns>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="target">The target.</param>
+        /// <param name="aberration">The aberration correction of the state read.</param>
+        /// <returns>The azimuth and the elevation (rad), the range (m) and the range rate (m/s).</returns>
+        /// <remarks>
+        /// The range rate is the component along the line of sight of the velocity read, the same in any frame (a rotating
+        /// frame adds ω × r, normal to r): with a light-time correction, the rate of the apparent range, as SPICE's velocity
+        /// of an apparent state is the rate of its apparent position. Before #997 the velocity read was dropped and the
+        /// coordinates had no range rate; the azimuth, the elevation and the range are unchanged, bit for bit. The range
+        /// and the range rate are those of <see cref="GetTopocentricState"/> for the same read, bit for bit. At a range
+        /// of 0 the elevation and the range rate are NaN and the azimuth 0.
+        /// </remarks>
         public Horizontal GetHorizontalCoordinates(in Time epoch, ILocalizable target, Aberration aberration)
         {
-            var position = target.GetEphemeris(epoch, this, Frame, aberration).Position;
+            var state = target.GetEphemeris(epoch, this, Frame, aberration);
+            var position = state.Position;
 
             var az = -System.Math.Atan2(position.Y, position.X);
             if (az < 0)
@@ -206,9 +218,42 @@ namespace IO.Astrodynamics.Surface
                 az += Constants.TwoPi;
             }
 
-            var el = System.Math.Asin(position.Z / position.Magnitude());
+            var range = position.Magnitude();
+            var el = System.Math.Asin(position.Z / range);
 
-            return new Horizontal(az, el, position.Magnitude(), epoch);
+            return new Horizontal(az, el, range, TopocentricState.RangeRateOf(position, state.Velocity, range), epoch);
+        }
+
+        /// <summary>
+        /// The state of <paramref name="target"/> seen from the site at <paramref name="epoch"/>, corrected by
+        /// <paramref name="aberration"/>, on the topocentric <paramref name="axes"/>: East-North-Up by default,
+        /// North-East-Down, or the site frame's North-West-Up (#997).
+        /// </summary>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="target">The target.</param>
+        /// <param name="aberration">The aberration correction of the state read, none by default.</param>
+        /// <param name="axes">The axes of the state, East-North-Up by default.</param>
+        /// <returns>The position (m) and the velocity (m/s) of the target relative to the site on the axes, with its range
+        /// and range rate.</returns>
+        /// <remarks>
+        /// The read of <c>target.GetEphemeris(epoch, site, site.Frame, aberration)</c>, its components permuted and negated,
+        /// nothing rounded: East-North-Up (−y, x, z), North-East-Down (x, −y, −z) of the site frame's (x north, y west, z
+        /// zenith). The velocity is relative to the site frame, which turns with the body, as SPICE's state in a topocentric
+        /// frame. The zenith and the north are those of the site frame: for a site from coordinates the geodetic normal at
+        /// <see cref="Planetodetic"/> on its datum (<see cref="Coordinates.Planetodetic.Datum"/>, #995) and the north of its
+        /// longitude, at a pole too; for a site of the kernels the frame the
+        /// loaded kernels define for it (<c>DSS-13_TOPO</c>), or the frame of its J2000 coordinates when none does
+        /// (<see cref="SiteFrame"/>).
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="axes"/> is not a value of <see cref="TopocentricAxes"/>.</exception>
+        public TopocentricState GetTopocentricState(in Time epoch, ILocalizable target, Aberration aberration = Aberration.None,
+            TopocentricAxes axes = TopocentricAxes.EastNorthUp)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            if (!Enum.IsDefined(axes)) throw new ArgumentOutOfRangeException(nameof(axes), axes, "Unknown topocentric axes.");
+            var state = target.GetEphemeris(epoch, this, Frame, aberration);
+            return new TopocentricState(epoch, axes, state.Position, state.Velocity);
         }
 
         /// <summary>

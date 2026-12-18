@@ -413,19 +413,24 @@ about 11 µs per epoch.
 ### The cost of an orientation
 
 One orientation of a frame of the IAU chain at an epoch it has not read before (`FrameOrientationBenchmarks`, 1000 epochs
-one minute apart, BenchmarkDotNet default job, Linux x64 container, Intel Xeon 2.3 GHz, .NET 10.0.16, 2026-12-17; the
-IERS parameters of the frozen excerpt of the tests), beside SPICE's `ITRF93` (`sxform_c` of the binary PCK):
+one minute apart, BenchmarkDotNet default job with `DOTNET_TC_CallCountingDelayMs=0`, Linux x64 container, Intel Xeon
+2.3 GHz, .NET 10.0.16, 2026-12-17, commit of #1019; the IERS parameters of the frozen excerpt of the tests), beside
+SPICE's `ITRF93` (`sxform_c` of the binary PCK):
 
-| Frame | Without Earth orientation parameters (IAU 2006/2000B) | With them (IAU 2006/2000A, dX/dY, sub-daily terms; #993) |
+| Frame | Without Earth orientation parameters (IAU 2006/2000B) | With them (IAU 2006/2000A from its nodes, dX/dY, sub-daily terms; #993, #1018) |
 |-------|------|------|
-| CIRS (three evaluations of the model: the rotation, and the two ends of the central difference of its rate) | 12.4 µs | 43.7 µs |
-| TIRS | 4.6 µs | 17.1 µs |
-| ITRS (`new ItrsFrame(NullEop.Instance)` without) | 5.1 µs | 18.1 µs |
-| SPICE `ITRF93` | 3.5 µs | |
+| CIRS (three evaluations of the model: the rotation, and the two ends of the central difference of its rate) | 10.5 µs | 2.0 µs |
+| TIRS | 4.0 µs | 1.9 µs |
+| ITRS (`new ItrsFrame(NullEop.Instance)` without) | 4.7 µs | 2.5 µs |
+| SPICE `ITRF93` | 3.2 µs | |
 
-The IAU 2000A nutation is most of the difference, about 11 µs on this machine (8 µs on the quieter run of the design's
-measurements, `tools/iers_rotation_cost`), the sub-daily terms about 0.9 µs, read once per epoch with the pole, UT1 and
-the offsets. A propagation reads the orientation of the Earth on its 60 s grid, 1441 orientations for a day.
+With Earth orientation parameters the CIP is interpolated from its nodes, about 0.2 µs a read (see
+[Model And Provenance](#model-and-provenance)), so the frames cost less than the IAU 2006/2000B ones, whose series runs at
+each epoch: what remains is the parameters' read (about 1.1 µs, the sub-daily terms 0.85 µs of it), the time conversions
+and the products of the chain. Before #1018 the IAU 2000A series ran at each epoch: 43.7 µs for CIRS, 17.1 µs for TIRS,
+18.1 µs for the ITRS. A propagation reads the orientation of the Earth on its 60 s grid, 1445 orientations for a day:
+about 3.6 to 4.4 ms for the ITRS of the IERS parameters, 3.0 to 4.2 ms for `ITRF93` (`ItrsCostTests`, 22.5 ms
+before #1018).
 
 ### TEME
 

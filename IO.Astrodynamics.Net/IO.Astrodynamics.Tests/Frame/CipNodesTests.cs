@@ -29,12 +29,13 @@ public class CipNodesTests
         return Enumerable.Range(0, count).Select(_ => -0.10 + random.NextDouble() * 0.50).ToArray();
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (MEASURE lines below). The difference is the rounding of
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (CI run of #1019 at 1b003e9d: 6.939e-18, 3.386e-16 and
+    // 5.006e-19 rad, the same on the three within 7 %). The difference is the rounding of
     // the direct series, not the interpolation: X, whose series rounds less, shows the truncation of 8 nodes 3 h apart,
     // about 5e-18 rad, and Y's difference stays the same with nodes 1.5 h or 45 min apart (the design of #1018)
-    private const double XBound = 2.0e-17;
-    private const double YBound = 7.2e-16;
-    private const double SBound = 1.4e-18;
+    private const double XBound = 1.4e-17;
+    private const double YBound = 6.8e-16;
+    private const double SBound = 1.0e-18;
 
     [Fact]
     public void InterpolatesTheDirectSeries()
@@ -143,7 +144,7 @@ public class CipNodesTests
         Assert.True(worst <= RotationBound, $"{worst:E3} rad");
     }
 
-    // Twice the worst over the three platforms (MEASURE line above): the rounding of the quaternion, about 2e-16 rad, above
+    // Twice the worst over the three platforms (MEASURE line above; 1.395e-15 rad, CI run of #1019 at 1b003e9d): the rounding of the quaternion, about 2e-16 rad, above
     // the difference of the CIP
     private const double RotationBound = 2.8e-15;
 

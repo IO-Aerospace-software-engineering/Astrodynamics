@@ -10,7 +10,7 @@ Ground-based observation or tracking site.
 |-------------|-------------|
 | `Site(int userId, string name, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, its `Planetodetic` on `datum` (the body's `GeodeticDatum` when null; [The datum of the coordinates](#the-datum-of-the-coordinates)) |
 | `Site(NaifObject station, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
-| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates, on their `Datum` (GPS coordinates: `ReferenceEllipsoid.Wgs84`) |
+| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates, on their `Datum` (GPS coordinates: `ReferenceEllipsoid.Wgs84`); the altitude is the height above the ellipsoid, not above mean sea level: `GeoidModel.ToPlanetodetic` gives the coordinates of a map's altitude ([Geoid](geoid.md)) |
 
 ### Properties
 
@@ -26,7 +26,8 @@ Ground-based observation or tracking site.
 
 | Method | Description |
 |--------|-------------|
-| `GetHorizontalCoordinates(Time, ILocalizable, Aberration)` | Get azimuth, elevation, range |
+| `GetHorizontalCoordinates(Time, ILocalizable, Aberration)` | Get azimuth, elevation, range and range rate ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997): the range rate from the velocity it reads, the other three unchanged, bit for bit; [Topocentric states](#topocentric-states)) |
+| `GetTopocentricState(Time, ILocalizable, Aberration, TopocentricAxes)` | Get the position and velocity of a target on East-North-Up (the default), North-East-Down or the site frame's North-West-Up axes, with its range and range rate, geometric by default ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997); [Topocentric states](#topocentric-states)) |
 | `GetEphemeris(Time, ILocalizable)` | Get site state relative to observer in ICRF without correction, bit for bit the read with `Frame.ICRF` and `Aberration.None`; `GetEphemeris(Window, ILocalizable, TimeSpan)` over a window (11.0.0, R20 of #668), its step above zero or `ArgumentOutOfRangeException` (`stepSize`; R11 of #668) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get site state relative to observer, a `StateVector` (11.0.0): a site of the kernels seen from a body, a barycenter or a kernel spacecraft by `spkezr_c`; a site given by its coordinates corrected as `spkcpt_c` corrects it, the site itself at t ∓ lt ([Light time of a site](#light-time-of-a-site)) |
 | `AngularSeparation(Time, ILocalizable, ILocalizable, Aberration)` | Angular separation |
@@ -304,6 +305,70 @@ var windows = moon.FindDistanceWindows(
     new WindowSearchOptions { Step = TimeSpan.FromMinutes(10), Aberration = Aberration.LT });
 ```
 
+### Topocentric states
+
+The frame of a site (`Site.Frame`, `SiteFrame`) is SPICE's topocentric convention, that of the `<NAME>_TOPO` frames of
+`earth_topo_201023.tf`: X toward the north, Y toward the **west**, Z toward the zenith. `GetTopocentricState` gives
+the state of a target on the axes operators use, a permutation and negation of the components in that frame, exact in
+floating point ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)):
+
+| `TopocentricAxes` | X, Y, Z | From the site frame's (x, y, z) |
+|---|---|---|
+| `EastNorthUp` (default) | east, north, zenith | (−y, x, z) |
+| `NorthEastDown` | north, east, nadir | (x, −y, −z) |
+| `NorthWestUp` | north, west, zenith: the site frame | (x, y, z) |
+
+| `TopocentricState` | Description |
+|---|---|
+| `Epoch` | The epoch of the state |
+| `Axes` | The axes of the position and the velocity |
+| `Position` | The position of the target relative to the site, m |
+| `Velocity` | The velocity of the target relative to the site frame, which turns with the body, m/s, as SPICE's state in a topocentric frame |
+| `Range` | The magnitude of the position, m |
+| `RangeRate` | position · velocity / range, m/s, positive when the target recedes; NaN at a range of 0 |
+
+The state is the read of `target.GetEphemeris(epoch, site, site.Frame, aberration)`, so its north and zenith are those
+of the site frame: for a site built from coordinates the geodetic normal at `Planetodetic` on its datum
+(`Planetodetic.Datum`, [The datum of the coordinates](#the-datum-of-the-coordinates)) and the north of its longitude, at
+a pole too, for a site of the kernels the frame the loaded kernels define for it (`DSS-13_TOPO`), or the
+frame of its J2000 coordinates when none does ([Reads in the site's frame](#reads-in-the-sites-frame)). `Range` and
+`RangeRate` are those of `GetHorizontalCoordinates` for the same read, bit for bit, whatever the axes. The range rate
+is the component of the velocity along the line of sight, the same in any frame (a rotating frame adds ω × r, normal to
+r): 8.8e-12 m/s between DSS-13_TOPO and J2000, and with a light-time correction the rate of the apparent range, SPICE's
+velocity of an apparent state being the rate of its apparent position (within 2.3e-5 m/s for the Moon and 2.3e-4 m/s for
+LRO, the resolution of a numerical derivative, `tools/topocentric_reference`). `Horizontal.RangeRate` holds it beside
+the azimuth, the elevation and the range, from the same read.
+
+Against SPICE (the Moon and LRO from DSS-13 at 2023-12-20, NONE, LT, LT+S, CN+S, XLT and XCN+S), East-North-Up is
+within 1.5e-13 rad and the range rate within 4.8e-10 m/s of the state of `spkezr_c` projected on the East-North-Up basis
+of the station's WGS84 coordinates (LRO within 3.8e-16 rad; the Moon seen from a site, which the library corrects on its
+reference-body path as `spkaps`, within 1.5e-13 rad), and for sites built from coordinates on the equator, at both poles
+and at −117°, 34°, 1000 m, on WGS84, within 1.2e-13 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
+(`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI runs 50045422244 and, on WGS84, 50164602890).
+
+```csharp
+// Inputs: site (Site), spacecraft (ILocalizable), epoch (Time), window (Window)
+// The state of the spacecraft in East-North-Up, geometric: its position (m), velocity (m/s), range and range rate
+var enu = site.GetTopocentricState(epoch, spacecraft);
+var ned = site.GetTopocentricState(epoch, spacecraft, Aberration.LT, TopocentricAxes.NorthEastDown);
+
+// The azimuth, the elevation, the range and the range rate of one read
+var (azimuth, elevation, range, rangeRate, _) = site.GetHorizontalCoordinates(epoch, spacecraft, Aberration.LT);
+
+// The closest points of the passes: the local minima of the range
+var closest = site.FindHorizontalWindows(window, spacecraft, HorizontalCoordinate.Range, RelationalOperator.LocalMin, 0.0,
+    new WindowSearchOptions { Step = TimeSpan.FromSeconds(30), Aberration = Aberration.LT });
+
+// The windows where the target approaches or recedes slower than 1 km/s: the correction in the quantity, not in the
+// options, which GeometryFinder.FindWindows refuses
+var slow = GeometryFinder.FindWindows(window,
+    t => System.Math.Abs(site.GetHorizontalCoordinates(t, spacecraft, Aberration.LT).RangeRate),
+    RelationalOperator.LessThan, 1000.0, new WindowSearchOptions { Step = TimeSpan.FromSeconds(30) });
+```
+
+The zeros of the range rate hold the maxima of the range as well as its minima: the closest point of a pass is the
+`LocalMin` of the range, not the zero of the range rate.
+
 ## LaunchSite
 
 Specialized site for launch operations.
@@ -429,6 +494,13 @@ refuses coordinates that carry a datum. The native layer converts on the radii o
 | `Azimuth` | Azimuth from north (rad) |
 | `Elevation` | Elevation above horizon (rad) |
 | `Range` | Distance to target (m) |
+| `RangeRate` | Rate of the range (m/s), positive when the target recedes, from the velocity `GetHorizontalCoordinates` reads ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)); NaN when not given |
+
+`Horizontal(azimuth, elevation, range, rangeRate, epoch)` takes the range rate, `Horizontal(azimuth, elevation, range,
+epoch)` gives it NaN, and each deconstructs in its order. `default(Horizontal)` and an object initializer without a
+constructor call give a range rate of 0, as any field of a struct. The range rate takes part in the equality and in
+`ToString`, so the coordinates `GetHorizontalCoordinates` reads differ from a `Horizontal` built from their other four
+values (before #997, equal); a `with` expression keeps the range rate it does not set.
 
 ### Equatorial
 

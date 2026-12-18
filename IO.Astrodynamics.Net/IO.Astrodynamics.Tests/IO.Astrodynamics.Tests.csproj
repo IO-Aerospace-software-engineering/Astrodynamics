@@ -165,6 +165,9 @@
       <None Update="Data\SofaReference\itrs_sweep.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Data\Igrf\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <!-- The gfortran reference of the sub-daily EOP corrections, interp.f and UTLIBR (#993). -->
       <None Update="Data\SubdailyReference\subdaily_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -174,6 +177,9 @@
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <None Update="Data\Eop\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Data\Geoid\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <None Update="Data\GeodeticReference\geodetic_reference.json">
@@ -315,6 +321,21 @@
       <!-- CSPICE states of tools/light_time_reference, for the corrections of the reference-body path (#491). -->
       <None Remove="Data\LightTimeReference\*" />
       <Content Include="Data\LightTimeReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- CSPICE states of tools/topocentric_reference, for the topocentric states and the range rate of a site (#997). -->
+      <None Remove="Data\TopocentricReference\*" />
+      <Content Include="Data\TopocentricReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- CSPICE sincpt_c and ilumin_c values of tools/intercept_reference, for the surface intercept (#999). -->
+      <None Remove="Data\InterceptReference\*" />
+      <Content Include="Data\InterceptReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- Kernels and CSPICE subpnt_c values of tools/subpoint_reference, for the sub-observer points (#996). -->
+      <None Remove="Data\SubPointReference\*" />
+      <Content Include="Data\SubPointReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
       <!-- Kernels and CSPICE windows of tools/fov_reference, for the field-of-view searches (#515). -->
