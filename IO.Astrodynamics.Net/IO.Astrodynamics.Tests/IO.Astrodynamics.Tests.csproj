@@ -323,6 +323,16 @@
       <Content Include="Data\LightTimeReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- CSPICE sincpt_c and ilumin_c values of tools/intercept_reference, for the surface intercept (#999). -->
+      <None Remove="Data\InterceptReference\*" />
+      <Content Include="Data\InterceptReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- Kernels and CSPICE subpnt_c values of tools/subpoint_reference, for the sub-observer points (#996). -->
+      <None Remove="Data\SubPointReference\*" />
+      <Content Include="Data\SubPointReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- Kernels and CSPICE windows of tools/fov_reference, for the field-of-view searches (#515). -->
       <None Remove="Data\FieldOfViewReference\*" />
       <Content Include="Data\FieldOfViewReference\*">

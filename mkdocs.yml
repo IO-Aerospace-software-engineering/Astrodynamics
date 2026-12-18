@@ -67,6 +67,7 @@ nav:
       - Geoid & Heights: reference/geoid.md
       - Stars: reference/stars.md
       - Occultations & Eclipses: reference/occultations.md
+      - Surface Points: reference/surface-points.md
       - Magnetic Field: reference/magnetic-field.md
     - Orbital Mechanics:
       - StateVector: reference/state-vector.md

@@ -18,6 +18,16 @@ using Spacecraft = IO.Astrodynamics.Body.Spacecraft.Spacecraft;
 namespace IO.Astrodynamics.Tests.Body;
 
 /// <summary>
+/// The classes that read the kernels of <c>tools/fov_reference</c> (<see cref="FieldOfViewReferenceKernels"/>): one load for
+/// them all, unloaded after the last, and never two of them at once, since one class's unload would pull the kernels from
+/// under the other (the field-of-view searches, #515; the instrument intercepts and footprints, #999).
+/// </summary>
+[CollectionDefinition(nameof(FieldOfViewReferenceCollection))]
+public sealed class FieldOfViewReferenceCollection : ICollectionFixture<FieldOfViewReferenceKernels>
+{
+}
+
+/// <summary>
 /// The kernels and the CSPICE windows of <c>tools/fov_reference</c> (choice 9 (a) of #515), loaded once for the class:
 /// the reload of its text kernels by each test would make CSPICE re-read every text kernel loaded. Unloaded after the
 /// class (#668, second round): before, they stayed loaded for the rest of the process.
@@ -67,7 +77,8 @@ public sealed class FieldOfViewReferenceKernels : IDisposable
 /// shapes, every aberration and every kind of target; the <c>Validation</c> theories hold the rest of the harness's grid.
 /// </para>
 /// </remarks>
-public class FieldOfViewReferenceTests : IClassFixture<FieldOfViewReferenceKernels>
+[Collection(nameof(FieldOfViewReferenceCollection))]
+public class FieldOfViewReferenceTests
 {
     // Twice the worst over Linux, Windows and macOS arm64 (CI run 41365060160, 2026-11-02), rounded up at the second
     // significant digit (#515, choice 9), L / W / M below: every row the same on the three platforms; the rows of the
