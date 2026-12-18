@@ -204,6 +204,36 @@ public class SurfacePointsTests
         }
     }
 
+    /// <summary>
+    /// The ground track of a spacecraft whose trajectory the library holds, over a window inside it: at each epoch of the
+    /// sample, <c>subpnt_c</c> (NEAR POINT/ELLIPSOID, LT and CN) of the same orbit, every hour over 2024-01-10, within the
+    /// threshold of <see cref="ManagedSpacecraft_IsSubpntNearPoint"/>.
+    /// </summary>
+    [Theory]
+    [InlineData("LT")]
+    [InlineData("CN")]
+    public void GroundTrack_OfAManagedSpacecraft_IsSubpntAtEachEpoch(string abc)
+    {
+        var managed = ManagedLeo();
+        var reference = _reference.Root.GetProperty("cases").EnumerateArray()
+            .Single(c => c.GetProperty("observer").GetString() == "-990001" && c.GetProperty("method").GetString() == "NEAR POINT/ELLIPSOID" &&
+                         c.GetProperty("aberration").GetString() == abc)
+            .GetProperty("points").EnumerateArray().Select(r => r.EnumerateArray().Select(e => e.GetDouble()).ToArray()).ToArray();
+        var window = new Window(TimeSystem.Time.CreateTdb(reference[0][0]), TimeSystem.Time.CreateTdb(reference[^1][0]));
+        var track = managed.GroundTrack(_earth, window, TimeSpan.FromHours(1.0), aberration: ParseAberration(abc));
+
+        Assert.Equal(reference.Length, track.Count);
+        double worst = 0.0;
+        for (int i = 0; i < reference.Length; i++)
+        {
+            LabelAssert.Equal(TimeSystem.Time.CreateTdb(reference[i][0]), track[i].Epoch);
+            worst = System.Math.Max(worst, (track[i].Position - new Vector3(reference[i][1], reference[i][2], reference[i][3])).Magnitude());
+        }
+
+        _output.WriteLine($"managed LEO ground track {abc}: {worst:E3} m");
+        Assert.True(worst <= 6.0e-3, $"{worst:E3}");
+    }
+
     [Fact]
     public void GroundTrack_StepOfZeroOrLess_Throws()
     {
