@@ -434,6 +434,137 @@ namespace IO.Astrodynamics.Body.Spacecraft
         }
 
         /// <summary>
+        /// The point where the boresight meets the ellipsoid of <paramref name="target"/>'s radii, seen from the
+        /// instrument's spacecraft, as CSPICE's <c>sincpt_c</c> with the boresight in the instrument frame (#999):
+        /// <see cref="CelestialBody.Intercept"/> of the boresight at the epoch, the instrument frame read at the epoch;
+        /// null when the boresight misses the body.
+        /// </summary>
+        /// <param name="epoch">The epoch of the spacecraft.</param>
+        /// <param name="target">The body.</param>
+        /// <param name="aberration">The aberration correction; none by default. With a "+S" correction the boresight is
+        /// the apparent direction, as the instrument sees it.</param>
+        /// <param name="datum">The datum of the coordinates returned only (<see cref="Surface.SurfacePoint.Planetodetic"/>;
+        /// null for the body's <see cref="CelestialBody.GeodeticDatum"/>); the boresight always meets the body's shape.</param>
+        /// <returns>The intercept, or null when the boresight misses the body.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="target"/> is a <see cref="Star"/>, has no radii, or is the
+        /// spacecraft.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft is managed and has no attitude (never propagated and
+        /// given none, from a TLE without a numerical solution, or propagated by the TLE propagator; #675, #682), as
+        /// <see cref="IsInFov"/>; the spacecraft is inside the ellipsoid; or the data give no state or orientation at an
+        /// epoch read.</exception>
+        public Surface.SurfacePoint BoresightIntercept(in Time epoch, CelestialBody target, Aberration aberration = Aberration.None,
+            Coordinates.ReferenceEllipsoid datum = null)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            CelestialBody.CheckSurfaceBody(target, Spacecraft, nameof(target));
+            CheckAttitudeForIntercept();
+            return target.Intercept(Spacecraft, GetBoresightInIcrfFrame(epoch), Frame.ICRF, epoch, aberration, datum);
+        }
+
+        /// <summary>
+        /// The footprint of the instrument on <paramref name="target"/> at an epoch (#999): the intercept of its boresight
+        /// and the intercepts of <paramref name="boundaryPoints"/> directions on the boundary of its field of view, each as
+        /// <see cref="BoresightIntercept"/> gives it, the directions that miss the body left out and the footprint then
+        /// incomplete.
+        /// </summary>
+        /// <remarks>
+        /// The directions, in the field of half-angles REF (<see cref="FieldOfView"/>) in the plane of the boresight b and
+        /// the reference vector (made perpendicular to b, b1) and CROSS across it (b2 = b × b1), the axes of the instrument
+        /// kernel: for a circle or an ellipse b + tan REF cos θ b1 + tan CROSS sin θ b2 at θ = 2πk/N from 0, so that the
+        /// four ends of the semi-axes are among them; for a rectangle the corners (± tan REF, ± tan CROSS), from (+, +)
+        /// counterclockwise about b, and N/4 − 1 points at equal steps of each side after its corner. Between two
+        /// directions the polygon lies inside the field by 1 − cos(π/N) of its half-width for a circle, 0.48 % at N = 32.
+        /// </remarks>
+        /// <param name="epoch">The epoch of the spacecraft.</param>
+        /// <param name="target">The body.</param>
+        /// <param name="aberration">The aberration correction; none by default.</param>
+        /// <param name="datum">The datum of the coordinates returned only; the directions always meet the body's shape.</param>
+        /// <param name="boundaryPoints">The number of boundary directions, a multiple of 4, at least 4; 32 by default.</param>
+        /// <returns>The footprint.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="boundaryPoints"/> is below 4 or not a multiple of
+        /// 4.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        /// <exception cref="ArgumentException">As <see cref="BoresightIntercept"/>.</exception>
+        /// <exception cref="InvalidOperationException">As <see cref="BoresightIntercept"/>.</exception>
+        public Surface.Footprint GetFootprint(in Time epoch, CelestialBody target, Aberration aberration = Aberration.None,
+            Coordinates.ReferenceEllipsoid datum = null, int boundaryPoints = 32)
+        {
+            if (boundaryPoints < 4 || boundaryPoints % 4 != 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(boundaryPoints), boundaryPoints, "The number of boundary points must be a multiple of 4, at least 4.");
+            }
+
+            ArgumentNullException.ThrowIfNull(target);
+            CelestialBody.CheckSurfaceBody(target, Spacecraft, nameof(target));
+            CheckAttitudeForIntercept();
+            var axes = GetFieldOfViewAxesInICRFFrame(epoch);
+            var boresight = target.Intercept(Spacecraft, axes.Boresight, Frame.ICRF, epoch, aberration, datum);
+            var boundary = new List<Surface.SurfacePoint>(boundaryPoints);
+            foreach (var (x, y) in BoundaryOffsets(boundaryPoints))
+            {
+                var direction = axes.Boresight + axes.Ref * x + axes.Cross * y;
+                var point = target.Intercept(Spacecraft, direction, Frame.ICRF, epoch, aberration, datum);
+                if (point != null)
+                {
+                    boundary.Add(point);
+                }
+            }
+
+            return new Surface.Footprint(this, target, epoch, boresight, boundary, boundary.Count == boundaryPoints);
+        }
+
+        // The attitude the boresight is read with: a managed spacecraft without one has none to point with (its getters keep
+        // the identity, #682), as FieldOfViewSearch.CheckAttitude refuses it for the field of view
+        private void CheckAttitudeForIntercept()
+        {
+            if (Spacecraft.Frame is SpacecraftFrame frame && !frame.HasAttitude)
+            {
+                throw new InvalidOperationException(
+                    $"Spacecraft {Spacecraft.Name} has no attitude to point {Name} with: it has not been propagated, and no orientation was added to its frame (SpacecraftFrame.AddStateOrientationToIcrf).");
+            }
+        }
+
+        /// <summary>
+        /// The offsets of the boundary directions on the plane at unit distance along the boresight, along b1 and b2
+        /// (<see cref="GetFootprint"/>).
+        /// </summary>
+        internal IEnumerable<(double X, double Y)> BoundaryOffsets(int count)
+        {
+            double tanRef = System.Math.Tan(FieldOfView);
+            double tanCross = System.Math.Tan(this switch
+            {
+                RectangularInstrument rectangular => rectangular.CrossAngle,
+                EllipticalInstrument elliptical => elliptical.CrossAngle,
+                _ => FieldOfView
+            });
+            if (Shape != InstrumentShape.Rectangular)
+            {
+                for (int k = 0; k < count; k++)
+                {
+                    double theta = Constants.TwoPi * k / count;
+                    yield return (tanRef * System.Math.Cos(theta), tanCross * System.Math.Sin(theta));
+                }
+
+                yield break;
+            }
+
+            // The corners counterclockwise about the boresight, each followed by the points of its side
+            var corners = new (double X, double Y)[] { (tanRef, tanCross), (-tanRef, tanCross), (-tanRef, -tanCross), (tanRef, -tanCross) };
+            int perSide = count / 4;
+            for (int c = 0; c < 4; c++)
+            {
+                var from = corners[c];
+                var to = corners[(c + 1) % 4];
+                for (int k = 0; k < perSide; k++)
+                {
+                    double t = (double)k / perSide;
+                    yield return (from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
+                }
+            }
+        }
+
+        /// <summary>
         /// Writes the instrument kernel, whose <c>INS&lt;id&gt;_FOV_FRAME</c> names the frame of the instrument frame kernel,
         /// <c>&lt;SPACECRAFT&gt;_&lt;INSTRUMENT&gt;</c> upper-cased. The names are upper-cased and the ids written in the
         /// invariant culture, whatever the culture of the thread (#798, #821, decisions 101 and 104 of #668, decided by

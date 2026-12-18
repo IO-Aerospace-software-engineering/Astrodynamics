@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics;
@@ -76,6 +77,19 @@ public sealed record WindowSearchOptions
             _adjustValue = value;
         }
     }
+
+    /// <summary>
+    /// The datum of the geodetic coordinates of <see cref="CoordinateSystem.Geodetic"/> in
+    /// <c>WindowSearches.FindCoordinateWindows</c> (#995); null for the observer body's
+    /// <see cref="Body.CelestialBody.GeodeticDatum"/> (a site's body for a site), <see cref="ReferenceEllipsoid.Wgs84"/>
+    /// for the Earth. A datum other than the shape of the observer body (CSPICE's <c>gfposc_c</c> converts on the radii of
+    /// the centre of the search frame), the Earth's default included, takes the library's search, the position of the
+    /// target from the observer in the search frame read on the datum; <c>ReferenceEllipsoid.Of(body)</c> the shape.
+    /// Set on any
+    /// other search (another coordinate system, the distance, horizontal and illumination searches,
+    /// <c>GeometryFinder.FindWindows</c>), it throws <see cref="ArgumentException"/> naming <c>options</c>.
+    /// </summary>
+    public ReferenceEllipsoid Datum { get; init; }
 }
 
 /// <summary>
@@ -185,6 +199,17 @@ internal static class WindowSearchSettings
         {
             throw new ArgumentException(
                 $"{record}.ConvergenceTolerance cannot apply: CSPICE's {routine} runs this search, at its fixed tolerance of 1 µs. Leave it null.",
+                "options");
+        }
+    }
+
+    /// <summary>A datum set on a search that has no geodetic coordinate: <see cref="ArgumentException"/> naming <c>options</c> (#995).</summary>
+    internal static void RejectDatum(WindowSearchOptions options, string search)
+    {
+        if (options?.Datum is not null)
+        {
+            throw new ArgumentException(
+                $"WindowSearchOptions.Datum applies to the geodetic coordinates of FindCoordinateWindows only, not to {search}. Leave it null.",
                 "options");
         }
     }

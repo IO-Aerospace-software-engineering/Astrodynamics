@@ -8,9 +8,9 @@ Ground-based observation or tracking site.
 
 | Constructor | Description |
 |-------------|-------------|
-| `Site(int userId, string name, CelestialBody celestialItem)` | Create from SPICE data |
-| `Site(NaifObject station, CelestialBody celestialItem)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
-| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates |
+| `Site(int userId, string name, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, its `Planetodetic` on `datum` (the body's `GeodeticDatum` when null; [The datum of the coordinates](#the-datum-of-the-coordinates)) |
+| `Site(NaifObject station, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
+| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates, on their `Datum` (GPS coordinates: `ReferenceEllipsoid.Wgs84`); the altitude is the height above the ellipsoid, not above mean sea level: `GeoidModel.ToPlanetodetic` gives the coordinates of a map's altitude ([Geoid](geoid.md)) |
 
 ### Properties
 
@@ -20,12 +20,14 @@ Ground-based observation or tracking site.
 | `Name` | Site name |
 | `NaifId` | NAIF ID (bodyId * 1000 + siteId) |
 | `CelestialBody` | Parent body |
+| `Planetodetic` | Its geodetic coordinates, carrying their datum, the body's `GeodeticDatum` resolved when the site is built when given none (#995) |
 
 ### Methods
 
 | Method | Description |
 |--------|-------------|
-| `GetHorizontalCoordinates(Time, ILocalizable, Aberration)` | Get azimuth, elevation, range |
+| `GetHorizontalCoordinates(Time, ILocalizable, Aberration)` | Get azimuth, elevation, range and range rate ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997): the range rate from the velocity it reads, the other three unchanged, bit for bit; [Topocentric states](#topocentric-states)) |
+| `GetTopocentricState(Time, ILocalizable, Aberration, TopocentricAxes)` | Get the position and velocity of a target on East-North-Up (the default), North-East-Down or the site frame's North-West-Up axes, with its range and range rate, geometric by default ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997); [Topocentric states](#topocentric-states)) |
 | `LocalSolarTime(in Time, SolarTimeKind)` | The local solar time of the site, its body's `LocalSolarTime` at the longitude of its `Planetodetic`, true by default, a `TimeSpan` in [0, 24 h) ([#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000)); see [Local solar time](celestial-bodies.md#local-solar-time) |
 | `GetEphemeris(Time, ILocalizable)` | Get site state relative to observer in ICRF without correction, bit for bit the read with `Frame.ICRF` and `Aberration.None`; `GetEphemeris(Window, ILocalizable, TimeSpan)` over a window (11.0.0, R20 of #668), its step above zero or `ArgumentOutOfRangeException` (`stepSize`; R11 of #668) |
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get site state relative to observer, a `StateVector` (11.0.0): a site of the kernels seen from a body, a barycenter or a kernel spacecraft by `spkezr_c`; a site given by its coordinates corrected as `spkcpt_c` corrects it, the site itself at t ∓ lt ([Light time of a site](#light-time-of-a-site)) |
@@ -304,6 +306,70 @@ var windows = moon.FindDistanceWindows(
     new WindowSearchOptions { Step = TimeSpan.FromMinutes(10), Aberration = Aberration.LT });
 ```
 
+### Topocentric states
+
+The frame of a site (`Site.Frame`, `SiteFrame`) is SPICE's topocentric convention, that of the `<NAME>_TOPO` frames of
+`earth_topo_201023.tf`: X toward the north, Y toward the **west**, Z toward the zenith. `GetTopocentricState` gives
+the state of a target on the axes operators use, a permutation and negation of the components in that frame, exact in
+floating point ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)):
+
+| `TopocentricAxes` | X, Y, Z | From the site frame's (x, y, z) |
+|---|---|---|
+| `EastNorthUp` (default) | east, north, zenith | (−y, x, z) |
+| `NorthEastDown` | north, east, nadir | (x, −y, −z) |
+| `NorthWestUp` | north, west, zenith: the site frame | (x, y, z) |
+
+| `TopocentricState` | Description |
+|---|---|
+| `Epoch` | The epoch of the state |
+| `Axes` | The axes of the position and the velocity |
+| `Position` | The position of the target relative to the site, m |
+| `Velocity` | The velocity of the target relative to the site frame, which turns with the body, m/s, as SPICE's state in a topocentric frame |
+| `Range` | The magnitude of the position, m |
+| `RangeRate` | position · velocity / range, m/s, positive when the target recedes; NaN at a range of 0 |
+
+The state is the read of `target.GetEphemeris(epoch, site, site.Frame, aberration)`, so its north and zenith are those
+of the site frame: for a site built from coordinates the geodetic normal at `Planetodetic` on its datum
+(`Planetodetic.Datum`, [The datum of the coordinates](#the-datum-of-the-coordinates)) and the north of its longitude, at
+a pole too, for a site of the kernels the frame the loaded kernels define for it (`DSS-13_TOPO`), or the
+frame of its J2000 coordinates when none does ([Reads in the site's frame](#reads-in-the-sites-frame)). `Range` and
+`RangeRate` are those of `GetHorizontalCoordinates` for the same read, bit for bit, whatever the axes. The range rate
+is the component of the velocity along the line of sight, the same in any frame (a rotating frame adds ω × r, normal to
+r): 8.8e-12 m/s between DSS-13_TOPO and J2000, and with a light-time correction the rate of the apparent range, SPICE's
+velocity of an apparent state being the rate of its apparent position (within 2.3e-5 m/s for the Moon and 2.3e-4 m/s for
+LRO, the resolution of a numerical derivative, `tools/topocentric_reference`). `Horizontal.RangeRate` holds it beside
+the azimuth, the elevation and the range, from the same read.
+
+Against SPICE (the Moon and LRO from DSS-13 at 2023-12-20, NONE, LT, LT+S, CN+S, XLT and XCN+S), East-North-Up is
+within 1.5e-13 rad and the range rate within 4.8e-10 m/s of the state of `spkezr_c` projected on the East-North-Up basis
+of the station's WGS84 coordinates (LRO within 3.8e-16 rad; the Moon seen from a site, which the library corrects on its
+reference-body path as `spkaps`, within 1.5e-13 rad), and for sites built from coordinates on the equator, at both poles
+and at −117°, 34°, 1000 m, on WGS84, within 1.2e-13 rad and 1.3e-7 m/s of `spkcpo_c`'s and of the range rate of `azlcpo_c`
+(`TopocentricStateTests`; the same on Linux x64, Windows x64 and macOS arm64 to two digits, CI runs 50045422244 and, on WGS84, 50164602890).
+
+```csharp
+// Inputs: site (Site), spacecraft (ILocalizable), epoch (Time), window (Window)
+// The state of the spacecraft in East-North-Up, geometric: its position (m), velocity (m/s), range and range rate
+var enu = site.GetTopocentricState(epoch, spacecraft);
+var ned = site.GetTopocentricState(epoch, spacecraft, Aberration.LT, TopocentricAxes.NorthEastDown);
+
+// The azimuth, the elevation, the range and the range rate of one read
+var (azimuth, elevation, range, rangeRate, _) = site.GetHorizontalCoordinates(epoch, spacecraft, Aberration.LT);
+
+// The closest points of the passes: the local minima of the range
+var closest = site.FindHorizontalWindows(window, spacecraft, HorizontalCoordinate.Range, RelationalOperator.LocalMin, 0.0,
+    new WindowSearchOptions { Step = TimeSpan.FromSeconds(30), Aberration = Aberration.LT });
+
+// The windows where the target approaches or recedes slower than 1 km/s: the correction in the quantity, not in the
+// options, which GeometryFinder.FindWindows refuses
+var slow = GeometryFinder.FindWindows(window,
+    t => System.Math.Abs(site.GetHorizontalCoordinates(t, spacecraft, Aberration.LT).RangeRate),
+    RelationalOperator.LessThan, 1000.0, new WindowSearchOptions { Step = TimeSpan.FromSeconds(30) });
+```
+
+The zeros of the range rate hold the maxima of the range as well as its minima: the closest point of a pass is the
+`LocalMin` of the range, not the zero of the range rate.
+
 ## LaunchSite
 
 Specialized site for launch operations.
@@ -321,7 +387,8 @@ Specialized site for launch operations.
 |----------|-------------|
 | `Longitude` | Longitude (rad) |
 | `Latitude` | Latitude (rad) |
-| `Altitude` | Altitude above ellipsoid (m) |
+| `Altitude` | Altitude above the ellipsoid of `Datum` (m), not above the geoid |
+| `Datum` | The `ReferenceEllipsoid` of the coordinates; null: the `GeodeticDatum` of the body they are used with |
 
 The coordinate records `Planetodetic(longitude, latitude, altitude)`, `Planetocentric(longitude, latitude, radius)` and
 `Horizontal(azimuth, elevation, range, epoch)` take camelCase parameters, so a named argument reads
@@ -338,7 +405,8 @@ normal to the ellipsoid through the point, and the altitude is measured along it
 are covered; the flattening must be below 1. The conversion from Cartesian coordinates is the closed form of Vermeille
 (2002) with the changes of Karney (2011), without iteration; both directions agree with CSPICE `georec_c`/`recgeo_c` to
 about 1e-15 (see [Validation](../guides/validation.md#reference-validations)). A custom site is placed by this
-conversion on the ellipsoid of its body; the topocentric frame of a site built from coordinates is built from them on
+conversion on the datum of its coordinates, WGS84 for the Earth when they give none
+([The datum of the coordinates](#the-datum-of-the-coordinates)); the topocentric frame of a site built from coordinates is built from them on
 that same ellipsoid, so it can differ slightly from a frame kernel built on another spheroid (DSS-13: 9.5e-7° in
 latitude between the `pck00011` ellipsoid and the WGS84 spheroid of `earth_topo_201023.tf`, 2.1e-9 rad of the axes). A
 site from the kernels has the kernel frame of its id ([Reads in the site's frame](#reads-in-the-sites-frame), #690).
@@ -355,6 +423,71 @@ planetocentric step. Before #777 its latitude was asin(z / r): up to 1.8e-8 rad 
 polar axis, where z / r rounds to 1 (at most 11.6 cm at the surface of the Earth, 0.77 m at GEO, 7.1 m at the distance
 of the Moon), NaN at the centre of the body, and the longitude ±π on the axis with a negative-zero x.
 
+### The datum of the coordinates
+
+Geodetic coordinates mean a point only on the ellipsoid they are defined on, their datum
+([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995), design PR
+[#1002](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1002), decided by S. Guillet,
+2026-12-17). The shape of a body is its radii (`EquatorialRadius`, `PolarRadius`, `Flattening`, the ellipsoid of the
+searches, of the occultations and of the altitude of an atmosphere); the datum of its geodetic coordinates is a
+`ReferenceEllipsoid`:
+
+| Member | Description |
+|--------|-------------|
+| `ReferenceEllipsoid.Wgs84` | a = 6378137 m, 1/f = 298.257223563: GPS coordinates, the DSN topocentric frames |
+| `ReferenceEllipsoid.Grs80` | a = 6378137 m, 1/f = 298.257222101: ITRF coordinates, maps, station catalogues; 1.2e-4 m from WGS84 at most |
+| `ReferenceEllipsoid.Of(body)` | The shape of the body, its equatorial radius and flattening; a body without radii `ArgumentException` (`body`) |
+| `ReferenceEllipsoid(name, equatorialRadius, flattening)`, `FromInverseFlattening(name, equatorialRadius, inverseFlattening)` | Another datum; a radius not finite and above 0, a flattening not finite and below 1 `ArgumentOutOfRangeException` |
+| `ToCartesianCoordinates(Planetodetic)` | The body-fixed position on this ellipsoid (`georec_c`); coordinates of another datum `ArgumentException`, a latitude outside [−π/2, π/2] or a value not finite `ArgumentOutOfRangeException` (`coordinates`), any finite longitude accepted |
+| `ToPlanetodetic(Vector3)` | The geodetic coordinates of a body-fixed position on this ellipsoid (`recgeo_c`), carrying it |
+| `CelestialBody.GeodeticDatum` | The datum a null datum resolves to: `ReferenceEllipsoid.Wgs84` for the Earth (NAIF id 399), `ReferenceEllipsoid.Of(body)` for every other body (decided by S. Guillet, 2026-12-17) |
+| `Planetodetic.ToDatum(datum)` | The same point on another datum; coordinates without a datum `InvalidOperationException` |
+
+One rule: coordinates the user gives carry their datum (`Planetodetic.Datum`), and a member that returns geodetic
+coordinates takes `ReferenceEllipsoid datum = null` and gives the datum it computed on, never null
+(`StateVector.ToPlanetodetic(datum)`, `Planetocentric.ToPlanetodetic(body, datum)`, `Site.Planetodetic`). Coordinates
+without a datum are on the body's `GeodeticDatum`: WGS84 for the Earth, so that GPS coordinates need no datum, the body's
+own shape for every other body, whose results stay bit for bit. The PCK ellipsoid of the Earth stays reachable as
+`ReferenceEllipsoid.Of(earth)`, the shape of every search, occultation and atmosphere. Two
+coordinates are equal when their values and their datums are; two datums when their radius and flattening are, the name
+a label.
+
+The ellipsoid of `pck00011.tpc` for the Earth (a = 6378136.6 m, 1/f = 298.257006) is the physical radius of the IERS
+Conventions, right for its shape, and 0.400 m (equator) to 0.414 m (pole) inside WGS84 for one geodetic triplet, almost
+all of it vertical (at most 1.4 cm horizontal), at every altitude (`tools/geodetic_reference/datum_ref.c`). A site built
+from GPS coordinates therefore states WGS84: the 17 DSN stations built from the WGS84 coordinates of
+`earth_topo_201023.tf` are within 2.85e-6 m of their positions in `earthstns_itrf93_201023.bsp`, 0.405 m on the PCK
+ellipsoid. The frame of a site built from coordinates depends on their longitude and latitude alone, so it is the same
+whatever their datum; a site from the kernels has the position of its SPK whatever the datum of its `Planetodetic`, whose
+latitude moves by at most 2.24e-9 rad between two datums, and so does the geodetic normal its illumination searches take
+(the day windows of DSS-13 move by up to 1.35e-4 s between the PCK ellipsoid and WGS84).
+
+```csharp
+// Inputs: earth (CelestialBody), state (StateVector about the Earth)
+// A launch pad from its GPS coordinates
+var pad = new Site(1, "PAD", earth,
+    new Planetodetic(-80.6 * Constants.Deg2Rad, 28.6 * Constants.Deg2Rad, 3.0, ReferenceEllipsoid.Wgs84));
+// The coordinates of a spacecraft as a GPS receiver gives them: WGS84, the Earth's geodetic datum
+Planetodetic gps = state.ToPlanetodetic();
+// On the PCK ellipsoid of the Earth, its shape
+Planetodetic onShape = state.ToPlanetodetic(ReferenceEllipsoid.Of(earth));
+// The same point, about 0.4 m higher above the PCK ellipsoid than above WGS84
+Planetodetic converted = gps.ToDatum(ReferenceEllipsoid.Of(earth));
+```
+
+A geodetic coordinate search (`FindCoordinateWindows` with `CoordinateSystem.Geodetic`) takes its datum from
+`WindowSearchOptions.Datum`, null for the observer body's `GeodeticDatum` (WGS84 for the Earth): CSPICE's `gfposc_c`
+runs on the datum of the shape of the observer body in its own frame (`ReferenceEllipsoid.Of(earth)` for the Earth's
+search of before), the library's search on any other, the default about the Earth included (within 5e-7 s of
+`gfposc_c` given that datum in the pool, `tools/geodetic_reference/datum_test_ref.c`, measured on Linux; the crossings of
+the Moon's altitude above the Earth move by 10.5 ms between the PCK ellipsoid and WGS84). Every other search refuses a datum with
+`ArgumentException` (`options`). `AtmosphericContext.FromPlanetodetic(planetodetic, epoch, body)` puts coordinates of
+any datum on the shape of the body, above which an atmosphere's altitude is measured, and the overload without a body
+refuses coordinates that carry a datum. The native layer converts on the radii of a body: the raw
+`SpiceApi.FindWindowsOnIlluminationConstraint` puts a site of another datum on them first, the same point within
+2.4e-8 m. The CLI takes `--datum body|shape|wgs84|grs80` (`shape` the radii of the body) for `sub-point --as planetodetic` and the `--site` of
+`find-windows-from-illumination-constraint`.
+
 ### Horizontal
 
 | Property | Description |
@@ -362,6 +495,13 @@ of the Moon), NaN at the centre of the body, and the longitude ±π on the axis 
 | `Azimuth` | Azimuth from north (rad) |
 | `Elevation` | Elevation above horizon (rad) |
 | `Range` | Distance to target (m) |
+| `RangeRate` | Rate of the range (m/s), positive when the target recedes, from the velocity `GetHorizontalCoordinates` reads ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)); NaN when not given |
+
+`Horizontal(azimuth, elevation, range, rangeRate, epoch)` takes the range rate, `Horizontal(azimuth, elevation, range,
+epoch)` gives it NaN, and each deconstructs in its order. `default(Horizontal)` and an object initializer without a
+constructor call give a range rate of 0, as any field of a struct. The range rate takes part in the equality and in
+`ToString`, so the coordinates `GetHorizontalCoordinates` reads differ from a `Horizontal` built from their other four
+values (before #997, equal); a `with` expression keeps the range rate it does not set.
 
 ### Equatorial
 

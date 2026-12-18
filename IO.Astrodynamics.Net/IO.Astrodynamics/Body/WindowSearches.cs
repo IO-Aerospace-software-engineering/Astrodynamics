@@ -3,8 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Occultation;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.TimeSystem;
 
@@ -63,6 +65,7 @@ public static class WindowSearches
         ArgumentNullException.ThrowIfNull(observer);
         ArgumentNullException.ThrowIfNull(target);
         options ??= WindowSearchOptions.Default;
+        WindowSearchSettings.RejectDatum(options, "the distance search");
         WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
         var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
         var aberration = options.Aberration ?? Aberration.None;
@@ -116,14 +119,23 @@ public static class WindowSearches
         ArgumentNullException.ThrowIfNull(target);
         GeometryFinder.CheckCoordinateThreshold(coordinateSystem, coordinate, relationalOperator, value);
         options ??= WindowSearchOptions.Default;
+        if (coordinateSystem != CoordinateSystem.Geodetic)
+        {
+            WindowSearchSettings.RejectDatum(options, $"the {coordinateSystem} coordinates");
+        }
+
         WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
         var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
         var aberration = options.Aberration ?? Aberration.None;
         double adjust = options.AdjustValue ?? 0.0;
+        // A datum not given is the observer body's geodetic datum where it is not the body's shape (the Earth's WGS84, #995,
+        // decided by S. Guillet, 2026-12-17), which gfposc_c, on the radii of the kernels, cannot take; otherwise the search
+        // of before, bit for bit
+        var datum = options.Datum ?? DefaultDatumOtherThanShape(observer);
         // CSPICE searches only in a frame SPICE reads as the library does (third review of #690), decided under the lock of the
         // search itself, so that the decision and the search see the same kernel pool (#983: decided under a lock of its own
         // before, a frame kernel unloaded between them made the CSPICE path refuse a frame the library searches in)
-        if (SearchesOnSpice(observer, target))
+        if (SearchesOnSpice(observer, target) && CspiceTakesDatum(observer, frame, datum))
         {
             // SPICE uses km for the distance coordinates, the library m; angles are radians in both
             bool isDistance = coordinate is Coordinate.X or Coordinate.Y or Coordinate.Z or Coordinate.Range or Coordinate.Radius or Coordinate.Altitude;
@@ -137,8 +149,40 @@ public static class WindowSearches
             }
         }
 
-        return GeometryFinder.Find(window, CelestialItem.CoordinateQuantity(target, observer, frame, coordinateSystem, coordinate, aberration, window.StartDate),
+        return GeometryFinder.Find(window, CelestialItem.CoordinateQuantity(target, observer, frame, coordinateSystem, coordinate, aberration, window.StartDate, datum),
             relationalOperator, value, adjust, step, GeometryFinder.ToleranceOf(options.ConvergenceTolerance));
+    }
+
+    /// <summary>
+    /// The windows where the magnitude of the Earth's magnetic field at the observer, from a <see cref="GeomagneticModel"/>,
+    /// satisfies the relation (#1001): the South Atlantic Anomaly as the windows <see cref="RelationalOperator.LessThan"/> a
+    /// threshold. The library's search, <see cref="GeometryFinder.FindWindows(Window, Func{Time, double}, RelationalOperator, double, WindowSearchOptions)"/>
+    /// of <see cref="MagneticField.Magnitude"/> at the observer's geometric position (<see cref="MagneticFields.GetMagneticField(ILocalizable, in Time, GeomagneticModel, ReferenceEllipsoid)"/>).
+    /// </summary>
+    /// <remarks>
+    /// The step must be at most half the time between two extremes of the magnitude: along an orbit of 420 km and 51.6°,
+    /// 139 s at the shortest over a day, so 60 s for a low Earth orbit.
+    /// </remarks>
+    /// <param name="observer">The observer.</param>
+    /// <param name="window">The search window.</param>
+    /// <param name="relationalOperator">The relation.</param>
+    /// <param name="value">The magnitude, T; ignored by the extremes.</param>
+    /// <param name="model">The model, the release the user loaded (<see cref="GeomagneticModel.Load"/>).</param>
+    /// <param name="options">The step (required), the convergence tolerance and the adjustment value; the aberration and the
+    /// datum unset.</param>
+    /// <returns>The windows, in time order, labelled in the scale of the search window's start.</returns>
+    /// <exception cref="ArgumentNullException">The observer or the model is null.</exception>
+    /// <exception cref="ArgumentException">The step is not given, an aberration or a datum is set, or an adjustment value
+    /// with a relation other than an absolute extreme (<c>options</c>).</exception>
+    /// <exception cref="InvalidOperationException">An epoch is outside the model's coverage, the observer is below
+    /// 3485 km from the centre of the Earth, or its state cannot be read.</exception>
+    public static IReadOnlyList<Window> FindMagneticFieldWindows(this ILocalizable observer, in Window window,
+        RelationalOperator relationalOperator, double value, GeomagneticModel model, WindowSearchOptions options = null)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        ArgumentNullException.ThrowIfNull(model);
+        return GeometryFinder.FindWindows(window, epoch => MagneticFields.FieldAt(observer, epoch, model, null).Magnitude,
+            relationalOperator, value, options);
     }
 
     /// <summary>
@@ -255,6 +299,32 @@ public static class WindowSearches
     /// </summary>
     internal static ArgumentException FrameError(ArgumentException error, string record, string property) =>
         new($"{record}.{property} names a frame SPICE does not know.", "options", error.InnerException ?? error);
+
+    // Whether CSPICE's gfposc_c converts geodetic coordinates on the datum asked (#995): no datum, the routing of before, or the
+    // shape of the observer body when the search frame is that body's own, the frame whose centre gives gfposc_c its radii;
+    // any other datum the library's search, in the search frame as gfposc_c (CelestialItem.CoordinateQuantity)
+    private static bool CspiceTakesDatum(ILocalizable observer, Frame frame, ReferenceEllipsoid datum) =>
+        datum is null || observer is CelestialBody body && frame is not null &&
+        string.Equals(frame.Name, body.Frame?.Name, StringComparison.OrdinalIgnoreCase) &&
+        datum.EquatorialRadius.Equals(body.EquatorialRadius) && datum.Flattening.Equals(body.Flattening);
+
+    // The geodetic datum of the observer's body (a site's body for a site) when it is not the shape of the body, else null
+    private static ReferenceEllipsoid DefaultDatumOtherThanShape(ILocalizable observer)
+    {
+        var body = observer switch
+        {
+            CelestialBody celestialBody => celestialBody,
+            Site site => site.CelestialBody,
+            _ => null
+        };
+        if (body is null || !(body.EquatorialRadius > 0.0))
+        {
+            return null;
+        }
+
+        var datum = body.GeodeticDatum;
+        return datum.EquatorialRadius.Equals(body.EquatorialRadius) && datum.Flattening.Equals(body.Flattening) ? null : datum;
+    }
 
     // Whether CSPICE runs a distance or coordinate search of the target seen from the observer
     private static bool SearchesOnSpice(ILocalizable observer, ILocalizable target) => target switch

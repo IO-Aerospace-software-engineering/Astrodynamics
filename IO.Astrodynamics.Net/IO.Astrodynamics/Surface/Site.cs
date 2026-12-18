@@ -27,7 +27,10 @@ namespace IO.Astrodynamics.Surface
 
         /// <summary>
         /// The planetodetic coordinates of the site: longitude and latitude in rad, altitude in m above the ellipsoid of
-        /// its body. For a site from the kernels, those of its position at J2000 TDB, which a search of
+        /// their <see cref="Planetodetic.Datum"/> (#995): the datum the coordinates were given on, or the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> when they carried none, resolved when the site is built (null only for a
+        /// body without radii, whose site fails at its first conversion as before). For a site from the kernels, those of its
+        /// position at J2000 TDB on the datum given to its constructor (the body's by default), which a search of
         /// <see cref="FindIlluminationWindows"/> and <see cref="FindDayWindows"/> by CSPICE took as the
         /// site before #654 (#488), and whose geodetic normal the illumination angles take (#654). The frame of a site from the kernels is
         /// not built from them when a loaded kernel defines the frame of its id (<see cref="SiteFrame"/>, #690).
@@ -65,11 +68,13 @@ namespace IO.Astrodynamics.Surface
         /// <param name="userId">The unique identifier for the site.</param>
         /// <param name="name">The name of the site.</param>
         /// <param name="celestialItem">The celestial body associated with the site.</param>
+        /// <param name="datum">The datum of its <see cref="Planetodetic"/>; null: the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> (#995). Its position is that of the kernels whatever the datum.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="celestialItem"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="userId"/> is less than or equal to zero.</exception>
         /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
-        public Site(int userId, string name, CelestialBody celestialItem) : this(userId, name, celestialItem,
-            new Planetodetic(double.NaN, double.NaN, double.NaN))
+        public Site(int userId, string name, CelestialBody celestialItem, ReferenceEllipsoid datum = null) : this(userId, name, celestialItem,
+            new Planetodetic(double.NaN, double.NaN, double.NaN, datum))
         {
         }
 
@@ -80,6 +85,8 @@ namespace IO.Astrodynamics.Surface
         /// <param name="station">The NAIF identifier of the site, its body's times 1000 plus its own (399013 for DSS-13), and its
         /// SPICE name.</param>
         /// <param name="celestialItem">The body of the site, whose NAIF identifier times 1000 the station's holds.</param>
+        /// <param name="datum">The datum of its <see cref="Planetodetic"/>; null: the body's
+        /// <see cref="CelestialBody.GeodeticDatum"/> (#995). Its position is that of the kernels whatever the datum.</param>
         /// <remarks>
         /// The constructor of <paramref name="station"/>'s user identifier (its NAIF identifier minus 1000 times the body's)
         /// and name, which reads the site's position from the kernels. NOTO (398989) and NEW NORCIA (398990) are not sites of
@@ -90,7 +97,7 @@ namespace IO.Astrodynamics.Surface
         /// <exception cref="ArgumentException">Thrown when the identifier of <paramref name="station"/> is not that of a site
         /// of <paramref name="celestialItem"/> (from its identifier times 1000 plus 1 to plus 999), or its name is null or
         /// empty.</exception>
-        public Site(NaifObject station, CelestialBody celestialItem) : this(SiteId(station, celestialItem), station.Name, celestialItem)
+        public Site(NaifObject station, CelestialBody celestialItem, ReferenceEllipsoid datum = null) : this(SiteId(station, celestialItem), station.Name, celestialItem, datum)
         {
         }
 
@@ -116,7 +123,10 @@ namespace IO.Astrodynamics.Surface
         /// <param name="userId">The unique identifier for the site.</param>
         /// <param name="name">The name of the site.</param>
         /// <param name="celestialItem">The celestial body associated with the site.</param>
-        /// <param name="planetodetic">The planetodetic coordinates of the site.</param>
+        /// <param name="planetodetic">The planetodetic coordinates of the site, on their <see cref="Planetodetic.Datum"/>:
+        /// <c>new Planetodetic(longitude, latitude, altitude, ReferenceEllipsoid.Wgs84)</c> for GPS coordinates; null, the
+        /// body's <see cref="CelestialBody.GeodeticDatum"/> (#995). NaN coordinates make a site from the kernels, its
+        /// <see cref="Planetodetic"/> on their datum.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="celestialItem"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="userId"/> is less than or equal to zero.</exception>
         /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is null or empty.</exception>
@@ -136,11 +146,15 @@ namespace IO.Astrodynamics.Surface
                 _isFromKernel = true;
                 // The frame of the body's data, which the station's SPK is given in, whatever the Earth orientation parameters (#994, D)
                 InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, celestialItem, celestialItem.DataFrame, Aberration.None);
-                Planetodetic = GetPlanetocentricCoordinates().ToPlanetodetic(CelestialBody);
+                Planetodetic = GetPlanetocentricCoordinates().ToPlanetodetic(CelestialBody, planetodetic.Datum);
             }
             else
             {
-                Planetodetic = planetodetic;
+                // The coordinates carry their datum, the body's when given none (#995); a body without radii keeps none,
+                // and fails at its first conversion as before
+                Planetodetic = planetodetic.Datum is null && celestialItem.EquatorialRadius > 0.0
+                    ? planetodetic with { Datum = celestialItem.GeodeticDatum }
+                    : planetodetic;
                 // The position in the body's own frame, which needs no rotation and so reads no orientation of the body at
                 // J2000 (an Earth orientation file need not cover 2000, #994)
                 InitialOrbitalParameters = GetEphemeris(Time.J2000Tdb, CelestialBody, CelestialBody.Frame, Aberration.None);
@@ -197,15 +211,27 @@ namespace IO.Astrodynamics.Surface
         }
 
         /// <summary>
-        /// Get horizontal coordinates
+        /// The horizontal coordinates of <paramref name="target"/> seen from the site at <paramref name="epoch"/>, corrected by
+        /// <paramref name="aberration"/>: from the state read in the site frame (<see cref="Frame"/>, X north, Y west, Z
+        /// zenith), the azimuth −atan2(y, x) in [0, 2π), from the north toward the east, the elevation asin(z / r), the
+        /// range r and the range rate r · v / r (#997), positive when the target recedes.
         /// </summary>
-        /// <param name="epoch"></param>
-        /// <param name="target"></param>
-        /// <param name="aberration"></param>
-        /// <returns></returns>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="target">The target.</param>
+        /// <param name="aberration">The aberration correction of the state read.</param>
+        /// <returns>The azimuth and the elevation (rad), the range (m) and the range rate (m/s).</returns>
+        /// <remarks>
+        /// The range rate is the component along the line of sight of the velocity read, the same in any frame (a rotating
+        /// frame adds ω × r, normal to r): with a light-time correction, the rate of the apparent range, as SPICE's velocity
+        /// of an apparent state is the rate of its apparent position. Before #997 the velocity read was dropped and the
+        /// coordinates had no range rate; the azimuth, the elevation and the range are unchanged, bit for bit. The range
+        /// and the range rate are those of <see cref="GetTopocentricState"/> for the same read, bit for bit. At a range
+        /// of 0 the elevation and the range rate are NaN and the azimuth 0.
+        /// </remarks>
         public Horizontal GetHorizontalCoordinates(in Time epoch, ILocalizable target, Aberration aberration)
         {
-            var position = target.GetEphemeris(epoch, this, Frame, aberration).Position;
+            var state = target.GetEphemeris(epoch, this, Frame, aberration);
+            var position = state.Position;
 
             var az = -System.Math.Atan2(position.Y, position.X);
             if (az < 0)
@@ -213,9 +239,42 @@ namespace IO.Astrodynamics.Surface
                 az += Constants.TwoPi;
             }
 
-            var el = System.Math.Asin(position.Z / position.Magnitude());
+            var range = position.Magnitude();
+            var el = System.Math.Asin(position.Z / range);
 
-            return new Horizontal(az, el, position.Magnitude(), epoch);
+            return new Horizontal(az, el, range, TopocentricState.RangeRateOf(position, state.Velocity, range), epoch);
+        }
+
+        /// <summary>
+        /// The state of <paramref name="target"/> seen from the site at <paramref name="epoch"/>, corrected by
+        /// <paramref name="aberration"/>, on the topocentric <paramref name="axes"/>: East-North-Up by default,
+        /// North-East-Down, or the site frame's North-West-Up (#997).
+        /// </summary>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="target">The target.</param>
+        /// <param name="aberration">The aberration correction of the state read, none by default.</param>
+        /// <param name="axes">The axes of the state, East-North-Up by default.</param>
+        /// <returns>The position (m) and the velocity (m/s) of the target relative to the site on the axes, with its range
+        /// and range rate.</returns>
+        /// <remarks>
+        /// The read of <c>target.GetEphemeris(epoch, site, site.Frame, aberration)</c>, its components permuted and negated,
+        /// nothing rounded: East-North-Up (−y, x, z), North-East-Down (x, −y, −z) of the site frame's (x north, y west, z
+        /// zenith). The velocity is relative to the site frame, which turns with the body, as SPICE's state in a topocentric
+        /// frame. The zenith and the north are those of the site frame: for a site from coordinates the geodetic normal at
+        /// <see cref="Planetodetic"/> on its datum (<see cref="Coordinates.Planetodetic.Datum"/>, #995) and the north of its
+        /// longitude, at a pole too; for a site of the kernels the frame the
+        /// loaded kernels define for it (<c>DSS-13_TOPO</c>), or the frame of its J2000 coordinates when none does
+        /// (<see cref="SiteFrame"/>).
+        /// </remarks>
+        /// <exception cref="ArgumentNullException"><paramref name="target"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="axes"/> is not a value of <see cref="TopocentricAxes"/>.</exception>
+        public TopocentricState GetTopocentricState(in Time epoch, ILocalizable target, Aberration aberration = Aberration.None,
+            TopocentricAxes axes = TopocentricAxes.EastNorthUp)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            if (!Enum.IsDefined(axes)) throw new ArgumentOutOfRangeException(nameof(axes), axes, "Unknown topocentric axes.");
+            var state = target.GetEphemeris(epoch, this, Frame, aberration);
+            return new TopocentricState(epoch, axes, state.Position, state.Velocity);
         }
 
         /// <summary>
@@ -416,6 +475,7 @@ namespace IO.Astrodynamics.Surface
 
             GeometryFinder.CheckIlluminationThreshold(relationalOperator, value);
             options ??= WindowSearchOptions.Default;
+            WindowSearchSettings.RejectDatum(options, "the illumination search (the normal of a site is that of its own coordinates)");
             WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
             var step = WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
             var aberration = options.Aberration ?? Aberration.None;
@@ -449,6 +509,7 @@ namespace IO.Astrodynamics.Surface
         public IReadOnlyList<Window> FindHorizontalWindows(in Window window, ILocalizable target, HorizontalCoordinate coordinate,
             RelationalOperator relationalOperator, double value, WindowSearchOptions options = null)
         {
+            WindowSearchSettings.RejectDatum(options, "the horizontal search");
             bool extreme = GeometryFinder.IsExtremeOperator(relationalOperator);
             switch (coordinate)
             {
@@ -552,8 +613,17 @@ namespace IO.Astrodynamics.Surface
         /// <param name="epoch">The epoch of the read.</param>
         /// <param name="aberration">The aberration correction of the read.</param>
         /// <returns>The longitude and planetocentric latitude (rad) and the distance to the target's centre (m).</returns>
-        /// <remarks>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
-        /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</remarks>
+        /// <remarks>
+        /// <para>
+        /// The coordinates of the site, those of SPICE's <c>INTERCEPT/ELLIPSOID</c> point; for the geodetic point,
+        /// <c>NEAR POINT/ELLIPSOID</c>, and the point itself, use the extension
+        /// <see cref="Body.SurfacePoints.SubObserverPoint(ILocalizable, CelestialBody, in Time, Body.SubPointMethod, Aberration, Coordinates.ReferenceEllipsoid)"/>
+        /// (#996). With a correction the read is the site seen from the target, at the light time from its centre, not
+        /// <c>subpnt_c</c>'s; without correction the same point.
+        /// </para>
+        /// <para>Before #777 the latitude was asin(z / r): up to 1.8e-8 rad off within about 1.8e-8 rad of the polar
+        /// axis, NaN at the centre, and the longitude ±π on the axis with a negative-zero x.</para>
+        /// </remarks>
         public Planetocentric SubObserverPoint(CelestialBody target, in Time epoch, Aberration aberration)
         {
             var position = GetEphemeris(epoch, target, target.Frame, aberration).Position;

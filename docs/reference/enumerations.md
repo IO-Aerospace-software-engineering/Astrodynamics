@@ -261,6 +261,17 @@ the constants of the model. See [Force Models](force-models.md#the-central-term-
 | `BodyGravitationalParameter` | The GM of the body, from its kernels (the default) |
 | `ModelGravitationalParameter` | The GM of the model: the whole field takes the constants of the model, as GMAT applies a `.cof` header |
 
+## TideSystem
+
+The treatment of the permanent tide in a geoid, the ISG keyword `tide system` (`GeoidModel.TideSystem`). See
+[Geoid](geoid.md#tide-systems).
+
+| Value | Description |
+|-------|-------------|
+| `TideFree` | The permanent tide and its deformation removed (ISG `tide-free`): EGM2008, NGA's grid, ITRF and GNSS coordinates |
+| `ZeroTide` | The permanent deformation kept, the tide potential removed (ISG `zero-tide`) |
+| `MeanTide` | The permanent tide and its deformation kept (ISG `mean-tide`) |
+
 ## OrbitalDirection
 
 Used with [`OrbitalDirectionTarget`](attitudes.md#orbitaldirectiontarget) for TRIAD attitude targets.
@@ -307,6 +318,15 @@ maneuver, the static axes before any plan ([Body Axes](attitudes.md#body-axes)).
 | `Emission` | Angle between surface normal and observer direction; needs an observer: `Site.FindIlluminationWindows`, which takes none, throws for it (#682) |
 | `Phase` | Angle between illumination and observer directions; needs an observer, as `Emission` |
 
+## SubPointMethod
+
+The point of a body's surface below an observer, as CSPICE's `subpnt_c` defines it (`IO.Astrodynamics.Body`, #996).
+
+| Value | Description |
+|-------|-------------|
+| `NearPoint` | SPICE's NEAR POINT/ELLIPSOID: the point of the body's ellipsoid nearest the observer, below it along the normal, the point of a ground track on a map |
+| `Intercept` | SPICE's INTERCEPT/ELLIPSOID: the point of the ellipsoid on the line from the observer to the body's centre (the far side from an observer inside the ellipsoid) |
+
 ## TleClassification
 
 | Value | Description |
@@ -351,6 +371,16 @@ A coordinate of `Site.FindHorizontalWindows`, as `GetHorizontalCoordinates` give
 | `Azimuth` | Azimuth, rad, in [0, 2π), from the north toward the east |
 | `Elevation` | Elevation above the horizon, rad, in [−π/2, π/2] |
 | `Range` | Range, m |
+
+## TopocentricAxes
+
+The axes of `Site.GetTopocentricState` ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997), [Topocentric states](sites.md#topocentric-states)), each a permutation and negation of the components in the site frame (x north, y west, z zenith).
+
+| Value | Description |
+|-------|-------------|
+| `NorthWestUp` | X north, Y west, Z zenith: the site frame, SPICE's `<NAME>_TOPO` convention |
+| `EastNorthUp` | X east, Y north, Z zenith: (−y, x, z) |
+| `NorthEastDown` | X north, Y east, Z nadir: (x, −y, −z) |
 
 ## EventAction
 

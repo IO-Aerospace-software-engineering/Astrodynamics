@@ -87,18 +87,31 @@ namespace IO.Astrodynamics.Coordinates
         }
 
         /// <summary>
-        /// Convert to planetodetic (geodetic) coordinates on the ellipsoid of <paramref name="body"/>, its equatorial radius
-        /// and flattening, exactly at any altitude (CSPICE <c>recgeo_c</c>; R20 of #668: before 11.0.0 the ellipsoid was
-        /// given as a flattening and a radius, in the order opposite to that of
-        /// <c>RadiusFromPlanetocentricLatitude(equatorialRadius, flattening)</c>).
+        /// Convert to planetodetic (geodetic) coordinates on <paramref name="datum"/>, or on the
+        /// <see cref="CelestialBody.GeodeticDatum"/> of <paramref name="body"/> when null, exactly at any altitude (CSPICE
+        /// <c>recgeo_c</c>; R20 of #668: before 11.0.0 the ellipsoid was given as a flattening and a radius, in the order
+        /// opposite to that of <c>RadiusFromPlanetocentricLatitude(equatorialRadius, flattening)</c>). The result carries the
+        /// datum it was computed on (#995); without a datum its values are those of before, bit for bit.
         /// </summary>
-        /// <param name="body">The body of the ellipsoid.</param>
-        /// <returns>The geodetic longitude and latitude (rad) and altitude (m) of the point.</returns>
+        /// <param name="body">The body of the body-fixed frame of these coordinates.</param>
+        /// <param name="datum">The datum of the result; null: <see cref="CelestialBody.GeodeticDatum"/> of
+        /// <paramref name="body"/>.</param>
+        /// <returns>The geodetic longitude and latitude (rad) and altitude (m) of the point on the datum.</returns>
         /// <exception cref="System.ArgumentNullException"><paramref name="body"/> is null.</exception>
-        public Planetodetic ToPlanetodetic(CelestialBody body)
+        public Planetodetic ToPlanetodetic(CelestialBody body, ReferenceEllipsoid datum = null)
         {
             System.ArgumentNullException.ThrowIfNull(body);
-            return ToPlanetodetic(body.Flattening, body.EquatorialRadius);
+            if (datum is not null)
+            {
+                return ToPlanetodetic(datum.Flattening, datum.EquatorialRadius) with { Datum = datum };
+            }
+
+            // The body's geodetic datum: WGS84 for the Earth, its own radii for every other body
+            var standard = CelestialBody.StandardGeodeticDatum(body.NaifId);
+            var coordinates = standard is null
+                ? ToPlanetodetic(body.Flattening, body.EquatorialRadius)
+                : ToPlanetodetic(standard.Flattening, standard.EquatorialRadius);
+            return coordinates with { Datum = body.GeodeticDatum };
         }
 
         /// <summary>

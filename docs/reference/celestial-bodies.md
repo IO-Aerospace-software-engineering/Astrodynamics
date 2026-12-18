@@ -109,7 +109,9 @@ GM of 0 is refused where a GM is needed, as that of a body of the kernels withou
 | `FindCoordinateWindows(...)` | Find the windows of a coordinate of a target seen from this item, the observer (`WindowSearches`) |
 | `FindOccultationWindows(...)` | Find occultation/eclipse windows seen from this item, the observer (`WindowSearches`, [Occultations](occultations.md)) |
 | `AngularSeparation(Time, ILocalizable, ILocalizable, Aberration)` | Compute angular separation |
-| `SubObserverPoint(CelestialBody, Time, Aberration)` | The planetocentric coordinates of this item seen from the body in its body-fixed frame: the longitude and latitude of the sub-observer point and the distance to the body's centre, CSPICE `reclat_c` of the read ((0, 0, 0) at the centre, the longitude 0 on the polar axis; [#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777): asin(z / r) before, up to 1.8e-8 rad off near the axis) |
+| `SubObserverPoint(CelestialBody, Time, Aberration)` | The planetocentric coordinates of this item seen from the body in its body-fixed frame: the longitude and latitude of the sub-observer point and the distance to the body's centre, CSPICE `reclat_c` of the read ((0, 0, 0) at the centre, the longitude 0 on the polar axis; [#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777): asin(z / r) before, up to 1.8e-8 rad off near the axis); the coordinates of the `INTERCEPT/ELLIPSOID` point, with a correction the item read from the body, not `subpnt_c`'s light time ([Sub-observer points](#sub-observer-points-and-ground-tracks)) |
+| `SubObserverPoint(CelestialBody, Time, SubPointMethod, Aberration, ReferenceEllipsoid)` | The sub-observer point as CSPICE's `subpnt_c` computes it, a `SurfacePoint` (`SurfacePoints`, an extension of every `ILocalizable`, [#996](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/996)) |
+| `GroundTrack(CelestialBody, Window, TimeSpan, SubPointMethod, Aberration, ReferenceEllipsoid)` | The sub-observer points at `window.Sample(step, includeEnd: true)`, the near point by default (`SurfacePoints`, #996) |
 | `GetAtmosphere(double)` / `GetAtmosphere(AtmosphericContext)` | Get atmospheric data: from the configured atmospheric model of the body; for an Earth without one, NRLMSISE-00 at nominal space weather (the atmosphere of its drag) when the context holds the geodetic position and the epoch, and otherwise the U.S. Standard Atmosphere 1976 (`EarthStandardAtmosphere`), its base atmosphere, which needs the altitude only: `GetAtmosphere(double)` and every altitude-only or partial context (decided by S. Guillet, 2026-11-14); a null context, which holds no altitude, and another body without a model give a NaN temperature and a zero pressure and density. `GetAirDensity`, `GetAirPressure` and `GetAirTemperature` give the same values (#674) |
 
 ### Example
@@ -245,6 +247,70 @@ central difference over ±0.5 s; 1.6e-3 m before #955, the resolution of the epo
 `spkezr` in ITRF93 to 2.4e-7 m. Before 11.0.0 this path rotated at the epoch of the observation whatever the correction:
 the Earth from the Moon with `LT` 3.9e4 m off in TIRS and in those two frames, the Moon from the Earth 620 m in the frame
 of a site and 670 m in that of a spacecraft, 4.3 mm in TEME and 0.9 mm in CIRS.
+
+## Sub-observer points and ground tracks
+
+The point of a body's surface below an observer, as CSPICE's `subpnt_c` computes it
+([#996](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/996)), is an extension of every
+`ILocalizable` (`SurfacePoints`, in `IO.Astrodynamics.Body`): a spacecraft (propagated, from a TLE or from the kernels), a
+site or a celestial item.
+
+```csharp-signature
+public SurfacePoint SubObserverPoint(ILocalizable observer, CelestialBody target, in Time epoch, SubPointMethod method,
+    Aberration aberration, ReferenceEllipsoid datum)
+```
+
+and `GroundTrack(observer, target, window, step, method, aberration, datum)`, an `IReadOnlyList<SurfacePoint>`. Both
+extend `ILocalizable` (`observer` the receiver); `aberration` is `Aberration.None` and `datum` null by default, and the
+`method` of `GroundTrack` is `SubPointMethod.NearPoint` by default.
+
+The common use is one call: `spacecraft.SubObserverPoint(earth, epoch, SubPointMethod.NearPoint)` for the point under a
+spacecraft (its `Planetodetic`, its `ObserverAltitude`), `spacecraft.GroundTrack(earth, window, step)` for the track a
+map draws.
+
+| `SubPointMethod` | The point, on the ellipsoid of the target's radii |
+|---|---|
+| `NearPoint` | `NEAR POINT/ELLIPSOID`: the point nearest the observer, below it along the normal (`nearpt_c`); its geodetic longitude and latitude are the observer's on the shape, the point of a ground track on a map |
+| `Intercept` | `INTERCEPT/ELLIPSOID`: the point on the line from the observer to the centre (`surfpt_c`); its planetocentric longitude and latitude are the observer's; the far side from an observer inside the ellipsoid, as `subpnt_c` |
+
+The result is a `SurfacePoint` (`IO.Astrodynamics.Surface`, shared with the surface intercept of
+[#999](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/999)): `Position` and `ObserverToPoint`
+(`subpnt_c`'s `srfvec`) in the body-fixed frame of the target at `TargetEpoch` (`trgepc`), `Range`, `Planetodetic` and
+`Planetocentric` of the point, and `ObserverAltitude`, the geodetic altitude of the observer's geometric position. Under
+the "+S" corrections `ObserverToPoint` is `subpnt_c`'s apparent vector, the line of sight corrected for the stellar
+aberration, so `Position` − `ObserverToPoint` is not the observer's position.
+
+**The datum.** The point is always on the shape of the target, the ellipsoid of its three radii; `datum` is the datum of
+the coordinates returned only, `CelestialBody.GeodeticDatum` of the target by default (WGS84 for the Earth)
+([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)). On WGS84 a point of the
+`pck00011` Earth has an altitude of −0.400 m (equator) to −0.414 m (poles), and `ObserverAltitude` is the observer's
+height above WGS84, `Range` plus that altitude for the near point; the near point of the shape read on WGS84 is within
+1.4 cm horizontally of the observer's own WGS84 coordinates (2.2e-9 rad at the Moon's distance, 1.3e-10 rad at 400 km).
+
+**The light time.** As `subpnt_c`: the observer at the epoch, the target's position and orientation at the light time of
+the sub-observer point (CSPICE's `zzsfxcor`: one update for LT and XLT, converged for CN and XCN), the stellar aberration
+of the "+S" corrections on the line of sight of the point. Against `subpnt_c` (`tools/subpoint_reference`, five Earth
+orbits from LEO to GEO and a Molniya, LRO on the Moon, DSS-13 and a site from coordinates on the Moon and the Earth),
+the near point and the intercept are within 1.7e-5 m without correction, 3.1 mm with LT and CN, 1.6 cm with "+S", the target epoch within
+one tick (`SubObserverPointReferenceTests`). The planetocentric `SubObserverPoint(CelestialBody, Time, Aberration)` of
+`CelestialItem` and `Site` keeps reading the observer from the target, the light time from its centre: 0.18 km (LRO) to
+1.3 km (GEO) from `subpnt_c` with a correction, the same point without.
+
+**Near point or intercept, geodetic or planetocentric.** Plotted as a geodetic latitude, the planetocentric latitude of
+the observer misplaces the point by up to 0.19° at 45°, about 20 km on a map (0.18° from 400 km, 0.029° from GEO); the
+two points themselves are 1.26 km apart seen from 400 km at 45°, 18 km from GEO altitude, and coincide at the equator
+and the poles.
+
+**The ground track.** The points at `window.Sample(step, includeEnd: true)`, in the scale of the window's start, the end
+appended, each the `SubObserverPoint` of its epoch; a step of zero or less throws `ArgumentOutOfRangeException` (`step`)
+at the call, and a window that leaves the trajectory of a propagated spacecraft, or meets a gap between its tables,
+`InvalidOperationException` before any point. The longitudes are in (−π, π], as `recgeo_c`'s: a map splits the track
+where it crosses the antimeridian.
+
+**Exceptions.** `ArgumentNullException` for a null observer or target; `ArgumentException` (`target`) for a target
+without radii, (`observer`) for the target itself; `ArgumentOutOfRangeException` (`method`, `aberration`) for a value
+outside its enumeration; `InvalidOperationException` for an observer at the centre of the target, where neither point is
+defined (`subpnt_c`'s error), and for a read the data cannot give, as `GetEphemeris`.
 
 ## See Also
 

@@ -306,6 +306,65 @@ public class EarthOrientationSettingTests
     }
 
     [Fact]
+    public void TheCost_OfTheEarthFrame_IsReportedOnEveryPlatform()
+    {
+        // The cost of the ITRS where a propagation pays it, logged on the three platforms of the CI (Release), no threshold:
+        // the 1441 points of the orientation grid of a day (60 s), one evaluation of the chain a point, against SPICE's
+        // batched read of ITRF93; and the build of a LEO day's propagator (EGM2008 10x10, NRLMSISE-00), which reads that grid
+        static double Best(int runs, Action action)
+        {
+            double best = double.MaxValue;
+            for (int k = 0; k < runs; k++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                action();
+                best = System.Math.Min(best, watch.Elapsed.TotalMilliseconds);
+            }
+
+            return best;
+        }
+
+        var epochs = Enumerable.Range(0, 1441).Select(i => LeoEpoch.AddSeconds(60.0 * i)).ToArray();
+        var rotations = new Quaternion[epochs.Length];
+        var rates = new Vector3[epochs.Length];
+        var itrs = new ItrsFrame(EarthOrientation.From2025.Value);
+        double spice = Best(7, () => Assert.True(SpiceApi.Instance.TryReadOrientationPoints(epochs, Frames.Frame.ITRF93, rotations, rates)));
+        double managed = Best(7, () =>
+        {
+            foreach (var epoch in epochs) itrs.GetStateOrientationToIcrf(epoch);
+        });
+
+        double Build()
+        {
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch, GeopotentialModelParameters.Egm2008(10),
+                new Nrlmsise00Model(SpaceWeather.Nominal));
+            var spacecraft = Leo(earth, LeoEpoch);
+            var options = new PropagationOptions
+            {
+                ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody],
+                AtmosphericDrag = true,
+                CovariancePropagation = CovariancePropagationOptions.None
+            };
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            _ = new CentralBodyPropagator(new Window(LeoEpoch, TimeSpan.FromDays(1.0)), spacecraft, options);
+            return watch.Elapsed.TotalMilliseconds;
+        }
+
+        Build();
+        double buildWithout = Enumerable.Range(0, 5).Min(_ => Build());
+        double buildWith;
+        using (EarthOrientation.Set(EarthOrientation.From2025.Value))
+        {
+            Build();
+            buildWith = Enumerable.Range(0, 5).Min(_ => Build());
+        }
+
+        _output.WriteLine($"MEASURE #994 cost: grid of 1441 points, ITRS {1000.0 * managed / epochs.Length:F2} us a point, SPICE ITRF93 batched {1000.0 * spice / epochs.Length:F2} us a point; " +
+                          $"LEO day propagator build (EGM2008 10x10, NRLMSISE-00), ITRF93 {buildWithout:F1} ms, ITRS {buildWith:F1} ms");
+        Assert.All(rotations, q => Assert.Equal(1.0, q.Magnitude(), 12));
+    }
+
+    [Fact]
     public void OutsideTheParameters_OnlyAPropagationThatReadsTheOrientationThrows()
     {
         // 2024-03-01: before the first day of the excerpt (2025-01-01); a point mass without drag reads no orientation (#595)

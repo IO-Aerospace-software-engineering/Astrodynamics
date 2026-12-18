@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.Occultation;
@@ -182,7 +183,8 @@ public class EarthOrientationSearchTests : IClassFixture<FieldOfViewReferenceKer
     {
         var observer = new CelestialBody(PlanetsAndMoons.Earth);
         var target = FovLeo();
-        var options = new WindowSearchOptions { Step = Step };
+        // On the shape of the Earth, the radii gfposc reads: the Earth's default datum, WGS84 since #995, CSPICE cannot take
+        var options = new WindowSearchOptions { Step = Step, Datum = ReferenceEllipsoid.Of(observer) };
 
         // CSPICE's gfposc in ITRF93, the search before the setting
         var cspice = Timed(() => observer.FindCoordinateWindows(SearchWindow, target, observer.Frame, CoordinateSystem.Geodetic, Coordinate.Latitude,
@@ -220,7 +222,7 @@ public class EarthOrientationSearchTests : IClassFixture<FieldOfViewReferenceKer
         AssertExact(SpiceApi.Instance.FindWindowsOnCoordinateConstraint(SearchWindow, earth.NaifId, FovLeoId, earth.Frame, CoordinateSystem.Geodetic,
                 Coordinate.Latitude, RelationalOperator.GreaterThan, 0.3, 0.0, Aberration.None, Step),
             earth.FindCoordinateWindows(SearchWindow, observer, earth.Frame, CoordinateSystem.Geodetic, Coordinate.Latitude, RelationalOperator.GreaterThan,
-                0.3, new WindowSearchOptions { Step = Step }));
+                0.3, new WindowSearchOptions { Step = Step, Datum = ReferenceEllipsoid.Of(earth) }));
 
         // CSPICE's checks of its path are unchanged: a convergence tolerance and a missing step throw
         Assert.Throws<ArgumentException>(() => observer.FindOccultationWindows(SearchWindow, sun, earth,

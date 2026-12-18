@@ -1,4 +1,5 @@
 using System.Globalization;
+using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.TimeSystem;
 using Xunit.Abstractions;
 
@@ -470,22 +471,100 @@ public class EphemerisTests
     }
 
     [Fact]
+    public void SubPointNearPointPlanetodetic()
+    {
+        using (Configuration.Lock())
+        {
+            var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "shape", "--method", "near-point");
+
+            // The near point of the Moon on the Earth without correction, on the shape (--datum shape: the Earth's default
+            // datum is WGS84 since #995): the longitude and latitude of SPICE recgeo_c of
+            // the Moon relative to the Earth in ITRF93 at J2000 TDB on the ellipsoid of pck00011 (tools/geodetic_reference/
+            // test_values_ref.c, the values of SubPointPlanetodetic), the point on the ellipsoid, its altitude 0 (#996)
+            var match = System.Text.RegularExpressions.Regex.Match(res,
+                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = [^ ]+ \}\r?\n$");
+            Assert.True(match.Success, res);
+            // The longitude of the point, atan2 of its own components, 1.2e-14 rad from that of the Moon (measured on Linux)
+            Assert.InRange(double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture) - -1.0078683256327345, -2.4e-14, 2.4e-14);
+            Assert.Equal(-0.19022670497171018, double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture), 14);
+            Assert.Equal(0.0, double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture), 6);
+        }
+    }
+
+    [Fact]
+    public void SubPoint_UnknownMethod_IsAnInputError()
+    {
+        using (Configuration.Lock())
+        {
+            var error = CliRun.Fails(2, "sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--method", "nadir");
+            Assert.Contains("--method", error);
+        }
+    }
+
+    [Fact]
     public void SubPointPlanetodetic()
     {
         using (Configuration.Lock())
         {
-            var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic");
+            var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "shape");
 
             // SPICE recgeo_c of the Moon relative to the Earth in ITRF93 at J2000 TDB, on the ellipsoid of pck00011
             // (tools/geodetic_reference/test_values_ref.c). Before #411: latitude −0.1914579069599901 rad and altitude
             // 396 166 994.97 m, the latitude relation of the surface applied 396 000 km above it
             var match = System.Text.RegularExpressions.Regex.Match(res,
-                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^ ]+) \}\r?\n$");
+                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = EARTH \}\r?\n$");
             Assert.True(match.Success, res);
             Assert.Equal(-1.0078683256327345, double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), 15);
             Assert.Equal(-0.19022670497171018, double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture), 15);
             Assert.Equal(396071266.51515061, double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture), 6);
         }
+    }
+
+    [Fact]
+    public void SubPointPlanetodetic_OnTheDatumAsked()
+    {
+        using (Configuration.Lock())
+        {
+            // The same point as on the Earth's shape, read on WGS84 (#995): the coordinates of SubPointPlanetodetic put on
+            // WGS84 by georec_c on the pck00011 ellipsoid then recgeo_c on WGS84, 0.40 m lower above the larger ellipsoid;
+            // WGS84, the Earth's geodetic datum, by default
+            var onBody = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "shape"), "EARTH");
+            var wgs84 = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "WGS84"), "WGS84");
+            Assert.Equal(wgs84, Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic"), "WGS84"));
+            var grs80 = Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "grs80"), "GRS80");
+            var earth = new IO.Astrodynamics.Body.CelestialBody(399);
+            var expected = new Planetodetic(onBody.lon, onBody.lat, onBody.alt, ReferenceEllipsoid.Of(earth)).ToDatum(ReferenceEllipsoid.Wgs84);
+            Assert.Equal(expected.Longitude, wgs84.lon, 15);
+            Assert.Equal(expected.Latitude, wgs84.lat, 15);
+            Assert.Equal(expected.Altitude, wgs84.alt, 6);
+            Assert.InRange(onBody.alt - wgs84.alt, 0.40, 0.415);
+            Assert.InRange(System.Math.Abs(grs80.alt - wgs84.alt), 0.0, 1.3e-4);
+            Assert.Equal(wgs84, Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "body"), "WGS84"));
+            // Another body's geodetic datum is its shape
+            Assert.Equal(Parse(CliRun.Ok("sub-point", "399", "301", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "shape"), "MOON"),
+                Parse(CliRun.Ok("sub-point", "399", "301", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic"), "MOON"));
+            var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic",
+                "--datum", "wgs84", "--format", "json"));
+            Assert.Equal("WGS84", json.RootElement.GetProperty("datum").GetString());
+            Assert.Equal(wgs84.alt, json.RootElement.GetProperty("altitude_m").GetDouble());
+
+            var error = CliRun.Run("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--datum", "wgs84");
+            Assert.Equal(2, error.ExitCode);
+            Assert.Contains("--datum", error.Error);
+            var unknown = CliRun.Run("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "planetodetic", "--datum", "nad27");
+            Assert.Equal(2, unknown.ExitCode);
+            Assert.Contains("--datum", unknown.Error);
+        }
+    }
+
+    private static (double lon, double lat, double alt) Parse(string text, string datum)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text,
+            @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = (?<datum>[^ ]+) \}\r?\n$");
+        Assert.True(match.Success, text);
+        Assert.Equal(datum, match.Groups["datum"].Value);
+        return (double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture),
+            double.Parse(match.Groups["alt"].Value, CultureInfo.InvariantCulture));
     }
 
     [Fact]

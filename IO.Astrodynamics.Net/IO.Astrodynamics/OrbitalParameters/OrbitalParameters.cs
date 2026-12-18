@@ -1502,10 +1502,13 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     }
 
     /// <summary>
-    /// The planetodetic (geodetic) coordinates of the position on the ellipsoid of the observer, a
-    /// <see cref="CelestialBody"/>, in its body-fixed frame: <see cref="ToPlanetocentric()"/> then
-    /// <see cref="Planetocentric.ToPlanetodetic(CelestialBody)"/>, bit for bit, in one call (R20 of #668).
+    /// The planetodetic (geodetic) coordinates of the position, in the body-fixed frame of the observer, a
+    /// <see cref="CelestialBody"/>, on <paramref name="datum"/>, or on its <see cref="CelestialBody.GeodeticDatum"/> when
+    /// null: <see cref="ToPlanetocentric()"/> then <see cref="Planetocentric.ToPlanetodetic(CelestialBody, ReferenceEllipsoid)"/>,
+    /// bit for bit, in one call (R20 of #668), carrying the datum it was computed on (#995).
     /// </summary>
+    /// <param name="datum">The datum of the result (<see cref="ReferenceEllipsoid.Wgs84"/> for the coordinates a GPS
+    /// receiver gives); null: the observer's <see cref="CelestialBody.GeodeticDatum"/>.</param>
     /// <returns>The geodetic longitude and latitude (rad) and altitude (m) of the position, CSPICE <c>recgeo_c</c>'s on the
     /// body's equatorial radius and flattening: (0, π/2, −b) at the centre of the body, the longitude 0 on the polar axis
     /// and −π on the branch cut (y = −0, x &lt; 0), as <c>recgeo_c</c>.</returns>
@@ -1517,10 +1520,10 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// near the poles.</remarks>
     /// <exception cref="InvalidOperationException">The observer is not a <see cref="CelestialBody"/>, which has no
     /// ellipsoid.</exception>
-    public Planetodetic ToPlanetodetic()
+    public Planetodetic ToPlanetodetic(ReferenceEllipsoid datum = null)
     {
         var body = ObserverBody(nameof(ToPlanetodetic));
-        return ToPlanetocentric().ToPlanetodetic(body);
+        return ToPlanetocentric().ToPlanetodetic(body, datum);
     }
 
     /// <summary>

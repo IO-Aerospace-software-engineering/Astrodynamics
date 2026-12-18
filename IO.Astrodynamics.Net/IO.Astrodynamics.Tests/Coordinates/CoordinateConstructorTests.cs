@@ -17,20 +17,29 @@ namespace IO.Astrodynamics.Tests.Coordinates;
 public class CoordinateConstructorTests
 {
     [Theory]
-    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" })]
-    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" })]
-    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" })]
-    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names)
+    // Planetodetic: the datum, an optional last parameter of its constructor that Deconstruct leaves out (#995)
+    [InlineData(typeof(Planetodetic), new[] { "longitude", "latitude", "altitude" }, "datum", null)]
+    [InlineData(typeof(Planetocentric), new[] { "longitude", "latitude", "radius" }, null, null)]
+    // Horizontal: the range rate since #997, a second constructor and a second Deconstruct, the four of before kept
+    [InlineData(typeof(Horizontal), new[] { "azimuth", "elevation", "range", "epoch" }, null, new[] { "azimuth", "elevation", "range", "rangeRate", "epoch" })]
+    public void PublicConstructor_TakesCamelCaseParameters_AndDeconstructGivesThemBack(Type type, string[] names, string optional, string[] extendedNames)
     {
+        var expected = extendedNames == null ? new[] { names } : new[] { names, extendedNames };
         var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
             .Where(c => c.GetParameters().Length > 0).ToArray();
-        // The constructor of the components, and no other (the record struct's copy constructor is private)
-        var constructor = Assert.Single(constructors);
-        Assert.Equal(names, constructor.GetParameters().Select(p => p.Name));
+        // The constructors of the components, and no other (the record struct's copy constructor is private)
+        Assert.Equal(expected.Select(n => string.Join(",", optional == null ? n : n.Append(optional))).Order(),
+            constructors.Select(c => string.Join(",", c.GetParameters().Select(p => p.Name))).Order());
+        if (optional != null)
+        {
+            Assert.All(constructors, c => Assert.True(c.GetParameters()[^1].IsOptional));
+        }
 
-        var deconstruct = Assert.Single(type.GetMethods(BindingFlags.Public | BindingFlags.Instance), m => m.Name == "Deconstruct");
-        Assert.Equal(names, deconstruct.GetParameters().Select(p => p.Name));
+        var deconstructs = type.GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(m => m.Name == "Deconstruct");
+        Assert.Equal(expected.Select(n => string.Join(",", n)).Order(),
+            deconstructs.Select(m => string.Join(",", m.GetParameters().Select(p => p.Name))).Order());
 
+        names = expected.Last();
         // Each property is named after its parameter in PascalCase and keeps its init accessor
         foreach (var name in names)
         {
