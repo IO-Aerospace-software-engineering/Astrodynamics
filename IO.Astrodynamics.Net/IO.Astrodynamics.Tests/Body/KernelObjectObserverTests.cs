@@ -43,8 +43,8 @@ public sealed class NotoKernel : IDisposable
         Spk = new FileInfo(Path.Combine(_directory.FullName, "noto750.bsp"));
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var site = new Site(989, "N750", earth, Coordinates);
-        var states = site.GetEphemeris(new Window(Epoch.AddHours(-12.0), Epoch.AddHours(12.0)), earth, Frames.Frame.ICRF, Aberration.None,
-            TimeSpan.FromSeconds(60.0)).Select(s => s.ToStateVector()).ToArray();
+        var states = site.GetEphemeris(new Window(Epoch.AddHours(-12.0), Epoch.AddHours(12.0)), earth, Frames.Frame.ICRF, TimeSpan.FromSeconds(60.0),
+            Aberration.None).Select(s => s.ToStateVector()).ToArray();
         SpiceApi.Instance.WriteEphemeris(Spk, NotoId, states);
         Assert.Empty(KernelShadowing.Find([Spk], KernelShadowing.SolarSystem));
         SpiceApi.Instance.LoadKernels(Spk);

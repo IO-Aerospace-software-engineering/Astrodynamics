@@ -91,8 +91,8 @@ internal static class EphemerisQueriesPage
         #region docs/tutorials/ephemeris-queries.md:4
         // Inputs: epoch (Time), moon and earth (CelestialBody)
         var window = new Window(epoch, epoch.AddDays(1));
-        var states = moon.GetEphemeris(window, earth, Frame.ICRF, Aberration.LT,
-            TimeSpan.FromHours(1));
+        var states = moon.GetEphemeris(window, earth, Frame.ICRF, TimeSpan.FromHours(1),
+            Aberration.LT);
 
         foreach (var sv in states)
         {

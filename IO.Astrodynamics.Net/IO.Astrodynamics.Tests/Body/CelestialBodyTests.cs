@@ -200,8 +200,8 @@ public class CelestialBodyTests
     public void GetEphemeris()
     {
         var earth = PlanetsAndMoons.EarthBody;
-        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.FromDays(1.0)), TestHelpers.Sun, Frames.Frame.ICRF, Aberration.None,
-            TimeSpan.FromDays(1.0)).ToArray();
+        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.FromDays(1.0)), TestHelpers.Sun, Frames.Frame.ICRF, TimeSpan.FromDays(1.0),
+            Aberration.None).ToArray();
         Assert.Equal(2, res.Length);
         Assert.Equal(
             new StateVector(new Vector3(-29069076368.64741, 132303142494.37561, 57359794320.98976), new Vector3(-29695.854459557304, -5497.347182651619, -2382.9422283991967),
@@ -212,8 +212,8 @@ public class CelestialBodyTests
     public void GetEphemerisUTC()
     {
         var earth = PlanetsAndMoons.EarthBody;
-        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Utc, TimeSpan.FromDays(1.0)), TestHelpers.Sun, Frames.Frame.ICRF, Aberration.None,
-            TimeSpan.FromDays(1.0)).ToArray();
+        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Utc, TimeSpan.FromDays(1.0)), TestHelpers.Sun, Frames.Frame.ICRF, TimeSpan.FromDays(1.0),
+            Aberration.None).ToArray();
         Assert.Equal(2, res.Length);
         Assert.Equal(
             new StateVector(new Vector3(-29070982363.61077, 132302789641.47415, 57359641369.38879), new Vector3(-29695.777755257383, -5497.7027267302865, -2383.0961958293515),
@@ -224,8 +224,8 @@ public class CelestialBodyTests
     public void GetEphemerisLT()
     {
         var earth = PlanetsAndMoons.MoonBody;
-        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.FromDays(1.0)), TestHelpers.EarthAtJ2000, Frames.Frame.ICRF, Aberration.LT,
-            TimeSpan.FromDays(1.0)).ToArray();
+        var res = earth.GetEphemeris(new Window(TimeSystem.Time.J2000Tdb, TimeSpan.FromDays(1.0)), TestHelpers.EarthAtJ2000, Frames.Frame.ICRF, TimeSpan.FromDays(1.0),
+            Aberration.LT).ToArray();
         Assert.Equal(2, res.Length);
         Assert.Equal(
             new StateVector(new Vector3(-291569264.4896507, -266709187.1624887, -76099155.24410456), new Vector3(643.5306148397189, -666.0818144079909, -301.3228320910102),
@@ -719,7 +719,7 @@ public class CelestialBodyTests
         {
             foreach (var (step, count) in new[] { (1.0, 121), (30.0, 5), (121.0, 1) })
             {
-                var states = item.GetEphemeris(window, observer, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromSeconds(step)).ToArray();
+                var states = item.GetEphemeris(window, observer, Frames.Frame.ICRF, TimeSpan.FromSeconds(step), Aberration.None).ToArray();
                 Assert.Equal(count, states.Length);
                 LabelAssert.Equal(start, states[0].Epoch);
                 Assert.All(states, s => Assert.True(s.Epoch <= end, $"{item.Name} at {step} s: {s.Epoch} after {end}"));
@@ -748,7 +748,7 @@ public class CelestialBodyTests
         };
         foreach (var (window, step) in windows)
         {
-            var states = earth.GetEphemeris(window, sun, Frames.Frame.ICRF, Aberration.None, step).Select(x => x.ToStateVector()).ToArray();
+            var states = earth.GetEphemeris(window, sun, Frames.Frame.ICRF, step, Aberration.None).Select(x => x.ToStateVector()).ToArray();
             Assert.Equal((int)(window.Length / step) + 1, states.Length);
             for (int i = 0; i < states.Length; i++)
             {

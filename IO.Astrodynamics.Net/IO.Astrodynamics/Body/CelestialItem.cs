@@ -713,7 +713,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <summary>
     /// The geometric states of this item seen from <paramref name="observer"/> in ICRF every <paramref name="stepSize"/> over
     /// <paramref name="searchWindow"/>: the read of
-    /// <see cref="GetEphemeris(in Window, ILocalizable, Frame, Aberration, in TimeSpan)"/> with <see cref="Frame.ICRF"/>
+    /// <see cref="GetEphemeris(in Window, ILocalizable, Frame, in TimeSpan, Aberration)"/> with <see cref="Frame.ICRF"/>
     /// and <see cref="Aberration.None"/>, bit for bit (R20 of #668).
     /// </summary>
     /// <param name="searchWindow">The window of the states.</param>
@@ -722,7 +722,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <returns>The state vectors of this item relative to <paramref name="observer"/>, in ICRF, without correction.</returns>
     public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, in TimeSpan stepSize)
     {
-        return GetEphemeris(searchWindow, observer, Frame.ICRF, Aberration.None, stepSize);
+        return GetEphemeris(searchWindow, observer, Frame.ICRF, stepSize, Aberration.None);
     }
 
     /// <summary>
@@ -737,12 +737,13 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="searchWindow"></param>
     /// <param name="observer"></param>
     /// <param name="frame"></param>
-    /// <param name="aberration"></param>
+    /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
     /// <param name="stepSize">The step between two states, positive.</param>
     /// <returns></returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="stepSize"/> is zero or negative (R11 of #668: before
     /// 11.0.0 a zero step asked a list of int.MaxValue states and a negative one threw the list's exception).</exception>
-    public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, Frame frame, Aberration aberration, in TimeSpan stepSize)
+    public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, Frame frame, in TimeSpan stepSize,
+        Aberration aberration = Aberration.None)
     {
         RequirePositiveEphemerisStep(stepSize);
         var ephemeris = new List<StateVector>();
@@ -777,7 +778,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// (<see cref="ApparentStateFromReferenceBody"/>; before 11.0.0 at <paramref name="epoch"/>, 620 m off for the Moon seen
     /// from DSS-13 in ITRF93 with LT and 1.48 km in MOON_ME, #593).
     /// </summary>
-    public virtual StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
+    public virtual StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration = Aberration.None)
     {
         // For SPICE-backed CelestialItem observers, use SPICE directly (handles aberration natively).
         // Sites are not CelestialItems and handle their own SPICE delegation in Site.GetEphemeris.
@@ -1388,9 +1389,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="epoch"></param>
     /// <param name="target1"></param>
     /// <param name="target2"></param>
-    /// <param name="aberration"></param>
+    /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
     /// <returns></returns>
-    public double AngularSeparation(in Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration)
+    public double AngularSeparation(in Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration = Aberration.None)
     {
         var target1Position = target1.GetEphemeris(epoch, this, Frame.ICRF, aberration).Position;
         var target2Position = target2.GetEphemeris(epoch, this, Frame.ICRF, aberration).Position;
@@ -1403,9 +1404,9 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// <param name="epoch"></param>
     /// <param name="target1"></param>
     /// <param name="fromPosition"></param>
-    /// <param name="aberration"></param>
+    /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
     /// <returns></returns>
-    public double AngularSeparation(in Time epoch, ILocalizable target1, OrbitalParameters.OrbitalParameters fromPosition, Aberration aberration)
+    public double AngularSeparation(in Time epoch, ILocalizable target1, OrbitalParameters.OrbitalParameters fromPosition, Aberration aberration = Aberration.None)
     {
         var target1Position = target1.GetEphemeris(epoch, fromPosition.Observer, fromPosition.Frame, aberration).Position -
                               fromPosition.ToStateVector().Position;

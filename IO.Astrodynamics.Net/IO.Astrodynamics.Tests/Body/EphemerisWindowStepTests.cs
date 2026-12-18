@@ -33,8 +33,8 @@ public class EphemerisWindowStepTests
     {
         var moon = PlanetsAndMoons.MoonBody;
         var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            moon.GetEphemeris(OneHour, PlanetsAndMoons.EarthBody, Frames.Frame.ICRF, Aberration.None,
-                TimeSpan.FromTicks(ticks)));
+            moon.GetEphemeris(OneHour, PlanetsAndMoons.EarthBody, Frames.Frame.ICRF, TimeSpan.FromTicks(ticks),
+                Aberration.None));
         Assert.Equal("stepSize", ex.ParamName);
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             moon.GetEphemeris(OneHour, PlanetsAndMoons.EarthBody, TimeSpan.FromTicks(ticks)));
@@ -50,7 +50,7 @@ public class EphemerisWindowStepTests
             new Planetodetic(longitude: -117.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 latitude: 34.0 * IO.Astrodynamics.Constants.Deg2Rad, altitude: 1000.0));
         var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            site.GetEphemeris(OneHour, earth, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromTicks(ticks)));
+            site.GetEphemeris(OneHour, earth, Frames.Frame.ICRF, TimeSpan.FromTicks(ticks), Aberration.None));
         Assert.Equal("stepSize", ex.ParamName);
         Assert.Throws<ArgumentOutOfRangeException>(() => site.GetEphemeris(OneHour, earth, TimeSpan.FromTicks(ticks)));
     }

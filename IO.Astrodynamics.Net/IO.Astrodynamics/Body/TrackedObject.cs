@@ -163,7 +163,7 @@ public sealed class TrackedObject : CelestialItem
     /// The state seen from <paramref name="observer"/>, on the reference-body path from the observer of the initial orbit,
     /// as a spacecraft without a trajectory.
     /// </summary>
-    public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
+    public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration = Aberration.None)
     {
         return ApparentStateFromReferenceBody(this, epoch, observer, frame, aberration, ReferenceBody);
     }

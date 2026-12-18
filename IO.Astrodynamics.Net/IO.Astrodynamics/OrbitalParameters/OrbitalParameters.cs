@@ -1461,11 +1461,11 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     /// before 11.0.0 (#489, decided by S. Guillet, 2026-11-17).
     /// </remarks>
     /// <param name="localizable">The localizable object to which to convert the orbital parameters.</param>
-    /// <param name="aberration">The correction of the new origin, seen from the current observer.</param>
+    /// <param name="aberration">The correction of the new origin, seen from the current observer; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
     /// <returns>The orbital parameters relative to the specified localizable object: these parameters themselves when it is
     /// their observer, otherwise a <see cref="StateVector"/>; <see cref="StateVector.RelativeTo"/> is typed as that state
     /// vector (R20 of #668).</returns>
-    public virtual OrbitalParameters RelativeTo(ILocalizable localizable, Aberration aberration)
+    public virtual OrbitalParameters RelativeTo(ILocalizable localizable, Aberration aberration = Aberration.None)
     {
         if (localizable.NaifId == this.Observer.NaifId)
         {

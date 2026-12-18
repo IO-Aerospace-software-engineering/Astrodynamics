@@ -19,6 +19,48 @@ Controls light-time and stellar-aberration correction in ephemeris queries.
 | `XCN` | Transmission converged Newtonian |
 | `XcnS` | Transmission converged Newtonian plus stellar aberration |
 
+### The default aberration
+
+One rule for every public reader that takes an aberration ([#1012](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1012),
+design PR [#1026](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1026), decided by S. Guillet,
+2026-12-18): the aberration is optional, `Aberration.None`, the geometric read, by default, after the arguments that
+name what is read (only a `datum` follows it, on the surface readers).
+A light-time or stellar-aberration correction is asked by name. It applies to:
+
+- `GetEphemeris` at an epoch and over a window, on `ILocalizable`, `CelestialItem` and its overrides (`Spacecraft`,
+  `Star`, `TrackedObject`) and `Site`;
+- `AngularSeparation`, on `ILocalizable`, `CelestialItem` (both overloads) and `Site`;
+- `Site.GetHorizontalCoordinates`, `Site.GetTopocentricState`, `Site.IlluminationIncidence`,
+  `Site.IlluminationEmission` and `Site.IlluminationPhase`;
+- `Instrument.IsInFov`, `Instrument.BoresightIntercept` and `Instrument.GetFootprint`;
+- `OrbitalParameters.RelativeTo` and `StateVector.RelativeTo`;
+- the surface points (`CelestialBody.Intercept`, `CelestialBody.GetIllumination`, `SurfacePoints.SubObserverPoint`,
+  `SurfacePoints.GroundTrack`), `CelestialAttitudeTarget` and the options of the window searches (`Aberration` null),
+  which had it already.
+
+The window form of `GetEphemeris` takes the aberration after the step, its last parameter as on the epoch form
+(Breaking in the release after 12.1.0): `GetEphemeris(Window, ILocalizable, Frame, TimeSpan, Aberration)`, the parameters
+`searchWindow`, `observer`, `frame`, `stepSize` and `aberration`, in place of `(searchWindow, observer, frame,
+aberration, stepSize)`.
+
+An override or an implementation of a reader declares the default of the member it overrides or implements, since C#
+takes the default of the static type of the call (`ApiConventions/AberrationDefaultTests` checks both rules by
+reflection).
+
+Three exceptions, each decided:
+
+- `CelestialItem.IsOcculted` and `CelestialItem.ShadowFraction` keep `Aberration.LT`: an eclipse is the light that
+  reaches the observer. Without the light time, the contacts of a LEO and a GEO move by at most 0.2 ms, but those of a
+  solar eclipse seen from the ground by 38 to 54 s, the light time moving the Moon by its barycentric velocity over 1.3 s, 38 km
+  (`tools/eclipse_light_time_reference`; Dallas, 2024-04-08: totality from 18:40:43.8 to 18:44:36.5 UTC with `LT`,
+  within 1.5 to 2.8 s of the contacts computed from NASA's Besselian elements, 18:41:21.7 to 18:45:30.3 without). The
+  occultation searches, whose options default to `None`, take `Aberration = Aberration.LT` for an eclipse.
+- The planetocentric `SubObserverPoint(target, epoch, aberration)` of `CelestialItem` and `Site` keeps its aberration
+  required: a default would make `SubObserverPoint(target, epoch)` this point and hide the extension
+  `SurfacePoints.SubObserverPoint`, whose method is required.
+- The raw members of `SpiceApi` (`ReadEphemeris`, the six `FindWindows…` searches) and `IDataProvider.GetEphemeris`
+  with its implementations say every argument, as CSPICE does.
+
 ## TimeScale
 
 The scale of a `Time` (`Time.Scale`), a required argument of its constructors and factories since 11.0.0 (R24 of #668);

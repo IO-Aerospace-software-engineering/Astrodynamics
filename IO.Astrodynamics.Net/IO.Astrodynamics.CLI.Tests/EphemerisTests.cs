@@ -372,8 +372,8 @@ public class EphemerisTests
             var spk = new FileInfo(Path.Combine(directory.FullName, "noto750.bsp"));
             var earth = new Body.CelestialBody(399);
             var site = new Surface.Site(989, "N750", earth, new Coordinates.Planetodetic(0.2616, 0.6436, 100.0));
-            var states = site.GetEphemeris(new Window(begin.AddHours(-1.0), begin.AddHours(1.0)), earth, Frames.Frame.ICRF, Aberration.None,
-                TimeSpan.FromSeconds(60.0)).Select(x => x.ToStateVector()).ToArray();
+            var states = site.GetEphemeris(new Window(begin.AddHours(-1.0), begin.AddHours(1.0)), earth, Frames.Frame.ICRF, TimeSpan.FromSeconds(60.0),
+                Aberration.None).Select(x => x.ToStateVector()).ToArray();
             SpiceApi.Instance.WriteEphemeris(spk, 398989, states);
             SpiceApi.Instance.LoadKernels(spk);
             try

@@ -124,7 +124,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <inheritdoc cref="OrbitalParameters.RelativeTo"/>
         /// <returns>The state vector relative to <paramref name="localizable"/>: this state when it is its observer (R20 of
         /// #668: typed as a state vector, bit for bit the conversion of <see cref="OrbitalParameters.RelativeTo"/>).</returns>
-        public override StateVector RelativeTo(ILocalizable localizable, Aberration aberration)
+        public override StateVector RelativeTo(ILocalizable localizable, Aberration aberration = Aberration.None)
         {
             return (StateVector)base.RelativeTo(localizable, aberration);
         }

@@ -421,14 +421,14 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="target">The target.</param>
-        /// <param name="aberration">The aberration correction.</param>
+        /// <param name="aberration">The aberration correction; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <exception cref="ArgumentException">The target is the instrument's spacecraft.</exception>
         /// <exception cref="InvalidOperationException">The field of view cannot be searched (see
         /// <see cref="FindFieldOfViewWindows"/>), the target is at the observer, whatever the shape of the field
         /// (distance 0: it has no direction; #715 and #721, before 11.0.0 an unrelated <see cref="ArgumentException"/> for a
         /// circle or an ellipse and <c>true</c> for a rectangle), or the spacecraft is managed and has no attitude (#682;
         /// before 11.0.0 the identity of ICRF was used).</exception>
-        public virtual bool IsInFov(Time epoch, ILocalizable target, Aberration aberration)
+        public virtual bool IsInFov(Time epoch, ILocalizable target, Aberration aberration = Aberration.None)
         {
             return new FieldOfViewEvaluator(this, target, ShapeType.Point, null, aberration).Margin(epoch) >= 0.0;
         }

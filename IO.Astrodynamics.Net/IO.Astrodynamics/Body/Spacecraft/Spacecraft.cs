@@ -1854,7 +1854,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// A spacecraft that holds a trajectory is read within it only: an epoch before its start or after its end throws, as
         /// a read past the coverage of SPICE (#527, decided by S. Guillet, 2026-11-17). The epoch a light-time correction
         /// reads, the observation epoch shifted by the light time, may lie up to that light time outside it (see
-        /// <see cref="CelestialItem.GetEphemeris(in IO.Astrodynamics.TimeSystem.Window, IO.Astrodynamics.Body.ILocalizable, IO.Astrodynamics.Frames.Frame, IO.Astrodynamics.Aberration, in System.TimeSpan)"/>),
+        /// <see cref="CelestialItem.GetEphemeris(in IO.Astrodynamics.TimeSystem.Window, IO.Astrodynamics.Body.ILocalizable, IO.Astrodynamics.Frames.Frame, in System.TimeSpan, IO.Astrodynamics.Aberration)"/>),
         /// the dynamics of the propagation stepped beyond its ends there (#955, C7), the observation epoch itself being read
         /// within it.
         /// </para>
@@ -1903,7 +1903,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// Spacecraft ephemeris using reference-body approach.
         /// Short-circuits when observer IS the central body with no aberration.
         /// </summary>
-        public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
+        public override StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration = Aberration.None)
         {
             // Kernel-backed: use SPICE directly when observer is also SPICE-backed
             if (_isFromKernel && observer.IsSpiceBacked)

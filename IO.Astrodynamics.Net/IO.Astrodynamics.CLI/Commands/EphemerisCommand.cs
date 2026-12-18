@@ -54,7 +54,7 @@ public class EphemerisCommand
             }
 
             IEnumerable<OrbitalParameters.OrbitalParameters> ephemeris = targetObject
-                .GetEphemeris(searchWindow, observerObject, outputFrame, correction, step)
+                .GetEphemeris(searchWindow, observerObject, outputFrame, step, correction)
                 .Select(x => CliTime.Relabel(x, scale))
                 .Select(x => kind switch
                 {

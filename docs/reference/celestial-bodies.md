@@ -93,11 +93,14 @@ GM of 0 is refused where a GM is needed, as that of a body of the kernels withou
 
 ### Methods
 
+An `Aberration` argument of these methods is `Aberration.None` by default, but `IsOcculted`, `ShadowFraction` (`Aberration.LT`)
+and the planetocentric `SubObserverPoint` (required): [the default aberration](enumerations.md#the-default-aberration).
+
 | Method | Description |
 |--------|-------------|
 | `GetEphemeris(Time, ILocalizable, Frame, Aberration)` | Get state at epoch, a `StateVector` (11.0.0: typed `OrbitalParameters` before, R20 of #668) |
 | `GetEphemeris(Time, ILocalizable)` | Get state at epoch in ICRF without correction, bit for bit the read with `Frame.ICRF` and `Aberration.None` (11.0.0) |
-| `GetEphemeris(Window, ILocalizable, Frame, Aberration, TimeSpan)` | Get states over window, `StateVector`s: every step from the start, in the window's calendar, up to its end (across a leap second the end bounds them, #682); a step of zero or less throws `ArgumentOutOfRangeException` (`stepSize`; since 11.0.0, R11 of #668) |
+| `GetEphemeris(Window, ILocalizable, Frame, TimeSpan, Aberration)` | Get states over window, `StateVector`s: every step from the start, in the window's calendar, up to its end (across a leap second the end bounds them, #682); a step of zero or less throws `ArgumentOutOfRangeException` (`stepSize`; since 11.0.0, R11 of #668) |
 | `GetEphemeris(Window, ILocalizable, TimeSpan)` | Get states over window in ICRF without correction (11.0.0) |
 | `GetOrientation(Frame, Time)` | Get body orientation |
 | `GeosynchronousOrbit(double, double, Time)` | Compute geosynchronous orbit, of the sidereal rotation period of the body frame at the epoch |
