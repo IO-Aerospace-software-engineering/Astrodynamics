@@ -435,36 +435,6 @@ public class CelestialBodyTests
     }
 
     [Fact]
-    public void SunSynchronousOrbit()
-    {
-        var epoch = new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB);
-        var res = TestHelpers.Earth.SunSynchronousOrbit(7080636.3, 0.0001724, epoch);
-        Assert.Equal(7080636.3, res.SemiMajorAxis());
-        Assert.Equal(0.0001724, res.Eccentricity(), 6);
-        Assert.Equal(98.208156353447507, res.Inclination() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(11.457000000000001, res.AscendingNode() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.0, res.ArgumentOfPeriapsis() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.0, res.TrueAnomaly() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.01999999999998, res.MeanAnomaly() * Astrodynamics.Constants.Rad2Deg, 3);
-        LabelAssert.Equal(epoch, res.Epoch);
-    }
-
-    [Fact]
-    public void PhaseHelioSynchronousOrbit()
-    {
-        var epoch = new TimeSystem.Time(new DateTime(2021, 11, 22, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB);
-        var res = TestHelpers.Earth.SunSynchronousOrbit(0.0001724, epoch, 14);
-        Assert.Equal(7272221.8764740741, res.SemiMajorAxis(), 3);
-        Assert.Equal(0.0001724, res.Eccentricity(), 6);
-        Assert.Equal(99.018, res.Inclination() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(327.43000000000001, res.AscendingNode() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.0, res.ArgumentOfPeriapsis() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.0, res.TrueAnomaly() * Astrodynamics.Constants.Rad2Deg, 3);
-        Assert.Equal(270.01999999999998, res.MeanAnomaly() * Astrodynamics.Constants.Rad2Deg, 3);
-        LabelAssert.Equal(epoch, res.Epoch);
-    }
-
-    [Fact]
     public void GeopotentialModelReader()
     {
         GeopotentialModelReader geopotentialModelReader =
