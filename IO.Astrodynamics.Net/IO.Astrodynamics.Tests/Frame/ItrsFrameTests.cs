@@ -254,7 +254,7 @@ public class ItrsFrameTests
         var window = new Window(start, start.AddHours(3.0));
         var moon = PlanetsAndMoons.MoonBody;
         var earth = PlanetsAndMoons.EarthBody;
-        var states = moon.GetEphemeris(window, earth, itrs, Aberration.None, TimeSpan.FromHours(1.0)).ToArray();
+        var states = moon.GetEphemeris(window, earth, itrs, TimeSpan.FromHours(1.0), Aberration.None).ToArray();
         Assert.Equal(4, states.Length);
         foreach (var state in states)
         {

@@ -56,7 +56,7 @@ public class EphemerisDefaultsTests
         AssertBitForBit(explicitRead, defaultRead);
 
         var window = new Window(epoch, epoch.AddSeconds(120.0));
-        IEnumerable<StateVector> explicitStates = target.GetEphemeris(window, observer, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromSeconds(60.0));
+        IEnumerable<StateVector> explicitStates = target.GetEphemeris(window, observer, Frames.Frame.ICRF, TimeSpan.FromSeconds(60.0), Aberration.None);
         IEnumerable<StateVector> defaultStates = target.GetEphemeris(window, observer, TimeSpan.FromSeconds(60.0));
         var expected = explicitStates.ToArray();
         var actual = defaultStates.ToArray();
@@ -136,7 +136,7 @@ public class EphemerisDefaultsTests
         AssertBitForBit(explicitRead, site.GetEphemeris(Epoch, observer));
 
         var window = new Window(Epoch, Epoch.AddSeconds(120.0));
-        var expected = site.GetEphemeris(window, observer, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromSeconds(60.0)).ToArray();
+        var expected = site.GetEphemeris(window, observer, Frames.Frame.ICRF, TimeSpan.FromSeconds(60.0), Aberration.None).ToArray();
         var actual = site.GetEphemeris(window, observer, TimeSpan.FromSeconds(60.0)).ToArray();
         Assert.Equal(3, expected.Length);
         Assert.Equal(expected.Length, actual.Length);
@@ -180,8 +180,8 @@ public class EphemerisDefaultsTests
         ILocalizable moon = new CelestialBody(PlanetsAndMoons.Moon);
         ILocalizable earth = new CelestialBody(PlanetsAndMoons.Earth);
         StateVector state = moon.GetEphemeris(Epoch, earth, Frames.Frame.ICRF, Aberration.None);
-        IEnumerable<StateVector> states = moon.GetEphemeris(new Window(Epoch, Epoch.AddSeconds(60.0)), earth, Frames.Frame.ICRF, Aberration.None,
-            TimeSpan.FromSeconds(60.0));
+        IEnumerable<StateVector> states = moon.GetEphemeris(new Window(Epoch, Epoch.AddSeconds(60.0)), earth, Frames.Frame.ICRF, TimeSpan.FromSeconds(60.0),
+            Aberration.None);
         AssertBitForBit(state, states.First());
     }
 }

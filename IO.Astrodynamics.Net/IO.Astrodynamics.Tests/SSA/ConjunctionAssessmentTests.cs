@@ -2619,8 +2619,8 @@ public partial class ConjunctionAssessmentTests
             in Window searchWindow,
             ILocalizable observer,
             Frames.Frame frame,
-            Aberration aberration,
-            in TimeSpan stepSize)
+            in TimeSpan stepSize,
+            Aberration aberration = Aberration.None)
         {
             return new[] { GetEphemeris(searchWindow.StartDate, observer, frame, aberration) };
         }
@@ -2630,12 +2630,12 @@ public partial class ConjunctionAssessmentTests
             return BuildState(epoch);
         }
 
-        public StateVector GetEphemeris(in TimeSystem.Time epoch, ILocalizable observer, Frames.Frame frame, Aberration aberration)
+        public StateVector GetEphemeris(in TimeSystem.Time epoch, ILocalizable observer, Frames.Frame frame, Aberration aberration = Aberration.None)
         {
             return BuildState(epoch);
         }
 
-        public double AngularSeparation(in TimeSystem.Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration)
+        public double AngularSeparation(in TimeSystem.Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration = Aberration.None)
         {
             throw new NotSupportedException();
         }
@@ -2703,8 +2703,8 @@ public partial class ConjunctionAssessmentTests
             in Window searchWindow,
             ILocalizable observer,
             Frames.Frame frame,
-            Aberration aberration,
-            in TimeSpan stepSize)
+            in TimeSpan stepSize,
+            Aberration aberration = Aberration.None)
         {
             return new[] { GetEphemeris(searchWindow.StartDate, observer, frame, aberration) };
         }
@@ -2714,12 +2714,12 @@ public partial class ConjunctionAssessmentTests
             return BuildState(epoch);
         }
 
-        public StateVector GetEphemeris(in TimeSystem.Time epoch, ILocalizable observer, Frames.Frame frame, Aberration aberration)
+        public StateVector GetEphemeris(in TimeSystem.Time epoch, ILocalizable observer, Frames.Frame frame, Aberration aberration = Aberration.None)
         {
             return BuildState(epoch);
         }
 
-        public double AngularSeparation(in TimeSystem.Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration)
+        public double AngularSeparation(in TimeSystem.Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration = Aberration.None)
         {
             throw new NotSupportedException();
         }

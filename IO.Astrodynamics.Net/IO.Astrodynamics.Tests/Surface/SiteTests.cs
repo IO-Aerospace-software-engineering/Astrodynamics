@@ -169,7 +169,7 @@ namespace IO.Astrodynamics.Tests.Surface
             CelestialBody earth = PlanetsAndMoons.EarthBody;
             Site site = new Site(13, "DSS-13", earth);
 
-            var sv = site.GetEphemeris(new Window(epoch, epoch + TimeSpan.FromDays(1.0)), earth, Frames.Frame.ICRF, Aberration.None, TimeSpan.FromDays(1.0))
+            var sv = site.GetEphemeris(new Window(epoch, epoch + TimeSpan.FromDays(1.0)), earth, Frames.Frame.ICRF, TimeSpan.FromDays(1.0), Aberration.None)
                 .Select(x => x.ToStateVector()).ToArray();
 
             Assert.Equal(2, sv.Length);
@@ -187,7 +187,7 @@ namespace IO.Astrodynamics.Tests.Surface
             CelestialBody earth = PlanetsAndMoons.EarthBody;
             Site site = new Site(13, "DSS-13", earth);
 
-            var sv = site.GetEphemeris(new Window(epoch, epoch + TimeSpan.FromDays(1.0)), earth, Frames.Frame.ICRF, Aberration.LT, TimeSpan.FromDays(1.0))
+            var sv = site.GetEphemeris(new Window(epoch, epoch + TimeSpan.FromDays(1.0)), earth, Frames.Frame.ICRF, TimeSpan.FromDays(1.0), Aberration.LT)
                 .Select(x => x.ToStateVector()).ToArray();
 
             Assert.Equal(2, sv.Length);

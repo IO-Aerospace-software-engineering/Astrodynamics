@@ -143,6 +143,10 @@ The C# blocks of this file and of `IO.Astrodynamics.Net/CLAUDE.md` are compiled 
 
 ## Critical Domain Rules
 
+### The Default Aberration
+
+- One rule for the public readers (#1012, design PR #1026, decided by S. Guillet, 2026-12-18): an `Aberration` parameter is optional, `Aberration.None` (geometric) by default, and `GetEphemeris` over a window takes it after the step, `(window, observer, frame, step, aberration = None)`; an override or implementation declares the default of its base (C# takes the default of the static type of the call); the exceptions, each decided: `IsOcculted` and `ShadowFraction` keep `Aberration.LT` (an eclipse seen from the ground moves 38 to 54 s without it, `tools/eclipse_light_time_reference`), the planetocentric `SubObserverPoint(target, epoch, aberration)` keeps it required (a default would hide the extension `SurfacePoints.SubObserverPoint`), and the raw members of `SpiceApi` and `IDataProvider.GetEphemeris` say every argument; `ApiConventions/AberrationDefaultTests` checks both rules by reflection, a new exception taking its own decision; see `docs/reference/enumerations.md#the-default-aberration`
+
 ### Mean vs. Osculating Elements
 
 `OrbitalElementsType` enum: `Osculating` (instantaneous, can convert to StateVector) vs. `Mean` (averaged, require a specific propagator).

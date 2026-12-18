@@ -24,6 +24,9 @@ Ground-based observation or tracking site.
 
 ### Methods
 
+An `Aberration` argument of these methods is `Aberration.None` by default, but the planetocentric `SubObserverPoint`
+(required): [the default aberration](enumerations.md#the-default-aberration).
+
 | Method | Description |
 |--------|-------------|
 | `GetHorizontalCoordinates(Time, ILocalizable, Aberration)` | Get azimuth, elevation, range and range rate ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997): the range rate from the velocity it reads, the other three unchanged, bit for bit; [Topocentric states](#topocentric-states)) |

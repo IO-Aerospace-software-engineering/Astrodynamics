@@ -218,7 +218,7 @@ namespace IO.Astrodynamics.Surface
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="target">The target.</param>
-        /// <param name="aberration">The aberration correction of the state read.</param>
+        /// <param name="aberration">The aberration correction of the state read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <returns>The azimuth and the elevation (rad), the range (m) and the range rate (m/s).</returns>
         /// <remarks>
         /// The range rate is the component along the line of sight of the velocity read, the same in any frame (a rotating
@@ -228,7 +228,7 @@ namespace IO.Astrodynamics.Surface
         /// and the range rate are those of <see cref="GetTopocentricState"/> for the same read, bit for bit. At a range
         /// of 0 the elevation and the range rate are NaN and the azimuth 0.
         /// </remarks>
-        public Horizontal GetHorizontalCoordinates(in Time epoch, ILocalizable target, Aberration aberration)
+        public Horizontal GetHorizontalCoordinates(in Time epoch, ILocalizable target, Aberration aberration = Aberration.None)
         {
             var state = target.GetEphemeris(epoch, this, Frame, aberration);
             var position = state.Position;
@@ -293,7 +293,7 @@ namespace IO.Astrodynamics.Surface
         /// <summary>
         /// The geometric states of the site seen from <paramref name="observer"/> in ICRF every <paramref name="stepSize"/>
         /// over <paramref name="searchWindow"/>: the read of
-        /// <see cref="GetEphemeris(in Window, ILocalizable, Frame, Aberration, in TimeSpan)"/> with <see cref="Frames.Frame.ICRF"/>
+        /// <see cref="GetEphemeris(in Window, ILocalizable, Frame, in TimeSpan, Aberration)"/> with <see cref="Frames.Frame.ICRF"/>
         /// and <see cref="Aberration.None"/>, bit for bit (R20 of #668).
         /// </summary>
         /// <param name="searchWindow">The window of the states.</param>
@@ -302,7 +302,7 @@ namespace IO.Astrodynamics.Surface
         /// <returns>The state vectors of the site relative to <paramref name="observer"/>, in ICRF, without correction.</returns>
         public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, in TimeSpan stepSize)
         {
-            return GetEphemeris(searchWindow, observer, Frames.Frame.ICRF, Aberration.None, stepSize);
+            return GetEphemeris(searchWindow, observer, Frames.Frame.ICRF, stepSize, Aberration.None);
         }
 
         /// <summary>
@@ -311,14 +311,14 @@ namespace IO.Astrodynamics.Surface
         /// <param name="searchWindow"></param>
         /// <param name="observer"></param>
         /// <param name="frame"></param>
-        /// <param name="aberration"></param>
+        /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <param name="stepSize">The step between two states, positive: the points of <see cref="Window.Sample"/>, from the
         /// start up to the end.</param>
         /// <returns></returns>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="stepSize"/> is zero or negative (R11 of #668: before
         /// 11.0.0 a zero step read without end).</exception>
-        public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, Frame frame, Aberration aberration,
-            in TimeSpan stepSize)
+        public IEnumerable<StateVector> GetEphemeris(in Window searchWindow, ILocalizable observer, Frame frame, in TimeSpan stepSize,
+            Aberration aberration = Aberration.None)
         {
             CelestialItem.RequirePositiveEphemerisStep(stepSize);
             var ephemeris = new List<StateVector>();
@@ -373,7 +373,7 @@ namespace IO.Astrodynamics.Surface
         /// from <c>spkcpt_c</c> seen from the Moon with LT, about 15000 km from the Sun, and the geometric state seen from
         /// its own body (640 m with LT). Without correction, the geometric state is unchanged, bit for bit.
         /// </remarks>
-        public StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration)
+        public StateVector GetEphemeris(in Time epoch, ILocalizable observer, Frame frame, Aberration aberration = Aberration.None)
         {
             // For SPICE-backed CelestialItem observers (planets, moons, barycenters, kernel-backed spacecraft)
             if (observer is CelestialItem && observer.IsSpiceBacked)
@@ -404,9 +404,9 @@ namespace IO.Astrodynamics.Surface
         /// <param name="epoch"></param>
         /// <param name="target1"></param>
         /// <param name="target2"></param>
-        /// <param name="aberration"></param>
+        /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <returns></returns>
-        public double AngularSeparation(in Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration)
+        public double AngularSeparation(in Time epoch, ILocalizable target1, ILocalizable target2, Aberration aberration = Aberration.None)
         {
             var target1Position = target1.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position;
             var target2Position = target2.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position;
@@ -550,14 +550,14 @@ namespace IO.Astrodynamics.Surface
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="observer">The observer.</param>
-        /// <param name="aberration">The aberration correction of the direction.</param>
+        /// <param name="aberration">The aberration correction of the direction; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <returns>The emission angle, rad.</returns>
         /// <remarks>
         /// For a site from coordinates the normal is the Z axis of <see cref="Frame"/>. A site from the kernels whose frame
         /// kernel is loaded has the kernel frame (#690), whose zenith departs from that normal (7.8e-8 rad for DSS-13): the
         /// angle keeps the normal at <see cref="Planetodetic"/>, so that it agrees with the illumination searches.
         /// </remarks>
-        public double IlluminationEmission(Time epoch, ILocalizable observer, Aberration aberration)
+        public double IlluminationEmission(Time epoch, ILocalizable observer, Aberration aberration = Aberration.None)
         {
             return observer.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position.Angle(EllipsoidNormalInIcrf(epoch));
         }
@@ -569,11 +569,11 @@ namespace IO.Astrodynamics.Surface
         /// </summary>
         /// <param name="epoch">The epoch.</param>
         /// <param name="illuminationSource">The source of illumination.</param>
-        /// <param name="aberration">The aberration correction of the direction.</param>
+        /// <param name="aberration">The aberration correction of the direction; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <returns>The incidence angle, rad.</returns>
         /// <remarks>As <see cref="IlluminationEmission"/>: the normal at <see cref="Planetodetic"/>, the Z axis of
         /// <see cref="Frame"/> for a site from coordinates (#690).</remarks>
-        public double IlluminationIncidence(Time epoch, ILocalizable illuminationSource, Aberration aberration)
+        public double IlluminationIncidence(Time epoch, ILocalizable illuminationSource, Aberration aberration = Aberration.None)
         {
             var illuminationPosition = illuminationSource.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position;
             return EllipsoidNormalInIcrf(epoch).Angle(illuminationPosition);
@@ -595,9 +595,9 @@ namespace IO.Astrodynamics.Surface
         /// <param name="epoch"></param>
         /// <param name="illuminationSource"></param>
         /// <param name="observer"></param>
-        /// <param name="aberration"></param>
+        /// <param name="aberration">The aberration correction of the read; <see cref="Aberration.None"/>, geometric, by default (the default aberration of the readers, #1012).</param>
         /// <returns></returns>
-        public double IlluminationPhase(Time epoch, ILocalizable illuminationSource, ILocalizable observer, Aberration aberration)
+        public double IlluminationPhase(Time epoch, ILocalizable illuminationSource, ILocalizable observer, Aberration aberration = Aberration.None)
         {
             var illuminationPosition = illuminationSource.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position;
             return observer.GetEphemeris(epoch, this, Frames.Frame.ICRF, aberration).Position.Angle(illuminationPosition);
@@ -667,7 +667,7 @@ namespace IO.Astrodynamics.Surface
         public void WriteEphemeris(Window window, FileInfo outputFile)
         {
             var dataFrame = CelestialBody.DataFrame;
-            var ephemeris = GetEphemeris(window, CelestialBody, BodyFixedFrame, Aberration.None, TimeSpan.FromMinutes(1.0));
+            var ephemeris = GetEphemeris(window, CelestialBody, BodyFixedFrame, TimeSpan.FromMinutes(1.0), Aberration.None);
             // A frame SPICE knows (#994, G): the states of a site from coordinates in the ITRS, written as they are under the
             // name of the frame of the body's data (ITRF93), the rotation between the two (27 cm at most) not applied
             SpiceApi.Instance.WriteEphemeris(outputFile, NaifId, ephemeris
