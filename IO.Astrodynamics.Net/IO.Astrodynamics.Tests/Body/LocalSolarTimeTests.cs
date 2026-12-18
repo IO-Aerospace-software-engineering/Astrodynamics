@@ -212,7 +212,7 @@ public class LocalSolarTimeTests
         // CelesTrak's TLE of Landsat 8 (39084) of 2026-12-16, read by SGP4 at 2026-05-01T00:00 UTC, inside the coverage of the
         // Earth's binary PCK of the tests. References: lst_ref tle "2026-05-01 00:00:00 UTC" (CSPICE's SGP4; TEME taken as the
         // true equator and equinox of date for the true value, within the equation of the equinoxes, 1.2 s). The mission's mean
-        // LTDN is specified 10:00 ± 15 min (USGS, Landsat 8 Data Users Handbook, to be verified by S. Guillet).
+        // LTDN is specified 10:00 ± 15 min (USGS, Landsat 8 Data Users Handbook, confirmed by S. Guillet, 2026-12-18).
         var tle = Tle.Load(Path.Combine(ReferenceDirectory, "landsat8_2026-12-16.tle"));
         var state = tle.ToOsculating(new TimeSystem.Time(2026, 5, 1, 0, 0, 0, TimeScale.UTC));
         var mean = state.Ltdn(SolarTimeKind.Mean);

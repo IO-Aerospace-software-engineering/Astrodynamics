@@ -27,5 +27,5 @@ K=IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SolarSystem
 | `eot` | The equation of time (true minus mean local solar time, the mean by UT1 = UTC) at noon UTC at longitude 0 |
 
 The mean Sun of Aoki et al. (1982), the IAU 1982 GMST relation, its right ascension
-18h41m50.54841s + 8640184.812866 s T + 0.093104 s T² − 6.2e-6 s T³ (T in Julian centuries of UT1 from J2000), to be
-verified by S. Guillet.
+18h41m50.54841s + 8640184.812866 s T + 0.093104 s T² − 6.2e-6 s T³ (T in Julian centuries of UT1 from J2000), confirmed
+by S. Guillet, 2026-12-18.
