@@ -129,7 +129,7 @@ with them (`Configuration.SetEarthOrientationParameters`, see [Frames](frames.md
 explicit `ITRF93` included, which is then read in the ITRS, the numbers unchanged (the two frames differ by a rotation of
 27 cm at most on the ground where the Earth's binary PCK holds observed data). A state in the ITRS is written
 `REF_FRAME = ITRF2000`; the validators do not warn for these names, and keep warning for `ITRS`, which is no CCSDS frame
-(the SANA spellings and the realization written to be verified by S. Guillet).
+(the SANA spellings and the realization written confirmed by S. Guillet, 2026-12-18).
 
 A state vector component (`X` ... `Z_DOT`, km, km/s) whose value in m or m/s, its product by 1000, is beyond the range of
 a `double` (above about 1.8e305), and a covariance term (`CX_X` ... `CZ_DOT_Z_DOT`) whose product by 1e6 is, throw

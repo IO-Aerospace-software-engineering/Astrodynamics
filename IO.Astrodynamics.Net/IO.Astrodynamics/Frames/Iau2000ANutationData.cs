@@ -5,7 +5,7 @@ namespace IO.Astrodynamics.Frames;
 
 /// <summary>
 /// The IAU 2000A nutation series (Mathews, Herring and Buffett 2002, MHB2000): the coefficients of the IERS
-/// Conventions 2010, Tables 5.3a and 5.3b, as SOFA iauNut00a carries them (to be verified by S. Guillet): 678
+/// Conventions 2010, Tables 5.3a and 5.3b, as SOFA iauNut00a carries them (confirmed by S. Guillet, 2026-12-18): 678
 /// luni-solar and 687 planetary terms, amplitudes in 0.1 microarcsecond, in the order of the SOFA tables. Read by
 /// <see cref="Iau2000ANutation"/> (#993). The generator reproduced iauNut00a to the bit from these numbers before
 /// printing them.

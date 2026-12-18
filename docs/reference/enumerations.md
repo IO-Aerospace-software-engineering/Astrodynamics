@@ -429,14 +429,14 @@ The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with
 | `ECLIPB1950` | `Frame.ECLIPB1950` |
 | `B1950` | `Frame.B1950` |
 | `FK4` | `Frame.FK4` |
-| `ITRF` | `ITRF`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `Itrf1993` | `ITRF-93`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `Itrf1997` | `ITRF-97`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `ITRF2000` | `ITRF2000`, the name an `ItrsFrame` is written under: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `ITRF2005` | `ITRF2005`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `ITRF2008` | `ITRF2008`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `ITRF2014` | `ITRF2014`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
-| `ITRF2020` | `ITRF2020`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling to be verified by S. Guillet |
+| `ITRF` | `ITRF`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `Itrf1993` | `ITRF-93`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `Itrf1997` | `ITRF-97`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `ITRF2000` | `ITRF2000`, the name an `ItrsFrame` is written under: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `ITRF2005` | `ITRF2005`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `ITRF2008` | `ITRF2008`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `ITRF2014` | `ITRF2014`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
+| `ITRF2020` | `ITRF2020`: the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994); the SANA spelling confirmed by S. Guillet, 2026-12-18 |
 
 ## CcsdsTimeSystem
 

@@ -44,7 +44,7 @@ public sealed record GeomagneticDipole
     public double NorthPoleLongitude { get; }
 
     // The axes of the centred dipole coordinates in the Earth's body-fixed frame (Laundal and Richmond, Space Sci. Rev.
-    // 206, 2017, §3.1, to be verified by S. Guillet): z toward the boreal pole, y = ẑ × z / |ẑ × z|, x = y × z, so that
+    // 206, 2017, §3.1, confirmed by S. Guillet, 2026-12-18): z toward the boreal pole, y = ẑ × z / |ẑ × z|, x = y × z, so that
     // the prime meridian is the half-plane of the geographic south pole
     internal (Vector3 X, Vector3 Y, Vector3 Z) Axes()
     {

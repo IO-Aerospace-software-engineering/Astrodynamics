@@ -7,7 +7,7 @@ namespace IO.Astrodynamics.Physics;
 /// </summary>
 /// <remarks>
 /// The three geoids differ by a function of the latitude: zero tide − tide free = k (9.9 − 29.6 sin² φ) cm and mean
-/// tide − tide free = (1 + k) (9.9 − 29.6 sin² φ) cm, k = 0.3 (Ekman, 1989, to be verified by S. Guillet). EGM2008
+/// tide − tide free = (1 + k) (9.9 − 29.6 sin² φ) cm, k = 0.3 (Ekman, 1989, confirmed by S. Guillet, 2026-12-18). EGM2008
 /// and NGA's grid are tide free, as ITRF and GNSS coordinates conventionally are.
 /// </remarks>
 public enum TideSystem

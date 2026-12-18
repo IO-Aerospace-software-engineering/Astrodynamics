@@ -105,7 +105,7 @@ were computed the same way. The parser mirrors gfortran (`FortranDataTables.Real
 | `INTERP` (interp.f) | `rjd_int`, the MJD of the data series: **UTC** for finals2000A ("fractional Modified Julian Date (MJD UTC)", its readme) and C04 (sampled at 0h UTC) | (MJD − 51544.5)/36525 of that MJD | the IAU 1982 GMST polynomial of that same T, in arcseconds, + 648000″ |
 | `PMSDNUT2`, `UTLIBR` | "Time expressed as modified Julian date"; the code comment says "Julian centuries of TDB since J2000" | idem | IAU 1982 GMST of that T, mod 86400 s, / (86400/2π) + π |
 | `FUNDARG` | "TT, Julian centuries since J2000 … Though T is strictly TDB, it is usually more convenient to use TT" | | |
-| `ORTHO_EOP`, `CNMTX` | "Modified Julian Date" (scale not stated; to be verified by S. Guillet) | | Cartwright-Tayler-Edden phases from MJD 37076.5 |
+| `ORTHO_EOP`, `CNMTX` | "Modified Julian Date" (scale not stated) | | Cartwright-Tayler-Edden phases from MJD 37076.5 |
 
 Strictly, γ is a function of UT1 and the Delaunay arguments of TT; every routine takes one MJD for both, and interp.f
 gives it the UTC of its series. Effect of the scale, the 71 + 10 + 11 terms over 1990-2040 every 7 min (3756755 epochs;
@@ -229,7 +229,7 @@ included in that routine."
 The readmes of the series say nothing of it: `readme.finals2000A` (USNO) gives the columns only, the C04 readme
 (hpiers.obspm.fr/eoppc/eop/eopc04/readme) "daily values … sampled at 0h UTC" and its combination steps; neither states
 that the sub-daily terms are removed (Bulletin A and C04 being "values reported to and distributed by the IERS", the
-Conventions' statement covers them; to be verified by S. Guillet for Bulletin A, whose `ser7.dat` does not mention it).
+Conventions' statement covers them, Bulletin A included, confirmed by S. Guillet, 2026-12-18, though its `ser7.dat` does not mention it).
 So adding them after the interpolation, as interp.f, is the Conventions' procedure.
 
 SOFA has no sub-daily model, and neither reference of the repository adds one: `tools/eop_reference/itrs_probe.c`
@@ -251,8 +251,8 @@ double) read `GetXp`, `GetYp`, `GetDeltaUT1` without them.
   diurnal and semi-diurnal variations due to ocean tides".
 - UT1 libration (§5.5.3.3): UTLIBR (Class 3); "should be included in that routine" (interp.f) but is not, in the
   interp.f measured; its peak-to-peak "about 0.105 mas" (measured: 3.72 µs ≈ 0.056 mas amplitude).
-- Whether a later interp.f includes UTLIBR: to be verified by S. Guillet (the file measured says "Corrected: September
-  2007").
+- Whether a later interp.f includes UTLIBR is not established: the file measured says "Corrected: September
+  2007".
 
 ## 7. The library's implementation (#993, choice D)
 
