@@ -77,4 +77,22 @@ internal static class CelestialBodiesPage
         #endregion
         return density;
     }
+
+    // docs/reference/celestial-bodies.md, "Local solar time"
+    internal static TimeSpan Block03(Time epoch)
+    {
+        #region docs/reference/celestial-bodies.md:3
+        // Inputs: epoch (Time)
+        var earth = PlanetsAndMoons.EarthBody;
+        TimeSpan toulouse = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch);                     // true, et2lst_c's
+        TimeSpan toulouseMean = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch, SolarTimeKind.Mean);
+
+        // A sun-synchronous orbit of mean local time of the descending node 10:30, the satellite at the node at the epoch
+        var sso = earth.SunSynchronousOrbit(7_080_000.0, 0.0012, epoch, TimeSpan.FromHours(10.5),
+            OrbitalNode.Descending, SolarTimeKind.Mean);
+        TimeSpan ltdn = sso.Ltdn(SolarTimeKind.Mean); // 10:30, to the rounding
+        TimeSpan ltan = sso.Ltan();                   // the true local time of the ascending node
+        #endregion
+        return ltdn;
+    }
 }

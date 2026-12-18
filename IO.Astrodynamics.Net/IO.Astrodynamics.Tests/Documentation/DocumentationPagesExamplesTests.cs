@@ -437,6 +437,15 @@ public class DocumentationPagesExamplesTests
             earth, epoch, Frames.Frame.ICRF);
     }
 
+    /// <summary>The local solar time and the sun-synchronous orbits from the local time of a node (#1000) run.</summary>
+    [Fact]
+    public void LocalSolarTimeBlocks_Run()
+    {
+        var ltdn = DocumentationPageSamples.Reference.CelestialBodiesPage.Block03(Epoch);
+        Assert.True(System.Math.Abs((ltdn - TimeSpan.FromHours(10.5)).TotalSeconds) <= 1e-7);
+        DocumentationPageSamples.Tutorials.OrbitCreationPage.Block09(PlanetsAndMoons.EarthBody, Epoch);
+    }
+
     /// <summary>
     /// The first block of the TLE tutorial, run as a reader compiles it with the page's directives, prints the TLE's name,
     /// catalog number and mean inclination as its lines write them: the columns 3 to 7 of line 1 and 9 to 16 of line 2

@@ -190,6 +190,27 @@ namespace IO.Astrodynamics.Surface
         }
 
         /// <summary>
+        /// The local solar time of the site at an epoch (#1000): the
+        /// <see cref="CelestialBody.LocalSolarTime(double, in Time, SolarTimeKind)"/> of its body at the longitude of its
+        /// <see cref="Planetodetic"/> coordinates (the geodetic longitude is the planetocentric one).
+        /// </summary>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="kind">The Sun of the local time: <see cref="SolarTimeKind.True"/> (the default), CSPICE
+        /// <c>et2lst_c</c>'s; <see cref="SolarTimeKind.Mean"/>, a site of the Earth only, UT1 from midnight plus the
+        /// longitude.</param>
+        /// <returns>A time of day in [0, 24 h), to the nearest tick; on a body other than the Earth a clock reading in local
+        /// hours, 1/24 of the body's true solar day.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a member of
+        /// <see cref="SolarTimeKind"/>.</exception>
+        /// <exception cref="ArgumentException"><see cref="SolarTimeKind.Mean"/> on a body other than the Earth.</exception>
+        /// <exception cref="InvalidOperationException">The site is on the Sun, or the data of the epoch are missing (the
+        /// provider's exception).</exception>
+        public TimeSpan LocalSolarTime(in Time epoch, SolarTimeKind kind = SolarTimeKind.True)
+        {
+            return CelestialBody.LocalSolarTime(Planetodetic.Longitude, epoch, kind);
+        }
+
+        /// <summary>
         /// The horizontal coordinates of <paramref name="target"/> seen from the site at <paramref name="epoch"/>, corrected by
         /// <paramref name="aberration"/>: from the state read in the site frame (<see cref="Frame"/>, X north, Y west, Z
         /// zenith), the azimuth −atan2(y, x) in [0, 2π), from the north toward the east, the elevation asin(z / r), the

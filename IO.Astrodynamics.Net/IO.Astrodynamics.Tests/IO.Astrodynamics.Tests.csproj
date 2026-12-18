@@ -314,6 +314,10 @@
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
       <!-- CSPICE windows of tools/geometry_reference, for the managed window search (#590, #461, #486, #487). -->
+      <None Remove="Data\LocalSolarTimeReference\*" />
+      <Content Include="Data\LocalSolarTimeReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <None Remove="Data\GeometryReference\*" />
       <Content Include="Data\GeometryReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

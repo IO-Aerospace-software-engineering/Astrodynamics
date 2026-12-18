@@ -169,4 +169,21 @@ internal static class OrbitCreationPage
         Console.WriteLine($"SSO inclination: {ssoOrbit.Inclination() * Constants.Rad2Deg:F4} deg");
         #endregion
     }
+
+    // docs/tutorials/orbit-creation.md, "Sun-Synchronous Orbit", from the local time of a node
+    internal static void Block09(CelestialBody earth, Time epoch)
+    {
+        #region docs/tutorials/orbit-creation.md:9
+        // Inputs: earth (CelestialBody), epoch (Time)
+        var sentinelLike = earth.SunSynchronousOrbit(
+            semiMajorAxis: 7_167_000.0,
+            eccentricity: 0.0001,
+            epoch: epoch,
+            localTimeOfNode: TimeSpan.FromHours(10.5),
+            node: OrbitalNode.Descending,
+            kind: SolarTimeKind.Mean);
+
+        Console.WriteLine($"Mean LTDN: {sentinelLike.Ltdn(SolarTimeKind.Mean):hh\\:mm\\:ss}, true LTDN: {sentinelLike.Ltdn():hh\\:mm\\:ss}");
+        #endregion
+    }
 }
