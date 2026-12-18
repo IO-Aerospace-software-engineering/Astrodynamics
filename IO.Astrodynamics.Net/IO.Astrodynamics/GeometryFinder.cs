@@ -188,6 +188,7 @@ public static class GeometryFinder
                 nameof(options));
         }
 
+        WindowSearchSettings.RejectDatum(options, "GeometryFinder.FindWindows");
         WindowSearchSettings.CheckAdjustValue(options, relationalOperator);
         return WindowSearchSettings.RequireStep(options.Step, nameof(WindowSearchOptions));
     }

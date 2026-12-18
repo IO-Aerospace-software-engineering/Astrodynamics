@@ -212,6 +212,8 @@ public class GeometryFinderCommand
         OutputOptions output,
         [Option("adjust", ValueName = "angle", Description = AdjustDescription)]
         string adjust = "0",
+        [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the coordinates of --site: the target body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
+        string datum = "body",
         [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
@@ -220,6 +222,12 @@ public class GeometryFinderCommand
             CliValues.NoMore(unexpected);
             var search = Search.Read(window, aberration, timeScale, output);
             var coordinates = CliValues.Quantities([Required(site, "--site")], [Dimension.Angle, Dimension.Angle, Dimension.Length], "--site");
+            int shapeId = 0;
+            var siteDatum = CliValues.Datum(datum, "--datum", () =>
+            {
+                var radii = SpiceApi.Instance.GetCelestialBodyInfo(shapeId).Radii;
+                return new ReferenceEllipsoid(shapeId.ToString(System.Globalization.CultureInfo.InvariantCulture), radii.X, (radii.X - radii.Z) / radii.X);
+            });
             var illuminationAngle = CliValues.Enumeration<IlluminationAngle>(Required(angle, "--angle"), "--angle");
             var operation = CliValues.Enumeration<RelationalOperator>(Required(relation, "--relation"), "--relation");
             var number = CliValues.Quantity(Required(value, "--value"), Dimension.Angle, "--value");
@@ -232,9 +240,10 @@ public class GeometryFinderCommand
                 requireGravitationalParameter: true);
             var sourceId = CliValues.Object(source, "source");
             var frame = CliValues.Frame(Required(fixedFrame, "--fixed-frame"), "--fixed-frame");
+            shapeId = targetId;
 
             search.Write(ValueChecked(() => SpiceApi.Instance.FindWindowsOnIlluminationConstraint(search.Window, observerId, targetId, frame,
-                new Planetodetic(coordinates[0], coordinates[1], coordinates[2]), illuminationAngle, operation, number, adjustment,
+                new Planetodetic(coordinates[0], coordinates[1], coordinates[2], siteDatum()), illuminationAngle, operation, number, adjustment,
                 search.Aberration, search.Step, sourceId)));
         });
     }

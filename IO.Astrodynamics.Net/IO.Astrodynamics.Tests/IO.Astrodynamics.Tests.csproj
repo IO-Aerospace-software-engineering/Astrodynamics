@@ -165,6 +165,9 @@
       <None Update="Data\SofaReference\itrs_sweep.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Data\Igrf\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <!-- The gfortran reference of the sub-daily EOP corrections, interp.f and UTLIBR (#993). -->
       <None Update="Data\SubdailyReference\subdaily_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -180,6 +183,9 @@
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <None Update="Data\GeodeticReference\reclat_recgeo_edges.txt">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Data\GeodeticReference\datum_test_reference.txt">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
       <None Update="Data\ShadowFunctionReference\shadow_fraction_reference.json">
