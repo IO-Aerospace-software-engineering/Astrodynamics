@@ -10,7 +10,7 @@ Ground-based observation or tracking site.
 |-------------|-------------|
 | `Site(int userId, string name, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, its `Planetodetic` on `datum` (the body's `GeodeticDatum` when null; [The datum of the coordinates](#the-datum-of-the-coordinates)) |
 | `Site(NaifObject station, CelestialBody celestialItem, ReferenceEllipsoid datum = null)` | Create from SPICE data, the identifier and name of a catalogue entry (`new Site(GroundStations.Dss13, earth)`, the site 13); a station that is not a site of the body throws `ArgumentException` (11.0.0) |
-| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates, on their `Datum` (GPS coordinates: `ReferenceEllipsoid.Wgs84`) |
+| `Site(int userId, string name, CelestialBody celestialItem, Planetodetic planetodetic)` | Create with explicit coordinates, on their `Datum` (GPS coordinates: `ReferenceEllipsoid.Wgs84`); the altitude is the height above the ellipsoid, not above mean sea level: `GeoidModel.ToPlanetodetic` gives the coordinates of a map's altitude ([Geoid](geoid.md)) |
 
 ### Properties
 
