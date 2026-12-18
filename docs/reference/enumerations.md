@@ -299,6 +299,15 @@ maneuver, the static axes before any plan ([Body Axes](attitudes.md#body-axes)).
 | `Emission` | Angle between surface normal and observer direction; needs an observer: `Site.FindIlluminationWindows`, which takes none, throws for it (#682) |
 | `Phase` | Angle between illumination and observer directions; needs an observer, as `Emission` |
 
+## SubPointMethod
+
+The point of a body's surface below an observer, as CSPICE's `subpnt_c` defines it (`IO.Astrodynamics.Body`, #996).
+
+| Value | Description |
+|-------|-------------|
+| `NearPoint` | SPICE's NEAR POINT/ELLIPSOID: the point of the body's ellipsoid nearest the observer, below it along the normal, the point of a ground track on a map |
+| `Intercept` | SPICE's INTERCEPT/ELLIPSOID: the point of the ellipsoid on the line from the observer to the body's centre (the far side from an observer inside the ellipsoid) |
+
 ## TleClassification
 
 | Value | Description |
