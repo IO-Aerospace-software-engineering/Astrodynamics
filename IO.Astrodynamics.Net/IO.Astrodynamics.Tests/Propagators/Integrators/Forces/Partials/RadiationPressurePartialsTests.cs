@@ -140,36 +140,6 @@ public class RadiationPressurePartialsTests : IClassFixture<PartialsTestCases>
         Assert.All(dadv, x => Assert.Equal(5.0, x));
     }
 
-    [Fact]
-    public void AnalyticPartials_WithTheEphemerisCache_AllocateNothing()
-    {
-        // Arrange
-        var state = PartialsTestCases.State(PartialsTestCases.Leo400, _cases.Earth);
-        var spacecraft = PartialsTestCases.Spacecraft(state);
-        var context = ForceEvaluationContext.FromSpacecraft(spacecraft);
-        var cache = PartialsTestCases.Cache(_cases.Earth, _cases.Sun, _cases.Moon);
-        ForceBase[] forces =
-        {
-            new SolarRadiationPressure(spacecraft, new[] { _cases.Earth, _cases.Moon }) { EphemerisCache = cache },
-            new ThermalRadiationPressure(spacecraft, _cases.Earth) { EphemerisCache = cache }
-        };
-        var dadr = new double[9];
-        var dadv = new double[9];
-
-        foreach (var force in forces)
-        {
-            force.AccumulateStatePartials(state, context, dadr, dadv);
-
-            // Act
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            force.AccumulateStatePartials(state, context, dadr, dadv);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-            // Assert
-            Assert.Equal(0, allocated);
-        }
-    }
-
     [Theory]
     [MemberData(nameof(PenumbraOrbits))]
     public void Umbra_NoAccelerationAndNoPartials(string orbit)

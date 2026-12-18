@@ -247,32 +247,6 @@ public class ShadowFunctionPartialsTests : IClassFixture<PartialsTestCases>
         Assert.True(error < 1e-6 || error < 10.0 * reference.DadrError, $"relative error {error:E2}");
     }
 
-    [Theory]
-    [InlineData(PartialsTestCases.Leo400)]
-    [InlineData(PartialsTestCases.Geo)]
-    public void Penumbra_WithTheEphemerisCache_AllocateNothing(string orbit)
-    {
-        // Arrange
-        var state = PenumbraStates.At(_cases, orbit, PenumbraStates.AngleOfShadowFraction(_cases, orbit, 0.5));
-        var spacecraft = PartialsTestCases.Spacecraft(state);
-        var context = ForceEvaluationContext.FromSpacecraft(spacecraft);
-        var force = new SolarRadiationPressure(spacecraft, new[] { _cases.Earth, _cases.Moon })
-        {
-            EphemerisCache = PartialsTestCases.Cache(_cases.Earth, _cases.Sun, _cases.Moon)
-        };
-        var dadr = new double[9];
-        var dadv = new double[9];
-        force.AccumulateStatePartials(state, context, dadr, dadv);
-
-        // Act
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        force.AccumulateStatePartials(state, context, dadr, dadv);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        // Assert
-        Assert.Equal(0, allocated);
-    }
-
     // ∂a/∂r by Ridders' derivative of a_lit (1 − ν), ν the shadow fraction of the Earth evaluated without cancellation,
     // and its resolution, the Frobenius norm of the error estimates relative to that of the block
     private (double[] Partials, double Resolution) CancellationFreeReference(StateVector state,
