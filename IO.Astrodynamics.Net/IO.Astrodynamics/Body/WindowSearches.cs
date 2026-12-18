@@ -6,6 +6,7 @@ using System.Linq;
 using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Occultation;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.Surface;
 using IO.Astrodynamics.TimeSystem;
 
@@ -150,6 +151,38 @@ public static class WindowSearches
 
         return GeometryFinder.Find(window, CelestialItem.CoordinateQuantity(target, observer, frame, coordinateSystem, coordinate, aberration, window.StartDate, datum),
             relationalOperator, value, adjust, step, GeometryFinder.ToleranceOf(options.ConvergenceTolerance));
+    }
+
+    /// <summary>
+    /// The windows where the magnitude of the Earth's magnetic field at the observer, from a <see cref="GeomagneticModel"/>,
+    /// satisfies the relation (#1001): the South Atlantic Anomaly as the windows <see cref="RelationalOperator.LessThan"/> a
+    /// threshold. The library's search, <see cref="GeometryFinder.FindWindows(Window, Func{Time, double}, RelationalOperator, double, WindowSearchOptions)"/>
+    /// of <see cref="MagneticField.Magnitude"/> at the observer's geometric position (<see cref="MagneticFields.GetMagneticField(ILocalizable, in Time, GeomagneticModel, ReferenceEllipsoid)"/>).
+    /// </summary>
+    /// <remarks>
+    /// The step must be at most half the time between two extremes of the magnitude: along an orbit of 420 km and 51.6°,
+    /// 139 s at the shortest over a day, so 60 s for a low Earth orbit.
+    /// </remarks>
+    /// <param name="observer">The observer.</param>
+    /// <param name="window">The search window.</param>
+    /// <param name="relationalOperator">The relation.</param>
+    /// <param name="value">The magnitude, T; ignored by the extremes.</param>
+    /// <param name="model">The model, the release the user loaded (<see cref="GeomagneticModel.Load"/>).</param>
+    /// <param name="options">The step (required), the convergence tolerance and the adjustment value; the aberration and the
+    /// datum unset.</param>
+    /// <returns>The windows, in time order, labelled in the scale of the search window's start.</returns>
+    /// <exception cref="ArgumentNullException">The observer or the model is null.</exception>
+    /// <exception cref="ArgumentException">The step is not given, an aberration or a datum is set, or an adjustment value
+    /// with a relation other than an absolute extreme (<c>options</c>).</exception>
+    /// <exception cref="InvalidOperationException">An epoch is outside the model's coverage, the observer is below
+    /// 3485 km from the centre of the Earth, or its state cannot be read.</exception>
+    public static IReadOnlyList<Window> FindMagneticFieldWindows(this ILocalizable observer, in Window window,
+        RelationalOperator relationalOperator, double value, GeomagneticModel model, WindowSearchOptions options = null)
+    {
+        ArgumentNullException.ThrowIfNull(observer);
+        ArgumentNullException.ThrowIfNull(model);
+        return GeometryFinder.FindWindows(window, epoch => MagneticFields.FieldAt(observer, epoch, model, null).Magnitude,
+            relationalOperator, value, options);
     }
 
     /// <summary>
