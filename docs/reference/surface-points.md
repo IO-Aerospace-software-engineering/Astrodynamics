@@ -112,8 +112,8 @@ quantity of its searches, see `Site.IlluminationIncidence` in [Sites](sites.md).
 
 ## Accuracy
 
-Against `sincpt_c` and `ilumin_c` on the kernels of the tests (`tools/intercept_reference`; Linux x64, to be confirmed on
-the three platforms of the CI):
+Against `sincpt_c` and `ilumin_c` on the kernels of the tests (`tools/intercept_reference`; the same figures on Linux x64,
+Windows x64 and macOS arm64):
 
 | Case | Worst |
 |---|---|

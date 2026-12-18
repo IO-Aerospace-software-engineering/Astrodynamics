@@ -23,8 +23,9 @@ namespace IO.Astrodynamics.Tests.Surface;
 public class CentreInterceptRuleTests
 {
     // The floor of a light-time corrected read, the double ET of the corrected epoch (1.2e-7 s, 3.6 mm of the Earth's
-    // motion; SurfaceInterceptTests): provisional, Linux x64, until the CI of the three platforms
-    private const double PointLimit = 6.8e-3;
+    // motion; SurfaceInterceptTests): 2.72e-3 m (XLT), the same on Linux, Windows and macOS arm64 (CI run 50153975694,
+    // 2026-12-17), twice the worst rounded up at the second significant digit
+    private const double PointLimit = 5.5e-3;
 
     private readonly SubPointReferenceKernels _kernels;
     private readonly ITestOutputHelper _output;

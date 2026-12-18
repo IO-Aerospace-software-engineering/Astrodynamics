@@ -200,7 +200,7 @@ public static class SurfacePoints
                 velocity += reader.Reference.GetGeometricStateFromICRF(at).ToStateVector().Velocity;
             }
 
-            var lineOfSight = last.FromBodyFixed(point - observerFixed);
+            var lineOfSight = FromBodyFixed(last, point - observerFixed);
             var corrected = ApparentPositionReader.StellarAberration(lineOfSight, sign > 0.0 ? velocity.Inverse() : velocity);
             observerFixed -= last.ToBodyFixed(corrected - lineOfSight);
             point = SurfacePointOf(method, observerFixed, last.Radii);
@@ -215,6 +215,16 @@ public static class SurfacePoints
             var position = reader.PositionAtLightTime(target, at, observerState, ref reference, lightTime, out var orientation);
             return (position, orientation);
         }
+    }
+
+    /// <summary>
+    /// The vector of ICRF whose body-fixed coordinates are <paramref name="x"/>: the transpose of the rotation of
+    /// <see cref="OccultationBody.ToBodyFixed"/>, whose columns are the images of the axes of ICRF.
+    /// </summary>
+    private static Vector3 FromBodyFixed(in OccultationBody body, in Vector3 x)
+    {
+        return new Vector3(body.ToBodyFixed(Vector3.VectorX).Dot(x), body.ToBodyFixed(Vector3.VectorY).Dot(x),
+            body.ToBodyFixed(Vector3.VectorZ).Dot(x));
     }
 
     private static Vector3 SurfacePointOf(SubPointMethod method, in Vector3 observerFixed, in Vector3 radii)
