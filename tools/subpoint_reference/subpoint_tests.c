@@ -7,7 +7,8 @@
  *     SITE_LON, SITE_LAT, SITE_ALT on the pck00011 ellipsoid, the position of a site built from those coordinates;
  *   - subpoint_reference.json: subpnt_c (NEAR POINT/ELLIPSOID and INTERCEPT/ELLIPSOID, the nine corrections) for each
  *     observer every 3600 s over 2024-01-10 TDB: the point, the target epoch and srfvec in m, then the WGS84 geodetic
- *     coordinates of the point and the WGS84 altitude of the observer (recgeo_c of the point minus srfvec); and nearpt_c
+ *     coordinates of the point, the WGS84 altitude of the point minus srfvec (recgeo_c) and the WGS84 altitude of the
+ *     observer's geometric position (the point minus the geometric line of sight: srfvec is apparent under +S); and nearpt_c
  *     and surfpt_c (toward the centre) of synthetic positions at the poles, on the equator, on the polar axis and inside
  *     the ellipsoid.
  *
@@ -111,9 +112,37 @@ static void case_values(const char *obs, const char *target, const char *method,
         vsub_c(sp, srf, ob);
         recgeo_c(sp, WGS84_A, WGS84_F, &lon, &lat, &alt);
         recgeo_c(ob, WGS84_A, WGS84_F, &olon, &olat, &oalt);
-        fprintf(J, "%s\n      [%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g]",
+        /* the observer's geometric position: under +S srfvec is the apparent vector (stelab_c, or stlabx_c in
+           transmission, of the geometric line of sight), so the point minus srfvec is not the observer; the geometric line
+           of sight g is the solution of stelab(g) = srfvec, iterated in J2000 */
+        double geo[3], glon, glat, galt;
+        vequ_c(ob, geo);
+        if (strstr(abc, "+S"))
+        {
+            double ossb[6], r[3][3], app[3], g[3], cor[3], d[3], gf[3];
+            SpiceInt ocode;
+            SpiceBoolean f2;
+            bods2c_c(obs, &ocode, &f2);
+            spkssb_c(ocode, et, "J2000", ossb);
+            pxform_c("J2000", fixref, trgepc, r);
+            mtxv_c(r, srf, app);
+            vequ_c(app, g);
+            for (int it = 0; it < 20; it++)
+            {
+                if (abc[0] == 'X')
+                    stlabx_c(g, ossb + 3, cor);
+                else
+                    stelab_c(g, ossb + 3, cor);
+                vsub_c(app, cor, d);
+                vadd_c(g, d, g);
+            }
+            mxv_c(r, g, gf);
+            vsub_c(sp, gf, geo);
+        }
+        recgeo_c(geo, WGS84_A, WGS84_F, &glon, &glat, &galt);
+        fprintf(J, "%s\n      [%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g]",
                 k ? "," : "", et, sp[0] * 1e3, sp[1] * 1e3, sp[2] * 1e3, trgepc, srf[0] * 1e3, srf[1] * 1e3,
-                srf[2] * 1e3, lon, lat, alt * 1e3, oalt * 1e3);
+                srf[2] * 1e3, lon, lat, alt * 1e3, oalt * 1e3, galt * 1e3);
     }
     fprintf(J, "]}");
 }

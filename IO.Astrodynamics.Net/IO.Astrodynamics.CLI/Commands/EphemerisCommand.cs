@@ -96,6 +96,8 @@ public class EphemerisCommand
         string @as = "planetocentric",
         [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the planetodetic coordinates: the body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
         string datum = "body",
+        [Option("method", ValueName = "intercept|near-point", Description = "Point: intercept, the coordinates of the object read from the body (the line to its centre); near-point, the point of the body's ellipsoid nearest the object as CSPICE's subpnt_c computes it, its light time included")]
+        string method = "intercept",
         [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
@@ -104,6 +106,7 @@ public class EphemerisCommand
             CliValues.NoMore(unexpected);
             var format = CliOutput.Format(output.Format, tabular: false);
             var kind = CliValues.Choice(@as, "--as", "planetocentric", "planetodetic", "cartesian");
+            var point = CliValues.Choice(method, "--method", "intercept", "near-point");
             CelestialBody shapeBody = null;
             var geodeticDatum = CliValues.Datum(datum, "--datum", () => ReferenceEllipsoid.Of(shapeBody));
             if (!string.Equals(datum?.Trim(), "body", System.StringComparison.OrdinalIgnoreCase) && kind != "planetodetic")
@@ -126,6 +129,27 @@ public class EphemerisCommand
 
             var celestialItem = Helpers.CreateCelestialItem(objectId, @object, "object", at, Helpers.ProjectedObjectRemedy);
             var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
+            if (point == "near-point")
+            {
+                // The point of subpnt_c's NEAR POINT/ELLIPSOID, its coordinates on the datum (#996)
+                shapeBody = celestialBody;
+                var nearPoint = celestialItem.SubObserverPoint(celestialBody, at, SubPointMethod.NearPoint, correction, geodeticDatum());
+                switch (kind)
+                {
+                    case "cartesian":
+                        Write(format, nearPoint.Position.ToString(), CliOutput.Cartesian(nearPoint.Position));
+                        break;
+                    case "planetodetic":
+                        Write(format, nearPoint.Planetodetic.ToString(), CliOutput.Planetodetic(nearPoint.Planetodetic));
+                        break;
+                    default:
+                        Write(format, nearPoint.Planetocentric.ToString(), CliOutput.Planetocentric(nearPoint.Planetocentric));
+                        break;
+                }
+
+                return;
+            }
+
             var planetocentric = celestialItem.SubObserverPoint(celestialBody, at, correction);
 
             switch (kind)
