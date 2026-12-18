@@ -338,8 +338,8 @@ NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `
 nodes of #1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
 and 0.8 to 6.4 mm over 3 h (both integrators, about the Earth and in SSB mode); a grid read for a managed frame takes no
 SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost
-0.5 to 1.4 times `gfoclt` and 1.0 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`,
-their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
+0.5 to 1.9 times `gfoclt` and 0.9 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`
+(over runs 50167390545 and 50277858825 on the three platforms, the partial occultation the dearest), their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
 27 cm between the ITRS and `ITRF93` hold where `earth_latest_high_prec.bpc` carries observed EOP (to 2026-02-12 for the
 committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m on 2026-03-31.
 
