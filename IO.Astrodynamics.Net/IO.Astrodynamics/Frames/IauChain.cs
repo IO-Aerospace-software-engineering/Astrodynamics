@@ -26,22 +26,29 @@ internal static class IauChain
     /// <summary>
     /// Q(t) of IAU 2006/2000A with the celestial pole offsets added to the CIP X, Y (IERS Conventions 2010, §5.5.4), the CIO
     /// locator s from the model's X, Y, as SOFA's <c>iauC2ixys</c> is used with offsets (s from X + dX, Y + dY differs by
-    /// about 1e-12 rad).
+    /// about 1e-12 rad); X, Y and s interpolated from the nodes of the frame (<see cref="CipNodes"/>, #1018).
     /// </summary>
+    /// <param name="nodes">The CIP nodes of the frame.</param>
     /// <param name="t">Julian centuries TT since J2000.0.</param>
     /// <param name="dx">dX (rad).</param>
     /// <param name="dy">dY (rad).</param>
-    internal static Rotation3 Conventional(double t, double dx, double dy) => Conventional(t, dx, dy, out _);
+    internal static Rotation3 Conventional(CipNodes nodes, double t, double dx, double dy) => Conventional(nodes, t, dx, dy, out _);
 
     /// <summary>
-    /// <see cref="Conventional(double, double, double)"/>, and the Q(t) of the model without the offsets from the same CIP
-    /// (<see cref="CirsFrame"/>'s rate at the epoch), one IAU 2006/2000A evaluation for both.
+    /// <see cref="Conventional(CipNodes, double, double, double)"/>, and the Q(t) of the model without the offsets from the
+    /// same CIP (<see cref="CirsFrame"/>'s rate at the epoch).
     /// </summary>
-    internal static Rotation3 Conventional(double t, double dx, double dy, out Rotation3 model)
+    internal static Rotation3 Conventional(CipNodes nodes, double t, double dx, double dy, out Rotation3 model)
     {
-        var (x, y) = Iau2006Model.CipXY2000A(t);
-        double s = Iau2006Model.CioLocator(t, x, y);
+        var (x, y, s) = nodes.At(t);
         model = Iau2006Model.PrecessionNutation(x, y, s);
         return Iau2006Model.PrecessionNutation(x + dx, y + dy, s);
+    }
+
+    /// <summary>Q(t) of IAU 2006/2000A without offsets, interpolated from the nodes (<see cref="CirsFrame"/>'s rate).</summary>
+    internal static Rotation3 Model(CipNodes nodes, double t)
+    {
+        var (x, y, s) = nodes.At(t);
+        return Iau2006Model.PrecessionNutation(x, y, s);
     }
 }

@@ -29,6 +29,7 @@ namespace IO.Astrodynamics.Frames;
 public sealed class CirsFrame : Frame
 {
     private readonly IEarthOrientationParameters _eop;
+    private readonly CipNodes _nodes = new();
 
     /// <summary>
     /// Builds the CIRS of IAU 2006/2000B, without Earth orientation parameters, as <see cref="Frame.CIRS"/>.
@@ -73,7 +74,7 @@ public sealed class CirsFrame : Frame
         if (conventional)
         {
             var (dx, dy) = EarthOrientationValues.OffsetsOf(_eop, date.ConvertTo(TimeScale.UTC));
-            qt = IauChain.Conventional(t, dx, dy, out model);
+            qt = IauChain.Conventional(_nodes, t, dx, dy, out model);
         }
         else
         {
@@ -86,19 +87,20 @@ public sealed class CirsFrame : Frame
 
         // Angular velocity of ICRF relative to CIRS, in CIRS axes (convention of the SPICE frames, see
         // GetStateOrientationToIcrf), derived numerically from the CIRS -> ICRF rotation of the model, the offsets left out.
-        var angularVelocity = ComputeAngularVelocity(t, conventional, model.Transpose().ToQuaternion().NormalizeOrZero());
+        var angularVelocity = ComputeAngularVelocity(t, conventional ? _nodes : null, model.Transpose().ToQuaternion().NormalizeOrZero());
 
         return new StateOrientation(rotation, angularVelocity, date, this);
     }
 
-    private static Quaternion ComputeOrientationQuaternion(double t, bool conventional)
+    // nodes: the CIP nodes of a conventional frame, null for IAU 2006/2000B
+    private static Quaternion ComputeOrientationQuaternion(double t, CipNodes nodes)
     {
-        var qt = conventional ? IauChain.Conventional(t, 0.0, 0.0) : IauChain.Iau2000B(t);
+        var qt = nodes != null ? IauChain.Model(nodes, t) : IauChain.Iau2000B(t);
         return qt.Transpose().ToQuaternion().NormalizeOrZero();
     }
 
     // qCenter: the quaternion of the model at t, which the rotation's evaluation gives
-    private static Vector3 ComputeAngularVelocity(double t, bool conventional, Quaternion qCenter)
+    private static Vector3 ComputeAngularVelocity(double t, CipNodes nodes, Quaternion qCenter)
     {
         // Central difference over +/- 100 s. The rate is only 2e-12 to 8e-12 rad/s, so the step is set by the rounding
         // of the quaternion components (about 1e-16 / 2 dt, near 1e-7 of the rate here, 1e-3 over +/- 0.01 s), while
@@ -109,8 +111,8 @@ public sealed class CirsFrame : Frame
         double tMinus = t - dtCenturies;
         double tPlus = t + dtCenturies;
 
-        var qm = ComputeOrientationQuaternion(tMinus, conventional);
-        var qp = ComputeOrientationQuaternion(tPlus, conventional);
+        var qm = ComputeOrientationQuaternion(tMinus, nodes);
+        var qp = ComputeOrientationQuaternion(tPlus, nodes);
 
         // Central difference on the returned orientation quaternion q(t), where q maps CIRS -> ICRF.
         var dq = new Quaternion(
