@@ -77,7 +77,7 @@ internal static class SolarTimes
     /// <summary>
     /// The right ascension of the fictitious mean Sun of Aoki et al. (1982), the IAU 1982 GMST relation, in the mean
     /// equinox of date: 18h41m50.54841s + 8640184.812866 s T + 0.093104 s T² − 6.2e-6 s T³, T the Julian centuries
-    /// of UT1 from J2000, taken as UTC (0.9 s of UT1 − UTC move it by 2.5 ms). To be verified by S. Guillet.
+    /// of UT1 from J2000, taken as UTC (0.9 s of UT1 − UTC move it by 2.5 ms). Confirmed by S. Guillet, 2026-12-18.
     /// </summary>
     internal static double MeanSunRightAscension(in Time epoch)
     {
