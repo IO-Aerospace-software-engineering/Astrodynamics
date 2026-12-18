@@ -138,10 +138,24 @@ public class Nrlmsise00LegendreCacheTests
     {
         for (int i = 0; i < 9; i++)
         {
-            Assert.Equal(BitConverter.DoubleToInt64Bits(expected.D[i]), BitConverter.DoubleToInt64Bits(actual.D[i]));
+            AssertSameBits(expected.D[i], actual.D[i]);
         }
 
-        Assert.Equal(BitConverter.DoubleToInt64Bits(expected.T[0]), BitConverter.DoubleToInt64Bits(actual.T[0]));
-        Assert.Equal(BitConverter.DoubleToInt64Bits(expected.T[1]), BitConverter.DoubleToInt64Bits(actual.T[1]));
+        AssertSameBits(expected.T[0], actual.T[0]);
+        AssertSameBits(expected.T[1], actual.T[1]);
+    }
+
+    // A finite or infinite value bit for bit; a NaN (the NaN latitude) only as a NaN: IEEE 754 leaves the sign and payload of
+    // a NaN result unspecified (the default NaN is negative on x64, positive on arm64, and the operand order the JIT emits,
+    // which may differ between tiers of one method, decides which payload propagates), #1017
+    private static void AssertSameBits(double expected, double actual)
+    {
+        if (double.IsNaN(expected))
+        {
+            Assert.True(double.IsNaN(actual), $"Expected NaN, got {actual:R}");
+            return;
+        }
+
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
     }
 }

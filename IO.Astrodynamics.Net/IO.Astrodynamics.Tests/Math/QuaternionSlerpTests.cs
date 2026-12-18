@@ -243,8 +243,19 @@ public class QuaternionSlerpTests
         }
     }
 
-    private static void AssertBits(double expected, double actual) =>
+    // A finite or infinite value bit for bit; a NaN only as a NaN: IEEE 754 leaves the sign and payload of a NaN result
+    // unspecified (the default NaN is negative on x64, positive on arm64, and the operand order the JIT emits decides which
+    // payload propagates), #1017
+    private static void AssertBits(double expected, double actual)
+    {
+        if (double.IsNaN(expected))
+        {
+            Assert.True(double.IsNaN(actual), $"Expected NaN, got {actual:R}");
+            return;
+        }
+
         Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+    }
 
     private static void AssertBits(Vector3 expected, Vector3 actual)
     {
