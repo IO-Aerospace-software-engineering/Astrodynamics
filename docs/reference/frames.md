@@ -334,8 +334,8 @@ the nodes of #1018; `EarthOrientationSettingTests` and `EarthOrientationSearchTe
 orientation for a day (1441 points every 60 s, which a propagation reads once, one evaluation of the chain a point) in
 2.0 to 2.9 µs a point for the ITRS (IAU 2006/2000A, the celestial pole offsets and the sub-daily terms) against 2.1 to
 2.6 µs for SPICE's batched read (10.2 to 13.7 µs before #1018, run 50162679826); a LEO day with EGM2008 10×10 and
-NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `ITRF93` (24.0 to 26.5 ms before
-#1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
+NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `ITRF93` (24.0 to 26.5 ms before the
+nodes of #1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
 and 0.8 to 6.4 mm over 3 h (both integrators, about the Earth and in SSB mode); a grid read for a managed frame takes no
 SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost
 0.5 to 1.4 times `gfoclt` and 1.0 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`,
