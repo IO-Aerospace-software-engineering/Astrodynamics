@@ -11,6 +11,18 @@ public sealed class KernelOptions : ICommandParameterSet
     public string[] Kernels { get; set; }
 }
 
+/// <summary>
+/// The Earth orientation parameters of a command that reads the Earth's body-fixed frame (#994): <c>--eop</c>, or the file
+/// of <c>ASTRO_EOP</c>; none, SPICE's ITRF93.
+/// </summary>
+public sealed class EarthOrientationOptions : ICommandParameterSet
+{
+    [Option("eop", ValueName = "file",
+        Description = "An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default")]
+    [HasDefaultValue]
+    public string Eop { get; set; }
+}
+
 /// <summary>The output of a command: its format and the trace of its errors.</summary>
 public sealed class OutputOptions : ICommandParameterSet
 {

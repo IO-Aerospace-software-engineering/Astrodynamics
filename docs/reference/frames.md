@@ -290,9 +290,59 @@ ICRF. Unlike TEME, CIRS and TIRS (#656), a frame built by the name `ITRS` is not
 Earth orientation parameters: SPICE does not know it and the call throws `ArgumentException`. Two `ItrsFrame` instances
 are equal by their name (#562) whatever their parameters, so `ToFrame` between them is the identity. A
 `MemoryDataProvider` refuses orientations stored under the name ITRS (`AddStateOrientationToIcrf`, `ArgumentException`),
-which an `ItrsFrame` would never read. A state in an `ItrsFrame` is written to an OPM under `REF_FRAME = ITRS`, which is not a CCSDS frame: the
-validator warns of it, and the reader reads it back as a frame of that name, which SPICE does not know, so a transform
-of the state read back throws. The CCSDS `ITRF` frames and the CLI stay on SPICE's `ITRF93`.
+which an `ItrsFrame` would never read. The CCSDS messages write a state in an `ItrsFrame` under an ITRF name and read
+the ITRF names as the Earth's frame of the process (see [The body-fixed frame of the Earth](#the-body-fixed-frame-of-the-earth)).
+
+### The body-fixed frame of the Earth
+
+The Earth's body-fixed frame, `CelestialBody.Frame` of NAIF id 399, is SPICE's `ITRF93` by default: the frame the
+kernels give the body (`earth_assoc_itrf93.tf`, `earth_latest_high_prec.bpc`, IAU 1976/1980 theory, JPL's EOP). With
+Earth orientation parameters set for the process, it is the ITRS of those parameters
+([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994), design PR #1007, decided by
+S. Guillet, 2026-12-17):
+
+| Member | Description |
+|--------|-------------|
+| `Configuration.SetEarthOrientationParameters(eop)` | Makes the frame of every Earth the one `ItrsFrame` of `eop`; null clears the setting (SPICE's `ITRF93` again); `NullEop.Instance` throws `ArgumentException`, since it is not an ITRS |
+| `Configuration.EarthOrientationParameters` | The parameters set, null by default |
+
+- **Every Earth, at each access.** `CelestialBody.Frame` of 399 reads the setting at each access, whatever the data
+  provider: a body built before the call, the static `PlanetsAndMoons.EarthBody`, the Earth of a TLE and of its SGP4
+  states, the observers the library keeps for its ephemeris reads and the CCSDS centres alike, so the process has one
+  Earth frame at any time. The other bodies keep their frames. Set the parameters once at start-up: a propagation keeps
+  the setting of the build of its propagator, for its run and every later read of its solution (its orientation cache
+  holds it), and a state labelled `ITRS` under some parameters is equal by name to the ITRS
+  of others (#562), so changing the setting does not convert it.
+- **What follows it.** Every Earth-fixed path: the geopotential and the drag of a propagation about the Earth (and of a
+  listed Earth in SSB mode), the planetocentric and planetodetic coordinates, the sub-observer points, a site built from
+  coordinates (its position, its topocentric frame and its illumination searches), the coordinate searches in the Earth's
+  frame, and the occultation and field-of-view searches on the Earth's ellipsoid, which take the library's search for a
+  frame SPICE does not hold (see [Occultations](occultations.md)).
+- **What does not.** `Frame.ITRF93` stays SPICE's `ITRF93`, the frame of the kernels, not "the Earth's frame":
+  `Frame.ITRF93 != earth.Frame` with the setting. A site from the kernels (DSS-13 and the DSN stations) keeps its kernel
+  frames, defined relative to `ITRF93`, on every path, up to 27 cm from the same point in the ITRS (see
+  [Sites](sites.md)). The site kernels the library writes name `ITRF93`, the frame SPICE knows, with the ITRS numbers, up
+  to 27 cm off when SPICE reads them.
+- **Outside the parameters** an Earth-fixed computation throws `InvalidOperationException`, as the binary PCK does
+  outside its coverage, with no fallback to `ITRF93`: a propagation throws only where it reads the Earth's orientation (a
+  point mass without drag reads none), and a site built from coordinates reads none when it is built. The file must cover
+  the epochs at which the Earth's orientation is used.
+- **Without the setting** every result is the same as before, bit for bit.
+
+Measured in CI run 50167390545 (2026-12-17, Release, Linux x64, Windows x64 and macOS arm64, the pole interpolated from
+the nodes of #1018; `EarthOrientationSettingTests` and `EarthOrientationSearchTests` log them): a grid of the Earth's
+orientation for a day (1441 points every 60 s, which a propagation reads once, one evaluation of the chain a point) in
+2.0 to 2.9 µs a point for the ITRS (IAU 2006/2000A, the celestial pole offsets and the sub-daily terms) against 2.1 to
+2.6 µs for SPICE's batched read (10.2 to 13.7 µs before #1018, run 50162679826); a LEO day with EGM2008 10×10 and
+NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `ITRF93` (24.0 to 26.5 ms before the
+nodes of #1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
+and 0.8 to 6.4 mm over 3 h (both integrators, about the Earth and in SSB mode); a grid read for a managed frame takes no
+SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost
+0.5 to 1.9 times `gfoclt` and 0.9 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`
+(over runs 50167390545 and 50277858825 on the three platforms, the partial occultation the dearest), their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The
+27 cm between the ITRS and `ITRF93` hold where `earth_latest_high_prec.bpc` carries observed EOP (to 2026-02-12 for the
+committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m on 2026-03-31.
+
 
 ### ICRF, GCRF And EME2000
 
@@ -439,6 +489,16 @@ var eop = IersEarthOrientationParameters.Load("finals2000A.all");
 var itrs = new ItrsFrame(eop);
 var itrsToIcrf = itrs.GetStateOrientationToIcrf(epoch);
 var positionIcrf = positionItrs.Rotate(itrsToIcrf.Rotation);
+```
+
+The ITRS as the frame of every Earth of the process, set once at start-up:
+
+```csharp
+// Inputs: epoch (Time), state (StateVector), an orbit about the Earth
+Configuration.Instance.SetEarthOrientationParameters(IersEarthOrientationParameters.Load("finals2000A.all"));
+var earth = new CelestialBody(PlanetsAndMoons.Earth);   // earth.Frame is the ITRS of the file
+var geodetic = state.ToPlanetodetic();                  // in the ITRS
+var groundToIcrf = earth.Frame.GetStateOrientationToIcrf(epoch);
 ```
 
 ### Model And Provenance

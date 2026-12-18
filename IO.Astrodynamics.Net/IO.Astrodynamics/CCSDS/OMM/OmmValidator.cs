@@ -349,7 +349,8 @@ internal class OmmValidator
         {
             result.AddWarning(InvalidValue,
                 $"Reference frame '{metadata.ReferenceFrame}' is not supported by the framework. " +
-                "Supported frames: ICRF, EME2000, GCRF, TEME, ITRF93, ECLIPJ2000, ECLIPB1950, B1950, FK4.",
+                "Supported frames: ICRF, EME2000, GCRF, TEME, ITRF93, ECLIPJ2000, ECLIPB1950, B1950, FK4, " +
+                "ITRF, ITRF-93, ITRF-97, ITRF2000, ITRF2005, ITRF2008, ITRF2014, ITRF2020.",
                 "Metadata.ReferenceFrame");
         }
 

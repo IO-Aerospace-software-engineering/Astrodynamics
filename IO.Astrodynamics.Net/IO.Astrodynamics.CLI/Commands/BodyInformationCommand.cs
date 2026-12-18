@@ -12,6 +12,7 @@ public class BodyInformationCommand
         [Argument("body", Description = "Celestial body: " + EphemerisCommand.ObjectDescription)]
         string body,
         KernelOptions kernels,
+        EarthOrientationOptions earthOrientation,
         OutputOptions output,
         [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
@@ -20,6 +21,7 @@ public class BodyInformationCommand
         {
             CliValues.NoMore(unexpected);
             var format = CliOutput.Format(output.Format, tabular: false);
+            CliEarthOrientation.Set(earthOrientation.Eop);
             CliKernels.Load(kernels.Kernels);
             var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
             EphemerisCommand.Write(format, celestialBody.ToString(), CliOutput.Body(celestialBody));

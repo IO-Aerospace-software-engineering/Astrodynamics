@@ -7,6 +7,7 @@ using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
@@ -378,7 +379,7 @@ internal static class CdmExporter
             CovarianceMethod = CdmCovarianceMethod.Calculated,
             Maneuverable = maneuverable,
             OrbitCenter = state.Observer.Name,
-            ReferenceFrame = MapReferenceFrame(state.Frame.Name),
+            ReferenceFrame = MapReferenceFrame(state.Frame),
             GravityModel = forceModel?.GravityModel,
             AtmosphericModel = forceModel?.AtmosphericModel,
             NBodyPerturbations = forceModel?.NBodyPerturbations,
@@ -485,10 +486,18 @@ internal static class CdmExporter
 
     /// <summary>
     /// Maps the frame of a participant state onto a CDM REF_FRAME. SPICE J2000 (Frame.ICRF) and GCRF share the ICRF
-    /// axes, so both are labelled GCRF exactly; no frame bias is involved. A frame named EME2000 keeps its label.
+    /// axes, so both are labelled GCRF exactly; no frame bias is involved. A frame named EME2000 keeps its label. The ITRS
+    /// (an <see cref="ItrsFrame"/>, #994) is labelled ITRF, the CDM's only terrestrial value, which
+    /// <see cref="Cdm.ToStateVector"/> reads back as the Earth's body-fixed frame of the process.
     /// </summary>
-    private static CdmReferenceFrame MapReferenceFrame(string frameName)
+    internal static CdmReferenceFrame MapReferenceFrame(Frame frame)
     {
+        if (frame is ItrsFrame)
+        {
+            return CdmReferenceFrame.Itrf;
+        }
+
+        var frameName = frame.Name;
         return frameName.ToUpperInvariant() switch
         {
             "J2000" => CdmReferenceFrame.Gcrf,

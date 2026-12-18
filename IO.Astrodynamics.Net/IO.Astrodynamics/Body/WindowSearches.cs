@@ -189,6 +189,14 @@ public static class WindowSearches
     /// The windows when <paramref name="front"/> occults <paramref name="target"/> (the back body) as the observer sees
     /// them, with the types, shapes and frames of CSPICE's <c>gfoclt</c> (see the reference page on occultations).
     /// </summary>
+    /// <remarks>
+    /// CSPICE's <c>gfoclt</c> runs when the target is an item of the kernels searched on SPICE from the observer and the front
+    /// body is of the kernels, unless the frame of a body modeled as an ellipsoid (the frame of the options, or else the body's
+    /// own) is one the library computes (the ITRS of the Earth orientation parameters, the Earth's frame once
+    /// <see cref="Configuration.SetEarthOrientationParameters"/> set them, TEME, CIRS, TIRS, the frame of a site or a spacecraft
+    /// of the library), decided under the lock of the search (#994, choice C, decided by S. Guillet, 2026-12-17; before, CSPICE
+    /// ran and threw <see cref="ArgumentException"/> for such a frame given in the options); the library's search otherwise.
+    /// </remarks>
     /// <param name="observer">The observer.</param>
     /// <param name="window">The search window.</param>
     /// <param name="target">The occulted body.</param>
@@ -198,7 +206,7 @@ public static class WindowSearches
     /// <returns>The windows, in time order, labelled in the scale of the search window's start.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">The step is not given where the search does not infer it, a convergence tolerance
-    /// is given on CSPICE's search, SPICE does not know a frame of the options (<c>options</c>, SPICE's error as inner
+    /// is given on CSPICE's search, SPICE does not know a frame of the options on CSPICE's search (<c>options</c>, SPICE's error as inner
     /// exception); both bodies are points, a body modeled as an ellipsoid has no radii, or two participants are the
     /// same.</exception>
     /// <exception cref="InvalidOperationException">On the path of CSPICE, SPICE cannot run the search, with its message; on
@@ -217,9 +225,22 @@ public static class WindowSearches
         {
             if (target is CelestialItem item && item.SearchesOnSpice(observer) && front is ILocalizable frontItem && frontItem.IsSpiceBacked)
             {
-                WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(OccultationSearchOptions), "gfoclt_c");
-                return WindowSearchSettings.InScaleOf(OccultationSearch.Spice(window, observer.NaifId, target.NaifId, targetShape, front.NaifId, frontShape,
-                    options.OccultationType, aberration, WindowSearchSettings.RequireStep(options.Step, nameof(OccultationSearchOptions)), options), window);
+                // CSPICE searches only where the frame of every ellipsoid is one SPICE reads as the library does: the frame of the
+                // options, or else the body's own (the ITRS of the Earth orientation parameters for the Earth), decided under the
+                // lock of the search (#994, choice C; #983's rule); a frame of the library takes the library's search
+                var windows = OccultationSearch.SpiceOrNull(window, observer.NaifId, target.NaifId, targetShape, front.NaifId, frontShape,
+                    options.OccultationType, aberration, options,
+                    targetShape == ShapeType.Ellipsoid ? options.TargetFrame ?? (target as CelestialBody)?.Frame : null,
+                    frontShape == ShapeType.Ellipsoid ? options.FrontFrame ?? (front as CelestialBody)?.Frame : null,
+                    () =>
+                    {
+                        WindowSearchSettings.RejectToleranceOnCspice(options.ConvergenceTolerance, nameof(OccultationSearchOptions), "gfoclt_c");
+                        return WindowSearchSettings.RequireStep(options.Step, nameof(OccultationSearchOptions));
+                    });
+                if (windows != null)
+                {
+                    return WindowSearchSettings.InScaleOf(windows, window);
+                }
             }
 
             return WindowSearchSettings.InScaleOf(OccultationSearch.Managed(window, observer, target, targetShape, front, frontShape, options.OccultationType,

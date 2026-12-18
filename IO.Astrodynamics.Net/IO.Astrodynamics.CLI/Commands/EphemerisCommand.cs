@@ -89,6 +89,7 @@ public class EphemerisCommand
         [Argument("body", Description = "Celestial body onto which the object is projected: " + ObjectDescription)]
         string body,
         KernelOptions kernels,
+        EarthOrientationOptions earthOrientation,
         EpochOptions epoch,
         AberrationOptions aberration,
         OutputOptions output,
@@ -115,6 +116,7 @@ public class EphemerisCommand
             }
             var at = CliValues.Epoch(epoch.Epoch, "--epoch");
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
+            CliEarthOrientation.Set(earthOrientation.Eop);
 
             CliKernels.Load(kernels.Kernels);
             var objectId = CliValues.Object(@object, "object");

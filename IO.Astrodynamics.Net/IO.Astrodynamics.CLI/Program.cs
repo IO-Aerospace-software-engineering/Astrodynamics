@@ -47,6 +47,8 @@ internal static class Program
             CliContext.Begin(output, errors, error);
             try
             {
+                // The Earth orientation parameters are those the command gives, none before it reads its options (#994)
+                CliEarthOrientation.Clear();
                 string[] normalized;
                 try
                 {
@@ -96,6 +98,8 @@ internal static class Program
             }
             finally
             {
+                // The parameters of the run end with it (#994): the process setting never reaches another run
+                CliEarthOrientation.Clear();
                 Environment.ExitCode = exitCode;
                 error.Write(errors.ToString());
             }

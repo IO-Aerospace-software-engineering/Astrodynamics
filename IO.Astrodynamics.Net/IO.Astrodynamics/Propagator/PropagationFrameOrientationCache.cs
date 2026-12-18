@@ -97,6 +97,17 @@ internal sealed class PropagationFrameOrientationCache
     private readonly int _gridSize;
     private readonly Frame _frame;
 
+    /// <summary>
+    /// The ITRS of the Earth orientation parameters of the process when the propagator built this cache, null without
+    /// them (#994): the body-fixed frame of every Earth wherever this cache is active on the thread, the run and every
+    /// evaluation of its solution, so that a propagation is one Earth frame whatever the setting does after its build
+    /// (<see cref="Body.CelestialBody.Frame"/>).
+    /// </summary>
+    internal Frames.ItrsFrame EarthFixedFrame { get; }
+
+    /// <summary>The body-fixed frame of this cache, the frame it was built on.</summary>
+    internal Frame Frame => _frame;
+
     private const int BufferPoints = 2;
 
     /// <summary>
@@ -110,6 +121,7 @@ internal sealed class PropagationFrameOrientationCache
         Window window, Frame bodyFixedFrame, TimeSpan gridStep)
     {
         _frame = bodyFixedFrame ?? throw new ArgumentNullException(nameof(bodyFixedFrame));
+        EarthFixedFrame = Configuration.Instance.EarthFixedFrame;
         _gridStepTicks = gridStep.Ticks;
         if (_gridStepTicks <= 0)
             throw new ArgumentOutOfRangeException(nameof(gridStep), "Grid step must be positive.");
@@ -387,6 +399,9 @@ internal sealed class PropagationFrameOrientationCache
     {
         try
         {
+            // Outside the cache of the thread, as the grid is read: the read of a managed frame (an ItrsFrame of the Earth,
+            // #994) goes through GetStateOrientationToIcrf, which would come back to this cache without end
+            using var noCache = Frame.SuspendOrientationCache();
             return _frame.ReadStateOrientationToICRF(epoch);
         }
         catch (InvalidOperationException exception)

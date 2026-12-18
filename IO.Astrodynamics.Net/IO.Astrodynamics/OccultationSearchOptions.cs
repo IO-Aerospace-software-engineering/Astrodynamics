@@ -13,9 +13,13 @@ namespace IO.Astrodynamics;
 /// <remarks>
 /// <para>
 /// A body modeled as an ellipsoid takes the radii of its kernels (<c>BODYnnn_RADII</c>) along the axes of a body-fixed
-/// frame: by default the body's own frame (<c>CelestialBody.Frame</c>, which for the Earth is <c>ITRF93</c> when
+/// frame: by default the body's own frame (<c>CelestialBody.Frame</c>, which for the Earth is the ITRS of the Earth orientation
+/// parameters when <see cref="Configuration.SetEarthOrientationParameters"/> set them, otherwise <c>ITRF93</c> when
 /// <c>earth_assoc_itrf93.tf</c> is loaded and <c>IAU_EARTH</c> otherwise), or the frame given here, as the
-/// <c>fframe</c> and <c>bframe</c> arguments of CSPICE's <c>gfoclt</c>. A spherical body needs no frame. A null shape is an
+/// <c>fframe</c> and <c>bframe</c> arguments of CSPICE's <c>gfoclt</c>. A spherical body needs no frame. Where the frame of
+/// an ellipsoid is one the library computes (the ITRS, TEME, CIRS, TIRS, the frame of a site or a spacecraft of the library),
+/// the library's search runs, whatever the participants (#994, choice C, decided by S. Guillet, 2026-12-17; before, CSPICE ran
+/// on participants of the kernels and threw <see cref="ArgumentException"/> for such a frame given here). A null shape is an
 /// ellipsoid for a body with radii and a point otherwise; a null aberration is <see cref="IO.Astrodynamics.Aberration.None"/>.
 /// </para>
 /// <para>

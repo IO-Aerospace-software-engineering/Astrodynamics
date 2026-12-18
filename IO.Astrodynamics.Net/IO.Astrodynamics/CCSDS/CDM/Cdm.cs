@@ -220,9 +220,11 @@ public sealed class Cdm
     /// <returns>
     /// The state of the segment at <c>TCA</c> (UTC), about the centre <c>ORBIT_CENTER</c> names (the Earth without one):
     /// for <c>REF_FRAME</c> <c>EME2000</c> or <c>GCRF</c>, in <see cref="Frame.ICRF"/>, its covariance the RTN covariance
-    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>); for <c>ITRF</c>, in
-    /// <see cref="Frame.ITRF93"/>, its covariance the RTN covariance turned on the state in ICRF, then carried into
-    /// ITRF93 (<see cref="StateVector.ToFrame"/>). Without a covariance, the state alone.
+    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>); for <c>ITRF</c>, in the Earth's body-fixed
+    /// frame of the process (#994): the ITRS (an <see cref="ItrsFrame"/>) of
+    /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, <see cref="Frame.ITRF93"/> otherwise, its
+    /// covariance the RTN covariance turned on the state in ICRF, then carried into that frame
+    /// (<see cref="StateVector.ToFrame"/>). Without a covariance, the state alone.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not a role of the enumeration.</exception>
     /// <exception cref="InvalidOperationException">The segment holds no state vector (a CDM built by hand: the reader
@@ -260,7 +262,10 @@ public sealed class Cdm
                         $"The segment of {role} gives an ITRF state about ORBIT_CENTER {segment.Metadata.OrbitCenter}: ITRF is the frame of the Earth.");
                 }
 
-                var fixedState = new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ITRF93);
+                // The Earth's body-fixed frame of the process (#994, choice E): the ITRS of the Earth orientation parameters
+                // when they are set, SPICE's ITRF93 otherwise, bit for bit as before
+                var earthFixed = (Frame)Configuration.Instance.EarthFixedFrame ?? Frame.ITRF93;
+                var fixedState = new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, earthFixed);
                 if (covarianceRtn is not { } rtn)
                 {
                     return fixedState;
@@ -269,8 +274,8 @@ public sealed class Cdm
                 var inertial = fixedState.ToFrame(Frame.ICRF);
                 var withCovariance = new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF,
                     inertial.RotateCovarianceFromRtn(rtn));
-                return new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ITRF93,
-                    withCovariance.ToFrame(Frame.ITRF93).Covariance);
+                return new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, earthFixed,
+                    withCovariance.ToFrame(earthFixed).Covariance);
             }
             default:
                 throw new InvalidOperationException($"The segment of {role} names no REF_FRAME.");

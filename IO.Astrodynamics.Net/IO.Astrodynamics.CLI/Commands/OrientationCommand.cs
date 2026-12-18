@@ -14,6 +14,7 @@ public class OrientationCommand
         [Argument("object", Description = "Celestial body, or spacecraft read from its CK: " + EphemerisCommand.ObjectDescription)]
         string @object,
         KernelOptions kernels,
+        EarthOrientationOptions earthOrientation,
         WindowOptions window,
         TimeScaleOptions timeScale,
         OutputOptions output,
@@ -29,6 +30,7 @@ public class OrientationCommand
             var searchWindow = CliValues.Window(window.Begin, window.End);
             var step = CliValues.Step(window.Step, "--step");
             var scale = CliValues.TimeScale(timeScale.TimeScale, searchWindow.StartDate.Scale);
+            CliEarthOrientation.Set(earthOrientation.Eop);
 
             CliKernels.Load(kernels.Kernels);
             var objectId = CliValues.Object(@object, "object");

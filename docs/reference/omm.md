@@ -90,6 +90,9 @@ number, a space or a lowercase `t` for the `T`, a decimal comma, a missing secon
 date. Before 11.0.0 the reader passed such a text to `DateTime.TryParse`, which gave a time alone the day of the read
 and `1.5` or `1,5` 5 January of the current year.
 
+`REF_FRAME` of an ITRF name (`ITRF`, `ITRF93`, `ITRF-93`, `ITRF-97`, `ITRF2000` to `ITRF2020`) is read by
+`ToMeanElements()` as the Earth's body-fixed frame of the process, as in the [OPM](opm.md) (#994).
+
 A date of `23:59:60.f` on the eve of a leap second of the library's table (`CREATION_DATE`, and `EPOCH` and
 `REF_FRAME_EPOCH` under `TIME_SYSTEM = UTC`) is read as its instant ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616), [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second)): `GetEpoch()` and `ToMeanElements()`
 give that instant in TAI, `2016-12-31T23:59:60.5` giving `2017-01-01T00:00:36.5 TAI`; `Epoch` reads the second before,

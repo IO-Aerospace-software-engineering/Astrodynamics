@@ -788,6 +788,9 @@ public class CentralBodyPropagator : PropagatorBase
     /// <see cref="CelestialBody"/>; its grid read at its first read (#595).</summary>
     internal PropagationFrameOrientationCache FrameOrientationCache => _orientationCache;
 
+    // The frame the cache was built on, read when the propagator was built: the central body's frame read again at the run
+    // would be another frame for an Earth whose Earth orientation setting changed since (#994), which the cache would no
+    // longer serve
     private protected override (Frame Frame, PropagationFrameOrientationCache Cache) OrientationCache =>
-        _centralBody is CelestialBody celestialBody ? (celestialBody.Frame, _orientationCache) : (null, null);
+        _orientationCache != null ? (_orientationCache.Frame, _orientationCache) : (null, null);
 }
