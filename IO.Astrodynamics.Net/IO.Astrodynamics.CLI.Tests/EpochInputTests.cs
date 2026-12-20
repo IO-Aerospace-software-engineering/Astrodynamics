@@ -112,7 +112,7 @@ public class EpochInputTests
                     "--epoch", epoch, "--frame", "ICRF", "--as", "keplerian"]),
                 ("--target-epoch", ["orbital-parameters-converter", "-K", "Data", "--from", "state", "--orbit", orbit, "--center", "399",
                     "--epoch", tagged, "--frame", "ICRF", "--as", "keplerian", "--target-epoch", epoch]),
-                ("--epoch", ["propagate", "P1040", "-K", "Data", "--output", output, "--from", "state", "--orbit", orbit, "--center", "399",
+                ("--epoch", ["propagate", "P1040", "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", orbit, "--center", "399",
                     "--epoch", epoch, "--frame", "ICRF", "--begin", "0.0", "--end", "60.0"]),
                 ("--begin", PropagateTests.Propagate("P1040", output, "state", orbit, "ICRF", epoch, tagged))
             ];

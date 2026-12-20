@@ -33,16 +33,22 @@ public class PropagateTests
     /// <summary>The settings of propagate before 11.0.0 with the drag about the Earth.</summary>
     internal static readonly string[] LegacyDrag = ["--drag", .. Legacy, "--atmosphere", "standard"];
 
+    /// <summary>
+    /// The NAIF identifier the tests give their spacecraft with <c>--naif-id</c>, required since #1031: -1000, the identifier
+    /// of every run before, which the expected outputs read.
+    /// </summary>
+    internal const string NaifId = "-1000";
+
     /// <summary>The arguments of a propagation from the orbit <paramref name="from"/> <paramref name="values"/> at J2000 TDB.</summary>
     internal static string[] Propagate(string name, string output, string from, string values, string frame, string begin, string end, params string[] options) =>
     [
-        "propagate", name, "-K", "Data", "--output", output, "--from", from, "--orbit", values, "--center", "399", "--epoch", "0.0", "--frame", frame,
-        "--begin", begin, "--end", end, .. options
+        "propagate", name, "-K", "Data", "--output", output, "--naif-id", NaifId, "--from", from, "--orbit", values, "--center", "399", "--epoch", "0.0",
+        "--frame", frame, "--begin", begin, "--end", end, .. options
     ];
 
     /// <summary>The lines the command writes on success: the NAIF identifier of the spacecraft and the output directory.</summary>
     internal static string Written(string output) =>
-        $"NAIF id : -1000{Environment.NewLine}Output : {new DirectoryInfo(output).FullName}{Environment.NewLine}";
+        $"NAIF id : {NaifId}{Environment.NewLine}Output : {new DirectoryInfo(output).FullName}{Environment.NewLine}";
 
     [Fact]
     public async Task PropagateWithPerturbations()
@@ -250,7 +256,7 @@ public class PropagateTests
             Assert.Contains(maximum.ToString(CultureInfo.InvariantCulture), refused);
             Assert.False(Directory.Exists(output));
 
-            refused = CliRun.Fails(2, ["propagate", output, "-K", "Data", "--output", output, "--from", "state", "--orbit", "2000000.0 0.0 0.0 0.0 1600.0 0.0",
+            refused = CliRun.Fails(2, ["propagate", output, "-K", "Data", "--output", output, "--naif-id", NaifId, "--from", "state", "--orbit", "2000000.0 0.0 0.0 0.0 1600.0 0.0",
                 "--center", "301", "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "10.0", "--step", "1s", "--degree", (maximum + 1).ToString(CultureInfo.InvariantCulture)]);
             Assert.Contains(maximum.ToString(CultureInfo.InvariantCulture), refused);
             Assert.False(Directory.Exists(output));
@@ -360,7 +366,7 @@ public class PropagateTests
             ? ["--from", "tle", "--orbit", values.Split(',')[0], "--orbit", values.Split(',')[1]]
             : ["--from", activation switch { "s" => "state", "k" => "keplerian", _ => "equinoctial" }, "--orbit", values,
                 "--center", center.ToString(CultureInfo.InvariantCulture), "--epoch", "0.0", "--frame", frame];
-        string[] args = ["propagate", bodyName, "-K", "Data", "--output", output, .. orbit, "--begin", begin, "--end", stop, .. Legacy];
+        string[] args = ["propagate", bodyName, "-K", "Data", "--output", output, "--naif-id", NaifId, .. orbit, "--begin", begin, "--end", stop, .. Legacy];
         if (degree.HasValue)
         {
             args = [.. args, "--degree", degree.Value.ToString(CultureInfo.InvariantCulture)];
@@ -460,7 +466,7 @@ public class PropagateTests
         using (await Configuration.LockAsync())
         {
             // Act
-            res = CliRun.Ok(["propagate", "P675", "-K", "Data", "--output", outputDirectory, "--from", "tle", "--orbit", IssLine1, "--orbit", IssLine2,
+            res = CliRun.Ok(["propagate", "P675", "-K", "Data", "--output", outputDirectory, "--naif-id", NaifId, "--from", "tle", "--orbit", IssLine1, "--orbit", IssLine2,
                 "--begin", "2021-01-20T13:00:00Z", "--end", "2021-01-20T13:30:00Z", "--srp", .. LegacyDrag]);
 
             var tle = new OrbitalParameters.Tle("ISS", IssLine1, IssLine2);
@@ -632,7 +638,7 @@ public class PropagateTests
 
         using (await Configuration.LockAsync())
         {
-            var error = CliRun.Fails(2, ["propagate", "P675M", "-K", "Data", "--output", outputDirectory, "--from", "tle", "--orbit", IssLine1, "--orbit", IssLine2,
+            var error = CliRun.Fails(2, ["propagate", "P675M", "-K", "Data", "--output", outputDirectory, "--naif-id", NaifId, "--from", "tle", "--orbit", IssLine1, "--orbit", IssLine2,
                 "--center", "301", "--begin", "2021-01-20T13:00:00Z", "--end", "2021-01-20T13:30:00Z", "--step", "60s"]);
             Assert.Equal($"Error: --from tle: a TLE carries its centre (the Earth), its epoch and its frame (TEME); leave out --center, --epoch and --frame.{Environment.NewLine}", error);
         }
@@ -652,7 +658,7 @@ public class PropagateTests
         {
             string[] About(string center, params string[] options) =>
             [
-                "propagate", "PMOON", "-K", "Data", "--output", "PMOON", "--from", "state", "--orbit", "4000km 0 0 0 3km/s 0", "--center", center,
+                "propagate", "PMOON", "-K", "Data", "--output", "PMOON", "--naif-id", NaifId, "--from", "state", "--orbit", "4000km 0 0 0 3km/s 0", "--center", center,
                 "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "10.0", "--step", "1s", .. options
             ];
             Assert.Equal($"Error: --drag: the command has an atmosphere for the Earth and Mars only, the centre is 301.{Environment.NewLine}",

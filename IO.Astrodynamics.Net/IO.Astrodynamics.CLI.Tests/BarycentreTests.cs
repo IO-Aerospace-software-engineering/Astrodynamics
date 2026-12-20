@@ -286,7 +286,7 @@ public class BarycentreTests
                 ("--body", PropagateTests.Propagate("P842", output, "state", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "ICRF", "0.0", "60.0", "--body", given)),
                 ("--center", ["orbital-parameters-converter", "-K", "Data", "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
                     "--center", given, "--epoch", "0.0", "--frame", "ICRF", "--as", "keplerian"]),
-                ("--center", ["propagate", "P842", "-K", "Data", "--output", output, "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
+                ("--center", ["propagate", "P842", "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
                     "--center", given, "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0"])
             ];
 

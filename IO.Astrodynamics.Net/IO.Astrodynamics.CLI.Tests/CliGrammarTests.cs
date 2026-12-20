@@ -196,11 +196,11 @@ public class CliGrammarTests
         using (Configuration.Lock())
         {
             var writer = new OrderWriter();
-            var code = Program.Run(["propagate", "PV", "-K", "Data", "--output", "PV", "--from", "state", "--orbit", "6800km 0 0 0 7.6km/s 0",
+            var code = Program.Run(["propagate", "PV", "-K", "Data", "--output", "PV", "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", "6800km 0 0 0 7.6km/s 0",
                 "--center", "EARTH", "--epoch", "0", "--frame", "ICRF", "--begin", "0", "--end", "60", "--verbose"], writer, writer);
             Assert.Equal(0, code);
             Assert.StartsWith("Propagation in progress.", writer.ToString());
-            Assert.Contains("NAIF id : -1000", writer.ToString());
+            Assert.Contains($"NAIF id : {PropagateTests.NaifId}", writer.ToString());
         }
     }
 
