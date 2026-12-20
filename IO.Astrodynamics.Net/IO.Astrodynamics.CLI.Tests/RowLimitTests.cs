@@ -296,13 +296,15 @@ public class RowLimitTests
         {
             var result = CliRun.Run(Orientation("Data", "2023-05-11T00:00:00 TDB", "2023-05-14T00:00:00 TDB", "5s", ["--format", "csv"]));
             Assert.Equal(1, result.ExitCode);
-            Assert.StartsWith("Error: SPICE gives no transformation from ITRF93 to J2000 at 2023-05-1", result.Error);
+            Assert.Equal(
+                "Error: SPICE gives no transformation from ITRF93 to J2000 at 2023-05-12T00:01:10.0000000 TDB: PCK data required to compute the orientation of the body-fixed frame ITRF93 for epoch 2023 MAY 12 00:01:10.000 TDB were not found. If these data were to be provided by a binary PCK file, then it is possible that the PCK file does not have coverage for the specified body-fixed frame at the time of interest. If the data were to be provided by a text PCK file, then possibly the file does not contain data for the specified body-fixed frame. In either case it is possible that a required PCK file was not loaded at all." +
+                Environment.NewLine, result.Error);
             var rows = result.Out.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal("epoch,frame,qw,qx,qy,qz,wx_rad_s,wy_rad_s,wz_rad_s", rows[0]);
             Assert.True(rows.Length > CliRows.BatchSize + 1, $"{rows.Length} rows");
 
             // Every epoch before the one that failed, the batch that failed included
-            var failed = Time.Parse(result.Error["Error: SPICE gives no transformation from ITRF93 to J2000 at ".Length..][..31]);
+            var failed = Time.Parse("2023-05-12T00:01:10 TDB");
             var expected = new Window(Time.Parse("2023-05-11T00:00:00 TDB"), failed).Sample(TimeSpan.FromSeconds(5.0)).Where(x => x < failed).ToArray();
             Assert.Equal(expected.Length, rows.Length - 1);
             Assert.Equal(expected[^1].ToString(), rows[^1].Split(',')[0]);

@@ -134,7 +134,11 @@ The standard output holds the data only. Each error is one line on the standard 
 `--verbose` adds its trace. On Linux and macOS a standard output that is a pipe is written in blocks of 64 KB and when
 the command ends, rather than line by line, so that a reader that closes it is seen
 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043)); a terminal and a file are
-written as before.
+written as before. Every command whose standard output its reader closed before the end of the output (`| head` of an
+output above 64 KB, a window search included) ends with exit code 1 and the line
+`Error: the standard output was closed by its reader (a broken pipe): the command stopped before its end.` (up to
+13.0.0 it ended with exit code 0); an output that fits in the pipe's buffer may end either way, as the reader closes
+it before or after the last write. A script under `set -o pipefail` that pipes a command into `head` reads that exit code.
 
 | Exit code | Meaning |
 |---|---|

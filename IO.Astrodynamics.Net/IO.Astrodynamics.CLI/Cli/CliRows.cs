@@ -71,8 +71,8 @@ internal static class CliRows
         var end = window.EndDate;
         long stepTicks = step.Ticks;
 
-        // The bound of Window.Sample: the number of steps from the start to the calendar's last tick
-        long maximumIndex = (DateTime.MaxValue.Ticks - start.DateTime.Ticks) / stepTicks;
+        // The bound and the points of Window.Sample, the library's own
+        long maximumIndex = Window.SampleMaximumIndex(start, stepTicks);
 
         // The last index whose point is not after the end: the start (index 0) is not
         long low = 0;
@@ -80,7 +80,7 @@ internal static class CliRows
         while (low < high)
         {
             long middle = low + (high - low + 1) / 2;
-            if (start.Add(TimeSpan.FromTicks(stepTicks * middle)) > end)
+            if (Window.SamplePoint(start, stepTicks, middle) > end)
             {
                 high = middle - 1;
             }
