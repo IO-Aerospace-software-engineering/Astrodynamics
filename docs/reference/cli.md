@@ -94,7 +94,7 @@ name, and their sites are those of the kernels.
   TDB, TAI and GPS (the grammar of `Time.Parse`, [time and windows](time-and-windows.md)). A date, a day of year or a
   Julian date that names no scale, without `Z`, an offset or a tag, is refused by every option that takes an epoch
   (`--begin`, `--end`, `--epoch`, `--target-epoch`) and by the epoch of `time-converter`, with exit code 2 and a message
-  that names the option and gives both readings:
+  that names the option and gives both readings (the `Z` form alone for a second 60, which only UTC holds):
 
   ```text
   $ astro time-converter 2024-01-01 --to utc

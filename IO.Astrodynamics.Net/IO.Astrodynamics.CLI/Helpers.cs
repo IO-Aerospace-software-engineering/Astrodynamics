@@ -337,7 +337,7 @@ public class Helpers
         bool asTdb = Time.TryParse(epoch, TimeScale.TDB, out var tdb);
         if (asUtc || asTdb)
         {
-            throw new FormatException(UntaggedEpochMessage(epoch, asUtc ? utc : tdb));
+            throw new FormatException(UntaggedEpochMessage(epoch, asUtc ? utc : null, asTdb ? tdb : null));
         }
 
         throw new FormatException(
@@ -346,10 +346,14 @@ public class Helpers
 
     /// <summary>
     /// The message of an epoch that names no scale (#1040), with the two readings it may have meant: a Julian date followed
-    /// by UTC or TDB, a calendar or day of year written as its calendar with <c>Z</c> or with a TDB tag (with <c>Z</c> only
-    /// for a second 60, which only UTC holds).
+    /// by UTC or TDB, a calendar or day of year written as its calendar with <c>Z</c> or with a TDB tag. A UTC reading inside
+    /// a leap second is written with its second 60, beside the TDB reading when there is one (a fraction that rounds up
+    /// into the leap second), alone otherwise (a second 60, which only UTC holds).
     /// </summary>
-    private static string UntaggedEpochMessage(string epoch, Time read)
+    /// <param name="epoch">The text given.</param>
+    /// <param name="utc">Its UTC reading, null when there is none.</param>
+    /// <param name="tdb">Its TDB reading, null when there is none.</param>
+    private static string UntaggedEpochMessage(string epoch, Time? utc, Time? tdb)
     {
         string text = epoch.Trim();
         if (JulianDateMark.IsMatch(text))
@@ -357,14 +361,19 @@ public class Helpers
             return $"'{epoch}' names no time scale: add a tag, UTC ({text} UTC) or TDB ({text} TDB).";
         }
 
-        // A second 60 read as UTC is the instant inside a leap second, a TAI time, whose UTC label is 23:59:60 (LS1 of #616)
-        if (read.Scale == TimeScale.TAI)
+        // A UTC reading inside a leap second is a TAI time, whose UTC label is 23:59:60 (LS1 of #616)
+        if (utc is { Scale: TimeScale.TAI } inLeapSecond)
         {
-            return $"'{epoch}' names no time scale: add Z for UTC ({TimeScaleConversions.LeapSecondText(read, ".FFFFFFF")}Z), the one scale whose second 60 is a leap second.";
+            string leapSecond = TimeScaleConversions.LeapSecondText(inLeapSecond, ".FFFFFFF") + "Z";
+            return tdb is { } tdbReading
+                ? $"'{epoch}' names no time scale: add Z for UTC ({leapSecond}) or a tag ({Calendar(tdbReading)} TDB)."
+                : $"'{epoch}' names no time scale: add Z for UTC ({leapSecond}), the one scale whose second 60 is a leap second.";
         }
 
-        string calendar = read.DateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+        string calendar = Calendar((utc ?? tdb)!.Value);
         return $"'{epoch}' names no time scale: add Z for UTC ({calendar}Z) or a tag ({calendar} TDB).";
+
+        static string Calendar(Time time) => time.DateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
     }
 
     /// <summary>The mark of a Julian date, JD, in any case.</summary>

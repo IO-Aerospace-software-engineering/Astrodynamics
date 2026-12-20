@@ -124,7 +124,7 @@ public class TimeConverterOptionsTests
         {
             Assert.Equal($"2000-01-01T11:43:20.0000000 TDB{Environment.NewLine}", CliRun.Ok("time-converter", "-1000"));
             Assert.Equal($"-1000 UTC{Environment.NewLine}", CliRun.Ok("time-converter", "-1000 UTC", "--to", "utc", "--format", "seconds"));
-            Assert.StartsWith("Error: epoch: 'tomorrow' is not an epoch", CliRun.Fails(2, "time-converter", "tomorrow"));
+            Assert.Equal(EpochInputTests.NotAnEpoch("epoch", "tomorrow"), CliRun.Fails(2, "time-converter", "tomorrow"));
         }
     }
 
@@ -174,7 +174,7 @@ public class TimeConverterOptionsTests
             }
 
             // A second 60 of no leap second stays an input error, the command's message of an epoch it cannot read
-            Assert.StartsWith("Error: epoch: '2015-12-31T23:59:60.5Z' is not an epoch",
+            Assert.Equal(EpochInputTests.NotAnEpoch("epoch", "2015-12-31T23:59:60.5Z"),
                 CliRun.Fails(2, "time-converter", "2015-12-31T23:59:60.5Z"));
         }
     }

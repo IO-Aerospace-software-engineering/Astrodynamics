@@ -77,7 +77,8 @@ public class EpochInputTests
     /// that takes an epoch and by the argument of <c>time-converter</c>, the message naming the option and giving the
     /// epoch with Z and with a TDB tag (#1040, decided by S. Guillet, 2026-12-20): it was read as TDB, 69.18 s from the
     /// UTC instant in 2024, with exit code 0 and nothing on the standard error. A second 60, which only UTC holds, gets
-    /// the Z form alone.
+    /// the Z form alone; a fraction that rounds up into a leap second gets the leap second with Z and its TDB reading,
+    /// the next day with a TDB tag.
     /// </summary>
     [Theory]
     [InlineData("2024-01-01", "add Z for UTC (2024-01-01T00:00:00Z) or a tag (2024-01-01T00:00:00 TDB).")]
@@ -88,6 +89,7 @@ public class EpochInputTests
     [InlineData("2460310.5 JD", "add a tag, UTC (2460310.5 JD UTC) or TDB (2460310.5 JD TDB).")]
     [InlineData("JD 2460310.5", "add a tag, UTC (JD 2460310.5 UTC) or TDB (JD 2460310.5 TDB).")]
     [InlineData("2016-12-31T23:59:60.5", "add Z for UTC (2016-12-31T23:59:60.5Z), the one scale whose second 60 is a leap second.")]
+    [InlineData("2016-12-31T23:59:59.99999999", "add Z for UTC (2016-12-31T23:59:60Z) or a tag (2017-01-01T00:00:00 TDB).")]
     public void AnEpochThatNamesNoScale_IsRefusedByEveryEpochArgument(string epoch, string howToName)
     {
         using (Configuration.Lock())
@@ -164,7 +166,7 @@ public class EpochInputTests
     {
         using (Configuration.Lock())
         {
-            Assert.StartsWith($"Error: epoch: '{epoch}' is not an epoch", CliRun.Fails(2, "time-converter", epoch, "-t", "-e"));
+            Assert.Equal(NotAnEpoch("epoch", epoch), CliRun.Fails(2, "time-converter", epoch, "-t", "-e"));
         }
     }
 
@@ -204,11 +206,18 @@ public class EpochInputTests
     {
         using (Configuration.Lock())
         {
-            var error = CliRun.Fails(2, "time-converter", epoch, "--to", "tdb", "--format", "iso");
-            Assert.StartsWith($"Error: epoch: '{epoch}' is not an epoch", error);
-            Assert.Contains("Julian date", error);
+            Assert.Equal(NotAnEpoch("epoch", epoch), CliRun.Fails(2, "time-converter", epoch, "--to", "tdb", "--format", "iso"));
+            Assert.Equal(NotAnEpoch("--begin", epoch),
+                CliRun.Fails(2, "ephemeris", "399", "10", "-K", "Data", "--begin", epoch, "--end", "2024-01-01T00:01:00 TDB", "--step", "60s"));
         }
     }
+
+    /// <summary>
+    /// The error of an epoch of no form the tool reads, given to <paramref name="argument"/>: the forms it reads, each with
+    /// an example, and the scale tags.
+    /// </summary>
+    internal static string NotAnEpoch(string argument, string epoch) =>
+        $"Error: {argument}: '{epoch}' is not an epoch: seconds from J2000 with an optional scale tag, TDB without one (631152000.0 UTC), an ISO 8601 date or a day of year with an optional time then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-172T12:00:00 TT), or a Julian date then a scale tag (2458850.0 JD UTC); the scale tags are UTC, TT, TDT, TDB, TAI and GPS.{Environment.NewLine}";
 
     private static string Convert(string epoch, string to, string format)
     {
