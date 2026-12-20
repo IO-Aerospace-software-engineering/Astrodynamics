@@ -152,8 +152,8 @@ default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier 
 -1, the library's range of a spacecraft; -1000 before
 [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
 Cosmographia scenario in `--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
-command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, whose SPK it writes byte for
-byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
+command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, and with `--naif-id -1000`
+the identifier it wrote, whose SPK it writes byte for byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
 an input error, and so are `--drag` about another centre than the Earth and Mars, a `--body` that is the centre, a mass
 or an area of 0 or less, a negative drag coefficient, a name that is not a portable file name (a `/`, `\`, `:` or another character
 Windows refuses, a trailing dot or space, a device name such as CON or NUL; the rule of the
@@ -166,12 +166,19 @@ above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 The frame kernel of a run maps its name to its identifier (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`), so two outputs of one
 identifier cannot be loaded together: SPICE maps both names to that identifier and reads the SPK loaded last under both
 ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)). Give each spacecraft its own
-`--naif-id`. Once the kernels are loaded, before the propagation, the command refuses with exit code 2 a name SPICE
-already gives to another identifier (`SpiceApi.TryGetNaifId`, its built-in names included, such as `EARTH`; the message
-names `name` and the identifier, which it suggests as `--naif-id` only for an earlier output, whose frame kernel the
-loaded kernels hold: the frame of that identifier named `<NAME>_FRAME`) and an identifier whose spacecraft frame (the identifier × 1000) the loaded kernels define
-under another name than `<NAME>_FRAME`, the frame of another spacecraft (`--naif-id`, a free identifier suggested). The
-same name with the same identifier runs: a spacecraft written again to another `--output` with its earlier output
+`--naif-id`. Once the kernels are loaded, before the propagation, the command refuses with exit code 2:
+
+- a name SPICE already gives to another identifier (`SpiceApi.TryGetNaifId`, its built-in names included, such as
+  `EARTH`); the message names `name` and the identifier, which it suggests as `--naif-id` only for an earlier output,
+  whose frame kernel the loaded kernels hold (the frame of that identifier named `<NAME>_FRAME`);
+- an identifier whose spacecraft frame (the identifier × 1000) the loaded kernels define under another name than
+  `<NAME>_FRAME`, the frame of another spacecraft (`--naif-id`, a free identifier suggested);
+- an identifier SPICE already names otherwise (`bodc2n_c`), a built-in spacecraft such as GEOTAIL (-1) or CASSINI (-82)
+  or a name of the loaded kernels, given to a spacecraft whose name SPICE does not map to it: the built-in name would read
+  the spacecraft written (`--naif-id`, the nearest identifier SPICE does not name suggested). A built-in name with its
+  own identifier (`propagate Cassini --naif-id -82`) runs.
+
+The same name with the same identifier runs: a spacecraft written again to another `--output` with its earlier output
 loaded. Written again in place, to the `--output` given with `-K`, it is refused by the export after the propagation
 (exit code 1, above). The check sees the kernels loaded only: give the earlier outputs with `-K` for it to see them.
 
@@ -188,7 +195,9 @@ geodetic normal ([Sites](sites.md#illumination),
 ## Migrating from 10.x
 
 11.0.0 keeps no positional form of 10.x but the aliases of `time-converter` (`-t -u -l -j -e -d`). Each command of 10.x
-and its form in 11.0.0 (`k` the kernels, `B` and `E` the window, `T` an epoch):
+and its form in 11.0.0 (`k` the kernels, `B` and `E` the window, `T` an epoch), `propagate` with the `--naif-id` it
+requires since [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), -1000 the
+identifier 10.x wrote:
 
 ```text
 ephemeris k 301 399 B E 00:01:00 ICRF LT -k
@@ -216,10 +225,10 @@ orbital-parameters-converter k 399 "<line 1>,<line 2>" T0 ICRF -t --to-keplerian
 orbital-parameters-converter -K k --from tle --orbit "<line 1>" --orbit "<line 2>" --as keplerian
 
 propagate k Sat 399 "x y z vx vy vz" T0 ICRF B E out -r -a -n 20 100 1 0.3 10 301
-propagate Sat -K k --output out --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --integrator vv --step 1s --cd 0.3 --atmosphere standard
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --integrator vv --step 1s --cd 0.3 --atmosphere standard
 
 propagate k Sat 301 "x y z vx vy vz" T0 ICRF B E out
-propagate Sat -K k --output out --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --integrator vv --step 1s --cd 0.3
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --integrator vv --step 1s --cd 0.3
 
 find-windows-from-distance-constraint k 399 301 "<" 400000000 B E 1.00:00:00 LT
 find-windows-from-distance-constraint 399 301 -K k --relation "<" --value 400000km --begin B --end E --step 1d --aberration LT
@@ -632,7 +641,7 @@ Arguments:
 
 Options:
   --output <directory>                        Directory of the kernels and the Cosmographia scenario written (Required)
-  --naif-id <id>                              NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one the loaded kernels give to another name is refused (Required)
+  --naif-id <id>                              NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one SPICE gives to another name, built in or by the loaded kernels, is refused (Required)
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE

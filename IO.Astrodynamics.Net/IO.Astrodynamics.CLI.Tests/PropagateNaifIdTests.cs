@@ -162,6 +162,57 @@ public class PropagateNaifIdTests
     }
 
     /// <summary>
+    /// An identifier SPICE names built in (GEOTAIL, -1; CASSINI, -82), given to a spacecraft of another name, is refused
+    /// naming --naif-id and suggesting the nearest identifier SPICE does not name: the kernels written would give it to both
+    /// names, and the built-in name would read the spacecraft written (#1031, review). Nothing is written.
+    /// </summary>
+    [Theory]
+    [InlineData("-1", "-2")]
+    [InlineData("-82", "-83")]
+    public async Task BuiltInIdentifier_IsRefused(string naifId, string suggested)
+    {
+        using (await Configuration.LockAsync())
+        {
+            var output = Path.Combine(Path.GetTempPath(), "propagate-naif-builtin-id-" + Guid.NewGuid().ToString("N"));
+            var error = CliRun.Fails(2, Propagate("Mine", output, Leo, naifId));
+            Assert.Equal(
+                $"Error: --naif-id: SPICE already gives the NAIF identifier {naifId} a name, built in or by the loaded kernels, not 'MINE': " +
+                $"the kernels written would give it to both; give another --naif-id, {suggested} for instance.{Environment.NewLine}", error);
+            Assert.False(Directory.Exists(output));
+        }
+    }
+
+    /// <summary>
+    /// A built-in name with its own built-in identifier (CASSINI, -82) runs: the name is mapped to the identifier already,
+    /// and the spacecraft written is read by both.
+    /// </summary>
+    [Fact]
+    public async Task BuiltInNameWithItsIdentifier_Runs()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-naif-");
+        var output = Path.Combine(root.FullName, "out");
+        try
+        {
+            using (await Configuration.LockAsync())
+            {
+                Assert.Equal(Written(-82, output), CliRun.Ok(Propagate("Cassini", output, Leo, "-82")));
+                try
+                {
+                    Assert.Equal(Read("-82", output), Read("CASSINI", output));
+                }
+                finally
+                {
+                    Unload(output);
+                }
+            }
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>
     /// --naif-id is required (decided by S. Guillet, 2026-12-20: no default identifier): a run without it is an input error
     /// naming it, exit code 2, before anything is loaded or written; its help marks it required.
     /// </summary>
@@ -205,10 +256,13 @@ public class PropagateNaifIdTests
         }
     }
 
-    /// <summary>The ends of the range run, the SPK written under the identifier given, read by the name as by the identifier.</summary>
+    /// <summary>
+    /// Identifiers of the range SPICE does not name run, its lower end included (its upper end, -1, is SPICE's GEOTAIL), the
+    /// SPK written under the identifier given, read by the name as by the identifier.
+    /// </summary>
     [Theory]
     [InlineData("-1000", -1000)]
-    [InlineData("-1", -1)]
+    [InlineData("-2", -2)]
     [InlineData("-2147483", -2147483)]
     [InlineData(" -1234 ", -1234)]
     public async Task IdentifierGiven_NamesTheSpacecraftWritten(string naifId, int expected)

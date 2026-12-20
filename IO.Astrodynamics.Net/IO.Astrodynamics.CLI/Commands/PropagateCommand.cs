@@ -26,7 +26,7 @@ public class PropagateCommand
         string name,
         [Option("output", ValueName = "directory", Description = "Directory of the kernels and the Cosmographia scenario written")]
         string output,
-        [Option("naif-id", ValueName = "id", Description = "NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one the loaded kernels give to another name is refused")]
+        [Option("naif-id", ValueName = "id", Description = "NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one SPICE gives to another name, built in or by the loaded kernels, is refused")]
         string naifId,
         OrbitOptions orbit,
         KernelOptions kernels,
@@ -164,16 +164,19 @@ public class PropagateCommand
     /// (#1031): its name mapped to another identifier (<see cref="SpiceApi.TryGetNaifId"/>, <c>bodn2c_c</c>: SPICE's
     /// built-in names and those of the loaded kernels, in any case, blanks ignored), or its identifier given to another
     /// spacecraft, whose frame kernel, written by the library, defines the frame of id NaifId × 1000 under another name
-    /// than <c>&lt;NAME&gt;_FRAME</c> (<see cref="SpiceApi.KernelFrameNameOf"/>, <c>frmnam_c</c>). Two outputs of one
-    /// identifier loaded together map both names to it, and SPICE reads the SPK loaded last under both (#1031). The same
-    /// name with the same identifier, a spacecraft written again to another directory with its earlier output loaded,
-    /// passes (in place, the export refuses to replace a directory SPICE holds). An output not loaded is not seen, nor a
-    /// body name the kernels give to the identifier without that frame.
+    /// than <c>&lt;NAME&gt;_FRAME</c> (<see cref="SpiceApi.KernelFrameNameOf"/>, <c>frmnam_c</c>), or its identifier given
+    /// a name by SPICE otherwise (<see cref="SpiceApi.SpiceNamesId"/>, <c>bodc2n_c</c>: a built-in spacecraft such as
+    /// GEOTAIL, -1, or CASSINI, -82, or a name of the loaded kernels), unless its own name is mapped to it. Two outputs of
+    /// one identifier loaded together map both names to it, and SPICE reads the SPK loaded last under both (#1031); a
+    /// built-in name of the identifier would read the spacecraft written. The same name with the same identifier, a
+    /// spacecraft written again to another directory with its earlier output loaded, passes (in place, the export refuses
+    /// to replace a directory SPICE holds). An output not loaded is not seen.
     /// </summary>
     internal static void CheckIdentity(int naifId, string name)
     {
         var spiceName = name.Trim().ToUpperInvariant();
-        if (SpiceApi.Instance.TryGetNaifId(spiceName, out var namedId) && namedId != naifId)
+        var nameKnown = SpiceApi.Instance.TryGetNaifId(spiceName, out var namedId);
+        if (nameKnown && namedId != naifId)
         {
             // The identifier of the name is suggested only for an earlier output, whose frame kernel the loaded kernels
             // define, the frame NaifId × 1000 named <NAME>_FRAME; a name SPICE gives otherwise (built in, such as EARTH or
@@ -195,6 +198,16 @@ public class PropagateCommand
                 $"(its frame {(naifId * 1000).ToString(CultureInfo.InvariantCulture)} is {frameName}, not {ownFrameName}), and two outputs of one " +
                 $"identifier cannot be loaded together; give another --naif-id, {FreeSpacecraftId(naifId).ToString(CultureInfo.InvariantCulture)} for instance.");
         }
+
+        // The name is not mapped to the identifier (were it, the check above passed it to another identifier): an
+        // identifier SPICE names otherwise, built in or by a kernel, would read the spacecraft written under that name
+        if (!nameKnown && SpiceApi.SpiceNamesId(naifId))
+        {
+            throw new CliInputException(
+                $"--naif-id: SPICE already gives the NAIF identifier {naifId.ToString(CultureInfo.InvariantCulture)} a name, built in or by the loaded kernels, " +
+                $"not '{spiceName}': the kernels written would give it to both; give another --naif-id, " +
+                $"{FreeSpacecraftId(naifId).ToString(CultureInfo.InvariantCulture)} for instance.");
+        }
     }
 
     /// <summary>
@@ -208,21 +221,24 @@ public class PropagateCommand
 
     /// <summary>
     /// The nearest identifier of a spacecraft after <paramref name="naifId"/>, downwards then upwards, whose frame
-    /// (NaifId × 1000) the loaded kernels do not define: the suggestion of <see cref="CheckIdentity"/>.
+    /// (NaifId × 1000) the loaded kernels do not define and to which SPICE gives no name: the suggestion of
+    /// <see cref="CheckIdentity"/>.
     /// </summary>
     private static int FreeSpacecraftId(int naifId)
     {
         for (var id = naifId - 1; id >= Spacecraft.MinimumNaifId; id--)
         {
-            if (!SpiceApi.KernelDefinesFrame(id * 1000)) return id;
+            if (IsFree(id)) return id;
         }
 
         for (var id = naifId + 1; id <= -1; id++)
         {
-            if (!SpiceApi.KernelDefinesFrame(id * 1000)) return id;
+            if (IsFree(id)) return id;
         }
 
         return naifId;
+
+        static bool IsFree(int id) => !SpiceApi.KernelDefinesFrame(id * 1000) && !SpiceApi.SpiceNamesId(id);
     }
 
     /// <summary>The settings of a propagation of the command, read before the kernels are loaded.</summary>
