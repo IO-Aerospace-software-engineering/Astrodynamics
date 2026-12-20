@@ -17,6 +17,47 @@ astro ephemeris -1000 EARTH -K kernels -K out --begin 0 --end 3600 --step 60s --
 astro propagate Sat -K kernels --output out --naif-id -1000 --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --epoch 0 --frame ICRF --begin 0 --end 86400 --drag
 ```
 
+## Options
+
+The options of a command are those its help lists, read from the command itself
+([#1034](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1034)). A flag (`--verbose`, `--drag`,
+`--srp`, `--help`, the aliases of `time-converter`) takes no value; every other option takes the next argument, or
+the value after `=` (`--begin=0`), and one given last without its value is an input error (`Error: --format requires a
+value.`). The short flags of `time-converter` can be bundled behind one minus sign (`-tj`). An option the command does
+not take, a misspelled flag included, is an input error, exit code 2, that names it as typed, with the options of the
+command it is near (an edit distance of 2 or less, or the one option it begins) and the help to read:
+
+```text
+$ astro ephemeris 399 10 -K kernels --begn 2024-01-01T00:00:00Z --end 2024-01-01T00:01:00Z --step 60s
+Error: Unknown option '--begn' for ephemeris; did you mean '--begin'? See 'astro ephemeris --help'.
+```
+
+A line of options and their values alone names no command: it is read against the options of the tool itself, `--help`
+and `--version`, so `astro --begn 2024-01-01` gives `Error: Unknown option '--begn'. See 'astro --help'.` In 13.0.0 and
+before, such an option was reported joined to its value (`Unknown option 'begn=2024-01-01T00:00:00Z'`), and a misspelled
+flag took the next argument as its value, or, given last, was said to require one.
+
+Each option that takes a value is given once
+([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033)): given twice or more, in its
+long form or its `=value` form, even with equal values, it is an input error, exit code 2, that names it and its values
+in the order given, `twice` or `3 times`:
+
+```text
+$ astro orbital-parameters-converter -K kernels --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --center MOON --epoch 0 --frame ICRF --as state
+Error: --center is given twice (EARTH, MOON): give it once.
+```
+
+The options whose value ends with `...` in the help are repeatable: `-K` (`--kernels`), `--orbit` (the two lines of a
+TLE) and `--body`. A flag given again changes nothing and is accepted (`--verbose --verbose`, `-t -t`), unless one of
+its occurrences gives a value (`--to-utc=false`, which the tool reads, the last winning): it is then a value given more
+than once, a bare occurrence read as `true` (`Error: --to-utc is given twice (true, false): give it once.`). The aliases of
+`time-converter` are options of their own: `--to utc --to tai` is an option given twice, and `--to utc -t` keeps its
+message, `Error: Two scales are asked for: utc and tdb. Give one.` A bundle of short flags that holds `-h` (`-th`) is the
+help, as `-h` alone. A command the tool does not know is reported with its similar commands, whatever options follow it.
+In 13.0.0 and before, the last value of an option given twice was taken silently (`--center EARTH --center MOON` converted
+about the Moon), `-th` was refused (`Error: -th requires a value.`), and an unknown command followed by an option given
+last without its value (`astro ephemris 399 10 --begn`) was reported as `Error: --begn requires a value.`
+
 ## Kernels
 
 `-K` (`--kernels`) gives a kernel file, a meta-kernel or a directory of kernels; it is repeatable, and the paths of the
@@ -161,7 +202,7 @@ change the exit code: the run goes on, and ends with exit code 0, or with the ex
 |---|---|
 | 0 | Success, and the help and the version |
 | 1 | An error of the library or of SPICE: a read outside the coverage of the kernels, a search SPICE cannot run |
-| 2 | An argument the command cannot read: an unknown command, option, object, frame, value or unit, a missing argument, two options that exclude each other |
+| 2 | An argument the command cannot read: an unknown command, option, object, frame, value or unit, a missing argument, two options that exclude each other, an option that takes one value given twice |
 | 3 | The kernels: none given, a path that does not exist, a file SPICE refuses |
 
 ### A state the kernels do not cover
@@ -323,7 +364,10 @@ a run with `--drag` about the Earth). A positional argument a command does not t
 ## Commands
 
 The help of each command, as `astro <command> --help` writes it (generated from the tool and compared with it by
-`CliPageTests`).
+`CliPageTests`). It lists the arguments a command takes, and no other: in 13.0.0 and before, every usage line but the
+root's ended with `unexpected0 ... unexpectedN` and its `Arguments` listed `unexpected`, the catch-all that collects the
+positional arguments a command refuses
+([#1042](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1042)).
 
 <!-- generated: astro --help -->
 ```text
@@ -356,14 +400,13 @@ Options:
 
 <!-- generated: astro ephemeris --help -->
 ```text
-Usage: astro ephemeris [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--as <state|keplerian|equinoctial>] [--help] target observer unexpected0 ... unexpectedN
+Usage: astro ephemeris [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--as <state|keplerian|equinoctial>] [--help] target observer
 
 The states of a target relative to an observer over a window, as state vectors, Keplerian or equinoctial elements
 
 Arguments:
-  0: target        Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: target      Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   -K, --kernels <path>...               A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -383,14 +426,13 @@ Options:
 
 <!-- generated: astro sub-point --help -->
 ```text
-Usage: astro sub-point [--kernels <path>...] [--eop <file>] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|shape|wgs84|grs80>] [--method <intercept|near-point>] [--help] object body unexpected0 ... unexpectedN
+Usage: astro sub-point [--kernels <path>...] [--eop <file>] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--as <planetocentric|planetodetic|cartesian>] [--datum <body|shape|wgs84|grs80>] [--method <intercept|near-point>] [--help] object body
 
 The sub-observer point of an object on a celestial body, in planetocentric, planetodetic or planetocentric cartesian coordinates
 
 Arguments:
-  0: object        Object projected, a celestial body or a spacecraft: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: body          Celestial body onto which the object is projected: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: object    Object projected, a celestial body or a spacecraft: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: body      Celestial body onto which the object is projected: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   -K, --kernels <path>...                         A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -409,15 +451,14 @@ Options:
 
 <!-- generated: astro angular-separation --help -->
 ```text
-Usage: astro angular-separation [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--help] observer first second unexpected0 ... unexpectedN
+Usage: astro angular-separation [--kernels <path>...] [--epoch <epoch>] [--aberration <correction>] [--format <text|csv|json>] [--verbose] [--help] observer first second
 
 The angle between two objects seen from an observer, in rad
 
 Arguments:
-  0: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: first         First object: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: second        Second object: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  3: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: first       First object: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  2: second      Second object: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   -K, --kernels <path>...      A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -432,13 +473,12 @@ Options:
 
 <!-- generated: astro orientation --help -->
 ```text
-Usage: astro orientation [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object unexpected0 ... unexpectedN
+Usage: astro orientation [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object
 
 The orientations of a celestial body or a spacecraft relative to a frame over a window: the rotation from the frame and the angular velocity
 
 Arguments:
-  0: object        Celestial body, or spacecraft read from its CK: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: object    Celestial body, or spacecraft read from its CK: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -457,14 +497,13 @@ Options:
 
 <!-- generated: astro find-windows-from-coordinate-constraint --help -->
 ```text
-Usage: astro find-windows-from-coordinate-constraint [--system <system>] [--coordinate <coordinate>] [--relation <relation>] [--value <value>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <value>] [--frame <frame>] [--help] observer target unexpected0 ... unexpectedN
+Usage: astro find-windows-from-coordinate-constraint [--system <system>] [--coordinate <coordinate>] [--relation <relation>] [--value <value>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <value>] [--frame <frame>] [--help] observer target
 
 The windows where a coordinate of a target seen from an observer meets a relation (CSPICE gfposc)
 
 Arguments:
-  0: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: target        Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: target      Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   --system <system>                    Coordinate system: RECTANGULAR, RA/DEC, GEODETIC or PLANETOGRAPHIC, in any case (the member name RaDec read too) (Required)
@@ -488,14 +527,13 @@ Options:
 
 <!-- generated: astro find-windows-from-distance-constraint --help -->
 ```text
-Usage: astro find-windows-from-distance-constraint [--relation <relation>] [--value <distance>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer target unexpected0 ... unexpectedN
+Usage: astro find-windows-from-distance-constraint [--relation <relation>] [--value <distance>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer target
 
 The windows where the distance of a target from an observer meets a relation (CSPICE gfdist)
 
 Arguments:
-  0: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: target        Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: target      Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   --relation <relation>                Relation: <, >, =, <=, >=, !, ABSMIN, ABSMAX, LOCMIN or LOCMAX, in any case (<= and >= are searched as < and >, whose windows are closed; ! is the window less the instants of =) (Required)
@@ -515,15 +553,14 @@ Options:
 
 <!-- generated: astro find-windows-from-occultation-constraint --help -->
 ```text
-Usage: astro find-windows-from-occultation-constraint [--target-shape <point|ellipsoid>] [--front-shape <point|ellipsoid>] [--occultation <full|annular|partial|any>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer target front unexpected0 ... unexpectedN
+Usage: astro find-windows-from-occultation-constraint [--target-shape <point|ellipsoid>] [--front-shape <point|ellipsoid>] [--occultation <full|annular|partial|any>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer target front
 
 The windows where a front body occults a target seen from an observer (CSPICE gfoclt)
 
 Arguments:
-  0: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: target        Target occulted: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: front         Front body, which occults the target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  3: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: target      Target occulted: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  2: front       Front body, which occults the target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   --target-shape <point|ellipsoid>            Shape of the target: point or ellipsoid (Required)
@@ -544,7 +581,7 @@ Options:
 
 <!-- generated: astro find-windows-from-fov-constraint --help -->
 ```text
-Usage: astro find-windows-from-fov-constraint [--target-frame <frame>] [--target-shape <point|ellipsoid>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer instrument target unexpected0 ... unexpectedN
+Usage: astro find-windows-from-fov-constraint [--target-frame <frame>] [--target-shape <point|ellipsoid>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] observer instrument target
 
 The windows where a target is in the field of view of an instrument of a spacecraft (CSPICE gftfov)
 
@@ -552,7 +589,6 @@ Arguments:
   0: observer      Spacecraft that carries the instrument: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
   1: instrument    Instrument: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
   2: target        Target: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  3: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
 
 Options:
   --target-frame <frame>               Body-fixed frame of the target (ITRF93, IAU_MOON, ...), which orients its ellipsoid (Required)
@@ -572,15 +608,14 @@ Options:
 
 <!-- generated: astro find-windows-from-illumination-constraint --help -->
 ```text
-Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--datum <body|shape|wgs84|grs80>] [--help] observer target source unexpected0 ... unexpectedN
+Usage: astro find-windows-from-illumination-constraint [--fixed-frame <frame>] [--site <"longitude latitude altitude">] [--angle <phase|incidence|emission>] [--relation <relation>] [--value <angle>] [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--adjust <angle>] [--datum <body|shape|wgs84|grs80>] [--help] observer target source
 
 The windows where an illumination angle at a site of a target body, seen from an observer, meets a relation (CSPICE gfilum)
 
 Arguments:
-  0: observer      Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: target        Target body of the site: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  2: source        Illumination source: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  3: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: observer    Observer: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  1: target      Target body of the site: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
+  2: source      Illumination source: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   --fixed-frame <frame>                     Body-fixed frame of the target (ITRF93, IAU_MOON, ...) (Required)
@@ -605,12 +640,9 @@ Options:
 
 <!-- generated: astro orbital-parameters-converter --help -->
 ```text
-Usage: astro orbital-parameters-converter [--as <state|keplerian|equinoctial>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--target-epoch <epoch>] [--target-frame <frame>] [--help] unexpected0 ... unexpectedN
+Usage: astro orbital-parameters-converter [--as <state|keplerian|equinoctial>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--target-epoch <epoch>] [--target-frame <frame>] [--help]
 
 Converts an orbit to a state vector, Keplerian or equinoctial elements, at an epoch and in a frame
-
-Arguments:
-  0: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
 
 Options:
   --as <state|keplerian|equinoctial>          Kind of the orbit written: state, keplerian or equinoctial (Required)
@@ -632,14 +664,13 @@ Options:
 
 <!-- generated: astro frame-converter --help -->
 ```text
-Usage: astro frame-converter [--kernels <path>...] [--epoch <epoch>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] from to unexpected0 ... unexpectedN
+Usage: astro frame-converter [--kernels <path>...] [--epoch <epoch>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--help] from to
 
 The orientation of a frame relative to another at an epoch: the rotation from the first and the angular velocity
 
 Arguments:
-  0: from          Frame converted from: ICRF (written J2000) or a frame of the library or of the loaded kernels (Required)
-  1: to            Frame converted to, as the first (Required)
-  2: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: from    Frame converted from: ICRF (written J2000) or a frame of the library or of the loaded kernels (Required)
+  1: to      Frame converted to, as the first (Required)
 
 Options:
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -654,13 +685,12 @@ Options:
 
 <!-- generated: astro time-converter --help -->
 ```text
-Usage: astro time-converter [--to-tdb] [--to-utc] [--to-local] [--to-julian] [--to-seconds-from-j2000] [--to-date-time] [--to <String>] [--format <String>] [--verbose] [--help] epoch unexpected0 ... unexpectedN
+Usage: astro time-converter [--to-tdb] [--to-utc] [--to-local] [--to-julian] [--to-seconds-from-j2000] [--to-date-time] [--to <String>] [--format <String>] [--verbose] [--help] epoch
 
 Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a format (iso, jd or seconds from J2000)
 
 Arguments:
-  0: epoch         Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; an epoch with a space is quoted (Required)
-  1: unexpected    Nothing: an epoch with a space is quoted ("2024-01-01T00:00:00 TAI")
+  0: epoch    Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; an epoch with a space is quoted (Required)
 
 Options:
   -t, --to-tdb                   Convert to TDB (alias of --to tdb)
@@ -679,13 +709,12 @@ Options:
 
 <!-- generated: astro celestial-body-info --help -->
 ```text
-Usage: astro celestial-body-info [--kernels <path>...] [--eop <file>] [--format <text|csv|json>] [--verbose] [--help] body unexpected0 ... unexpectedN
+Usage: astro celestial-body-info [--kernels <path>...] [--eop <file>] [--format <text|csv|json>] [--verbose] [--help] body
 
 The information of a celestial body: identifier, name, mass, GM, fixed frame, radii, flattening, J2 to J4
 
 Arguments:
-  0: body          Celestial body: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
-  1: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: body    Celestial body: a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13) (Required)
 
 Options:
   -K, --kernels <path>...     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
@@ -699,13 +728,12 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name unexpected0 ... unexpectedN
+Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
 Arguments:
-  0: name          Name of the spacecraft (Required)
-  1: unexpected    Nothing: a value with spaces is quoted, everything but the objects is an option
+  0: name    Name of the spacecraft (Required)
 
 Options:
   --output <directory>                        Directory of the kernels and the Cosmographia scenario written (Required)

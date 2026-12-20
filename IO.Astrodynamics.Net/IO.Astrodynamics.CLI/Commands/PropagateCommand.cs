@@ -19,6 +19,7 @@ using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class PropagateCommand
 {
     [Command("propagate", Description = "Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario")]
@@ -52,7 +53,7 @@ public class PropagateCommand
         string cd = null,
         [Option("body", ValueName = "body", Description = "A celestial body whose gravity acts as a third body, in addition to the centre: a NAIF identifier or a name SPICE knows; repeatable")]
         string[] body = null,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(outputOptions.Verbose, () =>

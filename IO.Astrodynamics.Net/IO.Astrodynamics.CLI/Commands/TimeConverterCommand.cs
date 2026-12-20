@@ -8,6 +8,7 @@ using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class TimeConverterCommand
 {
     public TimeConverterCommand()
@@ -53,7 +54,7 @@ public class TimeConverterCommand
         string format = null,
         [Option("verbose", Description = "Write the trace of an error after its message")]
         bool verbose = false,
-        [Argument("unexpected", Description = "Nothing: an epoch with a space is quoted (\"2024-01-01T00:00:00 TAI\")")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: an epoch with a space is quoted (\"2024-01-01T00:00:00 TAI\")")]
         string[] unexpected = null)
     {
         return CliContext.Execute(verbose, () => Convert(epoch, toTDB, toUTC, toLocal, toJulian, toSecondsFromJ2000, toDateTime, to, format, unexpected));
