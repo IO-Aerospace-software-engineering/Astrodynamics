@@ -335,14 +335,17 @@ public class RowLimitTests
     }
 
     /// <summary>
-    /// A reader that closes the output (<c>| head</c>) stops the command, exit code 1 and one line on the standard error,
-    /// within a batch: a window of ten million rows at 0.1 s, which would take minutes, ends at once.
+    /// A reader that closes the output (<c>| head</c>) stops the command within a batch, silently, exit code 141 (128 +
+    /// SIGPIPE, decided by S. Guillet, 2026-12-20), with <c>--verbose</c> too: a window of ten million rows at 0.1 s, which
+    /// would take minutes, ends at once.
     /// </summary>
     [Theory]
-    [InlineData("ephemeris", "csv")]
-    [InlineData("ephemeris", "text")]
-    [InlineData("orientation", "csv")]
-    public async Task AClosedOutput_StopsTheCommand(string command, string format)
+    [InlineData("ephemeris", "csv", false)]
+    [InlineData("ephemeris", "text", false)]
+    [InlineData("orientation", "csv", false)]
+    [InlineData("ephemeris", "csv", true)]
+    [InlineData("orientation", "text", true)]
+    public async Task AClosedOutput_StopsTheCommand_Silently(string command, string format, bool verbose)
     {
         using (await Configuration.LockAsync())
         {
@@ -363,14 +366,13 @@ public class RowLimitTests
             var error = new StringWriter();
             Func<string, string, string, string, string[], string[]> build = command == "ephemeris" ? Ephemeris : Orientation;
             var watch = Stopwatch.StartNew();
-            var code = Program.Run(build("Data", "2023-01-01T00:00:00 TDB", "2023-01-12T13:46:39.9 TDB", "0.1s", ["--format", format, "--max-rows", "none"]), output, error);
+            string[] options = verbose ? ["--format", format, "--max-rows", "none", "--verbose"] : ["--format", format, "--max-rows", "none"];
+            var code = Program.Run(build("Data", "2023-01-01T00:00:00 TDB", "2023-01-12T13:46:39.9 TDB", "0.1s", options), output, error);
             watch.Stop();
             await reader;
 
-            Assert.Equal(1, code);
-            Assert.Equal(
-                $"Error: the standard output was closed by its reader (a broken pipe): the command stopped before its end.{Environment.NewLine}",
-                error.ToString());
+            Assert.Equal(141, code);
+            Assert.Equal(string.Empty, error.ToString());
             Assert.Equal(3, lines.Count);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"{watch.Elapsed}");
         }
@@ -404,6 +406,107 @@ public class RowLimitTests
                 Assert.Equal(expected.Error, error.ToString());
                 Assert.Equal(expected.Out, await reader);
                 Assert.True(expected.Out.Length > 1000, expected.Out);
+            }
+        }
+    }
+
+    /// <summary>A pipe its reader closed before the run: every write fails, as on a pipe without a reader (EPIPE).</summary>
+    private sealed class ClosedPipe : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Broken pipe");
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    public static TheoryData<string[]> RunsThatWrite()
+    {
+        string[][] runs =
+        [
+            Ephemeris("Data", "2023-01-01T00:00:00 TDB", "2023-01-01T01:00:00 TDB", "60s", "--format", "csv"),
+            Ephemeris("Data", "2023-01-01T00:00:00 TDB", "2023-01-01T01:00:00 TDB", "60s", "--verbose"),
+            Orientation("Data", "2023-01-01T00:00:00 TDB", "2023-01-01T01:00:00 TDB", "60s", "--format", "csv"),
+            // A window search, a command that writes one record and one that converts
+            [
+                "find-windows-from-distance-constraint", "399", "301", "-K", "Data", "--relation", ">", "--value", "400000000",
+                "--begin", "2024-03-01T00:00:00", "--end", "2024-03-21T00:00:00", "--step", "10d", "--verbose"
+            ],
+            ["celestial-body-info", "399", "-K", "Data", "--format", "json"],
+            ["time-converter", "2024-01-01T00:00:00Z", "-t", "-d"],
+            // The help and the version, which no command writes
+            ["--help"],
+            ["ephemeris", "--help"],
+            ["--version"]
+        ];
+        var data = new TheoryData<string[]>();
+        foreach (var run in runs)
+        {
+            data.Add(run);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Every run that writes on an output its reader closed ends silently with exit code 141 (decided by S. Guillet,
+    /// 2026-12-20), a command, a window search, the help and the version alike.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RunsThatWrite))]
+    public void AnOutputClosedBeforeTheRun_EndsItSilently(string[] args)
+    {
+        using (Configuration.Lock())
+        {
+            var expected = CliRun.Run(args);
+            Assert.Equal(0, expected.ExitCode);
+            Assert.NotEqual(string.Empty, expected.Out);
+
+            var error = new StringWriter();
+            var code = Program.Run(args, CliStandardOutput.Writer(new ClosedPipe()), error);
+            Assert.Equal(141, code);
+            Assert.Equal(string.Empty, error.ToString());
+        }
+    }
+
+    /// <summary>
+    /// A run that writes nothing on its output keeps its exit code and its message when its reader closed it: an argument
+    /// the command cannot read, kernels it cannot load.
+    /// </summary>
+    [Fact]
+    public void AnOutputClosedBeforeTheRun_KeepsTheErrorOfARunThatWritesNothing()
+    {
+        using (Configuration.Lock())
+        {
+            foreach (var (args, exitCode) in new[]
+                     {
+                         (Ephemeris("Data", "2023-01-01T00:00:00 TDB", "2023-01-01T01:00:00 TDB", "0s"), 2),
+                         (Ephemeris(NoKernels, "2023-01-01T00:00:00 TDB", "2023-01-01T01:00:00 TDB", "60s"), 3)
+                     })
+            {
+                var expected = CliRun.Run(args);
+                Assert.Equal(exitCode, expected.ExitCode);
+                Assert.Equal(string.Empty, expected.Out);
+
+                var error = new StringWriter();
+                var code = Program.Run(args, CliStandardOutput.Writer(new ClosedPipe()), error);
+                Assert.Equal(exitCode, code);
+                Assert.Equal(expected.Error, error.ToString());
             }
         }
     }

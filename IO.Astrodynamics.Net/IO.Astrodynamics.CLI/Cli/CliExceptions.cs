@@ -33,14 +33,13 @@ internal sealed class CliKernelException : Exception
 }
 
 /// <summary>
-/// The reader of the standard output closed it (a broken pipe, <c>| head</c>): the command stops, exit code 1, the rows
-/// it has not written are not read (#1043).
+/// The reader of the standard output closed it (a broken pipe, <c>| head</c>): the command stops silently, exit code 141
+/// (<see cref="CliContext.OutputClosed"/>), the rows it has not written are not read (#1043).
 /// </summary>
 internal sealed class CliOutputClosedException : Exception
 {
-    internal const string Text = "the standard output was closed by its reader (a broken pipe): the command stopped before its end.";
-
-    public CliOutputClosedException(Exception innerException) : base(Text, innerException)
+    public CliOutputClosedException(Exception innerException)
+        : base("the standard output was closed by its reader (a broken pipe)", innerException)
     {
     }
 }
