@@ -182,15 +182,18 @@ See [The datum of the coordinates](sites.md#the-datum-of-the-coordinates).
 
 ## Output
 
-Every command but `propagate` and `time-converter` writes its data in three formats, chosen by `--format`, from one
-list of fields per kind of data, so that the three name the same fields in the same order and give the same values
+Every command writes its data in three formats, chosen by `--format`, from one list of fields per kind of data, so that
+the three name the same fields in the same order and give the same values
 ([#1036](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1036),
-[#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039), decided by S. Guillet,
+[#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039),
+[#1037](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1037),
+[#1041](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1041), decided by S. Guillet,
 2026-12-20):
 
 - `text`, the default, for a reader: one line per row or record, each field `Label (unit) : value`, the fields
-  separated by two spaces. `celestial-body-info` writes the library's table of its body and the window searches one
-  line `From <start> to <end> - Length <length>` per window, as before.
+  separated by two spaces. `celestial-body-info` writes the library's table of its body, the window searches one
+  line `From <start> to <end> - Length <length>` per window, as before, `propagate` one line per field
+  ([Propagation](#propagation)) and `time-converter` the epoch in the form of `--as` ([Time conversion](#time-conversion)).
 - `csv`, for a spreadsheet: a header of field names, each with the suffix of its unit, then one line per row, or one
   line for a record. A field that holds a comma, a quote or a line break is quoted.
 - `json`, for a program: an array of rows, one compact object per line, `[]` when there is none, or one indented object
@@ -208,6 +211,8 @@ list of fields per kind of data, so that the three name the same fields in the s
 | `frame-converter` | a record | the fields of `orientation` |
 | `orbital-parameters-converter` | a record | the fields of `ephemeris` for its `--as` |
 | `celestial-body-info` | a record | `naif_id`, `name`, `type`, `mass_kg`, `gm_m3_s2`, `fixed_frame`, `equatorial_radius_m`, `polar_radius_m`, `flattening`, `j2`, `j3`, `j4` |
+| `propagate` | a record | `naif_id`, `name`, `frame`, `begin`, `end`, `step_s`, `output`, `export_directory`, `spk`, `ck`, `frame_kernel`, `clock_kernel`, `cosmographia_catalog` |
+| `time-converter` | a record | `scale`, `iso`, `jd`, `seconds_from_j2000` |
 
 The suffix of a field name is its SI unit, and the text writes the same unit in parentheses after its label:
 
@@ -220,7 +225,7 @@ The suffix of a field name is its SI unit, and the text writes the same unit in 
 | `_s` | `(s)` | second |
 | `_kg` | `(kg)` | kilogram |
 | `_m3_s2` | `(m^3/s^2)` | cubic metre per second squared |
-| none | none | a number without dimension (`e`, `f`, `qw`, `flattening`), or text (`epoch`, `frame`, `name`, `datum`) |
+| none | none | a number without dimension (`e`, `f`, `qw`, `flattening`), an integer (`naif_id`), a Julian date in days (`jd`) and seconds of its scale (`seconds_from_j2000`), or text (`epoch`, `frame`, `name`, `datum`, a path) |
 
 The type of `celestial-body-info` is one of `planet`, `moon`, `asteroid`, `barycenter`, `star`, `lagrange_point`,
 `site` and `unknown`, the words of the `Type` of its text
@@ -228,7 +233,8 @@ The type of `celestial-body-info` is one of `planet`, `moon`, `asteroid`, `baryc
 shortest round-trip form in invariant culture, the same text in the three formats, read back bit for bit; an epoch is
 its label and its scale (`2024-01-01T00:00:00.0000000Z`, `2024-01-01T00:01:09.1839061 TDB`). A value that is not a
 number (the J2 to J4 of a body without them, NaN in text) is `null` in json and an empty field in csv; so is an
-infinity. The same states in the three formats:
+infinity, which only the semi-major axis of a set at an eccentricity of 1 exactly can reach, and so is a form of
+`time-converter` that cannot state its instant. The same states in the three formats:
 
 ```text
 $ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h
@@ -371,7 +377,7 @@ standard atmosphere (its thermosphere at the default solar input, F10.7 130 and 
 default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
 -1, the library's range of a spacecraft; -1000 before
 [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
-Cosmographia scenario in `--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
+Cosmographia scenario in `--output`, and writes what it wrote ([What propagate writes](#what-propagate-writes)). `--integrator vv --step 1s --cd 0.3` gives the settings of the
 command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, and with `--naif-id -1000`
 the identifier it wrote, whose SPK it writes byte for byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
 an input error, and so are `--drag` about another centre than the Earth and Mars, a `--body` that is the centre, a mass
@@ -422,6 +428,115 @@ The same name with the same identifier runs: a spacecraft written again to anoth
 loaded. Written again in place, to the `--output` given with `-K`, it is refused by the export after the propagation
 (exit code 1, above). The check sees the kernels loaded only: give the earlier outputs with `-K` for it to see them.
 
+### What propagate writes
+
+`propagate` names what it wrote, in the three formats of [Output](#output), every path absolute
+([#1037](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1037), decided by S. Guillet,
+2026-12-20): the identifier and the name of the spacecraft (as given; SPICE reads it in any case), its frame as its frame
+kernel defines it, the window its SPK and its CK cover, both ends in the scale of `--begin`, their step, `--output`, the
+export directory and each file of the spacecraft. The text keeps the two lines of 13.0.0 first, `NAIF id : ` and
+`Output : `, then one line per field, and ends with the option that loads the export:
+
+```text
+$ astro propagate Sat --output out2 --naif-id -1000 -K kernels --from keplerian --orbit "7000km 0 51.6deg 0 0 0" --center EARTH --epoch 2023-01-01T00:00:00Z --frame ICRF --begin 2023-01-01T00:00:00Z --end 2023-01-01T02:00:00Z --step 90s
+NAIF id : -1000
+Output : /work/out2
+Name : Sat
+Frame : SAT_FRAME
+Window : 2023-01-01T00:00:00.0000000Z to 2023-01-01T02:00:00.0000000Z
+Step (s) : 90
+SPK : /work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Ephemeris/Sat.spk
+CK : /work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Orientation/Sat.ck
+Frame kernel : /work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Frames/Sat.tf
+Clock kernel : /work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Clocks/Sat.tsc
+Cosmographia catalog : /work/out2/MissionSat_ScenarioSat/MissionSat_ScenarioSat.json
+Load with : -K /work/out2/MissionSat_ScenarioSat
+$ astro propagate Sat ... --format json
+{
+  "naif_id": -1000,
+  "name": "Sat",
+  "frame": "SAT_FRAME",
+  "begin": "2023-01-01T00:00:00.0000000Z",
+  "end": "2023-01-01T02:00:00.0000000Z",
+  "step_s": 90,
+  "output": "/work/out2",
+  "export_directory": "/work/out2/MissionSat_ScenarioSat",
+  "spk": "/work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Ephemeris/Sat.spk",
+  "ck": "/work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Orientation/Sat.ck",
+  "frame_kernel": "/work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Frames/Sat.tf",
+  "clock_kernel": "/work/out2/MissionSat_ScenarioSat/Spacecrafts/Sat/Clocks/Sat.tsc",
+  "cosmographia_catalog": "/work/out2/MissionSat_ScenarioSat/MissionSat_ScenarioSat.json"
+}
+```
+
+(The paths shortened to `/work`.) The export directory, `<output>/Mission<name>_Scenario<name>`, holds one spacecraft:
+
+```text
+Mission<name>_Scenario<name>/
+  Mission<name>_Scenario<name>.json      the Cosmographia catalog, which requires the four files below
+  spice.json  spacecrafts.json  sensors.json  observations.json
+  Spacecrafts/<name>/Clocks/<name>.tsc   the clock kernel
+  Spacecrafts/<name>/Frames/<name>.tf    the frame kernel: the name and the frame of the spacecraft
+  Spacecrafts/<name>/Ephemeris/<name>.spk
+  Spacecrafts/<name>/Orientation/<name>.ck
+```
+
+Load the export directory, not `--output`: two spacecraft written to one `--output` are two export directories under it,
+and loading `--output` gives SPICE both. The frame kernel names the spacecraft, so the other commands read it by its name
+or its identifier once the export directory is loaded:
+
+```text
+$ astro ephemeris SAT EARTH -K kernels -K /work/out2/MissionSat_ScenarioSat --begin 2023-01-01T02:00:00Z --end 2023-01-01T02:00:00Z --step 60s
+Epoch : 2023-01-01T02:00:00.0000000Z  Frame : J2000  X (m) : 577659.9791108753  Y (m) : 4330094.441430785  Z (m) : 5460574.869901465  Vx (m/s) : -7522.103348576276  Vy (m/s) : 413.5231956158131  Vz (m/s) : 459.66231583204535
+```
+
+The SPK and the CK cover the window exactly, its ends included: a read one step past `--end` ends with SPICE's message
+on insufficient ephemeris data and exit code 1, and so does a read with a light-time correction that reads the
+spacecraft outside the window, the spacecraft as target with a reception correction (`LT`, `CN`) at the start of the
+window, or with a transmission correction (`XLT`, `XCN`) at its end, its light time before the start or after the end.
+
+## Time conversion
+
+`time-converter` converts an epoch to the scale of `--to` (`tdb`, `tt`, `tai`, `utc`, `gps` or `local`, TDB by default)
+and writes it in the form of `--as` (`iso`, `jd` or `seconds` from J2000, ISO by default), the Julian date and the
+seconds followed by the tag of their scale so that the tool reads them back as the same instant; `-t`, `-u`, `-l` are
+aliases of `--to tdb`, `--to utc`, `--to local`, and `-j`, `-e`, `-d` of `--as jd`, `--as seconds`, `--as iso`
+([#1041](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1041), decided by S. Guillet,
+2026-12-20: `--as` was `--format iso|jd|seconds` up to 13.0.0). A local time, the calendar of the machine's zone, is
+written in ISO only. `--format` is the output format of every command: in text the form of `--as`; in csv and json one
+record of the scale and every form whatever `--as`, the Julian date and the seconds as numbers in the scale, `null` where
+they cannot state the instant (a local time, scale `local`, and an instant inside a UTC leap second, which the text
+refuses with exit code 2):
+
+```text
+$ astro time-converter 2024-01-01T00:00:00Z --to utc --as jd
+2460310.5 JD UTC
+$ astro time-converter 2024-01-01T00:00:00Z --format json
+{
+  "scale": "TDB",
+  "iso": "2024-01-01T00:01:09.1839061 TDB",
+  "jd": 2460310.5008007395,
+  "seconds_from_j2000": 757339269.1839061
+}
+$ astro time-converter 2016-12-31T23:59:60.5Z --to utc --format json
+{
+  "scale": "UTC",
+  "iso": "2016-12-31T23:59:60.5000000Z",
+  "jd": null,
+  "seconds_from_j2000": null
+}
+```
+
+`iso` is the label, exact to the tick and read back by every option that takes an epoch, and `seconds_from_j2000` holds
+the instant to the tick in its scale; `jd`, a double of about 2.46e6 days, holds it to some tens of microseconds
+(`2460310.5008007395 JD TDB` reads back as `00:01:09.1838928 TDB` for `00:01:09.1839061 TDB`). A form given to `--format`
+is an input error, exit code 2, that names `--as`, no alias kept:
+
+```text
+$ astro time-converter 2024-01-01T00:00:00Z --format jd
+Error: --format: 'jd' is a form of the epoch, given with --as since 14.0.0 (--as jd); --format takes text, csv or json.
+```
+
 ## Known limitations
 
 The window searches are those of CSPICE (`gfdist`, `gfposc`, `gfoclt`, `gftfov`, `gfilum`), on objects of the kernels;
@@ -454,6 +569,8 @@ marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)
 | `ephemeris` and `orientation` refuse more than 1000000 rows, exit code 2 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)) | Give `--max-rows none` or a larger step |
 | `ephemeris` and `orientation` write the rows read before a failed read, exit code 1 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043)), and leave the json array unterminated ([Output](#output)) | Read the exit code, not an empty output, to tell a failure |
 | A standard output its reader closed ends the command with exit code 141, on Linux and macOS ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [Output](#output)) | Under `set -o pipefail`, accept 141 for a pipeline into `head`, or read the whole output |
+| `time-converter --format iso\|jd\|seconds` is `--as iso\|jd\|seconds` ([#1041](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1041); [Time conversion](#time-conversion)): `--format` takes text, csv or json, and a form given to it is an input error naming `--as`, exit code 2; two forms asked for say `Two forms are asked for` | Replace `--format` by `--as`; `-j`, `-e`, `-d` are unchanged |
+| `propagate` writes more lines after its two lines ([#1037](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1037); [What propagate writes](#what-propagate-writes)) | Read `Output : ` by its title, not as the last line, or read `--format json` (`export_directory`, the directory to load) |
 | The library's `Vector3.ToString` writes `Z :` and `EquinoctialElements.ToString` writes `K :` ([#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039)), where they wrote `Z:` and `K` | A parser of these strings reads the new spelling, or reads the properties |
 
 ## Migrating from 10.x
@@ -542,7 +659,7 @@ Commands:
   find-windows-from-illumination-constraint    The windows where an illumination angle at a site of a target body, seen from an observer, meets a relation (CSPICE gfilum)
   orbital-parameters-converter                 Converts an orbit to a state vector, Keplerian or equinoctial elements, at an epoch and in a frame
   frame-converter                              The orientation of a frame relative to another at an epoch: the rotation from the first and the angular velocity
-  time-converter                               Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a format (iso, jd or seconds from J2000)
+  time-converter                               Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a form (iso, jd or seconds from J2000)
   celestial-body-info                          The information of a celestial body: identifier, name, type, mass, GM, fixed frame, radii, flattening, J2 to J4
   propagate                                    Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -842,24 +959,25 @@ Options:
 
 <!-- generated: astro time-converter --help -->
 ```text
-Usage: astro time-converter [--to-tdb] [--to-utc] [--to-local] [--to-julian] [--to-seconds-from-j2000] [--to-date-time] [--to <String>] [--format <String>] [--verbose] [--help] epoch
+Usage: astro time-converter [--verbose] [--to-tdb] [--to-utc] [--to-local] [--to-julian] [--to-seconds-from-j2000] [--to-date-time] [--to <tdb|tt|tai|utc|gps|local>] [--as <iso|jd|seconds>] [--format <text|csv|json>] [--help] epoch
 
-Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a format (iso, jd or seconds from J2000)
+Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a form (iso, jd or seconds from J2000)
 
 Arguments:
   0: epoch    Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; an epoch with a space is quoted (Required)
 
 Options:
-  -t, --to-tdb                   Convert to TDB (alias of --to tdb)
-  -u, --to-utc                   Convert to UTC (alias of --to utc)
-  -l, --to-local                 Convert to the local time of the machine, ISO only (alias of --to local)
-  -j, --to-julian                Write the Julian date (alias of --format jd)
-  -e, --to-seconds-from-j2000    Write the seconds from J2000 of the target scale (alias of --format seconds)
-  -d, --to-date-time             Write the ISO 8601 calendar (alias of --format iso)
-  --to <String>                  Target scale: tdb, tt, tai, utc, gps or local (tdb by default)
-  --format <String>              Output format: iso, jd or seconds (iso by default)
-  --verbose                      Write the trace of an error after its message
-  -h, --help                     Show help message
+  --verbose                          Write the trace of an error after its message
+  -t, --to-tdb                       Convert to TDB (alias of --to tdb)
+  -u, --to-utc                       Convert to UTC (alias of --to utc)
+  -l, --to-local                     Convert to the local time of the machine, ISO only (alias of --to local)
+  -j, --to-julian                    Write the Julian date (alias of --as jd)
+  -e, --to-seconds-from-j2000        Write the seconds from J2000 of the target scale (alias of --as seconds)
+  -d, --to-date-time                 Write the ISO 8601 calendar (alias of --as iso)
+  --to <tdb|tt|tai|utc|gps|local>    Target scale: tdb, tt, tai, utc, gps or local (tdb by default)
+  --as <iso|jd|seconds>              Form of the epoch written in text: iso, jd or seconds from J2000 (iso by default); csv and json write every form
+  --format <text|csv|json>           Output format: text (default), the epoch in the form of --as; csv, a header of field names, then one row of the scale and every form; json, one object of the same fields, null for a form that cannot state the instant
+  -h, --help                         Show help message
 ```
 
 ### celestial-body-info
@@ -885,7 +1003,7 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
+Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--format <text|csv|json>] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -906,6 +1024,7 @@ Options:
   --end <epoch>                               End of the propagation, in the same forms (Required)
   --step <step>                               Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)
   --verbose                                   Write the trace of an error after its message
+  --format <text|csv|json>                    Output format: text (default), one line per field of what was written, with its units, then the option that loads it; csv, a header of field names with their unit, then one row; json, one object of the same fields, the paths absolute
   --integrator <rk78|vv>                      Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s
   --drag                                      Atmospheric drag, about the Earth or Mars
   --srp                                       Solar radiation pressure
