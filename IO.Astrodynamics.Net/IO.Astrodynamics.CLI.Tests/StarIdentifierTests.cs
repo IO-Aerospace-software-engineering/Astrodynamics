@@ -111,7 +111,7 @@ public class StarIdentifierTests
             Assert.Equal(underCenter, CliRun.Fails(2, "orbital-parameters-converter", "-K", "Data", "--from", "state",
                 "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "--center", "999999999", "--epoch", "0.0", "--frame", "ICRF", "--as", "keplerian"));
             var output = Path.Combine(Path.GetTempPath(), $"cli937-{Guid.NewGuid():N}");
-            Assert.Equal(underCenter, CliRun.Fails(2, "propagate", "P937", "-K", "Data", "--output", output, "--from", "state",
+            Assert.Equal(underCenter, CliRun.Fails(2, "propagate", "P937", "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state",
                 "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "--center", "999999999", "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0"));
             Assert.Equal(CliRun.ErrorLine(fromBody), CliRun.Fails(2, PropagateTests.Propagate("P937", output, "state", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
                 "ICRF", "0.0", "60.0", "--body", "999999999")));
@@ -162,7 +162,7 @@ public class StarIdentifierTests
             ("--body", BodyRemedy, PropagateTests.Propagate("P937", output, "state", "6800000.0 0.0 0.0 0.0 7656.2 0.0", "ICRF", "0.0", "60.0", "--body", given)),
             ("--center", BodyRemedy, ["orbital-parameters-converter", "-K", "Data", "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
                 "--center", given, "--epoch", "0.0", "--frame", "ICRF", "--as", "keplerian"]),
-            ("--center", BodyRemedy, ["propagate", "P937", "-K", "Data", "--output", output, "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
+            ("--center", BodyRemedy, ["propagate", "P937", "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 7656.2 0.0",
                 "--center", given, "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0"])
         ];
 
