@@ -139,6 +139,18 @@ Available commands: `ephemeris`, `propagate`, `orientation`, `sub-point`, `angul
 astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-02T00:00:00Z --step 12h --aberration LT+S --format csv
 ```
 
+Every command but `propagate` and `time-converter` writes text, csv or json (`--format`), the same fields in the three, each name with the suffix of its SI unit; rows are a json array, one object per line, and a record one object:
+
+```text
+$ astro sub-point MOON EARTH -K kernels --epoch 2023-01-01T00:00:00Z --as planetodetic --format json
+{
+  "longitude_rad": -1.1994983015378506,
+  "latitude_rad": 0.21039826364982958,
+  "altitude_m": 383170336.738278,
+  "datum": "WGS84"
+}
+```
+
 See the [command-line tool reference](https://docs.io-aerospace.org/reference/cli/) for the grammar, the formats, the exit codes and the help of each command.
 
 ## Native C++ interop

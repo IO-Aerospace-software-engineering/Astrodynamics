@@ -182,12 +182,98 @@ See [The datum of the coordinates](sites.md#the-datum-of-the-coordinates).
 
 ## Output
 
-`--format` chooses the output: `text`, the default, writes the lines of the library's `ToString`; `csv` writes the rows
-of the commands that write rows (`ephemeris`, `orientation`, the window searches), a header of field names with their
-unit (`epoch,frame,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s`) then one line per row; `json` writes the record of the commands
-that write one (`celestial-body-info`, `sub-point`, `angular-separation`, `frame-converter`,
-`orbital-parameters-converter`), an object of the same named fields, a value the body has not (J2 to J4) `null`. Every real
-is written in its shortest round-trip form, read back bit for bit, an epoch as its label and scale.
+Every command but `propagate` and `time-converter` writes its data in three formats, chosen by `--format`, from one
+list of fields per kind of data, so that the three name the same fields in the same order and give the same values
+([#1036](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1036),
+[#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039), decided by S. Guillet,
+2026-12-20):
+
+- `text`, the default, for a reader: one line per row or record, each field `Label (unit) : value`, the fields
+  separated by two spaces. `celestial-body-info` writes the library's table of its body and the window searches one
+  line `From <start> to <end> - Length <length>` per window, as before.
+- `csv`, for a spreadsheet: a header of field names, each with the suffix of its unit, then one line per row, or one
+  line for a record. A field that holds a comma, a quote or a line break is quoted.
+- `json`, for a program: an array of rows, one compact object per line, `[]` when there is none, or one indented object
+  for a record. No envelope wraps them.
+
+| Command | Writes | Fields |
+|---|---|---|
+| `ephemeris` (`--as state`) | rows | `epoch`, `frame`, `x_m`, `y_m`, `z_m`, `vx_m_s`, `vy_m_s`, `vz_m_s` |
+| `ephemeris --as keplerian` | rows | `epoch`, `frame`, `a_m`, `e`, `i_rad`, `raan_rad`, `aop_rad`, `m_rad` |
+| `ephemeris --as equinoctial` | rows | `epoch`, `frame`, `p_m`, `f`, `g`, `h`, `k`, `l0_rad` |
+| `orientation` | rows | `epoch`, `frame`, `qw`, `qx`, `qy`, `qz`, `wx_rad_s`, `wy_rad_s`, `wz_rad_s` |
+| the window searches | rows | `start`, `end`, `length_s` |
+| `sub-point` | a record | `longitude_rad`, `latitude_rad`, `radius_m`; with `--as planetodetic` `longitude_rad`, `latitude_rad`, `altitude_m`, `datum`; with `--as cartesian` `x_m`, `y_m`, `z_m` |
+| `angular-separation` | a record | `angle_rad` |
+| `frame-converter` | a record | the fields of `orientation` |
+| `orbital-parameters-converter` | a record | the fields of `ephemeris` for its `--as` |
+| `celestial-body-info` | a record | `naif_id`, `name`, `type`, `mass_kg`, `gm_m3_s2`, `fixed_frame`, `equatorial_radius_m`, `polar_radius_m`, `flattening`, `j2`, `j3`, `j4` |
+
+The suffix of a field name is its SI unit, and the text writes the same unit in parentheses after its label:
+
+| Suffix | Text | Unit |
+|---|---|---|
+| `_m` | `(m)` | metre |
+| `_m_s` | `(m/s)` | metre per second |
+| `_rad` | `(rad)` | radian |
+| `_rad_s` | `(rad/s)` | radian per second |
+| `_s` | `(s)` | second |
+| `_kg` | `(kg)` | kilogram |
+| `_m3_s2` | `(m^3/s^2)` | cubic metre per second squared |
+| none | none | a number without dimension (`e`, `f`, `qw`, `flattening`), or text (`epoch`, `frame`, `name`, `datum`) |
+
+The type of `celestial-body-info` is one of `planet`, `moon`, `asteroid`, `barycenter`, `star`, `lagrange_point`,
+`site` and `unknown`, the words of the `Type` of its text
+([#1038](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1038)). Every real is written in its
+shortest round-trip form in invariant culture, the same text in the three formats, read back bit for bit; an epoch is
+its label and its scale (`2024-01-01T00:00:00.0000000Z`, `2024-01-01T00:01:09.1839061 TDB`). A value that is not a
+number (the J2 to J4 of a body without them, NaN in text) is `null` in json and an empty field in csv; so is an
+infinity. The same states in the three formats:
+
+```text
+$ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h
+Epoch : 2024-01-01T00:00:00.0000000Z  Frame : J2000  X (m) : -367980874.24400723  Y (m) : 142721023.2863649  Z (m) : 89314421.81696178  Vx (m/s) : -409.61211572568277  Vy (m/s) : -779.8565504567598  Vz (m/s) : -402.71628632289537
+Epoch : 2024-01-01T12:00:00.0000000Z  Frame : J2000  X (m) : -383545231.476971  Y (m) : 108302982.67161898  Z (m) : 71449968.32531716  Vx (m/s) : -310.29803617182347  Vy (m/s) : -812.0702726792581  Vz (m/s) : -423.559279295021
+$ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h --format csv
+epoch,frame,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s
+2024-01-01T00:00:00.0000000Z,J2000,-367980874.24400723,142721023.2863649,89314421.81696178,-409.61211572568277,-779.8565504567598,-402.71628632289537
+2024-01-01T12:00:00.0000000Z,J2000,-383545231.476971,108302982.67161898,71449968.32531716,-310.29803617182347,-812.0702726792581,-423.559279295021
+$ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h --format json
+[
+{"epoch":"2024-01-01T00:00:00.0000000Z","frame":"J2000","x_m":-367980874.24400723,"y_m":142721023.2863649,"z_m":89314421.81696178,"vx_m_s":-409.61211572568277,"vy_m_s":-779.8565504567598,"vz_m_s":-402.71628632289537},
+{"epoch":"2024-01-01T12:00:00.0000000Z","frame":"J2000","x_m":-383545231.476971,"y_m":108302982.67161898,"z_m":71449968.32531716,"vx_m_s":-310.29803617182347,"vy_m_s":-812.0702726792581,"vz_m_s":-423.559279295021}
+]
+```
+
+and a record:
+
+```text
+$ astro sub-point MOON EARTH -K kernels --epoch 2023-01-01T00:00:00Z --as planetodetic
+Longitude (rad) : -1.1994983015378506  Latitude (rad) : 0.21039826364982958  Altitude (m) : 383170336.738278  Datum : WGS84
+$ astro sub-point MOON EARTH -K kernels --epoch 2023-01-01T00:00:00Z --as planetodetic --format json
+{
+  "longitude_rad": -1.1994983015378506,
+  "latitude_rad": 0.21039826364982958,
+  "altitude_m": 383170336.738278,
+  "datum": "WGS84"
+}
+```
+
+A window search that finds no window succeeds, exit code 0, and says so: one line in text that names the window
+searched, in the scale of the epochs written, the header alone in csv, `[]` in json
+([#1035](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1035), decided by S. Guillet,
+2026-12-20; up to 13.0.0, an empty output in text):
+
+```text
+$ astro find-windows-from-distance-constraint EARTH MOON -K kernels --relation ">" --value 500000km --begin "2024-03-01T00:00:00 TDB" --end "2024-03-21T00:00:00 TDB" --step 1d
+No window found from 2024-03-01T00:00:00.0000000 TDB to 2024-03-21T00:00:00.0000000 TDB.
+```
+
+The exit code says whether the output is whole: 0, it is; any other code, it is not. A command that fails before it
+writes, and every failed record or search, leaves the standard output empty in every format; a row command that fails
+inside its window (`ephemeris` or `orientation` at an epoch the kernels do not cover) keeps the rows written before the
+error, the csv header with them, and leaves the json array without its closing bracket, so that no json reader takes it
+for the whole result. The error is the same line on the standard error in every format.
 
 The epochs written are in the scale of the input epoch, that of `--begin` for a window (UTC labels for a `Z` input);
 `--time-scale tdb|tt|tai|utc|gps` writes another. A label converted to another scale is the nearest tick of its instant,
@@ -211,7 +297,7 @@ A script under `set -o pipefail` that pipes a command into `head` reads 141, as 
 ```text
 $ set -o pipefail
 $ astro ephemeris MOON EARTH -K kernels --begin 2023-01-01T00:00:00Z --end 2023-04-01T00:00:00Z --step 1s --max-rows none | head -1; echo ${PIPESTATUS[@]}
-Epoch : 2023-01-01T00:00:00.0000000Z Position : X : 325449696.89234143 Y : 198317209.3940485 Z: 80622994.08611174 Velocity : X : -504.8831504349658 Y : 759.5508922135637 Z: 424.9487978245566 Frame : J2000
+Epoch : 2023-01-01T00:00:00.0000000Z  Frame : J2000  X (m) : 325449696.89234143  Y (m) : 198317209.3940485  Z (m) : 80622994.08611174  Vx (m/s) : -504.8831504349658  Vy (m/s) : 759.5508922135637  Vz (m/s) : 424.9487978245566
 141 0
 ```
 
@@ -243,9 +329,10 @@ sets another limit, a positive integer, and `--max-rows none` removes it; 0, a n
 input error naming `--max-rows`, exit code 2. One million rows is about 150 MB of the csv of `ephemeris`: a day at
 0.1 s, a year at 1 min, a century at 1 h. The window searches write windows, not one row per step, and take no `--max-rows`.
 
-The rows are written as they are read, 10000 at a time, each the row of before bit for bit, so the memory stays bounded
-whatever the window. A read that fails ends the command with exit code 1 after the rows read before it, which are
-written, the csv header with them (up to 13.0.0, none was); one that fails at the first epoch writes nothing, as before.
+The rows are written as they are read, 10000 at a time, in every format, the json array included, so the memory stays
+bounded whatever the window. A read that fails ends the command with exit code 1 after the rows read before it, which are
+written, the csv header and the opening bracket of the json array with them, the array left unterminated
+([Output](#output); up to 13.0.0, none was); one that fails at the first epoch writes nothing, as before.
 A reader that closes the standard output (`| head`) ends the command within 10000 rows, on Linux and macOS, silently
 with exit code 141 ([Output](#output); up to 13.0.0 the command read and dropped every row after it, exit code 0).
 
@@ -347,6 +434,27 @@ geodetic normal ([Sites](sites.md#illumination),
 On Windows a standard output closed by its reader is not detected: the tool writes through .NET's console writer, which
 ignores a closed pipe, so every command ends with its own exit code, not 141, and `ephemeris` and `orientation` read the
 rest of their rows, within `--max-rows` ([The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)).
+
+## Migrating from 13.x
+
+Each change of the next release that a script or a program reading the tool can meet, and what to do (the entries
+marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)):
+
+| Change | What to do |
+|---|---|
+| The text of the rows and records is one `Label (unit) : value` per field, separated by two spaces ([#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039); [Output](#output)): `Epoch : ...  Frame : J2000  X (m) : ...` where `ephemeris` wrote `Epoch : ... Position : X : ... Z: ... Frame : J2000`, and so for `orientation`, `sub-point`, `angular-separation` (`Angle (rad) : ...` where it wrote the bare number), `frame-converter` and `orbital-parameters-converter` | Read `--format csv` or `--format json`, whose fields do not move; a parser of the text reads the new labels |
+| `celestial-body-info` writes `type` after `name` in csv and json ([#1038](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1038)) | Read the fields by name, not by position |
+| A window search that finds nothing writes `No window found from <begin> to <end>.` in text ([#1035](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1035)), where it wrote nothing | Tell an empty result by `--format csv` (the header alone) or `--format json` (`[]`), not by an empty text |
+| `propagate` requires `--naif-id <id>` ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)) | Add `--naif-id -1000` for the identifier every run wrote |
+| `propagate` refuses a spacecraft the loaded kernels would confuse with another object ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031); [Propagation](#propagation)) | Give it another name or another `--naif-id` |
+| `propagate` refuses an initial position inside its centre, exit code 2 ([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032)) | Give the lengths with their unit (`7000km`) or in metres |
+| `propagate` warns on the standard error of a periapsis below the surface of its centre, exit code 0 ([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032)) | Tell a success by the exit code, not by an empty standard error |
+| An option that takes one value given twice is an input error, exit code 2 ([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033); [Options](#options)) | Give each option once |
+| An epoch without `Z`, an offset or a scale tag is refused, exit code 2 ([#1040](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1040); [Objects, values, epochs and steps](#objects-values-epochs-and-steps)) | Append `Z` for UTC, or the tag `TDB` for the reading of 13.x (`2024-01-01T00:00:00 TDB`) |
+| `ephemeris` and `orientation` refuse more than 1000000 rows, exit code 2 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)) | Give `--max-rows none` or a larger step |
+| `ephemeris` and `orientation` write the rows read before a failed read, exit code 1 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043)), and leave the json array unterminated ([Output](#output)) | Read the exit code, not an empty output, to tell a failure |
+| A standard output its reader closed ends the command with exit code 141, on Linux and macOS ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [Output](#output)) | Under `set -o pipefail`, accept 141 for a pipeline into `head`, or read the whole output |
+| The library's `Vector3.ToString` writes `Z :` and `EquinoctialElements.ToString` writes `K :` ([#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039)), where they wrote `Z:` and `K` | A parser of these strings reads the new spelling, or reads the properties |
 
 ## Migrating from 10.x
 
