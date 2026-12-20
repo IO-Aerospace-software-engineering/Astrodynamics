@@ -13,15 +13,15 @@ public class GeometryFinderTests
 {
     private static string R(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    private static string[] Distance(string relation, string begin = "2024-03-01T00:00:00", string end = "2024-03-21T00:00:00", string target = "301",
+    private static string[] Distance(string relation, string begin = "2024-03-01T00:00:00 TDB", string end = "2024-03-21T00:00:00 TDB", string target = "301",
         params string[] options) =>
     [
         "find-windows-from-distance-constraint", "399", target, "-K", "Data", "--relation", relation, "--value", "400000000",
         "--begin", begin, "--end", end, "--step", "10d", .. options
     ];
 
-    private static string[] Coordinate(string system, string coordinate, string relation, string value, string begin = "2024-03-01T00:00:00",
-        string end = "2024-05-01T00:00:00", string step = "20d", params string[] options) =>
+    private static string[] Coordinate(string system, string coordinate, string relation, string value, string begin = "2024-03-01T00:00:00 TDB",
+        string end = "2024-05-01T00:00:00 TDB", string step = "20d", params string[] options) =>
     [
         "find-windows-from-coordinate-constraint", "10", "399", "-K", "Data", "--system", system, "--coordinate", coordinate,
         "--relation", relation, "--value", value, "--begin", begin, "--end", end, "--step", step, .. options
@@ -51,7 +51,7 @@ public class GeometryFinderTests
 
             // The value in km and the objects by name: the same search
             Assert.Equal(res, CliRun.Ok(["find-windows-from-distance-constraint", "EARTH", "MOON", "-K", "Data", "--relation", "=", "--value", "400000km",
-                "--begin", "2024-03-01T00:00:00", "--end", "2024-03-21T00:00:00", "--step", "10d"]));
+                "--begin", "2024-03-01T00:00:00 TDB", "--end", "2024-03-21T00:00:00 TDB", "--step", "10d"]));
         }
     }
 
@@ -312,26 +312,26 @@ public class GeometryFinderTests
     {
         using (Configuration.Lock())
         {
-            var unknownFrame = CliRun.Fails(2, Coordinate("Rectangular", "Z", "=", "0.0", end: "2024-03-21T00:00:00", step: "10d", options: ["--frame", "NOT_A_FRAME_668"]));
+            var unknownFrame = CliRun.Fails(2, Coordinate("Rectangular", "Z", "=", "0.0", end: "2024-03-21T00:00:00 TDB", step: "10d", options: ["--frame", "NOT_A_FRAME_668"]));
             Assert.Equal($"Error: --frame: 'NOT_A_FRAME_668' is not a frame of the library or of the loaded kernels.{Environment.NewLine}", unknownFrame);
 
             var e = CliRun.Fails(1, Distance(">", target: "399999"));
             Assert.Contains("399999", e);
 
             e = CliRun.Fails(1, "find-windows-from-occultation-constraint", "399", "10", "301", "-K", "Data", "--target-shape", "Ellipsoid",
-                "--front-shape", "Ellipsoid", "--occultation", "ANY", "--begin", "2160-03-01T00:00:00", "--end", "2160-03-02T00:00:00", "--step", "1h",
+                "--front-shape", "Ellipsoid", "--occultation", "ANY", "--begin", "2160-03-01T00:00:00 TDB", "--end", "2160-03-02T00:00:00 TDB", "--step", "1h",
                 "--aberration", "LT");
             Assert.Contains("Insufficient ephemeris data", e);
             Assert.Contains("2160", e);
 
             e = CliRun.Fails(1, "find-windows-from-fov-constraint", "-999", "-999123", "399", "-K", "Data", "--target-frame", "ITRF93",
-                "--target-shape", "Ellipsoid", "--begin", "2024-03-01T00:00:00", "--end", "2024-03-21T00:00:00", "--step", "1h", "--aberration", "LT");
+                "--target-shape", "Ellipsoid", "--begin", "2024-03-01T00:00:00 TDB", "--end", "2024-03-21T00:00:00 TDB", "--step", "1h", "--aberration", "LT");
             Assert.Contains("INS-999123_FOV_FRAME", e);
             Assert.Single(e.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
 
             unknownFrame = CliRun.Fails(2, "find-windows-from-illumination-constraint", "10", "399", "10", "-K", "Data", "--fixed-frame", "NOT_A_FRAME_668",
-                "--site", "0.0349 0.8378 0.0", "--angle", "Incidence", "--relation", "<", "--value", "1.5", "--begin", "2024-03-01T00:00:00",
-                "--end", "2024-03-21T00:00:00", "--step", "4.5h");
+                "--site", "0.0349 0.8378 0.0", "--angle", "Incidence", "--relation", "<", "--value", "1.5", "--begin", "2024-03-01T00:00:00 TDB",
+                "--end", "2024-03-21T00:00:00 TDB", "--step", "4.5h");
             Assert.Contains("NOT_A_FRAME_668", unknownFrame);
 
             // With --verbose, the trace follows the line

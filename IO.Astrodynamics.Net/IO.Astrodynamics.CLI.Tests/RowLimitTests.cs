@@ -447,7 +447,7 @@ public class RowLimitTests
             // A window search, a command that writes one record and one that converts
             [
                 "find-windows-from-distance-constraint", "399", "301", "-K", "Data", "--relation", ">", "--value", "400000000",
-                "--begin", "2024-03-01T00:00:00", "--end", "2024-03-21T00:00:00", "--step", "10d", "--verbose"
+                "--begin", "2024-03-01T00:00:00 TDB", "--end", "2024-03-21T00:00:00 TDB", "--step", "10d", "--verbose"
             ],
             ["celestial-body-info", "399", "-K", "Data", "--format", "json"],
             ["time-converter", "2024-01-01T00:00:00Z", "-t", "-d"],

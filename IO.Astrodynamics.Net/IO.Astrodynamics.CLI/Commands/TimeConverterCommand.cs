@@ -65,7 +65,8 @@ public class TimeConverterCommand
     {
         if (unexpected is { Length: > 0 })
         {
-            // An unquoted tag would be read as a second argument and the epoch taken untagged, as TDB (D3.7 of #668)
+            // An unquoted tag would be read as a second argument and the epoch taken without it (D3.7 of #668): seconds as
+            // TDB, a date or a Julian date refused for naming no scale (#1040), neither saying that the tag was lost
             throw new CliInputException(
                 $"Unexpected argument(s) '{string.Join(" ", unexpected)}': quote an epoch that holds a space, as \"{epoch} {string.Join(" ", unexpected)}\".");
         }

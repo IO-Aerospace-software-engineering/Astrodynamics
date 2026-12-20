@@ -232,7 +232,7 @@ public class CliGrammarTests
     {
         using (Configuration.Lock())
         {
-            string[] args = ["ephemeris", "301", "399", "-K", "Data", "--begin", "2160-01-01T00:00:00", "--end", "2160-01-01T00:01:00", "--step", "60s"];
+            string[] args = ["ephemeris", "301", "399", "-K", "Data", "--begin", "2160-01-01T00:00:00 TDB", "--end", "2160-01-01T00:01:00 TDB", "--step", "60s"];
             var error = CliRun.Fails(1, args);
             Assert.Single(error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
             Assert.StartsWith("Error: ", error);

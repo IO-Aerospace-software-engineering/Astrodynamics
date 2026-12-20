@@ -137,9 +137,24 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
 - **Steps.** `[d.]hh:mm:ss[.f]`, or a number and `s`, `min`, `h` or `d` (`60s`, `1.5min`, `12h`, `1d`), above zero. A bare
   number has no unit, and is refused: it was a number of days before 11.0.0.
 - **Epochs.** An ISO 8601 date or a day of year with an optional time, then `Z`, an offset or a scale tag
-  (`2024-01-01T21:00:00Z`, `2024-001T21:00:00 UTC`), seconds from J2000 with an optional tag (`144521.0 UTC`), or a
-  Julian date (`2460310.5 JD UTC`); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (the grammar of
-  `Time.Parse`, [time and windows](time-and-windows.md)). A UTC leap second, `2016-12-31T23:59:60.5Z`, is its instant
+  (`2024-01-01T21:00:00Z`, `2024-001T21:00:00 UTC`), seconds from J2000 with an optional tag, TDB without one, SPICE's
+  ephemeris time (`144521.0 UTC`, `0`), or a Julian date then a tag (`2460310.5 JD UTC`); the tags are UTC, TT, TDT,
+  TDB, TAI and GPS (the grammar of `Time.Parse`, [time and windows](time-and-windows.md)). A date, a day of year or a
+  Julian date that names no scale, without `Z`, an offset or a tag, is refused by every option that takes an epoch
+  (`--begin`, `--end`, `--epoch`, `--target-epoch`) and by the epoch of `time-converter`, with exit code 2 and a message
+  that names the option and gives both readings (the `Z` form alone for a second 60, which only UTC holds):
+
+  ```text
+  $ astro time-converter 2024-01-01 --to utc
+  Error: epoch: '2024-01-01' names no time scale: add Z for UTC (2024-01-01T00:00:00Z) or a tag (2024-01-01T00:00:00 TDB).
+  $ astro ephemeris 399 10 -K kernels --begin "2460310.5 JD" --end "2460310.6 JD UTC" --step 60s
+  Error: --begin: '2460310.5 JD' names no time scale: add a tag, UTC (2460310.5 JD UTC) or TDB (2460310.5 JD TDB).
+  ```
+
+  ([#1040](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1040), decided by S. Guillet,
+  2026-12-20: in 13.0.0 and before, such an epoch was read as TDB, 69.18 s from the UTC instant a calendar date usually
+  means, with exit code 0 and no notice; append `Z` for UTC or the tag of its scale, `TDB` for the reading of before).
+  A UTC leap second, `2016-12-31T23:59:60.5Z`, is its instant
   (2017-01-01T00:00:36.5 TAI); `time-converter --to utc` writes such an instant `2016-12-31T23:59:60.5000000Z` in ISO,
   and a UTC Julian date, UTC seconds and a local time, which cannot state it, end with exit code 2
   ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616),
@@ -442,7 +457,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...               A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                       Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                       Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                         End of the window, in the same forms (Required)
   --step <step>                         Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --max-rows <n|none>                   Most rows the command writes, counted from the window and the step before any kernel is read: a positive integer, or none for no limit; a window of more rows is refused (Default: 1000000)
@@ -470,7 +485,7 @@ Arguments:
 Options:
   -K, --kernels <path>...                         A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --eop <file>                                    An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
-  --epoch <epoch>                                 Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --epoch <epoch>                                 Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --aberration <correction>                       Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
   --format <text|csv|json>                        Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                                       Write the trace of an error after its message
@@ -495,7 +510,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...      A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --epoch <epoch>              Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --epoch <epoch>              Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --aberration <correction>    Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
   --format <text|csv|json>     Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                    Write the trace of an error after its message
@@ -516,7 +531,7 @@ Arguments:
 Options:
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --eop <file>                         An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
-  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --max-rows <n|none>                  Most rows the command writes, counted from the window and the step before any kernel is read: a positive integer, or none for no limit; a window of more rows is refused (Default: 1000000)
@@ -545,7 +560,7 @@ Options:
   --relation <relation>                Relation: <, >, =, <=, >=, !, ABSMIN, ABSMAX, LOCMIN or LOCMAX, in any case (<= and >= are searched as < and >, whose windows are closed; ! is the window less the instants of =) (Required)
   --value <value>                      Value of the relation: a length in m (or km) for X, Y, Z, ALTITUDE, RADIUS and RANGE, an angle in rad (or deg) otherwise (Required)
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --aberration <correction>            Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
@@ -573,7 +588,7 @@ Options:
   --relation <relation>                Relation: <, >, =, <=, >=, !, ABSMIN, ABSMAX, LOCMIN or LOCMAX, in any case (<= and >= are searched as < and >, whose windows are closed; ! is the window less the instants of =) (Required)
   --value <distance>                   Distance of the relation, in m (or km) (Required)
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --aberration <correction>            Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
@@ -601,7 +616,7 @@ Options:
   --front-shape <point|ellipsoid>             Shape of the front body: point or ellipsoid (Required)
   --occultation <full|annular|partial|any>    Occultation: full, annular, partial or any (Required)
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                             Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                             Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                               End of the window, in the same forms (Required)
   --step <step>                               Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --aberration <correction>                   Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
@@ -628,7 +643,7 @@ Options:
   --target-frame <frame>               Body-fixed frame of the target (ITRF93, IAU_MOON, ...), which orients its ellipsoid (Required)
   --target-shape <point|ellipsoid>     Shape of the target: point or ellipsoid (Required)
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --aberration <correction>            Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
@@ -658,7 +673,7 @@ Options:
   --relation <relation>                     Relation: <, >, =, <=, >=, !, ABSMIN, ABSMAX, LOCMIN or LOCMAX, in any case (<= and >= are searched as < and >, whose windows are closed; ! is the window less the instants of =) (Required)
   --value <angle>                           Angle of the relation, in rad (or deg) (Required)
   -K, --kernels <path>...                   A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --begin <epoch>                           Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                           Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                             End of the window, in the same forms (Required)
   --step <step>                             Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
   --aberration <correction>                 Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
@@ -683,7 +698,7 @@ Options:
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
-  --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; not given for a TLE
+  --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; not given for a TLE
   --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --time-scale <tdb|tt|tai|utc|gps>           Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
@@ -708,7 +723,7 @@ Arguments:
 
 Options:
   -K, --kernels <path>...              A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
-  --epoch <epoch>                      Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --epoch <epoch>                      Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --time-scale <tdb|tt|tai|utc|gps>    Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --format <text|csv|json>             Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                            Write the trace of an error after its message
@@ -724,7 +739,7 @@ Usage: astro time-converter [--to-tdb] [--to-utc] [--to-local] [--to-julian] [--
 Converts an epoch to a time scale (tdb, tt, tai, utc, gps or local) and a format (iso, jd or seconds from J2000)
 
 Arguments:
-  0: epoch    Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; an epoch with a space is quoted (Required)
+  0: epoch    Epoch: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; an epoch with a space is quoted (Required)
 
 Options:
   -t, --to-tdb                   Convert to TDB (alias of --to tdb)
@@ -775,11 +790,11 @@ Options:
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
-  --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; not given for a TLE
+  --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; not given for a TLE
   --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --eop <file>                                An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
-  --begin <epoch>                             Start of the propagation: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
+  --begin <epoch>                             Start of the propagation: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)
   --end <epoch>                               End of the propagation, in the same forms (Required)
   --step <step>                               Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)
   --verbose                                   Write the trace of an error after its message
