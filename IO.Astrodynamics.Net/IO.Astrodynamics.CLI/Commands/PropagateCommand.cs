@@ -20,19 +20,14 @@ namespace IO.Astrodynamics.CLI.Commands;
 
 public class PropagateCommand
 {
-    /// <summary>
-    /// The NAIF identifier of the spacecraft the command propagates without <c>--naif-id</c>, which it writes: -1000, the
-    /// identifier of every run before #1031. The one place of the default: <c>--naif-id</c> becomes required when its
-    /// parameter loses this default.
-    /// </summary>
-    internal const string DefaultNaifId = "-1000";
-
     [Command("propagate", Description = "Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario")]
     public int Propagate(
         [Argument("name", Description = "Name of the spacecraft")]
         string name,
         [Option("output", ValueName = "directory", Description = "Directory of the kernels and the Cosmographia scenario written")]
         string output,
+        [Option("naif-id", ValueName = "id", Description = "NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one the loaded kernels give to another name is refused")]
+        string naifId,
         OrbitOptions orbit,
         KernelOptions kernels,
         EarthOrientationOptions earthOrientation,
@@ -56,8 +51,6 @@ public class PropagateCommand
         string cd = null,
         [Option("body", ValueName = "body", Description = "A celestial body whose gravity acts as a third body, in addition to the centre: a NAIF identifier or a name SPICE knows; repeatable")]
         string[] body = null,
-        [Option("naif-id", ValueName = "id", Description = "NAIF identifier of the spacecraft, from -2147483 to -1; one the loaded kernels give to another name is refused")]
-        string naifId = DefaultNaifId,
         [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
@@ -148,9 +141,10 @@ public class PropagateCommand
     }
 
     /// <summary>
-    /// The NAIF identifier of <c>--naif-id</c>: an integer in the library's range of a spacecraft, from
+    /// The NAIF identifier of <c>--naif-id</c>, required (decided by S. Guillet, 2026-12-20: no default identifier, every
+    /// run wrote -1000 before #1031): an integer in the library's range of a spacecraft, from
     /// <see cref="Spacecraft.MinimumNaifId"/> to -1 (its frame id, NaifId × 1000, an int; #676), or
-    /// <see cref="CliInputException"/> (#1031).
+    /// <see cref="CliInputException"/>.
     /// </summary>
     internal static int SpacecraftId(string text)
     {
@@ -172,16 +166,20 @@ public class PropagateCommand
     /// spacecraft, whose frame kernel, written by the library, defines the frame of id NaifId × 1000 under another name
     /// than <c>&lt;NAME&gt;_FRAME</c> (<see cref="SpiceApi.KernelFrameNameOf"/>, <c>frmnam_c</c>). Two outputs of one
     /// identifier loaded together map both names to it, and SPICE reads the SPK loaded last under both (#1031). The same
-    /// name with the same identifier, a run written again over its own earlier output, passes. An output not loaded is not
-    /// seen, nor a body name the kernels give to the identifier without that frame.
+    /// name with the same identifier, a spacecraft written again to another directory with its earlier output loaded,
+    /// passes (in place, the export refuses to replace a directory SPICE holds). An output not loaded is not seen, nor a
+    /// body name the kernels give to the identifier without that frame.
     /// </summary>
     internal static void CheckIdentity(int naifId, string name)
     {
         var spiceName = name.Trim().ToUpperInvariant();
         if (SpiceApi.Instance.TryGetNaifId(spiceName, out var namedId) && namedId != naifId)
         {
-            var remedy = namedId is >= Spacecraft.MinimumNaifId and <= -1
-                ? $"give --naif-id {namedId.ToString(CultureInfo.InvariantCulture)} to write that spacecraft again, or another name"
+            // The identifier of the name is suggested only for an earlier output, whose frame kernel the loaded kernels
+            // define, the frame NaifId × 1000 named <NAME>_FRAME; a name SPICE gives otherwise (built in, such as EARTH or
+            // CASSINI, or by a kernel of another origin) names an object the user did not write
+            var remedy = IsEarlierOutput(namedId, spiceName)
+                ? $"give --naif-id {namedId.ToString(CultureInfo.InvariantCulture)} to write that spacecraft again to another --output, or another name"
                 : "give the spacecraft another name";
             throw new CliInputException(
                 $"name: SPICE gives the name '{spiceName}' to the NAIF identifier {namedId.ToString(CultureInfo.InvariantCulture)}, " +
@@ -198,6 +196,15 @@ public class PropagateCommand
                 $"identifier cannot be loaded together; give another --naif-id, {FreeSpacecraftId(naifId).ToString(CultureInfo.InvariantCulture)} for instance.");
         }
     }
+
+    /// <summary>
+    /// Whether the loaded kernels define the frame of the spacecraft <paramref name="naifId"/> (NaifId × 1000) under the
+    /// name <c>&lt;NAME&gt;_FRAME</c> of <paramref name="spiceName"/>: the frame kernel of a spacecraft the library wrote, an
+    /// earlier output.
+    /// </summary>
+    private static bool IsEarlierOutput(int naifId, string spiceName) =>
+        naifId is >= Spacecraft.MinimumNaifId and <= -1 &&
+        string.Equals(SpiceApi.KernelFrameNameOf(naifId * 1000)?.Trim(), spiceName + "_FRAME", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The nearest identifier of a spacecraft after <paramref name="naifId"/>, downwards then upwards, whose frame

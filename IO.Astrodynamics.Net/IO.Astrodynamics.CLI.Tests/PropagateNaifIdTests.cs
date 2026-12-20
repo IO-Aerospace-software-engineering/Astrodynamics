@@ -1,21 +1,23 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
-using IO.Astrodynamics.CLI.Commands;
-
 namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
-/// The NAIF identifier of the spacecraft of <c>propagate</c> (#1031): <c>--naif-id</c>, -1000 by default, and the refusal of
-/// a spacecraft that the loaded kernels would confuse with another object. Before, every run wrote -1000, and two outputs
-/// loaded together read the SPK loaded last under both names, with exit code 0.
+/// The NAIF identifier of the spacecraft of <c>propagate</c> (#1031): <c>--naif-id</c>, required (decided by S. Guillet,
+/// 2026-12-20), and the refusal of a spacecraft that the loaded kernels would confuse with another object. Before, every
+/// run wrote -1000, and two outputs loaded together read the SPK loaded last under both names, with exit code 0.
 /// </summary>
 public class PropagateNaifIdTests
 {
     private const string Leo = "7000km 0.001 51.6deg 0 0 0";
     private const string Geo = "42164km 0 0 0 0 0";
 
-    private static string[] Propagate(string name, string output, string orbit, params string[] options) =>
-        PropagateTests.Propagate(name, output, "keplerian", orbit, "ICRF", "0.0", "7200.0", options);
+    // The arguments of a two-hour propagation from the Keplerian orbit given, --naif-id given when naifId is not null
+    private static string[] Propagate(string name, string output, string orbit, string? naifId, params string[] options) =>
+    [
+        "propagate", name, "-K", "Data", "--output", output, .. naifId == null ? Array.Empty<string>() : ["--naif-id", naifId], "--from", "keplerian",
+        "--orbit", orbit, "--center", "399", "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "7200.0", .. options
+    ];
 
     private static string Written(int naifId, string output) =>
         $"NAIF id : {naifId}{Environment.NewLine}Output : {new DirectoryInfo(output).FullName}{Environment.NewLine}";
@@ -53,15 +55,15 @@ public class PropagateNaifIdTests
             {
                 try
                 {
-                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo)));
+                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
 
-                    var error = CliRun.Fails(2, Propagate("Sat2", outB, Geo, "-K", outA));
+                    var error = CliRun.Fails(2, Propagate("Sat2", outB, Geo, "-1000", "-K", outA));
                     Assert.Equal(
                         "Error: --naif-id: the loaded kernels give the NAIF identifier -1000 to another spacecraft (its frame -1000000 is SAT_FRAME, not SAT2_FRAME), " +
                         $"and two outputs of one identifier cannot be loaded together; give another --naif-id, -1001 for instance.{Environment.NewLine}", error);
                     Assert.False(Directory.Exists(outB));
 
-                    Assert.Equal(Written(-1001, outB), CliRun.Ok(Propagate("Sat2", outB, Geo, "-K", outA, "--naif-id", "-1001")));
+                    Assert.Equal(Written(-1001, outB), CliRun.Ok(Propagate("Sat2", outB, Geo, "-1001", "-K", outA)));
                 }
                 finally
                 {
@@ -93,8 +95,9 @@ public class PropagateNaifIdTests
     }
 
     /// <summary>
-    /// The same name with the same identifier, a spacecraft written again with its earlier output loaded, runs; its name
-    /// under another identifier is refused, naming the name and the identifier the kernels give it.
+    /// The same name with the same identifier, a spacecraft written again to another directory with its earlier output
+    /// loaded, runs (in place, the export refuses to replace the directory SPICE holds, exit code 1); its name under another
+    /// identifier is refused, naming the name and the identifier the kernels give it, which the remedy suggests.
     /// </summary>
     [Fact]
     public async Task NameOfAnOutputLoaded_RunsUnderItsIdentifierOnly()
@@ -109,14 +112,20 @@ public class PropagateNaifIdTests
             {
                 try
                 {
-                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo)));
-                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("Sat", again, Leo, "-K", outA)));
-                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("sat", again, Leo, "-K", outA, "--naif-id", "-1000")));
+                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
+                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("Sat", again, Leo, "-1000", "-K", outA)));
+                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("sat", again, Leo, "-1000", "-K", outA)));
 
-                    var error = CliRun.Fails(2, Propagate("Sat", other, Leo, "-K", outA, "--naif-id", "-1001"));
+                    // In place, the identity passes and the export refuses the directory SPICE holds
+                    var inPlace = CliRun.Fails(1, Propagate("Sat", outA, Leo, "-1000", "-K", outA));
+                    Assert.Equal(
+                        $"Error: The Cosmographia export cannot replace {Path.Combine(outA, "MissionSat_ScenarioSat")}: the loaded kernel path {outA} " +
+                        $"holds it or lies inside it, and SPICE would go on reading the files it deletes. Unload {outA} first.{Environment.NewLine}", inPlace);
+
+                    var error = CliRun.Fails(2, Propagate("Sat", other, Leo, "-1001", "-K", outA));
                     Assert.Equal(
                         "Error: name: SPICE gives the name 'SAT' to the NAIF identifier -1000, not -1001: the kernels written would give it to both; " +
-                        $"give --naif-id -1000 to write that spacecraft again, or another name.{Environment.NewLine}", error);
+                        $"give --naif-id -1000 to write that spacecraft again to another --output, or another name.{Environment.NewLine}", error);
                     Assert.False(Directory.Exists(other));
                 }
                 finally
@@ -131,18 +140,45 @@ public class PropagateNaifIdTests
         }
     }
 
-    /// <summary>A name SPICE gives to a body, built in, is refused: the frame kernel written would give it to the spacecraft.</summary>
-    [Fact]
-    public async Task NameOfABody_IsRefused()
+    /// <summary>
+    /// A name SPICE gives built in, to a body or to a spacecraft of the spacecraft range (CASSINI, -82), is refused: the frame
+    /// kernel written would give it to the spacecraft; the remedy is another name, never the identifier of a spacecraft the
+    /// user did not write.
+    /// </summary>
+    [Theory]
+    [InlineData("Earth", "EARTH", 399)]
+    [InlineData("Cassini", "CASSINI", -82)]
+    public async Task BuiltInName_IsRefused(string name, string spiceName, int namedId)
     {
         using (await Configuration.LockAsync())
         {
-            var output = Path.Combine(Path.GetTempPath(), "propagate-naif-earth-" + Guid.NewGuid().ToString("N"));
-            var error = CliRun.Fails(2, Propagate("Earth", output, Leo));
+            var output = Path.Combine(Path.GetTempPath(), "propagate-naif-builtin-" + Guid.NewGuid().ToString("N"));
+            var error = CliRun.Fails(2, Propagate(name, output, Leo, "-1000"));
             Assert.Equal(
-                "Error: name: SPICE gives the name 'EARTH' to the NAIF identifier 399, not -1000: the kernels written would give it to both; " +
+                $"Error: name: SPICE gives the name '{spiceName}' to the NAIF identifier {namedId}, not -1000: the kernels written would give it to both; " +
                 $"give the spacecraft another name.{Environment.NewLine}", error);
             Assert.False(Directory.Exists(output));
+        }
+    }
+
+    /// <summary>
+    /// --naif-id is required (decided by S. Guillet, 2026-12-20: no default identifier): a run without it is an input error
+    /// naming it, exit code 2, before anything is loaded or written; its help marks it required.
+    /// </summary>
+    [Fact]
+    public async Task WithoutTheIdentifier_IsAnInputError()
+    {
+        using (await Configuration.LockAsync())
+        {
+            var output = Path.Combine(Path.GetTempPath(), "propagate-naif-missing-" + Guid.NewGuid().ToString("N"));
+            Assert.Equal($"Error: Option '--naif-id' is required. See '--help' for usage.{Environment.NewLine}",
+                CliRun.Fails(2, Propagate("R1031", output, Leo, null)));
+            Assert.False(Directory.Exists(output));
+
+            var help = CliRun.Ok("propagate", "--help");
+            Assert.Contains("[--naif-id <id>]", help);
+            Assert.Matches(@"\n  --naif-id <id> +NAIF identifier of the spacecraft[^\n]*\(Required\)\r?\n", help);
+            Assert.DoesNotContain("Default: -1000", help);
         }
     }
 
@@ -161,7 +197,7 @@ public class PropagateNaifIdTests
         using (await Configuration.LockAsync())
         {
             var output = Path.Combine(Path.GetTempPath(), "propagate-naif-range-" + Guid.NewGuid().ToString("N"));
-            var error = CliRun.Fails(2, Propagate("R1031", output, Leo, "--naif-id", naifId));
+            var error = CliRun.Fails(2, Propagate("R1031", output, Leo, naifId));
             Assert.Equal(
                 $"Error: --naif-id: the NAIF identifier of a spacecraft is an integer from -2147483 to -1; '{naifId}' was given.{Environment.NewLine}",
                 error);
@@ -169,16 +205,13 @@ public class PropagateNaifIdTests
         }
     }
 
-    /// <summary>
-    /// The ends of the range run, the SPK written under the identifier given; without --naif-id the identifier is -1000
-    /// (<see cref="PropagateCommand.DefaultNaifId"/>).
-    /// </summary>
+    /// <summary>The ends of the range run, the SPK written under the identifier given, read by the name as by the identifier.</summary>
     [Theory]
-    [InlineData(null, -1000)]
+    [InlineData("-1000", -1000)]
     [InlineData("-1", -1)]
     [InlineData("-2147483", -2147483)]
     [InlineData(" -1234 ", -1234)]
-    public async Task IdentifierGiven_NamesTheSpacecraftWritten(string? naifId, int expected)
+    public async Task IdentifierGiven_NamesTheSpacecraftWritten(string naifId, int expected)
     {
         var root = Directory.CreateTempSubdirectory("propagate-naif-");
         var output = Path.Combine(root.FullName, "out");
@@ -186,8 +219,7 @@ public class PropagateNaifIdTests
         {
             using (await Configuration.LockAsync())
             {
-                string[] options = naifId == null ? [] : ["--naif-id", naifId];
-                Assert.Equal(Written(expected, output), CliRun.Ok(Propagate("R1031", output, Leo, options)));
+                Assert.Equal(Written(expected, output), CliRun.Ok(Propagate("R1031", output, Leo, naifId)));
                 try
                 {
                     Assert.Equal(Read(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), output), Read("R1031", output));
