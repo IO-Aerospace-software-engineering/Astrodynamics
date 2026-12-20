@@ -485,9 +485,10 @@ namespace IO.Astrodynamics.Math
             return this + (vector - this) * t;
         }
 
+        /// <summary>The components, <c>X : x Y : y Z : z</c> (<c>Z:</c> before 14.0.0, #1039).</summary>
         public override string ToString()
         {
-            return $"X : {X} Y : {Y} Z: {Z}";
+            return $"X : {X} Y : {Y} Z : {Z}";
         }
     }
 }

@@ -40,7 +40,7 @@ public class OrbitalParametersTests
 
             // The same epoch and frame: the input itself, to rounding (the Keplerian round trip moved it by 0.72 m, #368)
             OutputAssert.EqualApprox(
-                $"{InputState()}{Environment.NewLine}",
+                CliText.State(InputState()),
                 res, 1e-14);
         }
     }
@@ -56,7 +56,7 @@ public class OrbitalParametersTests
             // the round trip, 1e-15 of the 1.4e11 m vector, is 6e-12 of its small ecliptic z (6e5 m); SvToSv checks the
             // round trip itself at 1e-14
             OutputAssert.EqualApprox(
-                $"{InputState().ToFrame(new Frames.Frame("ECLIPJ2000")).ToStateVector()}{Environment.NewLine}",
+                CliText.State(InputState().ToFrame(new Frames.Frame("ECLIPJ2000")).ToStateVector()),
                 res, 1e-10);
         }
     }
@@ -70,7 +70,7 @@ public class OrbitalParametersTests
 
             // Against SPICE OSCELT
             OutputAssert.EqualApprox(
-                $"{SpiceApi.Instance.ConvertStateVectorToConicOrbitalElement(InputState())}{Environment.NewLine}",
+                CliText.Keplerian(SpiceApi.Instance.ConvertStateVectorToConicOrbitalElement(InputState())),
                 res, 1e-14);
         }
     }
@@ -84,7 +84,8 @@ public class OrbitalParametersTests
             // Numbers compared within tolerance so the same expected value holds across
             // architectures (last-digit round-trip formatting differs on x64 vs arm64).
             OutputAssert.EqualApprox(
-                $"Epoch : 2000-01-01T12:00:00.0000000 TDB P : 10170000 F : 0.3535533905932738 G : 0.35355339059327373 H : 0.08450755960720442 K 0.022643732351075387 L0 : 2.589226534411255 Frame : J2000{Environment.NewLine}",
+                CliText.Equinoctial("2000-01-01T12:00:00.0000000 TDB", "J2000", 10170000, 0.3535533905932738, 0.35355339059327373, 0.08450755960720442,
+                    0.022643732351075387, 2.589226534411255),
                 res);
         }
     }
@@ -99,7 +100,8 @@ public class OrbitalParametersTests
             // Numbers compared within tolerance so the same expected value holds across
             // architectures (last-digit round-trip formatting differs on x64 vs arm64).
             OutputAssert.EqualApprox(
-                $"Epoch : 2000-01-01T12:00:00.0000000 TDB Position : X : -6116559.469556894 Y : -1546174.6986767196 Z: 2521950.1574303135 Velocity : X : -807.8383054672163 Y : -5477.64627908088 Z: -5297.633404926932 Frame : J2000{Environment.NewLine}",
+                CliText.State("2000-01-01T12:00:00.0000000 TDB", "J2000", -6116559.469556894, -1546174.6986767196, 2521950.1574303135, -807.8383054672163,
+                    -5477.64627908088, -5297.633404926932),
                 res);
         }
     }
@@ -120,7 +122,8 @@ public class OrbitalParametersTests
                 TimeSystem.Time.J2000Tdb.AddSeconds(3600.0));
             double m = IO.Astrodynamics.Math.SpecialFunctions.NormalizeAngle(elements.MeanAnomaly() + dt * elements.MeanMotion());
             Assert.Equal(
-                $"Epoch : 2000-01-01T13:00:00.0000000 TDB A : 6800803.544958167, Ecc. : 0.001353139738203394, Inc. : 0.9026706683232326, AN : 0.5685593860871466, AOP : 1.85454203659022, M : {m}, Frame : J2000{Environment.NewLine}",
+                CliText.Keplerian("2000-01-01T13:00:00.0000000 TDB", "J2000", 6800803.544958167, 0.001353139738203394, 0.9026706683232326, 0.5685593860871466,
+                    1.85454203659022, m),
                 res);
         }
     }
@@ -174,7 +177,7 @@ public class OrbitalParametersTests
     private const double EquinoctialVelocity = 1.5e-15;
 
     private static readonly Regex StateRx = new(
-        @"Position : X : (\S+) Y : (\S+) Z: (\S+) Velocity : X : (\S+) Y : (\S+) Z: (\S+) Frame");
+        @"X \(m\) : (\S+)  Y \(m\) : (\S+)  Z \(m\) : (\S+)  Vx \(m/s\) : (\S+)  Vy \(m/s\) : (\S+)  Vz \(m/s\) : (\S+)");
 
     /// <summary>The state vector that the converter prints, every number written to round trip.</summary>
     private static OrbitalParameters.StateVector ParseState(string output, Body.CelestialBody observer,
@@ -187,7 +190,7 @@ public class OrbitalParametersTests
             new Math.Vector3(Number(4), Number(5), Number(6)), observer, epoch, Frames.Frame.ICRF);
     }
 
-    private static readonly Regex SemiLatusRectumRx = new(@" P : (\S+) F : ");
+    private static readonly Regex SemiLatusRectumRx = new(@"  P \(m\) : (\S+)  F : ");
 
     [Fact]
     public void NearParabolicSvToEquinoctial_PrintsAFiniteSemiLatusRectum()
@@ -305,7 +308,7 @@ public class OrbitalParametersTests
             SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
             var tle = new OrbitalParameters.Tle("body", line1, line2);
             var expected = tle.AtEpoch(TimeSystem.Time.Parse("2021-01-20T13:00:00Z")).ToFrame(Frames.Frame.ICRF).ToStateVector();
-            Assert.Equal($"{expected}{Environment.NewLine}", res);
+            Assert.Equal(CliText.State(expected), res);
             Assert.StartsWith("Epoch : 2021-01-20T13:00:00.0000000Z ", res);
         }
     }
@@ -318,8 +321,8 @@ public class OrbitalParametersTests
             var text = CliRun.Ok(Convert("state", SunState, "10", "keplerian"));
             var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok(Convert("state", SunState, "10", "keplerian", "--format", "json"))).RootElement;
             Assert.Equal("2000-01-01T12:00:00.0000000 TDB", json.GetProperty("epoch").GetString());
-            Assert.Contains($"A : {json.GetProperty("a_m").GetDouble().ToString("R", CultureInfo.InvariantCulture)},", text);
-            Assert.Contains($"Ecc. : {json.GetProperty("e").GetDouble().ToString("R", CultureInfo.InvariantCulture)},", text);
+            Assert.Equal(json.GetProperty("a_m").GetRawText(), CliText.Text(text, "A (m)"));
+            Assert.Equal(json.GetProperty("e").GetRawText(), CliText.Text(text, "Ecc."));
         }
     }
 
@@ -362,7 +365,7 @@ public class OrbitalParametersTests
             SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
             var expected = new OrbitalParameters.KeplerianElements(1e7, 0.1, 0.5, 1.0, 1.0, 1.0, new Body.CelestialBody(399), TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF).AtEpoch(TimeSystem.Time.J2000Tdb).ToFrame(Frames.Frame.ICRF).ToStateVector();
-            Assert.Equal($"{expected}{Environment.NewLine}", res);
+            Assert.Equal(CliText.State(expected), res);
         }
     }
 }

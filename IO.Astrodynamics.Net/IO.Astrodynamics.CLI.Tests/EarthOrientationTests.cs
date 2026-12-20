@@ -241,7 +241,7 @@ public class EarthOrientationTests
             Assert.True(dAltitude == 0.0, $"{dAltitude:E2} m");
 
             // Without the option: the output of before, bit for bit SPICE's ITRF93 read by the run that preceded
-            Assert.Equal(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch), $"{itrf93}{Environment.NewLine}");
+            Assert.Equal(CliText.Planetocentric(itrf93), CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch));
             AssertNoSetting();
         }
     }

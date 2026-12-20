@@ -240,9 +240,11 @@ public class RowLimitTests
             Assert.Equal(window.Length.TotalSeconds > 3600.0 ? 25000 : 2500, states.Length);
 
             var expectedCsv = new StringWriter();
-            CliOutput.WriteCsv(expectedCsv, CliOutput.StateHeader, states.Select(CliOutput.Orbit));
+            CliOutput.WriteRows(expectedCsv, OutputFormat.Csv, CliOutput.State, states);
             Assert.Equal(expectedCsv.ToString(), csv);
-            Assert.Equal(string.Concat(states.Select(x => x + Environment.NewLine)), text);
+            var expectedText = new StringWriter();
+            CliOutput.WriteRows(expectedText, OutputFormat.Text, CliOutput.State, states);
+            Assert.Equal(expectedText.ToString(), text);
         }
     }
 
@@ -263,7 +265,7 @@ public class RowLimitTests
             var window = new Window(Helpers.ConvertDateTimeInput(begin), Helpers.ConvertDateTimeInput(end));
             var states = SpiceApi.Instance.ReadEphemeris(window, observer, 301, Frame.TEME, Aberration.LT, TimeSpan.FromSeconds(1.0)).ToArray();
             var expected = new StringWriter();
-            CliOutput.WriteCsv(expected, CliOutput.StateHeader, states.Select(CliOutput.Orbit));
+            CliOutput.WriteRows(expected, OutputFormat.Csv, CliOutput.State, states);
             Assert.Equal(expected.ToString(), csv);
         }
     }
@@ -281,7 +283,7 @@ public class RowLimitTests
             Assert.Equal(25000, orientations.Length);
             Assert.True(orientations.Length > 2 * CliRows.BatchSize);
             var expected = new StringWriter();
-            CliOutput.WriteCsv(expected, CliOutput.OrientationHeader, orientations.Select(CliOutput.Orientation));
+            CliOutput.WriteRows(expected, OutputFormat.Csv, CliOutput.Orientation, orientations);
             Assert.Equal(expected.ToString(), csv);
         }
     }

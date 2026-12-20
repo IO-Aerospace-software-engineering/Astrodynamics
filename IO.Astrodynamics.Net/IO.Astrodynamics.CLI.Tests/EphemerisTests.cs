@@ -28,8 +28,10 @@ public class EphemerisTests
             var res = CliRun.Ok(Ephemeris("399", "10", "--frame", "ICRF", "--aberration", "LT", "--as", "keplerian"));
 
             OutputAssert.EqualApprox(
-                $"Epoch : 2023-01-01T01:00:00.0000000 TDB A : 149548023692.8589, Ecc. : 0.016383768660595866, Inc. : 0.4090475386632512, AN : 6.283111166910646, AOP : 1.8230020944251075, M : 6.208211132464601, Frame : J2000{Environment.NewLine}Epoch : 2023-01-01T01:01:00.0000000 TDB A : 149548005605.26834, Ecc. : 0.016383648084550295, Inc. : 0.4090475387953283, AN : 6.283111165029856, AOP : 1.8230010654683242, M : 6.20822406354363, Frame : J2000{Environment.NewLine}"
-                , res);
+                CliText.Keplerian("2023-01-01T01:00:00.0000000 TDB", "J2000", 149548023692.8589, 0.016383768660595866, 0.4090475386632512, 6.283111166910646,
+                    1.8230020944251075, 6.208211132464601) +
+                CliText.Keplerian("2023-01-01T01:01:00.0000000 TDB", "J2000", 149548005605.26834, 0.016383648084550295, 0.4090475387953283, 6.283111165029856,
+                    1.8230010654683242, 6.20822406354363), res);
         }
     }
 
@@ -40,11 +42,10 @@ public class EphemerisTests
         {
             var res = CliRun.Ok(Ephemeris("399", "10"));
             Assert.Equal(
-                $"Epoch : 2023-01-01T01:00:00.0000000 TDB Position : X : -25577262731.326492 Y : 132913320450.42278 Z: 57617007553.115654 Velocity : X : -29812.532391293124 Y : -4864.249418137372 Z: -2109.60702632249 Frame : J2000{
-                    Environment.NewLine
-                }Epoch : 2023-01-01T01:01:00.0000000 TDB Position : X : -25579051481.302353 Y : 132913028585.51353 Z: 57616880972.382614 Velocity : X : -29812.466803377927 Y : -4864.580889886812 Z: -2109.7507418164614 Frame : J2000{
-                    Environment.NewLine}"
-                , res);
+                CliText.State("2023-01-01T01:00:00.0000000 TDB", "J2000", -25577262731.326492, 132913320450.42278, 57617007553.115654, -29812.532391293124,
+                    -4864.249418137372, -2109.60702632249) +
+                CliText.State("2023-01-01T01:01:00.0000000 TDB", "J2000", -25579051481.302353, 132913028585.51353, 57616880972.382614, -29812.466803377927,
+                    -4864.580889886812, -2109.7507418164614), res);
         }
     }
 
@@ -94,7 +95,7 @@ public class EphemerisTests
         using (Configuration.Lock())
         {
             var icrf = CliRun.Ok(Ephemeris("399", "10", "--frame", "ICRF"));
-            Assert.Contains("Position : X : -25577262731.326492 Y : 132913320450.42278 Z: 57617007553.115654", icrf);
+            Assert.Contains("X (m) : -25577262731.326492  Y (m) : 132913320450.42278  Z (m) : 57617007553.115654", icrf);
             Assert.Equal(icrf.Replace("Frame : J2000", $"Frame : {frame}"), CliRun.Ok(Ephemeris("399", "10", "--frame", frame)));
         }
     }
@@ -151,12 +152,12 @@ public class EphemerisTests
                 var lines = CliRun.Ok(Ephemeris(observer == "10" ? "399" : "301", observer, "--frame", frame))
                     .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
                 Assert.Equal(2, lines.Length);
-                Assert.All(lines, line => Assert.EndsWith("Frame : J2000", line));
+                Assert.All(lines, line => Assert.Equal("J2000", CliText.Text(line, "Frame")));
             }
 
             var orientation = CliRun.Ok("orientation", "399", "-K", "Data", "--begin", new Time(2023, 01, 01, 1, 0, 0, TimeScale.TDB).ToString(),
                 "--end", new Time(2023, 01, 01, 1, 1, 0, TimeScale.TDB).ToString(), "--step", "00:01:00", "--frame", frame);
-            Assert.All(orientation.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), line => Assert.EndsWith("Frame : J2000", line));
+            Assert.All(CliText.Lines(orientation), line => Assert.Equal("J2000", CliText.Text(line, "Frame")));
         }
     }
 
@@ -170,11 +171,10 @@ public class EphemerisTests
             var res = CliRun.Ok(Ephemeris("301", "399013"));
 
             OutputAssert.EqualApprox(
-                $"Epoch : 2023-01-01T01:00:00.0000000 TDB Position : X : 318432518.66904956 Y : 201167633.45658574 Z: 78470616.8558369 Velocity : X : -525.6735216135344 Y : 374.6728331151655 Z: 423.04259903334116 Frame : J2000{
-                    Environment.NewLine
-                }Epoch : 2023-01-01T01:01:00.0000000 TDB Position : X : 318401024.1503668 Y : 201190109.75510025 Z: 78495998.30144708 Velocity : X : -524.1437266303659 Y : 374.538327456151 Z: 423.00558627606205 Frame : J2000{
-                    Environment.NewLine}"
-                , res);
+                CliText.State("2023-01-01T01:00:00.0000000 TDB", "J2000", 318432518.66904956, 201167633.45658574, 78470616.8558369, -525.6735216135344,
+                    374.6728331151655, 423.04259903334116) +
+                CliText.State("2023-01-01T01:01:00.0000000 TDB", "J2000", 318401024.1503668, 201190109.75510025, 78495998.30144708, -524.1437266303659,
+                    374.538327456151, 423.00558627606205), res);
         }
     }
 
@@ -198,7 +198,7 @@ public class EphemerisTests
             var tdb = CliRun.Ok(Utc("--time-scale", "TDB")).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
             var start = Time.Parse("2023-01-01T01:00:00Z").ToTdb();
             Assert.StartsWith($"Epoch : {start} ", tdb[0]);
-            Assert.Equal(utc[0][utc[0].IndexOf(" Position", StringComparison.Ordinal)..], tdb[0][tdb[0].IndexOf(" Position", StringComparison.Ordinal)..]);
+            Assert.Equal(utc[0][utc[0].IndexOf("  Frame", StringComparison.Ordinal)..], tdb[0][tdb[0].IndexOf("  Frame", StringComparison.Ordinal)..]);
 
             Assert.StartsWith("Error: --time-scale: 'TCG' is not one of tdb, tt, tai, utc, gps.", CliRun.Fails(2, Utc("--time-scale", "TCG")));
         }
@@ -226,11 +226,11 @@ public class EphemerisTests
                 .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal("epoch,frame,a_m,e,i_rad,raan_rad,aop_rad,m_rad", keplerian[0]);
             var text = CliRun.Ok(Ephemeris("399", "10", "--as", "keplerian", "--aberration", "LT")).Split(Environment.NewLine)[0];
-            Assert.Contains($"A : {keplerian[1].Split(',')[2]},", text);
+            Assert.Equal(keplerian[1].Split(',')[2], CliText.Text(text, "A (m)"));
 
             Assert.Equal("epoch,frame,p_m,f,g,h,k,l0_rad",
                 CliRun.Ok(Ephemeris("399", "10", "--format", "csv", "--as", "equinoctial")).Split(Environment.NewLine)[0]);
-            Assert.StartsWith("Error: --format: this command writes text or csv, not json.", CliRun.Fails(2, Ephemeris("399", "10", "--format", "json")));
+            Assert.Equal($"Error: --format: 'xml' is not one of text, csv, json.{Environment.NewLine}", CliRun.Fails(2, Ephemeris("399", "10", "--format", "xml")));
         }
     }
 
@@ -328,7 +328,7 @@ public class EphemerisTests
                     // in X, 1.487e-16 relative, the same on Linux x64, Windows x64 and macOS arm64, CI run 43773937161,
                     // 2026-11-15); threshold twice that, rounded up at the second digit
                     var line = res.Split(Environment.NewLine)[0];
-                    Assert.StartsWith($"Epoch : {begin} Position : ", line);
+                    Assert.StartsWith($"Epoch : {begin}  Frame : J2000  X (m) : ", line);
                     var printed = Position(line);
                     _output.WriteLine($"MEASURE CLI site ephemeris against SpiceApi.ReadEphemeris: X {System.Math.Abs(printed.X - expected.Position.X):E3} m, " +
                                       $"relative {(printed - expected.Position).Magnitude() / expected.Position.Magnitude():E3}");
@@ -348,12 +348,7 @@ public class EphemerisTests
         }
     }
 
-    private static Math.Vector3 Position(string line)
-    {
-        var xyz = System.Text.RegularExpressions.Regex.Matches(line, @"(?<=X : |Y : |Z: )-?[0-9.E+-]+").Take(3)
-            .Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
-        return new Math.Vector3(xyz[0], xyz[1], xyz[2]);
-    }
+    private static Math.Vector3 Position(string line) => CliText.Position(line);
 
     /// <summary>
     /// #750: NOTO (398989), SPICE's built-in ESA station whose identifier has the form of a site of 398, a body SPICE does
@@ -385,7 +380,7 @@ public class EphemerisTests
                 var expected = SpiceApi.Instance.ReadEphemeris(begin, 398989, 301, Frames.Frame.ICRF, Aberration.None);
                 Assert.Equal("NOTO", expected.Observer.Name);
                 var line = res.Split(Environment.NewLine)[0];
-                Assert.StartsWith($"Epoch : {begin} Position : ", line);
+                Assert.StartsWith($"Epoch : {begin}  Frame : J2000  X (m) : ", line);
                 var printed = Position(line);
                 _output.WriteLine($"MEASURE #750 CLI NOTO ephemeris against SpiceApi.ReadEphemeris: {(printed - expected.Position).Magnitude():E3} m");
                 // The printed digits of the state, its shortest round trip (the same read)
@@ -395,7 +390,7 @@ public class EphemerisTests
                 var fixedPosition = SpiceApi.Instance.ReadEphemeris(begin, 399, 398989, earth.Frame, Aberration.None).Position;
                 // reclat_c of the read (#777; asin(z / r) before)
                 var planetocentric = ReclatReference.Of(fixedPosition);
-                Assert.Equal($"{planetocentric}{Environment.NewLine}", subPoint);
+                Assert.Equal(CliText.Planetocentric(planetocentric), subPoint);
             }
             finally
             {
@@ -433,14 +428,15 @@ public class EphemerisTests
         using (Configuration.Lock())
         {
             var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0");
-            Assert.Equal($"Planetocentric {{ Longitude = -1.0078683256327345, Latitude = -0.19020700391621248, Radius = 402448639.8873273 }}{Environment.NewLine}"
+            Assert.Equal($"Longitude (rad) : -1.0078683256327345  Latitude (rad) : -0.19020700391621248  Radius (m) : 402448639.8873273{Environment.NewLine}"
                 , res);
 
             var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("sub-point", "MOON", "EARTH", "-K", "Data", "--epoch", "0.0", "--format", "json")).RootElement;
             Assert.Equal(-1.0078683256327345, json.GetProperty("longitude_rad").GetDouble());
             Assert.Equal(-0.19020700391621248, json.GetProperty("latitude_rad").GetDouble());
             Assert.Equal(402448639.8873273, json.GetProperty("radius_m").GetDouble());
-            Assert.StartsWith("Error: --format: this command writes text or json, not csv.", CliRun.Fails(2, "sub-point", "301", "399", "-K", "Data", "--epoch", "0", "--format", "csv"));
+            Assert.Equal($"longitude_rad,latitude_rad,radius_m{Environment.NewLine}-1.0078683256327345,-0.19020700391621248,402448639.8873273{Environment.NewLine}",
+                CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0", "--format", "csv"));
         }
     }
 
@@ -465,7 +461,7 @@ public class EphemerisTests
         using (Configuration.Lock())
         {
             var res = CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", "0.0", "--as", "cartesian");
-            Assert.Equal($"X : 3341996.8388491296 Y : -5296048.281834691 Z: -1205719.1237167474{Environment.NewLine}"
+            Assert.Equal($"X (m) : 3341996.8388491296  Y (m) : -5296048.281834691  Z (m) : -1205719.1237167474{Environment.NewLine}"
                 , res);
         }
     }
@@ -482,7 +478,7 @@ public class EphemerisTests
             // the Moon relative to the Earth in ITRF93 at J2000 TDB on the ellipsoid of pck00011 (tools/geodetic_reference/
             // test_values_ref.c, the values of SubPointPlanetodetic), the point on the ellipsoid, its altitude 0 (#996)
             var match = System.Text.RegularExpressions.Regex.Match(res,
-                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = [^ ]+ \}\r?\n$");
+                @"^Longitude \(rad\) : (?<lon>\S+)  Latitude \(rad\) : (?<lat>\S+)  Altitude \(m\) : (?<alt>\S+)  Datum : \S+\r?\n$");
             Assert.True(match.Success, res);
             // The longitude of the point, atan2 of its own components, 1.2e-14 rad from that of the Moon (measured on Linux)
             Assert.InRange(double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture) - -1.0078683256327345, -2.4e-14, 2.4e-14);
@@ -512,7 +508,7 @@ public class EphemerisTests
             // (tools/geodetic_reference/test_values_ref.c). Before #411: latitude −0.1914579069599901 rad and altitude
             // 396 166 994.97 m, the latitude relation of the surface applied 396 000 km above it
             var match = System.Text.RegularExpressions.Regex.Match(res,
-                @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = EARTH \}\r?\n$");
+                @"^Longitude \(rad\) : (?<lon>\S+)  Latitude \(rad\) : (?<lat>\S+)  Altitude \(m\) : (?<alt>\S+)  Datum : EARTH\r?\n$");
             Assert.True(match.Success, res);
             Assert.Equal(-1.0078683256327345, double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), 15);
             Assert.Equal(-0.19022670497171018, double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture), 15);
@@ -560,7 +556,7 @@ public class EphemerisTests
     private static (double lon, double lat, double alt) Parse(string text, string datum)
     {
         var match = System.Text.RegularExpressions.Regex.Match(text,
-            @"^Planetodetic \{ Longitude = (?<lon>[^,]+), Latitude = (?<lat>[^,]+), Altitude = (?<alt>[^,]+), Datum = (?<datum>[^ ]+) \}\r?\n$");
+            @"^Longitude \(rad\) : (?<lon>\S+)  Latitude \(rad\) : (?<lat>\S+)  Altitude \(m\) : (?<alt>\S+)  Datum : (?<datum>\S+)\r?\n$");
         Assert.True(match.Success, text);
         Assert.Equal(datum, match.Groups["datum"].Value);
         return (double.Parse(match.Groups["lon"].Value, CultureInfo.InvariantCulture), double.Parse(match.Groups["lat"].Value, CultureInfo.InvariantCulture),
@@ -573,10 +569,10 @@ public class EphemerisTests
         using (Configuration.Lock())
         {
             var res = CliRun.Ok("angular-separation", "399", "301", "10", "-K", "Data", "--epoch", "0.0");
-            Assert.Equal(0.9984998794278305, double.Parse(res, CultureInfo.InvariantCulture), 12);
+            Assert.Equal(0.9984998794278305, CliText.Value(res, "Angle (rad)"), 12);
 
             var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("angular-separation", "EARTH", "MOON", "SUN", "-K", "Data", "--epoch", "0.0", "--format", "json"));
-            Assert.Equal(double.Parse(res, CultureInfo.InvariantCulture), json.RootElement.GetProperty("angle_rad").GetDouble());
+            Assert.Equal(CliText.Value(res, "Angle (rad)"), json.RootElement.GetProperty("angle_rad").GetDouble());
         }
     }
 

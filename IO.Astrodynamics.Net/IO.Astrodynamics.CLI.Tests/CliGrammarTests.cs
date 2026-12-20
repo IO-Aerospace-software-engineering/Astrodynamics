@@ -247,8 +247,8 @@ public class CliGrammarTests
     public void Csv_QuotesAFieldWithACommaOrAQuote()
     {
         var writer = new StringWriter();
-        CliOutput.WriteCsv(writer, [new CliOutput.Field("a", null), new CliOutput.Field("b", null)],
-            [[new CliOutput.Field("a", "x,y"), new CliOutput.Field("b", "say \"z\"")]]);
+        var layout = new Layout<string[]>([new Column("a", "A"), new Column("b", "B")], x => [x[0], x[1]]);
+        CliOutput.WriteRows(writer, OutputFormat.Csv, layout, [["x,y", "say \"z\""]]);
         Assert.Equal($"a,b{Environment.NewLine}\"x,y\",\"say \"\"z\"\"\"{Environment.NewLine}", writer.ToString());
     }
 }

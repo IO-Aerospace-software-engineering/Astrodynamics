@@ -2,8 +2,10 @@ namespace IO.Astrodynamics.CLI.Tests;
 
 public class FrameTests
 {
-    private const string AtJ2000Utc =
-        "Orientation : Quaternion { W = 0.7686303144036278, VectorPart = X : -1.861440644864163E-05 Y : 8.939414975839561E-07 Z: 0.6396932385389773 } Angular velocity : X : -1.963756068266585E-09 Y : -2.038938971497743E-09 Z: 7.292115064256362E-05 Frame : J2000";
+    // The text of the orientation of ITRF93 from ICRF at J2000 UTC, labelled with its epoch (#1039)
+    private static string AtJ2000Utc(string epoch) =>
+        CliText.Orientation(epoch, "J2000", 0.7686303144036278, -1.861440644864163E-05, 8.939414975839561E-07, 0.6396932385389773, -1.963756068266585E-09,
+            -2.038938971497743E-09, 7.292115064256362E-05);
 
     [Fact]
     public void Convert()
@@ -14,9 +16,9 @@ public class FrameTests
             // tools/seconds_to_ticks/time_conversion_reference.py): the quaternion is spiceypy's m2q of sxform(J2000, ITRF93)
             // at 64.1839273 s, digit for digit, the angular velocity its xf2rav within 2.3e-13 relative. Written in TDB, the
             // label before 11.0.0, with --time-scale tdb; in UTC, the scale of the input, by default (R29 of #668)
-            Assert.Equal($"Epoch : 2000-01-01T12:01:04.1839273 TDB {AtJ2000Utc}{Environment.NewLine}",
+            Assert.Equal(AtJ2000Utc("2000-01-01T12:01:04.1839273 TDB"),
                 CliRun.Ok("frame-converter", "ICRF", "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z", "--time-scale", "tdb"));
-            Assert.Equal($"Epoch : 2000-01-01T12:00:00.0000000Z {AtJ2000Utc}{Environment.NewLine}",
+            Assert.Equal(AtJ2000Utc("2000-01-01T12:00:00.0000000Z"),
                 CliRun.Ok("frame-converter", "ICRF", "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z"));
 
             var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("frame-converter", "ICRF", "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z",
@@ -40,7 +42,7 @@ public class FrameTests
             string Run(string from) => CliRun.Ok("frame-converter", from, "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z");
 
             var icrf = Run("ICRF");
-            Assert.Contains("W = 0.7686303144036278", icrf);
+            Assert.Contains("Qw : 0.7686303144036278", icrf);
             Assert.Equal(icrf.Replace("Frame : J2000", $"Frame : {frame}"), Run(frame));
         }
     }
@@ -69,7 +71,7 @@ public class FrameTests
 
             var expected = StaticFrame(from).ToFrame(StaticFrame(to), TimeSystem.Time.Parse("2000-01-01T12:00:00Z"));
             Assert.Equal(
-                expected.ToString().Replace($"Frame : {StaticFrame(from).Name}", $"Frame : {from}") + Environment.NewLine,
+                CliText.Orientation(expected, expected.Epoch.ToTdb().ToString()).Replace($"Frame : {StaticFrame(from).Name}", $"Frame : {from}"),
                 res);
         }
     }

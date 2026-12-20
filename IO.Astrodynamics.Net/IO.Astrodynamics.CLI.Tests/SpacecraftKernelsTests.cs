@@ -103,11 +103,9 @@ public class SpacecraftKernelsTests
     private static double[] Numbers(string text) =>
         NumberRx.Matches(text).Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToArray();
 
-    private static string Between(string line, string from, string to)
-    {
-        int start = line.IndexOf(from, StringComparison.Ordinal) + from.Length;
-        return line.Substring(start, line.IndexOf(to, start, StringComparison.Ordinal) - start);
-    }
+    // The position and the velocity of a line of a state (#1039)
+    private static double[] StateNumbers(string line) =>
+        new[] { "X (m)", "Y (m)", "Z (m)", "Vx (m/s)", "Vy (m/s)", "Vz (m/s)" }.Select(x => CliText.Value(line, x)).ToArray();
 
     // The angle of the rotation between two unit quaternions, whatever their signs
     private static double RotationAngle(in Quaternion a, in Quaternion b)
@@ -148,12 +146,11 @@ public class SpacecraftKernelsTests
             for (int i = 0; i < lines.Length; i++)
             {
                 // The epoch the command printed: the instant of the grid, within the rounding of a UTC window to the tick
-                var epoch = Time.Parse(Between(lines[i], "Epoch : ", " Orientation :"));
+                var epoch = Time.Parse(CliText.Text(lines[i], "Epoch"));
                 Assert.True(System.Math.Abs((epoch - Start.AddSeconds(3.25 + 6.5 * i)).TotalSeconds) <= 1.0e-7, lines[i]);
                 // ICRF is Frame.ICRF, labelled J2000 on every path (#657; before, the command rewrote it as j2000)
-                Assert.EndsWith($"Frame : {(frameArgument == "ICRF" ? "J2000" : frameArgument)}", lines[i]);
-                var n = Numbers(Between(lines[i], "Orientation :", " Frame :"));
-                Assert.Equal(7, n.Length);
+                Assert.Equal(frameArgument == "ICRF" ? "J2000" : frameArgument, CliText.Text(lines[i], "Frame"));
+                var n = new[] { "Qw", "Qx", "Qy", "Qz", "Wx (rad/s)", "Wy (rad/s)", "Wz (rad/s)" }.Select(x => CliText.Value(lines[i], x)).ToArray();
                 var rotation = new Quaternion(n[0], n[1], n[2], n[3]);
                 var rate = new Vector3(n[4], n[5], n[6]);
 
@@ -214,8 +211,8 @@ public class SpacecraftKernelsTests
             for (int i = 0; i < lines.Length; i++)
             {
                 var epoch = Start.AddSeconds(5.0 + 30.0 * i);
-                Assert.StartsWith($"Epoch : {epoch} Position : ", lines[i]);
-                var n = Numbers(Between(lines[i], "Position :", " Frame :"));
+                Assert.StartsWith($"Epoch : {epoch}  Frame : {frame}  X (m) : ", lines[i]);
+                var n = StateNumbers(lines[i]);
                 var expected = Spkezr(epoch, frame, Enum.Parse<Aberration>(aberration, true));
                 worst = System.Math.Max(worst, (new Vector3(n[0], n[1], n[2]) - expected.Position).Magnitude() +
                                                (new Vector3(n[3], n[4], n[5]) - expected.Velocity).Magnitude());
@@ -242,7 +239,7 @@ public class SpacecraftKernelsTests
             {
                 // The Earth from the spacecraft: the opposite of the spacecraft from the Earth, geometric
                 var expected = Spkezr(Start.AddSeconds(5.0 + 30.0 * i), "J2000", Aberration.None);
-                var n = Numbers(Between(lines[i], "Position :", " Frame :"));
+                var n = StateNumbers(lines[i]);
                 Assert.Equal(expected.Position.Inverse(), new Vector3(n[0], n[1], n[2]));
                 Assert.Equal(expected.Velocity.Inverse(), new Vector3(n[3], n[4], n[5]));
             }
@@ -282,10 +279,10 @@ public class SpacecraftKernelsTests
             var spacecraftFromEarth = Spkezr(epoch, "J2000", Aberration.None).Position;
 
             // From the spacecraft, between the Earth and the Moon; from the Earth, between the spacecraft and the Moon
-            var fromSpacecraft = double.Parse(CliRun.Ok("angular-separation", SpacecraftId.ToString(CultureInfo.InvariantCulture), "399", "301",
-                "-K", kernels, "--epoch", epoch.ToString()), CultureInfo.InvariantCulture);
-            var fromEarth = double.Parse(CliRun.Ok("angular-separation", "EARTH", SpacecraftId.ToString(CultureInfo.InvariantCulture), "MOON",
-                "-K", kernels, "--epoch", epoch.ToString()), CultureInfo.InvariantCulture);
+            var fromSpacecraft = CliText.Value(CliRun.Ok("angular-separation", SpacecraftId.ToString(CultureInfo.InvariantCulture), "399", "301",
+                "-K", kernels, "--epoch", epoch.ToString()), "Angle (rad)");
+            var fromEarth = CliText.Value(CliRun.Ok("angular-separation", "EARTH", SpacecraftId.ToString(CultureInfo.InvariantCulture), "MOON",
+                "-K", kernels, "--epoch", epoch.ToString()), "Angle (rad)");
 
             // The angle of the two directions, by the atan2 of their cross and dot products
             static double Angle(Vector3 a, Vector3 b) => System.Math.Atan2(a.Cross(b).Magnitude(), a.Dot(b));

@@ -1027,6 +1027,28 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     }
 
     /// <summary>
+    /// The type of the body, the one classification of <see cref="ToString"/> and of the command-line tool (#1038): planet,
+    /// moon, asteroid, barycenter, star (the Sun included), Lagrange point, a site of a body SPICE names (body × 1000 +
+    /// site, as #651 classifies it), or unknown for an identifier no category holds (#746), tested in that order.
+    /// </summary>
+    internal CelestialBodyType BodyType
+    {
+        get
+        {
+            if (IsPlanet) return CelestialBodyType.Planet;
+            if (IsMoon) return CelestialBodyType.Moon;
+            if (IsAsteroid) return CelestialBodyType.Asteroid;
+            if (IsBarycenter) return CelestialBodyType.Barycenter;
+            if (IsStar || IsSun) return CelestialBodyType.Star;
+            if (IsLagrangePoint) return CelestialBodyType.LagrangePoint;
+            // A site of a body SPICE names, body × 1000 + site, as #651 classifies it (#746: an empty type before)
+            if (SpiceApi.IsSiteOfNamedBody(NaifId)) return CelestialBodyType.Site;
+            // An identifier no category holds, as a body built from custom parameters may have (#746)
+            return CelestialBodyType.Unknown;
+        }
+    }
+
+    /// <summary>
     /// The type of the body, the lines of <see cref="CelestialItem.ToString"/>, then its fixed frame, radii (m),
     /// flattening and J2 to J4, every number in the shortest form that parses back to its property in the invariant
     /// culture (#681: the radii were printed to 7 significant digits, the equatorial radius of the Earth 0.4 m off).
@@ -1039,41 +1061,17 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// </remarks>
     public override string ToString()
     {
-        string bodyType = string.Empty;
-        if (IsPlanet)
+        var bodyType = BodyType switch
         {
-            bodyType = "Planet";
-        }
-        else if (IsMoon)
-        {
-            bodyType = "Moon";
-        }
-        else if (IsAsteroid)
-        {
-            bodyType = "Asteroid";
-        }
-        else if (IsBarycenter)
-        {
-            bodyType = "Barycenter";
-        }
-        else if (IsStar || IsSun)
-        {
-            bodyType = "Star";
-        }
-        else if (IsLagrangePoint)
-        {
-            bodyType = "Lagrange point";
-        }
-        else if (SpiceApi.IsSiteOfNamedBody(NaifId))
-        {
-            // A site of a body SPICE names, body × 1000 + site, as #651 classifies it (#746: an empty type before)
-            bodyType = "Site";
-        }
-        else
-        {
-            // An identifier no category holds, as a body built from custom parameters may have (#746)
-            bodyType = "Unknown";
-        }
+            CelestialBodyType.Planet => "Planet",
+            CelestialBodyType.Moon => "Moon",
+            CelestialBodyType.Asteroid => "Asteroid",
+            CelestialBodyType.Barycenter => "Barycenter",
+            CelestialBodyType.Star => "Star",
+            CelestialBodyType.LagrangePoint => "Lagrange point",
+            CelestialBodyType.Site => "Site",
+            _ => "Unknown"
+        };
 
         // A body built from custom parameters has no body-fixed frame: an empty field (#746: NullReferenceException before)
         return $"{"Type :",TITLE_WIDTH} {bodyType,-VALUE_WIDTH}{Environment.NewLine}" +

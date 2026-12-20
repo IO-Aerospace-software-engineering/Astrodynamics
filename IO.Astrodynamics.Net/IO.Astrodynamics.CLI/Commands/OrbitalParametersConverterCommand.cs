@@ -15,7 +15,9 @@ public class OrbitalParametersConverterCommand
         OrbitOptions orbit,
         KernelOptions kernels,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Record)]
+        string format = null,
         [Option("target-epoch", ValueName = "epoch", Description = "Epoch of the orbit written, by the two-body motion (SGP4 for a TLE): the epoch of the orbit given by default")]
         string targetEpoch = null,
         [Option("target-frame", ValueName = "frame", Description = "Frame of the orbit written: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
@@ -23,10 +25,10 @@ public class OrbitalParametersConverterCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: false);
+            var outputFormat = CliOutput.Format(format);
             var kind = CliValues.Choice(@as, "--as", "state", "keplerian", "equinoctial");
             CliOrbit.Kind(orbit);
             var outputEpoch = targetEpoch == null ? (TimeSystem.Time?)null : CliValues.Epoch(targetEpoch, "--target-epoch");
@@ -49,7 +51,7 @@ public class OrbitalParametersConverterCommand
                 _ => converted.ToStateVector()
             };
 
-            EphemerisCommand.Write(format, result.ToString(), CliOutput.Orbit(result));
+            CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Orbit(kind), result);
         });
     }
 }

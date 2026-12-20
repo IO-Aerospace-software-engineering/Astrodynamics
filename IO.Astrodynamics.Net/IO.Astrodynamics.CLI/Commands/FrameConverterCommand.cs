@@ -16,14 +16,16 @@ public class FrameConverterCommand
         KernelOptions kernels,
         EpochOptions epoch,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Record)]
+        string format = null,
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: false);
+            var outputFormat = CliOutput.Format(format);
             var at = CliValues.Epoch(epoch.Epoch, "--epoch");
             var scale = CliValues.TimeScale(timeScale.TimeScale, at.Scale);
 
@@ -32,7 +34,7 @@ public class FrameConverterCommand
             var toFrame = CliValues.Frame(to, "to");
 
             var orientation = CliTime.Relabel(fromFrame.ToFrame(toFrame, at), scale);
-            EphemerisCommand.Write(format, CliOutput.OrientationText(orientation), CliOutput.Orientation(orientation));
+            CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Orientation, orientation);
         });
     }
 }

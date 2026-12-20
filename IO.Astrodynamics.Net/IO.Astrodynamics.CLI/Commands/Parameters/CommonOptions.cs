@@ -23,20 +23,33 @@ public sealed class EarthOrientationOptions : ICommandParameterSet
     public string Eop { get; set; }
 }
 
-/// <summary>The output of a command: its format and the trace of its errors.</summary>
-public sealed class OutputOptions : ICommandParameterSet
+/// <summary>
+/// The descriptions of <c>--format</c>, declared on each command with the noun of what it writes (#1036, choice C1 of the
+/// design of the machine output, decided by S. Guillet, 2026-12-20): text, csv and json on every command.
+/// </summary>
+internal static class FormatDescriptions
 {
-    [Option("format", ValueName = "text|csv|json",
-        Description = "Output format: text (default), csv for the commands that write rows, json for those that write one record")]
-    [HasDefaultValue]
-    public string Format { get; set; }
+    private const string Csv = "csv, a header of field names with their unit, then one row per ";
 
-    [Option("verbose", Description = "Write the trace of an error after its message")]
-    [HasDefaultValue]
-    public bool Verbose { get; set; }
+    /// <summary>The <c>--format</c> of <c>ephemeris</c>.</summary>
+    internal const string States =
+        "Output format: text (default), one line per state with its units; " + Csv + "state; json, an array of states, one object per state";
+
+    /// <summary>The <c>--format</c> of <c>orientation</c>.</summary>
+    internal const string Orientations =
+        "Output format: text (default), one line per orientation with its units; " + Csv + "orientation; json, an array of orientations, one object per orientation";
+
+    /// <summary>The <c>--format</c> of the window searches, whose text writes a line when no window is found (#1035).</summary>
+    internal const string Windows =
+        "Output format: text (default), one line per window, or one line that says that none is found; " + Csv +
+        "window; json, an array of windows, one object per window, [] when none is found";
+
+    /// <summary>The <c>--format</c> of a command that writes one record.</summary>
+    internal const string Record =
+        "Output format: text (default), the record with its units; csv, a header of field names with their unit, then one row; json, one object of the same fields";
 }
 
-/// <summary>The trace of the errors of a command that writes text only.</summary>
+/// <summary>The trace of the errors of a command.</summary>
 public sealed class VerboseOptions : ICommandParameterSet
 {
     [Option("verbose", Description = "Write the trace of an error after its message")]

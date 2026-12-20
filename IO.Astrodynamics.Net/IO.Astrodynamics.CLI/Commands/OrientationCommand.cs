@@ -19,16 +19,18 @@ public class OrientationCommand
         WindowOptions window,
         RowLimitOptions rows,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Orientations)]
+        string format = null,
         [Option("frame", ValueName = "frame", Description = "Reference frame: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
         string frame = "ICRF",
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: true);
+            var outputFormat = CliOutput.Format(format);
             var searchWindow = CliValues.Window(window.Begin, window.End);
             var step = CliValues.Step(window.Step, "--step");
             var maximumRows = CliRows.Maximum(rows.MaxRows);
@@ -47,16 +49,7 @@ public class OrientationCommand
             // Window.Sample (decision 9 of #668), the rows written as they are read, in batches (#1043)
             var orientations = CliRows.InBatches(searchWindow.Sample(step).Select(epoch => CliTime.Relabel(orientationAt(epoch), scale)));
 
-            if (format == OutputFormat.Csv)
-            {
-                CliOutput.WriteCsv(CliContext.Out, CliOutput.OrientationHeader, orientations.Select(CliOutput.Orientation));
-                return;
-            }
-
-            foreach (var orientation in orientations)
-            {
-                CliContext.Out.WriteLine(CliOutput.OrientationText(orientation));
-            }
+            CliOutput.WriteRows(CliContext.Out, outputFormat, CliOutput.Orientation, orientations);
         });
     }
 }
