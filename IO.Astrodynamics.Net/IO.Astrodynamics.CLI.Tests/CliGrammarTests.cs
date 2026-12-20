@@ -109,10 +109,13 @@ public class CliGrammarTests
     [Fact]
     public void Normalize_KeepsNegativeNumbersAsValues()
     {
-        Assert.Equal(new[] { "ephemeris", "--kernels=k", "--begin=0", "--value=-5deg", "--", "-1000", "EARTH" },
-            Program.Normalize(["ephemeris", "-1000", "-K", "k", "EARTH", "--begin", "0", "--value", "-5deg"]));
-        Assert.Equal(new[] { "propagate", "--drag", "--srp", "--format=text", "--", "S" },
-            Program.Normalize(["propagate", "--drag", "S", "--srp", "--format=text"]));
+        Assert.Equal(new[] { "find-windows-from-distance-constraint", "--kernels=k", "--begin=0", "--value=-5deg", "--", "-1000", "EARTH" },
+            Program.Normalize(["find-windows-from-distance-constraint", "-1000", "-K", "k", "EARTH", "--begin", "0", "--value", "-5deg"]));
+        Assert.Equal(new[] { "propagate", "--drag", "--srp", "--integrator=vv", "--", "S" },
+            Program.Normalize(["propagate", "--drag", "S", "--srp", "--integrator=vv"]));
+        // An option before the command, read against the options of the command (#1034)
+        Assert.Equal(new[] { "ephemeris", "--kernels=k", "--", "-1000", "EARTH" },
+            Program.Normalize(["-K", "k", "ephemeris", "-1000", "EARTH"]));
         Assert.Equal(new[] { "time-converter", "-t", "-e", "--", "-1.5e3 UTC" },
             Program.Normalize(["time-converter", "-1.5e3 UTC", "-t", "-e"]));
         Assert.Equal(new[] { "time-converter", "--", "--", "x" },

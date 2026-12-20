@@ -17,6 +17,7 @@ using IO.Astrodynamics.SolarSystemObjects;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class PropagateCommand
 {
     /// <summary>The NAIF identifier of the spacecraft the command propagates, which it writes.</summary>
@@ -51,7 +52,7 @@ public class PropagateCommand
         string cd = null,
         [Option("body", ValueName = "body", Description = "A celestial body whose gravity acts as a third body, in addition to the centre: a NAIF identifier or a name SPICE knows; repeatable")]
         string[] body = null,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(outputOptions.Verbose, () =>

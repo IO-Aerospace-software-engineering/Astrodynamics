@@ -277,6 +277,12 @@ internal static class CliValues
     }
 
     /// <summary>
+    /// The name of the catch-all argument of each command, which collects the positional arguments it does not take for
+    /// <see cref="NoMore"/>; no argument to pass, its help hides it (#1042).
+    /// </summary>
+    internal const string Unexpected = "unexpected";
+
+    /// <summary>
     /// Refuses the positional arguments a command does not take (an unquoted value split by the shell, a frame or an
     /// aberration in the positions of 10.x), which the parser would otherwise drop.
     /// </summary>

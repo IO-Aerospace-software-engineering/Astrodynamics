@@ -8,6 +8,7 @@ using IO.Astrodynamics.CLI.Commands.Parameters;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class EphemerisCommand
 {
     internal const string ObjectDescription = "a NAIF identifier (399, -1000) or a name SPICE knows, built in or given by the loaded kernels (EARTH, DSS-13)";
@@ -27,7 +28,7 @@ public class EphemerisCommand
         string frame = "ICRF",
         [Option("as", ValueName = "state|keplerian|equinoctial", Description = "Kind of the states written: state, keplerian or equinoctial")]
         string @as = "state",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -99,7 +100,7 @@ public class EphemerisCommand
         string datum = "body",
         [Option("method", ValueName = "intercept|near-point", Description = "Point: intercept, the coordinates of the object read from the body (the line to its centre); near-point, the point of the body's ellipsoid nearest the object as CSPICE's subpnt_c computes it, its light time included")]
         string method = "intercept",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -184,7 +185,7 @@ public class EphemerisCommand
         EpochOptions epoch,
         AberrationOptions aberration,
         OutputOptions output,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>

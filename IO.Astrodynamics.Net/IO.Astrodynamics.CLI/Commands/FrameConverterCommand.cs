@@ -4,6 +4,7 @@ using IO.Astrodynamics.CLI.Commands.Parameters;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class FrameConverterCommand
 {
     [Command("frame-converter", Description = "The orientation of a frame relative to another at an epoch: the rotation from the first and the angular velocity")]
@@ -16,7 +17,7 @@ public class FrameConverterCommand
         EpochOptions epoch,
         TimeScaleOptions timeScale,
         OutputOptions output,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
