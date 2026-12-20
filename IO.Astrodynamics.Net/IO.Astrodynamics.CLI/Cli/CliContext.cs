@@ -24,6 +24,13 @@ internal static class CliContext
     /// <summary>Exit code of kernels the command cannot load (<see cref="CliKernelException"/>).</summary>
     internal const int KernelError = 3;
 
+    /// <summary>
+    /// Exit code of a command whose standard output its reader closed (<see cref="CliOutputClosedException"/>, a broken
+    /// pipe): 128 + SIGPIPE, the status a Unix producer ends with when its reader stops early (<c>yes | head</c>), nothing
+    /// written on <see cref="Error"/> (#1043, decided by S. Guillet, 2026-12-20).
+    /// </summary>
+    internal const int OutputClosed = 141;
+
     internal static TextWriter Out { get; private set; } = Console.Out;
 
     internal static TextWriter Error { get; private set; } = Console.Error;
@@ -67,17 +74,26 @@ internal static class CliContext
 
     /// <summary>
     /// Runs the body of a command: its exit code, or that of its exception, written on one line on
-    /// <see cref="Error"/>, with the trace when <paramref name="verbose"/>.
+    /// <see cref="Error"/>, with the trace when <paramref name="verbose"/>. The output is flushed when the body ends, so
+    /// that a reader that closed it ends the command (#1043), and the rows written before an error reach the output before
+    /// its message. A reader that closed the output ends the command silently with <see cref="OutputClosed"/>, with
+    /// <paramref name="verbose"/> too: the reader chose to stop, the command did not fail.
     /// </summary>
     internal static int Execute(bool verbose, Action body)
     {
         try
         {
             body();
+            Out.Flush();
             ExitCode = Success;
+        }
+        catch (Exception e) when (IsOutputClosed(e))
+        {
+            ExitCode = OutputClosed;
         }
         catch (Exception e)
         {
+            TryFlush();
             ExitCode = e switch
             {
                 CliInputException => InputError,
@@ -95,6 +111,37 @@ internal static class CliContext
         }
 
         return ExitCode.Value;
+    }
+
+    /// <summary>
+    /// Flushes the output: false when its reader closed it, which is not reported. After an error, the error is the one
+    /// reported; when the run ends, a run that succeeded ends with <see cref="OutputClosed"/>.
+    /// </summary>
+    internal static bool TryFlush()
+    {
+        try
+        {
+            Out.Flush();
+            return true;
+        }
+        catch (Exception e) when (e is IOException || IsOutputClosed(e))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether <paramref name="e"/> or one of its inner exceptions is a reader that closed the output.</summary>
+    internal static bool IsOutputClosed(Exception e)
+    {
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (x is CliOutputClosedException)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>A message on one line: its line breaks and tabs become spaces.</summary>

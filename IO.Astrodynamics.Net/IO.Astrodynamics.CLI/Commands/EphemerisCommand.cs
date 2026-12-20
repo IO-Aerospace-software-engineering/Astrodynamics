@@ -21,6 +21,7 @@ public class EphemerisCommand
         string observer,
         KernelOptions kernels,
         WindowOptions window,
+        RowLimitOptions rows,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
         OutputOptions output,
@@ -38,8 +39,12 @@ public class EphemerisCommand
             var kind = CliValues.Choice(@as, "--as", "state", "keplerian", "equinoctial");
             var searchWindow = CliValues.Window(window.Begin, window.End);
             var step = CliValues.Step(window.Step, "--step");
+            var maximumRows = CliRows.Maximum(rows.MaxRows);
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
             var scale = CliValues.TimeScale(timeScale.TimeScale, searchWindow.StartDate.Scale);
+
+            // The rows counted before any kernel is read (#1043)
+            CliRows.Require(searchWindow, step, maximumRows);
 
             CliKernels.Load(kernels.Kernels);
             var targetId = CliValues.Object(target, "target");
@@ -57,17 +62,19 @@ public class EphemerisCommand
                     "Read the elements relative to a body with a GM, or write the states with --as state.");
             }
 
-            IEnumerable<OrbitalParameters.OrbitalParameters> ephemeris = targetObject
-                .GetEphemeris(searchWindow, observerObject, outputFrame, step, correction)
+            // The rows written as they are read, in batches (#1043): the epochs of the library's window read, the points of
+            // Window.Sample, each read as that read reads it, so every row is bit for bit the one of the whole window read
+            // before, the memory stays bounded, and a reader that closes the output (head) ends the run
+            IEnumerable<OrbitalParameters.OrbitalParameters> orbits = CliRows.InBatches(searchWindow.Sample(step)
+                .Select(epoch => targetObject.GetEphemeris(epoch, observerObject, outputFrame, correction))
                 .Select(x => CliTime.Relabel(x, scale))
                 .Select(x => kind switch
                 {
                     "keplerian" => x.ToKeplerianElements(),
                     "equinoctial" => x.ToEquinoctial(),
                     _ => x
-                });
+                }));
 
-            var orbits = ephemeris.ToArray();
             if (format == OutputFormat.Csv)
             {
                 CliOutput.WriteCsv(CliContext.Out, kind switch

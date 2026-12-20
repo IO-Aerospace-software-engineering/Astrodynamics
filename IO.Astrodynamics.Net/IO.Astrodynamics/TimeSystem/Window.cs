@@ -187,12 +187,11 @@ public readonly record struct Window
 
         static IEnumerable<Time> Points(Time start, Time end, long stepTicks, bool includeEnd)
         {
-            // The number of steps from the start to the calendar's last tick, past which no point exists
-            long maximumIndex = (DateTime.MaxValue.Ticks - start.DateTime.Ticks) / stepTicks;
+            long maximumIndex = SampleMaximumIndex(start, stepTicks);
             Time last = start;
             for (long i = 0; i <= maximumIndex; i++)
             {
-                var point = start.Add(TimeSpan.FromTicks(stepTicks * i));
+                var point = SamplePoint(start, stepTicks, i);
                 if (point > end)
                 {
                     break;
@@ -208,6 +207,20 @@ public readonly record struct Window
             }
         }
     }
+
+    /// <summary>
+    /// The largest index of a point of <see cref="Sample"/> from <paramref name="start"/> at a step of
+    /// <paramref name="stepTicks"/>: the number of steps from the start to the calendar's last tick, past which no point
+    /// exists. Shared with the count of the rows of the CLI (#1043), which must give the points <see cref="Sample"/> gives.
+    /// </summary>
+    internal static long SampleMaximumIndex(Time start, long stepTicks) => (DateTime.MaxValue.Ticks - start.DateTime.Ticks) / stepTicks;
+
+    /// <summary>
+    /// The point of index <paramref name="index"/> of <see cref="Sample"/> from <paramref name="start"/> at a step of
+    /// <paramref name="stepTicks"/>, <c>start + index·step</c> in the calendar of the start's scale, the index at most
+    /// <see cref="SampleMaximumIndex"/>. Shared with the count of the rows of the CLI (#1043).
+    /// </summary>
+    internal static Time SamplePoint(Time start, long stepTicks, long index) => start.Add(TimeSpan.FromTicks(stepTicks * index));
 
     /// <summary>
     /// Whether two windows have the same ends, instants compared whatever their frames (<see cref="Time.Equals(Time)"/>,
