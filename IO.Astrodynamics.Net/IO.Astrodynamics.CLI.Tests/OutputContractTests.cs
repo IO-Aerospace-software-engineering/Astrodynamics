@@ -382,8 +382,8 @@ public class OutputContractTests
 
     /// <summary>
     /// A row command that fails inside its window keeps the rows written before the error, and the json array is left
-    /// unterminated, so that no reader takes it for the whole result (C3): the orientation of the Earth past the end of the
-    /// PCK of the tests, 2023-05-12.
+    /// unterminated, so that no reader takes it for the whole result (C3), its last row ended by a line break: the
+    /// orientation of the Earth past the end of the PCK of the tests, 2023-05-12.
     /// </summary>
     [Fact]
     public void AnErrorInsideTheWindow_LeavesTheRowsBeforeIt_AndAnUnterminatedArray()
@@ -409,7 +409,9 @@ public class OutputContractTests
             Assert.Equal("epoch,frame,qw,qx,qy,qz,wx_rad_s,wy_rad_s,wz_rad_s", CliText.Lines(csv.Out)[0]);
 
             Assert.StartsWith($"[{nl}{{\"epoch\":\"2023-05-11T23:00:00.0000000 TDB\",", json.Out);
-            Assert.EndsWith("}", json.Out);
+            // The last row ends its line, so that the error starts its own where the two streams are shown together
+            Assert.EndsWith("}" + nl, json.Out);
+            Assert.DoesNotContain(nl + nl, json.Out);
             Assert.Equal(3, CliText.Lines(json.Out).Length);
             Assert.ThrowsAny<JsonException>(() => JsonDocument.Parse(json.Out));
             using var terminated = JsonDocument.Parse(json.Out + nl + "]");

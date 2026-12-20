@@ -109,7 +109,7 @@ internal static class CliOutput
     /// <summary>
     /// Writes a record (#1036): in text the line of its columns, or <paramref name="text"/> when given (the library's
     /// <c>ToString</c> of <c>celestial-body-info</c>); in csv the header and one line; in json one indented object, the
-    /// record of 11.0.0 bit for bit.
+    /// record of 11.0.0 bit for bit but the <c>type</c> that <c>celestial-body-info</c> adds (#1038).
     /// </summary>
     internal static void WriteRecord<T>(TextWriter writer, OutputFormat format, Layout<T> layout, T record, string text = null)
     {
@@ -135,7 +135,7 @@ internal static class CliOutput
     /// the header, then one line per row; in json one array, <c>[</c>, then one compact object per line, then <c>]</c>, and
     /// <c>[]</c> when there is none (#1035). The first row is read before anything is written, so that rows whose first
     /// read fails write nothing; a read that fails later leaves the rows written before it, and in json the array
-    /// unterminated, so that a json reader fails rather than taking a part for the whole.
+    /// unterminated, so that a json reader fails rather than taking a part for the whole, its last row ended by a line break.
     /// </summary>
     internal static void WriteRows<T>(TextWriter writer, OutputFormat format, Layout<T> layout, IEnumerable<T> rows,
         Func<T, string> text = null, string empty = null)
@@ -163,7 +163,7 @@ internal static class CliOutput
                 writer.WriteLine("[");
                 var row = new JsonRowWriter<T>(layout);
                 writer.Write(row.Write(enumerator.Current));
-                while (enumerator.MoveNext())
+                while (NextJsonRow(writer, enumerator))
                 {
                     // The separator of a row once the next one is read: a read that fails leaves the last row without it
                     writer.WriteLine(",");
@@ -187,6 +187,24 @@ internal static class CliOutput
                 }
 
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Reads the next json row; a read that fails ends the last row written with a line break before its exception, so that
+    /// the array stays unterminated and the error, on the standard error, starts its own line where the two streams are
+    /// shown together (a terminal, the shell tool of an agent).
+    /// </summary>
+    private static bool NextJsonRow<T>(TextWriter writer, IEnumerator<T> enumerator)
+    {
+        try
+        {
+            return enumerator.MoveNext();
+        }
+        catch
+        {
+            writer.WriteLine();
+            throw;
         }
     }
 
@@ -388,7 +406,7 @@ internal static class CliOutput
 
     /// <summary>
     /// The text of <c>propagate</c>: its two lines of 13.x first, the identifier and the output, then one line per field,
-    /// and the option that loads the export (#1037, C6).
+    /// and the option that loads the export (#1037, C6), its path quoted where a shell would split it.
     /// </summary>
     internal static string PropagationText(PropagationRecord p)
     {
@@ -404,12 +422,31 @@ internal static class CliOutput
                $"Frame kernel : {p.FrameKernel}{nl}" +
                $"Clock kernel : {p.ClockKernel}{nl}" +
                $"Cosmographia catalog : {p.CosmographiaCatalog}{nl}" +
-               $"Load with : -K {p.ExportDirectory}";
+               $"Load with : -K {ShellArgument(p.ExportDirectory)}";
     }
 
     /// <summary>
+    /// A path as one argument of a shell, to be pasted as it is: the path itself when it holds no whitespace nor a character
+    /// a shell reads, otherwise quoted, in single quotes on Linux and macOS (a single quote it holds written <c>'\''</c>) and
+    /// in double quotes on Windows, whose paths hold no double quote, for cmd and PowerShell.
+    /// </summary>
+    internal static string ShellArgument(string path, bool windows)
+    {
+        var special = windows ? "\"'&|<>()^%!;,`$" : "\"'&|<>()*?[]{}!#~;,`$\\";
+        if (path.Length > 0 && !path.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || special.Contains(c)))
+        {
+            return path;
+        }
+
+        return windows ? $"\"{path}\"" : $"'{path.Replace("'", "'\\''")}'";
+    }
+
+    private static string ShellArgument(string path) => ShellArgument(path, OperatingSystem.IsWindows());
+
+    /// <summary>
     /// An epoch converted by <c>time-converter</c> (#1041, C8): its scale, then its forms in that scale, a form that cannot
-    /// state the instant null (a Julian date and seconds of a local time or of an instant inside a UTC leap second).
+    /// state the instant null (a Julian date and seconds of a local time or of an instant inside a UTC leap second, and the
+    /// ISO label of a local time inside a UTC leap second, which the calendar of a zone cannot state).
     /// </summary>
     internal static readonly Layout<EpochForms> Conversion = new(
         [new("scale", "Scale"), new("iso", "ISO"), new("jd", "Julian date", "d"), new("seconds_from_j2000", "Seconds from J2000", "s")],
@@ -433,7 +470,6 @@ internal sealed record PropagationRecord(
 
 /// <summary>
 /// The forms of an epoch in a scale (#1041): the scale (<c>TDB</c>, <c>TT</c>, <c>TAI</c>, <c>UTC</c>, <c>GPS</c>, or
-/// <c>local</c>), its ISO label, its Julian date and its seconds from J2000, the last two null where they cannot state the
-/// instant.
+/// <c>local</c>), its ISO label, its Julian date and its seconds from J2000, each null where it cannot state the instant.
 /// </summary>
 internal sealed record EpochForms(string Scale, string Iso, double? JulianDate, double? SecondsFromJ2000);

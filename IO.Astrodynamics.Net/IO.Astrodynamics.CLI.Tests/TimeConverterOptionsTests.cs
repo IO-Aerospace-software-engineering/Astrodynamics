@@ -260,7 +260,7 @@ public class TimeConverterOptionsTests
     /// <summary>
     /// A form that cannot state the instant is null in json and an empty field in csv, where the text refuses it with exit
     /// code 2: the Julian date and the seconds of an instant inside a UTC leap second and of a local time, scale
-    /// <c>local</c>.
+    /// <c>local</c>, and the ISO label too of a local time inside a UTC leap second.
     /// </summary>
     [Fact]
     public void Json_NullForAFormThatCannotStateTheInstant()
@@ -279,6 +279,15 @@ public class TimeConverterOptionsTests
             Assert.Equal(CliRun.Ok("time-converter", "2017-01-01T00:00:00Z", "--to", "local").TrimEnd(), local.RootElement.GetProperty("iso").GetString());
             Assert.Equal(System.Text.Json.JsonValueKind.Null, local.RootElement.GetProperty("jd").ValueKind);
             Assert.Equal(System.Text.Json.JsonValueKind.Null, local.RootElement.GetProperty("seconds_from_j2000").ValueKind);
+
+            // A local time of an instant inside a UTC leap second: the calendar of a zone holds no second 60, so the ISO label
+            // is null too, never a UTC label under the scale local; the text refuses it
+            Assert.Equal(
+                $"{{{nl}  \"scale\": \"local\",{nl}  \"iso\": null,{nl}  \"jd\": null,{nl}  \"seconds_from_j2000\": null{nl}}}{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "-l", "--format", "json"));
+            Assert.Equal($"scale,iso,jd,seconds_from_j2000{nl}local,,,{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "--to", "local", "--format", "csv"));
+            Assert.StartsWith("Error: epoch: ", CliRun.Fails(2, "time-converter", "2016-12-31T23:59:60.5Z", "-l"));
         }
     }
 

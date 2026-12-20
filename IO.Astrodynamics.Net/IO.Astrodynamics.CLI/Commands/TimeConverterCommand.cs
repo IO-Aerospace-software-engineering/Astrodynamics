@@ -27,8 +27,9 @@ public class TimeConverterCommand
     /// <c>--format text|csv|json</c> is the output format of every command (#1041, choice C8 of the design of the machine
     /// output, decided by S. Guillet, 2026-12-20): text the form of <c>--as</c>; csv and json the record of the scale and
     /// every form whatever <c>--as</c> (<see cref="CliOutput.Conversion"/>), the Julian date and the seconds as numbers in
-    /// the scale, null where they cannot state the instant (a local time, an instant inside a UTC leap second). A form
-    /// given to <c>--format</c> is an input error naming <c>--as</c>, no forwarder.
+    /// the scale, null where they cannot state the instant (a local time, an instant inside a UTC leap second, and the ISO
+    /// label too of a local time inside a UTC leap second). A form given to <c>--format</c> is an input error naming
+    /// <c>--as</c>, no forwarder.
     /// </remarks>
     /// <remarks>
     /// Before 11.0.0 one of <c>-t</c>, <c>-u</c>, <c>-l</c> and one of <c>-j</c>, <c>-e</c>, <c>-d</c> were required, an
@@ -137,13 +138,17 @@ public class TimeConverterCommand
     /// <summary>
     /// The forms of <paramref name="input"/> in <paramref name="scale"/>: its ISO label (23:59:60.fffffffZ inside a UTC leap
     /// second, the calendar of the machine's zone for a local time), its Julian date and seconds from J2000 in the scale,
-    /// null for a local time and inside a UTC leap second, which they cannot state.
+    /// null for a local time and inside a UTC leap second, which they cannot state; a local time of an instant inside a UTC
+    /// leap second has every form null, its ISO label included, since the calendar of a zone holds no second 60 and a UTC
+    /// label under the scale <c>local</c> would be read as the machine's time.
     /// </summary>
     private static EpochForms Forms(Time input, string scale)
     {
         if ((scale is "utc" or "local") && TimeScaleConversions.IsInLeapSecond(input))
         {
-            return new EpochForms(scale == "utc" ? "UTC" : "local", TimeScaleConversions.LeapSecondText(input, ".fffffff") + "Z", null, null);
+            return scale == "utc"
+                ? new EpochForms("UTC", TimeScaleConversions.LeapSecondText(input, ".fffffff") + "Z", null, null)
+                : new EpochForms("local", null, null, null);
         }
 
         if (scale == "local")

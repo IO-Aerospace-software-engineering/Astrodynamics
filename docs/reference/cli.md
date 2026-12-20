@@ -13,7 +13,7 @@ Its grammar is one for every command (R29 of [#668](https://github.com/IO-Aerosp
 
 ```bash
 astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-02T00:00:00Z --step 12h --aberration LT+S
-astro ephemeris -1000 EARTH -K kernels -K out --begin 0 --end 3600 --step 60s --format csv
+astro ephemeris -1000 EARTH -K kernels -K out/MissionSat_ScenarioSat --begin 0 --end 3600 --step 60s --format csv
 astro propagate Sat -K kernels --output out --naif-id -1000 --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --epoch 0 --frame ICRF --begin 0 --end 86400 --drag
 ```
 
@@ -156,7 +156,8 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
   means, with exit code 0 and no notice; append `Z` for UTC or the tag of its scale, `TDB` for the reading of before).
   A UTC leap second, `2016-12-31T23:59:60.5Z`, is its instant
   (2017-01-01T00:00:36.5 TAI); `time-converter --to utc` writes such an instant `2016-12-31T23:59:60.5000000Z` in ISO,
-  and a UTC Julian date, UTC seconds and a local time, which cannot state it, end with exit code 2
+  and a UTC Julian date, UTC seconds and a local time, which cannot state it, end with exit code 2 in text and are
+  `null` in csv and json ([Time conversion](#time-conversion))
   ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616),
   [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second); before, the epoch was refused and
   an instant of a leap second given in another scale was written the second before).
@@ -337,7 +338,8 @@ input error naming `--max-rows`, exit code 2. One million rows is about 150 MB o
 
 The rows are written as they are read, 10000 at a time, in every format, the json array included, so the memory stays
 bounded whatever the window. A read that fails ends the command with exit code 1 after the rows read before it, which are
-written, the csv header and the opening bracket of the json array with them, the array left unterminated
+written, the csv header and the opening bracket of the json array with them, the array left unterminated after the line
+break of its last row, so that the error starts its own line where the two streams are shown together
 ([Output](#output); up to 13.0.0, none was); one that fails at the first epoch writes nothing, as before.
 A reader that closes the standard output (`| head`) ends the command within 10000 rows, on Linux and macOS, silently
 with exit code 141 ([Output](#output); up to 13.0.0 the command read and dropped every row after it, exit code 0).
@@ -435,7 +437,8 @@ loaded. Written again in place, to the `--output` given with `-K`, it is refused
 2026-12-20): the identifier and the name of the spacecraft (as given; SPICE reads it in any case), its frame as its frame
 kernel defines it, the window its SPK and its CK cover, both ends in the scale of `--begin`, their step, `--output`, the
 export directory and each file of the spacecraft. The text keeps the two lines of 13.0.0 first, `NAIF id : ` and
-`Output : `, then one line per field, and ends with the option that loads the export:
+`Output : `, then one line per field, and ends with the option that loads the export, its path quoted where a shell
+would split it (in single quotes on Linux and macOS, in double quotes on Windows):
 
 ```text
 $ astro propagate Sat --output out2 --naif-id -1000 -K kernels --from keplerian --orbit "7000km 0 51.6deg 0 0 0" --center EARTH --epoch 2023-01-01T00:00:00Z --frame ICRF --begin 2023-01-01T00:00:00Z --end 2023-01-01T02:00:00Z --step 90s
@@ -506,7 +509,8 @@ aliases of `--to tdb`, `--to utc`, `--to local`, and `-j`, `-e`, `-d` of `--as j
 written in ISO only. `--format` is the output format of every command: in text the form of `--as`; in csv and json one
 record of the scale and every form whatever `--as`, the Julian date and the seconds as numbers in the scale, `null` where
 they cannot state the instant (a local time, scale `local`, and an instant inside a UTC leap second, which the text
-refuses with exit code 2):
+refuses with exit code 2; the `iso` of a local time inside a UTC leap second is `null` too, the calendar of a zone holding
+no second 60):
 
 ```text
 $ astro time-converter 2024-01-01T00:00:00Z --to utc --as jd
@@ -558,7 +562,6 @@ marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)
 | Change | What to do |
 |---|---|
 | The text of the rows and records is one `Label (unit) : value` per field, separated by two spaces ([#1039](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1039); [Output](#output)): `Epoch : ...  Frame : J2000  X (m) : ...` where `ephemeris` wrote `Epoch : ... Position : X : ... Z: ... Frame : J2000`, and so for `orientation`, `sub-point`, `angular-separation` (`Angle (rad) : ...` where it wrote the bare number), `frame-converter` and `orbital-parameters-converter` | Read `--format csv` or `--format json`, whose fields do not move; a parser of the text reads the new labels |
-| `celestial-body-info` writes `type` after `name` in csv and json ([#1038](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1038)) | Read the fields by name, not by position |
 | A window search that finds nothing writes `No window found from <begin> to <end>.` in text ([#1035](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1035)), where it wrote nothing | Tell an empty result by `--format csv` (the header alone) or `--format json` (`[]`), not by an empty text |
 | `propagate` requires `--naif-id <id>` ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)) | Add `--naif-id -1000` for the identifier every run wrote |
 | `propagate` refuses a spacecraft the loaded kernels would confuse with another object ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031); [Propagation](#propagation)) | Give it another name or another `--naif-id` |

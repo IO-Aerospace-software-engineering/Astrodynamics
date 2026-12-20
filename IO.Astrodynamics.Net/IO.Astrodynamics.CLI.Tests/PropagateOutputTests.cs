@@ -1,3 +1,4 @@
+using IO.Astrodynamics.CLI.Cli;
 using System.Text.Json;
 
 namespace IO.Astrodynamics.CLI.Tests;
@@ -67,7 +68,7 @@ public class PropagateOutputTests
             Assert.Equal(
                 $"NAIF id : -1000{nl}Output : {new DirectoryInfo(output).FullName}{nl}Name : Sat{nl}Frame : SAT_FRAME{nl}" +
                 $"Window : 2023-01-01T00:00:00.0000000Z to 2023-01-01T02:00:00.0000000Z{nl}Step (s) : 90{nl}SPK : {files.Spk}{nl}CK : {files.Ck}{nl}" +
-                $"Frame kernel : {files.Frame}{nl}Clock kernel : {files.Clock}{nl}Cosmographia catalog : {files.Catalog}{nl}Load with : -K {files.Export}{nl}",
+                $"Frame kernel : {files.Frame}{nl}Clock kernel : {files.Clock}{nl}Cosmographia catalog : {files.Catalog}{nl}Load with : -K {CliOutput.ShellArgument(files.Export, OperatingSystem.IsWindows())}{nl}",
                 text);
             Assert.StartsWith(PropagateTests.Written(output), text);
         }
@@ -75,6 +76,53 @@ public class PropagateOutputTests
         {
             root.Delete(true);
         }
+    }
+
+    /// <summary>
+    /// The option that loads the export is pasted into a shell as it is: an export directory whose path holds a space is
+    /// quoted, in single quotes on Linux and macOS and in double quotes on Windows; the json path stays the bare path.
+    /// </summary>
+    [Fact]
+    public async Task Text_QuotesTheExportDirectory_ThatHoldsASpace()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-1037-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "a b");
+            string text;
+            string json;
+            using (await Configuration.LockAsync())
+            {
+                text = CliRun.Ok(Propagate("Sat", output, "-1000", End));
+                json = CliRun.Ok(Propagate("Sat", Path.Combine(root.FullName, "c d"), "-1000", End, "--format", "json"));
+            }
+
+            var export = Layout(output, "Sat").Export;
+            var quoted = OperatingSystem.IsWindows() ? $"\"{export}\"" : $"'{export}'";
+            Assert.EndsWith($"{Environment.NewLine}Load with : -K {quoted}{Environment.NewLine}", text);
+            using var record = JsonDocument.Parse(json);
+            Assert.Equal(Layout(Path.Combine(root.FullName, "c d"), "Sat").Export, record.RootElement.GetProperty("export_directory").GetString());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>
+    /// A path written as one argument of a shell: as it is when no shell would split or read it, quoted otherwise, a single
+    /// quote of a Linux or macOS path closed, escaped and reopened.
+    /// </summary>
+    [Theory]
+    [InlineData("/work/out/MissionSat_ScenarioSat", false, "/work/out/MissionSat_ScenarioSat")]
+    [InlineData("/Users/x/My Runs/MissionSat_ScenarioSat", false, "'/Users/x/My Runs/MissionSat_ScenarioSat'")]
+    [InlineData("/work/it's/MissionSat_ScenarioSat", false, "'/work/it'\\''s/MissionSat_ScenarioSat'")]
+    [InlineData("/work/$HOME/a;b", false, "'/work/$HOME/a;b'")]
+    [InlineData("C:\\work\\out\\MissionSat_ScenarioSat", true, "C:\\work\\out\\MissionSat_ScenarioSat")]
+    [InlineData("C:\\Users\\John Doe\\out\\MissionSat_ScenarioSat", true, "\"C:\\Users\\John Doe\\out\\MissionSat_ScenarioSat\"")]
+    public void ShellArgument_QuotesWhatAShellWouldSplit(string path, bool windows, string expected)
+    {
+        Assert.Equal(expected, CliOutput.ShellArgument(path, windows));
     }
 
     /// <summary>
