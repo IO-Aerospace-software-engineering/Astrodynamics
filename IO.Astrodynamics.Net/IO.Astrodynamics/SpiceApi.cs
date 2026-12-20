@@ -335,6 +335,22 @@ public class SpiceApi
         }
     }
 
+    /// <summary>
+    /// Whether SPICE gives a name to the NAIF identifier <paramref name="naifId"/> (<c>bodc2n_c</c>: its built-in names,
+    /// GEOTAIL for -1 or CASSINI for -82 among them, and those of the loaded kernels), read under the lock at each call
+    /// (#1031). The native body record answers it: its <c>Id</c> is the identifier for a named celestial body, and for a
+    /// named identifier outside the celestial categories (a spacecraft) the record is that of an unnamed identifier with the
+    /// message of the proxy's exception in <c>GetLastErrorProxy</c>, which an unnamed identifier leaves empty (#672, #711).
+    /// </summary>
+    internal static bool SpiceNamesId(int naifId)
+    {
+        lock (lockObject)
+        {
+            var info = GetCelestialBodyInfoProxy(naifId);
+            return info.Id == naifId || !string.IsNullOrEmpty(Marshal.PtrToStringAnsi(GetLastErrorProxy()));
+        }
+    }
+
     // The name of the frame of id frameId in the loaded kernels, null when they define none; called under the lock
     private static string KernelFrameName(int frameId)
     {
