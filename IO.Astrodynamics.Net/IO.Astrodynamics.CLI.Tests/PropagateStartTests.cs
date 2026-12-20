@@ -137,6 +137,108 @@ public class PropagateStartTests
         }
     }
 
+    // Half the period of the ellipse of 8000 km about the Earth, π √(a³/μ), with BODY399_GM of gm_de431.tpc, the kernel
+    // of the tests: the time from its apoapsis to its periapsis, and back
+    private static string HalfPeriodOfTheEllipse()
+    {
+        const double mu = 3.9860043543609598E+14, a = 8.0e6;
+        return (System.Math.PI * System.Math.Sqrt(a * a * a / mu)).ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The position checked is the one the propagation starts from at <c>--begin</c>, not that of the orbit at
+    /// <c>--epoch</c>: the ellipse given at its apoapsis, 10400 km, at the epoch, with the window starting half a period
+    /// later, starts at its periapsis, 5600 km from the centre, inside the Earth, and is refused (before, it ran with the
+    /// warning only). The distance is the closed form a (1 - e) to the rounding of the start to its tick.
+    /// </summary>
+    [Fact]
+    public async Task StartInsideTheEarthAtTheBeginOfTheWindow_IsRefused()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-1032-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "out");
+            var begin = HalfPeriodOfTheEllipse();
+            using (await Configuration.LockAsync())
+            {
+                var error = CliRun.Fails(2, PropagateTests.Propagate("B1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 180deg", "ICRF", begin, "7200.0",
+                    "--integrator", "vv"));
+                var match = Regex.Match(error,
+                    $"^Error: --orbit: the initial position is ([0-9.]+) m from the centre of EARTH, below its polar radius of {Regex.Escape(EarthPolarRadius)} m{Regex.Escape(BareUnits)}{Regex.Escape(Environment.NewLine)}$");
+                Assert.True(match.Success, error);
+                Assert.Equal(5600000.0, double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), 3);
+            }
+
+            Assert.False(Directory.Exists(output));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>
+    /// The converse: the ellipse given at its periapsis, 5600 km, inside the Earth, at the epoch, with the window starting
+    /// half a period later at its apoapsis, 10400 km, is a reentry that starts above the surface: it runs, exit code 0,
+    /// with the warning of its periapsis (before, refused with exit code 2).
+    /// </summary>
+    [Fact]
+    public async Task StartAboveTheEarthAtTheBeginOfTheWindow_RunsWithAWarning()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-1032-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "out");
+            var begin = HalfPeriodOfTheEllipse();
+            var end = (double.Parse(begin, CultureInfo.InvariantCulture) + 600.0).ToString("R", CultureInfo.InvariantCulture);
+            using (await Configuration.LockAsync())
+            {
+                var result = CliRun.Run(PropagateTests.Propagate("A1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 0", "ICRF", begin, end));
+                Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}: {result.Error}");
+                Assert.Equal(PropagateTests.Written(output), result.Out);
+                Assert.Equal(
+                    $"Warning: --orbit: the periapsis of the initial orbit is 5600000 m from the centre of EARTH, below its polar radius of {EarthPolarRadius} m; the trajectory can reach the surface, and the propagation runs through it.{Environment.NewLine}",
+                    result.Error);
+            }
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>
+    /// A warning does not change the exit code of the run: a fall from rest 7000 km from the centre, its periapsis 0 m, is
+    /// a start above the surface, which runs with the warning, and RK7(8) then fails near the centre, where the gravity of
+    /// a point mass diverges, with exit code 1, the warning before the error on the standard error.
+    /// </summary>
+    [Fact]
+    public async Task ReentryThatTheIntegratorCannotFollow_WarnsThenFails()
+    {
+        var root = Directory.CreateTempSubdirectory("propagate-1032-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "out");
+            using (await Configuration.LockAsync())
+            {
+                var result = CliRun.Run(PropagateTests.Propagate("F1032", output, "state", "7000km 0 0 0 0 0", "ICRF", "0.0", "3600.0"));
+                Assert.Equal(1, result.ExitCode);
+                Assert.Equal(string.Empty, result.Out);
+                var lines = result.Error.Split(Environment.NewLine);
+                Assert.Equal(3, lines.Length);
+                Assert.Equal(
+                    $"Warning: --orbit: the periapsis of the initial orbit is 0 m from the centre of EARTH, below its polar radius of {EarthPolarRadius} m; the trajectory can reach the surface, and the propagation runs through it.",
+                    lines[0]);
+                Assert.StartsWith("Error: RK78 adaptive step failed: 100 consecutive rejections at t=", lines[1]);
+                Assert.Equal(string.Empty, lines[2]);
+            }
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     /// <summary>A low Earth orbit given with its units runs with nothing on the standard error.</summary>
     [Fact]
     public async Task LowEarthOrbit_RunsWithoutWarning()

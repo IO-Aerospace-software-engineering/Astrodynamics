@@ -15,6 +15,7 @@ using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
@@ -93,7 +94,7 @@ public class PropagateCommand
             // choice 16 of decision 100), and a TLE starts from its SGP4 state at the window start on its own Earth (#675),
             // which the options fill
             var initialOrbit = CliOrbit.Read(orbit, id => Helpers.CreateCelestialBody(id, orbit.Center, "--center"));
-            var surfaceWarning = InitialPositionCheck(initialOrbit);
+            var surfaceWarning = InitialPositionCheck(initialOrbit, propagationWindow.StartDate);
             var centerId = initialOrbit is Tle ? PlanetsAndMoons.Earth.NaifId : initialOrbit.Observer.NaifId;
             settings.CheckCenter(centerId);
 
@@ -146,19 +147,25 @@ public class PropagateCommand
     }
 
     /// <summary>
-    /// The initial orbit against the surface of its centre (#1032, decided by S. Guillet, 2026-12-20): an initial position
-    /// whose distance from the centre is below its polar radius, the smallest of its radii (no frame read), is refused
-    /// under <c>--orbit</c>, before the integrator runs; a start above it whose osculating periapsis is below it, a
-    /// reentry, is legal, and its warning is returned, null otherwise.
+    /// The start of the propagation against the surface of its centre (#1032, decided by S. Guillet, 2026-12-20): an
+    /// initial position, the position the propagation starts from at the start of the window, whose distance from the
+    /// centre is below its polar radius, the smallest of its radii (no frame read), is refused under <c>--orbit</c>,
+    /// before the integrator runs; a start above it whose osculating periapsis is below it, a reentry, is legal, and its
+    /// warning is returned, null otherwise.
     /// </summary>
     /// <remarks>
     /// A bare length is in metres, so that <c>7000</c> meant as kilometres started 7 km from the centre of the Earth:
     /// RK7(8) failed at its first step with a message on its tolerances (exit code 1), and Velocity-Verlet wrote states
-    /// of 1e34 m (exit code 0). The position is that of the initial orbit at its epoch (a TLE's SGP4 state there), the
-    /// periapsis that of the same orbit (a TLE's of that state). A centre without radii (0, no <c>BODYnnn_RADII</c>),
-    /// or without a GM finite and above 0, which the propagation refuses with its own error, is not checked.
+    /// of 1e34 m (exit code 0). The position is the state the propagator starts from at <paramref name="start"/>, which
+    /// <c>--begin</c> sets whatever <c>--epoch</c> says: the initial orbit in the frame of the propagation
+    /// (<see cref="PropagatorBase.InertialInitialOrbit"/>, a TLE's SGP4 state at the start), a state vector given at
+    /// the start as it is and any other orbit through its two-body motion to the start, as
+    /// <see cref="CentralBodyPropagator"/> takes it. The periapsis is that of the osculating initial orbit, which its
+    /// two-body motion keeps, a TLE's that of its SGP4 state at the start. A centre without radii (0, no
+    /// <c>BODYnnn_RADII</c>), or without a GM finite and above 0, which the propagation refuses with its own error, is not
+    /// checked.
     /// </remarks>
-    private static string InitialPositionCheck(OrbitalParameters.OrbitalParameters initialOrbit)
+    private static string InitialPositionCheck(OrbitalParameters.OrbitalParameters initialOrbit, Time start)
     {
         if (initialOrbit.Observer is not CelestialBody center || !OrbitalParameters.OrbitalParameters.IsGravitationalParameter(center.GM))
         {
@@ -171,7 +178,8 @@ public class PropagateCommand
             return null;
         }
 
-        var state = initialOrbit.ToStateVector();
+        var inertial = PropagatorBase.InertialInitialOrbit(initialOrbit, start);
+        var state = inertial is StateVector given && given.Epoch.ToTdb() == start.ToTdb() ? given : inertial.AtEpoch(start).ToStateVector();
         var distance = state.Position.Magnitude();
         if (distance < radius)
         {

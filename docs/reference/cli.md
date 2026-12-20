@@ -135,7 +135,8 @@ The epochs written are in the scale of the input epoch, that of `--begin` for a 
 which can sit one tick off it.
 
 The standard output holds the data only. Each error is one line on the standard error, `Error: ` and its message;
-`--verbose` adds its trace. A warning is one line on the standard error, `Warning: ` and its message, with exit code 0:
+`--verbose` adds its trace. A warning is one line on the standard error, `Warning: ` and its message, which does not
+change the exit code: the run goes on, and ends with exit code 0, or with the exit code of an error after it.
 `propagate` writes one for an initial orbit whose periapsis is below the surface of its centre ([Propagation](#propagation)).
 
 | Exit code | Meaning |
@@ -161,7 +162,7 @@ Windows refuses, a trailing dot or space, a device name such as CON or NUL; the 
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export), #799) and a name that cannot name a kernel
 variable (a blank, a quote, more than 32 bytes with its frame), all refused before the propagation.
 An initial position inside the centre is refused under `--orbit` with exit code 2 before the integrator runs: a distance from the
-centre of the body below its polar radius, the smallest of its radii, no frame read
+centre of the body below its polar radius, the smallest of its radii, no frame read, at the start of the propagation
 ([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032), decided by S. Guillet,
 2026-12-20). The message gives the distance and the radius and recalls that a bare length is in metres:
 `Error: --orbit: the initial position is 7000 m from the centre of EARTH, below its polar radius of 6356751.9 m; a bare
@@ -169,12 +170,17 @@ number is in metres and radians, write 7000km and 51.6deg for km and degrees.` B
 kilometres ended with the integrator's message on its tolerances (exit code 1) under RK7(8), wrote states of 1e34 m with
 exit code 0 under `--integrator vv`, and a start at 6000 km ran without a word. A start above the polar radius whose
 osculating periapsis, that of the initial orbit, is below it is a reentry, which is legal: the propagation runs, exit
-code 0, the standard output unchanged, with one line on the standard error, `Warning: --orbit: the periapsis of the
+code 0 when it completes, the standard output unchanged, with one line on the standard error, `Warning: --orbit: the periapsis of the
 initial orbit is 5600000 m from the centre of EARTH, below its polar radius of 6356751.9 m; the trajectory can reach the
-surface, and the propagation runs through it.` The position and the periapsis are those of the initial orbit at its
-epoch (for a TLE, its SGP4 state there; SGP4 itself refuses a TLE whose mean periapsis is below one Earth radius of WGS-72,
-6378.135 km, with "TLE elements suborbital", exit code 1). A centre without radii (no `BODYnnn_RADII` in the kernels) is not checked, and neither is a
-centre without a GM, which the propagation refuses.
+surface, and the propagation runs through it.` The run goes on, the warning changing no exit code: a trajectory the
+integrator cannot follow, such as a fall through the centre, still ends with its error and exit code 1. The position is
+the one the propagation starts from at `--begin`, whatever `--epoch` says: the orbit moved from its epoch to the start
+by its two-body motion (a state vector given at the start as it is; a TLE's SGP4 state at the start), so an ellipse
+given at its apoapsis at its epoch and started half a period later at its periapsis inside the Earth is refused, and
+the converse runs with the warning. The periapsis is that of the osculating initial orbit, which its two-body motion
+keeps (for a TLE, that of its SGP4 state at the start; SGP4 itself refuses a TLE whose mean periapsis is below one Earth
+radius of WGS-72, 6378.135 km, with "TLE elements suborbital", exit code 1). A centre without radii (no
+`BODYnnn_RADII` in the kernels) is not checked, and neither is a centre without a GM, which the propagation refuses.
 The export refuses, after the propagation, an `--output` whose previous export SPICE holds: the kernels given with `-K`
 above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export)); give another directory.
