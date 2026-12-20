@@ -88,7 +88,11 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
   with exit code 0, and the elements relative to a Lagrange point ended with the library's error, exit code 1).
 - **Values.** A number in invariant culture, a dot as decimal separator and no thousands separator, finite, in SI units and
   radians, or followed by a unit of its dimension: `km` for a length, `km/s` for a speed, `deg` for an angle
-  (`400000km`, `7.5km/s`, `51.6deg`); `m`, `m/s`, `rad`, `kg` and `m2` are read too.
+  (`400000km`, `7.5km/s`, `51.6deg`); `m`, `m/s`, `rad`, `kg` and `m2` are read too. A bare number is in metres, metres
+  per second and radians: the orbit `--orbit "7000 0 98 0 0 0"` is a semi-major axis of 7 km and an inclination of 98 rad,
+  and `--orbit "6800km 0.001 51.6deg 0 0 0"` the low Earth orbit it may have meant (the help of `--orbit` says so since
+  [#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032); `propagate` refuses an
+  initial position inside its centre, [Propagation](#propagation)).
 - **Steps.** `[d.]hh:mm:ss[.f]`, or a number and `s`, `min`, `h` or `d` (`60s`, `1.5min`, `12h`, `1d`), above zero. A bare
   number has no unit, and is refused: it was a number of days before 11.0.0.
 - **Epochs.** An ISO 8601 date or a day of year with an optional time, then `Z`, an offset or a scale tag
@@ -134,7 +138,9 @@ The epochs written are in the scale of the input epoch, that of `--begin` for a 
 which can sit one tick off it.
 
 The standard output holds the data only. Each error is one line on the standard error, `Error: ` and its message;
-`--verbose` adds its trace.
+`--verbose` adds its trace. A warning is one line on the standard error, `Warning: ` and its message, which does not
+change the exit code: the run goes on, and ends with exit code 0, or with the exit code of an error after it.
+`propagate` writes one for an initial orbit whose periapsis is below the surface of its centre ([Propagation](#propagation)).
 
 | Exit code | Meaning |
 |---|---|
@@ -186,6 +192,26 @@ or an area of 0 or less, a negative drag coefficient, a name that is not a porta
 Windows refuses, a trailing dot or space, a device name such as CON or NUL; the rule of the
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export), #799) and a name that cannot name a kernel
 variable (a blank, a quote, more than 32 bytes with its frame), all refused before the propagation.
+An initial position inside the centre is refused under `--orbit` with exit code 2 before the integrator runs: a distance from the
+centre of the body below its polar radius, the smallest of its radii, no frame read, at the start of the propagation
+([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032), decided by S. Guillet,
+2026-12-20). The message gives the distance and the radius and recalls that a bare length is in metres:
+`Error: --orbit: the initial position is 7000 m from the centre of EARTH, below its polar radius of 6356751.9 m; a bare
+number is in metres and radians, write 7000km and 51.6deg for km and degrees.` Before, a semi-major axis of 7000 meant as
+kilometres ended with the integrator's message on its tolerances (exit code 1) under RK7(8), wrote states of 1e34 m with
+exit code 0 under `--integrator vv`, and a start at 6000 km ran without a word. A start above the polar radius whose
+osculating periapsis, that of the initial orbit, is below it is a reentry, which is legal: the propagation runs, exit
+code 0 when it completes, the standard output unchanged, with one line on the standard error, `Warning: --orbit: the periapsis of the
+initial orbit is 5600000 m from the centre of EARTH, below its polar radius of 6356751.9 m; the trajectory can reach the
+surface, and the propagation runs through it.` The run goes on, the warning changing no exit code: a trajectory the
+integrator cannot follow, such as a fall through the centre, still ends with its error and exit code 1. The position is
+the one the propagation starts from at `--begin`, whatever `--epoch` says: the orbit moved from its epoch to the start
+by its two-body motion (a state vector given at the start as it is; a TLE's SGP4 state at the start), so an ellipse
+given at its apoapsis at its epoch and started half a period later at its periapsis inside the Earth is refused, and
+the converse runs with the warning. The periapsis is that of the osculating initial orbit, which its two-body motion
+keeps (for a TLE, that of its SGP4 state at the start; SGP4 itself refuses a TLE whose mean periapsis is below one Earth
+radius of WGS-72, 6378.135 km, with "TLE elements suborbital", exit code 1). A centre without radii (no
+`BODYnnn_RADII` in the kernels) is not checked, and neither is a centre without a GM, which the propagation refuses.
 The export refuses, after the propagation, an `--output` whose previous export SPICE holds: the kernels given with `-K`
 above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export)); give another directory.
@@ -574,7 +600,7 @@ Arguments:
 Options:
   --as <state|keplerian|equinoctial>          Kind of the orbit written: state, keplerian or equinoctial (Required)
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
-  --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
+  --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
   --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; not given for a TLE
   --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
@@ -670,7 +696,7 @@ Options:
   --output <directory>                        Directory of the kernels and the Cosmographia scenario written (Required)
   --naif-id <id>                              NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one SPICE gives to another name, built in or by the loaded kernels, is refused (Required)
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
-  --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
+  --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
   --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given; not given for a TLE
   --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
