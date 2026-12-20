@@ -66,6 +66,18 @@ public sealed class WindowOptions : ICommandParameterSet
     public string Step { get; set; }
 }
 
+/// <summary>
+/// The bound on the rows of a command that writes one row per step of a window (#1043, decided by S. Guillet, 2026-12-20):
+/// <c>ephemeris</c> and <c>orientation</c>.
+/// </summary>
+public sealed class RowLimitOptions : ICommandParameterSet
+{
+    [Option("max-rows", ValueName = "n|none",
+        Description = "Most rows the command writes, counted from the window and the step before any kernel is read: a positive integer, or none for no limit; a window of more rows is refused")]
+    [HasDefaultValue]
+    public string MaxRows { get; set; } = Cli.CliRows.DefaultMaximumText;
+}
+
 /// <summary>The window of a propagation and the step of the kernels it writes, 60 s by default (#955, C10).</summary>
 public sealed class PropagationWindowOptions : ICommandParameterSet
 {

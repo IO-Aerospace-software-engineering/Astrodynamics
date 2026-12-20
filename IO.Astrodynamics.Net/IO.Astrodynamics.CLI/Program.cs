@@ -29,7 +29,8 @@ internal static class Program
         "-t", "-u", "-l", "-j", "-e", "-d"
     ];
 
-    private static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+    // The standard output reports a reader that closed it, so that a command writing its rows stops (#1043)
+    private static int Main(string[] args) => Run(args, CliStandardOutput.Open(), Console.Error);
 
     /// <summary>
     /// Runs the command of <paramref name="args"/>, its data on <paramref name="output"/> and its errors on
@@ -98,6 +99,9 @@ internal static class Program
             }
             finally
             {
+                // The output of a run that wrote outside a command (the help, the version) reaches its reader (#1043)
+                CliContext.FlushQuietly();
+
                 // The parameters of the run end with it (#994): the process setting never reaches another run
                 CliEarthOrientation.Clear();
                 Environment.ExitCode = exitCode;

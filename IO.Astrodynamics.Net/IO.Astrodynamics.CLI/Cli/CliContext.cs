@@ -45,17 +45,21 @@ internal static class CliContext
 
     /// <summary>
     /// Runs the body of a command: its exit code, or that of its exception, written on one line on
-    /// <see cref="Error"/>, with the trace when <paramref name="verbose"/>.
+    /// <see cref="Error"/>, with the trace when <paramref name="verbose"/>. The output is flushed when the body ends, so
+    /// that a reader that closed it ends the command with its error (#1043), and the rows written before an error reach
+    /// the output before its message.
     /// </summary>
     internal static int Execute(bool verbose, Action body)
     {
         try
         {
             body();
+            Out.Flush();
             ExitCode = Success;
         }
         catch (Exception e)
         {
+            FlushQuietly();
             ExitCode = e switch
             {
                 CliInputException => InputError,
@@ -72,6 +76,21 @@ internal static class CliContext
         }
 
         return ExitCode.Value;
+    }
+
+    /// <summary>
+    /// Flushes the output, a reader that closed it not reported: after an error, which is the one reported, and when the run
+    /// ends.
+    /// </summary>
+    internal static void FlushQuietly()
+    {
+        try
+        {
+            Out.Flush();
+        }
+        catch (Exception e) when (e is CliOutputClosedException or IOException)
+        {
+        }
     }
 
     /// <summary>A message on one line: its line breaks and tabs become spaces.</summary>

@@ -131,14 +131,47 @@ The epochs written are in the scale of the input epoch, that of `--begin` for a 
 which can sit one tick off it.
 
 The standard output holds the data only. Each error is one line on the standard error, `Error: ` and its message;
-`--verbose` adds its trace.
+`--verbose` adds its trace. On Linux and macOS a standard output that is a pipe is written in blocks of 64 KB and when
+the command ends, rather than line by line, so that a reader that closes it is seen
+([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043)); a terminal and a file are
+written as before.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Success, and the help and the version |
-| 1 | An error of the library or of SPICE: a read outside the coverage of the kernels, a search SPICE cannot run |
+| 1 | An error of the library or of SPICE: a read outside the coverage of the kernels, a search SPICE cannot run; a standard output its reader closed |
 | 2 | An argument the command cannot read: an unknown command, option, object, frame, value or unit, a missing argument, two options that exclude each other |
 | 3 | The kernels: none given, a path that does not exist, a file SPICE refuses |
+
+### The rows of ephemeris and orientation
+
+`ephemeris` and `orientation` write one row per step of their window, at the epochs `start + i·step` in the calendar of
+the scale of `--begin`, up to `--end` (the points of `Window.Sample`). Before any kernel is read they count those rows
+from the window and the step, and refuse more than `--max-rows`, 1000000 by default, with exit code 2 and a message under
+`--step` that names the count, the window, the step and the option
+([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043), decided by S. Guillet,
+2026-12-20):
+
+```text
+$ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2025-01-01T00:00:00Z --step 1s --format csv
+Error: --step: 31622401 rows from 2024-01-01T00:00:00.0000000Z to 2025-01-01T00:00:00.0000000Z at 1 s, above the limit of 1000000: give a larger step or --max-rows <n> or --max-rows none.
+```
+
+The message is under `--step`, since a step in the wrong unit (`1s` for `1d`) is the mistake the limit stops: up to
+13.0.0 that run read its 31622401 states into memory, about 0.7 KB each, before it wrote the first row. `--max-rows <n>`
+sets another limit, a positive integer, and `--max-rows none` removes it; 0, a negative number or any other text is an
+input error naming `--max-rows`, exit code 2. One million rows is about 150 MB of the csv of `ephemeris`: a day at
+0.1 s, a year at 1 min, a century at 1 h. The window searches write windows, not one row per step, and take no `--max-rows`.
+
+The rows are written as they are read, 10000 at a time, each the row of before bit for bit, so the memory stays bounded
+whatever the window. A read that fails ends the command with exit code 1 after the rows read before it, which are
+written, the csv header with them (up to 13.0.0, none was); one that fails at the first epoch writes nothing, as before.
+A reader that closes the standard output (`| head`) ends the command within 10000 rows, on Linux and macOS, with exit
+code 1 and one line on the standard error (up to 13.0.0 the command read and dropped every row after it, exit code 0):
+
+```text
+Error: the standard output was closed by its reader (a broken pipe): the command stopped before its end.
+```
 
 ## Propagation
 
@@ -168,6 +201,9 @@ the managed searches of the library, the conjunction assessment and the CDM have
 0 at the equator), and the edges move by up to 1.6 s at 100 km; the library's `Site.FindIlluminationWindows` takes the
 geodetic normal ([Sites](sites.md#illumination),
 [#654](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/654)).
+On Windows a standard output closed by its reader is not detected: the tool writes through .NET's console writer, which
+ignores a closed pipe, so `ephemeris` and `orientation` read the rest of their rows, within `--max-rows`
+([The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)).
 
 ## Migrating from 10.x
 
@@ -263,7 +299,7 @@ Options:
 
 <!-- generated: astro ephemeris --help -->
 ```text
-Usage: astro ephemeris [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--as <state|keplerian|equinoctial>] [--help] target observer unexpected0 ... unexpectedN
+Usage: astro ephemeris [--kernels <path>...] [--begin <epoch>] [--end <epoch>] [--step <step>] [--max-rows <n|none>] [--aberration <correction>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--as <state|keplerian|equinoctial>] [--help] target observer unexpected0 ... unexpectedN
 
 The states of a target relative to an observer over a window, as state vectors, Keplerian or equinoctial elements
 
@@ -277,6 +313,7 @@ Options:
   --begin <epoch>                       Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --end <epoch>                         End of the window, in the same forms (Required)
   --step <step>                         Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
+  --max-rows <n|none>                   Most rows the command writes, counted from the window and the step before any kernel is read: a positive integer, or none for no limit; a window of more rows is refused (Default: 1000000)
   --aberration <correction>             Aberration correction: NONE, LT, LT+S, CN, CN+S, XLT, XLT+S, XCN or XCN+S, in any case (Default: NONE)
   --time-scale <tdb|tt|tai|utc|gps>     Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --format <text|csv|json>              Output format: text (default), csv for the commands that write rows, json for those that write one record
@@ -339,7 +376,7 @@ Options:
 
 <!-- generated: astro orientation --help -->
 ```text
-Usage: astro orientation [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object unexpected0 ... unexpectedN
+Usage: astro orientation [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--max-rows <n|none>] [--time-scale <tdb|tt|tai|utc|gps>] [--format <text|csv|json>] [--verbose] [--frame <frame>] [--help] object unexpected0 ... unexpectedN
 
 The orientations of a celestial body or a spacecraft relative to a frame over a window: the rotation from the frame and the angular velocity
 
@@ -353,6 +390,7 @@ Options:
   --begin <epoch>                      Start of the window: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given (Required)
   --end <epoch>                        End of the window, in the same forms (Required)
   --step <step>                        Step: [d.]hh:mm:ss[.f], or a number and s, min, h or d (60s, 12h) (Required)
+  --max-rows <n|none>                  Most rows the command writes, counted from the window and the step before any kernel is read: a positive integer, or none for no limit; a window of more rows is refused (Default: 1000000)
   --time-scale <tdb|tt|tai|utc|gps>    Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --format <text|csv|json>             Output format: text (default), csv for the commands that write rows, json for those that write one record
   --verbose                            Write the trace of an error after its message
