@@ -105,7 +105,7 @@ public class TimeConverterOptionsTests
     public void AnArgumentAfterTheEpoch_IsAnInputError()
     {
         // An unquoted tag (time-converter 2020-01-01T12:00:00 TAI) reached the command as a second argument, which was
-        // dropped, and the epoch read untagged, as TDB (D3.7 of #668)
+        // dropped, and the epoch read without its tag (D3.7 of #668): as TDB then, refused since #1040 for a calendar
         using (Configuration.Lock())
         {
             var error = CliRun.Fails(2, "time-converter", "2020-01-01T12:00:00", "TAI");

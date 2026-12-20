@@ -84,7 +84,7 @@ public sealed class PropagationWindowOptions : ICommandParameterSet
 public sealed class EpochOptions : ICommandParameterSet
 {
     internal const string Forms =
-        "an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag (144521.0 UTC), or a Julian date (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given";
+        "an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused";
 
     [Option("epoch", ValueName = "epoch", Description = "Epoch: " + Forms)]
     public string Epoch { get; set; }

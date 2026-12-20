@@ -296,19 +296,24 @@ public class Helpers
 
     /// <summary>
     /// The epoch of a command argument (D3 of #668, decided by S. Guillet, 2026-11-19): seconds from J2000 followed by an
-    /// optional scale tag (<c>631152000.0</c>, <c>631152000.0 UTC</c>, <c>757339200 TT</c>; TDB without a tag), the CLI's
-    /// own form, or any string of the grammar of <see cref="Time.Parse(string)"/> (an ISO 8601 date or a CCSDS day of year
-    /// with an optional time, then <c>Z</c>, an offset or a tag; a Julian date <c>2458850.0 JD UTC</c> or
-    /// <c>JD 2458850.0 TDB</c>), read by <see cref="Time.TryParse(string, out Time)"/>, and an untagged string by
-    /// <see cref="Time.TryParse(string, TimeScale, out Time)"/> with TDB, as before.
+    /// optional scale tag (<c>631152000.0</c>, <c>631152000.0 UTC</c>, <c>757339200 TT</c>; TDB without a tag, SPICE's
+    /// ephemeris time), the CLI's own form, or any string of the grammar of <see cref="Time.Parse(string)"/> (an ISO 8601
+    /// date or a CCSDS day of year with an optional time, then <c>Z</c>, an offset or a tag; a Julian date
+    /// <c>2458850.0 JD UTC</c> or <c>JD 2458850.0 TDB</c>), read by <see cref="Time.TryParse(string, out Time)"/>.
     /// </summary>
     /// <remarks>
     /// Before 11.0.0 the tag of seconds was UTC or TDB only (<c>757339200 TT</c> threw), a string held UTC when it held a
     /// Z or the letters UTC anywhere, an offset was the machine's local time, and a Julian date went through a double (now
     /// its digits to the nearest tick, at most one tick away).
     /// </remarks>
+    /// <remarks>
+    /// A calendar, a day of year or a Julian date that names no scale (no <c>Z</c>, offset or tag) is refused, its message
+    /// giving the epoch with <c>Z</c> and with a TDB tag (#1040, decided by S. Guillet, 2026-12-20): it was read as TDB
+    /// before, 69.18 s from the UTC instant a caller who writes a calendar date usually means, with no notice.
+    /// </remarks>
     /// <exception cref="ArgumentException">The epoch is null or empty.</exception>
-    /// <exception cref="FormatException">The epoch is of neither form; the message lists the forms.</exception>
+    /// <exception cref="FormatException">The epoch is of neither form, the message listing the forms, or a calendar, day of
+    /// year or Julian date without a scale, the message giving its tagged forms.</exception>
     internal static Time ConvertDateTimeInput(string epoch)
     {
         if (string.IsNullOrWhiteSpace(epoch)) throw new ArgumentException("Value cannot be null or empty.", nameof(epoch));
@@ -321,16 +326,49 @@ public class Helpers
             return Time.Create(value, tag.Success ? ScaleOfTag(tag.Value) : TimeScale.TDB);
         }
 
-        // A tagged string names its scale; an untagged one is TDB. Parse(s, scale) refuses a tag of another scale (D3.4 of
-        // #668), so the tagged reading comes first
-        if (Time.TryParse(epoch, out var time) || Time.TryParse(epoch, TimeScale.TDB, out time))
+        if (Time.TryParse(epoch, out var time))
         {
             return time;
         }
 
+        // A string Parse(s) refuses and Parse(s, scale) reads names no scale (#1040): a UTC reading of it exists when it
+        // holds a leap second, a TDB reading otherwise
+        bool asUtc = Time.TryParse(epoch, TimeScale.UTC, out var utc);
+        bool asTdb = Time.TryParse(epoch, TimeScale.TDB, out var tdb);
+        if (asUtc || asTdb)
+        {
+            throw new FormatException(UntaggedEpochMessage(epoch, asUtc ? utc : tdb));
+        }
+
         throw new FormatException(
-            $"'{epoch}' is not an epoch: seconds from J2000 with an optional scale tag (631152000.0 UTC), an ISO 8601 date or a day of year with an optional time then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-172T12:00:00 TT), or a Julian date (2458850.0 JD UTC); the scale tags are UTC, TT, TDT, TDB, TAI and GPS, TDB when none is given.");
+            $"'{epoch}' is not an epoch: seconds from J2000 with an optional scale tag, TDB without one (631152000.0 UTC), an ISO 8601 date or a day of year with an optional time then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-172T12:00:00 TT), or a Julian date then a scale tag (2458850.0 JD UTC); the scale tags are UTC, TT, TDT, TDB, TAI and GPS.");
     }
+
+    /// <summary>
+    /// The message of an epoch that names no scale (#1040), with the two readings it may have meant: a Julian date followed
+    /// by UTC or TDB, a calendar or day of year written as its calendar with <c>Z</c> or with a TDB tag (with <c>Z</c> only
+    /// for a second 60, which only UTC holds).
+    /// </summary>
+    private static string UntaggedEpochMessage(string epoch, Time read)
+    {
+        string text = epoch.Trim();
+        if (JulianDateMark.IsMatch(text))
+        {
+            return $"'{epoch}' names no time scale: add a tag, UTC ({text} UTC) or TDB ({text} TDB).";
+        }
+
+        // A second 60 read as UTC is the instant inside a leap second, a TAI time, whose UTC label is 23:59:60 (LS1 of #616)
+        if (read.Scale == TimeScale.TAI)
+        {
+            return $"'{epoch}' names no time scale: add Z for UTC ({TimeScaleConversions.LeapSecondText(read, ".FFFFFFF")}Z), the one scale whose second 60 is a leap second.";
+        }
+
+        string calendar = read.DateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+        return $"'{epoch}' names no time scale: add Z for UTC ({calendar}Z) or a tag ({calendar} TDB).";
+    }
+
+    /// <summary>The mark of a Julian date, JD, in any case.</summary>
+    private static readonly Regex JulianDateMark = new(@"JD", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The scale a tag names, in any case; TT and TDT are TT.
