@@ -35,6 +35,25 @@ Error: Unknown option '--begn' for ephemeris; did you mean '--begin'? See 'astro
 In 13.0.0 and before, such an option was reported joined to its value (`Unknown option 'begn=2024-01-01T00:00:00Z'`), and a
 misspelled flag took the next argument as its value, or, given last, was said to require one.
 
+Each option that takes a value is given once
+([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033)): given twice or more, in its
+long form or its `=value` form, even with equal values, it is an input error, exit code 2, that names it and its values
+in the order given, `twice` or `3 times`:
+
+```text
+$ astro orbital-parameters-converter -K kernels --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --center MOON --epoch 0 --frame ICRF --as state
+Error: --center is given twice (EARTH, MOON): give it once.
+```
+
+The options whose value ends with `...` in the help are repeatable: `-K` (`--kernels`), `--orbit` (the two lines of a
+TLE) and `--body`. A flag given again changes nothing and is accepted (`--verbose --verbose`, `-t -t`). The aliases of
+`time-converter` are options of their own: `--to utc --to tai` is an option given twice, and `--to utc -t` keeps its
+message, `Error: Two scales are asked for: utc and tdb. Give one.` A bundle of short flags that holds `-h` (`-th`) is the
+help, as `-h` alone. A command the tool does not know is reported with its similar commands, whatever options follow it.
+In 13.0.0 and before, the last value of an option given twice was taken silently (`--center EARTH --center MOON` converted
+about the Moon), `-th` was refused (`Error: -th requires a value.`), and an unknown command followed by an option given
+last without its value (`astro ephemris 399 10 --begn`) was reported as `Error: --begn requires a value.`
+
 ## Kernels
 
 `-K` (`--kernels`) gives a kernel file, a meta-kernel or a directory of kernels; it is repeatable, and the paths of the
@@ -155,7 +174,7 @@ The standard output holds the data only. Each error is one line on the standard 
 |---|---|
 | 0 | Success, and the help and the version |
 | 1 | An error of the library or of SPICE: a read outside the coverage of the kernels, a search SPICE cannot run |
-| 2 | An argument the command cannot read: an unknown command, option, object, frame, value or unit, a missing argument, two options that exclude each other |
+| 2 | An argument the command cannot read: an unknown command, option, object, frame, value or unit, a missing argument, two options that exclude each other, an option that takes one value given twice |
 | 3 | The kernels: none given, a path that does not exist, a file SPICE refuses |
 
 ## Propagation

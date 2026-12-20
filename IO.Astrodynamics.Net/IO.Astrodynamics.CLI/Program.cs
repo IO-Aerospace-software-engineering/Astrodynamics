@@ -109,8 +109,8 @@ internal static class Program
     /// then <c>--</c> and the positional arguments, so that an argument that starts with a minus sign and a digit or a dot
     /// (<c>-1000</c>, <c>-0.5</c>) is read as a value, never as an option (R29 of #668: Cocona read <c>-1000</c> as the
     /// options <c>-1</c>, <c>-0</c>, ...). The first positional argument, the command, stays first. An option the command
-    /// does not take, and an option given last without its value, are input errors (<see cref="CliInputException"/>,
-    /// #1034).
+    /// does not take, an option given last without its value (#1034) and a single-valued option given more than once
+    /// (#1033) are input errors (<see cref="CliInputException"/>).
     /// </summary>
     internal static string[] Normalize(IReadOnlyList<string> args)
     {
@@ -129,8 +129,10 @@ internal static class Program
     /// first argument that names a command. A flag (a <see cref="bool"/> option) takes no value, every other option the
     /// next argument, a short one written in its long form (<c>-K path</c>, <c>--kernels=path</c>), and the short flags
     /// bundled behind one minus sign (<c>-tj</c>) read as each of them. An option the command does not take is an input
-    /// error naming it as typed, with the closest options; for a command the tool does not know every option of the
-    /// tool is read, the others joined to their value, so that Cocona reports the command.
+    /// error naming it as typed, with the closest options, and so is an option that takes one value given more than
+    /// once, whatever its values (#1033); for a command the tool does not know every option of the tool is read, the
+    /// others joined to their value and one given last without its value passed as it is, so that Cocona reports the
+    /// command.
     /// </summary>
     internal static CommandLine Parse(IReadOnlyList<string> args)
     {
@@ -168,6 +170,11 @@ internal static class Program
                     occurrences.Add(new CliOptionOccurrence(option, arg, null));
                     arguments.Add(arg);
                 }
+                else if (lenient && i + 1 == args.Count)
+                {
+                    // Given last without its value for a command the tool does not know: left to Cocona, which reports the command
+                    arguments.Add(arg);
+                }
                 else
                 {
                     var value = ValueOf(args, ref i);
@@ -179,7 +186,7 @@ internal static class Program
             }
 
             var shortOptions = arg.Skip(1).Select(table.Find).ToArray();
-            if (arg.Length == 2 && shortOptions[0] is { IsFlag: false } valued)
+            if (arg.Length == 2 && shortOptions[0] is { IsFlag: false } valued && !(lenient && i + 1 == args.Count))
             {
                 var value = ValueOf(args, ref i);
                 occurrences.Add(new CliOptionOccurrence(valued, arg, value));
@@ -187,8 +194,10 @@ internal static class Program
             }
             else if (shortOptions.All(x => x is { IsFlag: true }))
             {
-                occurrences.AddRange(shortOptions.Select((x, k) => new CliOptionOccurrence(x, $"-{arg[k + 1]}", null)));
-                arguments.Add(arg);
+                // Each flag of a bundle given alone (-th as -t -h), so that a bundle that holds -h is the help, as -h alone
+                var flags = shortOptions.Select((x, k) => new CliOptionOccurrence(x, $"-{arg[k + 1]}", null)).ToArray();
+                occurrences.AddRange(flags);
+                arguments.AddRange(flags.Select(x => x.Typed));
             }
             else if (lenient)
             {
@@ -200,7 +209,29 @@ internal static class Program
             }
         }
 
-        return new CommandLine(table, arguments, occurrences, positionals);
+        var line = new CommandLine(table, arguments, occurrences, positionals);
+        if (!lenient)
+        {
+            RefuseRepeatedValues(line);
+        }
+
+        return line;
+    }
+
+    // A single-valued option given more than once is an input error naming it and its values, even when they are equal
+    // (#1033, decided by S. Guillet, 2026-12-20: Cocona kept the last value silently); a flag given again loses nothing,
+    // and the arrays (--kernels, --orbit, --body) are repeatable
+    private static void RefuseRepeatedValues(CommandLine line)
+    {
+        foreach (var (option, occurrences) in line.OccurrencesByOption())
+        {
+            if (occurrences.Count > 1 && !option.IsFlag && !option.IsRepeatable)
+            {
+                var times = occurrences.Count == 2 ? "twice" : $"{occurrences.Count} times";
+                throw new CliInputException(
+                    $"{option.LongForm} is given {times} ({string.Join(", ", occurrences.Select(x => x.Value))}): give it once.");
+            }
+        }
     }
 
     // The value of the option at index i, the next argument, i moved onto it: an option given last without its value is an

@@ -212,14 +212,17 @@ public class CliGrammarTests
     {
     }
 
-    /// <summary>The aliases of time-converter bundled behind one minus sign read as each of them.</summary>
+    /// <summary>
+    /// The aliases of time-converter bundled behind one minus sign read as each of them, passed to Cocona one by one (so
+    /// that a bundle that holds -h is the help, as -h alone).
+    /// </summary>
     [Fact]
     public void BundledAliases_AreFlags()
     {
         using (Configuration.Lock())
         {
             Assert.Equal(CliRun.Ok("time-converter", "0", "-t", "-j"), CliRun.Ok("time-converter", "-tj", "0"));
-            Assert.Equal(new[] { "time-converter", "-ue", "--", "0" }, Program.Normalize(["time-converter", "-ue", "0"]));
+            Assert.Equal(new[] { "time-converter", "-u", "-e", "--", "0" }, Program.Normalize(["time-converter", "-ue", "0"]));
         }
     }
 

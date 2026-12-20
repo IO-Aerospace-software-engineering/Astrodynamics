@@ -55,6 +55,10 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Changed**
+
+- **The CLI refuses an option that takes one value given more than once** ([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033)): an option such as `--center`, `--begin`, `--format` or `--to` given twice or more, in its long or its `=value` form, even with equal values, is an input error, exit code 2, naming it and its values (`Error: --center is given twice (EARTH, MOON): give it once.`), where the last value won silently (`--center EARTH --center MOON` converted about the Moon, `time-converter --to utc --to tai` wrote TAI); a flag given again is accepted, `-K`/`--kernels`, `--orbit` and `--body` stay repeatable, a bundle of short flags that holds `-h` (`-th`) is the help, as `-h` alone, where it was refused (`Error: -th requires a value.`), and an unknown command is reported with its similar commands whatever options follow it, where an option given last without its value was said to require one; see [Options](../reference/cli.md#options). **Breaking**: give each option once.
+
 **Fixed**
 
 - **The CLI names an unknown option as typed, with the options it is near** ([#1034](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1034)): `astro` reads each command line against the options of its command, built from the Cocona attributes of the command (a `bool` a flag, an array repeatable) in place of a fixed list of flags, so an option the command does not take is reported before Cocona sees it, exit code 2 as before, as `Error: Unknown option '--begn' for ephemeris; did you mean '--begin'? See 'astro ephemeris --help'.` (an edit distance of 2 or less, or the one option it begins), where it was reported joined to its value without its dashes (`Unknown option 'begn=2024-01-01T00:00:00Z'`); a misspelled flag is unknown, where it took the next option as its value or, given last, was said to require one, and "requires a value" names only an option the command takes with a value; see [Options](../reference/cli.md#options).

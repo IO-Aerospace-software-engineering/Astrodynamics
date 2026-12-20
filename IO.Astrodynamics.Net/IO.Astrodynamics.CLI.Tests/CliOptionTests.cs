@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using IO.Astrodynamics.CLI.Cli;
 
 namespace IO.Astrodynamics.CLI.Tests;
@@ -149,14 +149,119 @@ public class CliOptionTests
     [Fact]
     public void TheOccurrencesOfEachOption_AreThoseGiven()
     {
-        var line = Program.Parse(["orbital-parameters-converter", "-K", "a", "--center", "EARTH", "--kernels=b", "--center", "MOON", "--verbose"]);
+        var line = Program.Parse(["orbital-parameters-converter", "-K", "a", "--center", "EARTH", "--kernels=b", "--orbit", "l1", "--orbit=l2", "--verbose"]);
         var occurrences = line.OccurrencesByOption().ToDictionary(x => x.Key.Name, x => x.Value);
-        Assert.Equal(["kernels", "center", "verbose"], occurrences.Keys);
+        Assert.Equal(["kernels", "center", "orbit", "verbose"], occurrences.Keys);
         Assert.Equal(["-K a", "--kernels b"], occurrences["kernels"].Select(x => $"{x.Typed} {x.Value}"));
-        Assert.Equal(["EARTH", "MOON"], occurrences["center"].Select(x => x.Value));
+        Assert.Equal(["l1", "l2"], occurrences["orbit"].Select(x => x.Value));
+        Assert.Equal(["EARTH"], occurrences["center"].Select(x => x.Value));
         Assert.True(occurrences["kernels"][0].Option.IsRepeatable);
         Assert.False(occurrences["center"][0].Option.IsRepeatable);
         Assert.Null(Assert.Single(occurrences["verbose"]).Value);
+    }
+
+    /// <summary>
+    /// An option that takes one value is given once (#1033, decided by S. Guillet, 2026-12-20): given twice or more, even
+    /// with equal values, in its long form or its =value form, it is an input error naming it and its values (before, the
+    /// last value won silently: <c>--center EARTH --center MOON</c> converted about the Moon).
+    /// </summary>
+    [Fact]
+    public void ASingleValuedOptionGivenTwice_IsRefused()
+    {
+        using (Configuration.Lock())
+        {
+            string[] orbit = ["orbital-parameters-converter", "-K", "Data", "--from", "keplerian", "--orbit", "6800km 0.001 51.6deg 0 0 0", "--epoch", "0",
+                "--frame", "ICRF", "--as", "state", "--format", "json"];
+            Assert.Equal(Line("--center is given twice (EARTH, MOON): give it once."), CliRun.Fails(2, [.. orbit, "--center", "EARTH", "--center", "MOON"]));
+            Assert.Equal(Line("--center is given twice (EARTH, EARTH): give it once."), CliRun.Fails(2, [.. orbit, "--center", "EARTH", "--center=EARTH"]));
+            Assert.Equal(Line("--center is given 3 times (EARTH, 399, EARTH): give it once."),
+                CliRun.Fails(2, [.. orbit, "--center=EARTH", "--center", "399", "--center", "EARTH"]));
+            CliRun.Ok([.. orbit, "--center", "EARTH"]);
+
+            // An option of a parameter set (the window), and the format
+            Assert.Equal(Line("--begin is given twice (2023-01-01T00:00:00Z, 2024-01-01T00:00:00Z): give it once."),
+                CliRun.Fails(2, ["ephemeris", "399", "10", "-K", "Data", "--begin", "2023-01-01T00:00:00Z", .. Window]));
+            Assert.Equal(Line("--format is given twice (json, csv): give it once."),
+                CliRun.Fails(2, ["ephemeris", "399", "10", "-K", "Data", .. Window, "--format", "json", "--format", "csv"]));
+        }
+    }
+
+    /// <summary>
+    /// time-converter: <c>--to</c> or <c>--format</c> given twice is refused by the rule of every option (#1033: before,
+    /// the last value won), and an option with one of its aliases keeps its own message.
+    /// </summary>
+    [Fact]
+    public void TimeConverter_ToOrFormatGivenTwice_IsRefused()
+    {
+        using (Configuration.Lock())
+        {
+            Assert.Equal(Line("--to is given twice (utc, tai): give it once."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--to", "tai"));
+            Assert.Equal(Line("--to is given twice (utc, utc): give it once."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--to=utc"));
+            Assert.Equal(Line("--format is given twice (jd, seconds): give it once."),
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", "jd", "--format", "seconds"));
+            Assert.Equal(Line("Two scales are asked for: utc and tdb. Give one."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "-t"));
+        }
+    }
+
+    /// <summary>
+    /// A flag given again loses nothing and is accepted, and the arrays are repeatable: -K and --kernels, the two lines of
+    /// a TLE in --orbit, the bodies of propagate.
+    /// </summary>
+    [Fact]
+    public void ARepeatedFlagOrArray_IsAccepted()
+    {
+        using (Configuration.Lock())
+        {
+            var expected = CliRun.Ok("time-converter", "0", "-u");
+            Assert.Equal(expected, CliRun.Ok("time-converter", "0", "-u", "-u", "--to-utc", "--verbose", "--verbose"));
+            Assert.Equal(expected, CliRun.Ok("time-converter", "0", "-uu"));
+
+            var ephemeris = CliRun.Ok(["ephemeris", "399", "10", "-K", "Data", .. Window]);
+            Assert.Equal(ephemeris, CliRun.Ok(["ephemeris", "399", "10", "-K", "Data", "-K", "Data", "--kernels", "Data", .. Window]));
+
+            const string line1 = "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054";
+            const string line2 = "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703";
+            Assert.StartsWith("Epoch : 2021-01-20T13:00:00.0000000Z ", CliRun.Ok("orbital-parameters-converter", "-K", "Data", "--from", "tle", "--orbit", line1,
+                "--orbit", line2, "--as", "state", "--target-epoch", "2021-01-20T13:00:00Z"));
+
+            var bodies = Program.Parse(["propagate", "S", "--body", "10", "--body", "301"]).OccurrencesByOption().Single(x => x.Key.Name == "body");
+            Assert.Equal(["10", "301"], bodies.Value.Select(x => x.Value));
+        }
+    }
+
+    /// <summary>A bundle of short flags that holds -h is the help, as -h alone: exit code 0, nothing on the standard error.</summary>
+    [Fact]
+    public void ABundleThatHoldsH_IsTheHelp()
+    {
+        using (Configuration.Lock())
+        {
+            var help = CliRun.Ok("time-converter", "0", "-h");
+            Assert.StartsWith("Usage: astro time-converter ", help);
+            Assert.Equal(help, CliRun.Ok("time-converter", "0", "-th"));
+            Assert.Equal(help, CliRun.Ok("time-converter", "0", "-ht"));
+            Assert.Equal(help, CliRun.Ok("time-converter", "0", "-t", "-h"));
+        }
+    }
+
+    /// <summary>
+    /// A command the tool does not know is reported by Cocona with its similar commands, whatever options follow it: a
+    /// misspelled option or an option that takes a value given last without one, an option given twice.
+    /// </summary>
+    [Theory]
+    [InlineData("--begn")]
+    [InlineData("--format")]
+    [InlineData("-K")]
+    [InlineData("--begn", "0")]
+    [InlineData("--center", "EARTH", "--center", "MOON")]
+    public void AnUnknownCommand_IsReportedWithItsSimilarCommands_WhateverItsOptions(params string[] options)
+    {
+        using (Configuration.Lock())
+        {
+            var command = CliRun.Run(["ephemris", "399", "10", .. options]);
+            Assert.Equal(2, command.ExitCode);
+            Assert.StartsWith("Error: 'ephemris' is not a command.", command.Error);
+            Assert.Contains($"Similar commands:{Environment.NewLine}  ephemeris", command.Error);
+        }
     }
 
     /// <summary>
