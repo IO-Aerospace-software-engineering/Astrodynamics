@@ -5,6 +5,7 @@ using IO.Astrodynamics.CLI.Commands.Parameters;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class OrbitalParametersConverterCommand
 {
     [Command("orbital-parameters-converter", Description = "Converts an orbit to a state vector, Keplerian or equinoctial elements, at an epoch and in a frame")]
@@ -19,7 +20,7 @@ public class OrbitalParametersConverterCommand
         string targetEpoch = null,
         [Option("target-frame", ValueName = "frame", Description = "Frame of the orbit written: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
         string targetFrame = "ICRF",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
