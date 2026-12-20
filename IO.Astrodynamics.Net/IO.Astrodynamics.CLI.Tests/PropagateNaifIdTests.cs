@@ -55,7 +55,7 @@ public class PropagateNaifIdTests
             {
                 try
                 {
-                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
+                    Assert.StartsWith(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
 
                     var error = CliRun.Fails(2, Propagate("Sat2", outB, Geo, "-1000", "-K", outA));
                     Assert.Equal(
@@ -63,7 +63,7 @@ public class PropagateNaifIdTests
                         $"and two outputs of one identifier cannot be loaded together; give another --naif-id, -1001 for instance.{Environment.NewLine}", error);
                     Assert.False(Directory.Exists(outB));
 
-                    Assert.Equal(Written(-1001, outB), CliRun.Ok(Propagate("Sat2", outB, Geo, "-1001", "-K", outA)));
+                    Assert.StartsWith(Written(-1001, outB), CliRun.Ok(Propagate("Sat2", outB, Geo, "-1001", "-K", outA)));
                 }
                 finally
                 {
@@ -112,9 +112,9 @@ public class PropagateNaifIdTests
             {
                 try
                 {
-                    Assert.Equal(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
-                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("Sat", again, Leo, "-1000", "-K", outA)));
-                    Assert.Equal(Written(-1000, again), CliRun.Ok(Propagate("sat", again, Leo, "-1000", "-K", outA)));
+                    Assert.StartsWith(Written(-1000, outA), CliRun.Ok(Propagate("Sat", outA, Leo, "-1000")));
+                    Assert.StartsWith(Written(-1000, again), CliRun.Ok(Propagate("Sat", again, Leo, "-1000", "-K", outA)));
+                    Assert.StartsWith(Written(-1000, again), CliRun.Ok(Propagate("sat", again, Leo, "-1000", "-K", outA)));
 
                     // In place, the identity passes and the export refuses the directory SPICE holds
                     var inPlace = CliRun.Fails(1, Propagate("Sat", outA, Leo, "-1000", "-K", outA));
@@ -195,7 +195,7 @@ public class PropagateNaifIdTests
         {
             using (await Configuration.LockAsync())
             {
-                Assert.Equal(Written(-82, output), CliRun.Ok(Propagate("Cassini", output, Leo, "-82")));
+                Assert.StartsWith(Written(-82, output), CliRun.Ok(Propagate("Cassini", output, Leo, "-82")));
                 try
                 {
                     Assert.Equal(Read("-82", output), Read("CASSINI", output));
@@ -273,7 +273,7 @@ public class PropagateNaifIdTests
         {
             using (await Configuration.LockAsync())
             {
-                Assert.Equal(Written(expected, output), CliRun.Ok(Propagate("R1031", output, Leo, naifId)));
+                Assert.StartsWith(Written(expected, output), CliRun.Ok(Propagate("R1031", output, Leo, naifId)));
                 try
                 {
                     Assert.Equal(Read(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), output), Read("R1031", output));

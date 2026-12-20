@@ -44,6 +44,14 @@ internal static class FormatDescriptions
         "Output format: text (default), one line per window, or one line that says that none is found; " + Csv +
         "window; json, an array of windows, one object per window, [] when none is found";
 
+    /// <summary>The <c>--format</c> of <c>propagate</c>, which names what it wrote (#1037).</summary>
+    internal const string Propagation =
+        "Output format: text (default), one line per field of what was written, with its units, then the option that loads it; csv, a header of field names with their unit, then one row; json, one object of the same fields, the paths absolute";
+
+    /// <summary>The <c>--format</c> of <c>time-converter</c> (#1041).</summary>
+    internal const string Epoch =
+        "Output format: text (default), the epoch in the form of --as; csv, a header of field names, then one row of the scale and every form; json, one object of the same fields, null for a form that cannot state the instant";
+
     /// <summary>The <c>--format</c> of a command that writes one record.</summary>
     internal const string Record =
         "Output format: text (default), the record with its units; csv, a header of field names with their unit, then one row; json, one object of the same fields";

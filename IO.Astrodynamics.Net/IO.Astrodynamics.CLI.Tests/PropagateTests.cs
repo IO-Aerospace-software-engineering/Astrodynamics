@@ -46,7 +46,10 @@ public class PropagateTests
         "--frame", frame, "--begin", begin, "--end", end, .. options
     ];
 
-    /// <summary>The lines the command writes on success: the NAIF identifier of the spacecraft and the output directory.</summary>
+    /// <summary>
+    /// The first two lines the command writes on success, those of 13.x: the NAIF identifier of the spacecraft and the
+    /// output directory; the lines of the files written follow since #1037 (<see cref="PropagateOutputTests"/>).
+    /// </summary>
     internal static string Written(string output) =>
         $"NAIF id : {NaifId}{Environment.NewLine}Output : {new DirectoryInfo(output).FullName}{Environment.NewLine}";
 
@@ -57,7 +60,7 @@ public class PropagateTests
         {
             var res = CliRun.Ok(Propagate("MyBody", "PropagatorExport", "state", "6800000.0 0.0 0.0 0.0 8000.0 0.0", "ICRF", "0.0", "3600.0",
                 ["--srp", "--degree", "20", "--body", "10", "--body", "MOON", .. LegacyDrag]));
-            Assert.Equal(Written("PropagatorExport"), res);
+            Assert.StartsWith(Written("PropagatorExport"), res);
         }
     }
 
@@ -105,7 +108,7 @@ public class PropagateTests
             using (await Configuration.LockAsync())
             {
                 var res = CliRun.Ok(Propagate("E824", output, "state", "6800000.0 0.0 0.0 0.0 12000.0 0.0", "ICRF", "0.0", "600.0", Legacy));
-                Assert.Equal(Written(output), res);
+                Assert.StartsWith(Written(output), res);
             }
 
             using var spacecrafts = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(output, "MissionE824_ScenarioE824", "spacecrafts.json")));
@@ -155,7 +158,7 @@ public class PropagateTests
         // Assert against the 60-digit state, with the GM of the kernels of these tests (gm_de431). The start goes
         // through AtEpoch (K): measured again on the Kepler solver of #453; twice the worst over Linux, Windows and
         // macOS arm64 (CI run 40413920226, 2026-10-26): 2.55e-16 (suite 156, macOS arm64) and 2.80e-16 (suite 155)
-        Assert.Equal(Written(outputDirectory), res);
+        Assert.StartsWith(Written(outputDirectory), res);
         Assert.Equal(reference.Gm["gm_de431"], gm);
         var (position, velocity) = c.At(0.0).RelativeError(start);
         _output.WriteLine($"MEASURE #452 PropagateFromEquinoctial_StartsAtTheReference, {name}: position " +
@@ -372,7 +375,7 @@ public class PropagateTests
             args = [.. args, "--degree", degree.Value.ToString(CultureInfo.InvariantCulture)];
         }
 
-        Assert.Equal(Written(output), CliRun.Ok(args));
+        Assert.StartsWith(Written(output), CliRun.Ok(args));
         return Task.FromResult(new FileInfo(Directory.GetFiles(output, $"{bodyName}.spk", SearchOption.AllDirectories).Single()));
     }
 
@@ -505,7 +508,7 @@ public class PropagateTests
         // more than 1 km from the run on the point-mass Earth of the TLE, without geopotential nor atmosphere
         _output.WriteLine($"MEASURE #675 PropagateFromTle_RunsOnTheCliEarth: SPK against the library run {worst:E3} m, " +
                           $"{fromPointMass:F1} m from the point-mass run at the end");
-        Assert.Equal(Written(outputDirectory), res);
+        Assert.StartsWith(Written(outputDirectory), res);
         Assert.InRange(worst, 0.0, SpkAgainstManaged);
         Assert.True(fromPointMass > 1000.0, $"{fromPointMass:F1} m");
     }
@@ -550,7 +553,7 @@ public class PropagateTests
                 Directory.Delete(output, true);
             }
 
-            Assert.Equal(Written(output), CliRun.Ok(Propagate("PDEF", output, "state", StateValues, "ICRF", "0.0", "1800.0", "--drag", "--srp")));
+            Assert.StartsWith(Written(output), CliRun.Ok(Propagate("PDEF", output, "state", StateValues, "ICRF", "0.0", "1800.0", "--drag", "--srp")));
             var spk = new FileInfo(Directory.GetFiles(output, "PDEF.spk", SearchOption.AllDirectories).Single());
 
             var stream = typeof(PropagateCommand).Assembly.GetManifestResourceStream(EmbeddedModel)!;
@@ -616,7 +619,7 @@ public class PropagateTests
                     Directory.Delete(output, true);
                 }
 
-                Assert.Equal(Written(output), CliRun.Ok(Propagate("Sat", output, "state", "6800000.0 0.0 0.0 0.0 7600.0 0.0", "ICRF", "0.0", "600.0",
+                Assert.StartsWith(Written(output), CliRun.Ok(Propagate("Sat", output, "state", "6800000.0 0.0 0.0 0.0 7600.0 0.0", "ICRF", "0.0", "600.0",
                     ["--srp", .. LegacyDrag])));
                 return File.ReadAllBytes(Directory.GetFiles(output, "Sat.spk", SearchOption.AllDirectories).Single());
             }
@@ -669,8 +672,8 @@ public class PropagateTests
                 CliRun.Fails(2, About("EARTH", "--atmosphere", "standard")));
             Assert.StartsWith("Error: --atmosphere: 'msis' is not one of nrlmsise00, standard.", CliRun.Fails(2, About("MOON", "--drag", "--atmosphere", "msis")));
             Assert.StartsWith("Error: --integrator: 'rk4' is not one of rk78, vv.", CliRun.Fails(2, About("MOON", "--integrator", "rk4")));
-            // propagate writes text only: it has no --format
-            CliRun.Fails(2, About("MOON", "--format", "json"));
+            // --format is read before anything runs, text, csv or json as on every command (#1037; before, propagate had none)
+            Assert.Equal($"Error: --format: 'xml' is not one of text, csv, json.{Environment.NewLine}", CliRun.Fails(2, About("MOON", "--format", "xml")));
             Assert.False(Directory.Exists("PMOON"));
         }
     }

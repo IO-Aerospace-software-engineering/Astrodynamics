@@ -137,13 +137,13 @@ public class TimeTests
         using (Configuration.Lock())
         {
             const string epoch = "2020-01-01T12:00:00Z";
-            // Two formats, two scales, local time in another format than ISO (D3.7), each an input error
-            Assert.StartsWith("Error: Two formats", CliRun.Fails(2, Args(epoch, false, false, false, true, false, true)));
+            // Two forms, two scales, local time in another form than ISO (D3.7), each an input error
+            Assert.StartsWith("Error: Two forms", CliRun.Fails(2, Args(epoch, false, false, false, true, false, true)));
             Assert.StartsWith("Error: Two scales", CliRun.Fails(2, Args(epoch, true, true, false, true, false, true)));
             Assert.StartsWith("Error: Local time is written in ISO only", CliRun.Fails(2, Args(epoch, false, false, true, true, false, false)));
-            Assert.StartsWith("Error: Two formats", CliRun.Fails(2, Args(epoch, true, false, false, true, true, false)));
-            Assert.StartsWith("Error: Two formats", CliRun.Fails(2, Args(epoch, true, false, false, true, false, true)));
-            Assert.StartsWith("Error: Two formats", CliRun.Fails(2, Args(epoch, true, false, false, false, true, true)));
+            Assert.StartsWith("Error: Two forms", CliRun.Fails(2, Args(epoch, true, false, false, true, true, false)));
+            Assert.StartsWith("Error: Two forms", CliRun.Fails(2, Args(epoch, true, false, false, true, false, true)));
+            Assert.StartsWith("Error: Two forms", CliRun.Fails(2, Args(epoch, true, false, false, false, true, true)));
         }
     }
 

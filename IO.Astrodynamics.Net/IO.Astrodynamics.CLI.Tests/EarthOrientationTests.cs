@@ -348,7 +348,7 @@ public class EarthOrientationTests
                 Vector3 Cli(string name, params string[] options)
                 {
                     var output = Path.Combine(root.FullName, name);
-                    Assert.Equal(PropagateTests.Written(output), CliRun.Ok([
+                    Assert.StartsWith(PropagateTests.Written(output), CliRun.Ok([
                         "propagate", name, "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", orbit, "--center", "399",
                         "--epoch", begin, "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Legacy, .. options
                     ]));

@@ -83,14 +83,25 @@ internal static class CliOutput
     /// <summary>The values of <c>--format</c>.</summary>
     internal const string FormatValues = "text|csv|json";
 
-    /// <summary>The format of a <c>--format</c>: text by default, csv or json (every command, #1036).</summary>
-    internal static OutputFormat Format(string text) =>
-        CliValues.Choice(text, "--format", "text", "csv", "json") switch
+    /// <summary>
+    /// The format of a <c>--format</c>: text by default, csv or json (every command, #1036). A value
+    /// <paramref name="hint"/> explains (a value the option took before, <c>time-converter --format jd</c>, #1041) is an
+    /// input error with that explanation, otherwise with the values of the option.
+    /// </summary>
+    internal static OutputFormat Format(string text, Func<string, string> hint = null)
+    {
+        if (text != null && hint?.Invoke(text.Trim().ToLowerInvariant()) is { } explanation)
+        {
+            throw new CliInputException($"--format: {explanation}");
+        }
+
+        return CliValues.Choice(text, "--format", "text", "csv", "json") switch
         {
             "csv" => OutputFormat.Csv,
             "json" => OutputFormat.Json,
             _ => OutputFormat.Text
         };
+    }
 
     /// <summary>A real in its shortest round-trip form, in invariant culture.</summary>
     internal static string Real(double value) => value.ToString("R", CultureInfo.InvariantCulture);
@@ -360,4 +371,69 @@ internal static class CliOutput
 
     /// <summary>An angle (rad), the angular separation.</summary>
     internal static readonly Layout<double> Angle = new([new("angle_rad", "Angle", "rad")], a => [a]);
+
+    /// <summary>
+    /// What <c>propagate</c> wrote (#1037, choice C6 of the design of the machine output, decided by S. Guillet,
+    /// 2026-12-20): the spacecraft, the window its SPK and CK cover in the scale of <c>--begin</c>, their step, and the
+    /// absolute paths of the output, of the export directory to load and of each file.
+    /// </summary>
+    internal static readonly Layout<PropagationRecord> Propagation = new(
+        [
+            new("naif_id", "NAIF id"), new("name", "Name"), new("frame", "Frame"), new("begin", "Begin"), new("end", "End"), new("step_s", "Step", "s"),
+            new("output", "Output"), new("export_directory", "Export directory"), new("spk", "SPK"), new("ck", "CK"), new("frame_kernel", "Frame kernel"),
+            new("clock_kernel", "Clock kernel"), new("cosmographia_catalog", "Cosmographia catalog")
+        ],
+        p => [p.NaifId, p.Name, p.Frame, p.Window.StartDate.ToString(), p.Window.EndDate.ToString(), p.Step.TotalSeconds, p.Output, p.ExportDirectory,
+            p.Spk, p.Ck, p.FrameKernel, p.ClockKernel, p.CosmographiaCatalog]);
+
+    /// <summary>
+    /// The text of <c>propagate</c>: its two lines of 13.x first, the identifier and the output, then one line per field,
+    /// and the option that loads the export (#1037, C6).
+    /// </summary>
+    internal static string PropagationText(PropagationRecord p)
+    {
+        var nl = Environment.NewLine;
+        return $"NAIF id : {p.NaifId.ToString(CultureInfo.InvariantCulture)}{nl}" +
+               $"Output : {p.Output}{nl}" +
+               $"Name : {p.Name}{nl}" +
+               $"Frame : {p.Frame}{nl}" +
+               $"Window : {p.Window.StartDate} to {p.Window.EndDate}{nl}" +
+               $"Step (s) : {Real(p.Step.TotalSeconds)}{nl}" +
+               $"SPK : {p.Spk}{nl}" +
+               $"CK : {p.Ck}{nl}" +
+               $"Frame kernel : {p.FrameKernel}{nl}" +
+               $"Clock kernel : {p.ClockKernel}{nl}" +
+               $"Cosmographia catalog : {p.CosmographiaCatalog}{nl}" +
+               $"Load with : -K {p.ExportDirectory}";
+    }
+
+    /// <summary>
+    /// An epoch converted by <c>time-converter</c> (#1041, C8): its scale, then its forms in that scale, a form that cannot
+    /// state the instant null (a Julian date and seconds of a local time or of an instant inside a UTC leap second).
+    /// </summary>
+    internal static readonly Layout<EpochForms> Conversion = new(
+        [new("scale", "Scale"), new("iso", "ISO"), new("jd", "Julian date", "d"), new("seconds_from_j2000", "Seconds from J2000", "s")],
+        e => [e.Scale, e.Iso, e.JulianDate, e.SecondsFromJ2000]);
 }
+
+/// <summary>What <c>propagate</c> wrote (#1037): the record of <see cref="CliOutput.Propagation"/>, its paths absolute.</summary>
+internal sealed record PropagationRecord(
+    int NaifId,
+    string Name,
+    string Frame,
+    Window Window,
+    TimeSpan Step,
+    string Output,
+    string ExportDirectory,
+    string Spk,
+    string Ck,
+    string FrameKernel,
+    string ClockKernel,
+    string CosmographiaCatalog);
+
+/// <summary>
+/// The forms of an epoch in a scale (#1041): the scale (<c>TDB</c>, <c>TT</c>, <c>TAI</c>, <c>UTC</c>, <c>GPS</c>, or
+/// <c>local</c>), its ISO label, its Julian date and its seconds from J2000, the last two null where they cannot state the
+/// instant.
+/// </summary>
+internal sealed record EpochForms(string Scale, string Iso, double? JulianDate, double? SecondsFromJ2000);

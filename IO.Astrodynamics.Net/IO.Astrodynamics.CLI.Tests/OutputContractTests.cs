@@ -10,7 +10,7 @@ using IO.Astrodynamics.TimeSystem;
 namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
-/// The output contract of the data commands (#1036, #1039, #1035, #1038, decided by S. Guillet, 2026-12-20): text, csv
+/// The output contract of the commands (#1036, #1039, #1035, #1038, #1037, #1041, decided by S. Guillet, 2026-12-20): text, csv
 /// and json on every command, written from one list of fields, so that the text labels, the csv header and the json keys
 /// name the same fields in the same order and give the same values, each real in its shortest round-trip form; rows as
 /// one json array, a record as one json object; an empty search a sentence, a header or <c>[]</c>; an error that leaves
@@ -30,13 +30,12 @@ public class OutputContractTests
         /// <summary>One record, one line of fields in text.</summary>
         Record,
 
-        /// <summary>One record, <c>CelestialBody.ToString</c> in text.</summary>
-        Body
+        /// <summary>
+        /// One record, its own text: <c>CelestialBody.ToString</c>, the lines of <c>propagate</c> (#1037), the form of
+        /// <c>time-converter</c> (#1041).
+        /// </summary>
+        OwnText
     }
-
-    // The commands that do not follow the contract yet: propagate (C6) and time-converter (C8), step 2 of #1037 and #1041.
-    // Step 2 empties this set; a command here and in the runs below fails the reflection check.
-    internal static readonly string[] Pending = ["propagate", "time-converter"];
 
     private static readonly string[] Search = ["--begin", "2024-03-01T00:00:00 TDB", "--end", "2024-03-21T00:00:00 TDB"];
 
@@ -56,7 +55,7 @@ public class OutputContractTests
         ("sub-point", ["sub-point", "301", "399", "-K", "Data", "--epoch", "2023-01-01T00:00:00 TDB", "--as", "cartesian"], Shape.Record),
         ("angular-separation", ["angular-separation", "399", "301", "10", "-K", "Data", "--epoch", "2024-01-01T00:00:00 TDB"], Shape.Record),
         ("frame-converter", ["frame-converter", "ITRF93", "ICRF", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z"], Shape.Record),
-        ("celestial-body-info", ["celestial-body-info", "301", "-K", "Data"], Shape.Body),
+        ("celestial-body-info", ["celestial-body-info", "301", "-K", "Data"], Shape.OwnText),
         ("orbital-parameters-converter", ["orbital-parameters-converter", "-K", "Data", "--from", "state", "--orbit", "7000000 0 0 0 7500 1000",
             "--center", "399", "--epoch", "0.0", "--frame", "ICRF", "--as", "keplerian"], Shape.Record),
         ("orbital-parameters-converter", ["orbital-parameters-converter", "-K", "Data", "--from", "keplerian", "--orbit", "7000000 0.01 0.5 1 1 1",
@@ -75,7 +74,12 @@ public class OutputContractTests
             "--target-shape", "Ellipsoid", "--begin", "676555200.0", "--end", "676561647.0", "--step", "1h", "--aberration", "LT"], Shape.Windows),
         ("find-windows-from-illumination-constraint", ["find-windows-from-illumination-constraint", "10", "399", "10", "-K", "Data", "--fixed-frame",
             "ITRF93", "--site", "0.0349 0.8378 0.0", "--angle", "Incidence", "--relation", "<", "--value", "1.5847", "--begin", "674524800.0",
-            "--end", "674611200.0", "--step", "4.5h", "--aberration", "CNS"], Shape.Windows)
+            "--end", "674611200.0", "--step", "4.5h", "--aberration", "CNS"], Shape.Windows),
+        ("propagate", ["propagate", "C1037", "-K", "Data", "--output", "ContractExport", "--naif-id", "-1037", "--from", "keplerian", "--orbit",
+            "7000km 0 51.6deg 0 0 0", "--center", "EARTH", "--epoch", "2023-01-01T00:00:00Z", "--frame", "ICRF", "--begin", "2023-01-01T00:00:00Z",
+            "--end", "2023-01-01T00:10:00Z"], Shape.OwnText),
+        ("time-converter", ["time-converter", "2024-01-01T00:00:00Z", "--to", "utc"], Shape.OwnText),
+        ("time-converter", ["time-converter", "2016-12-31T23:59:60.5Z", "--to", "utc"], Shape.OwnText)
     ];
 
     public static TheoryData<int, string> Runs()
@@ -190,7 +194,7 @@ public class OutputContractTests
             Assert.Equal(objects.Length + 1, csvLines.Length);
             var header = CsvFields(csvLines[0]);
             var textLines = CliText.Lines(text);
-            if (shape != Shape.Body)
+            if (shape != Shape.OwnText)
             {
                 Assert.Equal(objects.Length, textLines.Length);
             }
@@ -220,8 +224,8 @@ public class OutputContractTests
     }
 
     /// <summary>
-    /// The runs above cover every command of the tool but those of <see cref="Pending"/>, which step 2 brings under the
-    /// contract: a command added to the tool fails here until it is.
+    /// The runs above cover every command of the tool: a command added to the tool fails here until it is under the
+    /// contract.
     /// </summary>
     [Fact]
     public void EveryCommand_IsUnderTheContract()
@@ -233,9 +237,7 @@ public class OutputContractTests
             .Select(x => x!.Name)
             .ToHashSet();
         Assert.Equal(14, commands.Count);
-        var covered = Commands.Select(x => x.Command).ToHashSet();
-        Assert.Empty(covered.Intersect(Pending));
-        Assert.Equal(commands.Order(), covered.Union(Pending).Order());
+        Assert.Equal(commands.Order(), Commands.Select(x => x.Command).ToHashSet().Order());
     }
 
     /// <summary>
@@ -350,7 +352,15 @@ public class OutputContractTests
             ["find-windows-from-fov-constraint", "-999", "-999123", "399", "-K", "Data", "--target-frame", "ITRF93", "--target-shape", "Ellipsoid",
                 "--begin", "676555200.0", "--end", "676561647.0", "--step", "1h", "--aberration", "LT"],
             1
-        }
+        },
+        // A NAIF identifier of no spacecraft given to propagate, an epoch the grammar refuses and a leap second in a UTC
+        // Julian date, which the text refuses (the csv and json of that one write null: not an error there)
+        {
+            ["propagate", "C1037", "-K", "Data", "--output", "ContractExport", "--naif-id", "5", "--from", "keplerian", "--orbit", "7000km 0 0 0 0 0",
+                "--center", "EARTH", "--epoch", "2023-01-01T00:00:00Z", "--frame", "ICRF", "--begin", "2023-01-01T00:00:00Z", "--end", "2023-01-01T00:10:00Z"],
+            2
+        },
+        { ["time-converter", "tomorrow"], 2 }
     };
 
     /// <summary>
@@ -438,7 +448,7 @@ public class OutputContractTests
 
     /// <summary>
     /// No help names an option's value by its CLR type (<c>&lt;String&gt;</c>, <c>System.</c>): every value is named by
-    /// what it holds (#1036, #1041; time-converter is step 2).
+    /// what it holds (#1036, #1041), and every command takes <c>--format text|csv|json</c>.
     /// </summary>
     [Fact]
     public void NoHelp_NamesAClrType()
@@ -453,8 +463,6 @@ public class OutputContractTests
                 Assert.DoesNotMatch(ClrTypeName, help);
                 Assert.Contains("--format <text|csv|json>", help);
             }
-
-            Assert.DoesNotMatch(ClrTypeName, CliRun.Ok("propagate", "--help"));
         }
     }
 }
