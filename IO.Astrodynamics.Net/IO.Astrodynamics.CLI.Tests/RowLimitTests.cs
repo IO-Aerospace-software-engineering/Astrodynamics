@@ -349,6 +349,8 @@ public class RowLimitTests
     [InlineData("orientation", "csv", false)]
     [InlineData("ephemeris", "csv", true)]
     [InlineData("orientation", "text", true)]
+    [InlineData("ephemeris", "json", false)]
+    [InlineData("orientation", "json", true)]
     public async Task AClosedOutput_StopsTheCommand_Silently(string command, string format, bool verbose)
     {
         using (await Configuration.LockAsync())
