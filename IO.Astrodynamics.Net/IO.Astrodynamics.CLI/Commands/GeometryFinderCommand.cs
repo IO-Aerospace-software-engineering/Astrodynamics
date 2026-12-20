@@ -14,6 +14,7 @@ namespace IO.Astrodynamics.CLI.Commands;
 /// <see cref="SpiceApi"/>: the CLI runs the CSPICE searches only, on objects of the kernels (R29 of #668, a known
 /// limitation).
 /// </summary>
+[CliHelp.HideCatchAllArgument]
 public class GeometryFinderCommand
 {
     private const string RelationDescription =
@@ -45,7 +46,7 @@ public class GeometryFinderCommand
         string adjust = "0",
         [Option("frame", ValueName = "frame", Description = "Frame of the coordinates: ICRF (written J2000) or a frame of the kernels")]
         string frame = "ICRF",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -86,7 +87,7 @@ public class GeometryFinderCommand
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
         OutputOptions output,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -124,7 +125,7 @@ public class GeometryFinderCommand
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
         OutputOptions output,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -167,7 +168,7 @@ public class GeometryFinderCommand
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
         OutputOptions output,
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
@@ -214,7 +215,7 @@ public class GeometryFinderCommand
         string adjust = "0",
         [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the coordinates of --site: the target body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
         string datum = "body",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
