@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.CLI.Cli;
 
@@ -42,12 +44,32 @@ internal static class CliContext
     /// <summary>The exit code the command set, null while no command ran (the parser's own errors, the help).</summary>
     internal static int? ExitCode { get; private set; }
 
+    /// <summary>The first epoch at which the command reads the ephemerides of its objects, null before it says so.</summary>
+    private static Time? _firstEpoch;
+
+    /// <summary>The objects of the command whose ephemerides it reads and that a barycentre can replace.</summary>
+    private static IReadOnlyCollection<int> _objects = [];
+
     internal static void Begin(TextWriter output, TextWriter error, TextWriter progress)
     {
         Out = output;
         Error = error;
         Progress = progress;
         ExitCode = null;
+        _firstEpoch = null;
+        _objects = [];
+    }
+
+    /// <summary>
+    /// Says that the command reads the ephemerides of <paramref name="objects"/> from <paramref name="firstEpoch"/> on: a
+    /// state SPICE lacks is then reported with the barycentre of a planet among them when SPICE reads it
+    /// (<see cref="CliSpiceErrors"/>, #1044). An object the command needs as a celestial body (the body of
+    /// <c>sub-point</c>, an ellipsoid of a search) is not one of them: a barycentre cannot replace it.
+    /// </summary>
+    internal static void ReadsEphemerides(Time firstEpoch, params int[] objects)
+    {
+        _firstEpoch = firstEpoch;
+        _objects = objects;
     }
 
     /// <summary>
@@ -80,7 +102,8 @@ internal static class CliContext
                 CliKernelException => KernelError,
                 _ => Failure
             };
-            Error.WriteLine($"Error: {OneLine(e.Message)}");
+            // SPICE's message of a state the kernels lack, then the scale of its epoch and the barycentre of a planet (#1044)
+            Error.WriteLine($"Error: {OneLine(e.Message)}{CliSpiceErrors.Remarks(e, _firstEpoch, _objects)}");
             if (verbose)
             {
                 Error.WriteLine(e.ToString());
