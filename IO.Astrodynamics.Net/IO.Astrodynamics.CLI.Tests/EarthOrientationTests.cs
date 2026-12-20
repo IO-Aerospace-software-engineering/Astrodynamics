@@ -133,8 +133,8 @@ public class EarthOrientationTests
     [InlineData("celestial-body-info", "399")]
     [InlineData("sub-point", "301", "399", "--epoch", "0.0")]
     [InlineData("orientation", "399", "--begin", "0.0", "--end", "60.0", "--step", "60s")]
-    [InlineData("propagate", "EOP994", "--output", "EOP994", "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 8000.0 0.0", "--center", "399",
-        "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0")]
+    [InlineData("propagate", "EOP994", "--output", "EOP994", "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", "6800000.0 0.0 0.0 0.0 8000.0 0.0",
+        "--center", "399", "--epoch", "0.0", "--frame", "ICRF", "--begin", "0.0", "--end", "60.0")]
     public void AMissingOrMalformedFile_IsAnInputError(params string[] command)
     {
         using (Configuration.Lock())
@@ -349,8 +349,8 @@ public class EarthOrientationTests
                 {
                     var output = Path.Combine(root.FullName, name);
                     Assert.Equal(PropagateTests.Written(output), CliRun.Ok([
-                        "propagate", name, "-K", "Data", "--output", output, "--from", "state", "--orbit", orbit, "--center", "399", "--epoch", begin,
-                        "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Legacy, .. options
+                        "propagate", name, "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", orbit, "--center", "399",
+                        "--epoch", begin, "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Legacy, .. options
                     ]));
                     var spk = new FileInfo(Directory.GetFiles(output, $"{name}.spk", SearchOption.AllDirectories).Single());
                     try

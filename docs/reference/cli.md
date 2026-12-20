@@ -14,7 +14,7 @@ Its grammar is one for every command (R29 of [#668](https://github.com/IO-Aerosp
 ```bash
 astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-02T00:00:00Z --step 12h --aberration LT+S
 astro ephemeris -1000 EARTH -K kernels -K out --begin 0 --end 3600 --step 60s --format csv
-astro propagate Sat -K kernels --output out --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --epoch 0 --frame ICRF --begin 0 --end 86400 --drag
+astro propagate Sat -K kernels --output out --naif-id -1000 --from keplerian --orbit "6800km 0.001 51.6deg 0 0 0" --center EARTH --epoch 0 --frame ICRF --begin 0 --end 86400 --drag
 ```
 
 ## Options
@@ -89,7 +89,9 @@ name, and their sites are those of the kernels.
 
 - **Objects.** A NAIF identifier (`399`, `-1000`, a negative number given bare) or a name SPICE knows, built in or given
   by the loaded kernels (`EARTH`, `Moon`, `DSS-13`, `SOLAR SYSTEM BARYCENTER`), read by `SpiceApi.TryGetNaifId`
-  (`bodn2c_c`, choice 12 of #668). An identifier is not checked: the spacecraft a propagation wrote has no name.
+  (`bodn2c_c`, choice 12 of #668). An identifier is not checked. The spacecraft a propagation wrote is named by its
+  frame kernel (`NAIF_BODY_NAME`), so `astro ephemeris Sat EARTH -K kernels -K out` reads it by name as by its identifier
+  ([Propagation](#propagation)).
   The objects of `ephemeris` and `angular-separation` are built as `SpiceApi.ReadEphemeris` by identifiers builds its
   observer: a site of a body SPICE names, NOTO and NEW NORCIA read by their identifier, a barycentre (`3`,
   `EARTH BARYCENTER`, `0`), a Lagrange point (391 to 395) or a body (`CelestialItem.Create`), a spacecraft from its
@@ -187,10 +189,12 @@ The standard output holds the data only. Each error is one line on the standard 
 it writes over the window every `--step`, 60 s by default (the step of their accuracy alone, the grid of the window as
 given, its end appended; the output step of the propagation before 12.0.0, #955 C10), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
 standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
-default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier -1000, and a Cosmographia scenario in
-`--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
-command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, whose SPK it writes byte for
-byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
+default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
+-1, the library's range of a spacecraft; -1000 before
+[#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
+Cosmographia scenario in `--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
+command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, and with `--naif-id -1000`
+the identifier it wrote, whose SPK it writes byte for byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
 an input error, and so are `--drag` about another centre than the Earth and Mars, a `--body` that is the centre, a mass
 or an area of 0 or less, a negative drag coefficient, a name that is not a portable file name (a `/`, `\`, `:` or another character
 Windows refuses, a trailing dot or space, a device name such as CON or NUL; the rule of the
@@ -199,6 +203,25 @@ variable (a blank, a quote, more than 32 bytes with its frame), all refused befo
 The export refuses, after the propagation, an `--output` whose previous export SPICE holds: the kernels given with `-K`
 above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export)); give another directory.
+
+The frame kernel of a run maps its name to its identifier (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`), so two outputs of one
+identifier cannot be loaded together: SPICE maps both names to that identifier and reads the SPK loaded last under both
+([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)). Give each spacecraft its own
+`--naif-id`. Once the kernels are loaded, before the propagation, the command refuses with exit code 2:
+
+- a name SPICE already gives to another identifier (`SpiceApi.TryGetNaifId`, its built-in names included, such as
+  `EARTH`); the message names `name` and the identifier, which it suggests as `--naif-id` only for an earlier output,
+  whose frame kernel the loaded kernels hold (the frame of that identifier named `<NAME>_FRAME`);
+- an identifier whose spacecraft frame (the identifier × 1000) the loaded kernels define under another name than
+  `<NAME>_FRAME`, the frame of another spacecraft (`--naif-id`, a free identifier suggested);
+- an identifier SPICE already names otherwise (`bodc2n_c`), a built-in spacecraft such as GEOTAIL (-1) or CASSINI (-82)
+  or a name of the loaded kernels, given to a spacecraft whose name SPICE does not map to it: the built-in name would read
+  the spacecraft written (`--naif-id`, the nearest identifier SPICE does not name suggested). A built-in name with its
+  own identifier (`propagate Cassini --naif-id -82`) runs.
+
+The same name with the same identifier runs: a spacecraft written again to another `--output` with its earlier output
+loaded. Written again in place, to the `--output` given with `-K`, it is refused by the export after the propagation
+(exit code 1, above). The check sees the kernels loaded only: give the earlier outputs with `-K` for it to see them.
 
 ## Known limitations
 
@@ -213,7 +236,9 @@ geodetic normal ([Sites](sites.md#illumination),
 ## Migrating from 10.x
 
 11.0.0 keeps no positional form of 10.x but the aliases of `time-converter` (`-t -u -l -j -e -d`). Each command of 10.x
-and its form in 11.0.0 (`k` the kernels, `B` and `E` the window, `T` an epoch):
+and its form in 11.0.0 (`k` the kernels, `B` and `E` the window, `T` an epoch), `propagate` with the `--naif-id` it
+requires since [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), -1000 the
+identifier 10.x wrote:
 
 ```text
 ephemeris k 301 399 B E 00:01:00 ICRF LT -k
@@ -241,10 +266,10 @@ orbital-parameters-converter k 399 "<line 1>,<line 2>" T0 ICRF -t --to-keplerian
 orbital-parameters-converter -K k --from tle --orbit "<line 1>" --orbit "<line 2>" --as keplerian
 
 propagate k Sat 399 "x y z vx vy vz" T0 ICRF B E out -r -a -n 20 100 1 0.3 10 301
-propagate Sat -K k --output out --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --integrator vv --step 1s --cd 0.3 --atmosphere standard
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --integrator vv --step 1s --cd 0.3 --atmosphere standard
 
 propagate k Sat 301 "x y z vx vy vz" T0 ICRF B E out
-propagate Sat -K k --output out --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --integrator vv --step 1s --cd 0.3
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --integrator vv --step 1s --cd 0.3
 
 find-windows-from-distance-constraint k 399 301 "<" 400000000 B E 1.00:00:00 LT
 find-windows-from-distance-constraint 399 301 -K k --relation "<" --value 400000km --begin B --end E --step 1d --aberration LT
@@ -635,7 +660,7 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
+Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -644,6 +669,7 @@ Arguments:
 
 Options:
   --output <directory>                        Directory of the kernels and the Cosmographia scenario written (Required)
+  --naif-id <id>                              NAIF identifier of the spacecraft, from -2147483 to -1, one per spacecraft whose outputs are loaded together; one SPICE gives to another name, built in or by the loaded kernels, is refused (Required)
   --from <state|keplerian|equinoctial|tle>    Kind of the orbit given: state, keplerian, equinoctial or tle (Required)
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
