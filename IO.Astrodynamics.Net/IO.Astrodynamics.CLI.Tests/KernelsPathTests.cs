@@ -47,13 +47,10 @@ public class KernelsPathTests : IDisposable
 
     private static void AssertRotationAboutZBy90Degrees(string output)
     {
-        var match = Regex.Match(output, @"W = (\S+), VectorPart = X : (\S+) Y : (\S+) Z: (\S+) \}");
-        Assert.True(match.Success, output);
-        double Read(int group) => double.Parse(match.Groups[group].Value, CultureInfo.CurrentCulture);
-        Assert.Equal(Cos45, System.Math.Abs(Read(1)), 1e-15);
-        Assert.Equal(0.0, Read(2), 1e-15);
-        Assert.Equal(0.0, Read(3), 1e-15);
-        Assert.Equal(Cos45, System.Math.Abs(Read(4)), 1e-15);
+        Assert.Equal(Cos45, System.Math.Abs(CliText.Value(output, "Qw")), 1e-15);
+        Assert.Equal(0.0, CliText.Value(output, "Qx"), 1e-15);
+        Assert.Equal(0.0, CliText.Value(output, "Qy"), 1e-15);
+        Assert.Equal(Cos45, System.Math.Abs(CliText.Value(output, "Qz")), 1e-15);
     }
 
     [Fact]

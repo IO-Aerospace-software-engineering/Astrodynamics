@@ -159,8 +159,14 @@ public class CosmographiaExporter
         }
     }
 
-    // The name of the export directory, and of its loader file
-    private static string ExportName(Scenario scenario) => $"{scenario.Mission.Name}_{scenario.Name}";
+    /// <summary>
+    /// The name of the export directory, <c>&lt;Mission&gt;_&lt;Scenario&gt;</c>, and of its loader file; internal so that the
+    /// CLI names what it wrote from the export's own layout (#1037).
+    /// </summary>
+    internal static string ExportName(Scenario scenario) => $"{scenario.Mission.Name}_{scenario.Name}";
+
+    /// <summary>The Cosmographia catalog, the loader file, relative to the export directory (#1037).</summary>
+    internal static string CatalogPath(Scenario scenario) => $"{ExportName(scenario)}.json";
 
     /// <summary>
     /// Checks that every name the export makes into a path is a portable file name (internal
@@ -279,7 +285,7 @@ public class CosmographiaExporter
         files.AddRange(siteFiles.Select(x => Path.GetRelativePath(outputDirectory.FullName, x.FullName)));
         loaderJson.require = files.ToArray();
 
-        await using var fileStream = File.Create(Path.Combine(outputDirectory.FullName, $"{scenario.Mission.Name}_{scenario.Name}.json"));
+        await using var fileStream = File.Create(Path.Combine(outputDirectory.FullName, CatalogPath(scenario)));
         await JsonSerializer.SerializeAsync(fileStream, loaderJson, CosmographiaJsonContext.Default.LoadRootObject);
     }
 
@@ -503,11 +509,12 @@ public class CosmographiaExporter
         await JsonSerializer.SerializeAsync(fileStream, spiceJson, CosmographiaJsonContext.Default.SpiceRootObject);
     }
 
-    // The kernels of the export, relative to <Mission>_<Scenario>: the layout ExportRawData writes
-    private static string ClockPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Clocks", $"{spacecraft.Name}.tsc");
-    private static string FramePath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Frames", $"{spacecraft.Name}.tf");
-    private static string OrientationPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Orientation", $"{spacecraft.Name}.ck");
-    private static string EphemerisPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Ephemeris", $"{spacecraft.Name}.spk");
+    // The kernels of the export, relative to <Mission>_<Scenario>: the layout ExportRawData writes; those of a spacecraft
+    // internal, read by the CLI to name the files it wrote (#1037)
+    internal static string ClockPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Clocks", $"{spacecraft.Name}.tsc");
+    internal static string FramePath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Frames", $"{spacecraft.Name}.tf");
+    internal static string OrientationPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Orientation", $"{spacecraft.Name}.ck");
+    internal static string EphemerisPath(Spacecraft spacecraft) => Path.Combine("Spacecrafts", spacecraft.Name, "Ephemeris", $"{spacecraft.Name}.spk");
     private static string InstrumentFramePath(Spacecraft spacecraft, Instrument instrument) => Path.Combine("Spacecrafts", spacecraft.Name, "Instruments", $"{instrument.Name}.tf");
     private static string InstrumentKernelPath(Spacecraft spacecraft, Instrument instrument) => Path.Combine("Spacecrafts", spacecraft.Name, "Instruments", $"{instrument.Name}.ti");
     private static string SiteFramePath(Site site) => Path.Combine("Sites", site.Name, $"{site.Name}.tf");

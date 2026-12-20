@@ -1,8 +1,9 @@
 namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
-/// <c>time-converter &lt;epoch&gt; --to tdb|tt|tai|utc|gps|local --format iso|jd|seconds</c> (D3.7 of #668, decided by
-/// S. Guillet, 2026-11-19), TDB and ISO by default, <c>-t -u -l -j -e -d</c> their aliases. The expected values are
+/// <c>time-converter &lt;epoch&gt; --to tdb|tt|tai|utc|gps|local --as iso|jd|seconds</c> (D3.7 of #668, decided by
+/// S. Guillet, 2026-11-19; <c>--as</c> was <c>--format</c> before 14.0.0, #1041), TDB and ISO by default,
+/// <c>-t -u -l -j -e -d</c> their aliases, and <c>--format text|csv|json</c>, the output format of every command (#1041). The expected values are
 /// the definitions of the scales: 2017-01-01T00:00:00Z is TAI 00:00:37 (TAI − UTC = 37 s), TT = TAI + 32.184 s,
 /// GPS = TAI − 19 s; J2000 is 2000-01-01T12:00:00 and JD 2451545.0 of each scale.
 /// </summary>
@@ -26,7 +27,7 @@ public class TimeConverterOptionsTests
     }
 
     [Fact]
-    public void Format_WritesSecondsAndJulianDatesOfTheTargetScale()
+    public void As_WritesSecondsAndJulianDatesOfTheTargetScale()
     {
         Assert.Equal($"0 TAI{Environment.NewLine}", Run("2000-01-01T12:00:00 TAI", to: "tai", format: "seconds"));
         Assert.Equal($"2451545 JD GPS{Environment.NewLine}", Run("2000-01-01T12:00:00 GPS", to: "gps", format: "JD"));
@@ -76,6 +77,7 @@ public class TimeConverterOptionsTests
     [Theory]
     [InlineData("tcg", null)]
     [InlineData(null, "csv")]
+    [InlineData(null, "json")]
     [InlineData("local", "jd")]
     [InlineData("local", "seconds")]
     public void AnUnknownScaleOrFormat_OrLocalOutsideIso_IsAnInputError(string? to, string? format)
@@ -93,7 +95,7 @@ public class TimeConverterOptionsTests
         {
             Assert.Equal($"Error: Two scales are asked for: utc and tdb. Give one.{Environment.NewLine}",
                 CliRun.Fails(2, Args("2017-01-01T00:00:00Z", "utc", null, true, false, false)));
-            Assert.Equal($"Error: Two formats are asked for: jd and seconds. Give one.{Environment.NewLine}",
+            Assert.Equal($"Error: Two forms are asked for: jd and seconds. Give one.{Environment.NewLine}",
                 CliRun.Fails(2, Args("2017-01-01T00:00:00Z", null, "jd", false, false, true)));
         }
 
@@ -123,7 +125,7 @@ public class TimeConverterOptionsTests
         using (Configuration.Lock())
         {
             Assert.Equal($"2000-01-01T11:43:20.0000000 TDB{Environment.NewLine}", CliRun.Ok("time-converter", "-1000"));
-            Assert.Equal($"-1000 UTC{Environment.NewLine}", CliRun.Ok("time-converter", "-1000 UTC", "--to", "utc", "--format", "seconds"));
+            Assert.Equal($"-1000 UTC{Environment.NewLine}", CliRun.Ok("time-converter", "-1000 UTC", "--to", "utc", "--as", "seconds"));
             Assert.Equal(EpochInputTests.NotAnEpoch("epoch", "tomorrow"), CliRun.Fails(2, "time-converter", "tomorrow"));
         }
     }
@@ -179,11 +181,121 @@ public class TimeConverterOptionsTests
         }
     }
 
+    /// <summary>
+    /// A form given to <c>--format</c>, which took iso, jd or seconds before 14.0.0, is an input error naming <c>--as</c>
+    /// (#1041, decided by S. Guillet, 2026-12-20: no forwarder), in any case; another value the error of every command.
+    /// </summary>
+    [Theory]
+    [InlineData("jd", "jd")]
+    [InlineData("seconds", "seconds")]
+    [InlineData(" ISO", "iso")]
+    public void AFormGivenToFormat_IsAnInputErrorNamingAs(string given, string form)
+    {
+        using (Configuration.Lock())
+        {
+            Assert.Equal(
+                $"Error: --format: '{form}' is a form of the epoch, given with --as since 14.0.0 (--as {form}); --format takes text, csv or json.{Environment.NewLine}",
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", given));
+            Assert.Equal($"Error: --format: 'xml' is not one of text, csv, json.{Environment.NewLine}",
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", "xml"));
+            Assert.Equal($"Error: --as: 'json' is not one of iso, jd, seconds.{Environment.NewLine}",
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--as", "json"));
+        }
+    }
+
+    /// <summary>
+    /// <c>--as</c> and each of its aliases write the same form, and <c>--format text</c> is the text without it.
+    /// </summary>
+    [Theory]
+    [InlineData("iso", "-d", "2024-01-01T00:00:00.0000000Z")]
+    [InlineData("jd", "-j", "2460310.5 JD UTC")]
+    [InlineData("seconds", "-e", "757339200 UTC")]
+    public void As_AndItsAlias_WriteTheSameForm(string form, string alias, string expected)
+    {
+        using (Configuration.Lock())
+        {
+            var nl = Environment.NewLine;
+            Assert.Equal(expected + nl, CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--as", form));
+            Assert.Equal(expected + nl, CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to", "utc", alias));
+            Assert.Equal(expected + nl, CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--as", form, "--format", "text"));
+        }
+    }
+
+    /// <summary>
+    /// The json record (#1041, C8): the scale, the ISO label, the Julian date and the seconds from J2000 as numbers in that
+    /// scale, whatever <c>--as</c>; the label read back as the same instant, the seconds to the tick, the Julian date to the
+    /// microseconds its double holds; csv the same fields and values. 2024-01-01T00:00:00Z is JD 2460310.5 UTC and
+    /// 757339200 s of UTC from J2000, 37 s more in TAI (JD 2460310.5 + 37/86400), 00:01:09.1839061 TDB the library's TDB of it.
+    /// </summary>
+    [Theory]
+    [InlineData("utc", "UTC", "2024-01-01T00:00:00.0000000Z", "2460310.5", "757339200")]
+    [InlineData(null, "TDB", "2024-01-01T00:01:09.1839061 TDB", "2460310.5008007395", "757339269.1839061")]
+    [InlineData("tai", "TAI", "2024-01-01T00:00:37.0000000 TAI", "2460310.5004282407", "757339237")]
+    public void Json_WritesTheScaleAndEveryForm(string? to, string scale, string iso, string jd, string seconds)
+    {
+        using (Configuration.Lock())
+        {
+            string[] args = ["time-converter", "2024-01-01T00:00:00Z", .. to == null ? Array.Empty<string>() : ["--to", to]];
+            var text = CliRun.Ok([.. args, "--format", "json"]);
+            var nl = Environment.NewLine;
+            Assert.Equal($"{{{nl}  \"scale\": \"{scale}\",{nl}  \"iso\": \"{iso}\",{nl}  \"jd\": {jd},{nl}  \"seconds_from_j2000\": {seconds}{nl}}}{nl}", text);
+            // Whatever --as
+            Assert.Equal(text, CliRun.Ok([.. args, "--format", "json", "--as", "jd"]));
+            Assert.Equal(text, CliRun.Ok([.. args, "--format", "json", "-e"]));
+            Assert.Equal($"scale,iso,jd,seconds_from_j2000{nl}{scale},{iso},{jd},{seconds}{nl}", CliRun.Ok([.. args, "--format", "csv"]));
+
+            using var json = System.Text.Json.JsonDocument.Parse(text);
+            Assert.Equal(System.Text.Json.JsonValueKind.Number, json.RootElement.GetProperty("jd").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Number, json.RootElement.GetProperty("seconds_from_j2000").ValueKind);
+            // The label, the seconds with their tag and the Julian date with its tag read back as the instant given
+            var utc = $"2024-01-01T00:00:00.0000000Z{nl}";
+            Assert.Equal(utc, CliRun.Ok("time-converter", json.RootElement.GetProperty("iso").GetString()!, "--to", "utc"));
+            Assert.Equal(utc, CliRun.Ok("time-converter", $"{json.RootElement.GetProperty("seconds_from_j2000").GetRawText()} {scale}", "--to", "utc"));
+            var back = DateTime.Parse(CliRun.Ok("time-converter", $"{json.RootElement.GetProperty("jd").GetRawText()} JD {scale}", "--to", "utc").TrimEnd().TrimEnd('Z'),
+                System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(System.Math.Abs((back - new DateTime(2024, 1, 1)).TotalSeconds) < 1e-4, $"{jd} JD {scale} read back as {back:O}");
+        }
+    }
+
+    /// <summary>
+    /// A form that cannot state the instant is null in json and an empty field in csv, where the text refuses it with exit
+    /// code 2: the Julian date and the seconds of an instant inside a UTC leap second and of a local time, scale
+    /// <c>local</c>, and the ISO label too of a local time inside a UTC leap second.
+    /// </summary>
+    [Fact]
+    public void Json_NullForAFormThatCannotStateTheInstant()
+    {
+        using (Configuration.Lock())
+        {
+            var nl = Environment.NewLine;
+            Assert.Equal(
+                $"{{{nl}  \"scale\": \"UTC\",{nl}  \"iso\": \"2016-12-31T23:59:60.5000000Z\",{nl}  \"jd\": null,{nl}  \"seconds_from_j2000\": null{nl}}}{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "--to", "utc", "--format", "json", "--as", "jd"));
+            Assert.Equal($"scale,iso,jd,seconds_from_j2000{nl}UTC,2016-12-31T23:59:60.5000000Z,,{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "--to", "utc", "--format", "csv"));
+
+            using var local = System.Text.Json.JsonDocument.Parse(CliRun.Ok("time-converter", "2017-01-01T00:00:00Z", "--to", "local", "--format", "json"));
+            Assert.Equal("local", local.RootElement.GetProperty("scale").GetString());
+            Assert.Equal(CliRun.Ok("time-converter", "2017-01-01T00:00:00Z", "--to", "local").TrimEnd(), local.RootElement.GetProperty("iso").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, local.RootElement.GetProperty("jd").ValueKind);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, local.RootElement.GetProperty("seconds_from_j2000").ValueKind);
+
+            // A local time of an instant inside a UTC leap second: the calendar of a zone holds no second 60, so the ISO label
+            // is null too, never a UTC label under the scale local; the text refuses it
+            Assert.Equal(
+                $"{{{nl}  \"scale\": \"local\",{nl}  \"iso\": null,{nl}  \"jd\": null,{nl}  \"seconds_from_j2000\": null{nl}}}{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "-l", "--format", "json"));
+            Assert.Equal($"scale,iso,jd,seconds_from_j2000{nl}local,,,{nl}",
+                CliRun.Ok("time-converter", "2016-12-31T23:59:60.5Z", "--to", "local", "--format", "csv"));
+            Assert.StartsWith("Error: epoch: ", CliRun.Fails(2, "time-converter", "2016-12-31T23:59:60.5Z", "-l"));
+        }
+    }
+
     private static string[] Args(string epoch, string? to, string? format, bool toTdb, bool toUtc, bool toSeconds)
     {
         var args = new List<string> { "time-converter", epoch };
         if (to != null) args.AddRange(["--to", to]);
-        if (format != null) args.AddRange(["--format", format]);
+        if (format != null) args.AddRange(["--as", format]);
         if (toTdb) args.Add("-t");
         if (toUtc) args.Add("-u");
         if (toSeconds) args.Add("-e");

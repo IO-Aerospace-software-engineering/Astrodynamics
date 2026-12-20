@@ -24,7 +24,9 @@ public class EphemerisCommand
         RowLimitOptions rows,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.States)]
+        string format = null,
         [Option("frame", ValueName = "frame", Description = "Frame of the states: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
         string frame = "ICRF",
         [Option("as", ValueName = "state|keplerian|equinoctial", Description = "Kind of the states written: state, keplerian or equinoctial")]
@@ -32,10 +34,10 @@ public class EphemerisCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: true);
+            var outputFormat = CliOutput.Format(format);
             var kind = CliValues.Choice(@as, "--as", "state", "keplerian", "equinoctial");
             var searchWindow = CliValues.Window(window.Begin, window.End);
             var step = CliValues.Step(window.Step, "--step");
@@ -75,21 +77,7 @@ public class EphemerisCommand
                     _ => x
                 }));
 
-            if (format == OutputFormat.Csv)
-            {
-                CliOutput.WriteCsv(CliContext.Out, kind switch
-                {
-                    "keplerian" => CliOutput.KeplerianHeader,
-                    "equinoctial" => CliOutput.EquinoctialHeader,
-                    _ => CliOutput.StateHeader
-                }, orbits.Select(CliOutput.Orbit));
-                return;
-            }
-
-            foreach (var orbit in orbits)
-            {
-                CliContext.Out.WriteLine(orbit.ToString());
-            }
+            CliOutput.WriteRows(CliContext.Out, outputFormat, CliOutput.Orbit(kind), orbits);
         });
     }
 
@@ -103,7 +91,9 @@ public class EphemerisCommand
         EarthOrientationOptions earthOrientation,
         EpochOptions epoch,
         AberrationOptions aberration,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Record)]
+        string format = null,
         [Option("as", ValueName = "planetocentric|planetodetic|cartesian", Description = "Coordinates written: planetocentric, planetodetic, or the planetocentric cartesian position on the surface")]
         string @as = "planetocentric",
         [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the planetodetic coordinates: the body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
@@ -113,10 +103,10 @@ public class EphemerisCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: false);
+            var outputFormat = CliOutput.Format(format);
             var kind = CliValues.Choice(@as, "--as", "planetocentric", "planetodetic", "cartesian");
             var point = CliValues.Choice(method, "--method", "intercept", "near-point");
             CelestialBody shapeBody = null;
@@ -152,13 +142,13 @@ public class EphemerisCommand
                 switch (kind)
                 {
                     case "cartesian":
-                        Write(format, nearPoint.Position.ToString(), CliOutput.Cartesian(nearPoint.Position));
+                        CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Cartesian, nearPoint.Position);
                         break;
                     case "planetodetic":
-                        Write(format, nearPoint.Planetodetic.ToString(), CliOutput.Planetodetic(nearPoint.Planetodetic));
+                        CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Planetodetic, nearPoint.Planetodetic);
                         break;
                     default:
-                        Write(format, nearPoint.Planetocentric.ToString(), CliOutput.Planetocentric(nearPoint.Planetocentric));
+                        CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Planetocentric, nearPoint.Planetocentric);
                         break;
                 }
 
@@ -171,15 +161,15 @@ public class EphemerisCommand
             {
                 case "cartesian":
                     var position = planetocentric.ToCartesianCoordinates().Normalize() * planetocentric.RadiusFromPlanetocentricLatitude(celestialBody);
-                    Write(format, position.ToString(), CliOutput.Cartesian(position));
+                    CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Cartesian, position);
                     break;
                 case "planetodetic":
                     shapeBody = celestialBody;
                     var planetodetic = planetocentric.ToPlanetodetic(celestialBody, geodeticDatum());
-                    Write(format, planetodetic.ToString(), CliOutput.Planetodetic(planetodetic));
+                    CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Planetodetic, planetodetic);
                     break;
                 default:
-                    Write(format, planetocentric.ToString(), CliOutput.Planetocentric(planetocentric));
+                    CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Planetocentric, planetocentric);
                     break;
             }
         });
@@ -196,14 +186,16 @@ public class EphemerisCommand
         KernelOptions kernels,
         EpochOptions epoch,
         AberrationOptions aberration,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Record)]
+        string format = null,
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var format = CliOutput.Format(output.Format, tabular: false);
+            var outputFormat = CliOutput.Format(format);
             var at = CliValues.Epoch(epoch.Epoch, "--epoch");
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
 
@@ -217,20 +209,7 @@ public class EphemerisCommand
             CliContext.ReadsEphemerides(at, observerId, firstId, secondId);
 
             var angle = observerObject.AngularSeparation(at, firstObject, secondObject, correction);
-            Write(format, CliOutput.Real(angle), [new CliOutput.Field("angle_rad", angle)]);
+            CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Angle, angle);
         });
-    }
-
-    /// <summary>Writes a record: its text, or its fields in json.</summary>
-    internal static void Write(OutputFormat format, string text, IReadOnlyList<CliOutput.Field> fields)
-    {
-        if (format == OutputFormat.Json)
-        {
-            CliOutput.WriteJson(CliContext.Out, fields);
-        }
-        else
-        {
-            CliContext.Out.WriteLine(text);
-        }
     }
 }

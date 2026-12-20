@@ -151,7 +151,7 @@ public class CliOptionTests
             CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to-utc", "--to-seconds-from-j2000"));
         Assert.Equal(CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "-j"),
             CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to-julian"));
-        Assert.Equal("Error: Local time is written in ISO only: give --format iso." + Environment.NewLine,
+        Assert.Equal("Error: Local time is written in ISO only: give --as iso." + Environment.NewLine,
             CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to-local", "--to-julian"));
     }
 
@@ -222,18 +222,20 @@ public class CliOptionTests
     }
 
     /// <summary>
-    /// time-converter: <c>--to</c> or <c>--format</c> given twice is refused by the rule of every option (#1033: before,
+    /// time-converter: <c>--to</c>, <c>--as</c> or <c>--format</c> given twice is refused by the rule of every option (#1033: before,
     /// the last value won), and an option with one of its aliases keeps its own message.
     /// </summary>
     [Fact]
-    public void TimeConverter_ToOrFormatGivenTwice_IsRefused()
+    public void TimeConverter_ToAsOrFormatGivenTwice_IsRefused()
     {
         using (Configuration.Lock())
         {
             Assert.Equal(Line("--to is given twice (utc, tai): give it once."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--to", "tai"));
             Assert.Equal(Line("--to is given twice (utc, utc): give it once."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "--to=utc"));
-            Assert.Equal(Line("--format is given twice (jd, seconds): give it once."),
-                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", "jd", "--format", "seconds"));
+            Assert.Equal(Line("--as is given twice (jd, seconds): give it once."),
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--as", "jd", "--as", "seconds"));
+            Assert.Equal(Line("--format is given twice (json, csv): give it once."),
+                CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", "json", "--format", "csv"));
             Assert.Equal(Line("Two scales are asked for: utc and tdb. Give one."), CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to", "utc", "-t"));
         }
     }

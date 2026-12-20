@@ -86,7 +86,7 @@ public class PropagateStartTests
             {
                 var result = CliRun.Run(PropagateTests.Propagate("E1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 180deg", "ICRF", "0.0", "600.0"));
                 Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}: {result.Error}");
-                Assert.Equal(PropagateTests.Written(output), result.Out);
+                Assert.StartsWith(PropagateTests.Written(output), result.Out);
                 Assert.Equal(
                     $"Warning: --orbit: the periapsis of the initial orbit is 5600000 m from the centre of EARTH, below its polar radius of {EarthPolarRadius} m; the trajectory can reach the surface, and the propagation runs through it.{Environment.NewLine}",
                     result.Error);
@@ -114,7 +114,7 @@ public class PropagateStartTests
             {
                 var result = CliRun.Run(PropagateTests.Propagate("H1032", output, "state", "6800km 0 0 -6km/s 10km/s 0", "ICRF", "0.0", "600.0"));
                 Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}: {result.Error}");
-                Assert.Equal(PropagateTests.Written(output), result.Out);
+                Assert.StartsWith(PropagateTests.Written(output), result.Out);
 
                 var match = Regex.Match(result.Error,
                     $"^Warning: --orbit: the periapsis of the initial orbit is ([0-9.]+) m from the centre of EARTH, below its polar radius of {Regex.Escape(EarthPolarRadius)} m; the trajectory can reach the surface, and the propagation runs through it\\.{Regex.Escape(Environment.NewLine)}$");
@@ -195,7 +195,7 @@ public class PropagateStartTests
             {
                 var result = CliRun.Run(PropagateTests.Propagate("A1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 0", "ICRF", begin, end));
                 Assert.True(result.ExitCode == 0, $"exit {result.ExitCode}: {result.Error}");
-                Assert.Equal(PropagateTests.Written(output), result.Out);
+                Assert.StartsWith(PropagateTests.Written(output), result.Out);
                 Assert.Equal(
                     $"Warning: --orbit: the periapsis of the initial orbit is 5600000 m from the centre of EARTH, below its polar radius of {EarthPolarRadius} m; the trajectory can reach the surface, and the propagation runs through it.{Environment.NewLine}",
                     result.Error);
@@ -249,7 +249,7 @@ public class PropagateStartTests
             var output = Path.Combine(root.FullName, "out");
             using (await Configuration.LockAsync())
             {
-                Assert.Equal(PropagateTests.Written(output),
+                Assert.StartsWith(PropagateTests.Written(output),
                     CliRun.Ok(PropagateTests.Propagate("L1032", output, "keplerian", "6800km 0.001 51.6deg 0 0 0", "ICRF", "0.0", "600.0")));
             }
         }

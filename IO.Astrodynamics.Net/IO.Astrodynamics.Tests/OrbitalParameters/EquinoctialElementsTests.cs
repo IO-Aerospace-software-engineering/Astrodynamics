@@ -20,6 +20,18 @@ public class EquinoctialElementsTests
     }
 
     /// <summary>
+    /// The text of the elements titles each of them, K included (#1039: <c>K 0.25</c> without its colon before 14.0.0).
+    /// </summary>
+    [Fact]
+    public void ToString_TitlesEveryElement()
+    {
+        var elements = new EquinoctialElements(7000000.0, 0.5, 0.25, 0.125, 0.0625, 1.5, PlanetsAndMoons.EarthBody,
+            new TimeSystem.Time(2024, 6, 21, 12, 0, 0, TimeScale.TDB), Frames.Frame.ICRF);
+        Assert.Equal("Epoch : 2024-06-21T12:00:00.0000000 TDB P : 7000000 F : 0.5 G : 0.25 H : 0.125 K : 0.0625 L0 : 1.5 Frame : J2000",
+            elements.ToString());
+    }
+
+    /// <summary>
     /// The state of docs/tutorials/orbit-creation.md (#465), at its periapsis on the x axis in the equatorial plane: p = (r v)² / μ
     /// and f = e = p / r − 1, g = h = k = L = 0, with μ the kernel GM of the Earth, 398600435507022.6 m³/s²; the closed form
     /// at 40 digits (mpmath) is p = 7424377.236908115642 m, e = 0.09182018189825230031. The same on Linux x64, Windows x64 and

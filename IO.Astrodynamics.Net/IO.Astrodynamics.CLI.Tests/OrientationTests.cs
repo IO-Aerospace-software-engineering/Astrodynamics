@@ -5,9 +5,11 @@ namespace IO.Astrodynamics.CLI.Tests;
 
 public class OrientationsTests
 {
-    private const string Expected =
-        "Epoch : 2023-01-01T01:00:00.0000000 TDB Orientation : Quaternion { W = 0.5384132956449944, VectorPart = X : -0.0009258429802486701 Y : -0.0006066138778422119 Z: -0.842680187204538 } Angular velocity : X : 1.6147412630749346E-07 Y : 1.9022200070736152E-09 Z: 7.292097246566707E-05 Frame : J2000\n" +
-        "Epoch : 2023-01-01T01:01:00.0000000 TDB Orientation : Quaternion { W = 0.5365685324801104, VectorPart = X : -0.0009271700009545769 Y : -0.0006045864227802883 Z: -0.8438560213586128 } Angular velocity : X : 1.6147414096478393E-07 Y : 1.9022120345758394E-09 Z: 7.29209724657282E-05 Frame : J2000\n";
+    private static readonly string Expected =
+        CliText.Orientation("2023-01-01T01:00:00.0000000 TDB", "J2000", 0.5384132956449944, -0.0009258429802486701, -0.0006066138778422119, -0.842680187204538,
+            1.6147412630749346E-07, 1.9022200070736152E-09, 7.292097246566707E-05) +
+        CliText.Orientation("2023-01-01T01:01:00.0000000 TDB", "J2000", 0.5365685324801104, -0.0009271700009545769, -0.0006045864227802883, -0.8438560213586128,
+            1.6147414096478393E-07, 1.9022120345758394E-09, 7.29209724657282E-05);
 
     private static string[] Orientation(params string[] options) =>
     [
@@ -20,7 +22,7 @@ public class OrientationsTests
     {
         using (Configuration.Lock())
         {
-            OutputAssert.EqualApprox(Expected.Replace("\n", Environment.NewLine), CliRun.Ok(Orientation("--frame", "ICRF")));
+            OutputAssert.EqualApprox(Expected, CliRun.Ok(Orientation("--frame", "ICRF")));
         }
     }
 
@@ -29,7 +31,7 @@ public class OrientationsTests
     {
         using (Configuration.Lock())
         {
-            OutputAssert.EqualApprox(Expected.Replace("\n", Environment.NewLine), CliRun.Ok(Orientation()));
+            OutputAssert.EqualApprox(Expected, CliRun.Ok(Orientation()));
             Assert.Equal(CliRun.Ok(Orientation()), CliRun.Ok("orientation", "EARTH", "-K", "Data", "--begin", "2023-01-01T01:00:00 TDB",
                 "--end", "2023-01-01T01:01:00 TDB", "--step", "00:01:00"));
         }
@@ -55,8 +57,8 @@ public class OrientationsTests
             var tdb = CliRun.Ok(Utc("--time-scale", "tdb")).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
             var begin = Time.Parse("2023-01-01T01:00:00Z");
             var earth = new Body.CelestialBody(399);
-            Assert.Equal(earth.GetOrientation(Frames.Frame.ICRF, begin).ToString(), tdb[0]);
-            Assert.Equal(utc[0][utc[0].IndexOf(" Orientation", StringComparison.Ordinal)..], tdb[0][tdb[0].IndexOf(" Orientation", StringComparison.Ordinal)..]);
+            Assert.Equal(CliText.Orientation(earth.GetOrientation(Frames.Frame.ICRF, begin), begin.ToTdb().ToString()), tdb[0] + Environment.NewLine);
+            Assert.Equal(utc[0][utc[0].IndexOf("  Frame", StringComparison.Ordinal)..], tdb[0][tdb[0].IndexOf("  Frame", StringComparison.Ordinal)..]);
         }
     }
 

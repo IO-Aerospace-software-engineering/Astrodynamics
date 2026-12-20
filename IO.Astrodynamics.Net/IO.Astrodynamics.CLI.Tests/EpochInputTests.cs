@@ -206,7 +206,7 @@ public class EpochInputTests
     {
         using (Configuration.Lock())
         {
-            Assert.Equal(NotAnEpoch("epoch", epoch), CliRun.Fails(2, "time-converter", epoch, "--to", "tdb", "--format", "iso"));
+            Assert.Equal(NotAnEpoch("epoch", epoch), CliRun.Fails(2, "time-converter", epoch, "--to", "tdb", "--as", "iso"));
             Assert.Equal(NotAnEpoch("--begin", epoch),
                 CliRun.Fails(2, "ephemeris", "399", "10", "-K", "Data", "--begin", epoch, "--end", "2024-01-01T00:01:00 TDB", "--step", "60s"));
         }
@@ -223,7 +223,7 @@ public class EpochInputTests
     {
         using (Configuration.Lock())
         {
-            return CliRun.Ok("time-converter", epoch, "--to", to, "--format", format);
+            return CliRun.Ok("time-converter", epoch, "--to", to, "--as", format);
         }
     }
 

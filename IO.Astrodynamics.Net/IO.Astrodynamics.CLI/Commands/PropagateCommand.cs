@@ -34,7 +34,9 @@ public class PropagateCommand
         KernelOptions kernels,
         EarthOrientationOptions earthOrientation,
         PropagationWindowOptions window,
-        VerboseOptions outputOptions,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Propagation)]
+        string format = null,
         [Option("integrator", ValueName = "rk78|vv", Description = "Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s")]
         string integrator = null,
         [Option("drag", Description = "Atmospheric drag, about the Earth or Mars")]
@@ -56,9 +58,10 @@ public class PropagateCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(outputOptions.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
+            var outputFormat = CliOutput.Format(format);
             var settings = PropagationSettings.Read(integrator, drag, atmosphere, degree, mass, area, cd);
             var spacecraftId = SpacecraftId(naifId);
             try
@@ -121,7 +124,7 @@ public class PropagateCommand
                 CliContext.Error.WriteLine($"Warning: {surfaceWarning}");
             }
 
-            if (outputOptions.Verbose)
+            if (verbose.Verbose)
             {
                 CliContext.Progress.WriteLine("Propagation in progress.");
             }
@@ -143,9 +146,27 @@ public class PropagateCommand
             var directory = new DirectoryInfo(output);
             new CosmographiaExporter().ExportAsync(scenario, directory, step).GetAwaiter().GetResult();
 
-            CliContext.Out.WriteLine($"NAIF id : {spacecraftId}");
-            CliContext.Out.WriteLine($"Output : {directory.FullName}");
+            var record = Record(spacecraft, scenario, directory, propagationWindow, step);
+            CliOutput.WriteRecord(CliContext.Out, outputFormat, CliOutput.Propagation, record, CliOutput.PropagationText(record));
         });
+    }
+
+    /// <summary>
+    /// What the run wrote (#1037, C6 of the design of the machine output, decided by S. Guillet, 2026-12-20): the
+    /// spacecraft, its frame as the frame kernel defines it (<c>&lt;NAME&gt;_FRAME</c>), the window the SPK and the CK cover,
+    /// both ends in the scale of <c>--begin</c>, the step, and the absolute paths from the export's own layout
+    /// (<see cref="CosmographiaExporter"/>): the export directory <c>&lt;output&gt;/&lt;Mission&gt;_&lt;Scenario&gt;</c>, which
+    /// holds one spacecraft and is the path to load, and each file of the spacecraft.
+    /// </summary>
+    private static PropagationRecord Record(Spacecraft spacecraft, Scenario scenario, DirectoryInfo output, Window window, TimeSpan step)
+    {
+        var exportDirectory = Path.Combine(output.FullName, CosmographiaExporter.ExportName(scenario));
+        string File(string relative) => Path.Combine(exportDirectory, relative);
+        return new PropagationRecord(spacecraft.NaifId, spacecraft.Name, spacecraft.Frame.Name.ToUpperInvariant(),
+            CliTime.Relabel(window, window.StartDate.Scale), step, output.FullName, exportDirectory,
+            File(CosmographiaExporter.EphemerisPath(spacecraft)), File(CosmographiaExporter.OrientationPath(spacecraft)),
+            File(CosmographiaExporter.FramePath(spacecraft)), File(CosmographiaExporter.ClockPath(spacecraft)),
+            File(CosmographiaExporter.CatalogPath(scenario)));
     }
 
     /// <summary>

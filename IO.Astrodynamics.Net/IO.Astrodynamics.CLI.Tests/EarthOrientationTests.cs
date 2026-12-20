@@ -241,7 +241,7 @@ public class EarthOrientationTests
             Assert.True(dAltitude == 0.0, $"{dAltitude:E2} m");
 
             // Without the option: the output of before, bit for bit SPICE's ITRF93 read by the run that preceded
-            Assert.Equal(CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch), $"{itrf93}{Environment.NewLine}");
+            Assert.Equal(CliText.Planetocentric(itrf93), CliRun.Ok("sub-point", "301", "399", "-K", "Data", "--epoch", epoch));
             AssertNoSetting();
         }
     }
@@ -348,7 +348,7 @@ public class EarthOrientationTests
                 Vector3 Cli(string name, params string[] options)
                 {
                     var output = Path.Combine(root.FullName, name);
-                    Assert.Equal(PropagateTests.Written(output), CliRun.Ok([
+                    Assert.StartsWith(PropagateTests.Written(output), CliRun.Ok([
                         "propagate", name, "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", orbit, "--center", "399",
                         "--epoch", begin, "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Legacy, .. options
                     ]));

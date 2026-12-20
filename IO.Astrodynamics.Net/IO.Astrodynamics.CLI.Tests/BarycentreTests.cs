@@ -157,7 +157,7 @@ public class BarycentreTests
     }
 
     /// <summary>
-    /// The text form of a barycentre's states is the library's <c>ToString</c> of the states <c>spkezr_c</c> gives, its
+    /// The text form of a barycentre's states is the text of the states <c>spkezr_c</c> gives, its
     /// observer the barycentre: the probe of #842, <c>ephemeris 3 10</c> and <c>ephemeris 399 3</c>, which exited with
     /// code 2.
     /// </summary>
@@ -181,7 +181,7 @@ public class BarycentreTests
                     // The state of spkezr_c, labelled in the scale of --begin as the command labels it
                     var read = SpiceApi.Instance.ReadEphemeris(epoch, observer, target, Frames.Frame.ICRF, Aberration.None);
                     var expected = new OrbitalParameters.StateVector(read.Position, read.Velocity, read.Observer, epoch, read.Frame);
-                    Assert.Equal(expected.ToString(), lines[i]);
+                    Assert.Equal(CliText.State(expected), lines[i] + Environment.NewLine);
                 }
             }
         }
@@ -231,7 +231,7 @@ public class BarycentreTests
             var position = SpiceApi.Instance.ReadEphemeris(Time.J2000Tdb, 399, 3, new Body.CelestialBody(399).Frame, Aberration.None).Position;
             // reclat_c of the read (#777; asin(z / r) before)
             var expected = ReclatReference.Of(position);
-            Assert.Equal($"{expected}{Environment.NewLine}", res);
+            Assert.Equal(CliText.Planetocentric(expected), res);
         }
     }
 

@@ -41,7 +41,9 @@ public class GeometryFinderCommand
         WindowOptions window,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Windows)]
+        string format = null,
         [Option("adjust", ValueName = "value", Description = AdjustDescription)]
         string adjust = "0",
         [Option("frame", ValueName = "frame", Description = "Frame of the coordinates: ICRF (written J2000) or a frame of the kernels")]
@@ -49,10 +51,10 @@ public class GeometryFinderCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var search = Search.Read(window, aberration, timeScale, output);
+            var search = Search.Read(window, aberration, timeScale, format);
             var coordinateSystem = CliValues.Enumeration<CoordinateSystem>(Required(system, "--system"), "--system");
             var coordinateValue = CliValues.Enumeration<Coordinate>(Required(coordinate, "--coordinate"), "--coordinate");
             var dimension = coordinateValue is Coordinate.X or Coordinate.Y or Coordinate.Z or Coordinate.Altitude or Coordinate.Radius or Coordinate.Range
@@ -87,14 +89,16 @@ public class GeometryFinderCommand
         WindowOptions window,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Windows)]
+        string format = null,
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var search = Search.Read(window, aberration, timeScale, output);
+            var search = Search.Read(window, aberration, timeScale, format);
             var operation = CliValues.Enumeration<RelationalOperator>(Required(relation, "--relation"), "--relation");
             var distance = CliValues.Quantity(Required(value, "--value"), Dimension.Length, "--value");
 
@@ -126,14 +130,16 @@ public class GeometryFinderCommand
         WindowOptions window,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Windows)]
+        string format = null,
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var search = Search.Read(window, aberration, timeScale, output);
+            var search = Search.Read(window, aberration, timeScale, format);
             var targetShapeType = CliValues.Enumeration<ShapeType>(Required(targetShape, "--target-shape"), "--target-shape");
             var frontShapeType = CliValues.Enumeration<ShapeType>(Required(frontShape, "--front-shape"), "--front-shape");
             var occultationType = CliValues.Enumeration<OccultationType>(Required(occultation, "--occultation"), "--occultation");
@@ -174,14 +180,16 @@ public class GeometryFinderCommand
         WindowOptions window,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Windows)]
+        string format = null,
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var search = Search.Read(window, aberration, timeScale, output);
+            var search = Search.Read(window, aberration, timeScale, format);
             var shape = CliValues.Enumeration<ShapeType>(Required(targetShape, "--target-shape"), "--target-shape");
 
             CliKernels.Load(kernels.Kernels);
@@ -219,7 +227,9 @@ public class GeometryFinderCommand
         WindowOptions window,
         AberrationOptions aberration,
         TimeScaleOptions timeScale,
-        OutputOptions output,
+        VerboseOptions verbose,
+        [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Windows)]
+        string format = null,
         [Option("adjust", ValueName = "angle", Description = AdjustDescription)]
         string adjust = "0",
         [Option("datum", ValueName = "body|shape|wgs84|grs80", Description = "Datum of the coordinates of --site: the target body's geodetic datum (WGS84 for the Earth), its radii, WGS84 or GRS80")]
@@ -227,10 +237,10 @@ public class GeometryFinderCommand
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
-        return CliContext.Execute(output.Verbose, () =>
+        return CliContext.Execute(verbose.Verbose, () =>
         {
             CliValues.NoMore(unexpected);
-            var search = Search.Read(window, aberration, timeScale, output);
+            var search = Search.Read(window, aberration, timeScale, format);
             var coordinates = CliValues.Quantities([Required(site, "--site")], [Dimension.Angle, Dimension.Angle, Dimension.Length], "--site");
             int shapeId = 0;
             var siteDatum = CliValues.Datum(datum, "--datum", () =>
@@ -285,9 +295,9 @@ public class GeometryFinderCommand
         private TimeScale Scale { get; init; }
         private OutputFormat Format { get; init; }
 
-        internal static Search Read(WindowOptions window, AberrationOptions aberration, TimeScaleOptions timeScale, OutputOptions output)
+        internal static Search Read(WindowOptions window, AberrationOptions aberration, TimeScaleOptions timeScale, string formatText)
         {
-            var format = CliOutput.Format(output.Format, tabular: true);
+            var format = CliOutput.Format(formatText);
             var searchWindow = CliValues.Window(window.Begin, window.End);
             return new Search
             {
@@ -305,20 +315,15 @@ public class GeometryFinderCommand
         /// </summary>
         internal void ReadsEphemerides(params int[] objects) => CliContext.ReadsEphemerides(Window.StartDate, objects);
 
-        /// <summary>The windows found, each end in the scale of the output.</summary>
+        /// <summary>
+        /// The windows found, each end in the scale of the output; none (#1035, decided by S. Guillet, 2026-12-20): in text
+        /// one line that names the search window, in csv the header alone, in json <c>[]</c>.
+        /// </summary>
         internal void Write(IEnumerable<Window> windows)
         {
             var found = windows.Select(x => CliTime.Relabel(x, Scale)).ToArray();
-            if (Format == OutputFormat.Csv)
-            {
-                CliOutput.WriteCsv(CliContext.Out, CliOutput.WindowHeader, found.Select(CliOutput.Window));
-                return;
-            }
-
-            foreach (var window in found)
-            {
-                CliContext.Out.WriteLine(window.ToString());
-            }
+            CliOutput.WriteRows(CliContext.Out, Format, CliOutput.Window, found, x => x.ToString(),
+                CliOutput.NoWindow(CliTime.Relabel(Window, Scale)));
         }
     }
 }

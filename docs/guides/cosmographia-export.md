@@ -32,7 +32,7 @@ The exported SPK uses the spacecraft's NAIF ID and covers the window given. Cosm
 `<outputDirectory>/<Mission>_<Scenario>`, which it replaces: the kernels of each spacecraft (clock, frame, CK, SPK and
 instruments, the SPK and the CK over the window of the scenario at `step`, required since 12.0.0, #955 C10, where they
 were written at the output step of the simulation), site and star, and the Cosmographia catalog files, among them `spice.json`, which lists the kernels.
-`astro propagate` exports the same way, at its `--step` ([command-line tool](../reference/cli.md)). A step of zero or
+`astro propagate` exports the same way, at its `--step`, and names the files it wrote ([command-line tool](../reference/cli.md#what-propagate-writes)). A step of zero or
 less, or one that gives more epochs over the window than an array holds, throws `ArgumentOutOfRangeException` (`step`)
 before anything is deleted or written.
 
