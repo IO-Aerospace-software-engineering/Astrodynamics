@@ -110,7 +110,8 @@ name, and their sites are those of the kernels.
   identifier, which the command does not take
   ([#937](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/937): in 11.3.0 the library's error,
   exit code 1 for one a loaded kernel names). The window searches build no body from their objects and pass it to the
-  searches of `SpiceApi` as any identifier: SPICE's error for an object it has no ephemeris of, exit code 1. An object
+  searches of `SpiceApi` as any identifier: SPICE's error for an object it has no ephemeris of, exit code 1, with the
+sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cover). An object
   whose ellipsoid a search reads by its identifier, the target of `find-windows-from-illumination-constraint` and the
   target or front body of `find-windows-from-occultation-constraint` given `--target-shape ellipsoid` or
   `--front-shape ellipsoid`, is checked first: one that is not a celestial body (a spacecraft, an instrument, a star of
@@ -247,6 +248,32 @@ whatever the window. A read that fails ends the command with exit code 1 after t
 written, the csv header with them (up to 13.0.0, none was); one that fails at the first epoch writes nothing, as before.
 A reader that closes the standard output (`| head`) ends the command within 10000 rows, on Linux and macOS, silently
 with exit code 141 ([Output](#output); up to 13.0.0 the command read and dropped every row after it, exit code 0).
+
+### A state the kernels do not cover
+
+A state the loaded SPKs do not cover (SPICE's `SPICE(SPKINSUFFDATA)`) ends the command with exit code 1 and SPICE's
+message first, unchanged, then one sentence that labels its epoch, which SPICE writes in TDB whatever the scale of the
+input (about 69.18 s after a UTC label in 2024): `The epoch of SPICE's message is TDB (ephemeris time).` A generic
+planetary SPK such as `de440s.bsp` holds the barycentre of each planetary system but not the planet itself (Mars, 499,
+or Jupiter, 599); for a planet (NAIF identifier k99, k from 1 to 9) of the pair SPICE's message names, which the
+command was given and SPICE cannot read relative to the barycentre of its system (k), the tool reads the same pair with
+that barycentre in place of the planet at the first epoch of the command (geometric, in ICRF) and, when SPICE reads it,
+adds one sentence per planet ([#1044](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1044),
+decided by S. Guillet, 2026-12-20):
+
+```text
+$ astro ephemeris MARS EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T01:00:00Z --step 1h
+Error: Insufficient ephemeris data has been loaded to compute the state of 499 (MARS) relative to 399 (EARTH) at the ephemeris epoch 2024 JAN 01 00:01:09.183. The epoch of SPICE's message is TDB (ephemeris time). The loaded kernels cover MARS BARYCENTER (4): give 4 for the barycentre of the system, or load a satellite SPK of MARS for 499.
+```
+
+The planet may be the target, the observer or a third object of the command, and the pair SPICE names may hold the
+solar system barycentre (a light-time correction reads the target from it). The hint is given for the objects of
+`ephemeris`, `angular-separation`, the object of `sub-point` and the objects of the window searches, but not for an
+argument that takes a celestial body, which a barycentre cannot replace: the body of `sub-point`, the target of
+`find-windows-from-illumination-constraint`, and a target or front body given as an ellipsoid. No hint is given when
+the barycentre is not covered either (an epoch past the SPK), when the pair would be a barycentre relative to itself,
+or for an object that is not a planet. The library's `SpiceException` keeps SPICE's message as SPICE wrote it; the
+sentences are the tool's.
 
 ## Propagation
 

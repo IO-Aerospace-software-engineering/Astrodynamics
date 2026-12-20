@@ -47,8 +47,11 @@ public class EphemerisCommand
             CliRows.Require(searchWindow, step, maximumRows);
 
             CliKernels.Load(kernels.Kernels);
-            var targetObject = Helpers.CreateLocalizable(CliValues.Object(target, "target"), target, "target", searchWindow.StartDate);
-            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), observer, "observer", searchWindow.StartDate);
+            var targetId = CliValues.Object(target, "target");
+            var targetObject = Helpers.CreateLocalizable(targetId, target, "target", searchWindow.StartDate);
+            var observerId = CliValues.Object(observer, "observer");
+            var observerObject = Helpers.CreateLocalizable(observerId, observer, "observer", searchWindow.StartDate);
+            CliContext.ReadsEphemerides(searchWindow.StartDate, targetId, observerId);
             var outputFrame = CliValues.Frame(frame, "--frame");
 
             // Elements are those of the two-body motion about the observer, which needs its GM; a state does not (#863)
@@ -139,6 +142,8 @@ public class EphemerisCommand
 
             var celestialItem = Helpers.CreateCelestialItem(objectId, @object, "object", at, Helpers.ProjectedObjectRemedy);
             var celestialBody = Helpers.CreateCelestialBody(CliValues.Object(body, "body"), body, "body");
+            // The body is a celestial body, which a barycentre cannot replace (#1044)
+            CliContext.ReadsEphemerides(at, objectId);
             if (point == "near-point")
             {
                 // The point of subpnt_c's NEAR POINT/ELLIPSOID, its coordinates on the datum (#996)
@@ -203,9 +208,13 @@ public class EphemerisCommand
             var correction = CliValues.Enumeration<Aberration>(aberration.Aberration, "--aberration");
 
             CliKernels.Load(kernels.Kernels);
-            var observerObject = Helpers.CreateLocalizable(CliValues.Object(observer, "observer"), observer, "observer", at);
-            var firstObject = Helpers.CreateLocalizable(CliValues.Object(first, "first"), first, "first", at);
-            var secondObject = Helpers.CreateLocalizable(CliValues.Object(second, "second"), second, "second", at);
+            var observerId = CliValues.Object(observer, "observer");
+            var observerObject = Helpers.CreateLocalizable(observerId, observer, "observer", at);
+            var firstId = CliValues.Object(first, "first");
+            var firstObject = Helpers.CreateLocalizable(firstId, first, "first", at);
+            var secondId = CliValues.Object(second, "second");
+            var secondObject = Helpers.CreateLocalizable(secondId, second, "second", at);
+            CliContext.ReadsEphemerides(at, observerId, firstId, secondId);
 
             var angle = observerObject.AngularSeparation(at, firstObject, secondObject, correction);
             Write(format, CliOutput.Real(angle), [new CliOutput.Field("angle_rad", angle)]);
