@@ -132,11 +132,30 @@ internal static class Program
     /// error naming it as typed, with the closest options, and so is an option that takes one value given more than
     /// once, whatever its values (#1033); for a command the tool does not know every option of the tool is read, the
     /// others joined to their value and one given last without its value passed as it is, so that Cocona reports the
-    /// command.
+    /// command. A line whose arguments are all options and their values names no command: it is read against the options
+    /// of the root, as a line of options alone.
     /// </summary>
     internal static CommandLine Parse(IReadOnlyList<string> args)
     {
         var (table, lenient) = OptionsOf(args);
+        var line = Read(args, table, lenient);
+        if (lenient && line.Positionals.Count == 0)
+        {
+            // No command once the values of the options are read (astro --begn 2024-01-01): the options of the root, so that
+            // an option is named as typed (#1034), not joined to its value
+            line = Read(args, CliOptions.Root, false);
+        }
+
+        if (!lenient)
+        {
+            RefuseRepeatedValues(line);
+        }
+
+        return line;
+    }
+
+    private static CommandLine Read(IReadOnlyList<string> args, CliOptions table, bool lenient)
+    {
         var arguments = new List<string>();
         var occurrences = new List<CliOptionOccurrence>();
         var positionals = new List<string>();
@@ -209,27 +228,22 @@ internal static class Program
             }
         }
 
-        var line = new CommandLine(table, arguments, occurrences, positionals);
-        if (!lenient)
-        {
-            RefuseRepeatedValues(line);
-        }
-
-        return line;
+        return new CommandLine(table, arguments, occurrences, positionals);
     }
 
     // A single-valued option given more than once is an input error naming it and its values, even when they are equal
     // (#1033, decided by S. Guillet, 2026-12-20: Cocona kept the last value silently); a flag given again loses nothing,
-    // and the arrays (--kernels, --orbit, --body) are repeatable
+    // unless one of its occurrences gives a value (--to-utc=false), which Cocona honours, the last winning: it is then a
+    // value given more than once, a bare occurrence read as true; the arrays (--kernels, --orbit, --body) are repeatable
     private static void RefuseRepeatedValues(CommandLine line)
     {
         foreach (var (option, occurrences) in line.OccurrencesByOption())
         {
-            if (occurrences.Count > 1 && !option.IsFlag && !option.IsRepeatable)
+            if (occurrences.Count > 1 && !option.IsRepeatable && (!option.IsFlag || occurrences.Any(x => x.Value != null)))
             {
                 var times = occurrences.Count == 2 ? "twice" : $"{occurrences.Count} times";
-                throw new CliInputException(
-                    $"{option.LongForm} is given {times} ({string.Join(", ", occurrences.Select(x => x.Value))}): give it once.");
+                var values = string.Join(", ", occurrences.Select(x => x.Value ?? "true"));
+                throw new CliInputException($"{option.LongForm} is given {times} ({values}): give it once.");
             }
         }
     }

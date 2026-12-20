@@ -32,8 +32,10 @@ $ astro ephemeris 399 10 -K kernels --begn 2024-01-01T00:00:00Z --end 2024-01-01
 Error: Unknown option '--begn' for ephemeris; did you mean '--begin'? See 'astro ephemeris --help'.
 ```
 
-In 13.0.0 and before, such an option was reported joined to its value (`Unknown option 'begn=2024-01-01T00:00:00Z'`), and a
-misspelled flag took the next argument as its value, or, given last, was said to require one.
+A line of options and their values alone names no command: it is read against the options of the tool itself, `--help`
+and `--version`, so `astro --begn 2024-01-01` gives `Error: Unknown option '--begn'. See 'astro --help'.` In 13.0.0 and
+before, such an option was reported joined to its value (`Unknown option 'begn=2024-01-01T00:00:00Z'`), and a misspelled
+flag took the next argument as its value, or, given last, was said to require one.
 
 Each option that takes a value is given once
 ([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033)): given twice or more, in its
@@ -46,7 +48,9 @@ Error: --center is given twice (EARTH, MOON): give it once.
 ```
 
 The options whose value ends with `...` in the help are repeatable: `-K` (`--kernels`), `--orbit` (the two lines of a
-TLE) and `--body`. A flag given again changes nothing and is accepted (`--verbose --verbose`, `-t -t`). The aliases of
+TLE) and `--body`. A flag given again changes nothing and is accepted (`--verbose --verbose`, `-t -t`), unless one of
+its occurrences gives a value (`--to-utc=false`, which the tool reads, the last winning): it is then a value given more
+than once, a bare occurrence read as `true` (`Error: --to-utc is given twice (true, false): give it once.`). The aliases of
 `time-converter` are options of their own: `--to utc --to tai` is an option given twice, and `--to utc -t` keeps its
 message, `Error: Two scales are asked for: utc and tdb. Give one.` A bundle of short flags that holds `-h` (`-th`) is the
 help, as `-h` alone. A command the tool does not know is reported with its similar commands, whatever options follow it.

@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using IO.Astrodynamics.CLI.Cli;
 
 namespace IO.Astrodynamics.CLI.Tests;
@@ -78,6 +78,23 @@ public class CliOptionTests
         {
             Assert.Equal(Line("Unknown option '--bogus'. See 'astro --help'."), CliRun.Fails(2, "--bogus"));
             Assert.Equal(Line("Unknown option '--verison'; did you mean '--version'? See 'astro --help'."), CliRun.Fails(2, "--verison"));
+        }
+    }
+
+    /// <summary>
+    /// A line of options and their values alone names no command: it is read against the options of the root, each option
+    /// named as typed (before: joined to its value without its dashes, <c>Unknown option 'begn=2024-01-01'</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("Unknown option '--begn'. See 'astro --help'.", "--begn", "2024-01-01")]
+    [InlineData("Unknown option '-K'. See 'astro --help'.", "-K", "Data")]
+    [InlineData("Unknown option '--center'. See 'astro --help'.", "--center", "EARTH", "--center", "MOON")]
+    [InlineData("Unknown option '-K'. See 'astro --help'.", "-K", "Data", "--help")]
+    public void OptionsWithoutACommand_AreReadAgainstTheRoot(string message, params string[] options)
+    {
+        using (Configuration.Lock())
+        {
+            Assert.Equal(Line(message), CliRun.Fails(2, options));
         }
     }
 
@@ -205,7 +222,8 @@ public class CliOptionTests
 
     /// <summary>
     /// A flag given again loses nothing and is accepted, and the arrays are repeatable: -K and --kernels, the two lines of
-    /// a TLE in --orbit, the bodies of propagate.
+    /// a TLE in --orbit, the bodies of propagate. A flag given more than once with a value (<c>--to-utc=false</c>, which
+    /// Cocona honours, the last winning) is a value given more than once, a bare occurrence read as true.
     /// </summary>
     [Fact]
     public void ARepeatedFlagOrArray_IsAccepted()
@@ -215,6 +233,11 @@ public class CliOptionTests
             var expected = CliRun.Ok("time-converter", "0", "-u");
             Assert.Equal(expected, CliRun.Ok("time-converter", "0", "-u", "-u", "--to-utc", "--verbose", "--verbose"));
             Assert.Equal(expected, CliRun.Ok("time-converter", "0", "-uu"));
+            Assert.Equal(CliRun.Ok("time-converter", "0"), CliRun.Ok("time-converter", "0", "--to-utc=false"));
+            Assert.Equal(Line("--to-utc is given twice (true, false): give it once."), CliRun.Fails(2, "time-converter", "0", "--to-utc=true", "--to-utc=false"));
+            Assert.Equal(Line("--to-utc is given twice (true, true): give it once."), CliRun.Fails(2, "time-converter", "0", "-u", "--to-utc=true"));
+            Assert.Equal(Line("--to-utc is given 3 times (true, true, false): give it once."),
+                CliRun.Fails(2, "time-converter", "0", "--to-utc", "-u", "--to-utc=false"));
 
             var ephemeris = CliRun.Ok(["ephemeris", "399", "10", "-K", "Data", .. Window]);
             Assert.Equal(ephemeris, CliRun.Ok(["ephemeris", "399", "10", "-K", "Data", "-K", "Data", "--kernels", "Data", .. Window]));
