@@ -2,6 +2,21 @@
 
 When propagating multiple spacecraft concurrently (via `BatchPropagator`, `MonteCarloPropagator`, or manual `Parallel.ForEach`), several components have thread-safety constraints that must be respected.
 
+## Three Ways to Run in Parallel
+
+| Way | When | Details |
+|-----|------|---------|
+| `BatchPropagator.Propagate` | Many spacecraft over a window, a catalogue or a constellation: one task per spacecraft, the tasks spread over the thread pool, the failure of one task isolated from the others | [Batch Propagation](../tutorials/batch-propagation.md) |
+| `MonteCarloPropagator.Propagate` | The dispersion of one spacecraft: runs sampled from the covariance of its initial state, spread over the thread pool, statistics per epoch | [Monte Carlo](../tutorials/monte-carlo.md) |
+| Your own threads, each calling `Spacecraft.Propagate` | Propagations your application schedules itself, as a service whose requests are independent | [Your Own Threads](#your-own-threads) |
+
+The three follow the same rules: a spacecraft takes one run at a time
+([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)), one `PropagationOptions` value and one set of
+bodies serve every run, each run building its own integrator, forces and geopotential field
+([Shared Bodies, One Options Value](#shared-bodies-one-options-value)), and the SPICE reads of every thread go through
+one lock, which [read replicas of CSPICE](#read-replicas-of-cspice) relieve when propagators are built on several
+threads at once.
+
 ## Constraint Table
 
 | Component | Thread-safe? | Guidance |
@@ -151,9 +166,12 @@ lock to a propagator:
 - **The kernels are sampled before the SPICE lock**: `WriteKernels` and the Cosmographia export evaluate the solution of
   the spacecraft for its SPK and its attitude for its CK first, then take the SPICE lock to check, write and load.
 
-Reads of one spacecraft from several threads serialize on the lock of its propagator (#782), where the reads of its
-stored states ran in parallel before 12.0.0: read spacecraft of separate propagations on separate threads, or sample
-the solution once (`PropagationSolution.Sample`) and share the list.
+Reads of one spacecraft from several threads follow the rule of `GetStateVector` in the table above: the first read
+inside a step of an RK7(8) solution takes the lock of its propagator to compute the extension of the step, and the later
+reads of that step take no lock and run in parallel (#961, and #970 for Φ, Ψ and the covariance; between #955 and #961
+every read inside a step took the lock, and before 12.0.0 the reads of the stored states ran in parallel). To read one
+spacecraft at many epochs from several threads, sample its solution once (`PropagationSolution.Sample`) and share the
+list.
 
 ## Shared Bodies, One Options Value
 
@@ -216,6 +234,69 @@ var config = new MonteCarloConfiguration
     }
 };
 ```
+
+## Your Own Threads
+
+An application that schedules its propagations itself, a service whose requests are independent for instance, calls
+`Spacecraft.Propagate` on as many threads as it likes, each on a spacecraft of its own: a spacecraft takes one run at a
+time, and a second run on one that a run holds throws `InvalidOperationException`
+([One Run at a Time per Spacecraft](#one-run-at-a-time-per-spacecraft)). Once, at the start of the application, turn
+on the read replicas of CSPICE, one per thread that builds propagators ([below](#read-replicas-of-cspice)):
+
+```csharp
+// Once, at the start of the application: one read replica of CSPICE per thread that builds propagators (at most 64)
+int threads = Math.Min(Environment.ProcessorCount, 64);
+Configuration.Instance.SetSpiceReadReplicas(threads);
+```
+
+Then each request builds its spacecraft and propagates it on its thread. The options value and the bodies are shared,
+and each solution is bit for bit that of the same propagation run alone:
+
+```csharp
+// Inputs: threads (int), orbits (IReadOnlyList<StateVector>), window (Window)
+var options = new PropagationOptions
+{
+    ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
+};
+
+var ephemerides = new IReadOnlyList<StateVector>[orbits.Count];
+Parallel.For(0, orbits.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+{
+    // One spacecraft per request: a spacecraft takes one run at a time
+    var spacecraft = new Spacecraft(-(2000 + i), $"REQUEST-{i}", 100.0, orbits[i]);
+    var solution = spacecraft.Propagate(window, options);
+    ephemerides[i] = solution.Sample(window, TimeSpan.FromMinutes(10.0));
+});
+```
+
+### Read Replicas of CSPICE
+
+The constructor of a propagator reads, through CSPICE, the ephemerides of its third bodies every 60 s over the window
+and the orientation of its central body where a force needs it (a geopotential of degree 2 or more, drag). CSPICE is
+not thread-safe, so those reads take the one SPICE lock of the process, and without replicas the constructors of
+propagators on several threads read their grids one at a time
+([#966](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/966)).
+`Configuration.Instance.SetSpiceReadReplicas(count)` (0 by default, at most 64) loads `count` copies of the native
+library, each with its own CSPICE state, kernels and lock, which read those grids outside the SPICE lock. Every result
+is the same, bit for bit; a read that finds no free replica does not wait for one and is read under the SPICE lock, as
+without replicas. Each replica is a file in the system's temporary directory, holds about 13 MB with the kernels of
+the tests, and loads the kernels of the main instance again after each load or unload of a kernel, so change the
+kernels before the parallel work, not during it. The details, and what a replica does not serve (an orientation while a
+CK is loaded, among others), are on [Read replicas of CSPICE](../reference/spice-api.md#read-replicas-of-cspice).
+
+The replicas serve every path that builds a propagator, `Spacecraft.Propagate`, `CentralBodyPropagator`,
+`Scenario.Simulate`, a batch and a Monte Carlo campaign alike. The tasks of one `BatchPropagator.Propagate` call, and
+so the runs of one Monte Carlo campaign, already read the grids they share once
+([BatchPropagator Constraints](#batchpropagator-constraints)): there the replicas serve the tasks whose grids differ
+(another window, another central body or other third bodies).
+
+### Reading the Solutions on Several Threads
+
+A solution is immutable from outside the library once published, and its reads follow the rule of `GetStateVector` in
+the [table](#constraint-table): the first read inside a step of an RK7(8) solution takes the lock of its propagator,
+the later reads of that step run in parallel. Read each spacecraft on the thread that propagated it, as above, or sample
+it once (`PropagationSolution.Sample`) and share the list. A force or an attitude law of yours that reads another
+propagated spacecraft follows [The Lock Order](#the-lock-order).
 
 ## BatchPropagator Constraints
 

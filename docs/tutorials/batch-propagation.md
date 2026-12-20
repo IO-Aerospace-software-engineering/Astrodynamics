@@ -169,6 +169,13 @@ var options = new PropagationOptions
 var tasks = spacecraftList.Select(spacecraft => new PropagationTask(spacecraft, window, options)).ToList();
 ```
 
+The tasks of one call that share their window, bodies and frames also share the ephemeris and orientation grids their
+propagators read when they are built, read once by the first task that needs them
+([#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956)). The grids of tasks whose window or
+bodies differ are read through CSPICE one task at a time, under its one lock, unless read replicas of CSPICE read them
+in parallel ([Read Replicas of CSPICE](../guides/thread-safety.md#read-replicas-of-cspice)). To propagate on threads of
+your own instead of a batch, see [Your Own Threads](../guides/thread-safety.md#your-own-threads).
+
 ## Summary
 
 - `BatchPropagator.Propagate` runs multiple spacecraft propagations in
@@ -180,3 +187,7 @@ var tasks = spacecraftList.Select(spacecraft => new PropagationTask(spacecraft, 
   monitoring; the token stops the running tasks too.
 - Tasks may share their bodies, a geopotential included: each propagation
   builds its own field.
+- The tasks that share their window and bodies read their ephemeris and
+  orientation grids once; read replicas of CSPICE
+  (`Configuration.Instance.SetSpiceReadReplicas`) read the grids of the others
+  in parallel ([Read Replicas of CSPICE](../guides/thread-safety.md#read-replicas-of-cspice)).

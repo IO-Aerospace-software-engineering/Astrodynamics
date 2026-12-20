@@ -414,7 +414,8 @@ propagator at a time: constructors on several threads do not run faster than on 
 `Configuration.Instance.SetSpiceReadReplicas(count)` (0 by default, at most 64; `Configuration.Instance.SpiceReadReplicas`
 reads it) turns on read replicas: copies of the native library loaded at their own paths, each with its own CSPICE
 state, kernel pool and lock, which read those grids outside the SPICE lock, so the constructors of propagators on several
-threads read them in parallel. Set it to about the number of threads that build propagators.
+threads read them in parallel. Set it to about the number of threads that build propagators; an example of propagations
+on threads of your own is in [Your Own Threads](../guides/thread-safety.md#your-own-threads).
 
 - **Every result is the same, bit for bit.** A replica is the same native code reading the same kernel files in the same
   order as the main instance. Its kernels are those the main instance holds at a version of the kernel set, raised after
