@@ -239,8 +239,8 @@ internal static class CliValues
 
     /// <summary>
     /// The NAIF identifier of an object: an integer (<c>399</c>, <c>-1000</c>), or a name SPICE knows, built in or given by
-    /// the loaded kernels (<see cref="SpiceApi.TryGetNaifId"/>, choice 12 of #668). An identifier is not checked here: the
-    /// spacecraft a propagation wrote, for instance, has no name.
+    /// the loaded kernels (<see cref="SpiceApi.TryGetNaifId"/>, choice 12 of #668). An identifier is not checked here; the
+    /// spacecraft a propagation wrote is named by its frame kernel, and read by that name as by its identifier (#1031).
     /// </summary>
     internal static int Object(string text, string argument)
     {

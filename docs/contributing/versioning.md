@@ -53,6 +53,16 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Added**
+
+- **CLI `propagate --naif-id <id>`** ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)): the NAIF identifier of the spacecraft written, from -2147483 to -1 (the library's range of a spacecraft), -1000 by default, the identifier of every run before; another value, or one that is not an integer, exit code 2 naming `--naif-id`; see [CLI](../reference/cli.md#propagation).
+
+**Changed**
+
+- **CLI `propagate` refuses a spacecraft the loaded kernels would confuse with another object** ([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)): once the kernels are loaded, before the propagation, a name SPICE gives to another identifier (`SpiceApi.TryGetNaifId`, its built-in names included, such as `EARTH`) exits with code 2 naming `name`, and an identifier whose spacecraft frame (the identifier × 1000) the loaded kernels define under another name than `<NAME>_FRAME` with code 2 naming `--naif-id` and suggesting a free one; the same name with the same identifier runs. Before, every run wrote -1000, and two outputs loaded together read the SPK loaded last under both names, with exit code 0; see [CLI](../reference/cli.md#propagation). **Breaking**: a run named as a body SPICE knows, or given with `-K` the output of another spacecraft of its identifier, now fails; give it another name, or another `--naif-id`.
+
 ### 13.0.0
 
 Published on 2026-12-19. Changes since 12.1.0: the Earth's geodesy and surface geometry. The IERS conventional rotation of the frames built with Earth orientation parameters ([#993](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/993)), the ITRS as the body-fixed frame of the Earth when the parameters are set ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)), the datum of geodetic coordinates, WGS84 for the Earth ([#995](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/995)), the geodetic sub-observer point and the ground track ([#996](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/996)), the topocentric states of a site ([#997](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/997)), the geoid ([#998](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/998)), the surface intercept and the footprint of an instrument ([#999](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/999)), the local solar time and the sun-synchronous orbit from the local time of its node ([#1000](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1000)), and the IGRF magnetic field ([#1001](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1001)); the aberration of the readers is optional, `Aberration.None` by default ([#1012](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1012)). A major version that breaks the API: each change a caller can meet is an entry marked **Breaking** under **Changed** with its migration, the removed members are under **Removed**, the results that change under **Changed** and **Fixed**, and the open defects under **Known limitations**.

@@ -48,7 +48,9 @@ name, and their sites are those of the kernels.
 
 - **Objects.** A NAIF identifier (`399`, `-1000`, a negative number given bare) or a name SPICE knows, built in or given
   by the loaded kernels (`EARTH`, `Moon`, `DSS-13`, `SOLAR SYSTEM BARYCENTER`), read by `SpiceApi.TryGetNaifId`
-  (`bodn2c_c`, choice 12 of #668). An identifier is not checked: the spacecraft a propagation wrote has no name.
+  (`bodn2c_c`, choice 12 of #668). An identifier is not checked. The spacecraft a propagation wrote is named by its
+  frame kernel (`NAIF_BODY_NAME`), so `astro ephemeris Sat EARTH -K kernels -K out` reads it by name as by its identifier
+  ([Propagation](#propagation)).
   The objects of `ephemeris` and `angular-separation` are built as `SpiceApi.ReadEphemeris` by identifiers builds its
   observer: a site of a body SPICE names, NOTO and NEW NORCIA read by their identifier, a barycentre (`3`,
   `EARTH BARYCENTER`, `0`), a Lagrange point (391 to 395) or a body (`CelestialItem.Create`), a spacecraft from its
@@ -146,8 +148,9 @@ The standard output holds the data only. Each error is one line on the standard 
 it writes over the window every `--step`, 60 s by default (the step of their accuracy alone, the grid of the window as
 given, its end appended; the output step of the propagation before 12.0.0, #955 C10), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
 standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
-default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier -1000, and a Cosmographia scenario in
-`--output`, and prints the identifier and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
+default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (-1000 by default, from
+-2147483 to -1, the library's range of a spacecraft), and a Cosmographia scenario in `--output`, and prints the identifier
+and the directory. `--integrator vv --step 1s --cd 0.3` gives the settings of the
 command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, whose SPK it writes byte for
 byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
 an input error, and so are `--drag` about another centre than the Earth and Mars, a `--body` that is the centre, a mass
@@ -158,6 +161,16 @@ variable (a blank, a quote, more than 32 bytes with its frame), all refused befo
 The export refuses, after the propagation, an `--output` whose previous export SPICE holds: the kernels given with `-K`
 above or inside it, or a meta-kernel that names its files (decision 103 of #668,
 [Cosmographia export](../guides/cosmographia-export.md#scenario-export)); give another directory.
+
+The frame kernel of a run maps its name to its identifier (`NAIF_BODY_NAME`, `NAIF_BODY_CODE`), so two outputs of one
+identifier cannot be loaded together: SPICE maps both names to that identifier and reads the SPK loaded last under both
+([#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031)). Give each spacecraft its own
+`--naif-id`. Once the kernels are loaded, before the propagation, the command refuses with exit code 2 a name SPICE
+already gives to another identifier (`SpiceApi.TryGetNaifId`, its built-in names included, such as `EARTH`; the message
+names `name` and the identifier) and an identifier whose spacecraft frame (the identifier × 1000) the loaded kernels
+define under another name than `<NAME>_FRAME`, the frame of another spacecraft (`--naif-id`, a free identifier
+suggested). The same name with the same identifier, a spacecraft written again with its earlier output loaded, runs. The
+check sees the kernels loaded only: give the earlier outputs with `-K` for it to see them.
 
 ## Known limitations
 
@@ -606,7 +619,7 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name unexpected0 ... unexpectedN
+Usage: astro propagate [--output <directory>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--naif-id <id>] [--help] name unexpected0 ... unexpectedN
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -636,5 +649,6 @@ Options:
   --area <area>                               Cross-sectional area of the spacecraft, m2 (Default: 1)
   --cd <coefficient>                          Drag coefficient (2.2 by default)
   --body <body>...                            A celestial body whose gravity acts as a third body, in addition to the centre: a NAIF identifier or a name SPICE knows; repeatable
+  --naif-id <id>                              NAIF identifier of the spacecraft, from -2147483 to -1; one the loaded kernels give to another name is refused (Default: -1000)
   -h, --help                                  Show help message
 ```
