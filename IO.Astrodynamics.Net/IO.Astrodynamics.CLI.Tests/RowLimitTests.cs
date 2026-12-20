@@ -194,7 +194,9 @@ public class RowLimitTests
         {
             var error = CliRun.Fails(2, "find-windows-from-distance-constraint", "EARTH", "MOON", "-K", "Data", "--begin", "0", "--end", "86400",
                 "--step", "1h", "--relation", ">", "--value", "1", "--max-rows", "5");
-            Assert.Equal($"Error: Unknown option 'max-rows=5'{Environment.NewLine}", error);
+            Assert.Equal(
+                $"Error: Unknown option '--max-rows' for find-windows-from-distance-constraint. See 'astro find-windows-from-distance-constraint --help'.{Environment.NewLine}",
+                error);
         }
     }
 

@@ -7,6 +7,7 @@ using IO.Astrodynamics.OrbitalParameters;
 
 namespace IO.Astrodynamics.CLI.Commands;
 
+[CliHelp.HideCatchAllArgument]
 public class OrientationCommand
 {
     [Command("orientation", Description = "The orientations of a celestial body or a spacecraft relative to a frame over a window: the rotation from the frame and the angular velocity")]
@@ -21,7 +22,7 @@ public class OrientationCommand
         OutputOptions output,
         [Option("frame", ValueName = "frame", Description = "Reference frame: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
         string frame = "ICRF",
-        [Argument("unexpected", Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
+        [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)
     {
         return CliContext.Execute(output.Verbose, () =>
