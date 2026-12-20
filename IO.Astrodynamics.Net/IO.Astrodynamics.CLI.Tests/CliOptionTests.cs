@@ -137,6 +137,24 @@ public class CliOptionTests
     /// The options of each command are those its help lists, with their short names, a flag without a value and an array
     /// repeatable (<c>...</c>): the table of the parser and Cocona read the same attributes.
     /// </summary>
+    /// <summary>
+    /// The long flags of time-converter are flags: before the table of options, every one of them took the next argument as
+    /// its value, so <c>--to-utc --to-seconds-from-j2000</c> wrote the TDB label in ISO with exit code 0, and
+    /// <c>--to-julian</c> given last required a value.
+    /// </summary>
+    [Fact]
+    public void TheLongFlagsOfTimeConverter_AreFlags()
+    {
+        Assert.Equal("757339200 UTC" + Environment.NewLine,
+            CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to-utc", "--to-seconds-from-j2000"));
+        Assert.Equal(CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "-u", "-e"),
+            CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to-utc", "--to-seconds-from-j2000"));
+        Assert.Equal(CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "-j"),
+            CliRun.Ok("time-converter", "2024-01-01T00:00:00Z", "--to-julian"));
+        Assert.Equal("Error: Local time is written in ISO only: give --format iso." + Environment.NewLine,
+            CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--to-local", "--to-julian"));
+    }
+
     [Fact]
     public void TheOptionsOfEachCommand_AreThoseOfItsHelp()
     {
