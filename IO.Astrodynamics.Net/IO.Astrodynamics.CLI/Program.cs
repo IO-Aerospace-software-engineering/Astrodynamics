@@ -14,8 +14,8 @@ namespace IO.Astrodynamics.CLI;
 
 /// <summary>
 /// The command-line tool <c>astro</c> (R29 of #668): its objects positional, everything else an option, the data on the
-/// standard output, each error on one line of the standard error, exit code 0, 2 for the input, 3 for the kernels and 1
-/// for any other error.
+/// standard output, each error on one line of the standard error, exit code 0, 2 for the input, 3 for the kernels, 141
+/// with nothing on the standard error when the reader closes the standard output (#1043), and 1 for any other error.
 /// </summary>
 internal static class Program
 {
@@ -34,7 +34,8 @@ internal static class Program
     // The options of every command, for a command the tool does not know, which Cocona reports
     private static readonly CliOptions AnyCommand = CliOptions.Union([CliOptions.Root, .. CommandOptions.Values]);
 
-    private static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+    // The standard output reports a reader that closed it, so that a command writing its rows stops (#1043)
+    private static int Main(string[] args) => Run(args, CliStandardOutput.Open(), Console.Error);
 
     /// <summary>
     /// Runs the command of <paramref name="args"/>, its data on <paramref name="output"/> and its errors on
@@ -52,47 +53,30 @@ internal static class Program
             CliContext.Begin(output, errors, error);
             try
             {
-                // The Earth orientation parameters are those the command gives, none before it reads its options (#994)
-                CliEarthOrientation.Clear();
-                string[] normalized;
+                int code;
                 try
                 {
-                    normalized = Normalize(args);
+                    code = Dispatch(args, output, errors);
                 }
-                catch (CliInputException e)
+                catch (Exception e) when (CliContext.IsOutputClosed(e))
                 {
-                    errors.WriteLine($"Error: {e.Message}");
-                    return CliContext.InputError;
+                    // The reader closed the output outside a command (the help, the version): silently, as a command (#1043)
+                    code = CliContext.OutputClosed;
                 }
-
-                var builder = CoconaApp.CreateBuilder(normalized, options =>
+                catch (Exception e)
                 {
-                    options.EnableShellCompletionSupport = false;
-                    options.TreatPublicMethodsAsCommands = false;
-                });
-                builder.Logging.ClearProviders();
-                builder.Services.AddSingleton<ICoconaConsoleProvider>(new WriterConsoleProvider(output, errors));
-                builder.Services.AddSingleton<ICoconaApplicationMetadataProvider>(new AstroMetadataProvider());
-
-                var app = builder.Build();
-                app.AddCommands(CommandTypes);
-                app.Run();
-
-                // No command ran: the help or the version (0; Cocona ends the help of a command with its own code), or an
-                // error of the parser (an unknown command or option, a missing argument), which Cocona reports with its own
-                // code, 1 or 129
-                if (CliContext.ExitCode is { } code)
-                {
-                    return code;
+                    errors.WriteLine($"Error: {CliContext.OneLine(e.Message)}");
+                    code = CliContext.Failure;
                 }
 
-                var help = normalized.TakeWhile(x => x != "--").Any(x => x is "--help" or "-h");
-                return Environment.ExitCode == 0 || (help && errors.GetStringBuilder().Length == 0) ? CliContext.Success : CliContext.InputError;
-            }
-            catch (Exception e)
-            {
-                errors.WriteLine($"Error: {CliContext.OneLine(e.Message)}");
-                return CliContext.Failure;
+                // The output of a run that wrote outside a command (the help, the version) reaches its reader, and a reader
+                // that closed it ends a run that succeeded as it ends a command (#1043)
+                if (!CliContext.TryFlush() && code == CliContext.Success)
+                {
+                    code = CliContext.OutputClosed;
+                }
+
+                return code;
             }
             finally
             {
@@ -102,6 +86,50 @@ internal static class Program
                 error.Write(errors.ToString());
             }
         }
+    }
+
+    /// <summary>
+    /// The exit code of the command of <paramref name="args"/>, run by Cocona, its data on <paramref name="output"/> and its
+    /// errors on <paramref name="errors"/>.
+    /// </summary>
+    private static int Dispatch(string[] args, TextWriter output, StringWriter errors)
+    {
+        // The Earth orientation parameters are those the command gives, none before it reads its options (#994)
+        CliEarthOrientation.Clear();
+        string[] normalized;
+        try
+        {
+            normalized = Normalize(args);
+        }
+        catch (CliInputException e)
+        {
+            errors.WriteLine($"Error: {e.Message}");
+            return CliContext.InputError;
+        }
+
+        var builder = CoconaApp.CreateBuilder(normalized, options =>
+        {
+            options.EnableShellCompletionSupport = false;
+            options.TreatPublicMethodsAsCommands = false;
+        });
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<ICoconaConsoleProvider>(new WriterConsoleProvider(output, errors));
+        builder.Services.AddSingleton<ICoconaApplicationMetadataProvider>(new AstroMetadataProvider());
+
+        var app = builder.Build();
+        app.AddCommands(CommandTypes);
+        app.Run();
+
+        // No command ran: the help or the version (0; Cocona ends the help of a command with its own code), or an
+        // error of the parser (an unknown command or option, a missing argument), which Cocona reports with its own
+        // code, 1 or 129
+        if (CliContext.ExitCode is { } code)
+        {
+            return code;
+        }
+
+        var help = normalized.TakeWhile(x => x != "--").Any(x => x is "--help" or "-h");
+        return Environment.ExitCode == 0 || (help && errors.GetStringBuilder().Length == 0) ? CliContext.Success : CliContext.InputError;
     }
 
     /// <summary>

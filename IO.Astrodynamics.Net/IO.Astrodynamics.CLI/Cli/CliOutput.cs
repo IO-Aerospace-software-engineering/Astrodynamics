@@ -58,14 +58,25 @@ internal static class CliOutput
     /// <summary>A real in its shortest round-trip form, in invariant culture.</summary>
     internal static string Real(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    /// <summary>Writes a table in csv: the header, then the rows, a field with a comma, a quote or a line break quoted.</summary>
+    /// <summary>
+    /// Writes a table in csv: the header, then the rows, a field with a comma, a quote or a line break quoted. The first row
+    /// is read before the header is written, so that rows read as they are written (#1043) whose first read fails write
+    /// nothing, as when they were read before.
+    /// </summary>
     internal static void WriteCsv(TextWriter writer, IReadOnlyList<Field> header, IEnumerable<IReadOnlyList<Field>> rows)
     {
+        using var enumerator = rows.GetEnumerator();
+        var any = enumerator.MoveNext();
         writer.WriteLine(string.Join(",", header.Select(x => Quote(x.Name))));
-        foreach (var row in rows)
+        if (!any)
         {
-            writer.WriteLine(string.Join(",", row.Select(x => Quote(x.Text))));
+            return;
         }
+
+        do
+        {
+            writer.WriteLine(string.Join(",", enumerator.Current.Select(x => Quote(x.Text))));
+        } while (enumerator.MoveNext());
     }
 
     private static string Quote(string text) =>
