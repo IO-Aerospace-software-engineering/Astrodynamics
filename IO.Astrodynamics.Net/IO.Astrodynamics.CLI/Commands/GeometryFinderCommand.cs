@@ -64,6 +64,7 @@ public class GeometryFinderCommand
             CliKernels.Load(kernels.Kernels);
             var observerId = CliValues.Object(observer, "observer");
             var targetId = CliValues.Object(target, "target");
+            search.ReadsEphemerides(observerId, targetId);
             var searchFrame = CliValues.Frame(frame, "--frame");
 
             search.Write(ValueChecked(() => SpiceApi.Instance.FindWindowsOnCoordinateConstraint(search.Window, observerId, targetId, searchFrame,
@@ -99,6 +100,7 @@ public class GeometryFinderCommand
             CliKernels.Load(kernels.Kernels);
             var observerId = CliValues.Object(observer, "observer");
             var targetId = CliValues.Object(target, "target");
+            search.ReadsEphemerides(observerId, targetId);
 
             search.Write(SpiceApi.Instance.FindWindowsOnDistanceConstraint(search.Window, observerId, targetId, operation, distance,
                 search.Aberration, search.Step));
@@ -143,6 +145,11 @@ public class GeometryFinderCommand
             // name lacks: the input's (#942)
             if (targetShapeType == ShapeType.Ellipsoid) Helpers.RequireNamedCelestialBody(targetId, target, "target", "ellipsoid");
             if (frontShapeType == ShapeType.Ellipsoid) Helpers.RequireNamedCelestialBody(frontId, front, "front", "ellipsoid");
+            // An ellipsoid is a celestial body's, which a barycentre cannot replace (#1044)
+            var points = new List<int> { observerId };
+            if (targetShapeType == ShapeType.Point) points.Add(targetId);
+            if (frontShapeType == ShapeType.Point) points.Add(frontId);
+            search.ReadsEphemerides([.. points]);
 
             search.Write(SpiceApi.Instance.FindWindowsOnOccultationConstraint(search.Window, observerId, targetId, targetShapeType, frontId,
                 frontShapeType, occultationType, search.Aberration, search.Step));
@@ -181,6 +188,8 @@ public class GeometryFinderCommand
             var instrumentId = CliValues.Object(instrument, "instrument");
             var targetId = CliValues.Object(target, "target");
             var frame = CliValues.Frame(Required(targetFrame, "--target-frame"), "--target-frame");
+            // An ellipsoid is a celestial body's, which a barycentre cannot replace (#1044)
+            search.ReadsEphemerides(shape == ShapeType.Point ? [observerId, targetId] : [observerId]);
 
             search.Write(SpiceApi.Instance.FindWindowsInFieldOfViewConstraint(search.Window, observerId, instrumentId, targetId, frame, shape,
                 search.Aberration, search.Step));
@@ -239,6 +248,8 @@ public class GeometryFinderCommand
             var targetId = Helpers.RequireNamedCelestialBody(CliValues.Object(target, "target"), target, "target", "ellipsoid",
                 requireGravitationalParameter: true);
             var sourceId = CliValues.Object(source, "source");
+            // The target is a celestial body, which a barycentre cannot replace (#1044)
+            search.ReadsEphemerides(observerId, sourceId);
             var frame = CliValues.Frame(Required(fixedFrame, "--fixed-frame"), "--fixed-frame");
             shapeId = targetId;
 
@@ -286,6 +297,12 @@ public class GeometryFinderCommand
                 Scale = CliValues.TimeScale(timeScale.TimeScale, searchWindow.StartDate.Scale)
             };
         }
+
+        /// <summary>
+        /// Says that the search reads the ephemerides of <paramref name="objects"/> from the start of its window on
+        /// (<see cref="CliContext.ReadsEphemerides"/>, #1044).
+        /// </summary>
+        internal void ReadsEphemerides(params int[] objects) => CliContext.ReadsEphemerides(Window.StartDate, objects);
 
         /// <summary>The windows found, each end in the scale of the output.</summary>
         internal void Write(IEnumerable<Window> windows)
