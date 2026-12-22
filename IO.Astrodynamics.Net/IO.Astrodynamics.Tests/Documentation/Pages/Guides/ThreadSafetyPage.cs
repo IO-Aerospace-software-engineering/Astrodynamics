@@ -108,4 +108,37 @@ internal static class ThreadSafetyPage
         };
         #endregion
     }
+
+    // docs/guides/thread-safety.md, "Your Own Threads": the setting of the process, compiled and not run (the replicas run
+    // in a child process, ColdStartTests)
+    internal static void Block03()
+    {
+        #region docs/guides/thread-safety.md:3
+        // Once, at the start of the application: one read replica of CSPICE per thread that builds propagators (at most 64)
+        int threads = Math.Min(Environment.ProcessorCount, 64);
+        Configuration.Instance.SetSpiceReadReplicas(threads);
+        #endregion
+    }
+
+    // docs/guides/thread-safety.md, "Your Own Threads"
+    internal static IReadOnlyList<StateVector>[] Block04(int threads, IReadOnlyList<StateVector> orbits, Window window)
+    {
+        #region docs/guides/thread-safety.md:4
+        // Inputs: threads (int), orbits (IReadOnlyList<StateVector>), window (Window)
+        var options = new PropagationOptions
+        {
+            ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
+        };
+
+        var ephemerides = new IReadOnlyList<StateVector>[orbits.Count];
+        Parallel.For(0, orbits.Count, new ParallelOptions { MaxDegreeOfParallelism = threads }, i =>
+        {
+            // One spacecraft per request: a spacecraft takes one run at a time
+            var spacecraft = new Spacecraft(-(2000 + i), $"REQUEST-{i}", 100.0, orbits[i]);
+            var solution = spacecraft.Propagate(window, options);
+            ephemerides[i] = solution.Sample(window, TimeSpan.FromMinutes(10.0));
+        });
+        #endregion
+        return ephemerides;
+    }
 }

@@ -74,7 +74,10 @@ var config = new MonteCarloConfiguration
 Each run builds its own integrator, forces and geopotential field from `Propagation` (11.0.0, R06 of #668), so the runs
 share their bodies, the template's central body with a geopotential included. The `CelestialBodiesFactory`, `DeltaT`
 and `IntegratorFactory` of 10.x, which gave each run its own bodies and integrator, were removed in 11.0.0 (R07
-of #668).
+of #668). The runs share their window and bodies, so the ephemeris and orientation grids their propagators read when
+they are built are read once for the campaign
+([#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956)); the rules of every parallel
+propagation are in [Thread Safety](../guides/thread-safety.md).
 
 ## Running the campaign
 

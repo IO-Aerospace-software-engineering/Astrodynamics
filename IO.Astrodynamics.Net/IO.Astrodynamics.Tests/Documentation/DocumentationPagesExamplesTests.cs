@@ -685,6 +685,36 @@ public class DocumentationPagesExamplesTests
         Assert.All(result.Failed, f => Assert.IsType<ArgumentException>(f.Error));
     }
 
+    /// <summary>
+    /// The block of propagations on threads of one's own of the thread-safety guide runs four LEOs over 1 h on four
+    /// threads, each ephemeris bit for bit that of the same propagation run alone on the test thread (the replicas of
+    /// the block before it, a setting of the process, run in a child process: ColdStartTests).
+    /// </summary>
+    [Fact]
+    public void ThreadSafetyGuide_OwnThreadsBlock_GivesThePropagationsRunAlone()
+    {
+        var window = new Window(Epoch, Epoch.AddHours(1.0));
+        var orbits = new[] { 6800000.0, 6900000.0, 7000000.0, 7100000.0 }.Select((r, k) => Leo(r, 0.2 * (k + 1), Epoch)).ToList();
+
+        var ephemerides = (IReadOnlyList<StateVector>[])Block("docs/guides/thread-safety.md", 4)
+            .Invoke(null, new object[] { 4, orbits, window })!;
+
+        var options = new PropagationOptions { ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } };
+        Assert.Equal(orbits.Count, ephemerides.Length);
+        for (int i = 0; i < orbits.Count; i++)
+        {
+            var alone = new Spacecraft(-(2100 + i), $"ALONE-{i}", 100.0, orbits[i]).Propagate(window, options)
+                .Sample(window, TimeSpan.FromMinutes(10.0));
+            Assert.Equal(alone.Count, ephemerides[i].Count);
+            for (int k = 0; k < alone.Count; k++)
+            {
+                Assert.True(alone[k].Epoch.EqualsExact(ephemerides[i][k].Epoch));
+                Assert.Equal(alone[k].Position, ephemerides[i][k].Position);
+                Assert.Equal(alone[k].Velocity, ephemerides[i][k].Velocity);
+            }
+        }
+    }
+
     // The NAIF identifiers of the example's perturbing bodies: the Sun and the barycentres of Jupiter and Saturn
     private static readonly int[] DeepSpaceThirdBodies = { 10, 5, 6 };
 
