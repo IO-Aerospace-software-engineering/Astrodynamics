@@ -194,7 +194,8 @@ public class ImpulseManeuverTargetTests
 
     /// <summary>
     /// The phasing toward a true longitude: a virtual target on the orbit at the burn, that longitude ahead, is where the
-    /// spacecraft is after N revolutions of its new orbit, both in two-body motion.
+    /// spacecraft is after N revolutions of its new orbit, both in two-body motion. Not checked on the retrograde equatorial
+    /// orbits (i = 180°), where the node a true longitude is counted from is undefined.
     /// </summary>
     [Theory]
     [InlineData(0.1, 2)]
@@ -207,13 +208,17 @@ public class ImpulseManeuverTargetTests
         var burns = Run("RK78", (o, _) => new PhasingManeuver(Longitude(o), (uint)revolutions));
 
         Assert.True(burns.Count >= 58, $"{burns.Count} of 60 burns");
-        double distance = Report($"phasing {ahead} N = {revolutions}", burns.Where(b => b.Orbit.I is > 1e-6 and < 3.14).Select(b =>
+        // The node of an orbit at i = 180° is undefined, and the true longitude with it: these orbits are left out
+        var defined = burns.Where(b => b.Orbit.I < 3.14).ToList();
+        Assert.True(defined.Count >= 50, $"{defined.Count} orbits checked");
+        double distance = Report($"phasing {ahead} N = {revolutions}, {defined.Count} orbits", defined.Select(b =>
         {
             // The longitude of the burn, Ω + the argument of latitude
             var h = b.Position.Cross(b.Before);
             var w = h * (1.0 / h.Magnitude());
+            // On the equator itself the node is the x axis
             var node = new Vector3(-h.Y, h.X, 0.0);
-            node *= 1.0 / node.Magnitude();
+            node = node.Magnitude() > 0.0 ? node * (1.0 / node.Magnitude()) : new Vector3(1.0, 0.0, 0.0);
             double longitude = System.Math.Atan2(node.Y, node.X) + System.Math.Atan2(b.Position.Dot(w.Cross(node)), b.Position.Dot(node));
             double turn = Longitude(b.Orbit) - longitude;
             // The conic of the state in the direction of the target
