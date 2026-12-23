@@ -7,16 +7,23 @@ the state: the values the tests of Opm.ToStateVector, CovarianceMatrix.ToStateCo
 with. R = r/|r|, N = W = (r x v)/|r x v|, T (RTN) = N x R; T (TNW) = v/|v|, N (TNW) = W x T: CCSDS 502.0-B-3, the local
 orbital frames, 3.2.4.11, verified on the text. The obliquity of ECLIPJ2000 is 84381.448 arcseconds (Frames Required Reading).
 
+The same covariance is also written on RSW and TNW as they turn (RSW_ROTATING, TNW_ROTATING), its velocity terms relative to
+the turning axes, their rate the central difference of the axes along the two-body orbit. The standard error gives that rate
+and its distance from the closed form of the library, which must be below 1e-15.
+
 The states and covariances are doubles; the axes, the products and their sums are computed with 50 digits, each result
 rounded once. Only the standard library.
 """
 import json
 import math
 import random
+import sys
 from decimal import Decimal, getcontext
 
 getcontext().prec = 50
 MU = 3.986004418e14  # m^3/s^2, to place the states only
+GM = Decimal("3.9860043550702266e14")  # m^3/s^2, BODY399_GM of gm_de440.tpc: the two-body motion that turns the axes
+STEP = Decimal("1e-6")  # s, of the differences of the axes
 DELTA_V = [0.5, -12.25, 3.75]  # m/s
 
 
@@ -35,12 +42,44 @@ def turned(axes, c):
     return [[sum(half[i][m] * q[j][m] for m in range(6)) for j in range(6)] for i in range(6)]
 
 
-def state(a, e, i, raan, aop, nu):
+def local_axes(r, v):
+    """The rows of RTN (RSW) and of TNW."""
+    radial, normal, along = unit(r), unit(cross(r, v)), unit(v)
+    return {"RSW": [radial, cross(normal, radial), normal], "TNW": [along, cross(normal, along), normal]}
+
+
+def moved(r, v, h):
+    """The state after h seconds of two-body motion: one step of Runge-Kutta 4, its error of order h^5."""
+    def rate(y):
+        d = sum(x * x for x in y[:3]).sqrt() ** 3
+        return y[3:] + [-GM * x / d for x in y[:3]]
+
+    y = r + v
+    k1 = rate(y)
+    k2 = rate([a + h / 2 * b for a, b in zip(y, k1)])
+    k3 = rate([a + h / 2 * b for a, b in zip(y, k2)])
+    k4 = rate([a + h * b for a, b in zip(y, k3)])
+    y = [a + h / 6 * (b + 2 * c + 2 * d + e) for a, b, c, d, e in zip(y, k1, k2, k3, k4)]
+    return y[:3], y[3:]
+
+
+def rotating(key, r, v, c):
+    """A covariance on the axes as they turn: p = Q dr and its rate u = Q dv + dQ/dt dr, dQ/dt by the central difference of the
+    axes along the two-body orbit, no closed form of their rate. Also the rate about the third axis, to compare with it."""
+    q = local_axes(r, v)[key]
+    after, before = local_axes(*moved(r, v, STEP))[key], local_axes(*moved(r, v, -STEP))[key]
+    dq = [[(a - b) / (2 * STEP) for a, b in zip(x, y)] for x, y in zip(after, before)]
+    m = [q[i] + [Decimal(0)] * 3 for i in range(3)] + [dq[i] + q[i] for i in range(3)]
+    half = [[sum(m[i][k] * c[k][j] for k in range(6)) for j in range(6)] for i in range(6)]
+    return [[sum(half[i][k] * m[j][k] for k in range(6)) for j in range(6)] for i in range(6)], sum(a * b for a, b in zip(dq[0], q[1]))
+
+
+def state(a, e, i, raan, aop, nu, mu=MU):
     """A state of these elements (m, degrees), rounded to doubles."""
     i, raan, aop, nu = (math.radians(x) for x in (i, raan, aop, nu))
     p = a * (1 - e * e)
     r, u = p / (1 + e * math.cos(nu)), aop + nu
-    k = math.sqrt(MU / p)
+    k = math.sqrt(mu / p)
     vx, vy = -k * (math.sin(u) + e * math.sin(aop)), k * (math.cos(u) + e * math.cos(aop))
 
     def place(x, y):
@@ -56,6 +95,7 @@ CASES = {
     "equatorial": ([42164000.0 * math.cos(0.7), 42164000.0 * math.sin(0.7), 0.0], [-3000.0, 1900.0, 0.0]),
     "equatorial retrograde": ([6900000.0, 100000.0, 0.0], [200.0, -7700.0, 0.0]),
     "hyperbolic": ([-9000000.0, 4000000.0, -1000000.0], [-9000.0, -7000.0, 3000.0]),
+    "circular": state(7000000.0, 0.0, 51.6, 40.0, 0.0, 75.0, float(GM)),
 }
 
 rng = random.Random(4)
@@ -77,6 +117,13 @@ for name, (r, v) in CASES.items():
     for key, rows in axes.items():
         case["covariance_" + key.lower()] = [[float(x) for x in row] for row in turned(rows, exact)]
         case["delta_v_from_" + key.lower()] = [float(sum(rows[k][j] * Decimal(DELTA_V[k]) for k in range(3))) for j in range(3)]
+    h, r2, v2 = sum(x * x for x in cross(position, velocity)).sqrt(), sum(x * x for x in position), sum(x * x for x in velocity)
+    for key, closed in {"RSW": h / r2, "TNW": GM * h / (r2.sqrt() ** 3 * v2)}.items():
+        terms, rate = rotating(key, position, velocity, exact)
+        case["covariance_" + key.lower() + "_rotating"] = [[float(x) for x in row] for row in terms]
+        # The closed forms of the library, against the difference of the axes (the truncation of which is some 1e-18)
+        assert abs(rate / closed - 1) < Decimal("1e-15"), (name, key, rate, closed)
+        print(f"{name}, {key}: {float(rate):.6e} rad/s, closed form within {float(abs(rate / closed - 1)):.1e}", file=sys.stderr)
     cases.append(case)
 
 print(json.dumps({"units": "m, m/s, m^2, m^2/s, m^2/s^2", "cases": cases}, indent=1))

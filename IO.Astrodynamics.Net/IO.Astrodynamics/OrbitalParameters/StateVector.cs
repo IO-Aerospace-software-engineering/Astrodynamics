@@ -545,6 +545,26 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// The rate at which the RTN axes of this inertial state turn about N on its two-body motion, h / |r|² with
+        /// h = |r × v|: the rate of the direction of r.
+        /// </summary>
+        /// <returns>The rate (rad/s), positive.</returns>
+        internal double RtnRotationRate() => Position.Cross(Velocity).Magnitude() / Position.Dot(Position);
+
+        /// <summary>
+        /// The rate at which the TNW axes of this inertial state turn about W on its two-body motion: the rate of the direction
+        /// of v, (v × a) · W / |v|² = GM h / (|r|³ |v|²) with a = −GM r / |r|³ and h = |r × v|.
+        /// </summary>
+        /// <returns>The rate (rad/s), positive; <see cref="RtnRotationRate"/> on a circular orbit.</returns>
+        /// <exception cref="InvalidOperationException">The GM of the observer is not finite and above 0.</exception>
+        internal double TnwRotationRate()
+        {
+            double gm = ObserverGravitationalParameter(Observer, "the state", "the rotation rate of the TNW axes");
+            double r = Position.Magnitude();
+            return gm * Position.Cross(Velocity).Magnitude() / (r * r * r * Velocity.Dot(Velocity));
+        }
+
+        /// <summary>
         /// The state on inertial axes, on which the local axes of the orbit (RTN, TNW) are defined: this state when its frame
         /// does not rotate relative to the ICRF, otherwise (an Earth-fixed frame, a body-fixed frame) this state in ICRF, whose
         /// velocity is the inertial one, as <see cref="Ccsds.Cdm.ToStateVector"/> takes an ITRF state.

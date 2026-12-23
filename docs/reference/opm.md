@@ -239,19 +239,35 @@ whatever the `COV_REF_FRAME` of the message, read trimmed and in any case ([#105
 | `COV_REF_FRAME` | Covariance of the state |
 |-----------------|-------------------------|
 | none, or the frame of the state | the terms as given, bit for bit (`ICRF`, `EME2000` and `GCRF` are one frame) |
-| `RTN`, `RSW` | turned from R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R, as the covariance of a [CDM](cdm.md) |
-| `TNW` | turned from T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T, in the plane of the orbit |
+| `RTN`, `RSW`, `RSW_INERTIAL` | turned from R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R, as the covariance of a [CDM](cdm.md) |
+| `TNW`, `TNW_INERTIAL` | turned from T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T, in the plane of the orbit |
+| `RSW_ROTATING`, `TNW_ROTATING` | the same axes, the velocity terms relative to the axes as they turn: the rate of the axes is added, below |
 | another frame the library knows, inertial or Earth-fixed | carried by the Jacobian of the change of frame, as `StateVector.ToFrame` |
 | a name it does not know | `InvalidOperationException` naming it |
 
-The local axes are those of the inertial position and velocity, without the rotation rate of the axes. CCSDS 502.0-B-3
+The local axes are those of the inertial position and velocity. CCSDS 502.0-B-3
 (3.2.4.11, verified on the text) makes RSW another name of RTN, puts the x axis of TNW along the velocity, W along the
 orbital angular momentum and N to complete a right-handed system; the axes of RTN themselves are written in the SANA
 registry of orbit-relative reference frames. The book also says (annex B5) that such a frame has an inertial and a rotating
-version, and not which one a bare `RTN`, `RSW` or `TNW` is: the library takes the inertial one, as for a
-[CDM](cdm.md). The choice changes the velocity terms of a covariance, not a delta-V: on the covariance below, given in RTN,
-the rotating reading would give 55.1 km along the track after a day instead of 34.9 km. A state in an ITRF is taken in ICRF to build them, and the
-covariance then carried into its frame, as `Cdm.ToStateVector` does. They need a state whose position and velocity are not
+version, and not which one a bare `RTN`, `RSW` or `TNW` is. The registry gives RTN as another name of `RSW_ROTATING`, and of
+`RSW_INERTIAL` as the U.S. Space Force reads it in its CDMs. The library takes the inertial one, as for a
+[CDM](cdm.md) (decided by S. Guillet, 2026-12-23). A message states its version by the names of the registry,
+`RSW_INERTIAL`, `RSW_ROTATING`, `TNW_INERTIAL` and `TNW_ROTATING`; the registry has no `RTN_INERTIAL` nor `RTN_ROTATING`,
+which stay unknown names, as `NTW_ROTATING`, `LVLH_ROTATING` and its other local frames do.
+
+In the rotating version a position error p and a velocity error u, both on the axes, are the inertial velocity error
+u + ω × p on the same axes. ω is along r × v, the third axis, of magnitude |r × v|/|r|² for RSW, and for TNW
+GM |r × v|/(|r|³ |v|²), the rate of the direction of the velocity on the two-body motion about the observer (a
+perturbation changes it by its ratio to the central gravity); the two are equal on a circular orbit. ω is taken as exact,
+the one of the state given: it depends on the state, and the errors of the state it would carry are left out.
+`TNW_ROTATING` about an observer whose GM is not finite and above 0 (the solar system barycenter, a Lagrange point, a site) throws
+`InvalidOperationException`; the other names read no GM.
+
+The version changes the velocity terms of a covariance, not a delta-V: the covariance below, given in RTN, reaches 34.9 km
+along the track after a day, and the same terms given in `RSW_ROTATING` 55.1 km.
+
+The local axes of a state in an ITRF are built on that state in ICRF, and the covariance is then carried into its frame, as
+`Cdm.ToStateVector` does. Local axes need a state whose position and velocity are not
 parallel, or `InvalidOperationException`; a known frame outside its data (an ITRF past the Earth's kernel) throws
 `SpiceException`.
 
@@ -455,7 +471,8 @@ message; the list is empty without maneuvers.
 | `FrameName` | `MAN_REF_FRAME` as the message writes it, trimmed |
 
 A delta-V in an inertial frame (`EME2000`, `TEME`, `ECLIPJ2000`, any frame SPICE knows that does not rotate relative to the
-ICRF) is turned to the ICRF at the ignition. `RTN` and `RSW` are `Rtn`, `TNW` is `Tnw`, the components as given: these axes
+ICRF) is turned to the ICRF at the ignition. `RTN` and `RSW` are `Rtn`, `TNW` is `Tnw`, and so are
+`RSW_INERTIAL`, `RSW_ROTATING`, `TNW_INERTIAL` and `TNW_ROTATING`, a delta-V being one vector in both versions, the components as given: these axes
 need the state at the burn, which `DeltaVIn(state)` takes to give the vector in the frame of that state, the local axes
 those of its inertial position and velocity. An Earth-fixed or other rotating frame, a name the library does not know, or a
 frame whose orientation the loaded kernels do not give, is `Other`: `DeltaV` holds the components of the message, and

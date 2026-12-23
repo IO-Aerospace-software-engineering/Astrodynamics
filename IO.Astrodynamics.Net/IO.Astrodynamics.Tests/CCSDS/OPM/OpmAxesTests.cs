@@ -62,7 +62,7 @@ public class OpmAxesTests
         string[] axes = ["RTN", "TNW", "ECLIPJ2000"];
         return document.RootElement.GetProperty("cases").EnumerateArray().Select(e => new Case(e.GetProperty("name").GetString()!,
             Vector(e.GetProperty("position")), Vector(e.GetProperty("velocity")), Matrix6(e.GetProperty("covariance")),
-            axes.ToDictionary(a => a, a => Matrix6(e.GetProperty("covariance_" + a.ToLowerInvariant()))),
+            axes.Concat(["RSW_ROTATING", "TNW_ROTATING"]).ToDictionary(a => a, a => Matrix6(e.GetProperty("covariance_" + a.ToLowerInvariant()))),
             Vector(e.GetProperty("delta_v_components")),
             axes.ToDictionary(a => a, a => Vector(e.GetProperty("delta_v_from_" + a.ToLowerInvariant()))))).ToDictionary(c => c.Name);
     });
@@ -72,9 +72,9 @@ public class OpmAxesTests
         get
         {
             var data = new TheoryData<string, string>();
-            foreach (var name in new[] { "leo", "near-circular", "eccentric", "equatorial", "equatorial retrograde", "hyperbolic" })
+            foreach (var name in new[] { "leo", "near-circular", "eccentric", "equatorial", "equatorial retrograde", "hyperbolic", "circular" })
             {
-                foreach (var frame in new[] { "RTN", "RSW", " rtn ", "rsw", "TNW", "tnw ", "ECLIPJ2000" })
+                foreach (var frame in new[] { "RTN", "RSW", " rtn ", "rsw", "TNW", "tnw ", "ECLIPJ2000", "RSW_INERTIAL", " tnw_inertial", "RSW_ROTATING", " rsw_rotating ", "TNW_ROTATING", "tnw_rotating" })
                 {
                     data.Add(name, frame);
                 }
@@ -84,7 +84,20 @@ public class OpmAxesTests
         }
     }
 
-    private static string ReferenceOf(string frame) => frame.Trim().ToUpperInvariant() is "RSW" ? "RTN" : frame.Trim().ToUpperInvariant();
+    private static string ReferenceOf(string frame) => frame.Trim().ToUpperInvariant() switch
+    {
+        "RSW" or "RSW_INERTIAL" => "RTN",
+        "TNW_INERTIAL" => "TNW",
+        var name => name
+    };
+
+    // A delta-V is the same vector on the axes, whether they turn or not
+    private static string DeltaVReferenceOf(string frame) => ReferenceOf(frame) switch
+    {
+        "RSW_ROTATING" => "RTN",
+        "TNW_ROTATING" => "TNW",
+        var name => name
+    };
 
     private static TimeSystem.Time Utc(DateTime epoch) => new(epoch, TimeScale.UTC);
     private static CelestialBody Earth() => new(PlanetsAndMoons.Earth);
@@ -198,8 +211,72 @@ public class OpmAxesTests
     }
 
     [Theory]
+    [InlineData("RSW", "RSW_INERTIAL")]
+    [InlineData("RTN", " rsw_inertial ")]
+    [InlineData("TNW", "TNW_INERTIAL")]
+    [InlineData("TNW", " tnw_inertial ")]
+    public void ToStateCovariance_AnInertialVersion_IsTheBareName_BitForBit(string bare, string inertial)
+    {
+        foreach (var reference in Cases.Value.Values)
+        {
+            var state = State(reference.Position, reference.Velocity);
+            Assert.Equal(CovarianceMatrix.FromMatrixWithUnitConversion(reference.Covariance, bare).ToStateCovariance(state),
+                CovarianceMatrix.FromMatrixWithUnitConversion(reference.Covariance, inertial).ToStateCovariance(state));
+        }
+    }
+
+    [Fact]
+    public void ToStateCovariance_TheRotatingVersionsOfACircularOrbit_AreOneAfterExchangingTheAxes()
+    {
+        // On a circular orbit T is S, N is -R, W is W, and the two sets of axes turn at the mean motion; on an eccentric one
+        // they do not point the same way, nor turn at the same rate
+        var circular = Cases.Value["circular"];
+        int[] source = [1, 0, 2, 4, 3, 5];
+        double[] sign = [1.0, -1.0, 1.0, 1.0, -1.0, 1.0];
+        double Between(Case reference)
+        {
+            var state = State(reference.Position, reference.Velocity);
+            var rsw = reference.Turned["RSW_ROTATING"];
+            var tnw = Matrix.Create(6, 6, (i, j) => sign[i] * sign[j] * rsw[source[i], source[j]]);
+            return Difference(CovarianceMatrix.FromMatrixWithUnitConversion(rsw, "RSW_ROTATING").ToStateCovariance(state),
+                CovarianceMatrix.FromMatrixWithUnitConversion(tnw, "TNW_ROTATING").ToStateCovariance(state));
+        }
+
+        double difference = Between(circular);
+        _output.WriteLine($"MEASURE OpmAxes circular, RSW_ROTATING against TNW_ROTATING: {difference:E2}");
+        Assert.True(difference <= RotationTolerance, difference.ToString("R"));
+        Assert.True(Between(Cases.Value["eccentric"]) > 0.1);
+    }
+
+    [Fact]
+    public void ToStateCovariance_TnwRotatingAboutACentreWithoutGm_ThrowsNamingIt_TheOthersNeedNone()
+    {
+        var reference = Cases.Value["leo"];
+        var state = new StateVector(reference.Position, reference.Velocity, new LagrangePoint(LagrangePoints.L1), Utc(Epoch), Frames.Frame.ICRF);
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CovarianceMatrix.FromMatrixWithUnitConversion(reference.Turned["TNW_ROTATING"], "TNW_ROTATING").ToStateCovariance(state));
+        Assert.Contains("391", exception.Message);
+        Assert.Contains("GM", exception.Message);
+        foreach (var frame in new[] { "RSW_ROTATING", "RTN", "TNW", "TNW_INERTIAL" })
+        {
+            AssertClose(reference.Covariance, CovarianceMatrix.FromMatrixWithUnitConversion(reference.Turned[ReferenceOf(frame)], frame).ToStateCovariance(state),
+                $"about L1, {frame}");
+        }
+
+        // The solar system barycenter, a CENTER_NAME read without an observer
+        Opm AboutTheBarycenter(string frame) => new(new CcsdsHeader(Epoch, "TEST"),
+            new OpmMetadata("SAT", "2020-001A", "SOLAR SYSTEM BARYCENTER", "EME2000", "UTC"),
+            new OpmData(new OpmStateVector(Epoch, 1.0e8, 1.0e8, 0.0, -20.0, 20.0, 1.0),
+                covariance: CovarianceMatrix.FromMatrixWithUnitConversion(reference.Covariance, frame)));
+        Assert.Contains("GM", Assert.Throws<InvalidOperationException>(() => AboutTheBarycenter("TNW_ROTATING").ToStateVector()).Message);
+        Assert.NotNull(AboutTheBarycenter("RSW_ROTATING").ToStateVector().Covariance);
+    }
+
+    [Theory]
     [InlineData("RTN")]
     [InlineData("TNW")]
+    [InlineData("RSW_ROTATING")]
+    [InlineData("TNW_ROTATING")]
     [InlineData("ICRF")]
     public void ToStateVector_AStateInTeme_ItsCovarianceIsInTeme(string covarianceFrame)
     {
@@ -276,7 +353,7 @@ public class OpmAxesTests
             var itrs = Earth().Frame;
             Assert.IsType<Frames.ItrsFrame>(itrs);
             var fixedState = inertial.ToFrame(itrs);
-            foreach (var axes in new[] { "RTN", "TNW" })
+            foreach (var axes in new[] { "RTN", "TNW", "RSW_ROTATING", "TNW_ROTATING" })
             {
                 var state = Message(fixedState.Position, fixedState.Velocity, "ITRF2020", reference.Turned[axes], axes).ToStateVector();
                 Assert.IsType<Frames.ItrsFrame>(state.Frame);
@@ -286,7 +363,9 @@ public class OpmAxesTests
     }
 
     [Theory]
-    [InlineData("RSW_ROTATING")]
+    [InlineData("RTN_ROTATING")] // SANA lists RSW_ROTATING and RSW_INERTIAL, no version of the name RTN
+    [InlineData("RTN_INERTIAL")]
+    [InlineData("LVLH_ROTATING")]
     [InlineData("TVN")]
     [InlineData("EME2000", "ITRS")] // the frame of the state unknown, its covariance to turn
     [InlineData("RTN", "ITRS")]
@@ -317,6 +396,8 @@ public class OpmAxesTests
     [Theory]
     [InlineData("RTN", "RTN")]
     [InlineData("TNW", "TNW")]
+    [InlineData("RSW_ROTATING", "RTN")]
+    [InlineData("TNW_ROTATING", "TNW")]
     public void ToStateCovariance_LocalAxesOfARectilinearState_Throw(string frame, string named)
     {
         var state = State(new Vector3(7.0e6, 0.0, 0.0), new Vector3(1000.0, 0.0, 0.0));
@@ -345,15 +426,16 @@ public class OpmAxesTests
         }
     }
 
-    [Fact]
-    public void ToSpacecraft_ACovarianceInRtn_PropagatesAsTheTurnedOne()
+    [Theory]
+    [InlineData("RTN", 4309.2, 34875.1, 86.2, 46.1532, 0.5999, 0.1170)]
+    [InlineData("RSW_ROTATING", 6760.9, 55075.3, 86.2, 72.9236, 0.2079, 0.1170)]
+    public void ToSpacecraft_ACovarianceInLocalAxes_PropagatesAsTheTurnedOne(string frame, params double[] expected)
     {
-        // The covariance of the example in RTN, 100 m, 500 m and 100 m, 0.1 m/s: after one day, the sigmas of the design
-        // (tools/opm_axes_reference/opm_axes_probe_output.txt, last row, the covariance turned by the caller in 13.0.0)
+        // The covariance of the example, 100 m, 500 m and 100 m, 0.1 m/s, in RTN or read as RSW_ROTATING: after one day, the
+        // sigmas in RTN of tools/opm_axes_reference/opm_axes_probe_output.txt, the covariance turned by the caller in 13.0.0
         double[] variances = [1.0e4, 2.5e5, 1.0e4, 1.0e-2, 1.0e-2, 1.0e-2];
-        double[] expected = [4309.2, 34875.1, 86.2, 46.1532, 0.5999, 0.1170];
         var reference = Cases.Value["leo"];
-        var source = Message(reference.Position, reference.Velocity, covariance: Diagonal(variances), covarianceFrame: "RTN");
+        var source = Message(reference.Position, reference.Velocity, covariance: Diagonal(variances), covarianceFrame: frame);
         var epoch = new DateTime(2026, 12, 23, 12, 0, 18);
         var s = source.Data.StateVector;
         var opm = new Opm(source.Header, new OpmMetadata("SAT", "2020-001A", "EARTH", "EME2000", "GPS"),
@@ -363,7 +445,7 @@ public class OpmAxesTests
         var solution = spacecraft.Propagate(window, new PropagationOptions());
         var rtn = solution.GetStateVector(window.EndDate).RotateCovarianceToRtn(solution.GetCovariance(window.EndDate));
         var sigmas = Enumerable.Range(0, 6).Select(i => System.Math.Sqrt(rtn[i, i])).ToArray();
-        _output.WriteLine("MEASURE OpmAxes sigmas after 1 day: " + string.Join(" ", sigmas.Select(x => x.ToString("F4"))));
+        _output.WriteLine($"MEASURE OpmAxes {frame}, sigmas after 1 day: " + string.Join(" ", sigmas.Select(x => x.ToString("F4"))));
         for (int i = 0; i < 6; i++)
         {
             Assert.Equal(expected[i], sigmas[i], i < 3 ? 1 : 4);
@@ -464,6 +546,22 @@ public class OpmAxesTests
     }
 
     [Theory]
+    [InlineData("RTN")]
+    [InlineData("TNW")]
+    [InlineData("RSW_ROTATING")]
+    [InlineData("TNW_ROTATING")]
+    public void ToStateVector_ATemeOfAnotherDate_ItsCovarianceInLocalAxes_IsThatGivenOnTheAxesOfTheDate(string covarianceFrame)
+    {
+        // The same covariance given on the axes of the state, which the reference of SOFA checks above
+        var reference = Cases.Value["leo"];
+        var date = new DateTime(2000, 1, 1, 12, 0, 0);
+        var expected = Message(reference.Position, reference.Velocity, "TEME", reference.Covariance, "TEME", frameEpoch: date).ToStateVector();
+        var actual = Message(reference.Position, reference.Velocity, "TEME", reference.Turned[covarianceFrame], covarianceFrame, frameEpoch: date).ToStateVector();
+        Assert.Equal(Frames.Frame.ICRF, actual.Frame);
+        AssertClose(expected.Covariance!.Value, actual.Covariance!.Value, $"TEME of another date, {covarianceFrame}");
+    }
+
+    [Theory]
     [InlineData("TEME", "2026-03-08T12:00:00")] // the epoch itself
     [InlineData("EME2000", "2000-01-01T12:00:00")] // read for the TEME only
     public void ToStateVector_ARefFrameEpochThatChangesNothing_IsBitForBitTheStateWithoutIt(string frame, string date)
@@ -506,12 +604,15 @@ public class OpmAxesTests
         var opm = Message(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), maneuvers:
         [
             Maneuver("RTN", deltaV), Maneuver(" rsw ", deltaV), Maneuver("TNW", deltaV), Maneuver("eme2000", deltaV),
-            Maneuver("ITRF2000", deltaV), Maneuver("EFG", deltaV), Maneuver("IAU_EARTH", deltaV)
+            Maneuver("ITRF2000", deltaV), Maneuver("EFG", deltaV), Maneuver("IAU_EARTH", deltaV), Maneuver("RSW_INERTIAL", deltaV),
+            Maneuver("rsw_rotating", deltaV), Maneuver("TNW_INERTIAL", deltaV), Maneuver(" TNW_ROTATING ", deltaV), Maneuver("RTN_ROTATING", deltaV)
         ]);
         var maneuvers = opm.GetManeuvers();
-        Assert.Equal([DeltaVAxes.Rtn, DeltaVAxes.Rtn, DeltaVAxes.Tnw, DeltaVAxes.Icrf, DeltaVAxes.Other, DeltaVAxes.Other, DeltaVAxes.Other],
+        Assert.Equal([DeltaVAxes.Rtn, DeltaVAxes.Rtn, DeltaVAxes.Tnw, DeltaVAxes.Icrf, DeltaVAxes.Other, DeltaVAxes.Other, DeltaVAxes.Other,
+                DeltaVAxes.Rtn, DeltaVAxes.Rtn, DeltaVAxes.Tnw, DeltaVAxes.Tnw, DeltaVAxes.Other],
             maneuvers.Select(m => m.Axes));
-        Assert.Equal(["RTN", "rsw", "TNW", "eme2000", "ITRF2000", "EFG", "IAU_EARTH"], maneuvers.Select(m => m.FrameName));
+        Assert.Equal(["RTN", "rsw", "TNW", "eme2000", "ITRF2000", "EFG", "IAU_EARTH", "RSW_INERTIAL", "rsw_rotating", "TNW_INERTIAL", "TNW_ROTATING",
+            "RTN_ROTATING"], maneuvers.Select(m => m.FrameName));
         foreach (var maneuver in maneuvers)
         {
             Assert.Equal(0.0, (maneuver.DeltaV - deltaV).Magnitude(), 1.0e-14);
@@ -577,14 +678,14 @@ public class OpmAxesTests
         var state = State(reference.Position, reference.Velocity);
         var maneuver = Message(reference.Position, reference.Velocity, maneuvers: Maneuver(frame, reference.Components)).GetManeuvers()[0];
         double magnitude = reference.Components.Magnitude();
-        double difference = (maneuver.DeltaVIn(state) - reference.DeltaV[ReferenceOf(frame)]).Magnitude();
+        double difference = (maneuver.DeltaVIn(state) - reference.DeltaV[DeltaVReferenceOf(frame)]).Magnitude();
         _output.WriteLine($"MEASURE OpmAxes delta-V {name}, {frame}: {difference:E2} m/s");
         Assert.True(difference < 1.0e-14 * magnitude, difference.ToString("R"));
 
         // The state in another frame, inertial or Earth-fixed: the same vector on the axes of that frame
         foreach (var other in new[] { Frames.Frame.TEME, Frames.Frame.ITRF93, new Frames.Frame("ECLIPJ2000") })
         {
-            var expected = reference.DeltaV[ReferenceOf(frame)].Rotate(Frames.Frame.ICRF.ToFrame(other, state.Epoch).Rotation);
+            var expected = reference.DeltaV[DeltaVReferenceOf(frame)].Rotate(Frames.Frame.ICRF.ToFrame(other, state.Epoch).Rotation);
             Assert.Equal(0.0, (maneuver.DeltaVIn(state.ToFrame(other)) - expected).Magnitude(), 1.0e-13 * magnitude);
         }
     }

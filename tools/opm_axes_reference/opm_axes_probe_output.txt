@@ -3,6 +3,7 @@ REF_FRAME EME2000, COV_REF_FRAME RTN. Standard deviations in R T N (m), then R T
   Opm.ToStateVector(), turned to RTN              386.8      329.3      109.5     0.1000     0.1000     0.1000
   Opm.ToSpacecraft(), after 1 day               12743.5   106004.0       86.7   140.0060     0.1895     0.1280
   the covariance turned first, after 1 day       4309.2    34875.1       86.2    46.1532     0.5999     0.1170
+  read as RSW_ROTATING, after 1 day              6760.9    55075.3       86.2    72.9236     0.2079     0.1170
 
 TEME of 2026-12-23T12:00:00 UTC against the TEME of another REF_FRAME_EPOCH, largest shift of a position at 6800 km:
   2026-12-16T12:00:00Z  34 m

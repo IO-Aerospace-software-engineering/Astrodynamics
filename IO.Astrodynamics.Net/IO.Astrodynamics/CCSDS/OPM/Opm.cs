@@ -225,7 +225,8 @@ public class Opm
     /// <returns>A new StateVector instance with the OPM data.</returns>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS. Or the
     /// covariance cannot be turned into the frame of the state (<see cref="CovarianceMatrix.ToStateCovariance"/>): a
-    /// <c>COV_REF_FRAME</c> the library does not know, named in the message, or local axes about a rectilinear state. The state
+    /// <c>COV_REF_FRAME</c> the library does not know, named in the message, or local axes about a rectilinear state, or
+    /// <c>TNW_ROTATING</c> about an observer whose GM is not finite and above 0. The state
     /// alone is that of the OPM rebuilt without its covariance:
     /// <c>new Opm(opm.Header, opm.Metadata, new OpmData(opm.Data.StateVector)).ToStateVector()</c>.</exception>
     /// <exception cref="ArgumentException">
@@ -253,7 +254,7 @@ public class Opm
     /// <para>
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
     /// (<see cref="CovarianceMatrix.ToStateCovariance"/>): <c>RTN</c>, <c>RSW</c> and <c>TNW</c> are turned on the inertial
-    /// state, any other frame by the Jacobian of the change of frame; without <c>COV_REF_FRAME</c>, or in the frame of the
+    /// state, the velocity terms relative to the turning axes for <c>RSW_ROTATING</c> and <c>TNW_ROTATING</c>, any other frame by the Jacobian of the change of frame; without <c>COV_REF_FRAME</c>, or in the frame of the
     /// state, the terms are those of the message. Before 13.1.0 the matrix was attached as the message gives it, whatever its
     /// frame.
     /// </para>
@@ -313,7 +314,8 @@ public class Opm
     /// A delta-V in an inertial frame (<c>ICRF</c>, <c>EME2000</c>, <c>GCRF</c>, <c>TEME</c>, <c>ECLIPJ2000</c>, or any frame
     /// SPICE knows that does not rotate relative to the ICRF) is turned to the ICRF at its ignition, on <see cref="DeltaVAxes.Icrf"/>.
     /// The local axes stay as the message gives them, <see cref="DeltaVAxes.Rtn"/> for <c>RTN</c> and <c>RSW</c> and
-    /// <see cref="DeltaVAxes.Tnw"/> for <c>TNW</c>: they need the state at the burn, which
+    /// <see cref="DeltaVAxes.Tnw"/> for <c>TNW</c>, their versions <c>_INERTIAL</c> and <c>_ROTATING</c> of the SANA registry
+    /// (<c>RSW</c> and <c>TNW</c> only) included, a delta-V being the same vector in both: they need the state at the burn, which
     /// <see cref="OpmManeuver.DeltaVIn"/> takes.
     /// </para>
     /// <para>

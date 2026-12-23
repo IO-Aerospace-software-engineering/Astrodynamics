@@ -112,7 +112,7 @@ A term of the covariance (`CX_X` ... `CZ_DOT_Z_DOT`, km², km²/s, km²/s²) who
 and `new CovarianceMatrix(...)` and its factories `ArgumentOutOfRangeException` naming the term
 ([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)): `ToMatrixWithUnitConversion` gave ±Infinity before 11.0.0.
 `CovarianceMatrix.ToStateCovariance(state)` gives the covariance in m², m²/s and m²/s² turned from its `COV_REF_FRAME`
-(`RTN`, `RSW`, `TNW` or a frame the library knows) into the frame of a state, such as the osculating state of the
+(`RTN`, `RSW`, `TNW`, the inertial and rotating versions of the last two, or a frame the library knows) into the frame of a state, such as the osculating state of the
 message's TLE, `omm.ToTle().ToOsculating()`, in TEME; without `COV_REF_FRAME` the state must be in the `REF_FRAME` of the
 message, the terms being returned as they are. The rules are those of [an OPM](opm.md#the-covariance)
 ([#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). `ToTle` throws `InvalidOperationException`

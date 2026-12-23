@@ -12,13 +12,14 @@ public enum DeltaVAxes
     Icrf,
 
     /// <summary>
-    /// Radial, transverse, normal (CCSDS <c>RTN</c>, or <c>RSW</c>): R = r / |r|, N = (r × v) / |r × v|, T = N × R, the
+    /// Radial, transverse, normal (CCSDS <c>RTN</c>, <c>RSW</c>, <c>RSW_INERTIAL</c> or <c>RSW_ROTATING</c>, one vector whether the
+    /// axes turn or not): R = r / |r|, N = (r × v) / |r × v|, T = N × R, the
     /// velocity of a circular orbit.
     /// </summary>
     Rtn,
 
     /// <summary>
-    /// Along the velocity (CCSDS <c>TNW</c>): T = v / |v|, W = (r × v) / |r × v| normal to the orbit, N = W × T in the plane
+    /// Along the velocity (CCSDS <c>TNW</c>, <c>TNW_INERTIAL</c> or <c>TNW_ROTATING</c>): T = v / |v|, W = (r × v) / |r × v| normal to the orbit, N = W × T in the plane
     /// of the orbit, toward the centre on a circular orbit.
     /// </summary>
     Tnw,

@@ -353,8 +353,8 @@ burn, about the centre of the orbit.
 | Value | Description |
 |-------|-------------|
 | `Icrf` | The axes of the ICRF |
-| `Rtn` | Radial, transverse, normal: R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R (CCSDS `RTN` and `RSW`) |
-| `Tnw` | Along the velocity: T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T (CCSDS `TNW`) |
+| `Rtn` | Radial, transverse, normal: R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R (CCSDS `RTN`, `RSW`, `RSW_INERTIAL` and `RSW_ROTATING`) |
+| `Tnw` | Along the velocity: T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T (CCSDS `TNW`, `TNW_INERTIAL` and `TNW_ROTATING`) |
 | `Other` | Axes the library does not convert, a rotating frame or one it does not know, the components as given |
 
 ## InstrumentShape

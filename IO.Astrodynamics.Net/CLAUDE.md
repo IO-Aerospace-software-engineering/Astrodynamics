@@ -291,7 +291,7 @@ The `IO.Astrodynamics.Ccsds` namespace provides full support for CCSDS Orbit Par
 - `OpmData`, `OpmStateVector`, `OpmKeplerianElements`, `OpmMetadata`: Data structures
 - `OpmManeuverParameters`: Maneuver data (epoch, duration, delta-V, delta-mass)
 - `OpmUserDefinedParameters`: Custom user-defined parameters
-- `CovarianceMatrix`: 6x6 position-velocity covariance in CCSDS format; `ToStateCovariance(state)` turns it from its `COV_REF_FRAME` (RTN, RSW, TNW or a frame the library knows, another throwing `InvalidOperationException`) into the frame of a state, in SI units, as `Opm.ToStateVector()` does since 13.1.0 (#1056)
+- `CovarianceMatrix`: 6x6 position-velocity covariance in CCSDS format; `ToStateCovariance(state)` turns it from its `COV_REF_FRAME` (RTN, RSW, TNW, RSW_INERTIAL, RSW_ROTATING, TNW_INERTIAL, TNW_ROTATING or a frame the library knows, another throwing `InvalidOperationException`) into the frame of a state, in SI units, as `Opm.ToStateVector()` does since 13.1.0 (#1056)
 - `OpmManeuver`: a maneuver in SI units on `DeltaVAxes`, from `Opm.GetManeuvers()`; `DeltaVIn(state)` its delta-V in the frame of a state (#1056)
 
 **Loading and Saving OPM**

@@ -22,6 +22,13 @@ var window = new Window(state.Epoch, TimeSpan.FromDays(1));
 After("Opm.ToSpacecraft(), after 1 day", opm.ToSpacecraft(-1001));
 After("the covariance turned first, after 1 day", new Spacecraft(-1002, "TURNED", 500, turned));
 
+// The same terms read as RSW_ROTATING, turned by hand: a velocity error u on the turning axes is u + w x p in inertial space
+double rate = state.Position.Cross(state.Velocity).Magnitude() / Math.Pow(state.Position.Magnitude(), 2);
+var toInertial = Matrix.Create(6, 6, (i, j) => i == j ? 1 : (i, j) == (3, 1) ? -rate : (i, j) == (4, 0) ? rate : 0);
+var rotating = state.RotateCovarianceFromRtn(toInertial * given * toInertial.Transpose());
+After("read as RSW_ROTATING, after 1 day", new Spacecraft(-1003, "ROTATING", 500,
+    new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, rotating)));
+
 Console.WriteLine();
 Console.WriteLine("TEME of 2026-12-23T12:00:00 UTC against the TEME of another REF_FRAME_EPOCH, largest shift of a position at 6800 km:");
 var ofDate = Frame.TEME.GetStateOrientationToIcrf(Time.Parse("2026-12-23T12:00:00Z")).Rotation;

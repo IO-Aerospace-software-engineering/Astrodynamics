@@ -77,7 +77,7 @@ public class CovarianceMatrix
     /// Gets the reference frame for the covariance matrix.
     /// </summary>
     /// <remarks>
-    /// Optional. Common values: "RTN" (Radial-Transverse-Normal), "TNW", "ICRF".
+    /// Optional. Common values: "RTN" (Radial-Transverse-Normal), "TNW", "RSW_ROTATING", "ICRF".
     /// If not specified, the covariance is in the same frame as the state.
     /// </remarks>
     public string ReferenceFrame { get; }
@@ -335,12 +335,17 @@ public class CovarianceMatrix
     /// a frame nothing is checked: to have the covariance in another frame than <c>REF_FRAME</c>, give it to the state of the
     /// message and turn that state (<see cref="StateVector.ToFrame(Frame)"/>). <see cref="Opm.ToStateVector"/> does it for a
     /// TEME of another date;</item>
-    /// <item><c>RTN</c> or <c>RSW</c>: R = r/|r|, N = (r × v)/|r × v|, T = N × R; <c>TNW</c>: T = v/|v|,
-    /// W = (r × v)/|r × v|, N = W × T. The axes are those of the inertial position and velocity, and the velocity terms the
+    /// <item><c>RTN</c>, <c>RSW</c> or <c>RSW_INERTIAL</c>: R = r/|r|, N = (r × v)/|r × v|, T = N × R; <c>TNW</c> or
+    /// <c>TNW_INERTIAL</c>: T = v/|v|, W = (r × v)/|r × v|, N = W × T. The axes are those of the inertial position and velocity, and the velocity terms the
     /// inertial ones along them, without the rotation rate of the axes, as the covariance of a CDM
     /// (<see cref="StateVector.RotateCovarianceFromRtn"/>): the inertial version of these frames, CCSDS 502.0-B-3 (annex B5)
-    /// not saying which version a bare name is. For a state in a rotating frame (ITRF), the axes are taken on the
+    /// not saying which version a bare name is (decided by S. Guillet, 2026-12-23). For a state in a rotating frame (ITRF), the axes are taken on the
     /// state in ICRF and the covariance is then carried into its frame;</item>
+    /// <item><c>RSW_ROTATING</c> or <c>TNW_ROTATING</c>: the same axes, the velocity terms relative to the axes as they turn. A
+    /// position error p and a velocity error u on them give the inertial velocity error u + ω × p, ω along r × v of
+    /// magnitude |r × v|/|r|² (RSW) or GM |r × v|/(|r|³ |v|²) (TNW, the rate of the direction of the velocity), those of the
+    /// two-body motion about the observer. ω is taken as exact, that of the state given: its own dependence on the
+    /// errors of the state is left out;</item>
     /// <item>any other frame the library knows, inertial or rotating: the Jacobian of the change of frame at the epoch of the
     /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>,
     /// <c>EME2000</c> and <c>GCRF</c> are <see cref="Frame.ICRF"/>, an ITRF name the Earth's body-fixed frame of the
@@ -350,7 +355,8 @@ public class CovarianceMatrix
     /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     /// The library does not know the frame of <c>COV_REF_FRAME</c>, which the message names, or the frame of the state. Or
-    /// the axes are local and the state, rectilinear (r × v = 0) or not finite, defines none. Or the data do not give the
+    /// the axes are local and the state, rectilinear (r × v = 0) or not finite, defines none. Or the frame is
+    /// <c>TNW_ROTATING</c> and the GM of the observer of the state is not finite and above 0. Or the data do not give the
     /// orientation of a known frame at the epoch.
     /// </exception>
     public Matrix ToStateCovariance(StateVector state)
@@ -366,8 +372,17 @@ public class CovarianceMatrix
         {
             RequireKnown(state.Frame, state, "the state");
             var inertial = state.OnInertialAxes();
-            var axes = CcsdsFrameNames.IsRtn(ReferenceFrame) ? inertial.CreateRtnRotation() : inertial.CreateTnwRotation();
+            bool rtn = CcsdsFrameNames.IsRtn(ReferenceFrame);
+            var axes = rtn ? inertial.CreateRtnRotation() : inertial.CreateTnwRotation();
             var toInertial = Matrix.CreateBlockDiagonal(axes, axes).Transpose();
+            if (CcsdsFrameNames.IsRotating(ReferenceFrame))
+            {
+                // Position errors p and velocity errors u relative to the turning axes: inertial velocity errors u + ω × p, the
+                // change of frame to axes that turn at −ω seen from these, ω along their third axis, the normal of the orbit
+                double rate = rtn ? inertial.RtnRotationRate() : inertial.TnwRotationRate();
+                toInertial = toInertial.Multiply(Matrix.CreateStateTransformationJacobian(Quaternion.Identity, new Vector3(0.0, 0.0, -rate)));
+            }
+
             return Turn(Matrix.TransformCovarianceWithJacobian(covariance, toInertial), inertial.Frame, state);
         }
 

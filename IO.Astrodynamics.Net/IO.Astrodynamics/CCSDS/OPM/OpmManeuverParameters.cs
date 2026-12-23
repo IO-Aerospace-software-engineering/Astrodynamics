@@ -60,7 +60,9 @@ public class OpmManeuverParameters
     /// The axes of the orbit, defined by the inertial position r and velocity v at the burn, or a frame such as "EME2000":
     /// - "RTN" and "RSW", two names of the same axes: R (radial) = r / |r|, N or W (normal) = (r × v) / |r × v|,
     ///   T or S (transverse) = N × R;
-    /// - "TNW": T (tangential) = v / |v|, W (normal to the orbit) = (r × v) / |r × v|, N = W × T, in the plane of the orbit.
+    /// - "TNW": T (tangential) = v / |v|, W (normal to the orbit) = (r × v) / |r × v|, N = W × T, in the plane of the orbit;
+    /// - "RSW_INERTIAL", "RSW_ROTATING", "TNW_INERTIAL" and "TNW_ROTATING" (SANA registry): the same axes, on which a
+    ///   delta-V is the same vector whether they turn or not.
     /// <see cref="Opm.GetManeuvers"/> reads these axes, and turns an inertial frame to the ICRF.
     /// </remarks>
     public string ManRefFrame { get; }
