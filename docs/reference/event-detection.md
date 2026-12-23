@@ -95,6 +95,9 @@ In the step that holds the gate of a detector, `RK78Integrator` bisects [gate, s
 | `ApsidalAlignmentManeuver` | r . (h x p) | `NegativeToPositive` | Nearest intersection |
 | `DeltaVManeuver` | t − date | `NegativeToPositive` | Its date |
 
+On a nearly circular orbit perturbed by J2, a crossing of r . v can be at the other osculating apsis; the burn is then at
+the radius of the state all the same ([impulse maneuvers](impulse-maneuvers.md#the-radius-of-a-burn-at-an-apsis)).
+
 ## Events And The State Transition Matrix
 
 When the propagation integrates the state transition matrix ([Covariance Propagation](covariance-propagation.md)), Φ, Ψ

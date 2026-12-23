@@ -72,7 +72,8 @@ public class DeltaVManeuverTests
 
     private static double Ticks(TimeSystem.Time a, TimeSystem.Time b) => (a.ToTdb().DateTime - b.ToTdb().DateTime).Ticks;
 
-    // Twice the worst of the four cases over Linux x64, Windows and macOS arm64. The labels are ticks: 100 ns of the orbit are 0.8 mm, and the length of a
+    // Twice the worst of the four cases over Linux x64, Windows and macOS arm64. The labels are ticks:
+    // 100 ns of the orbit are 0.8 mm, and the length of a
     // window is a whole number of them
     private const double DeltaVError = 4.5e-9, BurnPosition = 2.1e-3, BurnVelocity = 2.2e-6, EndPosition = 4.2e-4, EndVelocity = 4.2e-7;
     private const double CovarianceError = 2.4e-10, FuelError = 1e-13, WindowError = 1e-7;
@@ -184,6 +185,36 @@ public class DeltaVManeuverTests
             var executed = Assert.Single(spacecraft.Propagate(new Window(start, TimeSpan.FromSeconds(400.0)), Verlet(step)).Maneuvers);
             Assert.InRange(Ticks(executed.Epoch, date), -1.0, 1.0);
         }
+    }
+
+    [Fact]
+    public void AReadAtTheLabelOfTheBurn_InAnyScale_IsAfterIt_AndAtTheDateNotAlways()
+    {
+        // The label can be one tick after the date given (#1053 is the read at the label in another scale)
+        int reads = 0, before = 0, later = 0;
+        foreach (var scale in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.TDB })
+        {
+            for (int k = 0; k < 60; k++)
+            {
+                var spacecraft = Leo(-77026);
+                var date = (Start + TimeSpan.FromSeconds(100.0 + 57.1234567 * k)).ConvertTo(scale);
+                spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
+                var solution = spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(1.0)), new PropagationOptions());
+                var executed = Assert.Single(solution.Maneuvers);
+                var after = solution.GetStateVector(executed.Epoch).Velocity;
+                foreach (var read in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.TDB })
+                {
+                    Assert.True((solution.GetStateVector(executed.Epoch.ConvertTo(read)).Velocity - after).Magnitude() < 1.0);
+                }
+
+                reads++;
+                later += Ticks(executed.Epoch, date) > 0.0 ? 1 : 0;
+                before += (solution.GetStateVector(date).Velocity - after).Magnitude() > 50.0 ? 1 : 0;
+            }
+        }
+
+        _output.WriteLine($"MEASURE F reads at the date: {before} of {reads} before the burn, its label a tick after the date in {later}");
+        Assert.True(before <= later, $"{before} {later}");
     }
 
     [Theory]

@@ -206,19 +206,69 @@ radii were accepted, and 1000e3 m, an altitude given for a radius, put the apoge
 
 ## Concrete Maneuvers
 
+### The radius of a burn at an apsis
+
+`ApogeeHeightManeuver`, `PerigeeHeightManeuver`, `PhasingManeuver` and `CombinedManeuver` fire where r . v crosses zero, at
+an apsis of the osculating orbit, and burn at the radius of the state there
+([#1054](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1054), approved by S. Guillet,
+2026-12-23, for the first two; the other two made the same assumption).
+
+The crossing direction gives the apsis on an unperturbed orbit: r . v goes from negative to positive at the perigee, from
+positive to negative at the apogee. On a nearly circular orbit perturbed by J2 it does not: the osculating apsides turn
+faster than the spacecraft, and r . v crosses zero in the direction of the perigee at the osculating apogee too, and the
+other way round. The maneuver fires there all the same, and since r . v = 0 the radius of the state is that of the apsis it
+is at, whichever it is: the opposite apsis is then the target. "Perigee" and "apogee" below and in the
+[g-function table](event-detection.md#maneuver-g-functions) name the apsis of an orbit whose eccentricity is well above
+the one J2 gives it, about 1e-3 in low Earth orbit.
+
+Before 13.1.0 the radius was that of the expected osculating apsis, a(1 − e) or a(1 + e). Over orbits of a = 6928 km, e
+from 1e-4 to 5e-3 and i of 51.6° and 98°, with EGM2008 to degree 10, the largest error after the burn, and the largest
+change of the ΔV vector (the burn can change sign):
+
+| Maneuver | Burns | Error | Before 13.1.0 | Since | ΔV moved by |
+|----------|-------|-------|---------------|-------|-------------|
+| `ApogeeHeightManeuver`, +200 km | 768 | the apogee radius | 93 km | 8e-9 m | 24 m/s |
+| `PerigeeHeightManeuver`, −200 km | 768 | the perigee radius | 42 km | 7e-9 m | 12 m/s |
+| `CombinedManeuver`, −200 km, same inclination | 311 | the perigee radius | 209 km | 7e-7 m | 234 m/s |
+| `PhasingManeuver`, two revolutions | 24 | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m | 3 m/s (768 burns) |
+
+With a plane change, `CombinedManeuver` keeps Ω and the argument of latitude, so a burn away from the node is not exactly
+at an apsis of the new orbit: the perigee is up to 0.06 m off for 0.5° in these runs, as before 13.1.0.
+
+Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
+`CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
+exactly at the apsis, so its burns move there too: by 1.8 mm/s for an apogee raised from an orbit of e = 0.48 at a step of
+1 s, whose apogee is then 0.5 m from its target instead of 5.2 m, and for `CombinedManeuver` on an orbit of e = 0.1 by
+0.03 m/s at 1 s and 0.5 m/s at 10 s, its ΔV then that of `PerigeeHeightManeuver` and nearer the burn of RK7(8). The
+flight-path angle at the burn is kept: the velocity stays along the motion, in the new plane for `CombinedManeuver`.
+
+The state given to `ComputeDeltaV` is the state at the impulse, r . v = 0 for these four maneuvers. A preview at another
+state takes the radius of that state too, where it took the osculating apsis before: `PhasingManeuver` gave the ΔV of the
+perigee whatever the state. Read the state at the burn first (`ExecutedManeuver.Epoch`, or the orbit at its apsis). A
+`PhasingManeuver` for which no phasing orbit exists at the radius of the state throws `InvalidOperationException`.
+
+A target on the other side of the burn is not refused, before as since: the burn is at an apsis, and the target radius is
+always the other one. An apogee asked below the radius of the burn becomes the perigee of the orbit, whose apogee is the
+radius of the burn, and a perigee asked above it becomes the apogee. Compare the target with the radius of the burn
+(`ExecutedManeuver.Epoch` read in the solution) when the direction matters.
+
 ### ApogeeHeightManeuver
 
 Moves the apogee, up or down, to `TargetApogeeRadius` (`TargetApogee` before 11.0.0), a radius in metres from the
-centre of `ManeuverCenter` (not an altitude: R + h for an altitude h), at or above its equatorial radius. Fires at perigee (r . v crosses zero from negative to positive).
+centre of `ManeuverCenter` (not an altitude: R + h for an altitude h), at or above its equatorial radius. Fires at perigee (r . v crosses zero from
+negative to positive), and burns at the [radius of the state](#the-radius-of-a-burn-at-an-apsis).
 
 ### PerigeeHeightManeuver
 
 Moves the perigee, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight` before 11.0.0), a radius in metres from
-the centre of `ManeuverCenter` (not an altitude). Fires at apogee (r . v crosses zero from positive to negative).
+the centre of `ManeuverCenter` (not an altitude). Fires at apogee (r . v crosses zero from positive to negative), and burns
+at the [radius of the state](#the-radius-of-a-burn-at-an-apsis).
 
 ### PhasingManeuver
 
-Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positive).
+Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positive); at the osculating
+[apogee of a nearly circular orbit](#the-radius-of-a-burn-at-an-apsis), "perigee" and r_p below read "apogee" and r_a, and
+λ_sc(burn) is Ω + ω + π.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
 it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
@@ -236,7 +286,7 @@ the target:
 | `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft | `targetOrbit.TrueLongitude(burn epoch)` | the target orbit's |
 | `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude`, in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
 
-With a true longitude, Δθ = λ − λ_sc(burn), and since the burn is at the perigee λ_sc(burn) is the longitude of the
+With a true longitude, Δθ = λ − λ_sc(burn), and for a burn at the perigee λ_sc(burn) is the longitude of the
 perigee Ω + ω: λ − (Ω + ω) is the phase of the target ahead of the spacecraft along its orbit, taken modulo 2π. For
 instance, with a perigee longitude of 80°, 110° asks to catch up a target 30° ahead, 50° to let a target 30° behind
 catch up. `TargetTrueLongitude` holds the value given, NaN for the target-orbit constructor. Before 11.0.0 the
@@ -247,7 +297,8 @@ true-longitude constructor threw `NullReferenceException` at its burn (#588).
 Combined plane and perigee change: the perigee moves, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight`
 before 11.0.0), a radius in metres from the centre of the maneuver centre (not an altitude), and the inclination to
 `TargetInclination`, in [0, π]. Fires at apogee (r . v,
-positive to negative) with an additional precondition that the apogee is aligned with the ascending node. Its target
+positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition
+that the apogee is aligned with the ascending node. Its target
 orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the current orbit's, which no result read
 (#677).
 
@@ -261,7 +312,7 @@ Rotates the line of apsides. Fires at the nearest orbit intersection point using
 
 ### DeltaVManeuver
 
-A burn of a given delta-V at a given date (since 13.1.0, [#1064](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1064)): a burn already decided, of an operations plan or of an OPM
+A burn of a given delta-V at a given date (since 13.1.0, [#1064](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1064), its name and signature decided by S. Guillet, 2026-12-23): a burn already decided, of an operations plan or of an OPM
 ([The maneuvers of a message](opm.md#the-maneuvers-of-a-message)). `Epoch` is the date as given, `Components` the delta-V
 in m/s on `Axes`, one of [`DeltaVAxes`](enumerations.md#deltavaxes): `Icrf`, or `Rtn` and `Tnw`, the local axes of the state
 at the burn about the maneuver centre. `DeltaV` is the vector of the last run in the frame of the propagation, as for every
@@ -291,17 +342,19 @@ way, `ThrustWindow.StartDate` of the executed maneuver is the ignition, which `T
 
 **Precision.** `RK78Integrator` burns at the date to one tick (100 ns), the rounding of the date and of the labels of the
 propagation, in whatever scale the date is. `VVIntegrator` burns at the first end of a step at or after the date, as for
-every maneuver, and at the end of the first step for a date at the start: up to one step late, 1 s by default. Give it a
+every maneuver, and at the end of the first step for a date at the start: up to one step late, 1 s by default (decided by S. Guillet, 2026-12-23: a burn inside the step would change the propagation). Give it a
 date on its steps, or use RK7(8). An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
 off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
 date, or the run throws for a date at its very end.
 
-Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, rather than at the date: one tick apart,
-the state may be that before the burn ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)).
+Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
+([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). The date given can be before that
+label, by one tick with RK7(8) and by up to a step with Velocity-Verlet, and a read there gives the state before the burn: in
+72 of 240 burns measured with RK7(8), at dates in UTC, TT, TAI and TDB.
 
 **A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
 date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the
-burn, its date and its spacecraft:
+burn, its date and its spacecraft (decided by S. Guillet, 2026-12-23):
 
 | The date is | The run stops |
 |-------------|---------------|
@@ -313,7 +366,7 @@ burn, its date and its spacecraft:
 The spacecraft is then as after any run that throws: re-armed, without a solution. A date after the end of the window is not
 an error: the burn stays in the plan, not executed, as every maneuver, and a longer run executes it.
 
-A window that ends up to 4 ms after the date delays the burn to its end instead. Holds count TT seconds about the Earth and
+A window that ends up to 4 ms after the date delays the burn to its end instead (decided by S. Guillet, 2026-12-23). Holds count TT seconds about the Earth and
 TDB seconds elsewhere (#547), so an attitude held up to the date ends beside it when the date is in the other scale: TDB − TT
 varies by at most 3.4 ms, 0.05 ms over three days. `VVIntegrator` executing a burn up to a step late moves the end of its
 hold as much: leave a step between that end and the next date.

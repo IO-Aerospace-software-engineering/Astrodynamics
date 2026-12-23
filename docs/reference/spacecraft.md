@@ -290,7 +290,8 @@ the same step waits for it ([Thread Safety](../guides/thread-safety.md#the-lock-
 
 ### Impulses, arcs and tables { #the-stored-states-across-an-impulse }
 
-An impulse is a jump of the velocity at its epoch tc. A read at tc gives the state after it, as
+An impulse is a jump of the velocity at its epoch tc. A read at tc gives the state after it, tc given in any scale
+([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)), as
 `PropagationSolution.GetStateVector`, SPICE (the later segment of an SPK) and GMAT's ephemeris give it, and a read
 between two impulses within 2 µs the state of the solution between them (#955; before 12.0.0 the state after both,
 below). The SPK the spacecraft writes is split into **arcs** at each impulse
