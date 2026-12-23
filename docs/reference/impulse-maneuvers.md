@@ -340,17 +340,21 @@ f = 1/x + 1/ln(1 − x) for x the fraction of the mass burned, which half the du
 dt u/12 early, u = Δv/(Isp g0), 2.2 ms for the 7.3 s of 11 m/s at 300 s of Isp, 2.9 s for the 255 s of 401 m/s. The other
 way, `ThrustWindow.StartDate` of the executed maneuver is the ignition, which `ToOpmManeuverParameters` writes.
 
-**Precision.** `RK78Integrator` burns at the date to one tick (100 ns), the rounding of the date and of the labels of the
-propagation, in whatever scale the date is. `VVIntegrator` burns at the first end of a step at or after the date, as for
+**Precision.** `RK78Integrator` burns at the date, in whatever scale it is given, at the start and at the end of the window
+included. `VVIntegrator` burns at the first end of a step at or after the date, as for
 every maneuver, and at the end of the first step for a date at the start: up to one step late, 1 s by default (decided by S. Guillet, 2026-12-23: a burn inside the step would change the propagation). Give it a
 date on its steps, or use RK7(8). An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
 off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
 date, or the run throws for a date at its very end.
 
-Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
-([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). The date given can be before that
-label, by one tick with RK7(8) and by up to a step with Velocity-Verlet, and a read there gives the state before the burn: in
-72 of 240 burns measured with RK7(8), at dates in UTC, TT, TAI and TDB.
+`ExecutedManeuver.Epoch`, the TDB label of the burn, is the date given with RK7(8) and for a date on a step of
+Velocity-Verlet, and a read of the solution there, or at the date in any time scale, gives the state after the burn
+([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053), [#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081);
+in 13.1.0 the label was a tick, 100 ns, beside the date in about 60 % of the burns, and always at the start of the window, and
+a read at the date gave the state before the burn in about 27 % of them). Two exceptions: a burn that Velocity-Verlet makes at
+the end of a step is after its date, up to a step, and a read at the date is before it; and about 2 dates in a million, in UTC,
+TT, TAI or GPS, have no TDB label of the same tick, their burn at the nearest one. Read at `ExecutedManeuver.Epoch` where
+either matters.
 
 **A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
 date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the

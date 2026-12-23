@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **A `DeltaVManeuver` is executed at its date, and a read at the date gives the state after the burn** ([#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081)): in 13.1.0 the label of the burn, `ExecutedManeuver.Epoch`, was a tick (100 ns) beside the date in about 60 % of the burns with RK7(8), and one tick after it for every burn at the start of the window, and a read of the solution at the date gave the state before the burn in about 27 % of them, and in all of those at the start; so did the dates on a step of Velocity-Verlet (25 to 31 % and 12 to 17 % about the Earth). A burn moves by one tick at most: 0.5 mm at most after 30 min in LEO in the cases measured; the other maneuvers are bit for bit those of 13.1.0. About 2 dates in a million, in UTC, TT, TAI or GPS, have no TDB label of the same tick and stay one beside it ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.

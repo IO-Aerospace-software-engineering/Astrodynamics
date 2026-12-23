@@ -24,4 +24,11 @@ internal interface IGatedEventDetector : IEventDetector
     /// (the node of <see cref="Maneuver.PlaneAlignmentManeuver"/>).
     /// </summary>
     double EvaluateOpen(StateVector state);
+
+    /// <summary>
+    /// The epoch of the crossing when it is known before the search, the date of a
+    /// <see cref="Maneuver.DeltaVManeuver"/>; null for a crossing the integrators locate on the g-function. The g-function of a
+    /// date is zero over the ticks its label is known to, so a search on it ends a tick from the date (#1081).
+    /// </summary>
+    Time? Date => null;
 }

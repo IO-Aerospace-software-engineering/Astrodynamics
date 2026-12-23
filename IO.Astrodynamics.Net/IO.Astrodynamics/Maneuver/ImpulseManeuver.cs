@@ -88,6 +88,12 @@ namespace IO.Astrodynamics.Maneuver
         internal virtual double ComputeEventValueAtSearchStart(StateVector localState) => ComputeEventValueInRun(localState);
 
         /// <summary>
+        /// The epoch of the crossing when the maneuver knows it before the search, null otherwise: the date of a
+        /// <see cref="DeltaVManeuver"/>, at which the integrators place its burn (#1081).
+        /// </summary>
+        internal virtual Time? EventDate => null;
+
+        /// <summary>
         /// Optional precondition check at event time (default: true).
         /// Override for maneuvers with additional constraints (e.g., CombinedManeuver).
         /// </summary>
