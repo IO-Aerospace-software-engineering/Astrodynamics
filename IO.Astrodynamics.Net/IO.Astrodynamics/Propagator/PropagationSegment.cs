@@ -164,6 +164,11 @@ public sealed class PropagationSegment
     internal int StepCapacity => _steps.Capacity;
 
     /// <summary>
+    /// Releases the capacity reserved beyond the accepted steps, for a segment that an event ended.
+    /// </summary>
+    internal void TrimExcess() => _steps.TrimExcess();
+
+    /// <summary>
     /// Add an accepted step to this segment; internal since 11.0.0 (decision 55 of #668).
     /// </summary>
     internal void AddStep(in AcceptedStep step)

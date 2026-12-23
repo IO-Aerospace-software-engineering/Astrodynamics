@@ -82,20 +82,7 @@ public class ManeuverSolver : ICategorySolver
 
         var start = propagationCase.Window.StartDate;
         var initialState = spacecraft.InitialOrbitalParameters.ToStateVector();
-        var maneuvers = new List<ImpulseManeuver>();
-        for (int k = 0; k < chain.Steps.Count; k++)
-        {
-            // The hold of step k is the earliest epoch of step k + 1 after its burn; the minimum epoch of the first step
-            // the start plus its earliest epoch, in TT seconds
-            var minimumEpoch = TerrestrialSeconds.After(start, k == 0 ? chain.Steps[0].EarliestAfterPreviousS : 0.0);
-            var hold = TimeSpan.FromSeconds(k + 1 < chain.Steps.Count ? chain.Steps[k + 1].EarliestAfterPreviousS : 0.0);
-            maneuvers.Add(CreateManeuver(chain.Steps[k], center, initialState, minimumEpoch, hold, engine));
-        }
-
-        spacecraft.SetManeuvers(maneuvers.ToArray());
-
-        var solution = spacecraft.Propagate(propagationCase.Window,
-            PropagatorSolver.Options(propagationCase));
+        var (maneuvers, solution) = Propagate(chain.Steps, center, initialState, engine, propagationCase, start);
 
         var outputs = new Dictionary<string, object>();
         double mass = initialMass;
@@ -142,6 +129,57 @@ public class ManeuverSolver : ICategorySolver
         return outputs;
     }
 
+    // Propagates the chain, again while the plane at the burn of an apsidal_alignment step moves that burn: its target lies in
+    // the current plane, that of the orbit just before the burn, which the field turns from the start on (spec.md section
+    // 13.1). The orbit before the burn does not depend on the target, so each pass corrects the plane by what the plane turns
+    // over the change of the burn's epoch, about 1e-3 of the change before
+    private static (List<ImpulseManeuver> Maneuvers, PropagationSolution Solution) Propagate(IReadOnlyList<ManeuverStep> steps, CelestialBody center,
+        StateVector initialState, Engine engine, PropagationCase propagationCase, Time start)
+    {
+        var planes = Enumerable.Repeat(initialState, steps.Count).ToArray();
+        for (int pass = 0; pass < MaximumPasses; pass++)
+        {
+            var maneuvers = new List<ImpulseManeuver>();
+            for (int k = 0; k < steps.Count; k++)
+            {
+                // The hold of step k is the earliest epoch of step k + 1 after its burn; the minimum epoch of the first step
+                // the start plus its earliest epoch, in TT seconds
+                var minimumEpoch = TerrestrialSeconds.After(start, k == 0 ? steps[0].EarliestAfterPreviousS : 0.0);
+                var hold = TimeSpan.FromSeconds(k + 1 < steps.Count ? steps[k + 1].EarliestAfterPreviousS : 0.0);
+                maneuvers.Add(CreateManeuver(steps[k], center, initialState, minimumEpoch, hold, engine, planes[k]));
+            }
+
+            propagationCase.Spacecraft.SetManeuvers(maneuvers.ToArray());
+            var solution = propagationCase.Spacecraft.Propagate(propagationCase.Window, PropagatorSolver.Options(propagationCase));
+
+            bool settled = true;
+            for (int k = 0; k < steps.Count; k++)
+            {
+                if (steps[k].Type != ManeuverStepType.ApsidalAlignment || !maneuvers[k].ThrustWindow.HasValue)
+                {
+                    continue;
+                }
+
+                var segment = BurnSegment(solution, maneuvers[k].ThrustWindow.Value.StartDate);
+                var first = segment.Steps[0];
+                var before = new StateVector(first.StartPosition, first.StartVelocity - maneuvers[k].DeltaV, center, segment.BaseEpoch,
+                    initialState.Frame);
+                settled &= pass > 0 && System.Math.Abs((before.Epoch - planes[k].Epoch).TotalSeconds) <= SameEpochSeconds;
+                planes[k] = before;
+            }
+
+            if (settled)
+            {
+                return (maneuvers, solution);
+            }
+        }
+
+        throw new InvalidOperationException($"The plane at the burn of an apsidal_alignment step did not settle in {MaximumPasses} propagations.");
+    }
+
+    // The propagations of a chain with an apsidal_alignment step: two on a point mass, three or four with a field
+    private const int MaximumPasses = 20;
+
     /// <summary>The fields of a burn of a golden (spec.md section 13.1).</summary>
     internal static readonly string[] BurnFields = { "elapsed_s", "position_km", "delta_v_km_s", "mass_after_kg" };
 
@@ -151,16 +189,18 @@ public class ManeuverSolver : ICategorySolver
     /// </summary>
     /// <param name="step">The step.</param>
     /// <param name="center">The central body, whose kernel GM the closed forms take.</param>
-    /// <param name="initialState">The state at the start: the plane of an <c>apsidal_alignment</c> target and the
-    /// frame and epoch of the target orbits.</param>
+    /// <param name="initialState">The state at the start: the frame and epoch of the target orbits.</param>
     /// <param name="minimumEpoch">The earliest epoch given to the maneuver.</param>
     /// <param name="hold">Its hold, the earliest epoch of the next step after its burn; a phasing maneuver takes none, its
     /// burn setting 0.9 N T2 (decision 51 of #668).</param>
     /// <param name="engine">The engine of the spacecraft.</param>
+    /// <param name="planeState">The state whose plane an <c>apsidal_alignment</c> target takes, that just before its burn; null
+    /// for the initial state.</param>
     /// <exception cref="ArgumentException">An unknown type.</exception>
     internal static ImpulseManeuver CreateManeuver(ManeuverStep step, CelestialBody center, StateVector initialState, Time minimumEpoch,
-        TimeSpan hold, Engine engine)
+        TimeSpan hold, Engine engine, StateVector planeState = null)
     {
+        planeState ??= initialState;
         var epoch = initialState.Epoch;
         var frame = initialState.Frame;
         switch (step.Type)
@@ -176,10 +216,10 @@ public class ManeuverSolver : ICategorySolver
                     center, epoch, frame);
                 return new PlaneAlignmentManeuver(plane, engine, minimumEpoch, hold);
             case ManeuverStepType.ApsidalAlignment:
-                // In the current plane, the plane of the initial state (CheckPlanes): its argument of periapsis from the
-                // ascending node of that plane
+                // In the current plane, that of the orbit just before the burn: its argument of periapsis from the ascending
+                // node of that plane
                 var orbit = new KeplerianElements(UnitConversion.KmToM(step.TargetOrbit.AKm), step.TargetOrbit.E,
-                    initialState.Inclination(), initialState.AscendingNode(), UnitConversion.DegToRad(step.TargetOrbit.ArgpDeg), 0.0,
+                    planeState.Inclination(), planeState.AscendingNode(), UnitConversion.DegToRad(step.TargetOrbit.ArgpDeg), 0.0,
                     center, epoch, frame);
                 return new ApsidalAlignmentManeuver(orbit, engine, minimumEpoch, hold);
             case ManeuverStepType.Phasing:
@@ -198,7 +238,7 @@ public class ManeuverSolver : ICategorySolver
     }
 
     /// <summary>
-    /// An <c>apsidal_alignment</c> target lies in the current plane, which the runner takes from the initial state: no
+    /// An <c>apsidal_alignment</c> target lies in the current plane, which the runner searches from that of the initial state: no
     /// step before it may change the plane.
     /// </summary>
     /// <exception cref="InvalidOperationException">An <c>apsidal_alignment</c> step follows a <c>plane_change</c> or a
@@ -211,7 +251,7 @@ public class ManeuverSolver : ICategorySolver
             if (steps[k].Type == ManeuverStepType.ApsidalAlignment && planeChange != null)
             {
                 throw new InvalidOperationException(
-                    $"The apsidal_alignment step '{steps[k].Label}' follows the step '{planeChange.Label}', which changes the plane: the runner takes the plane of its target from the initial state.");
+                    $"The apsidal_alignment step '{steps[k].Label}' follows the step '{planeChange.Label}', which changes the plane: the runner searches the plane of its target from that of the initial state.");
             }
         }
     }
