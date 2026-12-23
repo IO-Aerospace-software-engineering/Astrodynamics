@@ -56,7 +56,7 @@ public class UntrustedXmlTests
     {
         var message = "The 'a' " + new string('b', UntrustedXml.MaximumMessageLength - 8);
         Assert.Same(message, UntrustedXml.Shorten(message));
-        Assert.Null(UntrustedXml.Shorten(null));
+        Assert.Null(UntrustedXml.Shorten((string)null));
     }
 
     [Fact]
@@ -119,13 +119,94 @@ public class UntrustedXmlTests
         Assert.InRange(Refills(4_000_000), refills, refills + 5);
     }
 
+    // The base class adds the nodes one by one, at the square of their number: 15 GB allocated for 1.6 MB of sections
+    [Fact]
+    public void AStringOfManySectionsIsReadAtTheCostOfItsLength()
+    {
+        const int count = 100_000;
+        var xml = "<a>" + string.Concat(Enumerable.Repeat("<![CDATA[b]]>", count)) + "<c/></a>";
+        using var reader = new UntrustedXmlReader(new StringReader(xml), UntrustedXml.Settings());
+        reader.MoveToContent();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+#pragma warning disable CS0618 // The serializer reads each text through it
+        Assert.Equal(new string('b', count), reader.ReadString());
+#pragma warning restore CS0618
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
+        Assert.Equal("c", reader.Name);
+    }
+
+    [Theory]
+    [InlineData("<a/>")]
+    [InlineData("<a></a>")]
+    [InlineData("<a>b<!---->c</a>")]
+    [InlineData("<a> b<![CDATA[c]]> \n<d/>e</a>")]
+    [InlineData("<a><d/>e</a>")]
+    [InlineData("<a b='c'>d</a>")]
+    public void AStringIsThatOfDotNet(string xml)
+    {
+        static string Read(XmlReader reader)
+        {
+#pragma warning disable CS0618
+            var before = reader.ReadString();
+            reader.MoveToContent();
+            reader.MoveToFirstAttribute();
+            return $"{before}|{reader.ReadString()}|{reader.NodeType}|{reader.Name}|{reader.ReadString()}|{reader.NodeType}";
+#pragma warning restore CS0618
+        }
+
+        using var expected = XmlReader.Create(new StringReader(xml), UntrustedXml.Settings());
+        using var actual = new UntrustedXmlReader(new StringReader(xml), UntrustedXml.Settings());
+        Assert.Equal(Read(expected), Read(actual));
+    }
+
+    // In use by an element or an attribute; one only declared costs its length once
+    [Fact]
+    public void ALongNamespaceInUseIsRefused()
+    {
+        var limit = new string('n', UntrustedXml.MaximumNamespaceLength);
+        foreach (var body in new[] { "<x:b/>", "<b x:c=''/>", "<b d='' x:c=''/>" })
+        {
+            Assert.NotNull(UntrustedXml.Load(new StringReader($"<a xmlns:x='{limit}'>{body}</a>")));
+            var refusal = Assert.Throws<XmlRefusedException>(() => UntrustedXml.Load(new StringReader($"<a xmlns:x='{limit}n'>\n{body}</a>")));
+            Assert.StartsWith("The document uses a namespace whose name is longer than 1000 characters, which is not accepted.", refusal.Message);
+            Assert.Equal((2, 2), (refusal.LineNumber, refusal.LinePosition));
+        }
+
+        Assert.NotNull(UntrustedXml.Load(new StringReader($"<a xmlns:x='{limit}n'><b/></a>")));
+    }
+
+    // The reader of .NET reads the first characters when it is created, before anyone holds the reader to dispose
+    [Fact]
+    public void AFileRefusedAtItsFirstCharacterIsClosed()
+    {
+        foreach (var bytes in new[] { new byte[] { 0x80, 0x3C }, Encoding.UTF8.GetBytes("<?xml version='1.0' encoding='no-such'?><a/>") })
+        {
+            var stream = new MemoryStream(bytes);
+            Assert.Throws<XmlException>(() => new UntrustedXmlReader(new XmlByteReader(stream), UntrustedXml.Settings()));
+            Assert.False(stream.CanRead);
+        }
+    }
+
+    [Fact]
+    public void AnExceptionIsShortenedAlongItsChain()
+    {
+        var text = new string('a', 5000);
+        var kept = new InvalidOperationException("a", new FormatException("b", new XmlException(text)));
+        Assert.Same(kept, UntrustedXml.Shorten(kept));
+
+        var shortened = UntrustedXml.Shorten(new InvalidOperationException("a", new OverflowException("b", new FormatException(text))));
+        Assert.Equal("a", Assert.IsType<InvalidOperationException>(shortened).Message);
+        Assert.Equal("b", Assert.IsType<OverflowException>(shortened.InnerException).Message);
+        Assert.InRange(Assert.IsType<FormatException>(shortened.InnerException!.InnerException).Message.Length, 1000, 2000);
+    }
+
     // The reader is that of .NET, member by member
     [Fact]
     public void TheReaderIsThatOfDotNet()
     {
         const string xml = "<a xmlns:p='u' b='1' p:c='2&amp;3'>\n<p:d/>text</a>";
         static string State(XmlReader r) => string.Join('|', r.NodeType, r.Name, r.LocalName, r.NamespaceURI, r.Prefix, r.Value, r.Depth,
-            r.BaseURI, r.IsEmptyElement, r.AttributeCount, r.EOF, r.ReadState, ((IXmlLineInfo)r).HasLineInfo(),
+            r.BaseURI, r.XmlSpace, r.XmlLang, r.CanReadBinaryContent, r.IsEmptyElement, r.AttributeCount, r.EOF, r.ReadState, ((IXmlLineInfo)r).HasLineInfo(),
             ((IXmlLineInfo)r).LineNumber, ((IXmlLineInfo)r).LinePosition);
         using var expected = XmlReader.Create(new StringReader(xml), UntrustedXml.Settings());
         using var actual = new UntrustedXmlReader(new StringReader(xml), UntrustedXml.Settings());

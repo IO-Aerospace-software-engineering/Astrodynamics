@@ -67,6 +67,11 @@ public class XmlByteReaderTests
         ["ucs-4 3412 with a mark"] = Ucs4("\uFEFF" + Body, 1, 0, 3, 2),
         ["ucs-4 3412"] = Ucs4(Body, 1, 0, 3, 2),
         ["ucs-4 declared"] = Ucs4("\uFEFF<?xml version=\"1.0\" encoding=\"ucs-4\"?>" + Body, 0, 1, 2, 3),
+        ["ucs-4 of several buffers, characters above U+FFFF"] = Ucs4("\uFEFF<a>" + string.Concat(Enumerable.Repeat("x😀", 9000)) + "</a>", 0, 1, 2, 3),
+        ["ucs-4 1234 of several buffers"] = Ucs4("<a>" + string.Concat(Enumerable.Repeat("😀", 9000)) + "</a>", 3, 2, 1, 0),
+        ["utf-8 with a mark, latin-1 declared"] = Bytes("\uFEFF<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<a>b</a>"),
+        ["utf-8 with a mark, ascii declared"] = Bytes("\uFEFF<?xml version=\"1.0\" encoding=\"us-ascii\"?><a>b</a>"),
+        ["invalid byte after a mark"] = Bytes("\uFEFF<abc>", new byte[] { 0xFF }),
         ["latin-1 declared"] = Latin1.GetBytes("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><a>é</a>"),
         ["latin-1 not declared"] = Latin1.GetBytes("<a>\n<b>abc é</b></a>"),
         ["latin-1 declared utf-8"] = Latin1.GetBytes("<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<a>\r\n<b>abc é</b></a>"),
@@ -123,6 +128,40 @@ public class XmlByteReaderTests
         }
     }
 
+    // In the four byte orders, with a declaration or without it, whatever the pieces the stream gives
+    [Fact]
+    public void AnUcs4DocumentIsReadInPieces()
+    {
+        foreach (var order in new int[][] { [3, 2, 1, 0], [0, 1, 2, 3], [2, 3, 0, 1], [1, 0, 3, 2] })
+        {
+            foreach (var declaration in new[] { "", "<?xml version=\"1.0\" encoding=\"ucs-4\"?>" })
+            {
+                var text = declaration + Body;
+                using var reader = new XmlByteReader(new Pieces(Ucs4("\uFEFF" + text, order)));
+                Assert.Equal(text, reader.ReadToEnd());
+
+                var invalid = Ucs4("\uFEFF" + declaration + "<a>\n<b>", order).Concat(order.Select(s => (byte)(0x110000 >> (8 * s)))).ToArray();
+                var exception = Assert.Throws<XmlException>(() => new XmlByteReader(new MemoryStream(invalid)).ReadToEnd());
+                Assert.Equal((2, 4), (exception.LineNumber, exception.LinePosition));
+            }
+        }
+    }
+
+    // A character of three bytes cut by the first buffer, of 64 bytes, and by the next ones
+    [Theory]
+    [InlineData(30)]
+    [InlineData(6000)]
+    [InlineData(20_000)]
+    public void AnInvalidByteAfterCharactersOfSeveralBytesIsAtItsPosition(int length)
+    {
+        foreach (var start in new[] { "<omm>", "<omm>a", "<omm>ab" })
+        {
+            var bytes = Bytes(start, new string('€', length), new byte[] { 0xFF });
+            var exception = Assert.Throws<XmlException>(() => new XmlByteReader(new MemoryStream(bytes)).ReadToEnd());
+            Assert.Equal((1, start.Length + length + 1), (exception.LineNumber, exception.LinePosition));
+        }
+    }
+
     // Around the size of the buffer of this reader and of the first ones of .NET, on one line and on several, with a
     // character of three bytes before the invalid one so that a buffer cuts it
     [Theory]
@@ -171,7 +210,7 @@ public class XmlByteReaderTests
         Assert.Equal(leaveOpen, stream.CanRead);
 
         var refused = new MemoryStream(Documents["unknown encoding"]);
-        Assert.Throws<XmlException>(() => new XmlByteReader(refused, leaveOpen));
+        Assert.Throws<XmlException>(() => new UntrustedXmlReader(new XmlByteReader(refused, leaveOpen), UntrustedXml.Settings()));
         Assert.Equal(leaveOpen, refused.CanRead);
     }
 

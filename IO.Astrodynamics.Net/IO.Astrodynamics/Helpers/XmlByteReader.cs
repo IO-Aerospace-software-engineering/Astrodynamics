@@ -10,8 +10,8 @@ namespace IO.Astrodynamics.Helpers;
 
 /// <summary>
 /// The characters of an XML document given as bytes, decoded as the reader of .NET decodes them: the encoding of the byte
-/// order mark, of the first character or of the XML declaration, UTF-8 without any, an invalid byte an
-/// <see cref="XmlException"/> at its line and position, once the characters before it are read.
+/// order mark, of the first character or of the XML declaration, UTF-8 without any. An invalid byte, a malformed declaration and an
+/// encoding .NET does not know are an <see cref="XmlException"/> of the read that reaches it, the first one for a declaration.
 /// </summary>
 internal sealed class XmlByteReader : TextReader
 {
@@ -19,14 +19,13 @@ internal sealed class XmlByteReader : TextReader
 
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
-    private readonly Decoder _decoder;
     private readonly byte[] _bytes = new byte[BufferSize];
-    private readonly char[] _chars;
+    private Decoder? _decoder;
+    private char[] _chars = [];
     private ReadOnlyMemory<byte> _head;
     private int _position;
     private int _count;
     private bool _end;
-    private bool _started;
 
     // The line and column of the next character to decode, for the error of an invalid byte
     private int _line = 1;
@@ -36,23 +35,10 @@ internal sealed class XmlByteReader : TextReader
 
     /// <param name="stream">The document, read from its current position.</param>
     /// <param name="leaveOpen">Whether the stream stays open when this reader is disposed.</param>
-    /// <exception cref="XmlException">The XML declaration is malformed, or names an encoding the bytes are not in or .NET
-    /// does not know.</exception>
     internal XmlByteReader(Stream stream, bool leaveOpen = false)
     {
         _stream = stream;
         _leaveOpen = leaveOpen;
-        try
-        {
-            var encoding = ReadEncoding();
-            _decoder = encoding.GetDecoder();
-            _chars = new char[encoding.GetMaxCharCount(BufferSize)];
-        }
-        catch
-        {
-            Dispose();
-            throw;
-        }
     }
 
     /// <inheritdoc/>
@@ -95,40 +81,38 @@ internal sealed class XmlByteReader : TextReader
     }
 
     // Decodes the next bytes; false at the end of the document, where the reader of .NET drops an unfinished character, or at
-    // an invalid byte
+    // an error, kept for the next read
     private bool Fill()
     {
         _position = _count = 0;
+        if (_decoder == null && _error == null)
+        {
+            try
+            {
+                var encoding = ReadEncoding();
+                _decoder = encoding.GetDecoder();
+                // The UCS-4 of .NET counts one character per 4 bytes, and gives two above U+FFFF
+                _chars = new char[System.Math.Max(encoding.GetMaxCharCount(BufferSize), BufferSize) + 2];
+            }
+            catch (XmlException ex)
+            {
+                _error = ex;
+            }
+        }
+
         while (_count == 0 && !_end && _error == null)
         {
             var bytes = NextBytes();
             _end = bytes.IsEmpty;
-            try
-            {
-                _count = _decoder.GetChars(bytes, _chars, false);
-            }
-            catch (DecoderFallbackException ex)
-            {
-                _count = DecodeUntilInvalid(bytes);
-                Advance(_chars.AsSpan(0, _count));
-                _error = new XmlException("Invalid character in the given encoding.", ex, _line, _column);
-                break;
-            }
-
+            var invalid = Decode(_decoder!, bytes);
             Advance(_chars.AsSpan(0, _count));
-        }
-
-        if (!_started && _count > 0)
-        {
-            _started = true;
-            if (_chars[0] == '\uFEFF')
+            if (invalid != null)
             {
-                _position = 1;
-                _column--;
+                _error = new XmlException("Invalid character in the given encoding.", invalid, _line, _column);
             }
         }
 
-        return _position < _count || (_count > 0 && Fill());
+        return _count > 0;
     }
 
     private ReadOnlySpan<byte> NextBytes()
@@ -143,23 +127,48 @@ internal sealed class XmlByteReader : TextReader
         return head.Span;
     }
 
-    // The characters before the invalid byte, one byte at a time, as the reader of .NET
-    private int DecodeUntilInvalid(ReadOnlySpan<byte> bytes)
+    // The characters of the bytes, or those before an invalid byte, whose exception it returns: an ArgumentException for the
+    // UCS-4 of .NET, a DecoderFallbackException, which derives from it, for the others
+    private ArgumentException? Decode(Decoder decoder, ReadOnlySpan<byte> bytes)
     {
-        int count = 0;
+        int next = 0;
         try
         {
-            for (int i = 0; i < bytes.Length; i++)
+            // The end of a character the previous bytes cut, so that the rest starts with a character
+            while (_count == 0 && next < bytes.Length)
             {
-                count += _decoder.GetChars(bytes.Slice(i, 1), _chars.AsSpan(count), false);
+                _count = decoder.GetChars(bytes.Slice(next++, 1), _chars, false);
             }
         }
-        catch (DecoderFallbackException)
+        catch (ArgumentException ex)
         {
-            // The invalid byte
+            return ex;
         }
 
-        return count;
+        try
+        {
+            _count += decoder.GetChars(bytes[next..], _chars.AsSpan(_count), false);
+            return null;
+        }
+        catch (ArgumentException)
+        {
+            // One byte at a time below, up to the invalid one, as the reader of .NET
+            decoder.Reset();
+        }
+
+        try
+        {
+            for (; next < bytes.Length; next++)
+            {
+                _count += decoder.GetChars(bytes.Slice(next, 1), _chars.AsSpan(_count), false);
+            }
+
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return ex;
+        }
     }
 
     // The lines end with \n, \r or \r\n
@@ -190,18 +199,26 @@ internal sealed class XmlByteReader : TextReader
     }
 
     // The encoding the reader of .NET takes, asked of it on the XML declaration, or on an element in the encoding of the
-    // first bytes when the document has none
+    // first bytes when the document has none. The document is then decoded from its start, the byte order mark left out as bytes:
+    // a declaration may name another encoding than the mark
     private Encoding ReadEncoding()
     {
         var head = new byte[64];
         head = head[.._stream.ReadAtLeast(head, head.Length, false)];
         var (width, low, hasMark) = Unit(head);
+        int mark = !hasMark ? 0 : width == 1 ? 3 : width;
         var recorder = new Recorder(head, _stream);
-        Stream sample = recorder;
-        if (!StartsWithDeclaration(head.AsSpan(hasMark ? width == 1 ? 3 : width : 0), width, low))
+        Encoding? encoding = null;
+        if (StartsWithDeclaration(head.AsSpan(mark), width, low))
+        {
+            encoding = EncodingOf(recorder);
+        }
+
+        // The UCS-4 of .NET has one decoder, which that reader has left within a character
+        if (encoding == null || width == 4)
         {
             var element = new MemoryStream();
-            element.Write(head, 0, hasMark ? width == 1 ? 3 : width : 0);
+            element.Write(head, 0, mark);
             foreach (char c in "<a/>")
             {
                 for (int i = 0; i < width; i++)
@@ -211,13 +228,10 @@ internal sealed class XmlByteReader : TextReader
             }
 
             element.Position = 0;
-            sample = element;
+            encoding = EncodingOf(element);
         }
 
-        using var reader = new XmlTextReader(sample) { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-        reader.Read();
-        _head = recorder.Bytes;
-        var encoding = reader.Encoding ?? Encoding.UTF8;
+        _head = recorder.Bytes[mark..];
 
         // The encodings of XML refuse an invalid byte, those of a declaration replace it if .NET does
         return encoding.WebName switch
@@ -227,6 +241,13 @@ internal sealed class XmlByteReader : TextReader
             "utf-16BE" => new UnicodeEncoding(true, false, true),
             _ => encoding
         };
+    }
+
+    private static Encoding EncodingOf(Stream document)
+    {
+        using var reader = new XmlTextReader(document) { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        reader.Read();
+        return reader.Encoding ?? Encoding.UTF8;
     }
 
     // The bytes of a character, the index of the one that holds an ASCII character, and whether the document starts with a

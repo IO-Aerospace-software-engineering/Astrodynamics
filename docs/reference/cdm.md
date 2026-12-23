@@ -99,6 +99,9 @@ matched no declaration of the validator, so it was reported valid with a warning
 was checked: a `COLLISION_PROBABILITY` of 1.5 was reported valid
 ([#614](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/614)).
 
+A document type declaration, or elements nested more than 64 deep, throw `CdmParseException` with or without the schema check,
+which stops after 100 issues; see [Documents nobody checked](omm.md#documents-nobody-checked).
+
 ### Written form
 
 `Cdm.ToXml` and `Cdm.Save`, and so `EncounterCase.ToCdm(...).Save(...)`, write the qualified form

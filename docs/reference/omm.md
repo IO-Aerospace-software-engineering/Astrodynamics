@@ -146,6 +146,29 @@ makes `Load` throw `OmmValidationException`; fix the document, or pass `new Ccsd
 schema step, where a keyword out of its range, as that `ECCENTRICITY`, throws `OmmParseException` since the fourth round
 (above). A valid document, the writer's output included, validates without a warning.
 
+### Documents nobody checked
+
+The three CCSDS readers (OMM, OPM, CDM) read a document from any source at a cost, in time and in memory, proportional to
+its size, and with no limit on its size or on its number of messages. Whatever `CcsdsReadOptions` asks, two documents are refused
+with the parse exception of the message (`OmmParseException`, `OpmParseException`, `CdmParseException`; `TryLoad` and
+`TryParse` return false):
+
+- a document that holds a document type declaration (`<!DOCTYPE ...>`), which NDM/XML does not use: no entity it
+  declares is expanded, and nothing it names is opened;
+- a document whose elements nest more than 64 deep, the root counting 1: a valid OMM, OPM or CDM has 7 levels, its
+  `ndm` included.
+
+The schema check stops after 100 issues, or earlier once their messages hold more than 200000 characters; its last
+issue then says that the document may hold more. A document of fewer issues has them all, in the same order. Every
+message of an exception or of an issue is at most about 2000 characters: a longer one has the names, the namespaces and
+the values it quotes shortened to their ends, with the number of characters each had (`[... 50000 characters ...]`). The
+message of a validation exception holds the messages of its errors, the first three of an OMM or an OPM, all of them
+for a CDM.
+
+The encoding that the XML declaration names is that of the bytes of a file. It is not read in a text given to `Parse`,
+whose characters are already decoded, so a text that starts with `<?xml version="1.0" encoding="utf-16"?>` is read with
+the schema check as without it.
+
 ### Content validation
 
 `CcsdsReadOptions.ValidateContent`, `CcsdsWriteOptions.ValidateContent` and `Validate()` check the physical constraints of the data model's values. Each

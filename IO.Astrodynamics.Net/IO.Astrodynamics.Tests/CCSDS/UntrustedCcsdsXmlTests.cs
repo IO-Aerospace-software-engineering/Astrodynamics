@@ -212,28 +212,73 @@ public class UntrustedCcsdsXmlTests
         Assert.DoesNotContain(issues, i => i.Contains("stopped"));
     }
 
-    // A namespace written once and quoted by every error: its length times their number before
+    // The cost of a namespace is its length for each element and attribute that uses it, with the schema check or without it
     [Theory]
-    [MemberData(nameof(Types))]
-    public void ALongNamespaceIsNotRepeated(string type)
+    [MemberData(nameof(TypesAndModes))]
+    public void ALongNamespaceInUseIsAParseException(string type, bool schema)
     {
         var message = Messages.Value[type];
-        const int length = 50_000;
-        var declaration = $"<ndm xmlns:x='{Repeat("n", length)}'>";
+        var options = schema ? null : WithoutChecks;
+        int root = message.Xml.IndexOf('>', message.Xml.IndexOf("<ndm", StringComparison.Ordinal));
+        var declared = message.Xml.Insert(root, $" xmlns:x='{Repeat("n", 50_000)}'");
         foreach (var body in new[]
                  {
                      $"<{type} {string.Concat(Enumerable.Range(0, 4000).Select(i => $"x:a{i}='' "))}/>",
-                     $"<{type}/>" + Repeat("<x:a/>", 4000),
-                     Repeat($"<{type} xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:type='x:t'/>", 1000)
+                     Repeat("<b x:a=''/>", 4000),
+                     Repeat("<x:a/><b/>", 4000)
                  })
         {
-            var xml = declaration + body + "</ndm>";
+            var xml = declared.Insert(declared.LastIndexOf("</", StringComparison.Ordinal), body);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            var refusal = Record.Exception(() => message.ParseAll(xml, null));
-            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 90L * xml.Length); // 44 measured; 9000 with the namespace in each message
-            Assert.IsType(message.ValidationException, refusal);
-            Assert.All(Issues(refusal!), i => Assert.InRange(i.Length, 1, 2100));
+            Assert.IsType(message.ParseException, Record.Exception(() => message.ParseAll(xml, options)));
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 5_000_000);
+            Assert.Contains("namespace whose name is longer than 1000 characters", Refusal(message, xml, options).Message);
         }
+    }
+
+    // A long name quoted by every error counts in the length of their messages, which stops the validation
+    [Fact]
+    public void ALongNameIsNotRepeated()
+    {
+        var omm = Messages.Value["omm"];
+        var name = Repeat("n", 100_000);
+        var xml = $"<ndm>{Repeat($"<omm xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance' xsi:type='{name}'/>", 10)}</ndm>";
+        var issues = Issues(Record.Exception(() => omm.ParseAll(xml, null))!);
+        Assert.InRange(issues.Count, 2, 6);
+        Assert.Contains("stopped after", issues[^1]);
+        Assert.All(issues, i => Assert.InRange(i.Length, 1, 2100));
+    }
+
+    // The declaration of a file is read first, by a reader of its own
+    [Theory]
+    [MemberData(nameof(TypesAndModes))]
+    public void TheMessagesOfALongDeclarationAreBounded(string type, bool schema)
+    {
+        var message = Messages.Value[type];
+        foreach (var declaration in new[] { $"<?xml version='1.0' encoding='{Repeat("a", 100_000)}'?>", $"<?xml version='2{Repeat("0", 100_000)}'?>" })
+        {
+            WithFile(declaration + "<a/>", path =>
+            {
+                var refusal = Record.Exception(() => message.LoadAll(path, schema ? null : WithoutChecks));
+                Assert.IsAssignableFrom<CcsdsFormatException>(refusal);
+                Assert.All(Chain(refusal), e => Assert.InRange(e.Message.Length, 1, 2200));
+                return path;
+            });
+        }
+    }
+
+    // The CDM exception lists its errors, up to a length no ordinary list reaches
+    [Fact]
+    public void TheListOfTheCdmExceptionIsBounded()
+    {
+        var cdm = Messages.Value["cdm"];
+        var few = Record.Exception(() => cdm.ParseAll($"<ndm>{Repeat("<cdm/>", 50_000)}</ndm>", null));
+        Assert.DoesNotContain("more error(s)", few!.Message);
+        Assert.Equal(102, few.Message.Split('\n').Length);
+
+        var many = Record.Exception(() => cdm.ParseAll($"<ndm>{Repeat($"<{Repeat("n", 900)}/><cdm {Repeat("a", 900)}=''/>", 200)}</ndm>", null));
+        Assert.IsType<CdmValidationException>(many);
+        Assert.InRange(many.Message.Length, 1, 23_000);
     }
 
     // Whatever the text a message quotes, the messages of the exception, of its inner exceptions and of its issues are bounded
@@ -257,7 +302,7 @@ public class UntrustedCcsdsXmlTests
             {
                 var refusal = Record.Exception(() => message.Parse(xml, options));
                 Assert.True(refusal is null or CcsdsFormatException, $"{refusal}");
-                Assert.All(Chain(refusal), e => Assert.InRange(e.Message.Length, 0, refusal!.GetType() == message.ValidationException ? 8000 : 2100));
+                Assert.All(Chain(refusal), e => Assert.InRange(e.Message.Length, 0, refusal!.GetType() == message.ValidationException ? 23_000 : 2100));
                 Assert.All(Chain(refusal).SelectMany(Issues), i => Assert.InRange(i.Length, 1, 2100));
             }
         }

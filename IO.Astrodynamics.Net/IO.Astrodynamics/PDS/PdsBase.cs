@@ -49,11 +49,13 @@ public abstract class PdsBase<T> where T : class
     /// </remarks>
     /// <param name="xmlStream"></param>
     /// <returns></returns>
-    /// <exception cref="XmlException">The archive is malformed, holds a document type declaration, or nests more than 64
-    /// elements.</exception>
+    /// <exception cref="XmlException">The archive is malformed, holds a document type declaration, nests more than 64
+    /// elements, or uses a namespace whose name is longer than 1000 characters.</exception>
     public string[] ValidateArchive(Stream xmlStream)
     {
         ArgumentNullException.ThrowIfNull(xmlStream);
+        var open = UntrustedXml.Buffered(xmlStream);
+        UntrustedXml.Scan(open());
         List<string> errors = new List<string>();
         XmlReaderSettings pdsSettings = UntrustedXml.Settings();
 
@@ -69,7 +71,7 @@ public abstract class PdsBase<T> where T : class
 
         try
         {
-            using var pdsArchive = new UntrustedXmlReader(new XmlByteReader(xmlStream, true), pdsSettings);
+            using var pdsArchive = new UntrustedXmlReader(open(), pdsSettings);
             while (pdsArchive.Read())
             {
             }
@@ -77,6 +79,12 @@ public abstract class PdsBase<T> where T : class
         catch (SchemaIssueLimit.Stop)
         {
             errors.Add($"The validation stopped after {limit.Count} errors: the archive may hold more.");
+        }
+
+        catch (FormatException ex) when (ex.Message.Length > UntrustedXml.MaximumMessageLength)
+        {
+            // .NET throws for an xsi:nil that is not a boolean
+            throw UntrustedXml.Shorten(ex);
         }
 
         return errors.ToArray();
@@ -103,8 +111,8 @@ public abstract class PdsBase<T> where T : class
     /// <param name="file">Xml Archive</param>
     /// <returns></returns>
     /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="XmlException">The archive holds a document type declaration, or nests more than 64
-    /// elements.</exception>
+    /// <exception cref="XmlException">The archive holds a document type declaration, nests more than 64
+    /// elements, or uses a namespace whose name is longer than 1000 characters.</exception>
     [RequiresUnreferencedCode("The caller of this method may require access to all members of the target type.")]
     [RequiresDynamicCode("XML serialization requires dynamic code generation")]
     public T LoadArchive(FileInfo file)
@@ -128,6 +136,10 @@ public abstract class PdsBase<T> where T : class
         {
             // The serializer wraps the exceptions of its reader
             throw ex.InnerException;
+        }
+        catch (InvalidOperationException ex) when (!ReferenceEquals(UntrustedXml.Shorten(ex), ex))
+        {
+            throw UntrustedXml.Shorten(ex);
         }
     }
 }
