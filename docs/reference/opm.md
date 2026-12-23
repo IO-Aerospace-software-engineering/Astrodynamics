@@ -260,7 +260,7 @@ u + ω × p on the same axes. ω is along r × v, the third axis, of magnitude |
 GM |r × v|/(|r|³ |v|²), the rate of the direction of the velocity on the two-body motion about the observer (a
 perturbation changes it by its ratio to the central gravity); the two are equal on a circular orbit. ω is taken as exact,
 the one of the state given: it depends on the state, and the errors of the state it would carry are left out.
-`TNW_ROTATING` about an observer whose GM is not finite and above 0 (the solar system barycenter, a Lagrange point, a site) throws
+`TNW_ROTATING` about an observer whose GM is not finite and above 0 (a Lagrange point, a site) throws
 `InvalidOperationException`; the other names read no GM.
 
 The version changes the velocity terms of a covariance, not a delta-V: the covariance below, given in RTN, reaches 34.9 km

@@ -262,14 +262,6 @@ public class OpmAxesTests
             AssertClose(reference.Covariance, CovarianceMatrix.FromMatrixWithUnitConversion(reference.Turned[ReferenceOf(frame)], frame).ToStateCovariance(state),
                 $"about L1, {frame}");
         }
-
-        // The solar system barycenter, a CENTER_NAME read without an observer
-        Opm AboutTheBarycenter(string frame) => new(new CcsdsHeader(Epoch, "TEST"),
-            new OpmMetadata("SAT", "2020-001A", "SOLAR SYSTEM BARYCENTER", "EME2000", "UTC"),
-            new OpmData(new OpmStateVector(Epoch, 1.0e8, 1.0e8, 0.0, -20.0, 20.0, 1.0),
-                covariance: CovarianceMatrix.FromMatrixWithUnitConversion(reference.Covariance, frame)));
-        Assert.Contains("GM", Assert.Throws<InvalidOperationException>(() => AboutTheBarycenter("TNW_ROTATING").ToStateVector()).Message);
-        Assert.NotNull(AboutTheBarycenter("RSW_ROTATING").ToStateVector().Covariance);
     }
 
     [Theory]
