@@ -55,8 +55,11 @@ internal static class SpkArcs
     /// </summary>
     internal const double MinimumFillSpacing = 1.0e-6;
 
-    /// <summary>An arc bounded by an impulse with fewer states than this is filled from the solution.</summary>
-    internal const int MinimumArcStates = 4;
+    /// <summary>An arc bounded by an impulse with fewer states than this is filled from the solution: the states of a
+    /// segment of the full degree, <see cref="Kernels.SpkWriter.MaximumDegree"/>, whose error is that of the step. Below it
+    /// the degree fell to the number of states less one, over the whole arc: 4.1 m off in LEO at 4 states every 60 s, 0.21 m
+    /// at 5, 1.1e-2 m at 6 (#1088; 4 before 13.2.0).</summary>
+    internal const int MinimumArcStates = Kernels.SpkWriter.MaximumDegree + 1;
 
     /// <summary>The number of states of a filled arc, its ends included.</summary>
     internal const int FilledArcStates = 16;
