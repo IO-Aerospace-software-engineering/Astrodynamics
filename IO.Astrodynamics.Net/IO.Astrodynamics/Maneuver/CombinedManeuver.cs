@@ -69,6 +69,9 @@ namespace IO.Astrodynamics.Maneuver
         // The cosine of the latitude below which the burn is over a pole, to the rounding of its position
         private const double PoleThreshold = 1e-9;
 
+        // The sine of the angle between the position and the velocity below which a state is rectilinear, to its rounding
+        private const double RectilinearThreshold = 1e-12;
+
         /// <summary>
         /// Apogee must be nearly aligned with a node, ascending or descending (dot product > 0.9), except on an orbit within
         /// 1e-4 rad of the equator of the propagation frame, prograde or retrograde, which every point is a node of: before
@@ -78,10 +81,11 @@ namespace IO.Astrodynamics.Maneuver
         /// <exception cref="InvalidOperationException">The state is rectilinear, or its orbit open.</exception>
         public override bool CheckPreconditions(StateVector state)
         {
-            var normal = state.SpecificAngularMomentum().NormalizeOrZero();
-            // A zero normal, of a rectilinear state, is not that of an equatorial orbit: its apogee throws below
-            return System.Math.Abs(normal.Z) > 0.5 && normal.X * normal.X + normal.Y * normal.Y <= EquatorialThreshold * EquatorialThreshold ||
-                   System.Math.Abs(state.ApogeeVector().NormalizeOrZero().Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
+            var normal = OrbitNormal(state);
+            // Read first: an open orbit has no apogee, in the equator either
+            var apogee = state.ApogeeVector().NormalizeOrZero();
+            return normal.X * normal.X + normal.Y * normal.Y <= EquatorialThreshold * EquatorialThreshold ||
+                   System.Math.Abs(apogee.Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
         }
 
         /// <inheritdoc />
@@ -103,19 +107,26 @@ namespace IO.Astrodynamics.Maneuver
         /// <exception cref="InvalidOperationException">The state is rectilinear: it has no plane to turn.</exception>
         protected override Vector3 Execute(StateVector stateVector)
         {
-            var momentum = stateVector.SpecificAngularMomentum();
-            if (momentum.Magnitude() == 0.0)
-            {
-                throw new InvalidOperationException(
-                    $"The state at the burn of a {nameof(CombinedManeuver)} is rectilinear (r × v = 0): it has no orbital plane to turn.");
-            }
-
+            var momentum = OrbitNormal(stateVector);
             double radius = stateVector.Position.Magnitude();
             var radial = stateVector.Position.NormalizeOrZero();
             double speed = System.Math.Sqrt(2.0 * stateVector.Observer.GM * TargetPerigeeRadius / (radius * (radius + TargetPerigeeRadius)));
             double sine = stateVector.Position.Dot(stateVector.Velocity) / (radius * stateVector.Velocity.Magnitude());
             var normal = TargetNormal(radial, momentum);
             return (normal.Cross(radial) * System.Math.Sqrt(1.0 - sine * sine) + radial * sine) * speed - stateVector.Velocity;
+        }
+
+        // The unit normal of the orbit; a state whose r × v is zero to the rounding of its components has none
+        private static Vector3 OrbitNormal(StateVector state)
+        {
+            var momentum = state.SpecificAngularMomentum();
+            if (!(momentum.Magnitude() > RectilinearThreshold * state.Position.Magnitude() * state.Velocity.Magnitude()))
+            {
+                throw new InvalidOperationException(
+                    $"The state of a {nameof(CombinedManeuver)} is rectilinear (r × v = 0): it has no orbital plane to turn.");
+            }
+
+            return momentum.NormalizeOrZero();
         }
 
         // The normal of the plane that holds the radius and has the target inclination, or the closest one the latitude

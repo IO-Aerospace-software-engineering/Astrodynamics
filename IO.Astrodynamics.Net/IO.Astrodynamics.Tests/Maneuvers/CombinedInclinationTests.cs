@@ -174,6 +174,44 @@ public class CombinedInclinationTests
         Assert.Throws<InvalidOperationException>(() => maneuver.CheckPreconditions(state));
     }
 
+    /// <summary>Along any direction, where r × v rounds to a small vector and not to zero, it is refused too.</summary>
+    [Fact]
+    public void ARectilinearStateInAnyDirection_IsRefused()
+    {
+        var random = new Random(1067);
+        var maneuver = new CombinedManeuver(6.6e6, 0.5);
+        for (int i = 0; i < 1000; i++)
+        {
+            var direction = new Vector3(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5).Normalize();
+            var state = new StateVector(direction * 7e6, direction * (8000.0 * random.NextDouble() - 4000.0), TestHelpers.EarthAtJ2000, Start,
+                Frames.Frame.ICRF);
+
+            Assert.Throws<InvalidOperationException>(() => maneuver.ComputeDeltaV(state));
+            Assert.Throws<InvalidOperationException>(() => maneuver.CheckPreconditions(state));
+        }
+    }
+
+    /// <summary>An open orbit has no apogee, in the equator of the frame as out of it.</summary>
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(2000.0)]
+    public void AnOpenOrbit_HasNoApogeeToCheck(double northward)
+    {
+        var state = new StateVector(new Vector3(7e6, 0.0, 0.0), new Vector3(100.0, 12000.0, northward), TestHelpers.EarthAtJ2000, Start, Frames.Frame.ICRF);
+
+        Assert.Throws<InvalidOperationException>(() => new CombinedManeuver(6.6e6, 0.5).CheckPreconditions(state));
+    }
+
+    /// <summary>A circular orbit in the equator, which has no apogee direction, still fires.</summary>
+    [Fact]
+    public void ACircularEquatorialOrbit_PassesThePrecondition()
+    {
+        var earth = TestHelpers.EarthAtJ2000;
+        var state = new StateVector(new Vector3(7e6, 0.0, 0.0), new Vector3(0.0, System.Math.Sqrt(earth.GM / 7e6), 0.0), earth, Start, Frames.Frame.ICRF);
+
+        Assert.True(new CombinedManeuver(6.6e6, 0.5).CheckPreconditions(state));
+    }
+
     /// <summary>
     /// An orbit in the equator gets its node at the burn: ascending there when it is exactly in the equator or moves north,
     /// descending when it moves south.
