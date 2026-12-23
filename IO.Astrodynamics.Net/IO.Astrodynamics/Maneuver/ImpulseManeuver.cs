@@ -347,6 +347,12 @@ namespace IO.Astrodynamics.Maneuver
                 throw new ArgumentOutOfRangeException(BurnOutOfRangeMessage(engine, deltaV, massBeforeBurn), e);
             }
 
+            //A next maneuver at a date inside this window can no longer be executed: refused before anything is burnt
+            if (PlanOwner != null)
+            {
+                NextManeuver?.CheckPropagationGate(maneuverWindow.EndDate);
+            }
+
             //The front along the delta-V, in ICRF whatever the frame of the state (#529, #535); a zero delta-V (a target
             //already reached) keeps the identity, the attitude without an attitude maneuver, bit for bit as before 11.0.0,
             //through the internal path of Vector3.To, which throws for a zero target (review of #680's known limitation)

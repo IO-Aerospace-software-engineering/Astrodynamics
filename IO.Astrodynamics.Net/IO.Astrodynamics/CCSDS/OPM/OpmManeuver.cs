@@ -78,29 +78,11 @@ public sealed record OpmManeuver
     public Vector3 DeltaVIn(StateVector state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        switch (Axes)
-        {
-            case DeltaVAxes.Icrf:
-                return Turn(DeltaV, Frame.ICRF, state);
-            case DeltaVAxes.Rtn:
-            {
-                var inertial = state.OnInertialAxes();
-                return Turn(inertial.CreateRtnRotation().Transpose() * DeltaV, inertial.Frame, state);
-            }
-            case DeltaVAxes.Tnw:
-            {
-                var inertial = state.OnInertialAxes();
-                return Turn(inertial.CreateTnwRotation().Transpose() * DeltaV, inertial.Frame, state);
-            }
-            default:
-                throw new InvalidOperationException(
-                    $"The delta-V is given in MAN_REF_FRAME '{FrameName}', whose axes the library does not turn: DeltaV holds the components of the message.");
-        }
+        return Axes != DeltaVAxes.Other
+            ? Axes.ToFrameOf(DeltaV, state)
+            : throw new InvalidOperationException(
+                $"The delta-V is given in MAN_REF_FRAME '{FrameName}', whose axes the library does not turn: DeltaV holds the components of the message.");
     }
-
-    // A difference of velocities at one instant turns as a vector: the rotation alone, without the rate of the frame
-    private static Vector3 Turn(Vector3 vector, Frame from, StateVector state) =>
-        from == state.Frame ? vector : vector.Rotate(from.ToFrame(state.Frame, state.Epoch).Rotation);
 
     /// <summary>
     /// Reads a maneuver block of a message.

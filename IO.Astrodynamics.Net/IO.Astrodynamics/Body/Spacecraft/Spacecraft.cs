@@ -1272,6 +1272,13 @@ namespace IO.Astrodynamics.Body.Spacecraft
             }
 
             StandbyManeuver = maneuver;
+
+            // A maneuver at a date inside the window of the attitude just scheduled is refused once that attitude is recorded,
+            // so that the run withdraws it if it did not reach its activation (#794); an impulse has checked it before its burn
+            if (gate.HasValue)
+            {
+                maneuver?.CheckPropagationGate(gate.Value);
+            }
         }
 
         /// <summary>
@@ -2318,8 +2325,16 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// Publishes the solution of a numerical propagation, at the end of its run (#955): the spacecraft reads it, keeps its
         /// force model and is <see cref="IsPropagated"/>.
         /// </summary>
+        /// <exception cref="InvalidOperationException">A <see cref="Maneuver.DeltaVManeuver"/> whose date is inside the window is
+        /// still in standby: the maneuver before it in the plan was not executed.</exception>
         internal void PublishPropagation(PropagationSolution solution)
         {
+            // A burn at a date the run went past is not lost in silence: it waited for a maneuver that never fired
+            foreach (var maneuver in Maneuver.Maneuver.Chain(StandbyManeuver))
+            {
+                maneuver.CheckNotMissed(solution.Window.EndDate, StandbyManeuver);
+            }
+
             _solutionTrajectory = new SolutionTrajectory(solution);
             _isPropagated = true;
         }
