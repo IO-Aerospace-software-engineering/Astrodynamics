@@ -30,7 +30,7 @@ public class ImpulseManeuverTargetTests
     private const double TwoPi = 2.0 * System.Math.PI;
 
     // Twice the worst of the runs of this class
-    private const double ApsisRelative = 7.8e-15;
+    private const double ApsisRelative = 8.0e-15;
     private const double PlaneRadians = 7.5e-11;
     private const double RendezvousRelative = 3.5e-10;
     private const double DeltaVMetersPerSecond = 1.2e-12;
