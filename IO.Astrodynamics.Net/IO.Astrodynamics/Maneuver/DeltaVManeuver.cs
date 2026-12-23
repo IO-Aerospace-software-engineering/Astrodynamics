@@ -162,6 +162,10 @@ public sealed class DeltaVManeuver : ImpulseManeuver
         if (TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)
         {
             bool integrator = ReferenceEquals(waitedFor, this);
+            // The burn itself was searched for, but its gate, up to 4 ms after its date, did not open before the end: the window
+            // of the maneuver before it prevented it, not the integrator (review of #1080)
+            var gate = integrator && PropagationGate is { } end && end.ToTdb().DateTime >= windowEnd.ToTdb().DateTime ? PropagationGate : null;
+            var preceding = gate.HasValue ? Preceding() : null;
             throw new MissedManeuverException(
                 $"{Description} was not executed, and its date is inside the propagated window, which ends at {Labelled(windowEnd)}" +
                 (integrator
@@ -169,8 +173,10 @@ public sealed class DeltaVManeuver : ImpulseManeuver
                     ? ": the integrator ended before it. End the window after the date."
                     : $": it waited for the {waitedFor.GetType().Name} before it in the plan, which was not executed. " +
                       "Order the plan by date, or take that maneuver out of it."), this,
-                integrator ? MissedManeuverReason.IntegratorMissedDate : MissedManeuverReason.PrecedingManeuverNotExecuted,
-                integrator ? null : waitedFor);
+                preceding != null ? MissedManeuverReason.PrecedingWindowEndsAfterDate
+                    : integrator ? MissedManeuverReason.IntegratorMissedDate
+                    : MissedManeuverReason.PrecedingManeuverNotExecuted,
+                preceding ?? (integrator ? null : waitedFor), preceding != null ? Labelled(gate.Value) : null);
         }
     }
 
@@ -179,6 +185,19 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     {
         _searchStarted = false;
         base.Reset();
+    }
+
+    // The maneuver right before this one in its plan, or null
+    private Maneuver Preceding()
+    {
+        Maneuver previous = null;
+        foreach (var maneuver in PlanOwner?.Maneuvers ?? [])
+        {
+            if (ReferenceEquals(maneuver, this)) return previous;
+            previous = maneuver;
+        }
+
+        return null;
     }
 
     private long TicksSinceEpoch(in Time time) => time.ToTdb().DateTime.Ticks - _tdbTicks;

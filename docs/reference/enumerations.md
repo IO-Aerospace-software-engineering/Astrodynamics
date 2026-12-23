@@ -365,9 +365,9 @@ Why a [`DeltaVManeuver`](impulse-maneuvers.md#deltavmaneuver) can no longer be e
 | Value | Description |
 |-------|-------------|
 | `DateBeforeStart` | The date is before the start of the propagated window |
-| `PrecedingWindowEndsAfterDate` | The window of the maneuver right before it in the plan, thrust and hold, ends after the date, a plan out of order included |
+| `PrecedingWindowEndsAfterDate` | The window of the maneuver right before it in the plan, thrust and hold, ends after the date, a plan out of order included, or, for a date at the end of the propagated window, there or just after |
 | `PrecedingManeuverNotExecuted` | The run ended after the date without executing a maneuver before it in the plan |
-| `IntegratorMissedDate` | An `IIntegrator` outside the library went past the date, or ended before a date at the end of the window |
+| `IntegratorMissedDate` | An `IIntegrator` outside the library went past the date, or ended before a date at the end of the window; with the library's, only a date a tick after that end, by the rounding of the labels |
 
 ## InstrumentShape
 

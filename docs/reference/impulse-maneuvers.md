@@ -362,6 +362,7 @@ date is inside the propagated window and can no longer happen stops the run with
 | Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude | `PrecedingWindowEndsAfterDate` |
 | Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns | `PrecedingWindowEndsAfterDate` |
 | Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run | `PrecedingManeuverNotExecuted` |
+| At the end of the window, behind a maneuver whose own window ends there or up to 4 ms after, which the run does not reach | At the end of the run | `PrecedingWindowEndsAfterDate` |
 | Passed by an `IIntegrator` outside the library, which did not evaluate the burn before it or ended before it | At that evaluation, or at the end of the run | `IntegratorMissedDate` |
 
 The exception (since 13.2.0, [#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)) derives from `InvalidOperationException`, the type of 13.1.0,

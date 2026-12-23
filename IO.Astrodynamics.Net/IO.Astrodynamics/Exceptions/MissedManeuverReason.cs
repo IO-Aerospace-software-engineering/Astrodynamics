@@ -16,7 +16,7 @@ public enum MissedManeuverReason
     /// <summary>
     /// The window of the maneuver right before it in the plan (<see cref="MissedManeuverException.BlockingManeuver"/>), its
     /// thrust and its hold, ends after the date (<see cref="MissedManeuverException.BlockingWindowEnd"/>); a plan out of order
-    /// included.
+    /// included, and a window that ends at the end of the propagated window or just after it, for a date there.
     /// </summary>
     PrecedingWindowEndsAfterDate,
 
@@ -28,7 +28,8 @@ public enum MissedManeuverReason
 
     /// <summary>
     /// An <see cref="Propagator.Integrators.IIntegrator"/> outside the library went past the date without evaluating the
-    /// maneuver before it, or ended before a date at the very end of the window. The integrators of the library do neither.
+    /// maneuver before it, or ended before a date at the very end of the window. The integrators of the library go past no date,
+    /// and end before one only when it is a tick after the end of the window, by the rounding of the labels.
     /// </summary>
     IntegratorMissedDate
 }
