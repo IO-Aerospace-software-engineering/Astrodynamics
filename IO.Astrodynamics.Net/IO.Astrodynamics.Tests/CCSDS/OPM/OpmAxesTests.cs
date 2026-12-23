@@ -375,7 +375,13 @@ public class OpmAxesTests
     {
         var result = Message(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), covariance: Diagonal(Variances), covarianceFrame: "RTN").Validate();
         Assert.True(result.IsValid);
-        Assert.Contains(result.Warnings, w => w.Path == "Data.Covariance.ReferenceFrame" && w.Message.Contains("ToStateVector turns the covariance"));
+        Assert.Contains(result.Warnings, w => w.Path == "Data.Covariance.ReferenceFrame" &&
+                                              w.Message.Contains("ToStateVector turns the covariance") && w.Message.Contains("or throws"));
+
+        // A blank frame is none, as ToStateVector reads it: no warning, a consistent message
+        var blank = Message(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), covariance: Diagonal(Variances), covarianceFrame: "  ");
+        Assert.True(blank.CovarianceReferenceFrameConsistent);
+        Assert.DoesNotContain(blank.Validate().Warnings, w => w.Message.Contains("differs from state vector frame"));
     }
 
     #endregion

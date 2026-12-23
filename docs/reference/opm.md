@@ -257,8 +257,9 @@ matrix after `ToStateVector` must stop. `CovarianceReferenceFrameConsistent` sti
 A message whose covariance cannot be turned still gives its state, rebuilt without it:
 `new Opm(opm.Header, opm.Metadata, new OpmData(opm.Data.StateVector)).ToStateVector()`.
 
-`CovarianceMatrix.ToStateCovariance(state)` is the conversion itself, for the covariance of an [OMM](omm.md) or another
-state of the object.
+`CovarianceMatrix.ToStateCovariance(state)` is the conversion itself, for the covariance of an [OMM](omm.md). Without
+`COV_REF_FRAME` the covariance is in the `REF_FRAME` of the message, which the matrix does not hold: the state given must be
+in that frame, the terms being returned as they are.
 
 ### A TEME of another date
 
@@ -266,7 +267,7 @@ state of the object.
 the state is on the true equator and mean equinox of that other date: `ToStateVector` turns it by the TEME of
 `REF_FRAME_EPOCH` and returns it in ICRF, at its `EPOCH`, with its covariance (reading of CCSDS 502.0-B-3 to be verified by
 S. Guillet; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 14.0.0 it was read in the
-TEME of its epoch: at 6 800 km up to 34 m off for 7 days between the two dates, 1.7 km for a year, 45 km for the TEME of
+TEME of its epoch: at 6 800 km 29 to 40 m off for 7 days between the two dates (2000 to 2026), 1.7 km for a year, 45 km for the TEME of
 J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM.
 
 ### Properties

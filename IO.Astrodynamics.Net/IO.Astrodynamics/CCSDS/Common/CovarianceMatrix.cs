@@ -322,15 +322,19 @@ public class CovarianceMatrix
     /// to give to <see cref="StateVector"/>, for the covariance of an OPM (<see cref="Opm.ToStateVector"/> gives it) or of an
     /// OMM.
     /// </summary>
-    /// <param name="state">The state the covariance describes, about the centre of its orbit, in any frame; its own
-    /// covariance, if any, is not read.</param>
+    /// <param name="state">The state the covariance describes, about the centre of its orbit; its own covariance, if any, is
+    /// not read. In any frame when <see cref="ReferenceFrame"/> is given; in the <c>REF_FRAME</c> of the message without it,
+    /// since the covariance is then in that frame, which this object does not know.</param>
     /// <returns>The 6×6 covariance (m², m²/s, m²/s²) in the frame of <paramref name="state"/>, at its epoch.</returns>
     /// <remarks>
     /// <para>
     /// <see cref="ReferenceFrame"/> is read trimmed and in any letter case:
     /// </para>
     /// <list type="bullet">
-    /// <item>none, or the frame of the state: the terms as given, <see cref="ToMatrixWithUnitConversion"/> bit for bit;</item>
+    /// <item>none, or the frame of the state: the terms as given, <see cref="ToMatrixWithUnitConversion"/> bit for bit. Without
+    /// a frame nothing is checked: to have the covariance in another frame than <c>REF_FRAME</c>, give it to the state of the
+    /// message and turn that state (<see cref="StateVector.ToFrame(Frame)"/>). <see cref="Opm.ToStateVector"/> does it for a
+    /// TEME of another date;</item>
     /// <item><c>RTN</c> or <c>RSW</c>: R = r/|r|, N = (r × v)/|r × v|, T = N × R; <c>TNW</c>: T = v/|v|,
     /// W = (r × v)/|r × v|, N = W × T. The axes are those of the inertial position and velocity, and the velocity terms the
     /// inertial ones along them, without the rotation rate of the axes, as the covariance of a CDM
