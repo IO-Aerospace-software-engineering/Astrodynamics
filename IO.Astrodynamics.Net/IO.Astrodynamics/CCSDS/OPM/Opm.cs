@@ -260,7 +260,7 @@ public class Opm
     /// <para>
     /// A state in TEME with a <c>REF_FRAME_EPOCH</c> that is not its <c>EPOCH</c> is on the true equator and mean equinox of
     /// that other date, a frame the library has no object for: it is returned in ICRF, turned by the TEME of
-    /// <c>REF_FRAME_EPOCH</c>, with its covariance (reading of CCSDS 502.0-B-3 to be verified by S. Guillet). Before 13.1.0 it
+    /// <c>REF_FRAME_EPOCH</c>, with its covariance (CCSDS 502.0-B-3, table 3-2, verified on the text). Before 13.1.0 it
     /// was returned in the TEME of its epoch, 29 to 40 m off at 6 800 km for 7 days between the two dates, 1.7 km for a year.
     /// <c>REF_FRAME_EPOCH</c> is not read for another frame.
     /// </para>

@@ -5,7 +5,7 @@ For each state of CASES, a random covariance in the frame of the state (fixed se
 the ecliptic of J2000 (SPICE's ECLIPJ2000), and one delta-V, the same components on RTN and on TNW, is turned to the frame of
 the state: the values the tests of Opm.ToStateVector, CovarianceMatrix.ToStateCovariance and OpmManeuver.DeltaVIn compare
 with. R = r/|r|, N = W = (r x v)/|r x v|, T (RTN) = N x R; T (TNW) = v/|v|, N (TNW) = W x T: CCSDS 502.0-B-3, the local
-orbital frames, to be verified by S. Guillet. The obliquity of ECLIPJ2000 is 84381.448 arcseconds (Frames Required Reading).
+orbital frames, 3.2.4.11, verified on the text. The obliquity of ECLIPJ2000 is 84381.448 arcseconds (Frames Required Reading).
 
 The states and covariances are doubles; the axes, the products and their sums are computed with 50 digits, each result
 rounded once. Only the standard library.

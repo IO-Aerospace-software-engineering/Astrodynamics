@@ -338,7 +338,8 @@ public class CovarianceMatrix
     /// <item><c>RTN</c> or <c>RSW</c>: R = r/|r|, N = (r × v)/|r × v|, T = N × R; <c>TNW</c>: T = v/|v|,
     /// W = (r × v)/|r × v|, N = W × T. The axes are those of the inertial position and velocity, and the velocity terms the
     /// inertial ones along them, without the rotation rate of the axes, as the covariance of a CDM
-    /// (<see cref="StateVector.RotateCovarianceFromRtn"/>). For a state in a rotating frame (ITRF), the axes are taken on the
+    /// (<see cref="StateVector.RotateCovarianceFromRtn"/>): the inertial version of these frames, CCSDS 502.0-B-3 (annex B5)
+    /// not saying which version a bare name is. For a state in a rotating frame (ITRF), the axes are taken on the
     /// state in ICRF and the covariance is then carried into its frame;</item>
     /// <item>any other frame the library knows, inertial or rotating: the Jacobian of the change of frame at the epoch of the
     /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>,

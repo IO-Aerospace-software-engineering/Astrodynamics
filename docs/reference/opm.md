@@ -244,8 +244,13 @@ whatever the `COV_REF_FRAME` of the message, read trimmed and in any case ([#105
 | another frame the library knows, inertial or Earth-fixed | carried by the Jacobian of the change of frame, as `StateVector.ToFrame` |
 | a name it does not know | `InvalidOperationException` naming it |
 
-The local axes are those of the inertial position and velocity (CCSDS 502.0-B-3, the local orbital frames, to be verified
-by S. Guillet), without the rotation rate of the axes. A state in an ITRF is taken in ICRF to build them, and the
+The local axes are those of the inertial position and velocity, without the rotation rate of the axes. CCSDS 502.0-B-3
+(3.2.4.11, verified on the text) makes RSW another name of RTN, puts the x axis of TNW along the velocity, W along the
+orbital angular momentum and N to complete a right-handed system; the axes of RTN themselves are written in the SANA
+registry of orbit-relative reference frames. The book also says (annex B5) that such a frame has an inertial and a rotating
+version, and not which one a bare `RTN`, `RSW` or `TNW` is: the library takes the inertial one, as for a
+[CDM](cdm.md). The choice changes the velocity terms of a covariance, not a delta-V: on the covariance below, given in RTN,
+the rotating reading would give 55.1 km along the track after a day instead of 34.9 km. A state in an ITRF is taken in ICRF to build them, and the
 covariance then carried into its frame, as `Cdm.ToStateVector` does. They need a state whose position and velocity are not
 parallel, or `InvalidOperationException`; a known frame outside its data (an ITRF past the Earth's kernel) throws
 `SpiceException`.
@@ -265,10 +270,12 @@ in that frame, the terms being returned as they are.
 
 `REF_FRAME_EPOCH` is the date of the axes of a `REF_FRAME` that has one. For a state in `TEME`, when it is not the `EPOCH`,
 the state is on the true equator and mean equinox of that other date: `ToStateVector` turns it by the TEME of
-`REF_FRAME_EPOCH` and returns it in ICRF, at its `EPOCH`, with its covariance (reading of CCSDS 502.0-B-3 to be verified by
-S. Guillet; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 13.1.0 it was read in the
+`REF_FRAME_EPOCH` and returns it in ICRF, at its `EPOCH`, with its covariance (CCSDS 502.0-B-3,
+table 3-2, verified on the text: the epoch of the frame, when its definition does not hold one; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 13.1.0 it was read in the
 TEME of its epoch: at 6 800 km 29 to 40 m off for 7 days between the two dates (2000 to 2026), 1.7 km for a year, 45 km for the TEME of
-J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM.
+J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM,
+whose TEME is that of its epoch (4.2.4.9). The standard keeps TEME for the OMM (3.2.3.3, 4.2.4.9), although its table 3-2
+names it among the examples of an OPM: an OPM in TEME is a message it does not provide for, which the library reads.
 
 ### Properties
 
