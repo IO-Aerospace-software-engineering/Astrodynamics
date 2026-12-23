@@ -376,6 +376,10 @@ date on its steps, or use RK7(8). An `IIntegrator` outside the library that labe
 off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
 date, or the run throws for a date at its very end.
 
+An impulse at the very end of the window is labelled no later than that end, so a read at the end gives the state after it
+([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068); before 13.2.0, about the Earth and for a window given in
+UTC or TT, 9 of 100 such reads gave the state before the burn, with both integrators).
+
 Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
 ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). The date given can be before that
 label, by one tick with RK7(8) and by up to a step with Velocity-Verlet, and a read there gives the state before the burn: in
