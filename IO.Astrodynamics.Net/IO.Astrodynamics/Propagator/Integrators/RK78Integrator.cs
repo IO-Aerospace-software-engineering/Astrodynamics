@@ -826,6 +826,18 @@ public sealed class RK78Integrator : Integrator
         double stepEnd = step.CumulativeTime + step.StepSizeSeconds;
         var baseEpoch = segment.BaseEpoch;
 
+        // An event whose date is known is at that date, not at the root of a g-function that is zero over the ticks around it;
+        // never before the start of the search, nor more than a tick after the step, whose end can be labelled a tick before
+        // the date (#1081)
+        if (detector is IGatedEventDetector { Date: { } date } dated)
+        {
+            double searchStart = gates != null && gates.OpenedInLastStep(detectorIndex, out double openedT, out _)
+                ? openedT
+                : step.CumulativeTime;
+            double dateT = TimeArgument.OnEpochGrid(baseEpoch, date.ToTdb(), searchStart, stepEnd + PropagationSolution.EpochTick);
+            return NotBeforeGate(baseEpoch, dateT, stepEnd, dated.Gate);
+        }
+
         double eventT;
         if (gates != null && gates.OpenedInLastStep(detectorIndex, out double gateT, out bool zeroAtGate))
         {

@@ -22,7 +22,8 @@ namespace IO.Astrodynamics.Maneuver;
 /// to 1/2; <c>MAN_EPOCH_IGNITION</c> of an OPM is that start.
 /// </para>
 /// <para>
-/// An <see cref="Propagator.Integrators.RK78Integrator"/> burns at the date to one tick (100 ns); a
+/// An <see cref="Propagator.Integrators.RK78Integrator"/> burns at the date, its label the date
+/// (#1081); a
 /// <see cref="Propagator.Integrators.VVIntegrator"/> at the first end of a step at or after it, as for every maneuver, so up
 /// to a step late: give it a date on its steps.
 /// </para>
@@ -40,7 +41,8 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     // More than TDB - TT can change between two dates (1.66 ms either side of its mean, and its smaller terms)
     private const long LateToleranceTicks = 4 * TimeSpan.TicksPerMillisecond;
 
-    // The label of a step end and the date, each rounded to the tick from its own scale, are up to one tick apart
+    // The label of a step end and the date, each rounded to the tick from its own scale, are up to one tick apart: the
+    // integrators then place the burn at the date (EventDate, #1081)
     private const long LabelToleranceTicks = 1;
 
     private readonly long _tdbTicks;
@@ -104,6 +106,9 @@ public sealed class DeltaVManeuver : ImpulseManeuver
 
     /// <inheritdoc />
     public override CrossingDirection EventCrossingDirection => CrossingDirection.NegativeToPositive;
+
+    /// <inheritdoc />
+    internal override Time? EventDate => Epoch;
 
     /// <inheritdoc />
     /// <remarks>
@@ -170,6 +175,15 @@ public sealed class DeltaVManeuver : ImpulseManeuver
             SetPropagationGate(last);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A hold up to the date ends at its label or at the tick beside it, and a step of
+    /// <see cref="Propagator.Integrators.VVIntegrator"/> on the date too, by the rounding of the labels: the gate opens a
+    /// tick before the date, so that the step end finds it open.
+    /// </remarks>
+    internal override Time OpeningOf(in Time gate) =>
+        TicksSinceEpoch(gate) is >= 0 and <= LabelToleranceTicks ? Epoch.ToTdb().Add(TimeSpan.FromTicks(-LabelToleranceTicks)) : gate;
 
     /// <inheritdoc />
     internal override void CheckNotMissed(in Time windowEnd, Maneuver waitedFor)

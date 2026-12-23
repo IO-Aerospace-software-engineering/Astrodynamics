@@ -192,7 +192,7 @@ public sealed class VVIntegrator : Integrator
                     // The earliest crossing of the step (#578), reported at the end of the step that holds it
                     int detIdx = count == 1 ? crossed[0] : EarliestCrossing(accepted, baseEpoch, eventDetectors, crossed, count, prevG, currG, gates);
                     RecordEvent(eventDetectors[detIdx], currG[detIdx]);
-                    var integrationEvent = EventAtLabel(segment, accepted, baseEpoch, detIdx);
+                    var integrationEvent = EventAtLabel(segment, accepted, baseEpoch, detIdx, eventDetectors[detIdx]);
                     // The steps reserved for the rest of the window, which the segments of a maneuver that skips its
                     // occurrences would each keep (#1066)
                     segment.TrimExcess();
@@ -250,11 +250,19 @@ public sealed class VVIntegrator : Integrator
     /// last step is integrated again to that time, so that the state the next segment starts from is the state of its
     /// label, as RK7(8) does. A step end on the grid of the ticks keeps its step, bit for bit.
     /// </summary>
-    private IntegrationEvent EventAtLabel(PropagationSegment segment, in AcceptedStep step, in Time baseEpoch, int detectorIndex)
+    private IntegrationEvent EventAtLabel(PropagationSegment segment, in AcceptedStep step, in Time baseEpoch, int detectorIndex,
+        IEventDetector detector)
     {
         double t0 = step.CumulativeTime;
         double t1 = t0 + step.StepSizeSeconds;
         var label = TimeArgument.EpochAt(baseEpoch, t1);
+        // A step end labelled a tick from the date of the event is that date (#1081)
+        if (detector is IGatedEventDetector { Date: { } date } && date.ToTdb() is var dateLabel &&
+            System.Math.Abs(dateLabel.DateTime.Ticks - label.DateTime.Ticks) == 1)
+        {
+            label = dateLabel;
+        }
+
         double tL = TimeArgument.OnEpochGrid(baseEpoch, label, t0, t1 + PropagationSolution.EpochTick);
         if (tL == t1 || !(tL > t0))
         {
