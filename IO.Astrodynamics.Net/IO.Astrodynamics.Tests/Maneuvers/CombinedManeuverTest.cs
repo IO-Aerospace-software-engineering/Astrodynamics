@@ -76,7 +76,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// <summary>
         /// At the apogee on the line of nodes both velocities are horizontal and perpendicular to the line of nodes, so the
         /// burn is the third side of their triangle: |ΔV|² = v1² + v2² − 2 v1 v2 cos Δi, v1 the current speed, v2 that of the
-        /// target conic at the same radius by vis-viva (#677). The ΔV is the target orbit's velocity less the state's.
+        /// target conic at the same radius by vis-viva (#677). The flight-path angle it keeps is that of <see cref="ApsisBurnRadiusTests"/> (#1054).
         /// </summary>
         [Theory]
         [InlineData(42164000.0)]
@@ -96,7 +96,6 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             double relative = System.Math.Abs(maneuver.DeltaV.Magnitude() - expected) / expected;
             _output.WriteLine($"MEASURE #677 combined ΔV {targetRadius}: {maneuver.DeltaV.Magnitude():R} m/s against {expected:R} m/s, relative {relative:E2}");
             Assert.True(relative <= DeltaVClosedFormRelative, $"|ΔV| {maneuver.DeltaV.Magnitude():R} m/s, closed form {expected:R} m/s, relative {relative:E3}");
-            Assert.Equal(maneuver.ComputeTargetOrbit(state).ToStateVector().Velocity - state.Velocity, maneuver.DeltaV);
         }
 
         [Fact]

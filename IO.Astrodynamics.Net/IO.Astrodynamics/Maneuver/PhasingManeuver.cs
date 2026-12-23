@@ -20,6 +20,8 @@ namespace IO.Astrodynamics.Maneuver
     /// current orbit by Kepler's equation (negative for a target behind, Δθ beyond π), the phasing orbit has the period
     /// T₂ = T₁ − t(Δθ) / N and the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3); the delta-V at the perigee is
     /// h₂ / r_p − h_target / r_p, h₂ the angular momentum of the phasing orbit and h_target that of the target's orbit.
+    /// A burn at the osculating apogee of a nearly circular orbit perturbed by J2 takes the radius of the state for r_p and
+    /// counts t(Δθ) from the apogee (#1054).
     /// The hold of the maneuver is set to 0.9 N T₂ when a run executes it: the last run's value, 0 before and after the
     /// re-arm of the next run (decision 51 of #668, decided by S. Guillet, 2026-11-23: before 11.0.0 a constructor took a
     /// hold that the burn replaced, and the computed one was left for good, #784).
@@ -74,9 +76,10 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         /// <param name="trueLongitude">The true longitude λ = Ω + ω + ν of the virtual target at the epoch of the burn, in
         /// radians, relative to the maneuver centre in the frame of the spacecraft's state, the inertial frame of its
-        /// initial orbital parameters. The burn is at the perigee, so λ_sc(burn) is the longitude of the perigee Ω + ω,
-        /// and λ − (Ω + ω) is the phase of the target ahead of the spacecraft along its orbit, taken modulo 2π: beyond π
-        /// the target is behind.</param>
+        /// initial orbital parameters. λ − λ_sc(burn) is the phase of the target ahead of the spacecraft along its
+        /// orbit, taken modulo 2π: beyond π the target is behind. The burn is at the perigee, where λ_sc(burn) is the
+        /// longitude of the perigee Ω + ω; on a nearly circular orbit perturbed by J2 it can be at the osculating apogee,
+        /// where λ_sc(burn) is Ω + ω + π (#1054).</param>
         /// <param name="revolutionNumber">The number N of revolutions of the phasing orbit.</param>
         /// <param name="engine">The engine; null for the only engine of the spacecraft, which the run infers.</param>
         /// <param name="minEpoch">The earliest epoch of the burn; default(Time) for none.</param>
@@ -164,6 +167,12 @@ namespace IO.Astrodynamics.Maneuver
 
             // The other apsis of the phasing orbit
             double other = 2 * a2 - radius;
+            if (!(other > 0.0))
+            {
+                throw new InvalidOperationException(
+                    $"No phasing orbit of {RevolutionNumber} revolutions reaches the target from a radius of {radius:R} m: its semi-major axis would be {a2:R} m. " +
+                    "Use more revolutions.");
+            }
 
             double h2 = System.Math.Sqrt(2 * u) * System.Math.Sqrt(other * radius / (other + radius));
 

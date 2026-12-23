@@ -214,20 +214,31 @@ is at, whichever it is: the opposite apsis is then the target. "Perigee" and "ap
 [g-function table](event-detection.md#maneuver-g-functions) name the apsis of an orbit whose eccentricity is well above
 the one J2 gives it, about 1e-3 in low Earth orbit.
 
-Before 13.1.0 the radius was that of the expected osculating apsis, a(1 − e) or a(1 + e). Over 24 orbits of a = 6928 km, e
-from 1e-4 to 5e-3 and i of 51.6° and 98°, with EGM2008 to degree 10, the largest error after the burn:
+Before 13.1.0 the radius was that of the expected osculating apsis, a(1 − e) or a(1 + e). Over orbits of a = 6928 km, e
+from 1e-4 to 5e-3 and i of 51.6° and 98°, with EGM2008 to degree 10, the largest error after the burn, and the largest
+change of the ΔV vector (the burn can change sign):
 
-| Maneuver | Error | Before 13.1.0 | Since |
-|----------|-------|---------------|-------|
-| `ApogeeHeightManeuver`, +200 km | the apogee radius | 85 km | 6e-9 m |
-| `PerigeeHeightManeuver`, −200 km | the perigee radius | 19 km | 4e-9 m |
-| `CombinedManeuver`, −200 km, same inclination | the perigee radius | 848 km | 1e-8 m |
-| `PhasingManeuver`, two revolutions | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m |
+| Maneuver | Burns | Error | Before 13.1.0 | Since | ΔV moved by |
+|----------|-------|-------|---------------|-------|-------------|
+| `ApogeeHeightManeuver`, +200 km | 768 | the apogee radius | 93 km | 8e-9 m | 24 m/s |
+| `PerigeeHeightManeuver`, −200 km | 768 | the perigee radius | 42 km | 7e-9 m | 12 m/s |
+| `CombinedManeuver`, −200 km, same inclination | 311 | the perigee radius | 209 km | 7e-7 m | 234 m/s |
+| `PhasingManeuver`, two revolutions | 24 | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m | 3 m/s (768 burns) |
 
-Where the burn was at the expected apsis, the change is that of rounding with RK7(8), 1e-10 m/s on the ΔV. Velocity-Verlet
-fires at the end of the step that holds the crossing, not exactly at the apsis, so its burns move there too: by 1.8 mm/s
-for an apogee raised from an orbit of e = 0.48 at a step of 1 s, whose apogee is then 0.5 m from its target instead of
-5.2 m.
+With a plane change, `CombinedManeuver` keeps Ω and the argument of latitude, so a burn away from the node is not exactly
+at an apsis of the new orbit: the perigee is up to 0.06 m off for 0.5° in these runs, as before 13.1.0.
+
+Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
+`CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
+exactly at the apsis, so its burns move there too: by 1.8 mm/s for an apogee raised from an orbit of e = 0.48 at a step of
+1 s, whose apogee is then 0.5 m from its target instead of 5.2 m, and for `CombinedManeuver` on an orbit of e = 0.1 by
+0.03 m/s at 1 s and 0.5 m/s at 10 s, its ΔV then that of `PerigeeHeightManeuver` and nearer the burn of RK7(8). The
+flight-path angle at the burn is kept: the velocity stays along the motion, in the new plane for `CombinedManeuver`.
+
+The state given to `ComputeDeltaV` is the state at the impulse, r . v = 0 for these four maneuvers. A preview at another
+state takes the radius of that state too, where it took the osculating apsis before: `PhasingManeuver` gave the ΔV of the
+perigee whatever the state. Read the state at the burn first (`ExecutedManeuver.Epoch`, or the orbit at its apsis). A
+`PhasingManeuver` for which no phasing orbit exists at the radius of the state throws `InvalidOperationException`.
 
 A target on the other side of the burn is not refused, before as since: the burn is at an apsis, and the target radius is
 always the other one. An apogee asked below the radius of the burn becomes the perigee of the orbit, whose apogee is the
@@ -249,7 +260,8 @@ at the [radius of the state](#the-radius-of-a-burn-at-an-apsis).
 ### PhasingManeuver
 
 Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positive); at the osculating
-[apogee of a nearly circular orbit](#the-radius-of-a-burn-at-an-apsis), "perigee" and r_p below read "apogee" and r_a.
+[apogee of a nearly circular orbit](#the-radius-of-a-burn-at-an-apsis), "perigee" and r_p below read "apogee" and r_a, and
+λ_sc(burn) is Ω + ω + π.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
 it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
@@ -267,7 +279,7 @@ the target:
 | `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft | `targetOrbit.TrueLongitude(burn epoch)` | the target orbit's |
 | `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude`, in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
 
-With a true longitude, Δθ = λ − λ_sc(burn), and since the burn is at the perigee λ_sc(burn) is the longitude of the
+With a true longitude, Δθ = λ − λ_sc(burn), and for a burn at the perigee λ_sc(burn) is the longitude of the
 perigee Ω + ω: λ − (Ω + ω) is the phase of the target ahead of the spacecraft along its orbit, taken modulo 2π. For
 instance, with a perigee longitude of 80°, 110° asks to catch up a target 30° ahead, 50° to let a target 30° behind
 catch up. `TargetTrueLongitude` holds the value given, NaN for the target-orbit constructor. Before 11.0.0 the

@@ -18,9 +18,9 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// The four maneuvers that burn at an apsis, r·v = 0, take the radius of the state (#1054): on a nearly circular orbit
 /// perturbed by J2 the osculating apsides move faster than the spacecraft, and r·v crosses zero in the direction of the
 /// perigee at the osculating apogee, or the other way round. Before 13.1.0 the radius of the burn was that of the expected
-/// apsis: up to 85 km off on the apogee (<see cref="ApogeeHeightManeuver"/>), 19 km on the perigee
-/// (<see cref="PerigeeHeightManeuver"/>), 105 km along the track at the rendezvous (<see cref="PhasingManeuver"/>) and 850 km
-/// on the perigee (<see cref="CombinedManeuver"/>).
+/// apsis: up to 93 km off on the apogee (<see cref="ApogeeHeightManeuver"/>) and 42 km on the perigee
+/// (<see cref="PerigeeHeightManeuver"/>) over 768 low Earth orbits, 209 km on the perigee over 311
+/// (<see cref="CombinedManeuver"/>) and 105 km along the track at the rendezvous over 24 (<see cref="PhasingManeuver"/>).
 /// </summary>
 /// <remarks>The references are two-body closed forms written here from the position and velocity at the burn, never a value of
 /// the library: the apsis opposite to the burn is 2a − r, a by vis-viva.</remarks>
@@ -271,6 +271,63 @@ public class ApsisBurnRadiusTests
         double relative = (velocity - expected).Magnitude() / after;
         _output.WriteLine($"MEASURE #1054 state at an apsis {kind} {speedRatio} {targetRatio}: relative {relative:E2}");
         Assert.True(relative <= ApsisRelative, $"velocity relative {relative:E3}");
+    }
+
+    /// <summary>
+    /// A little past r·v = 0, where Velocity-Verlet fires, the burn keeps the flight-path angle: the velocity after it is
+    /// along the one before it, at the vis-viva speed of the ellipse whose apsides are the burn and the target, for the
+    /// combined maneuver without a plane change as for the two others, and turned about the line of nodes with one.
+    /// </summary>
+    [Theory]
+    [InlineData("apogee", 1e-3)]
+    [InlineData("perigee", 1e-3)]
+    [InlineData("perigee", -1e-3)]
+    [InlineData("combined", 1e-3)]
+    [InlineData("combined", -1e-3)]
+    [InlineData("combined plane", 1e-3)]
+    public void ABurnPastTheApsis_KeepsTheFlightPathAngle(string kind, double flightPathAngle)
+    {
+        // Arrange: on the line of nodes, below the circular speed
+        var earth = TestHelpers.EarthAtJ2000;
+        const double inclination = 0.9;
+        const double r = 7000000.0;
+        const double target = 7200000.0;
+        double newInclination = kind == "combined plane" ? 0.95 : inclination;
+        double speed = 0.99 * System.Math.Sqrt(earth.GM / r);
+        Vector3 Velocity(double magnitude, double plane) => new Vector3(System.Math.Sin(flightPathAngle),
+            System.Math.Cos(flightPathAngle) * System.Math.Cos(plane), System.Math.Cos(flightPathAngle) * System.Math.Sin(plane)) * magnitude;
+        var state = new StateVector(new Vector3(r, 0.0, 0.0), Velocity(speed, inclination), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+
+        // Act
+        var velocity = state.Velocity + Maneuver(kind, target, newInclination).ComputeDeltaV(state);
+
+        // Assert
+        double after = System.Math.Sqrt(earth.GM * (2.0 / r - 2.0 / (r + target)));
+        double relative = (velocity - Velocity(after, newInclination)).Magnitude() / after;
+        _output.WriteLine($"MEASURE #1054 past the apsis {kind} {flightPathAngle}: relative {relative:E2}");
+        Assert.True(relative <= ApsisRelative, $"velocity relative {relative:E3}");
+    }
+
+    /// <summary>
+    /// A preview at the apogee of an eccentric orbit, for a target most of a turn ahead in one revolution, asks a phasing orbit
+    /// shorter than the radius of the burn: no such orbit exists, and the maneuver says so.
+    /// </summary>
+    [Fact]
+    public void APhasingBurn_WithoutAPhasingOrbit_Throws()
+    {
+        var earth = TestHelpers.EarthAtJ2000;
+        const double a = 24400000.0;
+        const double e = 0.73;
+        const double r = a * (1.0 + e);
+        var state = new StateVector(new Vector3(r, 0.0, 0.0), new Vector3(0.0, System.Math.Sqrt(earth.GM * (2.0 / r - 1.0 / a)), 0.0), earth,
+            TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+        double target = state.TrueLongitude() + 170.0 * Deg;
+
+        var exception = Assert.Throws<InvalidOperationException>(() => new PhasingManeuver(target, 1).ComputeDeltaV(state));
+
+        // Five revolutions leave a period long enough
+        Assert.Contains("phasing orbit", exception.Message);
+        Assert.True(double.IsFinite(new PhasingManeuver(target, 5).ComputeDeltaV(state).Magnitude()));
     }
 
     /// <summary>

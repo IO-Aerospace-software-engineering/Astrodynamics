@@ -66,7 +66,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <remarks>The burn is at the radius of the state, an apsis of its orbit since r·v = 0, the rule of
         /// <see cref="ApogeeHeightManeuver"/> (#1054): on a nearly circular orbit perturbed by J2, r·v crosses zero from
         /// positive to negative at the osculating perigee too, where the apogee radius a(1 + e) was taken before 13.1.0 and
-        /// the perigee missed its target by up to 19 km.</remarks>
+        /// the perigee missed its target by tens of km.</remarks>
         protected override Vector3 Execute(StateVector stateVector)
         {
             double radius = stateVector.Position.Magnitude();

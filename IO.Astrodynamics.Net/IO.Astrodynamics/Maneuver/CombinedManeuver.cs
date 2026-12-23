@@ -65,9 +65,18 @@ namespace IO.Astrodynamics.Maneuver
         public override bool CheckPreconditions(StateVector state) =>
             System.Math.Abs(state.ApogeeVector().NormalizeOrZero().Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
 
+        /// <inheritdoc />
+        /// <remarks>The speed of <see cref="ComputeTargetOrbit"/> at the radius of the state, the flight-path angle of the
+        /// state kept in the new plane, as <see cref="ApogeeHeightManeuver"/> and <see cref="PerigeeHeightManeuver"/> keep the
+        /// direction of the velocity: Velocity-Verlet fires at the end of a step, a little past r·v = 0, and a burn that
+        /// also cancelled that angle would cost up to v sin γ more (#1054).</remarks>
         protected override Vector3 Execute(StateVector stateVector)
         {
-            return ComputeTargetOrbit(stateVector).ToStateVector().Velocity - stateVector.Velocity;
+            var after = ComputeTargetOrbit(stateVector).ToStateVector();
+            double sine = stateVector.Position.Dot(stateVector.Velocity) / (stateVector.Position.Magnitude() * stateVector.Velocity.Magnitude());
+            var velocity = after.Velocity * System.Math.Sqrt(1.0 - sine * sine) +
+                           after.Position.NormalizeOrZero() * (after.Velocity.Magnitude() * sine);
+            return velocity - stateVector.Velocity;
         }
 
         /// <summary>
@@ -75,8 +84,8 @@ namespace IO.Astrodynamics.Maneuver
         /// <see cref="TargetPerigeeRadius"/>, inclined at <see cref="TargetInclination"/>, the state at the first of them,
         /// its argument of latitude ω + ν kept (#1054, the rule of <see cref="ApogeeHeightManeuver"/>: before 13.1.0 the apogee
         /// radius and the mean anomaly of the osculating orbit, so a burn at the osculating perigee of a nearly circular
-        /// orbit perturbed by J2 took the velocity of the other apsis, and the other apsis missed its target by up to
-        /// 850 km). It carries no cached perigee radius, so its
+        /// orbit perturbed by J2 took the velocity of the other apsis, and missed its target by up to hundreds of
+        /// km). It carries no cached perigee radius, so its
         /// <see cref="OrbitalParameters.OrbitalParameters.PerigeeRadius"/> is its own, a(1 − e) (#677); it carried the
         /// current orbit's.
         /// </summary>
