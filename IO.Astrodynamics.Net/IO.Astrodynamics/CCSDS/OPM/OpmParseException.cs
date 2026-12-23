@@ -1,6 +1,7 @@
 // Copyright 2024. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -29,7 +30,7 @@ public class OpmParseException : CcsdsFormatException
     /// </summary>
     /// <param name="message">The exception message.</param>
     public OpmParseException(string message)
-        : base(message)
+        : base(UntrustedXml.Shorten(message))
     {
     }
 
@@ -39,7 +40,7 @@ public class OpmParseException : CcsdsFormatException
     /// <param name="message">The exception message.</param>
     /// <param name="innerException">The inner exception.</param>
     public OpmParseException(string message, Exception innerException)
-        : base(message, innerException)
+        : base(UntrustedXml.Shorten(message), innerException)
     {
     }
 
@@ -51,7 +52,7 @@ public class OpmParseException : CcsdsFormatException
     /// <param name="linePosition">The column number where the error occurred.</param>
     /// <param name="elementPath">The element path where the error occurred.</param>
     public OpmParseException(string message, int? lineNumber, int? linePosition, string elementPath = null)
-        : base(FormatMessage(message, lineNumber, linePosition, elementPath))
+        : base(FormatMessage(UntrustedXml.Shorten(message), lineNumber, linePosition, elementPath))
     {
         LineNumber = lineNumber;
         LinePosition = linePosition;
@@ -67,7 +68,7 @@ public class OpmParseException : CcsdsFormatException
     /// <param name="elementPath">The element path where the error occurred.</param>
     /// <param name="innerException">The inner exception.</param>
     public OpmParseException(string message, int? lineNumber, int? linePosition, string elementPath, Exception innerException)
-        : base(FormatMessage(message, lineNumber, linePosition, elementPath), innerException)
+        : base(FormatMessage(UntrustedXml.Shorten(message), lineNumber, linePosition, elementPath), innerException)
     {
         LineNumber = lineNumber;
         LinePosition = linePosition;

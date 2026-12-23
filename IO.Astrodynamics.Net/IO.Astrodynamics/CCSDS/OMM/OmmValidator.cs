@@ -5,9 +5,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Xml;
-using System.Xml.Linq;
 using System.Xml.Schema;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -65,8 +65,7 @@ internal class OmmValidator
             return OmmValidationResult.Failure(SchemaValidation, $"File not found: {filePath}", "File");
         }
 
-        using var stream = File.OpenRead(filePath);
-        return ValidateSchema(stream);
+        return ValidateSchema(UntrustedXml.File(filePath));
     }
 
     /// <summary>
@@ -78,9 +77,7 @@ internal class OmmValidator
     {
         ArgumentNullException.ThrowIfNull(xmlContent);
 
-        using var reader = new StringReader(xmlContent);
-        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xmlContent));
-        return ValidateSchema(stream);
+        return ValidateSchema(UntrustedXml.Text(xmlContent));
     }
 
     /// <summary>
@@ -95,92 +92,24 @@ internal class OmmValidator
     /// OMM (valid before the fix of the third round of #668, the reader then throwing its parse exception). A root in the NDM/XML namespace is
     /// validated as before, against the OMM schema with that root declared in the namespace. Before the third round of
     /// #668 an unqualified document matched no declaration and was reported valid, with a warning per element and nothing
-    /// below its root checked.
+    /// below its root checked. A document type declaration and elements nested deeper than
+    /// <see cref="UntrustedXml.MaximumDepth"/> are no validation error: they throw <see cref="XmlRefusedException"/>.
     /// </remarks>
     /// <param name="xmlStream">Stream containing the OMM XML content.</param>
     /// <returns>Validation result containing any schema errors.</returns>
     public OmmValidationResult ValidateSchema(Stream xmlStream)
     {
         ArgumentNullException.ThrowIfNull(xmlStream);
+        return ValidateSchema(UntrustedXml.Buffered(xmlStream));
+    }
 
+    private static OmmValidationResult ValidateSchema(Func<TextReader> open)
+    {
         var result = new OmmValidationResult();
-        var errors = new List<string>();
-
-        try
-        {
-            // Buffered, to read the root before the validation (#668, third round)
-            using var buffer = new MemoryStream();
-            xmlStream.CopyTo(buffer);
-            buffer.Position = 0;
-            var document = XDocument.Load(buffer, LoadOptions.SetLineInfo);
-            buffer.Position = 0;
-
-            XmlSchemaSet schemaSet;
-            var root = document.Root!;
-            if (root.Name.NamespaceName == CcsdsNamespace)
-            {
-                // A root in the namespace, IO's former form of a bare message: the synthetic root, as before
-                schemaSet = GetSchemaSet();
-            }
-            else
-            {
-                // A standard form, root without a namespace: the SANA schemas of NDM/XML 4.0.0, qualified or unqualified
-                var rootError = NdmXmlStandardForms.RootError(root, "OMM", "omm", "ndm");
-                if (rootError != null)
-                {
-                    result.AddError(SchemaValidation, rootError, $"Line {((IXmlLineInfo)root).LineNumber}");
-                    return result;
-                }
-
-                // An <ndm> that holds no OMM: a valid NDM, not an OMM document (third round of #668)
-                var messageError = NdmXmlStandardForms.MessageError(root, "omm");
-                if (messageError != null)
-                {
-                    result.AddError(SchemaValidation, messageError, $"Line {((IXmlLineInfo)root).LineNumber}");
-                }
-
-                schemaSet = NdmXmlStandardForms.For(document);
-            }
-
-            var settings = new XmlReaderSettings
-            {
-                ValidationType = ValidationType.Schema,
-                Schemas = schemaSet,
-                ValidationFlags = XmlSchemaValidationFlags.ProcessIdentityConstraints |
-                                  XmlSchemaValidationFlags.ReportValidationWarnings
-            };
-
-            settings.ValidationEventHandler += (sender, e) =>
-            {
-                var severity = e.Severity == XmlSeverityType.Error
-                    ? OmmValidationSeverity.Error
-                    : OmmValidationSeverity.Warning;
-
-                var path = e.Exception?.SourceUri ?? "XML";
-                if (e.Exception?.LineNumber > 0)
-                {
-                    path = $"Line {e.Exception.LineNumber}, Position {e.Exception.LinePosition}";
-                }
-
-                result.AddIssue(new OmmValidationError(severity, SchemaValidation, e.Message, path));
-            };
-
-            using var reader = XmlReader.Create(buffer, settings);
-            while (reader.Read()) { }
-        }
-        catch (XmlSchemaException ex)
-        {
-            result.AddError(SchemaValidation, $"Schema error: {ex.Message}", $"Line {ex.LineNumber}");
-        }
-        catch (XmlException ex)
-        {
-            result.AddError(SchemaValidation, $"XML parsing error: {ex.Message}", $"Line {ex.LineNumber}");
-        }
-        catch (Exception ex)
-        {
-            result.AddError(SchemaValidation, $"Validation error: {ex.Message}", "Schema");
-        }
-
+        NdmXmlSchemaCheck.Run(open, "omm", _ => GetSchemaSet(), false, "Validation error", (severity, message, path) =>
+            result.AddIssue(new OmmValidationError(
+                severity == XmlSeverityType.Error ? OmmValidationSeverity.Error : OmmValidationSeverity.Warning,
+                SchemaValidation, message, path)));
         return result;
     }
 

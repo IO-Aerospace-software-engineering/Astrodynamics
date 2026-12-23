@@ -8,6 +8,7 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Helpers;
 using IO.Astrodynamics.Math;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -55,7 +56,7 @@ internal sealed class CdmReader
 
         try
         {
-            var document = XDocument.Load(stream);
+            var document = UntrustedXml.Load(new XmlByteReader(stream, true));
             return ParseDocument(document);
         }
         catch (XmlException ex)
@@ -73,7 +74,7 @@ internal sealed class CdmReader
 
         try
         {
-            var document = XDocument.Parse(xml);
+            var document = UntrustedXml.Load(new StringReader(xml));
             return ParseDocument(document);
         }
         catch (XmlException ex)
@@ -413,6 +414,12 @@ internal sealed class CdmReader
         }
         catch (FormatException ex)
         {
+            // The parse exception bounds its own message, not that of its inner exception
+            if (ex.Message.Length > UntrustedXml.MaximumMessageLength)
+            {
+                ex = new FormatException(UntrustedXml.Shorten(ex.Message));
+            }
+
             throw new CdmParseException($"{localName} '{value}' is not one of the values of the keyword: {ex.Message}", ex);
         }
     }

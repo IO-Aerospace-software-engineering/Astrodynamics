@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 #nullable enable
 using System;
+using IO.Astrodynamics.Helpers;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -17,7 +18,11 @@ public sealed record CdmValidationError(
     CdmValidationSeverity Severity,
     string Code,
     string Message,
-    string Path);
+    string Path)
+{
+    /// <summary>The description of the issue, a text of more than 2000 characters shortened.</summary>
+    public string Message { get; init; } = UntrustedXml.Shorten(Message);
+}
 
 public sealed class CdmValidationResult
 {
@@ -57,12 +62,12 @@ public sealed class CdmValidationResult
 public sealed class CdmParseException : CcsdsFormatException
 {
     public CdmParseException(string message)
-        : base(message)
+        : base(UntrustedXml.Shorten(message))
     {
     }
 
     public CdmParseException(string message, Exception innerException)
-        : base(message, innerException)
+        : base(UntrustedXml.Shorten(message), innerException)
     {
     }
 }

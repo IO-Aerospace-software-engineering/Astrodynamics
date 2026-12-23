@@ -8,6 +8,7 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -74,7 +75,7 @@ internal class OmmReader
 
         try
         {
-            var doc = XDocument.Load(stream);
+            var doc = UntrustedXml.Load(new XmlByteReader(stream, true));
             return ParseDocument(doc);
         }
         catch (XmlException ex)
@@ -99,7 +100,7 @@ internal class OmmReader
 
         try
         {
-            var doc = XDocument.Parse(xml);
+            var doc = UntrustedXml.Load(new StringReader(xml));
             return ParseDocument(doc);
         }
         catch (XmlException ex)
@@ -539,10 +540,10 @@ public class OmmParseException : CcsdsFormatException
     /// <summary>
     /// Initializes a new instance of the <see cref="OmmParseException"/> class.
     /// </summary>
-    public OmmParseException(string message) : base(message) { }
+    public OmmParseException(string message) : base(UntrustedXml.Shorten(message)) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OmmParseException"/> class.
     /// </summary>
-    public OmmParseException(string message, Exception innerException) : base(message, innerException) { }
+    public OmmParseException(string message, Exception innerException) : base(UntrustedXml.Shorten(message), innerException) { }
 }

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Xml;
 using System.Xml.Linq;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -59,7 +60,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         if (!File.Exists(path))
             throw new FileNotFoundException($"{_type} file not found: {path}", path);
 
-        return Read(() => XDocument.Load(path), () => _schemaOfFile(path), options, validate, all);
+        return Read(UntrustedXml.File(path), () => _schemaOfFile(path), options, validate, all);
     }
 
     /// <summary>The messages of a text: the one message (<paramref name="all"/> false) or every message.</summary>
@@ -71,7 +72,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         if (string.IsNullOrWhiteSpace(xml))
             throw _parseError($"The text holds no {_type} XML.", null);
 
-        return Read(() => XDocument.Parse(xml), () => _schemaOfText(xml), options, validate, all);
+        return Read(UntrustedXml.Text(xml), () => _schemaOfText(xml), options, validate, all);
     }
 
     /// <summary>The messages of a reader, read to its end, as <see cref="Parse(string, CcsdsReadOptions, bool)"/>.</summary>
@@ -129,21 +130,26 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
             throw _invalid($"Content validation failed before writing the {_type}.", result);
     }
 
-    // The schema once per document, then the reader, then the content of each message
-    private IReadOnlyList<TMessage> Read(Func<XDocument> load, Func<TResult> schema, CcsdsReadOptions options,
+    // The schema once per document, then the reader, then the content of each message. A document UntrustedXml refuses is a
+    // parse exception with or without the schema, whose validation reads the document to its end first
+    private IReadOnlyList<TMessage> Read(Func<TextReader> open, Func<TResult> schema, CcsdsReadOptions options,
         Func<TMessage, TResult> validate, bool all)
     {
-        if (options.ValidateSchema)
-        {
-            var schemaResult = schema();
-            if (!_isValid(schemaResult))
-                throw _invalid("Schema validation failed.", schemaResult);
-        }
-
         XDocument document;
         try
         {
-            document = load();
+            if (options.ValidateSchema)
+            {
+                var schemaResult = schema();
+                if (!_isValid(schemaResult))
+                    throw _invalid("Schema validation failed.", schemaResult);
+            }
+
+            document = UntrustedXml.Load(open());
+        }
+        catch (XmlRefusedException ex)
+        {
+            throw _parseError($"Failed to parse {_type} XML. {ex.Message}", ex);
         }
         catch (XmlException ex)
         {
