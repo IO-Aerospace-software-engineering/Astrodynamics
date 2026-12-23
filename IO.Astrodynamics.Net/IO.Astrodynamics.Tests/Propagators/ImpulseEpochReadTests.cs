@@ -176,6 +176,7 @@ public class ImpulseEpochReadTests
                     AssertAtImpulse(expected, read, falls, what + " of the spacecraft");
                     Assert.Equal(expectedOrientation, spacecraft.Frame.GetStateOrientationToIcrf(epoch).Rotation);
 
+                    // The attitude above does not jump at an impulse and read the same before #1053; the state does.
                     // A grid that starts on the impulse, and one that reaches it from the segment before
                     var step = TimeSpan.FromSeconds(60.0);
                     AssertAtImpulse(expected, solution.Sample(new Window(epoch, epoch + step), step)[0], falls, what + " first of a grid");
@@ -365,15 +366,17 @@ public class ImpulseEpochReadTests
     }
 
     /// <summary>
-    /// An impulse at the end of the window opens a last segment of zero length, or shorter than a tick (#575): the end of the window, in the scale
-    /// it was given and in the others, reads the state after it.
+    /// An impulse at the end of the window opens a last segment of zero length, or shorter than a tick (#575): the epoch of
+    /// the impulse, in every scale, reads the state after it, and so does the end of the window as given where it is that
+    /// instant. The end as given can be another instant, one tick from the TDB label of the impulse: it reads its own side
+    /// of the impulse, as before #1053.
     /// </summary>
     [Fact]
     public void AnImpulseAtTheEndOfTheWindow_IsReadAfterIt_InEveryScale()
     {
         // Arrange: Velocity-Verlet fires at a step end, a whole number of steps of 5 s from the start
         var center = Center("Earth");
-        int read = 0, fallingBefore = 0;
+        int fallingBefore = 0, endsOnTheImpulse = 0;
         for (int run = 0; run < Runs; run++)
         {
             var start = StartOf(run);
@@ -388,12 +391,18 @@ public class ImpulseEpochReadTests
 
             // Assert
             AssertAfter(solution, impulse, expected, "TDB");
-            foreach (var epoch in Scales.Select(scale => impulse.Epoch.ConvertTo(scale)).Append(start + TimeSpan.FromSeconds(5.0 * steps)))
+            var epochs = Scales.Select(scale => impulse.Epoch.ConvertTo(scale)).ToList();
+            var end = start + TimeSpan.FromSeconds(5.0 * steps);
+            Assert.True(System.Math.Abs((end - impulse.Epoch).Ticks) <= 1);
+            if (end == impulse.Epoch)
             {
-                if (epoch != impulse.Epoch)
-                    continue;
+                endsOnTheImpulse++;
+                epochs.Add(end);
+            }
 
-                read++;
+            foreach (var epoch in epochs)
+            {
+                Assert.Equal(impulse.Epoch, epoch);
                 bool falls = FallsBefore(solution, impulse.Epoch, epoch);
                 if (falls)
                     fallingBefore++;
@@ -401,7 +410,7 @@ public class ImpulseEpochReadTests
             }
         }
 
-        Assert.True(read >= Runs * Scales.Length && fallingBefore > 0, $"{read} reads, {fallingBefore} before the base");
+        Assert.True(endsOnTheImpulse > 0 && fallingBefore > 0, $"{endsOnTheImpulse} ends on the impulse, {fallingBefore} reads before the base");
     }
 
     /// <summary>
