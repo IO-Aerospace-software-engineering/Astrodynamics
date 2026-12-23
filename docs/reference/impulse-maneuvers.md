@@ -348,7 +348,7 @@ off by the variation of TDB − TT since the start of the segment, about 1 µs a
 date, or the run throws for a date at its very end.
 
 An impulse at the very end of the window is labelled no later than that end, so a read at the end gives the state after it
-([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068); before 13.1.1, about the Earth and for a window given in
+([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068); before 13.2.0, about the Earth and for a window given in
 UTC or TT, 9 of 100 such reads gave the state before the burn, with both integrators).
 
 Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
