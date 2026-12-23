@@ -404,6 +404,71 @@ public class DeltaVManeuverTests
     }
 
     [Theory]
+    [InlineData(399, "adaptive")]
+    [InlineData(399, "fixed step")]
+    [InlineData(399, "Verlet")]
+    [InlineData(301, "adaptive")]
+    [InlineData(301, "fixed step")]
+    [InlineData(301, "Verlet")]
+    public void ADateAtTheEnd_BehindAHoldThatEndsThereOrJustAfter_Burns(int body, string integrator)
+    {
+        // #1085: a hold of the length of the window ends a few ticks after it when it counts TT seconds and the window TDB
+        // ones, or the reverse, and the run refused the burn. The burn is the one of the same plan without the hold
+        var centre = new CelestialBody(body);
+        double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
+        var options = integrator switch
+        {
+            "Verlet" => Verlet(10.0),
+            "fixed step" => new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) } },
+            _ => new PropagationOptions()
+        };
+        var length = TimeSpan.FromHours(2.0);
+        int runs = 0;
+        double worst = 0.0, latest = 0.0;
+        for (int month = 1; month <= 12; month++)
+        {
+            foreach (var scale in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.GPS, TimeScale.TDB })
+            {
+                var start = new TimeSystem.Time(2026, month, 1, 0, 0, 0, scale: scale);
+                var window = new Window(start, length);
+                Spacecraft Orbiter() => Craft(-77028, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
+                DeltaVManeuver Burn(double before) => new(window.EndDate.AddSeconds(-before), new Vector3(0.0, 5.0, 0.0), DeltaVAxes.Rtn);
+
+                var alone = Orbiter();
+                alone.SetManeuvers(Burn(0.0));
+                var without = alone.Propagate(window, options);
+                var expected = without.GetStateVector(Assert.Single(without.Maneuvers).Epoch);
+
+                // The hold ends at the end of the window, then after it; the date at the end, then just before
+                foreach (var (late, before) in new[] { (0.0, 0.0), (1e-3, 0.0), (3.9e-3, 0.0), (1e-3, 2e-3) })
+                {
+                    var spacecraft = Orbiter();
+                    var burn = Burn(before);
+                    spacecraft.SetManeuvers(new NadirAttitude(start, length + TimeSpan.FromSeconds(late)), burn);
+                    var solution = spacecraft.Propagate(window, options);
+                    Assert.Equal(2, solution.Maneuvers.Count);
+                    Assert.Same(burn, solution.Maneuvers[1].Definition);
+                    Assert.Equal(5.0, solution.Maneuvers[1].DeltaV.Magnitude(), 1e-9);
+                    double fromEnd = Ticks(solution.Maneuvers[1].Epoch, window.EndDate);
+                    Assert.InRange(fromEnd, -2.0, 1.0);
+                    latest = System.Math.Max(latest, System.Math.Abs(fromEnd));
+                    var actual = solution.GetStateVector(solution.Maneuvers[1].Epoch);
+                    worst = System.Math.Max(worst, (actual.Velocity - expected.Velocity).Magnitude());
+                    runs++;
+                }
+
+                // Beyond the tolerance, still refused
+                var refused = Orbiter();
+                refused.SetManeuvers(new NadirAttitude(start, length + TimeSpan.FromSeconds(4.2e-3)), Burn(0.0));
+                Assert.Contains("falls inside the window", Assert.ThrowsAny<InvalidOperationException>(() => refused.Propagate(window, options)).Message);
+            }
+        }
+
+        _output.WriteLine($"MEASURE F hold to the end, {integrator}, {body}: {runs} burns, {latest} ticks from the end at most, {worst:E2} m/s from the burn without the hold");
+        Assert.True(worst < 1e-5, worst.ToString("R"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ADateThatCanNoLongerHappen_StopsTheRun_NamingTheManeuver(bool verlet)
