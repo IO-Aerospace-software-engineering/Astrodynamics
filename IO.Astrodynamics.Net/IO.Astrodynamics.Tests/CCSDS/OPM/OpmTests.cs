@@ -1579,12 +1579,11 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
         /// names are literals of CCSDS's list of reference frames, the values of <c>CcsdsReferenceFrame</c> that the validator
         /// accepts. Before 11.0.0 <c>J2000</c> was written, which no CCSDS list holds and <c>OpmValidator</c> warned about.
         /// The OPM read back is in <see cref="Frames.Frame.ICRF"/> for both names (they share the ICRF axes), its state the
-        /// state written.
+        /// state written. A state in TEME is written in ICRF (#1057): <c>OpmTemeExportTests</c>.
         /// </summary>
         [Theory]
         [InlineData("ICRF", "ICRF")]
         [InlineData("GCRF", "GCRF")]
-        [InlineData("TEME", "TEME")]
         [InlineData("ECLIPJ2000", "ECLIPJ2000")]
         public void CreateFromStateVector_WritesTheCcsdsNameOfTheFrame(string frameName, string expected)
         {
@@ -1592,7 +1591,6 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
             {
                 "ICRF" => Frames.Frame.ICRF,
                 "GCRF" => Frames.Frame.GCRF,
-                "TEME" => Frames.Frame.TEME,
                 _ => Frames.Frame.ECLIPJ2000
             };
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, CentreEpoch);
