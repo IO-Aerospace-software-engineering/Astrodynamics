@@ -232,8 +232,8 @@ change of the ΔV vector (the burn can change sign):
 | `CombinedManeuver`, −200 km, same inclination | 311 | the perigee radius | 209 km | 7e-7 m | 234 m/s |
 | `PhasingManeuver`, two revolutions | 24 | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m | 3 m/s (768 burns) |
 
-With a plane change, `CombinedManeuver` keeps Ω and the argument of latitude, so a burn away from the node is not exactly
-at an apsis of the new orbit: the perigee is up to 0.06 m off for 0.5° in these runs, as before 13.1.0.
+With a plane change, the perigee of `CombinedManeuver` was still missed away from the node, by up to 0.5 m for 0.5° and 3 km
+for 5° over other orbits of this family; since 13.1.1 it is the target ([CombinedManeuver](#combinedmaneuver)).
 
 Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
 `CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
@@ -297,10 +297,35 @@ true-longitude constructor threw `NullReferenceException` at its burn (#588).
 Combined plane and perigee change: the perigee moves, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight`
 before 11.0.0), a radius in metres from the centre of the maneuver centre (not an altitude), and the inclination to
 `TargetInclination`, in [0, π]. Fires at apogee (r . v,
-positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition
-that the apogee is aligned with the ascending node. Its target
-orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the current orbit's, which no result read
-(#677).
+positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition:
+the apogee within 25.8° of a node (the cosine of the angle above 0.9), ascending or descending, or an orbit within 1e-4 rad
+(0.006°) of the equator, prograde or retrograde, which every point is a node of. An apogee that does not meet it is
+skipped and the next one awaited; the maneuver is not executed when none does before the end of the window.
+
+**The burn** gives the speed of the orbit whose apsides are the radius of the state and `TargetPerigeeRadius`, and turns the
+velocity about the radius to `TargetInclination`, its flight-path angle kept. The perigee is the target whatever the
+latitude φ of the burn. The inclination is the target wherever a plane of that inclination passes through the
+spacecraft, |φ| ≤ i ≤ π − |φ|. Out of that range, reached with a burn away from the node and a target near the equator, the burn
+is due east (west for a target above 90°) and the inclination is the closest one, |φ| or π − |φ|: from 28.5° to 0°, an apogee
+10° from the node leaves 4.8°. Compare the inclination after the burn (`ExecutedManeuver.Epoch` read in the solution) with
+the target there, or give a minimum epoch at which the apogee is at the node.
+
+**The node moves** when the burn is away from it, since the plane turns about the radius: by
+asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a northbound burn, zero for a burn at the node.
+
+Before 13.1.1 the node was kept, and the inclination and the perigee missed instead, in silence
+([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)). Over 144 orbits of a = 6928 km, e from 1e-4 to
+5e-3, i of 51.6° and 98°, with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
+
+| Change | Inclination missed, before | Since | Perigee missed, before | Since | Node moved, before | Since | Mean ΔV, before | Since |
+|--------|------|-------|------|-------|------|-------|------|-------|
+| 0.5° | 0.097° | 1e-14° | 0.51 m | 1e-8 m | 0.25° | 0.31° | 64.8 m/s | 65.9 m/s |
+| ±5° | 0.97° | 1e-14° | 3.1 km | 1e-8 m | 2.65° | 3.35° | 654 m/s | 665 m/s |
+| GTO, to 0°, 0.1°, 1° and 4° | 4.76° | 4.76° (the latitude), 1e-14° in reach | 870 km | 7e-8 m | | 72.6° | 640 m/s | 686 m/s |
+
+An equatorial orbit never burned, its node undefined. The firing epochs of the others are unchanged. With `VVIntegrator`,
+which burns at the end of a step, the osculating perigee is off by 4 to 9 m in low Earth orbit at a step of 5 s and by 1.7 km on
+the transfer orbits, the flight-path angle at the step end being kept.
 
 ### PlaneAlignmentManeuver
 

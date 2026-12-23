@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **`CombinedManeuver` gives its inclination and its perigee away from the node** ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)): it accepts an apogee up to 25.8° from the node and kept the node, so the inclination missed its target by up to 0.10° for a change of 0.5° and 0.97° for 5°, and the perigee by up to 0.5 m and 3.1 km (870 km on a transfer orbit), without a message; it now turns the velocity about the radius, the perigee and the inclination within rounding with RK7(8) wherever the latitude of the burn allows that inclination, and the closest inclination otherwise, the latitude itself; an equatorial orbit, prograde or retrograde, which never burned, burns at its apogee; see [Impulse maneuvers](../reference/impulse-maneuvers.md#combinedmaneuver). **Breaking** (results): a burn away from the node moves the node, by up to 0.31° for 0.5° and 3.35° for 5° in low Earth orbit, where it moved by up to 0.25° and 2.65° before, and costs up to 7 % more ΔV on average (65.9 m/s instead of 64.8 m/s for 0.5°); a burn at the node is the same to rounding, and the firing epochs are unchanged but for an equatorial orbit; a target corrected by hand for the miss goes back to the inclination wanted.
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.
