@@ -271,26 +271,56 @@ Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positiv
 λ_sc(burn) is Ω + ω + π.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
-it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
-difference of their true longitudes (Ω + ω + ν) at its epoch, beyond π a target behind. With t(Δθ) the time from the
-perigee to Δθ along the current orbit by Kepler's equation (negative for a target behind; the form of #484 for
-0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not cancel near the perigee at e → 1, #756), the phasing orbit has the
-period T₂ = T₁ − t(Δθ) / N and the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and ΔV = h₂ / r_p − h_target / r_p at the
-perigee. The hold is set to 0.9 N T₂ by the run that executes the burn, the last run's value: 0 before the burn and
+it is back at the perigee together with its target: N periods of the phasing orbit are the time the target takes, on its own
+orbit, to come back to the direction of the burn. The target is Δθ ahead of that direction at the burn, in (−π, π], negative
+for a target behind. It comes back after N − 1 turns and the rest of one when it is ahead, after its way to the burn and N turns
+when it is behind: N T₂ = N T_target − t(Δθ), t(Δθ) the time the target takes from the direction of the burn to Δθ ahead of it by
+Kepler's equation (negative for a target behind; the form of #484 for 0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not
+cancel near the perigee at e → 1, #756). The phasing orbit has the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and
+ΔV = h₂ / r_p − h / r_p at the perigee, h the angular momentum of the spacecraft before the burn. The hold is set to 0.9 N T₂ by the run that executes the burn, the last run's value: 0 before the burn and
 after the re-arm of the next run; the constructors take no hold (decision 51 of #668, decided by S. Guillet, 2026-11-23:
 before 11.0.0 they took one that the burn replaced, and the computed hold was left for good, #784). Two constructors set
 the target:
 
-| Constructor | Target | λ_target at the burn | h_target |
-|-------------|--------|----------------------|----------|
-| `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft | `targetOrbit.TrueLongitude(burn epoch)` | the target orbit's |
-| `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude`, in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
+| Constructor | Target | Δθ | T_target |
+|-------------|--------|----|----------|
+| `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft; its orbit closed (`InvalidOperationException` at the burn otherwise) | the angle from the burn to the target about the angular momentum of the target, at the burn | the target orbit's |
+| `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude` − λ_sc(burn), in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
 
 With a true longitude, Δθ = λ − λ_sc(burn), and for a burn at the perigee λ_sc(burn) is the longitude of the
 perigee Ω + ω: λ − (Ω + ω) is the phase of the target ahead of the spacecraft along its orbit, taken modulo 2π. For
 instance, with a perigee longitude of 80°, 110° asks to catch up a target 30° ahead, 50° to let a target 30° behind
 catch up. `TargetTrueLongitude` holds the value given, NaN for the target-orbit constructor. Before 11.0.0 the
-true-longitude constructor threw `NullReferenceException` at its burn (#588).
+true-longitude constructor threw `NullReferenceException` at its burn (#588). A true longitude is counted from the node, which
+an orbit at i = 180° does not define: give a target orbit there.
+
+**What the maneuver reaches.** The burn is along the velocity: it sets the time of the return, neither the radius nor the plane
+of the rendezvous. At the end of the N revolutions a target of another size is in the direction of the spacecraft, at its own
+radius, and a target in another plane at its distance from the plane of the spacecraft: align the planes and the apsides first.
+
+**Give the target near the burn.** The target moves from the epoch of its orbit in two-body motion, and so do both during the N
+revolutions. With EGM2008 to degree 10 and RK7(8), a target propagated from its orbit is off its two-body motion by:
+
+| Orbit of the target | After 10 min | After 1 h | After 6 h | After a day |
+|---------------------|--------------|-----------|-----------|-------------|
+| a = 6928 km, e ≤ 1e-3: median, worst | 1.9 km, 3.2 km | 50 km, 99 km | 237 km, 530 km | 975 km, 2030 km |
+| Geosynchronous, e = 0: median, worst | | 0.05 km, 0.09 km | | 11 km, 22 km |
+
+and the distance of the spacecraft to the target at the rendezvous, both propagated with that field, over 1152 burns:
+
+| Orbits, target at the start of the run | 13.1.0: median, worst | Since | Since, target given at the burn |
+|----------------------------------------|-----------------------|-------|---------------------------------|
+| a = 6928 km, e ≤ 0.01 (384 burns) | 92 km, 719 km | 61 km, 504 km | 13 km, 454 km |
+| Perigee of 6928 km, e = 0.1 (96) | 103 km, 1080 km | 72 km, 658 km | 18 km, 604 km |
+| Perigee of 6928 km, e = 0.5 (96) | 520 km, 3830 km | 615 km, 2200 km | 206 km, 2330 km |
+| Geosynchronous, e ≤ 0.01 (384) | 15 km, 118 km | 11 km, 83 km | 2.0 km, 73 km |
+
+What remains is not in the target: the osculating period at the burn is not the mean one under J2, for the spacecraft and the
+target alike. One burn along the velocity could come within 0.5 km (median) of the target in low orbit, but its ΔV is found by
+propagating both, which the maneuver does not do. Before 13.1.1 the maneuver took the time of the return from the orbit of the
+spacecraft and the speed before the burn from that of the target
+([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): exact only for a target on the orbit of the
+spacecraft, it missed a target 10 km larger by up to 1280 km in two-body motion.
 
 ### CombinedManeuver
 

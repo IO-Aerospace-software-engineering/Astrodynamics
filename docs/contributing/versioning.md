@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **The phasing toward a target orbit follows the target on its own orbit** ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): `PhasingManeuver` took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target, exact only for a target on the orbit of the spacecraft; N periods of the phasing orbit are now the time the target takes on its own orbit to come back to the direction of the burn, and the speed is the spacecraft's. In two-body motion a target 10 km larger was missed by up to 1280 km and is now met in the direction of the burn, and a target on an orbit at i = 180°, whose node is undefined, was missed by up to 2.5 radii; with EGM2008 the median miss of a near-circular low orbit goes from 92 km to 61 km, and to 13 km with the target given at the burn ([PhasingManeuver](../reference/impulse-maneuvers.md#phasingmaneuver)). **Breaking** (results): the ΔV toward a target orbit moves by a few m/s, up to about 20 m/s in low orbit, and an open target orbit, whose burn had no meaning, throws `InvalidOperationException`: give the target orbit near the burn. The constructor of a true longitude is unchanged.
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.

@@ -15,21 +15,23 @@ namespace IO.Astrodynamics.Maneuver
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The target is at the true anomaly Δθ ahead of the spacecraft at the burn, Δθ = λ_target − λ_sc, the difference of
-    /// their true longitudes (Ω + ω + ν) at the epoch of the burn. With t(Δθ) the time from the perigee to Δθ along the
-    /// current orbit by Kepler's equation (negative for a target behind, Δθ beyond π), the phasing orbit has the period
-    /// T₂ = T₁ − t(Δθ) / N and the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3); the delta-V at the perigee is
-    /// h₂ / r_p − h_target / r_p, h₂ the angular momentum of the phasing orbit and h_target that of the target's orbit.
-    /// A burn at the osculating apogee of a nearly circular orbit perturbed by J2 takes the radius of the state for r_p and
-    /// counts t(Δθ) from the apogee (#1054).
+    /// N periods of the phasing orbit last the time the target takes, on its own orbit, to come back to the direction of the
+    /// burn: N T₂ = N T_target − t(Δθ), with Δθ in (−π, π] the angle of the target ahead of that direction at the burn,
+    /// t(Δθ) the time it takes from there to Δθ by Kepler's equation (negative for a target behind) and T_target its period.
+    /// A target ahead comes back after N − 1 turns and the rest of one, a target behind after its way to the burn and N
+    /// turns. The phasing orbit has the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and the delta-V at the perigee is
+    /// h₂ / r_p − h / r_p, h₂ the angular momentum of the phasing orbit and h that of the spacecraft before the burn.
+    /// A burn at the osculating apogee of a nearly circular orbit perturbed by J2 takes the radius of the state for r_p
+    /// (#1054). The motion of the target from the epoch of its orbit, and of both during the N revolutions, is the two-body
+    /// one: perturbations move the rendezvous, and a target orbit given at the epoch of the burn misses it the least.
     /// The hold of the maneuver is set to 0.9 N T₂ when a run executes it: the last run's value, 0 before and after the
     /// re-arm of the next run (decision 51 of #668, decided by S. Guillet, 2026-11-23: before 11.0.0 a constructor took a
     /// hold that the burn replaced, and the computed one was left for good, #784).
     /// </para>
     /// <para>
-    /// The target is either a target orbit, whose true longitude at the epoch of the burn and angular momentum the
-    /// maneuver reads, or a true longitude, that of a virtual target on the spacecraft's current orbit, whose angular
-    /// momentum is the spacecraft's (#588).
+    /// The target is either a target orbit, whose state at the epoch of the burn the maneuver reads, any inclination and
+    /// eccentricity below 1, or a true longitude, that of a virtual target on the spacecraft's current orbit (#588): Δθ is
+    /// then the difference of the true longitudes (Ω + ω + ν) and T_target the period of the spacecraft.
     /// </para>
     /// </remarks>
     public class PhasingManeuver : ImpulseManeuver
@@ -47,7 +49,7 @@ namespace IO.Astrodynamics.Maneuver
 
         /// <summary>
         /// A phasing maneuver toward a target orbit: the target is the object of <paramref name="targetOrbit"/>, whose
-        /// true longitude at the epoch of the burn and angular momentum set the phasing orbit.
+        /// two-body motion to the direction of the burn sets the phasing orbit.
         /// </summary>
         /// <param name="targetOrbit">The orbit of the target, about the maneuver centre and in the frame the spacecraft
         /// is propagated in; its observer is the maneuver centre.</param>
@@ -146,22 +148,9 @@ namespace IO.Astrodynamics.Maneuver
         // The delta-V and the hold 0.9 N T₂: the pure core of the execution (decision 50 of #668)
         private (Vector3 DeltaV, TimeSpan Hold) DeltaVAt(StateVector stateVector)
         {
-            // The target: the target orbit, or a virtual target on the current orbit at the given true longitude (#588)
-            double targetTrueLongitude = TargetOrbit?.TrueLongitude(stateVector.Epoch) ?? TargetTrueLongitude;
-            double deltaTrueAnomaly = targetTrueLongitude - stateVector.TrueLongitude();
-            if (deltaTrueAnomaly < 0.0)
-            {
-                deltaTrueAnomaly += Constants.TwoPi;
-            }
-
             double u = stateVector.Observer.GM;
-
-            // The burn is at an apsis, r·v = 0: the perigee, or the osculating apogee on a nearly circular orbit perturbed by
-            // J2 (#1054, the rule of ApogeeHeightManeuver). From the apogee, where the speed is below the circular one, the
-            // orbit is r = p / (1 − e cos Δθ), the conic of eccentricity −e
             double radius = stateVector.Position.Magnitude();
-            double eccentricity = radius * stateVector.Velocity.Dot(stateVector.Velocity) < u ? -stateVector.Eccentricity() : stateVector.Eccentricity();
-            double t2 = PhasingPeriod(stateVector.Period().TotalSeconds, deltaTrueAnomaly, eccentricity, RevolutionNumber);
+            double t2 = TargetOrbit != null ? PeriodToTargetOrbit(stateVector) : PeriodToTrueLongitude(stateVector, radius);
 
             double a2 = System.Math.Pow((System.Math.Sqrt(u) * t2 / Constants.TwoPi), 2.0 / 3.0);
 
@@ -176,9 +165,62 @@ namespace IO.Astrodynamics.Maneuver
 
             double h2 = System.Math.Sqrt(2 * u) * System.Math.Sqrt(other * radius / (other + radius));
 
-            double dv = h2 / radius - (TargetOrbit ?? stateVector).SpecificAngularMomentum().Magnitude() / radius;
+            double dv = h2 / radius - stateVector.SpecificAngularMomentum().Magnitude() / radius;
 
             return (stateVector.Velocity.NormalizeOrZero() * dv, Time.SecondsToSpan(t2 * RevolutionNumber * 0.9));
+        }
+
+        // The period of the phasing orbit toward a virtual target on the current orbit at the given true longitude (#588)
+        private double PeriodToTrueLongitude(StateVector stateVector, double radius)
+        {
+            double deltaTrueAnomaly = TargetTrueLongitude - stateVector.TrueLongitude();
+            if (deltaTrueAnomaly < 0.0)
+            {
+                deltaTrueAnomaly += Constants.TwoPi;
+            }
+
+            // The burn is at an apsis, r·v = 0: the perigee, or the osculating apogee on a nearly circular orbit perturbed by
+            // J2 (#1054, the rule of ApogeeHeightManeuver). From the apogee, where the speed is below the circular one, the
+            // orbit is r = p / (1 − e cos Δθ), the conic of eccentricity −e
+            double eccentricity = radius * stateVector.Velocity.Dot(stateVector.Velocity) < stateVector.Observer.GM
+                ? -stateVector.Eccentricity()
+                : stateVector.Eccentricity();
+            return PhasingPeriod(stateVector.Period().TotalSeconds, deltaTrueAnomaly, eccentricity, RevolutionNumber);
+        }
+
+        // The period of the phasing orbit toward the target orbit: 1/N of the time the target takes on its own orbit to come
+        // back to the direction of the burn, N − 1 turns after its first passage there when it is ahead, N when it is behind.
+        // By vectors about the target's angular momentum: no node, no periapsis of a circular orbit, any inclination
+        private double PeriodToTargetOrbit(StateVector stateVector)
+        {
+            var target = TargetOrbit.ToStateVector(stateVector.Epoch);
+            var normal = target.SpecificAngularMomentum().NormalizeOrZero();
+            var eccentricityVector = target.EccentricityVector();
+            double e = eccentricityVector.Magnitude();
+            if (!(e < 1.0))
+            {
+                throw new InvalidOperationException(
+                    $"The target orbit of a {nameof(PhasingManeuver)} must be closed: its eccentricity is {e:R}, so the target never comes back to the direction of the burn.");
+            }
+
+            var burn = stateVector.Position;
+            double ahead = AngleAbout(normal, burn, target.Position);
+            double burnAnomaly = e > 0.0 ? AngleAbout(normal, eccentricityVector, burn) : 0.0;
+            double turns = (ContinuousMeanAnomaly(burnAnomaly + ahead, e) - ContinuousMeanAnomaly(burnAnomaly, e)) / Constants.TwoPi;
+            double period = target.Period().TotalSeconds;
+            return period - turns * period / RevolutionNumber;
+        }
+
+        // The angle from a to b about the unit vector axis, in (−π, π], of their projections on the plane normal to it
+        private static double AngleAbout(in Vector3 axis, in Vector3 a, in Vector3 b) =>
+            System.Math.Atan2(axis.Dot(a.Cross(b)), a.Dot(b) - axis.Dot(a) * axis.Dot(b));
+
+        // The mean anomaly of a true anomaly of any number of turns, continuous in it, so that a target a rounding ahead or
+        // behind the burn is never a whole turn away
+        private static double ContinuousMeanAnomaly(double trueAnomaly, double e)
+        {
+            double whole = System.Math.Round(trueAnomaly / Constants.TwoPi) * Constants.TwoPi;
+            return whole + KeplerEquation.EllipticMeanAnomaly(OrbitalParameters.OrbitalParameters.EllipticAnomaly(trueAnomaly - whole, e), e);
         }
 
         /// <summary>

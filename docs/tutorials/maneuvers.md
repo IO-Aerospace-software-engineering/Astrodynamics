@@ -133,7 +133,9 @@ var lowerPerigee = new PerigeeHeightManeuver(
 ### Phasing maneuver
 
 `PhasingManeuver` adjusts the orbital period so the spacecraft arrives at a
-particular relative position after a given number of revolutions:
+particular relative position after a given number of revolutions. The target
+moves in two-body motion from the epoch of its orbit, so give an orbit whose
+epoch is near the burn ([how near](../reference/impulse-maneuvers.md#phasingmaneuver)):
 
 ```csharp
 // Inputs: epoch (Time), targetOrbit (OrbitalParameters), revolutions (uint), engine (Engine)
