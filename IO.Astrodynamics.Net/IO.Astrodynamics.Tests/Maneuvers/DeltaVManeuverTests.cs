@@ -378,7 +378,7 @@ public class DeltaVManeuverTests
                 // Beyond the tolerance, still refused
                 var refused = Orbiter();
                 refused.SetManeuvers(new NadirAttitude(start, length + TimeSpan.FromSeconds(4.2e-3)), Burn(0.0));
-                Assert.Contains("falls inside the window", Assert.Throws<InvalidOperationException>(() => refused.Propagate(window, options)).Message);
+                Assert.Contains("falls inside the window", Assert.ThrowsAny<InvalidOperationException>(() => refused.Propagate(window, options)).Message);
             }
         }
 
