@@ -216,8 +216,10 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
             Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
             Assert.Equal(9.2946977, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(140.54731590683664, -86.30917047986902, -196.31882242781452), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(464.73488954797193, maneuver1.FuelBurned, 2);
+            // 1.8 mm/s and 1.5 g of fuel from the values before #1054: Velocity-Verlet fires at a step end, 0.45 m above the
+            // perigee radius here, and the burn takes the radius it is at. The apogee is 0.5 m from its target, 5.2 m before
+            Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(464.73639896691765, maneuver1.FuelBurned, 2);
 
             LabelAssert.Equal(scenario.Window, summary.Window);
             Assert.Single(summary.SpacecraftSummaries);
@@ -434,8 +436,8 @@ namespace IO.Astrodynamics.Tests.Mission
                 Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
                 Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
                 Assert.Equal(9.2946977, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(140.54731590683664, -86.30917047986902, -196.31882242781452), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                Assert.Equal(464.73488954797193, maneuver1.FuelBurned, 2);
+                Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+                Assert.Equal(464.73639896691765, maneuver1.FuelBurned, 2);
 
                 LabelAssert.Equal(scenario.Window, summary1.Window);
                 Assert.Single(summary1.SpacecraftSummaries);
@@ -489,8 +491,8 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
             Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
             Assert.Equal(9.2946977, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(140.54731590683664, -86.30917047986902, -196.31882242781452), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(464.73488954797193, maneuver2.FuelBurned, 2);
+            Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(464.73639896691765, maneuver2.FuelBurned, 2);
 
             LabelAssert.Equal(scenario.Window, summary2.Window);
             Assert.Single(summary2.SpacecraftSummaries);

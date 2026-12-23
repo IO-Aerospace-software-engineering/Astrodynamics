@@ -224,7 +224,10 @@ from 1e-4 to 5e-3 and i of 51.6° and 98°, with EGM2008 to degree 10, the large
 | `CombinedManeuver`, −200 km, same inclination | the perigee radius | 848 km | 1e-8 m |
 | `PhasingManeuver`, two revolutions | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m |
 
-Where the burn was at the expected apsis, the change is that of rounding: 1e-12 m/s on the ΔV.
+Where the burn was at the expected apsis, the change is that of rounding with RK7(8), 1e-10 m/s on the ΔV. Velocity-Verlet
+fires at the end of the step that holds the crossing, not exactly at the apsis, so its burns move there too: by 1.8 mm/s
+for an apogee raised from an orbit of e = 0.48 at a step of 1 s, whose apogee is then 0.5 m from its target instead of
+5.2 m.
 
 A target on the other side of the burn is not refused, before as since: the burn is at an apsis, and the target radius is
 always the other one. An apogee asked below the radius of the burn becomes the perigee of the orbit, whose apogee is the
