@@ -286,6 +286,57 @@ public class ApsidalAlignmentReachTests
     }
 
     /// <summary>
+    /// A spacecraft that starts on the target orbit burns there, at the start with RK7(8) and at the end of the first step with
+    /// Velocity-Verlet, whatever side the rounding puts it on and wherever the first step ends: 60 starts on an intersection of
+    /// two orbits, e up to 0.7, drawn from a fixed seed.
+    /// </summary>
+    [Theory]
+    [InlineData("RK78")]
+    [InlineData("VV")]
+    public void AStartOnTheTargetOrbit_BurnsThere(string integrator)
+    {
+        var body = Center("Moon");
+        double mu = body.GM;
+        var random = new Random(1066);
+        for (int k = 0; k < 60; k++)
+        {
+            double e = 0.7 * random.NextDouble(), targetE = 0.7 * random.NextDouble(), turn = TwoPi * random.NextDouble();
+            double anomaly = TwoPi * random.NextDouble();
+            double p = MoonRadius * (1.0 + e);
+            // The target passes through the start: p₂ / (1 + e₂ cos(θ − w)) = p / (1 + e cos θ)
+            double targetP = p * (1.0 + targetE * System.Math.Cos(anomaly - turn)) / (1.0 + e * System.Math.Cos(anomaly));
+            double a = p / (1.0 - e * e);
+            var state = new KeplerianElements(a, e, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF).ToStateVector(anomaly);
+            var orbit = new StateVector(state.Position, state.Velocity, body, Start, Frames.Frame.ICRF);
+            var target = new KeplerianElements(targetP / (1.0 - targetE * targetE), targetE, 0.9, 1.0, 0.5 + turn, 0.0, body, Start, Frames.Frame.ICRF);
+            double step = TwoPi * System.Math.Sqrt(a * a * a / mu) / 1000.0;
+
+            var solution = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 200.0 * step / 3600.0, out _, step);
+
+            double seconds = (Assert.Single(solution.Maneuvers).Epoch - Start).TotalSeconds;
+            Assert.True(seconds <= (integrator == "RK78" ? 1e-3 : 1.001 * step), $"start {k}: burn at {seconds:F4} s, step {step:F3} s");
+        }
+    }
+
+    /// <summary>
+    /// A target orbit never reached does not hold memory for the rest of the window at each closest approach: the segments
+    /// of Velocity-Verlet keep the steps they accepted (#1066).
+    /// </summary>
+    [Fact]
+    public void ATargetNeverReached_KeepsNoMoreThanItsSteps()
+    {
+        var body = Center("Moon");
+        var orbit = new KeplerianElements(MoonRadius, 1e-3, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
+        var target = new KeplerianElements(MoonRadius + 5e5, 0.0, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
+
+        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), "VV", 24.0, out _);
+
+        Assert.Empty(solution.Maneuvers);
+        Assert.True(solution.Segments.Count > 5, $"{solution.Segments.Count} segments");
+        Assert.All(solution.Segments.SkipLast(1), segment => Assert.Equal(segment.Steps.Count, segment.StepCapacity));
+    }
+
+    /// <summary>
     /// In SSB mode, the spacecraft orbiting the Sun near the Earth, the maneuver given the Earth as its centre: the target orbit
     /// is reached and taken about the Earth.
     /// </summary>

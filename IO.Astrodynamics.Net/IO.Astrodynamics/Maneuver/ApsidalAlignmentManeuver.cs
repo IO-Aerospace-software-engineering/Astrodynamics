@@ -30,7 +30,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <summary>
         /// The distance to the target orbit, relative to the radius, below which the closest approach to it is on it: the
         /// tangent orbits, which touch without crossing, to the rounding of their elements and the error of the propagation
-        /// (7 cm in low Earth orbit).
+        /// (7 cm in low Earth orbit). The error of Velocity-Verlet on the radius is larger at its ordinary steps.
         /// </summary>
         private const double TangencyThreshold = 1e-8;
 
@@ -107,20 +107,26 @@ namespace IO.Astrodynamics.Maneuver
                 _stepEnd = new Sample(localState.Epoch, distance, rate, rate < 0.0);
             }
 
-            bool closestApproachPassed = rate >= 0.0 && _stepStart!.Value.Approaching;
+            // The search started on the target orbit: every later state is past the burn
+            if (_stepStart!.Value.Distance == 0.0)
+            {
+                return 1.0;
+            }
+
+            bool closestApproachPassed = rate >= 0.0 && _stepStart.Value.Approaching;
             return distance > 0.0 && closestApproachPassed ? distance : -distance;
         }
 
         /// <inheritdoc />
         /// <remarks>
-        /// Whether the target orbit was reached: the state is on it, or past it at the end of the step that crossed it, where
+        /// Whether the target orbit was reached: the search started on it, the state is on it, or past it at the end of the step that crossed it, where
         /// Velocity-Verlet fires, or the step touched it, the smallest distance read on the cubic Hermite of its ends. A
         /// closest approach that does not reach it is skipped, and the next one awaited (#1066).
         /// </remarks>
         internal override bool CheckPreconditionsInRun(StateVector state)
         {
             double distance = DistanceToTarget(state).Distance;
-            if (IsOnTarget(distance, state) || distance * _side <= 0.0)
+            if (IsOnTarget(distance, state) || distance * _side <= 0.0 || _stepStart is { Distance: 0.0 })
             {
                 return true;
             }

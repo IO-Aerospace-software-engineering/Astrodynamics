@@ -340,7 +340,7 @@ GM. The runner (`ManeuverSolver`, `LambertCaseSolver`) maps each step to the lib
 | `apoapsis_radius` | `ApogeeHeightManeuver` | the radius (the library's "height" is a radius) |
 | `periapsis_radius` | `PerigeeHeightManeuver` | the radius |
 | `plane_change` | `PlaneAlignmentManeuver` | a circular orbit of the target inclination and node, in ICRF |
-| `apsidal_alignment` | `ApsidalAlignmentManeuver` | a, e and ω of the case, i and Ω of the initial state (the current plane: a chain that changes the plane before this step is an ERROR) |
+| `apsidal_alignment` | `ApsidalAlignmentManeuver` | a, e and ω of the case, i and Ω of the orbit just before the burn (the current plane, found by propagating the chain again until the burn stays within 1 µs; a chain that changes the plane before this step is an ERROR) |
 | `phasing` | `PhasingManeuver` (target orbit) | the target's state at the start and N |
 | `combined` | `CombinedManeuver` | the periapsis radius and inclination |
 | Lambert | `LambertSolver` (Izzo) | r1 at the departure epoch, r2 `time_of_flight_s` TT seconds later; for N ≥ 1 the branch by the semi-major axis of each solution's v1, whatever the solver calls it (Left or Right) |

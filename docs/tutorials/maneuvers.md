@@ -157,7 +157,7 @@ var planeChange = new PlaneAlignmentManeuver(
 
 `ApsidalAlignmentManeuver` rotates the line of apsides to match a target orbit, by one burn where the spacecraft reaches that
 orbit. A target orbit it never reaches leaves the maneuver not executed.
-It fires at the nearest orbit intersection point using the g-function r . (h x p):
+It fires at the first point on the target orbit, using the g-function d . d', d the distance to the target orbit:
 
 ```csharp
 // Inputs: epoch (Time), targetOrbit (OrbitalParameters), engine (Engine)

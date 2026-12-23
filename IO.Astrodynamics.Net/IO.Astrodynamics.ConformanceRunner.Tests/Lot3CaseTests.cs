@@ -226,6 +226,45 @@ public sealed class Lot3CaseTests : IDisposable
         Assert.Throws<ArgumentException>(() => ManeuverSolver.CreateManeuver(unknown, earth, state, epoch, TimeSpan.Zero, engine));
     }
 
+    /// <summary>
+    /// The target of an apsidal alignment lies in the plane of the orbit just before the burn (spec.md section 13.1), which J2 turns
+    /// from the start on: the burn turns no plane, and the argument of periapsis after it, from the node of that plane, is the
+    /// target's. Before, the plane of the initial state: here a component of the delta-V across the orbit.
+    /// </summary>
+    [Fact]
+    public void AnApsidalAlignment_TakesThePlaneOfTheOrbitAtTheBurn()
+    {
+        // Arrange: the case 008 with EGM2008 to degree 10, its burn after 6 h
+        const string apsidalCase = "cases/maneuver/008";
+        SuiteFixture.Lot3.WriteSuite(_directory, apsidalCase);
+        EditInputs(apsidalCase, text => text.Replace("geopotential_degree: 0", "geopotential_degree: 10")
+            .Replace("geopotential_model: \"none\"", "geopotential_model: \"EGM2008_to70_TideFree\"")
+            .Replace("earliest_after_previous_s: 0.0", "earliest_after_previous_s: 21600.0"));
+        SpiceApi.Instance.LoadKernels(new DirectoryInfo(KernelsPath));
+
+        // Act: with the burn, then without it (no earlier than after the window), for the orbit the burn finds
+        var withBurn = new ManeuverSolver(_directory, KernelsPath).Solve(SuiteFixture.ReadCase(_directory, apsidalCase));
+        double elapsed = Assert.IsType<double>(withBurn["burns[align].elapsed_s"]);
+        var coast = PropagationCase.Build(SuiteFixture.ReadCase(_directory, apsidalCase), KernelsPath);
+        var before = coast.Spacecraft.Propagate(coast.Window, PropagatorSolver.Options(coast))
+            .GetStateVector(TerrestrialSeconds.After(coast.Window.StartDate, elapsed));
+
+        // Assert: by vectors, the normal from r × v
+        var deltaV = Assert.IsType<double[]>(withBurn["burns[align].delta_v_km_s"]).Select(x => x * 1000.0).ToArray();
+        var normal = before.Position.Cross(before.Velocity).Normalize();
+        double across = normal.Dot(new Vector3(deltaV[0], deltaV[1], deltaV[2]));
+        var velocity = before.Velocity + new Vector3(deltaV[0], deltaV[1], deltaV[2]);
+        double gm = before.Observer.GM;
+        var eccentricity = velocity.Cross(before.Position.Cross(velocity)) * (1.0 / gm) - before.Position.Normalize();
+        var node = new Vector3(-normal.Y, normal.X, 0.0).Normalize();
+        double argument = System.Math.Atan2(eccentricity.Dot(normal.Cross(node)), eccentricity.Dot(node)) * IO.Astrodynamics.Constants.Rad2Deg;
+        _output.WriteLine($"MEASURE #1066 runner: burn at {elapsed:F3} s, across the orbit {across:E2} m/s, argument of periapsis {argument - 40.0:E2} deg, eccentricity {eccentricity.Magnitude() - 0.1:E2}");
+        Assert.InRange(elapsed, 21600.0, 21600.0 + 8000.0);
+        Assert.InRange(across, -1e-4, 1e-4);
+        Assert.InRange(argument - 40.0, -1e-6, 1e-6);
+        Assert.InRange(eccentricity.Magnitude() - 0.1, -1e-8, 1e-8);
+    }
+
     [Fact]
     public void AnApsidalAlignmentAfterAPlaneChange_IsRefused()
     {
