@@ -111,7 +111,7 @@ public class OpmAxesTests
     private void AssertClose(Matrix expected, Matrix actual, string what, double tolerance = RotationTolerance, bool symmetric = true)
     {
         double difference = Difference(expected, actual);
-        _output.WriteLine($"{what}: {difference:E2}");
+        _output.WriteLine($"MEASURE OpmAxes {what}: {difference:E2}");
         Assert.True(difference <= tolerance, $"{what}: {difference:R}");
         for (int i = 0; symmetric && i < 6; i++)
         {
@@ -363,7 +363,7 @@ public class OpmAxesTests
         var solution = spacecraft.Propagate(window, new PropagationOptions());
         var rtn = solution.GetStateVector(window.EndDate).RotateCovarianceToRtn(solution.GetCovariance(window.EndDate));
         var sigmas = Enumerable.Range(0, 6).Select(i => System.Math.Sqrt(rtn[i, i])).ToArray();
-        _output.WriteLine(string.Join(" ", sigmas.Select(x => x.ToString("F4"))));
+        _output.WriteLine("MEASURE OpmAxes sigmas after 1 day: " + string.Join(" ", sigmas.Select(x => x.ToString("F4"))));
         for (int i = 0; i < 6; i++)
         {
             Assert.Equal(expected[i], sigmas[i], i < 3 ? 1 : 4);
@@ -418,7 +418,7 @@ public class OpmAxesTests
             Assert.Equal(Frames.Frame.ICRF, state.Frame);
             LabelAssert.Equal(Utc(Epoch), state.Epoch);
             double dr = (state.Position - expected.Position).Magnitude(), dv = (state.Velocity - expected.Velocity).Magnitude();
-            _output.WriteLine($"{date}: {dr:E2} m, {dv:E2} m/s");
+            _output.WriteLine($"MEASURE OpmAxes TEME of {date}: {dr:E2} m, {dv:E2} m/s");
             Assert.True(dr < TemePosition, dr.ToString("R"));
             Assert.True(dv < TemeVelocity, dv.ToString("R"));
             var covariance = Matrix.Create(6, 6, (i, j) => i / 3 == j / 3 ? expected.Covariance[9 * (i / 3) + 3 * (i % 3) + j % 3] : 0.0);
@@ -578,7 +578,7 @@ public class OpmAxesTests
         var maneuver = Message(reference.Position, reference.Velocity, maneuvers: Maneuver(frame, reference.Components)).GetManeuvers()[0];
         double magnitude = reference.Components.Magnitude();
         double difference = (maneuver.DeltaVIn(state) - reference.DeltaV[ReferenceOf(frame)]).Magnitude();
-        _output.WriteLine($"{name}, {frame}: {difference:E2} m/s");
+        _output.WriteLine($"MEASURE OpmAxes delta-V {name}, {frame}: {difference:E2} m/s");
         Assert.True(difference < 1.0e-14 * magnitude, difference.ToString("R"));
 
         // The state in another frame, inertial or Earth-fixed: the same vector on the axes of that frame
