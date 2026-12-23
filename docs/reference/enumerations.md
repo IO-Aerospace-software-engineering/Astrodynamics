@@ -357,6 +357,18 @@ burn, about the centre of the orbit.
 | `Tnw` | Along the velocity: T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T (CCSDS `TNW`, `TNW_INERTIAL` and `TNW_ROTATING`) |
 | `Other` | Axes the library does not convert, a rotating frame or one it does not know, the components as given |
 
+## MissedManeuverReason
+
+Why a [`DeltaVManeuver`](impulse-maneuvers.md#deltavmaneuver) can no longer be executed (`IO.Astrodynamics.Exceptions`, since 13.2.0,
+[#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)), the `Reason` of a `MissedManeuverException`.
+
+| Value | Description |
+|-------|-------------|
+| `DateBeforeStart` | The date is before the start of the propagated window |
+| `PrecedingWindowEndsAfterDate` | The window of the maneuver right before it in the plan, thrust and hold, ends after the date, a plan out of order included, or a burn at the end of the propagated window for a second burn there |
+| `PrecedingManeuverNotExecuted` | The run ended after the date without executing a maneuver before it in the plan |
+| `IntegratorMissedDate` | An `IIntegrator` outside the library went past the date, or ended before a date at the end of the window; with the library's, only a date a tick after that end, by the rounding of the labels |
+
 ## InstrumentShape
 
 | Value | Description |

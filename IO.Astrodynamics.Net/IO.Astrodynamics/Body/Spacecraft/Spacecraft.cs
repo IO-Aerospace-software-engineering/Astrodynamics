@@ -1257,6 +1257,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 maneuver?.RaisePropagationGate(gate.Value);
             }
 
+            var preceding = StandbyManeuver;
             if (StandbyManeuver != null)
             {
                 // A new list that adds it, swapped in: a list once read never changes (decision 58 of #668)
@@ -1277,7 +1278,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             // so that the run withdraws it if it did not reach its activation (#794); an impulse has checked it before its burn
             if (gate.HasValue)
             {
-                maneuver?.CheckPropagationGate(gate.Value);
+                maneuver?.CheckPropagationGate(gate.Value, preceding);
             }
         }
 
@@ -2325,7 +2326,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// Publishes the solution of a numerical propagation, at the end of its run (#955): the spacecraft reads it, keeps its
         /// force model and is <see cref="IsPropagated"/>.
         /// </summary>
-        /// <exception cref="InvalidOperationException">A <see cref="Maneuver.DeltaVManeuver"/> whose date is inside the window is
+        /// <exception cref="Exceptions.MissedManeuverException">A <see cref="Maneuver.DeltaVManeuver"/> whose date is inside the window is
         /// still in standby: the maneuver before it in the plan was not executed.</exception>
         internal void PublishPropagation(PropagationSolution solution)
         {

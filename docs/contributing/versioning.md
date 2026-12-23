@@ -56,6 +56,10 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### Unreleased
 
+**Added**
+
+- **`MissedManeuverException`, the exception of a `DeltaVManeuver` that can no longer be executed** ([#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079), decided by S. Guillet, 2026-12-23): it gives the burn (`Maneuver`, the instance of the plan), its date (`Epoch`), the reason (`Reason`, a `MissedManeuverReason`), and the maneuver that prevents it (`BlockingManeuver`, `BlockingWindowEnd`), where 13.1.0 threw a plain `InvalidOperationException`, from which it derives, with the same messages but two: a burn dated before the end of the maneuver before it, which was said to be inside its window even when the plan was out of order, and a second burn at the end of the window, which named the integrator instead of the first burn ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))
+
 **Fixed**
 
 - **A `DeltaVManeuver` at the end of the window is executed behind a hold that ends there** ([#1085](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1085)): an attitude held for the whole window, then a burn at its end, threw `InvalidOperationException` ("the integrator ended before it") when the hold ended a few ticks after the window, a hold counting TT seconds about the Earth and TDB seconds elsewhere: 5 to 6 of 12 windows of 2 h over a year in TDB about the Earth, 6 of 12 in UTC about the Moon. The burn is executed at the end of the window when the window of the maneuver right before it ends at most 4 ms after the date, the tolerance of the other dates (with a second attitude between the hold and the burn it can still be refused, [#1087](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1087)); the runs that 13.1.0 completed are unchanged, but for a burn dated up to 4 ms before the end behind a hold that ends there, one tick (100 ns) earlier ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))

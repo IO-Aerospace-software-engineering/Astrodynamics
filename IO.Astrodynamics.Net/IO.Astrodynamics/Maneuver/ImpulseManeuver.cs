@@ -76,6 +76,9 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         public abstract CrossingDirection EventCrossingDirection { get; }
 
+        /// <summary>The start of the window of the run that searches for this impulse, set with its detector; null before any.</summary>
+        internal Time? RunStart { get; set; }
+
         /// <summary>
         /// The g-function at a state from which the search for the crossing starts, the state at the minimum epoch, and at
         /// the states of that search (#569): <see cref="ComputeEventValue"/> by default.
@@ -363,7 +366,7 @@ namespace IO.Astrodynamics.Maneuver
             //A next maneuver at a date inside this window can no longer be executed: refused before anything is burnt
             if (PlanOwner != null)
             {
-                NextManeuver?.CheckPropagationGate(maneuverWindow.EndDate);
+                NextManeuver?.CheckPropagationGate(maneuverWindow.EndDate, this);
             }
 
             //The front along the delta-V, in ICRF whatever the frame of the state (#529, #535); a zero delta-V (a target

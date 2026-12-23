@@ -469,15 +469,46 @@ tick, their burn at the nearest one; and a date more than 17 years after the sta
 seconds, a double, no longer hold a tick: the burn is a tick beside it in some of the runs. A read at `ExecutedManeuver.Epoch` is always after the burn.
 
 **A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
-date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the
-burn, its date and its spacecraft (decided by S. Guillet, 2026-12-23):
+date is inside the propagated window and can no longer happen stops the run with `MissedManeuverException`
+(`IO.Astrodynamics.Exceptions`), its message naming the burn, its date and its spacecraft (decided by S. Guillet, 2026-12-23):
 
-| The date is | The run stops |
-|-------------|---------------|
-| Before the start of the window | At its start |
-| Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude |
-| Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns |
-| Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run |
+| The date is | The run stops | `Reason` |
+|-------------|---------------|----------|
+| Before the start of the window | At its start | `DateBeforeStart` |
+| Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude | `PrecedingWindowEndsAfterDate` |
+| Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns | `PrecedingWindowEndsAfterDate` |
+| Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run | `PrecedingManeuverNotExecuted` |
+| At the end of the window, behind a burn there: the run ends with the first one, but where the rounding of the labels leaves a tick for the second | At the end of the run | `PrecedingWindowEndsAfterDate` |
+| Passed by an `IIntegrator` outside the library, which did not evaluate the burn before it or ended before it | At that evaluation, or at the end of the run | `IntegratorMissedDate` |
+
+The exception (since 13.2.0, [#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)) derives from `InvalidOperationException`, the type of 13.1.0,
+whose messages it keeps but two: a date before the end of the maneuver before it, which was said to be inside its window, a plan
+out of order included, and a second burn at the end of the window, which named the integrator:
+
+| Property | Description |
+|----------|-------------|
+| `Maneuver` | The burn missed, the instance of the plan |
+| `Epoch` | Its date, in the scale it was given in |
+| `Reason` | The first reason the run meets, a [`MissedManeuverReason`](enumerations.md#missedmaneuverreason) |
+| `BlockingManeuver` | The maneuver right before it for `PrecedingWindowEndsAfterDate`, the first one the run did not execute for `PrecedingManeuverNotExecuted`, null otherwise |
+| `BlockingWindowEnd` | The end of the window of that maneuver, in the scale of `Epoch`, for `PrecedingWindowEndsAfterDate`, null otherwise |
+
+```csharp
+// Inputs: spacecraft (Spacecraft), with its plan, and window (Window)
+try
+{
+    spacecraft.Propagate(window, new PropagationOptions());
+}
+catch (MissedManeuverException e)
+{
+    int place = spacecraft.Maneuvers.ToList().IndexOf(e.Maneuver);
+    Console.WriteLine($"Burn {place}, of {e.Epoch}: {e.Reason}, {e.BlockingManeuver?.GetType().Name} until {e.BlockingWindowEnd}");
+}
+```
+
+A date before the start of the window behind another maneuver is reported with that maneuver, which the run meets first.
+`Scenario.Simulate` throws the exception as it is, the spacecraft the one whose `Maneuvers` hold the instance; a batch gives it as
+the `Error` of the task; a Monte Carlo campaign refuses a plan before any run.
 
 The spacecraft is then as after any run that throws: re-armed, without a solution. A date after the end of the window is not
 an error: the burn stays in the plan, not executed, as every maneuver, and a longer run executes it.

@@ -3,6 +3,7 @@
 using System;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
+using IO.Astrodynamics.Exceptions;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator.Events;
@@ -27,9 +28,9 @@ namespace IO.Astrodynamics.Maneuver;
 /// to a step late: give it a date on its steps.
 /// </para>
 /// <para>
-/// A date inside the propagated window is never lost in silence. The run throws <see cref="InvalidOperationException"/>
-/// naming the maneuver when the date is before the start of the window, falls inside the window of the maneuver before it in
-/// the plan, or is reached while a maneuver before it has not been executed. A date after the end of the window is not
+/// A date inside the propagated window is never lost in silence. The run throws a <see cref="MissedManeuverException"/>
+/// that gives the maneuver and the reason when the date is before the start of the window, is before the end of the window of the maneuver
+/// before it in the plan, or is reached while a maneuver before it has not been executed. A date after the end of the window is not
 /// reached: the maneuver stays in the plan, not executed, as every other. A maneuver before it that ends up to 4 ms after
 /// the date delays the burn to that end: a hold counts TT seconds about the Earth and TDB seconds elsewhere, and TDB − TT
 /// varies by less than that.
@@ -122,9 +123,13 @@ public sealed class DeltaVManeuver : ImpulseManeuver
         {
             if (ticks > LateToleranceTicks)
             {
-                throw new InvalidOperationException(
+                throw new MissedManeuverException(
                     $"{Description} can no longer be executed: its date is before {Labelled(localState.Epoch)}, where the propagation starts to search for it. " +
-                    "Start the propagation at or before the date, or take the maneuver out of the plan.");
+                    "Start the propagation at or before the date, or take the maneuver out of the plan.", this,
+                    // An IIntegrator outside the library may evaluate it first after the start, or after its gate
+                    RunStart is { } start && TicksSinceEpoch(start) <= LateToleranceTicks
+                        ? MissedManeuverReason.IntegratorMissedDate
+                        : MissedManeuverReason.DateBeforeStart);
             }
 
             _searchStarted = true;
@@ -145,13 +150,14 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     internal override bool ReadsCenter => Axes != DeltaVAxes.Icrf;
 
     /// <inheritdoc />
-    internal override void CheckPropagationGate(in Time gate)
+    internal override void CheckPropagationGate(in Time gate, Maneuver preceding)
     {
         if (TicksSinceEpoch(gate) > LateToleranceTicks)
         {
-            throw new InvalidOperationException(
-                $"{Description} can no longer be executed: its date falls inside the window of the maneuver before it in the plan, which ends at {Labelled(gate)}. " +
-                "Shorten the hold or the burn of that maneuver, order the plan by date, or move the date.");
+            throw new MissedManeuverException(
+                $"{Description} can no longer be executed: the window of the {preceding.GetType().Name} before it in the plan ends after its date, at {Labelled(gate)}. " +
+                "Shorten the hold or the burn of that maneuver, order the plan by date, or move the date.", this,
+                MissedManeuverReason.PrecedingWindowEndsAfterDate, preceding, Labelled(gate));
         }
     }
 
@@ -184,13 +190,26 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     {
         if (TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)
         {
-            throw new InvalidOperationException(
+            bool searched = ReferenceEquals(waitedFor, this);
+            // A burn at the very end leaves no time to search for this one, though its window ends within the tolerance of the
+            // date: that burn prevents it, not the integrator (review of #1080). A hold no longer does (#1085)
+            if (searched && Preceding() is ImpulseManeuver { ManeuverWindow: { } window } burn && window.EndDate > windowEnd)
+            {
+                throw new MissedManeuverException(
+                    $"{Description} was not executed: the window of the {burn.GetType().Name} before it in the plan ends at {Labelled(window.EndDate)}, " +
+                    $"after the propagated window, which ends at {Labelled(windowEnd)}. End the window after both, or make them one burn.", this,
+                    MissedManeuverReason.PrecedingWindowEndsAfterDate, burn, Labelled(window.EndDate));
+            }
+
+            throw new MissedManeuverException(
                 $"{Description} was not executed, and its date is inside the propagated window, which ends at {Labelled(windowEnd)}" +
-                (ReferenceEquals(waitedFor, this)
+                (searched
                     // An IIntegrator outside the library labels its steps in TDB seconds, whatever the time argument of the run
                     ? ": the integrator ended before it. End the window after the date."
                     : $": it waited for the {waitedFor.GetType().Name} before it in the plan, which was not executed. " +
-                      "Order the plan by date, or take that maneuver out of it."));
+                      "Order the plan by date, or take that maneuver out of it."), this,
+                searched ? MissedManeuverReason.IntegratorMissedDate : MissedManeuverReason.PrecedingManeuverNotExecuted,
+                searched ? null : waitedFor);
         }
     }
 
@@ -199,6 +218,19 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     {
         _searchStarted = false;
         base.Reset();
+    }
+
+    // The maneuver right before this one in its plan, or null
+    private Maneuver Preceding()
+    {
+        Maneuver previous = null;
+        foreach (var maneuver in PlanOwner?.Maneuvers ?? [])
+        {
+            if (ReferenceEquals(maneuver, this)) return previous;
+            previous = maneuver;
+        }
+
+        return null;
     }
 
     private long TicksSinceEpoch(in Time time) => time.ToTdb().DateTime.Ticks - _tdbTicks;
