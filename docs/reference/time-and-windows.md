@@ -422,6 +422,14 @@ a day in LEO), and the UTC start or end of a UTC window could compare a tick out
 getters threw `ArgumentOutOfRangeException`. About the Earth the TT time argument reads the TT seconds of the epoch;
 about any other body the epoch is converted to TDB first (2.1 cm about the Moon in the tests of the fix).
 
+The state jumps at an impulse, so there the tick decides the side. An epoch equal to that of the impulse, in any scale,
+reads the values after it: the state, Φ, Ψ, the covariances and the attitude
+([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). Before 13.1.0 the label of the
+impulse in UTC, TT, TAI or GPS, rounded to its own tick, fell up to a tick before the TDB label of the segment the impulse
+opens about half of the time about the Earth, and read the values before the impulse. Inside a leap second no UTC label
+holds the instant: the UTC label of the impulse names the second before
+([above](#a-utc-label-inside-a-leap-second)) and reads the state there, before the impulse.
+
 ### Velocities
 
 About the Earth the velocities of the input and output states are per TT second, as GMAT and the suite take them. A
