@@ -371,6 +371,16 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
+        /// Opens the gate of the current propagation before <paramref name="windowEnd"/> when the window of the maneuver before
+        /// this one ends there or after and this maneuver still accepts it (<see cref="CheckPropagationGate"/>). A maneuver
+        /// that waits for a crossing keeps its gate; a <see cref="DeltaVManeuver"/> has a date.
+        /// </summary>
+        /// <param name="windowEnd">The end of the propagated window.</param>
+        internal virtual void OpenGateBeforeTheEnd(in Time windowEnd)
+        {
+        }
+
+        /// <summary>
         /// Refuses the end of a propagation, at <paramref name="windowEnd"/>, that leaves this maneuver in standby while its
         /// date is inside the window; any other maneuver may stay in standby.
         /// </summary>

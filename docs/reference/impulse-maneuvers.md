@@ -368,7 +368,9 @@ an error: the burn stays in the plan, not executed, as every maneuver, and a lon
 
 A window that ends up to 4 ms after the date delays the burn to its end instead (decided by S. Guillet, 2026-12-23). Holds count TT seconds about the Earth and
 TDB seconds elsewhere (#547), so an attitude held up to the date ends beside it when the date is in the other scale: TDB − TT
-varies by at most 3.4 ms, 0.05 ms over three days. `VVIntegrator` executing a burn up to a step late moves the end of its
+varies by at most 3.4 ms, 0.05 ms over three days. When that end is at the end of the propagated window or after it, the
+burn is at the end of the window ([#1085](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1085); 13.1.0 refused it), so an attitude held for the
+whole window can be followed by a burn at its end. `VVIntegrator` executing a burn up to a step late moves the end of its
 hold as much: leave a step between that end and the next date.
 
 ## Maneuver Plan

@@ -151,6 +151,21 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A hold up to the end of the window can end a few ticks after it, and one up to a date in another time scale up to
+    /// <see cref="LateToleranceTicks"/> after: the run never reached that gate, and refused a date inside the window
+    /// (#1085). The last tick of the window, so that its end, whatever the rounding of its label, is after the gate.
+    /// </remarks>
+    internal override void OpenGateBeforeTheEnd(in Time windowEnd)
+    {
+        var last = windowEnd.ToTdb().Add(TimeSpan.FromTicks(-1));
+        if (PropagationGate is { } gate && gate > last && TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)
+        {
+            SetPropagationGate(last);
+        }
+    }
+
+    /// <inheritdoc />
     internal override void CheckNotMissed(in Time windowEnd, Maneuver waitedFor)
     {
         if (TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)

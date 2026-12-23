@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **A `DeltaVManeuver` at the end of the window is executed behind a hold that ends there** ([#1085](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1085)): an attitude held for the whole window, then a burn at its end, threw `InvalidOperationException` ("the integrator ended before it") when the hold ended a few ticks after the window, a hold counting TT seconds about the Earth and TDB seconds elsewhere: 5 to 6 of 12 windows of 2 h over a year in TDB about the Earth, 6 of 12 in UTC about the Moon. The burn is executed at the end of the window whenever the window of the maneuver before it ends at most 4 ms after the date, the tolerance of the other dates; the runs that 13.1.0 completed are unchanged ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.
