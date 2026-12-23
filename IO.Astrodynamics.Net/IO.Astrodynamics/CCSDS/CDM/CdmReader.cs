@@ -56,7 +56,7 @@ internal sealed class CdmReader
 
         try
         {
-            var document = UntrustedXml.Load(new XmlByteReader(stream, true));
+            var document = UntrustedXml.Load(XmlByteReader.Open(stream, true));
             return ParseDocument(document);
         }
         catch (XmlException ex)

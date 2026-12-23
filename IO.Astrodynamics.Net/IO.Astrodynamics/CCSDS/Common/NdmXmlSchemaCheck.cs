@@ -22,15 +22,13 @@ internal static class NdmXmlSchemaCheck
     /// <param name="failure">The start of the message of a failure that is neither of the XML nor of a schema.</param>
     /// <param name="report">Receives the severity, the message and the position of each issue.</param>
     /// <exception cref="XmlRefusedException">See <see cref="UntrustedXmlReader.Read"/>.</exception>
-    /// <exception cref="IOException">The file cannot be opened.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
     internal static void Run(Func<TextReader> open, string messageName, Func<string, XmlSchemaSet> namespacedRootSet,
         bool namespacedRootHoldsMessage, string failure, Action<XmlSeverityType, string, string> report)
     {
-        // A file that cannot be opened is not an issue of its document
-        var first = open();
         try
         {
-            var document = NdmXmlOutline.Read(first, messageName);
+            var document = NdmXmlOutline.Read(open(), messageName);
             bool namespacedRoot = document.RootNamespace == NdmXmlStandardForms.Namespace;
             if (!namespacedRoot)
             {
@@ -64,7 +62,7 @@ internal static class NdmXmlSchemaCheck
         {
             report(XmlSeverityType.Error, $"XML parsing error: {ex.Message}", $"Line {ex.LineNumber}");
         }
-        catch (Exception ex) when (ex is not XmlRefusedException)
+        catch (Exception ex) when (ex is not (XmlRefusedException or IOException or UnauthorizedAccessException))
         {
             report(XmlSeverityType.Error, $"{failure}: {ex.Message}", "Schema");
         }

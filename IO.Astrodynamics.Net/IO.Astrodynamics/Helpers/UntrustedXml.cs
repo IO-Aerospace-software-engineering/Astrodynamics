@@ -10,13 +10,14 @@ namespace IO.Astrodynamics.Helpers;
 
 /// <summary>
 /// The one way the library reads the XML of a caller (OMM, OPM, CDM, PDS): no document type declaration, no resolver,
-/// at most <see cref="MaximumDepth"/> nested elements, no namespace longer than <see cref="MaximumNamespaceLength"/>, and a cost linear in the size of the document, which has no limit.
+/// at most <see cref="MaximumDepth"/> nested elements, no namespace longer than <see cref="MaximumNamespaceLength"/>, and a
+/// cost linear in the size of the document, which has no limit.
 /// </summary>
 /// <remarks>
 /// A document is read as characters: on bytes, the reader of .NET takes at most 8192 more at a time and parses an
 /// unfinished token (the blanks of a start tag, the digits of a character reference) again from its start, so its cost
 /// grows with the square of the length of the token; on a <see cref="TextReader"/> it doubles its buffer.
-/// <see cref="XmlByteReader"/> decodes the bytes as it does, and <see cref="UntrustedXmlReader"/> refuses. Nested elements cost the
+/// <see cref="XmlByteReader"/> decodes the bytes, and <see cref="UntrustedXmlReader"/> refuses. Nested elements cost the
 /// square of their depth, and a namespace its length at each element or attribute, hence the two limits.
 /// </remarks>
 internal static class UntrustedXml
@@ -63,7 +64,7 @@ internal static class UntrustedXml
     }
 
     /// <summary>Opens a file at its start.</summary>
-    internal static Func<TextReader> File(string path) => () => new XmlByteReader(System.IO.File.OpenRead(path));
+    internal static Func<TextReader> File(string path) => () => XmlByteReader.Open(System.IO.File.OpenRead(path));
 
     /// <summary>Opens a text at its start; the encoding its XML declaration names, that of no byte, is not read.</summary>
     internal static Func<TextReader> Text(string xml) => () => new StringReader(xml);
@@ -73,7 +74,7 @@ internal static class UntrustedXml
     {
         var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return () => new XmlByteReader(new MemoryStream(buffer.GetBuffer(), 0, (int)buffer.Length, false));
+        return () => XmlByteReader.Open(new MemoryStream(buffer.GetBuffer(), 0, (int)buffer.Length, false));
     }
 
     /// <summary>

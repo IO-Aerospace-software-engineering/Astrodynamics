@@ -267,6 +267,19 @@ public class UntrustedCcsdsXmlTests
         }
     }
 
+    // A failure of the medium is not an issue of the document
+    [Fact]
+    public void AReadThatFailsIsNotAValidationIssue()
+    {
+        Assert.Throws<IOException>(() => NdmXmlSchemaCheck.Run(() => new FailingReader(), "omm", _ => null, false, "Failure",
+            (_, message, _) => Assert.Fail(message)));
+    }
+
+    private sealed class FailingReader : TextReader
+    {
+        public override int Read(char[] buffer, int index, int count) => throw new IOException("The medium failed.");
+    }
+
     // The CDM exception lists its errors, up to a length no ordinary list reaches
     [Fact]
     public void TheListOfTheCdmExceptionIsBounded()

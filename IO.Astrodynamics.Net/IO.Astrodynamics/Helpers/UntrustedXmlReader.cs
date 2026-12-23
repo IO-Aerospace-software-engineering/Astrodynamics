@@ -154,7 +154,7 @@ internal sealed class UntrustedXmlReader : XmlReader, IXmlLineInfo
     }
 
     // The exception with a short message; XmlException appends the position to the message it is given
-    private static XmlException Shorten(XmlException ex)
+    internal static XmlException Shorten(XmlException ex)
     {
         var message = ex.Message;
         var position = new XmlException("_", null, ex.LineNumber, ex.LinePosition).Message[1..];

@@ -75,7 +75,7 @@ internal class OmmReader
 
         try
         {
-            var doc = UntrustedXml.Load(new XmlByteReader(stream, true));
+            var doc = UntrustedXml.Load(XmlByteReader.Open(stream, true));
             return ParseDocument(doc);
         }
         catch (XmlException ex)

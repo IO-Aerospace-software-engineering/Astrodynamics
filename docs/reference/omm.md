@@ -169,7 +169,9 @@ CDM up to about 20000 characters, more than a hundred ordinary errors, the other
 
 The encoding that the XML declaration names is that of the bytes of a file. It is not read in a text given to `Parse`,
 whose characters are already decoded, so a text that starts with `<?xml version="1.0" encoding="utf-16"?>` is read with
-the schema check as without it.
+the schema check as without it. A file is read in UTF-16 or UTF-32 by its byte order mark or its first character,
+otherwise in the encoding its declaration names, in its first 64 kB, and in UTF-8 without one; an invalid byte of UTF-8,
+UTF-16 or UTF-32, a character cut at the end of the file included, is an error without a position.
 
 ### Content validation
 

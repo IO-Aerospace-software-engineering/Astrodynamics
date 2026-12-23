@@ -109,7 +109,7 @@ public class UntrustedXmlTests
         int Refills(int length)
         {
             var bytes = Encoding.UTF8.GetBytes(start + string.Concat(Enumerable.Repeat(unit, length)) + end);
-            var counter = new Counter(new XmlByteReader(new MemoryStream(bytes)));
+            var counter = new Counter(XmlByteReader.Open(new MemoryStream(bytes)));
             UntrustedXml.Load(counter);
             return counter.Reads;
         }
@@ -182,7 +182,7 @@ public class UntrustedXmlTests
         foreach (var bytes in new[] { new byte[] { 0x80, 0x3C }, Encoding.UTF8.GetBytes("<?xml version='1.0' encoding='no-such'?><a/>") })
         {
             var stream = new MemoryStream(bytes);
-            Assert.Throws<XmlException>(() => new UntrustedXmlReader(new XmlByteReader(stream), UntrustedXml.Settings()));
+            Assert.Throws<XmlException>(() => new UntrustedXmlReader(XmlByteReader.Open(stream), UntrustedXml.Settings()));
             Assert.False(stream.CanRead);
         }
     }
