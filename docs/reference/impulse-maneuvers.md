@@ -199,19 +199,54 @@ radii were accepted, and 1000e3 m, an altitude given for a radius, put the apoge
 
 ## Concrete Maneuvers
 
+### The radius of a burn at an apsis
+
+`ApogeeHeightManeuver`, `PerigeeHeightManeuver`, `PhasingManeuver` and `CombinedManeuver` fire where r . v crosses zero, at
+an apsis of the osculating orbit, and burn at the radius of the state there
+([#1054](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1054), approved by S. Guillet,
+2026-12-23, for the first two; the other two made the same assumption).
+
+The crossing direction gives the apsis on an unperturbed orbit: r . v goes from negative to positive at the perigee, from
+positive to negative at the apogee. On a nearly circular orbit perturbed by J2 it does not: the osculating apsides turn
+faster than the spacecraft, and r . v crosses zero in the direction of the perigee at the osculating apogee too, and the
+other way round. The maneuver fires there all the same, and since r . v = 0 the radius of the state is that of the apsis it
+is at, whichever it is: the opposite apsis is then the target. "Perigee" and "apogee" below and in the
+[g-function table](event-detection.md#maneuver-g-functions) name the apsis of an orbit whose eccentricity is well above
+the one J2 gives it, about 1e-3 in low Earth orbit.
+
+Before 13.1.0 the radius was that of the expected osculating apsis, a(1 − e) or a(1 + e). Over 24 orbits of a = 6928 km, e
+from 1e-4 to 5e-3 and i of 51.6° and 98°, with EGM2008 to degree 10, the largest error after the burn:
+
+| Maneuver | Error | Before 13.1.0 | Since |
+|----------|-------|---------------|-------|
+| `ApogeeHeightManeuver`, +200 km | the apogee radius | 85 km | 6e-9 m |
+| `PerigeeHeightManeuver`, −200 km | the perigee radius | 19 km | 4e-9 m |
+| `CombinedManeuver`, −200 km, same inclination | the perigee radius | 848 km | 1e-8 m |
+| `PhasingManeuver`, two revolutions | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m |
+
+Where the burn was at the expected apsis, the change is that of rounding: 1e-12 m/s on the ΔV.
+
+A target on the other side of the burn is not refused, before as since: the burn is at an apsis, and the target radius is
+always the other one. An apogee asked below the radius of the burn becomes the perigee of the orbit, whose apogee is the
+radius of the burn, and a perigee asked above it becomes the apogee. Compare the target with the radius of the burn
+(`ExecutedManeuver.Epoch` read in the solution) when the direction matters.
+
 ### ApogeeHeightManeuver
 
 Moves the apogee, up or down, to `TargetApogeeRadius` (`TargetApogee` before 11.0.0), a radius in metres from the
-centre of `ManeuverCenter` (not an altitude: R + h for an altitude h), at or above its equatorial radius. Fires at perigee (r . v crosses zero from negative to positive).
+centre of `ManeuverCenter` (not an altitude: R + h for an altitude h), at or above its equatorial radius. Fires at perigee (r . v crosses zero from
+negative to positive), and burns at the [radius of the state](#the-radius-of-a-burn-at-an-apsis).
 
 ### PerigeeHeightManeuver
 
 Moves the perigee, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight` before 11.0.0), a radius in metres from
-the centre of `ManeuverCenter` (not an altitude). Fires at apogee (r . v crosses zero from positive to negative).
+the centre of `ManeuverCenter` (not an altitude). Fires at apogee (r . v crosses zero from positive to negative), and burns
+at the [radius of the state](#the-radius-of-a-burn-at-an-apsis).
 
 ### PhasingManeuver
 
-Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positive).
+Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positive); at the osculating
+[apogee of a nearly circular orbit](#the-radius-of-a-burn-at-an-apsis), "perigee" and r_p below read "apogee" and r_a.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
 it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
@@ -240,7 +275,8 @@ true-longitude constructor threw `NullReferenceException` at its burn (#588).
 Combined plane and perigee change: the perigee moves, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight`
 before 11.0.0), a radius in metres from the centre of the maneuver centre (not an altitude), and the inclination to
 `TargetInclination`, in [0, π]. Fires at apogee (r . v,
-positive to negative) with an additional precondition that the apogee is aligned with the ascending node. Its target
+positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition
+that the apogee is aligned with the ascending node. Its target
 orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the current orbit's, which no result read
 (#677).
 

@@ -111,7 +111,8 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// Fires at perigee: r·v = 0, transitioning from negative to positive.
+        /// Fires at perigee: r·v = 0, transitioning from negative to positive. On a nearly circular perturbed orbit, that
+        /// crossing can be at the osculating apogee (#1054).
         /// </summary>
         public override double ComputeEventValue(StateVector localState) => localState.Position.Dot(localState.Velocity);
         public override CrossingDirection EventCrossingDirection => CrossingDirection.NegativeToPositive;
@@ -150,18 +151,23 @@ namespace IO.Astrodynamics.Maneuver
                 deltaTrueAnomaly += Constants.TwoPi;
             }
 
-            double t2 = PhasingPeriod(stateVector.Period().TotalSeconds, deltaTrueAnomaly, stateVector.Eccentricity(), RevolutionNumber);
-
             double u = stateVector.Observer.GM;
+
+            // The burn is at an apsis, r·v = 0: the perigee, or the osculating apogee on a nearly circular orbit perturbed by
+            // J2 (#1054, the rule of ApogeeHeightManeuver). From the apogee, where the speed is below the circular one, the
+            // orbit is r = p / (1 − e cos Δθ), the conic of eccentricity −e
+            double radius = stateVector.Position.Magnitude();
+            double eccentricity = radius * stateVector.Velocity.Dot(stateVector.Velocity) < u ? -stateVector.Eccentricity() : stateVector.Eccentricity();
+            double t2 = PhasingPeriod(stateVector.Period().TotalSeconds, deltaTrueAnomaly, eccentricity, RevolutionNumber);
 
             double a2 = System.Math.Pow((System.Math.Sqrt(u) * t2 / Constants.TwoPi), 2.0 / 3.0);
 
-            double rp = stateVector.PerigeeVector().Magnitude();
-            double ra = 2 * a2 - rp;
+            // The other apsis of the phasing orbit
+            double other = 2 * a2 - radius;
 
-            double h2 = System.Math.Sqrt(2 * u) * System.Math.Sqrt(ra * rp / (ra + rp));
+            double h2 = System.Math.Sqrt(2 * u) * System.Math.Sqrt(other * radius / (other + radius));
 
-            double dv = h2 / rp - (TargetOrbit ?? stateVector).SpecificAngularMomentum().Magnitude() / rp;
+            double dv = h2 / radius - (TargetOrbit ?? stateVector).SpecificAngularMomentum().Magnitude() / radius;
 
             return (stateVector.Velocity.NormalizeOrZero() * dv, Time.SecondsToSpan(t2 * RevolutionNumber * 0.9));
         }
@@ -169,7 +175,8 @@ namespace IO.Astrodynamics.Maneuver
         /// <summary>
         /// The time from the periapsis to the true anomaly <paramref name="phase"/> on an ellipse of period
         /// <paramref name="period"/> and eccentricity <paramref name="e"/>, t1 / (2π) (E − e sin E), E the eccentric
-        /// anomaly of the phase in (−π, π).
+        /// anomaly of the phase in (−π, π). With −<paramref name="e"/>, the time from the apoapsis, the phase counted from
+        /// it (#1054).
         /// </summary>
         /// <remarks>Kepler's equation by the library's one form, <see cref="KeplerEquation.EllipticMeanAnomaly"/> (#756):
         /// (1 − e) E + e (E − sin E) for 0.5 ≤ e &lt; 1, where E − e sin E cancelled near the periapsis at e → 1 (#484:

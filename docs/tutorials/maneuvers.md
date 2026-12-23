@@ -224,7 +224,9 @@ triggers execution, and the orbital location where it fires.
 
 **Reading the table:**
 
-- **r . v** is the dot product of position and velocity. It equals zero at apses.
+- **r . v** is the dot product of position and velocity. It equals zero at apses. On a nearly circular orbit perturbed by
+  J2 the apsis can be the other one; see
+  [the radius of a burn at an apsis](../reference/impulse-maneuvers.md#the-radius-of-a-burn-at-an-apsis).
 - **h_target** is the unit angular-momentum vector of the target orbit.
 - **h x p** is the cross product of the angular-momentum and eccentricity vectors.
 - **Adaptive** means the detector picks ascending or descending node based on

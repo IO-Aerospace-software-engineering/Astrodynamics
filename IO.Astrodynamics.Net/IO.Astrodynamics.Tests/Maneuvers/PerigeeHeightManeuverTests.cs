@@ -80,7 +80,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             // The x component of ΔV likewise, to |a| 1e-7 s (6.6e-8 m/s on main, 9.7e-8 m/s with the label of TT)
             Assert.InRange(System.Math.Abs(maneuver.DeltaV.X), 0.0,
                 ApogeeTurn(maneuverPoint) * maneuverPoint.Velocity.Magnitude());
-            Assert.Equal((-2425.783652387101, 0.0), (maneuver.DeltaV.Y, maneuver.DeltaV.Z));
+            Assert.Equal((-2425.7836523871028, 0.0), (maneuver.DeltaV.Y, maneuver.DeltaV.Z));
             // The window at the apogee, half a period in TT seconds (#501, #508), the burn's acceleration centred on the
             // impulse (#335): 12:45:07.9623733 (12:45:06.0273047 at 0.666 of the burn before 11.0.0)
             TimelineRules.AssertThrustWindow(maneuverPoint.Epoch, maneuver.DeltaV.Magnitude(), 450.0, TimeSpan.FromSeconds(16.0691385), maneuver.ThrustWindow);

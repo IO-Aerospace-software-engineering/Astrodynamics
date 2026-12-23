@@ -175,7 +175,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 res.so, TestHelpers.StateOrientationComparer);
             // ΔV has no x component, to rounding (1e-8 m/s)
             Assert.True(System.Math.Abs(maneuver.DeltaV.X) < 1e-7, $"ΔV x: {maneuver.DeltaV.X:E2}");
-            Assert.Equal(-1661.6798912062677, maneuver.DeltaV.Y);
+            Assert.Equal(-1661.6798912062682, maneuver.DeltaV.Y);
             Assert.Equal(767.1890047800779, maneuver.DeltaV.Z);
             // The window at the apogee, half a period in TT seconds (#501, #508), the burn's acceleration centred on the
             // impulse (#335): from 17:15:53.7633618 (17:15:44.8323404 at 0.666 of the burn before 11.0.0), 67.8973078 s

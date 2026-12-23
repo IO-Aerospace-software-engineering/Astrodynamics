@@ -53,7 +53,8 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// Fires at apogee: r·v = 0, transitioning from positive to negative.
+        /// Fires at apogee: r·v = 0, transitioning from positive to negative. On a nearly circular perturbed orbit, that
+        /// crossing can be at the osculating perigee (#1054).
         /// </summary>
         public override double ComputeEventValue(StateVector localState) => localState.Position.Dot(localState.Velocity);
         public override CrossingDirection EventCrossingDirection => CrossingDirection.PositiveToNegative;
@@ -70,33 +71,37 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// The orbit after the burn: its apsides the current apogee and <see cref="TargetPerigeeRadius"/>, inclined at
-        /// <see cref="TargetInclination"/>, through the given state. It carries no cached perigee radius, so its
-        /// <see cref="OrbitalParameters.OrbitalParameters.PerigeeRadius"/> is its own, a(1 − e) (#677); it carried the current
-        /// orbit's.
+        /// The orbit after the burn: its apsides the radius of the state, an apsis of its orbit since r·v = 0, and
+        /// <see cref="TargetPerigeeRadius"/>, inclined at <see cref="TargetInclination"/>, the state at the first of them,
+        /// its argument of latitude ω + ν kept (#1054, the rule of <see cref="ApogeeHeightManeuver"/>: before 13.1.0 the apogee
+        /// radius and the mean anomaly of the osculating orbit, so a burn at the osculating perigee of a nearly circular
+        /// orbit perturbed by J2 took the velocity of the other apsis, and the other apsis missed its target by up to
+        /// 850 km). It carries no cached perigee radius, so its
+        /// <see cref="OrbitalParameters.OrbitalParameters.PerigeeRadius"/> is its own, a(1 − e) (#677); it carried the
+        /// current orbit's.
         /// </summary>
         internal KeplerianElements ComputeTargetOrbit(StateVector stateVector)
         {
             double e;
-            double meanAnomaly = stateVector.MeanAnomaly();
-            double periapsisArgument = stateVector.ArgumentOfPeriapsis();
-            double apogee = stateVector.ApogeeVector().Magnitude();
+            double meanAnomaly;
+            double periapsisArgument = stateVector.ArgumentOfPeriapsis() + stateVector.TrueAnomaly();
+            double radius = stateVector.Position.Magnitude();
 
-            //If target perigee is higher than current apogee
-            if (TargetPerigeeRadius > apogee)
+            if (TargetPerigeeRadius > radius)
             {
-                e = 1.0 - (2.0 / ((TargetPerigeeRadius / apogee) + 1.0));
-
-                //Periapse argument will turn by 180°
-                meanAnomaly = (meanAnomaly + Constants.PI) % Constants.TwoPi;
-                periapsisArgument += Constants.PI;
+                // The target above the burn: the burn is at the perigee of the orbit after it
+                e = 1.0 - (2.0 / ((TargetPerigeeRadius / radius) + 1.0));
+                meanAnomaly = 0.0;
             }
             else
             {
-                e = 1.0 - (2.0 / ((apogee / TargetPerigeeRadius) + 1.0));
+                // The target below it: the burn is at its apogee
+                e = 1.0 - (2.0 / ((radius / TargetPerigeeRadius) + 1.0));
+                meanAnomaly = Constants.PI;
+                periapsisArgument -= Constants.PI;
             }
 
-            return new KeplerianElements((TargetPerigeeRadius + apogee) * 0.5, e, TargetInclination, stateVector.AscendingNode(), periapsisArgument, meanAnomaly,
+            return new KeplerianElements((TargetPerigeeRadius + radius) * 0.5, e, TargetInclination, stateVector.AscendingNode(), periapsisArgument, meanAnomaly,
                 stateVector.Observer, stateVector.Epoch, stateVector.Frame);
         }
     }
