@@ -365,8 +365,10 @@ namespace IO.Astrodynamics.Maneuver
         /// end of the window of the maneuver before it, in the current propagation. A maneuver that waits for a crossing
         /// takes any; a <see cref="DeltaVManeuver"/> has a date.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The date of this maneuver is before <paramref name="gate"/>.</exception>
-        internal virtual void CheckPropagationGate(in Time gate)
+        /// <param name="gate">The end of that window.</param>
+        /// <param name="preceding">The maneuver before this one.</param>
+        /// <exception cref="Exceptions.MissedManeuverException">The date of this maneuver is before <paramref name="gate"/>.</exception>
+        internal virtual void CheckPropagationGate(in Time gate, Maneuver preceding)
         {
         }
 
@@ -376,7 +378,7 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         /// <param name="windowEnd">The end of the propagated window.</param>
         /// <param name="waitedFor">The first maneuver of the plan the propagation did not execute.</param>
-        /// <exception cref="InvalidOperationException">The date of this maneuver is inside the window.</exception>
+        /// <exception cref="Exceptions.MissedManeuverException">The date of this maneuver is inside the window.</exception>
         internal virtual void CheckNotMissed(in Time windowEnd, Maneuver waitedFor)
         {
         }

@@ -1377,6 +1377,7 @@ public abstract class PropagatorBase : IPropagator
     // The detector of an impulse of the current run, which the run disarms when it ends (decision 95 of #668)
     private ManeuverEventDetector NewRunDetector(ImpulseManeuver impulse)
     {
+        impulse.RunStart = Window.StartDate;
         var detector = new ManeuverEventDetector(impulse);
         _runDetectors.Add(detector);
         return detector;

@@ -73,10 +73,27 @@ internal static class ImpulseManeuversPage
         #endregion
     }
 
-    // docs/reference/impulse-maneuvers.md, "Example"
-    internal static void Block02(CelestialBody earth, Engine engine, Spacecraft spacecraft, Window window, CelestialItem[] perturbingBodies)
+    // docs/reference/impulse-maneuvers.md, "DeltaVManeuver"
+    internal static void Block02(Spacecraft spacecraft, Window window)
     {
         #region docs/reference/impulse-maneuvers.md:2
+        // Inputs: spacecraft (Spacecraft), with its plan, and window (Window)
+        try
+        {
+            spacecraft.Propagate(window, new PropagationOptions());
+        }
+        catch (MissedManeuverException e)
+        {
+            int place = spacecraft.Maneuvers.ToList().IndexOf(e.Maneuver);
+            Console.WriteLine($"Burn {place}, of {e.Epoch}: {e.Reason}, {e.BlockingManeuver?.GetType().Name} until {e.BlockingWindowEnd}");
+        }
+        #endregion
+    }
+
+    // docs/reference/impulse-maneuvers.md, "Example"
+    internal static void Block03(CelestialBody earth, Engine engine, Spacecraft spacecraft, Window window, CelestialItem[] perturbingBodies)
+    {
+        #region docs/reference/impulse-maneuvers.md:3
         // Inputs: earth (CelestialBody), engine (Engine), spacecraft (Spacecraft), window (Window), perturbingBodies
         //   (CelestialItem[])
         // Raise the apogee radius to 42,164 km (meters), at the first perigee after J2000 TDB.

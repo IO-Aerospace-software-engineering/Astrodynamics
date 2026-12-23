@@ -6,6 +6,7 @@ using System.Text.Json;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Exceptions;
 using IO.Astrodynamics.Maneuver;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
@@ -254,11 +255,11 @@ public class DeltaVManeuverTests
             Assert.InRange(ticks, -labels, labels + step * TimeSpan.TicksPerSecond);
         }
 
-        Assert.Throws<InvalidOperationException>(() => Run(-77023, -10.0));
-        Assert.Throws<InvalidOperationException>(() => Run(-77024, 1200.0, 600.0));
+        Assert.Throws<MissedManeuverException>(() => Run(-77023, -10.0));
+        Assert.Throws<MissedManeuverException>(() => Run(-77024, 1200.0, 600.0));
         if (outside)
         {
-            Assert.Contains("the integrator ended before it", Assert.Throws<InvalidOperationException>(() => Run(-77025, 3600.0)).Message);
+            Assert.Contains("the integrator ended before it", Assert.Throws<MissedManeuverException>(() => Run(-77025, 3600.0)).Message);
         }
     }
 
@@ -367,7 +368,7 @@ public class DeltaVManeuverTests
         {
             var spacecraft = Leo(-77014);
             spacecraft.SetManeuvers(plan);
-            var error = Assert.Throws<InvalidOperationException>(() => spacecraft.Propagate(window, options));
+            var error = Assert.Throws<MissedManeuverException>(() => spacecraft.Propagate(window, options));
             _output.WriteLine($"{what}: {error.Message}");
             Assert.Contains(message, error.Message);
             Assert.Contains($"DeltaVManeuver of {((DeltaVManeuver)plan[^1]).Epoch}", error.Message);
