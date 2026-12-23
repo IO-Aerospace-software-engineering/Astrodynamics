@@ -58,7 +58,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Added**
 
-- **`MissedManeuverException`, the exception of a `DeltaVManeuver` that can no longer be executed** ([#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079), decided by S. Guillet, 2026-12-23): it gives the burn (`Maneuver`, the instance of the plan), its date (`Epoch`), the reason (`Reason`, a `MissedManeuverReason`), and the maneuver that prevents it (`BlockingManeuver`, `BlockingWindowEnd`), where 13.1.0 threw a plain `InvalidOperationException`, from which it derives, with the same messages but that of a second burn at the end of the window, which named the integrator instead of the first burn ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))
+- **`MissedManeuverException`, the exception of a `DeltaVManeuver` that can no longer be executed** ([#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079), decided by S. Guillet, 2026-12-23): it gives the burn (`Maneuver`, the instance of the plan), its date (`Epoch`), the reason (`Reason`, a `MissedManeuverReason`), and the maneuver that prevents it (`BlockingManeuver`, `BlockingWindowEnd`), where 13.1.0 threw a plain `InvalidOperationException`, from which it derives, with the same messages but two: a burn dated before the end of the maneuver before it, which was said to be inside its window even when the plan was out of order, and a second burn at the end of the window, which named the integrator instead of the first burn ([DeltaVManeuver](../reference/impulse-maneuvers.md#deltavmaneuver))
 
 **Fixed**
 

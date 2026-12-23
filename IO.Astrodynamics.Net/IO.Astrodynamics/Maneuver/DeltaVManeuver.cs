@@ -28,8 +28,8 @@ namespace IO.Astrodynamics.Maneuver;
 /// </para>
 /// <para>
 /// A date inside the propagated window is never lost in silence. The run throws a <see cref="MissedManeuverException"/>
-/// that gives the maneuver and the reason when the date is before the start of the window, falls inside the window of the maneuver before it in
-/// the plan, or is reached while a maneuver before it has not been executed. A date after the end of the window is not
+/// that gives the maneuver and the reason when the date is before the start of the window, is before the end of the window of the maneuver
+/// before it in the plan, or is reached while a maneuver before it has not been executed. A date after the end of the window is not
 /// reached: the maneuver stays in the plan, not executed, as every other. A maneuver before it that ends up to 4 ms after
 /// the date delays the burn to that end: a hold counts TT seconds about the Earth and TDB seconds elsewhere, and TDB − TT
 /// varies by less than that.
@@ -150,7 +150,7 @@ public sealed class DeltaVManeuver : ImpulseManeuver
         if (TicksSinceEpoch(gate) > LateToleranceTicks)
         {
             throw new MissedManeuverException(
-                $"{Description} can no longer be executed: its date falls inside the window of the maneuver before it in the plan, which ends at {Labelled(gate)}. " +
+                $"{Description} can no longer be executed: the window of the {preceding.GetType().Name} before it in the plan ends after its date, at {Labelled(gate)}. " +
                 "Shorten the hold or the burn of that maneuver, order the plan by date, or move the date.", this,
                 MissedManeuverReason.PrecedingWindowEndsAfterDate, preceding, Labelled(gate));
         }

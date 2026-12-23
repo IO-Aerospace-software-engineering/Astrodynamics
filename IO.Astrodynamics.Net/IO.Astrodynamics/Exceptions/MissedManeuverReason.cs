@@ -29,7 +29,8 @@ public enum MissedManeuverReason
     /// <summary>
     /// An <see cref="Propagator.Integrators.IIntegrator"/> outside the library went past the date without evaluating the
     /// maneuver before it, or ended before a date at the very end of the window. The integrators of the library go past no date,
-    /// and end before one only when it is a tick after the end of the window, by the rounding of the labels.
+    /// and end before one only when it is a tick after the end of the window, by the rounding of the labels, or at that end behind
+    /// a burn of zero delta-V there.
     /// </summary>
     IntegratorMissedDate
 }

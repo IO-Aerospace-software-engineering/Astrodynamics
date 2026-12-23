@@ -379,7 +379,7 @@ public class DeltaVManeuverTests
                 // Beyond the tolerance, still refused
                 var refused = Orbiter();
                 refused.SetManeuvers(new NadirAttitude(start, length + TimeSpan.FromSeconds(4.2e-3)), Burn(0.0));
-                Assert.Contains("falls inside the window", Assert.ThrowsAny<InvalidOperationException>(() => refused.Propagate(window, options)).Message);
+                Assert.Contains("before it in the plan ends after its date", Assert.ThrowsAny<InvalidOperationException>(() => refused.Propagate(window, options)).Message);
             }
         }
 
@@ -403,15 +403,15 @@ public class DeltaVManeuverTests
         Assert.Single(Run(Burn(-0.0039)).Maneuvers);
 
         // Inside the window of the burn before it: refused before that burn, so that no fuel is burnt
-        Refused("inside the hold of a burn", 0, "falls inside the window", Burn(600.0, 300.0), Burn(700.0));
+        Refused("inside the hold of a burn", 0, "before it in the plan ends after its date", Burn(600.0, 300.0), Burn(700.0));
         // Whose window ends after the propagation: the gate would never have opened
-        Refused("inside a hold past the end", 0, "falls inside the window", Burn(7000.0, 3600.0), Burn(7100.0));
+        Refused("inside a hold past the end", 0, "before it in the plan ends after its date", Burn(7000.0, 3600.0), Burn(7100.0));
         // Inside the hold of an attitude, at the start of the run
-        Refused("inside the hold of an attitude", 1, "falls inside the window", new NadirAttitude(Start, TimeSpan.FromHours(1.0)), Burn(600.0));
+        Refused("inside the hold of an attitude", 1, "before it in the plan ends after its date", new NadirAttitude(Start, TimeSpan.FromHours(1.0)), Burn(600.0));
         // Whose activation the run had not reached: not counted as executed (#794)
-        Refused("inside the hold of a later attitude", 0, "falls inside the window", new NadirAttitude(Start + TimeSpan.FromMinutes(5.0), TimeSpan.FromHours(1.0)), Burn(600.0));
+        Refused("inside the hold of a later attitude", 0, "before it in the plan ends after its date", new NadirAttitude(Start + TimeSpan.FromMinutes(5.0), TimeSpan.FromHours(1.0)), Burn(600.0));
         // Out of order
-        Refused("out of order", 0, "falls inside the window", Burn(1200.0), Burn(600.0));
+        Refused("out of order", 0, "before it in the plan ends after its date", Burn(1200.0), Burn(600.0));
         // Behind a maneuver that never happens: the apogee is not reached, or the attitude is after the end
         Refused("behind an attitude", 0, "waited for the NadirAttitude", new NadirAttitude(Start + TimeSpan.FromHours(3.0)), Burn(600.0));
         Refused("behind an impulse", 0, "waited for the PerigeeHeightManeuver",

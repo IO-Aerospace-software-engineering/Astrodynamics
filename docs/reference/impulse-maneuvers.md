@@ -471,11 +471,12 @@ date is inside the propagated window and can no longer happen stops the run with
 | Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude | `PrecedingWindowEndsAfterDate` |
 | Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns | `PrecedingWindowEndsAfterDate` |
 | Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run | `PrecedingManeuverNotExecuted` |
-| At the end of the window, behind a burn there, however short: the run ends with the first one | At the end of the run | `PrecedingWindowEndsAfterDate` |
+| At the end of the window, behind a burn there: the run ends with the first one, but where the rounding of the labels leaves a tick for the second | At the end of the run | `PrecedingWindowEndsAfterDate` |
 | Passed by an `IIntegrator` outside the library, which did not evaluate the burn before it or ended before it | At that evaluation, or at the end of the run | `IntegratorMissedDate` |
 
 The exception (since 13.2.0, [#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)) derives from `InvalidOperationException`, the type of 13.1.0,
-whose messages it keeps, but that of a second burn at the end of the window, which named the integrator:
+whose messages it keeps but two: a date before the end of the maneuver before it, which was said to be inside its window, a plan
+out of order included, and a second burn at the end of the window, which named the integrator:
 
 | Property | Description |
 |----------|-------------|

@@ -25,7 +25,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// <summary>
 /// The exception of a burn at a date that can no longer be executed (#1079): what it gives in each case, about the Earth
 /// (whose runs count TT seconds) and the Moon (TDB seconds), with both integrators, through a scenario, a batch and a Monte
-/// Carlo campaign. The expected windows come from the rocket equation, the messages are those of 13.1.0.
+/// Carlo campaign. The expected windows come from the rocket equation, the messages are those of 13.1.0 but two.
 /// </summary>
 public class MissedManeuverExceptionTests
 {
@@ -117,9 +117,35 @@ public class MissedManeuverExceptionTests
             // The label in the scale of the date; TDB - TT moves by 1e-7 s at most over these windows, Velocity-Verlet a step late
             Assert.Equal(TimeScale.UTC, error.BlockingWindowEnd!.Value.Scale);
             Assert.InRange((error.BlockingWindowEnd.Value - At(end)).TotalSeconds, -2e-6, verlet && blocking is DeltaVManeuver ? 1.0 + 2e-6 : 2e-6);
-            Assert.EndsWith("can no longer be executed: its date falls inside the window of the maneuver before it in the plan, which ends at " +
+            // True whether the date is inside that window or before it, as in a plan out of order
+            Assert.EndsWith($"can no longer be executed: the window of the {blocking.GetType().Name} before it in the plan ends after its date, at " +
                             $"{error.BlockingWindowEnd}. Shorten the hold or the burn of that maneuver, order the plan by date, or move the date.", error.Message);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(Runs))]
+    public void ADateBeforeTheApsisBurnBeforeIt_IsNotSaidInsideItsWindow(int body, bool verlet)
+    {
+        // A plan out of order whose first maneuver has no date: the burn of an apogee, half a period after the perigee of the
+        // start, long after the date of the second
+        var center = new CelestialBody(body);
+        double perigee = body == 399 ? 7.0e6 : 1.9e6;
+        const double e = 0.1;
+        double speed = System.Math.Sqrt(center.GM * (1.0 + e) / perigee);
+        double halfPeriod = System.Math.PI * System.Math.Sqrt(System.Math.Pow(perigee / (1.0 - e), 3.0) / center.GM);
+        var spacecraft = Craft(-77106, body);
+        spacecraft.SetInitialOrbitalParameters(new StateVector(new Vector3(perigee, 0.0, 0.0),
+            new Vector3(0.0, 0.7 * speed, System.Math.Sqrt(0.51) * speed), center, Start, Frames.Frame.ICRF));
+        var apsis = new PerigeeHeightManeuver(perigee + 2.0e4);
+        var error = Missed(spacecraft, Options(verlet), apsis, Burn(600.0));
+        Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
+        Assert.Same(apsis, error.BlockingManeuver);
+        // The rest of a burn of a few m/s, at 0.5 kg/s
+        Assert.InRange((error.BlockingWindowEnd!.Value - Start).TotalSeconds, halfPeriod, halfPeriod + 30.0);
+        Assert.Contains($"can no longer be executed: the window of the PerigeeHeightManeuver before it in the plan ends after its date, at {error.BlockingWindowEnd}. ", error.Message);
+        Assert.DoesNotContain("inside", error.Message);
+        Assert.Equal(200.0, spacecraft.GetRemainingFuel());
     }
 
     [Theory]

@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Exceptions;
 /// </summary>
 /// <remarks>
 /// It derives from <see cref="InvalidOperationException"/>, the type the library threw in 13.1.0, with the same messages but
-/// one (a second burn at the end of the window, which named the integrator), so that a
+/// two (a date before the end of the maneuver before it, and a second burn at the end of the window), so that a
 /// <c>catch (InvalidOperationException)</c> still catches it. The plan of the spacecraft is unchanged: the place of
 /// <see cref="Maneuver"/> in <see cref="Body.Spacecraft.Spacecraft.Maneuvers"/> is found by reference.
 /// </remarks>
