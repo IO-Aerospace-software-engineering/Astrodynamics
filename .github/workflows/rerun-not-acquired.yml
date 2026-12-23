@@ -1,28 +1,29 @@
 name: Re-run jobs without a runner
 
-# GitHub's hosted macOS arm64 pool sometimes gives a job no runner: the job is cancelled after about 15 min with the
+# GitHub's hosted macOS pool sometimes gives a job no runner: the job is cancelled after about 15 min with the
 # annotation "The job was not acquired by Runner of type hosted even after multiple attempts", its dependent jobs are
 # skipped and the run fails without testing anything (#874; 15 of 178 macOS jobs from 2026-11-28 to 2026-12-01).
 #
-# When a run of the CI or the CD fails at its first attempt and every one of its failed or cancelled jobs carries that
-# annotation, this workflow re-runs the failed jobs of the run once (POST rerun-failed-jobs: the failed and cancelled
-# jobs and their dependents, in attempt 2), and does nothing otherwise: a run with a job that failed or was cancelled
+# When a run of the CI, the CD or macos.yml fails at one of its first three attempts and every one of its failed or
+# cancelled jobs carries that annotation, this workflow re-runs the failed jobs of the run (POST rerun-failed-jobs: the
+# failed and cancelled jobs and their dependents, in a new attempt, the fourth at most), and does nothing otherwise: a run
+# with a job that failed or was cancelled
 # for another reason (a test failure is never re-run, even beside a job without a runner), a run cancelled (by hand,
-# or superseded under the concurrency group of ci.yml), a second attempt, a run that a later run of the same workflow,
-# branch and event has superseded (a re-run of it would cancel that later run under the concurrency group of ci.yml).
+# or superseded under the concurrency group of ci.yml), a fourth attempt, a run that a later run of the same workflow,
+# branch and event has superseded (a re-run would cancel that later run under the concurrency group of its workflow).
 #
 # workflow_run runs this file as it is on the default branch only: a change to it takes effect once merged.
 
 on:
   workflow_run:
-    workflows: ["Astrodynamics CI", "Astrodynamics CD"]
+    workflows: ["Astrodynamics CI", "Astrodynamics CD", "macOS"]
     types: [completed]
 
 permissions: {}
 
 jobs:
   rerun:
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 3
     runs-on: ubuntu-latest
     permissions:
       actions: write  # the runs and jobs read, and POST rerun-failed-jobs
@@ -75,8 +76,8 @@ jobs:
           echo "No job of run $RUN_ID carries the annotation: nothing re-run."
         fi
 
-    - name: Re-run the failed jobs once
+    - name: Re-run the failed jobs
       if: steps.decide.outputs.rerun == 'true'
       run: |
         gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
-        echo "::notice::Failed jobs of run $RUN_ID re-run (attempt 2): GitHub acquired no runner for one of them."
+        echo "::notice::Failed jobs of run $RUN_ID re-run (attempt $((RUN_ATTEMPT + 1))): GitHub acquired no runner for one of them."
