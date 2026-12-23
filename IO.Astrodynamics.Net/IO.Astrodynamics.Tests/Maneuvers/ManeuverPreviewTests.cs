@@ -103,12 +103,6 @@ public class ManeuverPreviewTests
         var spacecraft = NewSpacecraft(earth, out var engine);
         var state = spacecraft.InitialOrbitalParameters.ToStateVector().AtEpoch(S.AddSeconds(900.0)).ToStateVector();
         var previewed = Impulse(kind, earth, engine);
-        if (previewed is ApsidalAlignmentManeuver intersecting)
-        {
-            // The apsidal alignment burns at an intersection of the two orbits
-            state = state.ToStateVector(intersecting.GetPTrueAnomaly(state));
-        }
-
         spacecraft.SetManeuvers(previewed);
         double fuel = spacecraft.FuelTanks.Single().Quantity;
         var standby = spacecraft.StandbyManeuver;
@@ -125,7 +119,6 @@ public class ManeuverPreviewTests
         Assert.Equal(crossing, previewed.EventCrossingDirection);
         Assert.Equal(TimeSpan.Zero, previewed.HoldDuration);
         if (previewed is PlaneAlignmentManeuver plane) Assert.Null(plane.IsAscendingNode);
-        if (previewed is ApsidalAlignmentManeuver apsidal) Assert.False(apsidal.IntersectsP || apsidal.IntersectsQ);
 
         // The execution of a twin on another spacecraft at the same state
         var other = NewSpacecraft(earth, out var otherEngine);
@@ -306,7 +299,7 @@ public class ManeuverPreviewTests
 
     /// <summary>
     /// The public g-function locks nothing (#802: it locked the node of a plane alignment and wrote the intersection of an
-    /// apsidal alignment); the detector of a run locks the node, by the same rule.
+    /// apsidal alignment, which has none since #1066); the detector of a run locks the node, by the same rule.
     /// </summary>
     [Fact]
     public void ComputeEventValue_IsPure_TheDetectorLocksTheNode()
@@ -322,8 +315,7 @@ public class ManeuverPreviewTests
 
         Assert.Null(plane.IsAscendingNode);
         Assert.Equal(CrossingDirection.Any, plane.EventCrossingDirection);
-        Assert.False(apsidal.IntersectsP);
-        Assert.False(apsidal.IntersectsQ);
+        Assert.Equal(CrossingDirection.NegativeToPositive, apsidal.EventCrossingDirection);
 
         var detector = new ManeuverEventDetector(plane);
         Assert.Equal(g, detector.Evaluate(state));

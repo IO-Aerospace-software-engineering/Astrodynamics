@@ -1160,7 +1160,7 @@ public abstract class PropagatorBase : IPropagator
             if (result.Event.HasValue && !lastAfterImpulse)
             {
                 var evt = result.Event.Value;
-                var eventEpoch = TimeArgument.EpochAt(currentEpoch, evt.EventTime);
+                var eventEpoch = EventEpoch(currentEpoch, evt.EventTime);
                 double eventTau = segmentBaseTau + evt.EventTime;
 
                 // The state at the event, the state before the maneuver for the arcs of the SPK (#540): the maneuver leaves
@@ -1300,6 +1300,15 @@ public abstract class PropagatorBase : IPropagator
         Spacecraft.PublishPropagation(solution);
 
         return solution;
+    }
+
+    // The TDB label of an event, never after the end of the window: about the Earth the label is the nearest tick of its TT
+    // seconds, up to one tick after the label of the end for an event at the very end, and a read at the end then gave the
+    // state before the impulse (#1068)
+    private Time EventEpoch(in Time baseEpoch, double eventTime)
+    {
+        var epoch = TimeArgument.EpochAt(baseEpoch, eventTime);
+        return epoch.DateTime > Window.EndDate.DateTime ? Window.EndDate : epoch;
     }
 
     /// <summary>
