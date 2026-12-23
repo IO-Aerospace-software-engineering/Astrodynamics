@@ -198,7 +198,7 @@ written as its clock reading under every time system. The library's own conversi
 
 | Method | Description |
 |--------|-------------|
-| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`), the frame's own name otherwise (`GCRF`, `TEME`, `ECLIPJ2000`, ...), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)) |
+| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`), the frame's own name otherwise (`GCRF`, `ECLIPJ2000`, ...), `ICRF` for a state in TEME, turned at its epoch with its covariance ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `TEME` before 13.1.0), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)) |
 | `Opm.CreateMinimal(...)` | Create a minimal OPM with required fields only |
 
 ### Conversion
@@ -294,7 +294,8 @@ table 3-2, verified on the text: the epoch of the frame, when its definition doe
 TEME of its epoch: at 6 800 km 29 to 40 m off for 7 days between the two dates (2000 to 2026), 1.7 km for a year, 45 km for the TEME of
 J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM,
 whose TEME is that of its epoch (4.2.4.9). The standard keeps TEME for the OMM (3.2.3.3, 4.2.4.9), although its table 3-2
-names it among the examples of an OPM: an OPM in TEME is a message it does not provide for, which the library reads.
+names it among the examples of an OPM: an OPM in TEME is a message it does not provide for, which the library reads and,
+since 13.1.0, no longer writes ([Spacecraft Export](#spacecraft-export)).
 
 ### Properties
 
@@ -319,7 +320,7 @@ lot L7).
   `CentralBodyPropagator` built directly, or tables given by `AddPropagatedStates` to a spacecraft other than a TLE one;
   [The trajectory](spacecraft.md#the-trajectory)) writes the state read from it,
   `GetEphemeris(epoch, observer, frame, Aberration.None)` with the observer and the frame of its initial orbital
-  parameters (TEME for a TLE), with the mass and the impulses ignited by then: its mass after the propagation plus the
+  parameters (ICRF for a TLE or an orbit in TEME), with the mass and the impulses ignited by then: its mass after the propagation plus the
   fuel of the impulses ignited after the epoch, and the impulses ignited by the epoch. An impulse counts from its
   ignition, the start of its thrust window, the `MAN_EPOCH_IGNITION` written. The propagated state receives its ΔV at
   its event, the centroid of the acceleration of the burn, about half of the burn later (`ImpulseManeuver`, #335): at
@@ -339,7 +340,7 @@ lot L7).
 
 Before 11.0.0 a propagated spacecraft wrote the motion of its initial orbit with the mass and every maneuver after the
 propagation: 1 212 km and 1 137 m/s off the propagated state one burn later. Every argument is optional, so name the ones you pass (`epoch: epoch`). The state is written in
-the frame of the spacecraft's initial orbital parameters, which the export does not change: there is no frame argument. `REF_FRAME` carries the CCSDS name of that frame, `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0) and the frame's own name otherwise (`ECLIPJ2000`, `TEME`, ...; [#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), decided by S. Guillet, 2026-11-18). Each `MAN_REF_FRAME` carries the CCSDS name of the frame its delta-V is in, that of the propagation: the same frame, except `ICRF` for a TLE or an osculating TEME spacecraft, which is propagated in ICRF ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675)) while its state is written in TEME ([#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841); `TEME` before 11.0.0, on components in ICRF). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
+the frame of the spacecraft's initial orbital parameters, which the export does not change: there is no frame argument. `REF_FRAME` carries the CCSDS name of that frame, `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0) and the frame's own name otherwise (`ECLIPJ2000`, ...; [#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339), decided by S. Guillet, 2026-11-18). A TLE or an initial orbit in TEME is the exception: its state, its Keplerian elements and its covariance are written in `ICRF`, turned at the epoch of the message, since CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3, 4.2.4.9; [#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057), decided by S. Guillet, 2026-12-23; `REF_FRAME = TEME` before 13.1.0). Each `MAN_REF_FRAME` carries the CCSDS name of the frame its delta-V is in, that of the propagation: the same frame, `ICRF` for a TLE or an osculating TEME spacecraft, which is propagated in ICRF ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675), [#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841)). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
 The Keplerian elements are those of `OpmKeplerianElements.FromKeplerianElements` with the true anomaly, each angle
 written as its value in [0, 360), inside the schema's [-360, 360). `FromKeplerianElements` writes 0 for an angle of
 2π, which the [0, 2π) normalization of `KeplerianElements` gave for a negative angle below half the ulp of 2π, where it

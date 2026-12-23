@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Reflection;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.OrbitalParameters;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -15,7 +16,7 @@ namespace IO.Astrodynamics.Ccsds;
 /// <remarks>
 /// <see cref="Frame.ICRF"/> is the SPICE frame <c>J2000</c>, which the library treats as the ICRF axes: its CCSDS name is
 /// <c>ICRF</c>. An <see cref="ItrsFrame"/> is written <c>ITRF2000</c> (#994). Every other frame keeps its name, which is the CCSDS one for <see cref="Frame.GCRF"/> (<c>GCRF</c>),
-/// <see cref="Frame.TEME"/> (<c>TEME</c>), <c>ITRF93</c>, <c>ECLIPJ2000</c>, <c>B1950</c> and <c>FK4</c>, the values of
+/// <see cref="Frame.TEME"/> (<c>TEME</c>, which the OPM writers never reach: <see cref="ToOpmFrame"/>), <c>ITRF93</c>, <c>ECLIPJ2000</c>, <c>B1950</c> and <c>FK4</c>, the values of
 /// <see cref="CcsdsReferenceFrame"/>. Before 11.0.0 the writers wrote <c>J2000</c>, which no CCSDS list holds and
 /// <c>OpmValidator</c> reported as not a standard CCSDS frame. The reader maps <c>ICRF</c> and <c>GCRF</c> back onto
 /// <see cref="Frame.ICRF"/>.
@@ -49,6 +50,15 @@ internal static class CcsdsFrameNames
 
         return string.Equals(frame.Name, Frame.ICRF.Name, StringComparison.OrdinalIgnoreCase) ? Icrf : frame.Name;
     }
+
+    /// <summary>
+    /// The state an OPM writes: a state in TEME turned into <see cref="Frame.ICRF"/> at its epoch, its covariance with it,
+    /// since CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and 4.2.4.9, verified on the text; #1057, decided by
+    /// S. Guillet, 2026-12-23); any other state itself.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The state to write, whose frame names <c>REF_FRAME</c>.</returns>
+    internal static StateVector ToOpmFrame(StateVector state) => SpiceApi.IsTeme(state.Frame) ? state.ToFrame(Frame.ICRF) : state;
 
     /// <summary>
     /// The frame of <see cref="CcsdsReferenceFrame"/> a frame keyword names, trimmed and in any letter case (#749), null when

@@ -45,7 +45,8 @@ public abstract class PdsBase<T> where T : class
     /// </summary>
     /// <remarks>
     /// The validation stops after 100 errors, a last line saying that the archive may hold more; a message of more than
-    /// 2000 characters is shortened.
+    /// 2000 characters is shortened. The schemas of the configuration are read once, at the first validation: one instance
+    /// validates any number of archives, on several threads at once included.
     /// </remarks>
     /// <param name="xmlStream"></param>
     /// <returns></returns>
@@ -58,12 +59,7 @@ public abstract class PdsBase<T> where T : class
         UntrustedXml.Scan(open());
         List<string> errors = new List<string>();
         XmlReaderSettings pdsSettings = UntrustedXml.Settings();
-
-        foreach (var schema in Configuration.Schemas)
-        {
-            var xmlReader = XmlReader.Create(schema.stream);
-            pdsSettings.Schemas.Add(schema.nms, xmlReader);
-        }
+        pdsSettings.Schemas = Configuration.SchemaSet;
 
         var limit = new SchemaIssueLimit((_, message, _) => errors.Add(message));
         pdsSettings.ValidationType = ValidationType.Schema;
