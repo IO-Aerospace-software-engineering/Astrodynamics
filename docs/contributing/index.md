@@ -47,8 +47,11 @@ The CI (`.github/workflows/ci.yml`) runs on each pull request to `main` or `deve
 A run of a pull request asks for two macOS runners (#874: GitHub's macOS arm64 pool does not always acquire a job,
 which then fails the run), and a new push to the pull request cancels the run of its previous commit (a concurrency
 group per pull request; pushes and manual runs are never cancelled). The CD (`cd.yml`, on a tag) builds the native
-libraries with the same `build-native` job, packs and tests the packages on Linux, smoke-tests them on the three
-platforms and publishes them.
+libraries with the same `build-native` job, C++ tests included, packs the packages on Linux, smoke-tests them on the
+three platforms and publishes them. It runs the .NET tests before it packs only when the CI has not passed on the same
+files (`tools/ci/already-tested.sh`: a successful CI run on the commit, or on the head of the merged pull request when
+both hold the same tree; whatever cannot be told runs the tests, and so does a manual run): the releases 11.3.0 to 13.0.0
+each held the files of a pull request whose CI had passed, and these tests took 11 of the 17 minutes of 13.0.0.
 
 The workflow `rerun-not-acquired.yml` re-runs the failed jobs of a CI or CD run once, when the run failed at its first
 attempt and every one of its failed or cancelled jobs carries GitHub's annotation "The job was not acquired by Runner of
