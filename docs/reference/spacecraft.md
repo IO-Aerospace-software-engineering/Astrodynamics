@@ -310,10 +310,18 @@ spacecraft interpolated):
   point, the ends of the window, are always written: an impulse within 2 µs of the start or of the end keeps them in an
   arc of two states with its own state. An impulse at the start of the window opens its first arc with the state after
   it, and one at its end closes the last arc with the state before it, the state after it left out (below).
-- **A short arc**, bounded by an impulse and holding fewer than 4 states (an impulse within the first two grid points, or
-  just before the end), takes 16 states of the solution evenly spaced over it, its two ends kept, when it is 15 µs long
-  or more (the states then 1 µs apart, distinct epochs of the SPK; shorter, its interpolation is linear within 3e-10 m).
-  Without an impulse the states make one arc, never filled, as before 11.0.0.
+- **A short arc**, bounded by an impulse and holding fewer than 8 states, the states of a segment of degree 7 (two impulses
+  a few steps apart, or an impulse a few steps from the start or the end of the window), takes 16 states of the solution
+  evenly spaced over it, its two ends kept, so that in LEO it is within about 3 mm of the motion at the steps of
+  [the table](#the-step-of-the-kernels) up to 120 s, the resolution of the epochs of the file
+  ([#1088](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1088): before 13.2.0 only an arc of
+  fewer than 4 states did, and one of 4 to 7 was written at a degree of 3 to 6, up to 6.6 m off in LEO at 60 s and 110 m at
+  120 s), when it is 15 µs long or more (the states then 1 µs apart, distinct epochs of the SPK; shorter, its
+  interpolation is linear within 3e-10 m). Without an impulse the states make one arc, never filled, as before 11.0.0: a
+  window of fewer than 7 steps is then written at a lower degree, in LEO at 60 s up to 3.7 km off for one step, 121 m for
+  two, 5.1 m for three and 0.24 m for four
+  ([#1090](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1090)), so choose a step of at most a
+  seventh of the window.
 - **An arc of zero length** is not stored: two impulses at one event; nor an arc between impulses within 2 µs, one
   epoch: the arc after them opens at the first with the state after them all, the position of the first and its
   velocity after it plus the jump of each later one, so that the SPK from the first impulse on gives the state after

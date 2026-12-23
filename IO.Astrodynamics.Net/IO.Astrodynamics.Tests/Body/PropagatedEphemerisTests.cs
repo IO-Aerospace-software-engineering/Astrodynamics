@@ -98,6 +98,11 @@ public class PropagatedEphemerisTests
             return State((t - T0).TotalSeconds);
         });
 
+        // The first arc, of 6 states, is filled (#1088), the others, of 8 and 9, are not
+        Assert.Equal(new[] { SpkArcs.FilledArcStates, 8, 9, 1 }, arcs.Select(x => x.Length));
+        Assert.Equal(SpkArcs.FilledArcStates - 2, filled.Count);
+        Assert.All(filled, x => Assert.True(x < impulses[0].Epoch));
+        arcs = SpkArcs.Build(outputs, impulses, null);
         Assert.Equal(4, arcs.Length);
         // [0, 50): 5 outputs and the state before the first impulse
         Assert.Equal(new[] { 0.0, 10.0, 20.0, 30.0, 40.0, 50.0 }, arcs[0].Select(x => (x.Epoch - T0).TotalSeconds));
@@ -112,7 +117,6 @@ public class PropagatedEphemerisTests
         Assert.Same(impulses[2].Before, arcs[2][^1]);
         Assert.Equal(9, arcs[2].Length);
         Assert.Same(impulses[2].After, Assert.Single(arcs[3]));
-        Assert.Empty(filled);
     }
 
     [Fact]
@@ -239,15 +243,18 @@ public class PropagatedEphemerisTests
         // 0.9 s after the output at 50 s (dropped, 0.09 step) and 1.1 s before the one at 100 s (kept, 0.11 step); 1.1 s after
         // the output at 150 s (kept) and 0.9 s before the one at 160 s (dropped)
         var impulses = new[] { Impulse(50.9, 0.0, 1.0), Impulse(98.9, 1.0, 2.0), Impulse(151.1, 2.0, 3.0), Impulse(159.1, 3.0, 4.0) };
-        var arcs = SpkArcs.Build(outputs, impulses, Fill);
+        var arcs = SpkArcs.Build(outputs, impulses, null);
         Assert.Equal(5, arcs.Length);
         Assert.Equal(new[] { 0.0, 10.0, 20.0, 30.0, 40.0, 50.9 }, arcs[0].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Equal(new[] { 50.9, 60.0, 70.0, 80.0, 90.0, 98.9 }, arcs[1].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
         Assert.Equal(new[] { 98.9, 100.0, 110.0, 120.0, 130.0, 140.0, 150.0, 151.1 }, arcs[2].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
-        // Between 151.1 and 159.1 s: no output left, filled
-        Assert.Equal(SpkArcs.FilledArcStates, arcs[3].Length);
+        // Between 151.1 and 159.1 s: no output left
+        Assert.Equal(2, arcs[3].Length);
         Assert.Equal(new[] { 159.1, 170.0, 180.0, 190.0, 200.0 }, arcs[4].Select(x => System.Math.Round((x.Epoch - T0).TotalSeconds, 6)));
-        Assert.Equal(SpkArcs.FilledArcStates - 2, filled.Count);
+
+        // Every arc of fewer than 8 states is filled, the first and the last of the window included (#1088)
+        Assert.Equal(new[] { 16, 16, 8, 16, 16 }, SpkArcs.Build(outputs, impulses, Fill).Select(x => x.Length));
+        Assert.Equal(4 * (SpkArcs.FilledArcStates - 2), filled.Count);
 
         // Impulses 1 µs after the start and 1 µs before the end: the first and the last output keep an arc of two states
         filled.Clear();
