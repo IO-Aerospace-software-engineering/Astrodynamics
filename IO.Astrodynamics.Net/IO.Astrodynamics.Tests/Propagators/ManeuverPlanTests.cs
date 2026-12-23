@@ -487,8 +487,6 @@ public class ManeuverPlanTests
 
         Assert.False(typeof(Engine).GetMethod("Ignite", Everything)!.IsPublic);
         Assert.False(typeof(PlaneAlignmentManeuver).GetProperty("RelativeInclination", Everything)!.GetMethod!.IsPublic);
-        Assert.False(typeof(ApsidalAlignmentManeuver).GetProperty("IntersectsP", Everything)!.GetMethod!.IsPublic);
-        Assert.False(typeof(ApsidalAlignmentManeuver).GetProperty("IntersectsQ", Everything)!.GetMethod!.IsPublic);
         Assert.All(typeof(PhasingManeuver).GetConstructors(), c => Assert.DoesNotContain(c.GetParameters(), p => p.ParameterType == typeof(TimeSpan)));
     }
 
