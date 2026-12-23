@@ -13,6 +13,9 @@ namespace IO.Astrodynamics.Helpers;
 /// (#1060): each such value is reported as an error and given to the validation as <c>false</c>.
 /// </summary>
 /// <remarks>
+/// .NET reads the value of every <c>xsi:nil</c> but converts that of a nillable element only, and does not tell which: the
+/// others are reported too (an element that is not nillable, not declared, or in a content the schema skips), in an archive
+/// that is invalid already.
 /// The validating reader takes the namespaces in scope from this one. Over a reader that does not resolve them it keeps its
 /// own list, whose scopes .NET shifts after an empty element that takes a default or fixed value.
 /// </remarks>

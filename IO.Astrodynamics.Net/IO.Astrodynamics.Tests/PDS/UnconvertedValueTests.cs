@@ -79,7 +79,7 @@ public class UnconvertedValueTests
         Assert.Equal("The validation stopped after 100 errors: the archive may hold more.", many[100]);
     }
 
-    // Where the validation of .NET does not convert the value, an archive has the errors it had
+    // Where the validation of .NET converts no such value, an archive has the errors it had
     [Fact]
     public void AnXsiNilTheSchemaDoesNotReadIsNoError()
     {
@@ -94,7 +94,19 @@ public class UnconvertedValueTests
         Assert.Equal(NilError("no"), Assert.Single(Validate("strict", "<n xmlns:x='http://www.w3.org/2001/XMLSchema' i:type='x:int' i:nil='no'>1</n>")));
         Assert.Equal(Validate("lax", "<m i:nil='false'>1</m>"), Validate("lax", "<m i:nil='no'>1</m>"));
         Assert.Single(Validate("lax", "<m i:nil='no'>1</m>"));
-        Assert.Empty(Validate("lax", "<n nil='no'>1</n>").Where(m => m.Contains("Boolean")));
+        Assert.DoesNotContain(Validate("lax", "<n nil='no'>1</n>"), m => m.Contains("Boolean"));
+    }
+
+    // Once .NET converts one, the archive is invalid and each of them is reported, those it does not convert included
+    [Fact]
+    public void EveryInvalidXsiNilIsReportedWithOneThatNetReads()
+    {
+        var pds = new PdsText("<xs:element name='a'><xs:complexType><xs:sequence><xs:element name='n' type='xs:int' nillable='true'/>" +
+                              "<xs:any processContents='skip'/></xs:sequence></xs:complexType></xs:element>");
+        string[] Validate(string content) => pds.ValidateArchive(Utf8($"<a xmlns='u' {Instance}>{content}<s i:nil='yes'/></a>"));
+
+        Assert.Empty(Validate("<n>1</n>"));
+        Assert.Equal([NilError("no"), NilError("yes")], Validate("<n i:nil='no'>1</n>"));
     }
 
     // The element is nillable by its global declaration, which .NET does not give for a reference, a substitution or an xsi:type
