@@ -105,8 +105,8 @@ internal static class OpmPage
             manDeltaMass: -30.0,       // kg (negative = expelled)
             manRefFrame: "RSW",
             manDv1: 0.05,              // km/s (radial)
-            manDv2: 0.0,               // km/s (along-track)
-            manDv3: 0.01);             // km/s (cross-track)
+            manDv2: 0.0,               // km/s (transverse)
+            manDv3: 0.01);             // km/s (normal)
 
         // User-defined parameters (optional)
         var userParams = new OpmUserDefinedParameters(
@@ -150,6 +150,23 @@ internal static class OpmPage
                 Console.WriteLine($"Duration: {opmManeuver.ManDurationSeconds} s");
                 Console.WriteLine($"Delta-V: {opmManeuver.DeltaVMagnitude:F6} km/s");
                 Console.WriteLine($"Delta-Mass: {opmManeuver.ManDeltaMass} kg");
+            }
+        }
+        #endregion
+    }
+
+    // docs/reference/opm.md, "The maneuvers of a message"
+    internal static void Block04(Opm opm, StateVector atBurn)
+    {
+        #region docs/reference/opm.md:4
+        // Inputs: opm (Opm), a message with maneuvers, and atBurn (StateVector), the state of the spacecraft at the burn
+        foreach (var maneuver in opm.GetManeuvers())
+        {
+            Console.WriteLine($"{maneuver.Ignition}: {maneuver.DeltaV} m/s on {maneuver.Axes} ({maneuver.FrameName}), {maneuver.MassChange} kg");
+            if (maneuver.Axes != DeltaVAxes.Other)
+            {
+                // The velocity after the burn taken as an impulse, in the frame of the state
+                Vector3 after = atBurn.Velocity + maneuver.DeltaVIn(atBurn);
             }
         }
         #endregion

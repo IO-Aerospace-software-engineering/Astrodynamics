@@ -529,6 +529,31 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// Computes the 3x3 rotation matrix from the inertial frame to the TNW axes: T = v / |v| along the
+        /// velocity, W = (r × v) / |r × v| normal to the orbit (the N of RTN), N = W × T in the orbit plane, toward the centre
+        /// on a circular orbit.
+        /// </summary>
+        /// <returns>A 3x3 rotation matrix whose rows are the T, N, W unit vectors in inertial coordinates.</returns>
+        /// <exception cref="InvalidOperationException">The state is rectilinear (r × v = 0) or not finite: it has no TNW
+        /// axes, as it has no RTN frame (<see cref="CreateRtnRotation"/>).</exception>
+        internal Matrix CreateTnwRotation()
+        {
+            ThrowIfRectilinear("TNW axes");
+            var t = Velocity.NormalizeOrZero();
+            var w = Position.Cross(Velocity).NormalizeOrZero();
+            return Matrix.FromRowVectors(t, w.Cross(t).NormalizeOrZero(), w);
+        }
+
+        /// <summary>
+        /// The state on inertial axes, on which the local axes of the orbit (RTN, TNW) are defined: this state when its frame
+        /// does not rotate relative to the ICRF, otherwise (an Earth-fixed frame, a body-fixed frame) this state in ICRF, whose
+        /// velocity is the inertial one, as <see cref="Ccsds.Cdm.ToStateVector"/> takes an ITRF state.
+        /// </summary>
+        /// <returns>This state, or this state in <see cref="Frames.Frame.ICRF"/>.</returns>
+        internal StateVector OnInertialAxes() =>
+            Frame.GetStateOrientationToIcrf(Epoch).AngularVelocity == Vector3.Zero ? this : ToFrame(Frames.Frame.ICRF);
+
+        /// <summary>
         /// Rotates a vector from the inertial frame to the RTN frame defined by this state.
         /// </summary>
         /// <param name="inertialVector">A vector expressed in the inertial frame.</param>

@@ -3,7 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -313,6 +315,95 @@ public class CovarianceMatrix
         }
 
         return Matrix.Wrap(scaled);
+    }
+
+    /// <summary>
+    /// The covariance of a state in SI units, turned from its <c>COV_REF_FRAME</c> into the frame of that state: the matrix
+    /// to give to <see cref="StateVector"/>, for the covariance of an OPM (<see cref="Opm.ToStateVector"/> gives it) or of an
+    /// OMM.
+    /// </summary>
+    /// <param name="state">The state the covariance describes, about the centre of its orbit, in any frame; its own
+    /// covariance, if any, is not read.</param>
+    /// <returns>The 6×6 covariance (m², m²/s, m²/s²) in the frame of <paramref name="state"/>, at its epoch.</returns>
+    /// <remarks>
+    /// <para>
+    /// <see cref="ReferenceFrame"/> is read trimmed and in any letter case:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>none, or the frame of the state: the terms as given, <see cref="ToMatrixWithUnitConversion"/> bit for bit;</item>
+    /// <item><c>RTN</c> or <c>RSW</c>: R = r/|r|, N = (r × v)/|r × v|, T = N × R; <c>TNW</c>: T = v/|v|,
+    /// W = (r × v)/|r × v|, N = W × T. The axes are those of the inertial position and velocity, and the velocity terms the
+    /// inertial ones along them, without the rotation rate of the axes, as the covariance of a CDM
+    /// (<see cref="StateVector.RotateCovarianceFromRtn"/>). For a state in a rotating frame (ITRF), the axes are taken on the
+    /// state in ICRF and the covariance is then carried into its frame;</item>
+    /// <item>any other frame the library knows, inertial or rotating: the Jacobian of the change of frame at the epoch of the
+    /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>,
+    /// <c>EME2000</c> and <c>GCRF</c> are <see cref="Frame.ICRF"/>, an ITRF name the Earth's body-fixed frame of the
+    /// process.</item>
+    /// </list>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The library does not know the frame of <c>COV_REF_FRAME</c>, which the message names, or the frame of the state. Or
+    /// the axes are local and the state, rectilinear (r × v = 0) or not finite, defines none. Or the data do not give the
+    /// orientation of a known frame at the epoch.
+    /// </exception>
+    public Matrix ToStateCovariance(StateVector state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var covariance = ToMatrixWithUnitConversion();
+        if (string.IsNullOrWhiteSpace(ReferenceFrame))
+        {
+            return covariance;
+        }
+
+        if (CcsdsFrameNames.IsRtn(ReferenceFrame) || CcsdsFrameNames.IsTnw(ReferenceFrame))
+        {
+            RequireKnown(state.Frame, state, "the state");
+            var inertial = state.OnInertialAxes();
+            var axes = CcsdsFrameNames.IsRtn(ReferenceFrame) ? inertial.CreateRtnRotation() : inertial.CreateTnwRotation();
+            var toInertial = Matrix.CreateBlockDiagonal(axes, axes).Transpose();
+            return Turn(Matrix.TransformCovarianceWithJacobian(covariance, toInertial), inertial.Frame, state);
+        }
+
+        var frame = CcsdsFrameNames.ToFrame(ReferenceFrame);
+        if (frame != state.Frame)
+        {
+            RequireKnown(frame, state, "COV_REF_FRAME");
+            RequireKnown(state.Frame, state, "the state");
+        }
+
+        return Turn(covariance, frame, state);
+    }
+
+    // The covariance carried from a frame into the frame of the state by the Jacobian of the change of frame, that of
+    // OrbitalParameters.ToFrame, which does not depend on the state; as given in one frame
+    private static Matrix Turn(Matrix covariance, Frame from, StateVector state)
+    {
+        if (from == state.Frame)
+        {
+            return covariance;
+        }
+
+        var orientation = from.ToFrame(state.Frame, state.Epoch);
+        return Matrix.TransformCovarianceWithJacobian(covariance, Matrix.CreateStateTransformationJacobian(orientation.Rotation,
+            orientation.AngularVelocity.Rotate(orientation.Rotation)));
+    }
+
+    // A frame name neither the library nor SPICE knows, the ArgumentException of the read of its orientation, is a fact of the
+    // message here; a known frame outside its data keeps its exception
+    private void RequireKnown(Frame frame, StateVector state, string source)
+    {
+        try
+        {
+            frame.GetStateOrientationToIcrf(state.Epoch);
+        }
+        catch (ArgumentException e)
+        {
+            throw new InvalidOperationException(
+                $"The covariance, in COV_REF_FRAME '{ReferenceFrame.Trim()}', cannot be turned into the frame of the state, " +
+                $"'{state.Frame.Name}': the library does not know the frame '{frame.Name}' of {source}.", e);
+        }
     }
 
     /// <summary>

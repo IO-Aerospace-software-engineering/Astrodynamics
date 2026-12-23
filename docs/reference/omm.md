@@ -110,7 +110,11 @@ naming the value and the validator warning.
 A term of the covariance (`CX_X` ... `CZ_DOT_Z_DOT`, km², km²/s, km²/s²) whose value in m², m²/s or m²/s², its product by
 1e6, is beyond the range of a `double` (above about 1.8e302) throws `OmmParseException` naming the keyword and the text,
 and `new CovarianceMatrix(...)` and its factories `ArgumentOutOfRangeException` naming the term
-([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)): `ToMatrixWithUnitConversion` gave ±Infinity before 11.0.0. `ToTle` throws `InvalidOperationException`
+([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)): `ToMatrixWithUnitConversion` gave ±Infinity before 11.0.0.
+`CovarianceMatrix.ToStateCovariance(state)` gives the covariance in m², m²/s and m²/s² turned from its `COV_REF_FRAME`
+(`RTN`, `RSW`, `TNW` or a frame the library knows) into the frame of a state, such as the osculating state of the
+message's TLE, `omm.ToTle().ToOsculating()`, in TEME: the rules are those of [an OPM](opm.md#the-covariance)
+([#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). `ToTle` throws `InvalidOperationException`
 naming `MEAN_MOTION` and its value for a mean motion above the 99.99999999 rev/day its 11-character TLE field holds, as
 for a `NORAD_CAT_ID` or a `REV_AT_EPOCH` the TLE cannot represent; before 11.0.0 it threw the TLE's line-length
 `ArgumentException`, and above about 2.86e307 rev/day, where the conversion to rad/s and back overflowed, it returned a

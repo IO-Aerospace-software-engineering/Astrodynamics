@@ -344,6 +344,19 @@ maneuver, the static axes before any plan ([Body Axes](attitudes.md#body-axes)).
 | `Up` | `Spacecraft.BodyUp` (+Z by default) |
 | `Down` | `Spacecraft.BodyDown` (−Z by default) |
 
+## DeltaVAxes
+
+The axes the components of a delta-V are given on (`IO.Astrodynamics.Maneuver`, [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)), as
+[`Opm.GetManeuvers`](opm.md#the-maneuvers-of-a-message) reads them. r and v are the inertial position and velocity at the
+burn, about the centre of the orbit.
+
+| Value | Description |
+|-------|-------------|
+| `Icrf` | The axes of the ICRF |
+| `Rtn` | Radial, transverse, normal: R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R (CCSDS `RTN` and `RSW`) |
+| `Tnw` | Along the velocity: T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T (CCSDS `TNW`) |
+| `Other` | Axes the library does not convert, a rotating frame or one it does not know, the components as given |
+
 ## InstrumentShape
 
 | Value | Description |

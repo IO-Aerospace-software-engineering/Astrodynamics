@@ -57,8 +57,11 @@ public class OpmManeuverParameters
     /// Gets the reference frame for the delta-V components.
     /// </summary>
     /// <remarks>
-    /// Common values: "RSW" (Radial-Along track-Cross track), "RTN" (Radial-Transverse-Normal),
-    /// "TNW" (Transverse-Normal-W), or standard frames like "EME2000".
+    /// The axes of the orbit, defined by the inertial position r and velocity v at the burn, or a frame such as "EME2000":
+    /// - "RTN" and "RSW", two names of the same axes: R (radial) = r / |r|, N or W (normal) = (r × v) / |r × v|,
+    ///   T or S (transverse) = N × R;
+    /// - "TNW": T (tangential) = v / |v|, W (normal to the orbit) = (r × v) / |r × v|, N = W × T, in the plane of the orbit.
+    /// <see cref="Opm.GetManeuvers"/> reads these axes, and turns an inertial frame to the ICRF.
     /// </remarks>
     public string ManRefFrame { get; }
 
@@ -67,8 +70,8 @@ public class OpmManeuverParameters
     /// </summary>
     /// <remarks>
     /// The meaning depends on MAN_REF_FRAME:
-    /// - RSW/RTN: Radial component (outward positive)
-    /// - TNW: Transverse component (along velocity positive)
+    /// - RSW/RTN: R, radial (outward positive)
+    /// - TNW: T, tangential (along the velocity positive)
     /// </remarks>
     public double ManDv1 { get; }
 
@@ -77,9 +80,9 @@ public class OpmManeuverParameters
     /// </summary>
     /// <remarks>
     /// The meaning depends on MAN_REF_FRAME:
-    /// - RSW: Along-track component (in velocity direction positive)
-    /// - RTN: Transverse component (along velocity positive)
-    /// - TNW: Normal component (orbit normal positive)
+    /// - RSW/RTN: S or T, transverse (perpendicular to the radius in the plane of the orbit, positive in the direction of
+    ///   motion; along the velocity on a circular orbit only)
+    /// - TNW: N, perpendicular to the velocity in the plane of the orbit (toward the centre positive on a circular orbit)
     /// </remarks>
     public double ManDv2 { get; }
 
@@ -88,8 +91,8 @@ public class OpmManeuverParameters
     /// </summary>
     /// <remarks>
     /// The meaning depends on MAN_REF_FRAME:
-    /// - RSW/RTN: Cross-track/Normal component (orbit normal positive)
-    /// - TNW: W component
+    /// - RSW/RTN: W or N, normal to the orbit (along r × v positive)
+    /// - TNW: W, normal to the orbit (along r × v positive)
     /// </remarks>
     public double ManDv3 { get; }
 

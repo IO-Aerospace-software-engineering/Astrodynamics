@@ -547,7 +547,7 @@ internal class OpmValidator
         {
             result.AddWarning(InconsistentData,
                 $"Covariance reference frame '{covariance.ReferenceFrame}' differs from state vector frame '{metadata.ReferenceFrame}'. " +
-                "Frame transformation may be required for proper uncertainty propagation.",
+                "ToStateVector turns the covariance into the frame of the state.",
                 "Data.Covariance.ReferenceFrame");
         }
     }
