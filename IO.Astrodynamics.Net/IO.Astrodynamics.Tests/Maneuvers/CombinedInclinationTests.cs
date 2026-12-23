@@ -131,6 +131,68 @@ public class CombinedInclinationTests
         Assert.InRange(System.Math.Abs(OppositeApsis(earth.GM, state.Position, velocity) / (Radius + 100e3) - 1.0), 0.0, ApsisRelative);
     }
 
+    /// <summary>
+    /// Near a pole the perigee is the target, and a polar orbit asked to stay polar turns by no more than its inclination: the
+    /// delta-V is that of the perigee alone, the difference of two vis-viva speeds.
+    /// </summary>
+    [Theory]
+    [InlineData(90.0, 90.0)]
+    [InlineData(90.0, 270.0)]
+    [InlineData(90.0, 269.9999999)]
+    [InlineData(90.0, 269.99999)]
+    [InlineData(90.0, 269.999)]
+    [InlineData(89.9999, 269.99999)]
+    [InlineData(89.9999, 200.0)]
+    public void NearAPole_TheInclinationKeptTurnsNothing(double inclination, double periapsisArgument)
+    {
+        var earth = TestHelpers.EarthAtJ2000;
+        const double a = 7.0e6, e = 0.01, apsis = 6.9e6;
+        var state = new KeplerianElements(a, e, inclination * Deg, 1.0, periapsisArgument * Deg, System.Math.PI, earth, Start, Frames.Frame.ICRF).ToStateVector();
+        double apogee = a * (1.0 + e);
+
+        var deltaV = new CombinedManeuver(apsis, inclination * Deg).ComputeDeltaV(state);
+
+        double expected = System.Math.Abs(System.Math.Sqrt(2.0 * earth.GM * apsis / (apogee * (apogee + apsis))) - System.Math.Sqrt(earth.GM * (2.0 / apogee - 1.0 / a)));
+        double miss = System.Math.Abs(OppositeApsis(earth.GM, state.Position, state.Velocity + deltaV) / apsis - 1.0);
+        _output.WriteLine($"MEASURE #1067 near a pole i = {inclination} ω = {periapsisArgument}: ΔV {deltaV.Magnitude() - expected:E2} m/s from the closed form, apsis {miss:E2}");
+        // The heading of a burn at the highest latitude of the orbit is the square root of the rounding of its cosine
+        Assert.InRange(deltaV.Magnitude() - expected, -1e-3, 1e-3);
+        Assert.True(miss <= ApsisRelative, $"apsis {miss:E3}");
+    }
+
+    /// <summary>A rectilinear state, which has no plane, is refused by the preview and by the precondition.</summary>
+    [Theory]
+    [InlineData(4000.0)]
+    [InlineData(-4000.0)]
+    [InlineData(0.0)]
+    public void ARectilinearState_IsRefused(double speed)
+    {
+        var state = new StateVector(new Vector3(6.6e6, 0.0, 0.0), new Vector3(speed, 0.0, 0.0), TestHelpers.EarthAtJ2000, Start, Frames.Frame.ICRF);
+        var maneuver = new CombinedManeuver(6.6e6, 0.5);
+
+        Assert.Throws<InvalidOperationException>(() => maneuver.ComputeDeltaV(state));
+        Assert.Throws<InvalidOperationException>(() => maneuver.CheckPreconditions(state));
+    }
+
+    /// <summary>
+    /// An orbit in the equator gets its node at the burn: ascending there when it is exactly in the equator or moves north,
+    /// descending when it moves south.
+    /// </summary>
+    [Theory]
+    [InlineData(0.0, 1.0)]
+    [InlineData(0.01, 1.0)]
+    [InlineData(-0.01, -1.0)]
+    public void AnEquatorialOrbit_GetsItsNodeAtTheBurn(double northward, double side)
+    {
+        var state = new StateVector(new Vector3(0.6 * Radius, 0.8 * Radius, 0.0), new Vector3(-6000.0, 4500.0, northward), TestHelpers.EarthAtJ2000, Start,
+            Frames.Frame.ICRF);
+
+        var velocity = state.Velocity + new CombinedManeuver(Radius + 100e3, 5.0 * Deg).ComputeDeltaV(state);
+
+        Assert.Equal(side, System.Math.Sign(velocity.Z));
+        Assert.InRange(Inclination(state.Position, velocity) - 5.0 * Deg, -InclinationRadians, InclinationRadians);
+    }
+
     private static CelestialBody Center(string name) => name == "Earth"
         ? new CelestialBody(399, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10))
         : new CelestialBody(301, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10, TestHelpers.MoonAtJ2000.GM, 1737400.0));
@@ -145,7 +207,7 @@ public class CombinedInclinationTests
     [InlineData("Earth", "RK78", 5e-3, 98.0, 0.35, 93.0, false)]
     [InlineData("Earth", "RK78", 5e-3, 98.0, 3.5, 98.5, true)]
     [InlineData("Earth", "RK78", 0.7, 28.5, 0.3, 0.0, false)] // out of reach
-    [InlineData("Earth", "RK78", 1e-3, 0.0, 0.3, 5.0, false)] // equatorial, which never burned before 13.1.1
+    [InlineData("Earth", "RK78", 1e-3, 0.0, 0.3, 5.0, false)] // equatorial, its apogee at 1.3 rad from the x axis: no burn before 13.1.1
     [InlineData("Earth", "RK78", 0.1, 180.0, 2.0, 170.0, false)]
     [InlineData("Moon", "RK78", 0.01, 90.0, 0.4, 85.0, false)]
     [InlineData("Earth", "VV", 1e-3, 51.6, 0.4, 51.1, false)]

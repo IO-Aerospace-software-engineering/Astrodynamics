@@ -299,7 +299,9 @@ before 11.0.0), a radius in metres from the centre of the maneuver centre (not a
 `TargetInclination`, in [0, π]. Fires at apogee (r . v,
 positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition:
 the apogee within 25.8° of a node (the cosine of the angle above 0.9), ascending or descending, or an orbit within 1e-4 rad
-(0.006°) of the equator, prograde or retrograde, which every point is a node of. An apogee that does not meet it is
+(0.006°) of the equator of the propagation frame at the apogee, prograde or retrograde, which every point is a node of. The
+Earth's equator of date is inclined by 0.14° on that of ICRF in 2025, so an orbit in it has a node, and the 25.8° rule applies; an
+orbit started at i = 0 in ICRF leaves the threshold after a few revolutions in low Earth orbit. An apogee that does not meet it is
 skipped and the next one awaited; the maneuver is not executed when none does before the end of the window.
 
 **The burn** gives the speed of the orbit whose apsides are the radius of the state and `TargetPerigeeRadius`, and turns the
@@ -311,19 +313,23 @@ is due east (west for a target above 90°) and the inclination is the closest on
 the target there, or give a minimum epoch at which the apogee is at the node.
 
 **The node moves** when the burn is away from it, since the plane turns about the radius: by
-asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a northbound burn, zero for a burn at the node.
+asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a northbound burn, by the opposite for a southbound one, zero for a burn at the node.
+An orbit in the equator of the frame gets its node where it burns: the ascending node there when it is exactly in the equator or
+moves north at the burn, however little, the descending node when it moves south.
 
 Before 13.1.1 the node was kept, and the inclination and the perigee missed instead, in silence
 ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)). Over 144 orbits of a = 6928 km, e from 1e-4 to
-5e-3, i of 51.6° and 98°, with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
+5e-3, at each of i = 51.6° and 98° (146 of the 288 burn), with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
 
 | Change | Inclination missed, before | Since | Perigee missed, before | Since | Node moved, before | Since | Mean ΔV, before | Since |
 |--------|------|-------|------|-------|------|-------|------|-------|
-| 0.5° | 0.097° | 1e-14° | 0.51 m | 1e-8 m | 0.25° | 0.31° | 64.8 m/s | 65.9 m/s |
-| ±5° | 0.97° | 1e-14° | 3.1 km | 1e-8 m | 2.65° | 3.35° | 654 m/s | 665 m/s |
-| GTO, to 0°, 0.1°, 1° and 4° | 4.76° | 4.76° (the latitude), 1e-14° in reach | 870 km | 7e-8 m | | 72.6° | 640 m/s | 686 m/s |
+| 0.5° | 0.097° | 1e-14° | 0.51 m | 1e-8 m | 0.25° | 0.31° | 65.4 m/s | 68.2 m/s |
+| ±5° | 0.97° | 1e-14° | 3.1 km | 1e-8 m | 2.65° | 3.35° | 647 m/s | 675 m/s |
+| GTO, to 0°, 0.1°, 1° and 4° | 4.76° | 4.76° (the latitude), 1e-14° in reach | 870 km | 7e-8 m | | 72.6° | 1481 m/s (5°), 1803 m/s (28.5°) | 1481 m/s, 1813 m/s |
 
-An equatorial orbit never burned, its node undefined. The firing epochs of the others are unchanged. With `VVIntegrator`,
+An equatorial orbit burned only when its apogee happened to lie within 25.8° of the x axis of the frame, which stood for its
+undefined node, or of the node the perturbations gave it, sometimes hours later and with the perigee missed by kilometres; it now
+burns at its first apogee. The firing epochs of the others are unchanged. With `VVIntegrator`,
 which burns at the end of a step, the osculating perigee is off by 4 to 9 m in low Earth orbit at a step of 5 s and by 1.7 km on
 the transfer orbits, the flight-path angle at the step end being kept.
 

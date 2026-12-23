@@ -66,15 +66,21 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         private const double EquatorialThreshold = 1e-4;
 
+        // The cosine of the latitude below which the burn is over a pole, to the rounding of its position
+        private const double PoleThreshold = 1e-9;
+
         /// <summary>
-        /// Apogee must be nearly aligned with a node, ascending or descending (dot product > 0.9), except on an equatorial
-        /// orbit, prograde or retrograde, which every point is a node of: before 13.1.1 the maneuver never burned there
-        /// (#1067).
+        /// Apogee must be nearly aligned with a node, ascending or descending (dot product > 0.9), except on an orbit within
+        /// 1e-4 rad of the equator of the propagation frame, prograde or retrograde, which every point is a node of: before
+        /// 13.1.1 the maneuver burned there only for an apogee near the x axis of the frame or near the node the perturbations
+        /// gave the orbit (#1067).
         /// </summary>
+        /// <exception cref="InvalidOperationException">The state is rectilinear, or its orbit open.</exception>
         public override bool CheckPreconditions(StateVector state)
         {
             var normal = state.SpecificAngularMomentum().NormalizeOrZero();
-            return normal.X * normal.X + normal.Y * normal.Y <= EquatorialThreshold * EquatorialThreshold ||
+            // A zero normal, of a rectilinear state, is not that of an equatorial orbit: its apogee throws below
+            return System.Math.Abs(normal.Z) > 0.5 && normal.X * normal.X + normal.Y * normal.Y <= EquatorialThreshold * EquatorialThreshold ||
                    System.Math.Abs(state.ApogeeVector().NormalizeOrZero().Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
         }
 
@@ -89,18 +95,26 @@ namespace IO.Astrodynamics.Maneuver
         /// </para>
         /// <para>
         /// Turning the velocity about the radius gives the inclination and the perigee wherever the latitude φ of the burn
-        /// allows that inclination, |φ| ≤ i ≤ π − |φ|; the node then moves, by asin(tan φ / tan i₁) − asin(tan φ / tan i₂), zero for a burn at
-        /// the node. Beyond, the burn is made due east or west, to the closest inclination, |φ| or π − |φ|. Before 13.1.1 the
+        /// allows that inclination, |φ| ≤ i ≤ π − |φ|; the node then moves, by asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a
+        /// northbound burn and by the opposite for a southbound one, zero for a burn at the node. Beyond, the burn is made due east or west, to the closest inclination, |φ| or π − |φ|. Before 13.1.1 the
         /// node was kept, and the inclination and the perigee missed away from it (#1067).
         /// </para>
         /// </remarks>
+        /// <exception cref="InvalidOperationException">The state is rectilinear: it has no plane to turn.</exception>
         protected override Vector3 Execute(StateVector stateVector)
         {
+            var momentum = stateVector.SpecificAngularMomentum();
+            if (momentum.Magnitude() == 0.0)
+            {
+                throw new InvalidOperationException(
+                    $"The state at the burn of a {nameof(CombinedManeuver)} is rectilinear (r × v = 0): it has no orbital plane to turn.");
+            }
+
             double radius = stateVector.Position.Magnitude();
             var radial = stateVector.Position.NormalizeOrZero();
             double speed = System.Math.Sqrt(2.0 * stateVector.Observer.GM * TargetPerigeeRadius / (radius * (radius + TargetPerigeeRadius)));
             double sine = stateVector.Position.Dot(stateVector.Velocity) / (radius * stateVector.Velocity.Magnitude());
-            var normal = TargetNormal(radial, stateVector.SpecificAngularMomentum());
+            var normal = TargetNormal(radial, momentum);
             return (normal.Cross(radial) * System.Math.Sqrt(1.0 - sine * sine) + radial * sine) * speed - stateVector.Velocity;
         }
 
@@ -110,7 +124,7 @@ namespace IO.Astrodynamics.Maneuver
         {
             double sineLatitude = radial.Z;
             double cosineLatitude = System.Math.Sqrt(radial.X * radial.X + radial.Y * radial.Y);
-            if (cosineLatitude == 0.0)
+            if (cosineLatitude < PoleThreshold)
             {
                 // Over a pole every plane is polar
                 return momentum.NormalizeOrZero();
@@ -121,15 +135,19 @@ namespace IO.Astrodynamics.Maneuver
             var north = new Vector3(radial.Y / cosineLatitude, -radial.X / cosineLatitude, 0.0);
 
             // cos i = cos φ cos ψ, ψ the angle of the heading from due east
+            // cos²φ − cos²i, from the sines where they are the accurate ones, below 45° of latitude, from the cosines above
             double sineInclination = System.Math.Sin(TargetInclination);
-            double northward = (sineInclination - sineLatitude) * (sineInclination + sineLatitude);
+            double cosineInclination = System.Math.Cos(TargetInclination);
+            double northward = cosineLatitude < System.Math.Abs(sineLatitude)
+                ? (cosineLatitude - System.Math.Abs(cosineInclination)) * (cosineLatitude + System.Math.Abs(cosineInclination))
+                : (sineInclination - sineLatitude) * (sineInclination + sineLatitude);
             if (northward <= 0.0)
             {
                 return TargetInclination <= Constants.HalfPi ? east : east * -1.0;
             }
 
             double sineHeading = System.Math.Sqrt(northward) / cosineLatitude;
-            return east * (System.Math.Cos(TargetInclination) / cosineLatitude) +
+            return east * (cosineInclination / cosineLatitude) +
                    north * (momentum.Dot(north) < 0.0 ? -sineHeading : sineHeading);
         }
     }
