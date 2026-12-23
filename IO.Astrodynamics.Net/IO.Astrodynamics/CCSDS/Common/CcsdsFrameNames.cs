@@ -1,6 +1,8 @@
 // Copyright 2023. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.ComponentModel;
+using System.Reflection;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
 
@@ -47,6 +49,64 @@ internal static class CcsdsFrameNames
 
         return string.Equals(frame.Name, Frame.ICRF.Name, StringComparison.OrdinalIgnoreCase) ? Icrf : frame.Name;
     }
+
+    /// <summary>
+    /// The frame of <see cref="CcsdsReferenceFrame"/> a frame keyword names, trimmed and in any letter case (#749), null when
+    /// it is none of them.
+    /// </summary>
+    /// <param name="name">The value of the keyword as the message gives it.</param>
+    /// <returns>The parsed frame, or null.</returns>
+    internal static CcsdsReferenceFrame? Parse(string name)
+    {
+        foreach (var frame in Enum.GetValues<CcsdsReferenceFrame>())
+        {
+            var symbol = frame.ToString();
+            var description = typeof(CcsdsReferenceFrame).GetField(symbol)?.GetCustomAttribute<DescriptionAttribute>()?.Description ?? symbol;
+            if (description.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return frame;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a frame keyword names the radial, transverse and normal axes of the orbit: <c>RTN</c> or <c>RSW</c>, two names
+    /// of the same axes, or one of the two versions of the SANA registry, <c>RSW_INERTIAL</c> and <c>RSW_ROTATING</c>
+    /// (<see cref="IsRotating"/>), trimmed and in any letter case. The registry lists no <c>RTN_INERTIAL</c> nor
+    /// <c>RTN_ROTATING</c>.
+    /// </summary>
+    /// <param name="name">The value of the keyword.</param>
+    /// <returns>True for one of these names.</returns>
+    internal static bool IsRtn(string name) => Is(name, "RTN") || Is(name, "RSW") || Is(name, "RSW_INERTIAL") || Is(name, RswRotating);
+
+    /// <summary>
+    /// Whether a frame keyword names the axes along the velocity: <c>TNW</c>, or one of the two versions of the SANA registry,
+    /// <c>TNW_INERTIAL</c> and <c>TNW_ROTATING</c> (<see cref="IsRotating"/>), trimmed and in any letter case.
+    /// </summary>
+    /// <param name="name">The value of the keyword.</param>
+    /// <returns>True for one of these names.</returns>
+    internal static bool IsTnw(string name) => Is(name, "TNW") || Is(name, "TNW_INERTIAL") || Is(name, TnwRotating);
+
+    /// <summary>
+    /// Whether a frame keyword names local axes in their rotating version, <c>RSW_ROTATING</c> or <c>TNW_ROTATING</c>: the
+    /// velocities are those relative to the rotating axes. A bare <c>RTN</c>, <c>RSW</c> or <c>TNW</c> is the inertial version
+    /// (decided by S. Guillet, 2026-12-23).
+    /// </summary>
+    /// <param name="name">The value of the keyword.</param>
+    /// <returns>True for one of the two names.</returns>
+    internal static bool IsRotating(string name) => Is(name, RswRotating) || Is(name, TnwRotating);
+
+    private const string RswRotating = "RSW_ROTATING";
+    private const string TnwRotating = "TNW_ROTATING";
+
+    private static bool Is(string name, string symbol) => name.Trim().Equals(symbol, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The frame of a <c>REF_FRAME</c> as the message gives it (<see cref="Parse"/>, then the frame it names).</summary>
+    /// <param name="name">The value of the keyword.</param>
+    /// <returns>The frame of the message.</returns>
+    internal static Frame ToFrame(string name) => ToFrame(Parse(name), name);
 
     /// <summary>
     /// The frame of a <c>REF_FRAME</c>: CCSDS <c>ICRF</c>, <c>GCRF</c> and <c>EME2000</c> onto <see cref="Frame.ICRF"/> (the
