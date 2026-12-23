@@ -355,9 +355,8 @@ a read at the date gave the state before the burn in about 27 % of them). Three 
 and a read at the date is before it: a burn that Velocity-Verlet makes at the end of a step, up to a step late (its steps
 count TT seconds about the Earth and TDB seconds elsewhere, and so does a date on them); a burn behind a hold that ends after
 the date, up to 4 ms late (below), a hold of a number of seconds up to a date in the other scale ending up to a microsecond
-beside it over half an hour; and about 2 dates in a million, in UTC,
-TT, TAI or GPS, have no TDB label of the same tick, their burn at the nearest one. Read at `ExecutedManeuver.Epoch` where
-either matters.
+beside it over half an hour; and about 2 dates in a million, in UTC, TT, TAI or GPS, which have no TDB label of the same
+tick, their burn at the nearest one. A read at `ExecutedManeuver.Epoch` is always after the burn.
 
 **A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
 date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the
