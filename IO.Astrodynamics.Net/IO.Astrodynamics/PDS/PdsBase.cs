@@ -43,12 +43,21 @@ public abstract class PdsBase<T> where T : class
     /// <summary>
     /// Validate PDS archive from Xml stream and return detailed errors if any
     /// </summary>
+    /// <remarks>
+    /// The validation stops after 100 errors, a last line saying that the archive may hold more; a message of more than
+    /// 2000 characters is shortened.
+    /// </remarks>
     /// <param name="xmlStream"></param>
     /// <returns></returns>
+    /// <exception cref="XmlException">The archive is malformed, holds a document type declaration, nests more than 64
+    /// elements, or uses a namespace whose name is longer than 1000 characters.</exception>
     public string[] ValidateArchive(Stream xmlStream)
     {
+        ArgumentNullException.ThrowIfNull(xmlStream);
+        var open = UntrustedXml.Buffered(xmlStream);
+        UntrustedXml.Scan(open());
         List<string> errors = new List<string>();
-        XmlReaderSettings pdsSettings = new XmlReaderSettings();
+        XmlReaderSettings pdsSettings = UntrustedXml.Settings();
 
         foreach (var schema in Configuration.Schemas)
         {
@@ -56,13 +65,26 @@ public abstract class PdsBase<T> where T : class
             pdsSettings.Schemas.Add(schema.nms, xmlReader);
         }
 
+        var limit = new SchemaIssueLimit((_, message, _) => errors.Add(message));
         pdsSettings.ValidationType = ValidationType.Schema;
-        pdsSettings.ValidationEventHandler += (_, e) => errors.Add(e.Message);
+        pdsSettings.ValidationEventHandler += (_, e) => limit.Add(e);
 
-        XmlReader pdsArchive = XmlReader.Create(xmlStream, pdsSettings);
-
-        while (pdsArchive.Read())
+        try
         {
+            using var pdsArchive = new UntrustedXmlReader(open(), pdsSettings);
+            while (pdsArchive.Read())
+            {
+            }
+        }
+        catch (SchemaIssueLimit.Stop)
+        {
+            errors.Add($"The validation stopped after {limit.Count} errors: the archive may hold more.");
+        }
+
+        catch (FormatException ex) when (ex.Message.Length > UntrustedXml.MaximumMessageLength)
+        {
+            // .NET throws for an xsi:nil that is not a boolean
+            throw UntrustedXml.Shorten(ex);
         }
 
         return errors.ToArray();
@@ -89,28 +111,35 @@ public abstract class PdsBase<T> where T : class
     /// <param name="file">Xml Archive</param>
     /// <returns></returns>
     /// <exception cref="ArgumentException"></exception>
+    /// <exception cref="XmlException">The archive holds a document type declaration, nests more than 64
+    /// elements, or uses a namespace whose name is longer than 1000 characters.</exception>
     [RequiresUnreferencedCode("The caller of this method may require access to all members of the target type.")]
     [RequiresDynamicCode("XML serialization requires dynamic code generation")]
     public T LoadArchive(FileInfo file)
     {
         XmlSerializer xmlSerializer = new XmlSerializer(typeof(T));
-        using Stream stream = file.OpenRead();
-        XmlReader reader = XmlReader.Create(stream);
-        if (stream.Position > 0)
+        var open = UntrustedXml.File(file.FullName);
+        using (var reader = new UntrustedXmlReader(open(), UntrustedXml.Settings()))
         {
-            stream.Position = 0;
+            if (!xmlSerializer.CanDeserialize(reader))
+            {
+                throw new ArgumentException("Invalid xml");
+            }
         }
 
-        if (!xmlSerializer.CanDeserialize(reader))
+        using var archive = new UntrustedXmlReader(open(), UntrustedXml.Settings(true));
+        try
         {
-            throw new ArgumentException("Invalid xml");
+            return xmlSerializer.Deserialize(archive) as T;
         }
-
-        if (stream.Position > 0)
+        catch (InvalidOperationException ex) when (ex.InnerException is XmlRefusedException)
         {
-            stream.Position = 0;
+            // The serializer wraps the exceptions of its reader
+            throw ex.InnerException;
         }
-
-        return xmlSerializer.Deserialize(stream) as T;
+        catch (InvalidOperationException ex) when (!ReferenceEquals(UntrustedXml.Shorten(ex), ex))
+        {
+            throw UntrustedXml.Shorten(ex);
+        }
     }
 }

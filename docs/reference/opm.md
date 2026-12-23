@@ -157,6 +157,9 @@ elements were ignored. Such a document now makes `Load` throw `OpmValidationExce
 `new CcsdsReadOptions { ValidateSchema = false }` to read it without the schema step, where a keyword out of its range throws `OpmParseException`
 since the fourth round (above). A valid document, the writer's output included, validates without a warning.
 
+A document type declaration, elements nested more than 64 deep, or a namespace of more than 1000 characters throw
+`OpmParseException` with or without the schema check, which stops after 100 issues; see [Documents nobody checked](omm.md#documents-nobody-checked).
+
 ### Content validation
 
 `CcsdsReadOptions.ValidateContent`, `CcsdsWriteOptions.ValidateContent` and `Validate()` check the physical constraints of the data model's values. Each

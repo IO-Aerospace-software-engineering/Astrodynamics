@@ -4670,7 +4670,8 @@
     </xs:annotation>
     <xs:restriction base="pds:ASCII_DOI">
   <!-- format="10.ssss/sss" -->
-    	<xs:pattern value='10\.\S+/\S+'/>
+    	<!-- PDS writes the pattern 10\.\S+/\S+, the same language, whose test costs the square of the number of slashes -->
+    	<xs:pattern value='10\.\S[^\s/]*/\S+'/>
 	   </xs:restriction>
   </xs:simpleType>
 
@@ -7871,7 +7872,7 @@
 
     <xs:simpleType name="ASCII_DOI">
       <xs:restriction base="xs:string">
-        <xs:pattern value='10\.\S+/\S+'/>
+        <xs:pattern value='10\.\S[^\s/]*/\S+'/>
       </xs:restriction>
     </xs:simpleType>
 

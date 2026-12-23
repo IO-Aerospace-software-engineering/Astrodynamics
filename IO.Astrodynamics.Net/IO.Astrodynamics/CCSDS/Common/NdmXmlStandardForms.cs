@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Xml;
-using System.Xml.Linq;
 using System.Xml.Schema;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -40,27 +39,26 @@ internal static class NdmXmlStandardForms
     /// The schema set of a document whose root has no namespace: the qualified set when an element of the document is in the
     /// NDM/XML namespace, the unqualified set otherwise.
     /// </summary>
-    internal static XmlSchemaSet For(XDocument document)
+    internal static XmlSchemaSet For(NdmXmlOutline document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        bool qualified = document.Descendants().Any(e => e.Name.NamespaceName == Namespace);
-        return qualified ? QualifiedSet.Value : UnqualifiedSet.Value;
+        return document.HoldsNamespace ? QualifiedSet.Value : UnqualifiedSet.Value;
     }
 
     /// <summary>
     /// The message of the error for a root that is not one of <paramref name="acceptedRoots"/> without a namespace, or
     /// <c>null</c> for an accepted root. The caller handles a root in the NDM/XML namespace before.
     /// </summary>
-    internal static string? RootError(XElement root, string messageName, params string[] acceptedRoots)
+    internal static string? RootError(NdmXmlOutline document, string messageName, params string[] acceptedRoots)
     {
-        ArgumentNullException.ThrowIfNull(root);
-        if (root.Name.Namespace == XNamespace.None && acceptedRoots.Contains(root.Name.LocalName))
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.RootNamespace.Length == 0 && acceptedRoots.Contains(document.RootName))
         {
             return null;
         }
 
-        return $"The root element '{root.Name.LocalName}'" +
-               (root.Name.Namespace == XNamespace.None ? "" : $" in the namespace '{root.Name.NamespaceName}'") +
+        return $"The root element '{document.RootName}'" +
+               (document.RootNamespace.Length == 0 ? "" : $" in the namespace '{document.RootNamespace}'") +
                $" is not a root of an NDM/XML {messageName} document: NDM/XML 4.0.0 (CCSDS 505.0-B-3) declares " +
                string.Join(" and ", acceptedRoots.Select(r => $"<{r}>")) + " without a namespace.";
     }
@@ -76,12 +74,10 @@ internal static class NdmXmlStandardForms
     /// document"). Before the fix of the third round of #668 such a document was reported valid with no issue. The child is
     /// read in either namespace, the schema checking the one of its form.
     /// </remarks>
-    internal static string? MessageError(XElement root, string messageName)
+    internal static string? MessageError(NdmXmlOutline document, string messageName)
     {
-        ArgumentNullException.ThrowIfNull(root);
-        bool InForm(XName name) => name.Namespace == XNamespace.None || name.NamespaceName == Namespace;
-        if (root.Name.LocalName != "ndm" || !InForm(root.Name) ||
-            root.Elements().Any(e => e.Name.LocalName == messageName && InForm(e.Name)))
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.RootName != "ndm" || !IsInForm(document.RootNamespace) || document.HoldsMessage)
         {
             return null;
         }
@@ -90,6 +86,9 @@ internal static class NdmXmlStandardForms
         return $"The <ndm> root holds no <{messageName}> message: it is not an NDM/XML {type} document, which is an " +
                $"<{messageName}> root or an <ndm> holding an <{messageName}> (NDM/XML 4.0.0, CCSDS 505.0-B-3).";
     }
+
+    /// <summary>Whether a namespace is one of the two standard forms: none, or that of NDM/XML.</summary>
+    internal static bool IsInForm(string namespaceName) => namespaceName.Length == 0 || namespaceName == Namespace;
 
     private static XmlSchemaSet Build(bool unqualified)
     {

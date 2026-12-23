@@ -8,6 +8,7 @@ using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -72,7 +73,7 @@ internal class OpmReader
 
         try
         {
-            var doc = XDocument.Load(stream);
+            var doc = UntrustedXml.Load(XmlByteReader.Open(stream, true));
             return ParseDocument(doc);
         }
         catch (XmlException ex)
@@ -97,7 +98,7 @@ internal class OpmReader
 
         try
         {
-            var doc = XDocument.Parse(xml);
+            var doc = UntrustedXml.Load(new StringReader(xml));
             return ParseDocument(doc);
         }
         catch (XmlException ex)

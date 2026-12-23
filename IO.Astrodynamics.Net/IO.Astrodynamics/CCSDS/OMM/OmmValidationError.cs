@@ -1,6 +1,7 @@
 // Copyright 2024. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -57,7 +58,7 @@ public sealed class OmmValidationError
     {
         Severity = severity;
         Code = code ?? throw new ArgumentNullException(nameof(code));
-        Message = message ?? throw new ArgumentNullException(nameof(message));
+        Message = UntrustedXml.Shorten(message ?? throw new ArgumentNullException(nameof(message)));
         Path = path ?? throw new ArgumentNullException(nameof(path));
     }
 

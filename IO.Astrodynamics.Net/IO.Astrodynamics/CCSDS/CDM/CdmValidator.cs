@@ -5,9 +5,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml;
-using System.Xml.Linq;
 using System.Xml.Schema;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -29,8 +29,7 @@ internal sealed class CdmValidator
             return CdmValidationResult.Failure(SchemaValidationCode, $"File not found: {filePath}", "File");
         }
 
-        using var stream = File.OpenRead(filePath);
-        return ValidateSchema(stream);
+        return ValidateSchema(UntrustedXml.File(filePath));
     }
 
     public CdmValidationResult ValidateSchemaFromXml(string xml)
@@ -40,8 +39,7 @@ internal sealed class CdmValidator
             throw new ArgumentException("XML content cannot be null or empty.", nameof(xml));
         }
 
-        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
-        return ValidateSchema(stream);
+        return ValidateSchema(UntrustedXml.Text(xml));
     }
 
     /// <summary>
@@ -57,7 +55,8 @@ internal sealed class CdmValidator
     /// (#615), which the SANA master rejects, is otherwise validated as before, against the CDM schema with that root declared
     /// in the namespace, so that the files written then still validate. Before the third
     /// round of #668 a standard form matched no declaration and was reported valid, with a warning per element and nothing
-    /// below its root checked (#614).
+    /// below its root checked (#614). A document type declaration and elements nested deeper than
+    /// <see cref="UntrustedXml.MaximumDepth"/> are no validation error: they throw <see cref="XmlRefusedException"/>.
     /// </remarks>
     public CdmValidationResult ValidateSchema(Stream xmlStream)
     {
@@ -66,83 +65,16 @@ internal sealed class CdmValidator
             throw new ArgumentNullException(nameof(xmlStream));
         }
 
+        return ValidateSchema(UntrustedXml.Buffered(xmlStream));
+    }
+
+    private static CdmValidationResult ValidateSchema(Func<TextReader> open)
+    {
         var result = new CdmValidationResult();
-
-        try
-        {
-            using var buffer = new MemoryStream();
-            xmlStream.CopyTo(buffer);
-            buffer.Position = 0;
-            var document = XDocument.Load(buffer, LoadOptions.SetLineInfo);
-            buffer.Position = 0;
-
-            XmlSchemaSet schemaSet;
-            var root = document.Root!;
-
-            // An <ndm>, without a namespace or in the namespace, that holds no CDM: a valid NDM, not a CDM document (third
-            // round of #668)
-            var messageError = NdmXmlStandardForms.MessageError(root, "cdm");
-            if (messageError != null)
-            {
-                result.AddError(SchemaValidationCode, messageError, $"Line {((IXmlLineInfo)root).LineNumber}");
-            }
-
-            if (root.Name.NamespaceName == CcsdsNamespace)
-            {
-                // A root in the namespace, the form CdmWriter wrote before 11.0.0 (#615): the synthetic root, as before, so
-                // that those files still validate
-                schemaSet = CreateSchemaSet(root.Name.LocalName);
-            }
-            else
-            {
-                // A standard form, root without a namespace: the SANA schemas of NDM/XML 4.0.0, qualified or unqualified
-                // (#614; before, a synthetic root in the namespace that no such root matched, nothing below it checked)
-                var rootError = NdmXmlStandardForms.RootError(root, "CDM", "cdm", "ndm");
-                if (rootError != null)
-                {
-                    result.AddError(SchemaValidationCode, rootError, $"Line {((IXmlLineInfo)root).LineNumber}");
-                    return result;
-                }
-
-                schemaSet = NdmXmlStandardForms.For(document);
-            }
-            var settings = new XmlReaderSettings
-            {
-                ValidationType = ValidationType.Schema,
-                Schemas = schemaSet,
-                ValidationFlags = XmlSchemaValidationFlags.ProcessIdentityConstraints |
-                                  XmlSchemaValidationFlags.ReportValidationWarnings
-            };
-
-            settings.ValidationEventHandler += (_, args) =>
-            {
-                var severity = args.Severity == XmlSeverityType.Error
-                    ? CdmValidationSeverity.Error
-                    : CdmValidationSeverity.Warning;
-                var path = args.Exception?.LineNumber > 0
-                    ? $"Line {args.Exception.LineNumber}, Position {args.Exception.LinePosition}"
-                    : "XML";
-                result.AddIssue(new CdmValidationError(severity, SchemaValidationCode, args.Message, path));
-            };
-
-            using var reader = XmlReader.Create(buffer, settings);
-            while (reader.Read())
-            {
-            }
-        }
-        catch (XmlException ex)
-        {
-            result.AddError(SchemaValidationCode, $"XML parsing error: {ex.Message}", $"Line {ex.LineNumber}");
-        }
-        catch (XmlSchemaException ex)
-        {
-            result.AddError(SchemaValidationCode, $"Schema error: {ex.Message}", $"Line {ex.LineNumber}");
-        }
-        catch (Exception ex)
-        {
-            result.AddError(SchemaValidationCode, $"Schema validation failed: {ex.Message}", "Schema");
-        }
-
+        NdmXmlSchemaCheck.Run(open, "cdm", CreateSchemaSet, true, "Schema validation failed", (severity, message, path) =>
+            result.AddIssue(new CdmValidationError(
+                severity == XmlSeverityType.Error ? CdmValidationSeverity.Error : CdmValidationSeverity.Warning,
+                SchemaValidationCode, message, path)));
         return result;
     }
 
