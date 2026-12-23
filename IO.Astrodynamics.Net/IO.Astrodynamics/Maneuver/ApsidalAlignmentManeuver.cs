@@ -17,7 +17,7 @@ namespace IO.Astrodynamics.Maneuver
     /// The spacecraft is on the target orbit when its distance to the centre is the radius of that orbit in its direction,
     /// p / (1 + e · q̂), p the parameter of the target orbit, e its eccentricity vector and q̂ the direction of the spacecraft
     /// projected on the target plane. The radius is that of the spacecraft, not that of its osculating orbit, whose apsides
-    /// turn quickly when it is nearly circular and perturbed by J2 (#1066): before 13.1.1 the maneuver took the
+    /// turn quickly when it is nearly circular and perturbed by J2 (#1066): before 13.2.0 the maneuver took the
     /// intersections of the two osculating ellipses, and threw during the run when they did not cross at an evaluation.
     /// </para>
     /// <para>
@@ -58,7 +58,7 @@ namespace IO.Astrodynamics.Maneuver
         /// outside, where d is zero, and at each closest approach without a crossing.
         /// </summary>
         /// <remarks>Pure (decision 50 of #668, decided by S. Guillet, 2026-11-23); a run searches the first zero of d
-        /// (#1066). Before 13.1.1 r · (ĥ × p̂), p̂ the direction of the nearest intersection of the osculating orbit with the
+        /// (#1066). Before 13.2.0 r · (ĥ × p̂), p̂ the direction of the nearest intersection of the osculating orbit with the
         /// target orbit, which threw <see cref="ArgumentException"/> without one.</remarks>
         public override double ComputeEventValue(StateVector localState)
         {

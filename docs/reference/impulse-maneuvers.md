@@ -304,7 +304,7 @@ orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the c
 
 ### PlaneAlignmentManeuver
 
-Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668); the last two are removed since 13.1.1 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)).
+Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668); the last two are removed since 13.2.0 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)).
 
 ### ApsidalAlignmentManeuver
 
@@ -333,7 +333,7 @@ holds the crossing, a little off the target orbit: the apsides and the eccentric
 times a, and the semi-major axis is off by the relative distance to the target orbit there, up to 330 m in low Earth orbit
 at a step of 5 s and 1 % at e = 0.8 for a step of a thousandth of the period.
 
-Before 13.1.1 the burn was at an intersection of the osculating orbit with the target orbit
+Before 13.2.0 the burn was at an intersection of the osculating orbit with the target orbit
 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)). On a nearly circular orbit perturbed by J2 the
 osculating apsides turn with the spacecraft, and the two ellipses can stop crossing for a while: of 144 runs in low Earth orbit, half with each integrator,
 26 threw `ArgumentException` "Apsidal alignment requires orbits intersection", and with Velocity-Verlet the eccentricity vector

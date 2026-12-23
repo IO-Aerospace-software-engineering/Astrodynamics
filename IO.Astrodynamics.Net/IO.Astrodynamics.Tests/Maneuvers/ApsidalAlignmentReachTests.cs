@@ -15,7 +15,7 @@ using Xunit.Abstractions;
 namespace IO.Astrodynamics.Tests.Maneuvers;
 
 /// <summary>
-/// <see cref="ApsidalAlignmentManeuver"/> burns where the spacecraft itself reaches the target orbit (#1066). Before 13.1.1 it
+/// <see cref="ApsidalAlignmentManeuver"/> burns where the spacecraft itself reaches the target orbit (#1066). Before 13.2.0 it
 /// searched the intersection of the osculating orbit with the target orbit, which a nearly circular orbit perturbed by J2
 /// loses and finds again: 26 of 144 runs threw, and with Velocity-Verlet the eccentricity vector times a was up to 37 km off.
 /// </summary>

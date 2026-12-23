@@ -61,7 +61,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
             ApsidalAlignmentManeuver maneuver =
                 new ApsidalAlignmentManeuver(targtOrbitalParams, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero);
-            // At the intersection itself, 156.413°, from p2 (1 + e1 cos ν) = p1 (1 + e2 cos(ν − 30°)); at the 156.5° of before 13.1.1
+            // At the intersection itself, 156.413°, from p2 (1 + e1 cos ν) = p1 (1 + e2 cos(ν − 30°)); at the 156.5° of before 13.2.0
             // the delta-V was that of the intersection, on a state 0.087° past it (#1066). The expected values are those of the two
             // conics there, at 40 digits (mpmath): the delta-V, and by the rocket equation the fuel and the duration
             var atP = orbitalParams.ToStateVector(2.7299287162132353);
@@ -87,7 +87,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
             ApsidalAlignmentManeuver maneuver =
                 new ApsidalAlignmentManeuver(targetOrbitalParams, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero);
-            // At the intersection itself, 341.768° (341.77° before 13.1.1), the expected values as at P
+            // At the intersection itself, 341.768° (341.77° before 13.2.0), the expected values as at P
             var atQ = orbitalParams.ToStateVector(5.9649718256766161);
             maneuver.TryExecute(atQ);
             Assert.Equal(-1369.0374803583, maneuver.DeltaV.X, 5);
