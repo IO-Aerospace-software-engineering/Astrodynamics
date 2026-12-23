@@ -72,9 +72,9 @@ public class DeltaVManeuverTests
 
     private static double Ticks(TimeSystem.Time a, TimeSystem.Time b) => (a.ToTdb().DateTime - b.ToTdb().DateTime).Ticks;
 
-    // Twice the worst of the four cases on Linux x64. The labels are ticks: 100 ns of the orbit are 0.8 mm, and the length of a
+    // Twice the worst of the four cases over Linux x64, Windows and macOS arm64. The labels are ticks: 100 ns of the orbit are 0.8 mm, and the length of a
     // window is a whole number of them
-    private const double DeltaVError = 2.9e-9, BurnPosition = 2.1e-3, BurnVelocity = 2.2e-6, EndPosition = 4.2e-4, EndVelocity = 4.2e-7;
+    private const double DeltaVError = 4.5e-9, BurnPosition = 2.1e-3, BurnVelocity = 2.2e-6, EndPosition = 4.2e-4, EndVelocity = 4.2e-7;
     private const double CovarianceError = 2.4e-10, FuelError = 1e-13, WindowError = 1e-7;
 
     [Theory]
@@ -447,7 +447,7 @@ public class DeltaVManeuverTests
 
         double dr = (ends[0] - ends[1]).Magnitude();
         _output.WriteLine($"MEASURE F propagated in ECLIPJ2000: {dr:E2} m from ICRF after 2 h");
-        Assert.True(dr < 1e-3, dr.ToString("R"));
+        Assert.True(dr < 3.3e-5, dr.ToString("R")); // twice the worst of the three platforms
     }
 
     [Fact]
