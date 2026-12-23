@@ -167,14 +167,16 @@ internal static class SpkArcs
         return distance < DropFraction * step;
     }
 
-    // FilledArcStates states evenly spaced over an arc, its two end states kept
+    // FilledArcStates states evenly spaced over an arc, its two end states kept, stepped in TAI from a UTC epoch: a UTC
+    // calendar skips the leap seconds, so the states after one came 1 s late, the last of them past the impulse (#1088)
     private static List<StateVector> Fill(StateVector first, StateVector last, Func<Time, StateVector> fill)
     {
         var filled = new List<StateVector>(FilledArcStates) { first };
         double span = (last.Epoch - first.Epoch).TotalSeconds;
+        var start = first.Epoch.Scale == TimeScale.UTC ? first.Epoch.ConvertTo(TimeScale.TAI) : first.Epoch;
         for (int i = 1; i < FilledArcStates - 1; i++)
         {
-            filled.Add(fill(first.Epoch.AddSeconds(span * i / (FilledArcStates - 1))));
+            filled.Add(fill(start.AddSeconds(span * i / (FilledArcStates - 1))));
         }
 
         filled.Add(last);

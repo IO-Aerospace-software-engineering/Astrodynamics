@@ -29,9 +29,10 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 public sealed class ShortArcSpkTests : IDisposable
 {
     /// <summary>The SPK against <c>prop2b_c</c>, m: the resolution of the epochs of the file, a double of 1.2e-7 s at
-    /// 8.3e8 s, 0.9 mm at 7.6 km/s, and that of the labels, 1e-7 s, 0.8 mm. Worst 1.20e-3 m on Linux x64 (before the fix
-    /// 4.14 m at 4 states every 60 s, 0.21 m at 5, 1.1e-2 m at 6); twice the worst.</summary>
-    internal const double SpkAgainstProp2b = 2.4e-3;
+    /// 8.3e8 s, 0.9 mm at 7.6 km/s, and that of the labels, 1e-7 s, 0.8 mm, amplified by the interpolation. Worst 3.03e-3 m on Linux x64, with burns at any date
+    /// (1.20e-3 m with burns half a step off the grid, where an arc of 4 states every 60 s was 4.14 m off before the fix,
+    /// 0.21 m at 5, 1.1e-2 m at 6); twice the worst.</summary>
+    internal const double SpkAgainstProp2b = 6.1e-3;
 
     private static readonly Time Start = new(2026, 3, 1, 0, 0, 0, TimeScale.TDB);
 
@@ -75,12 +76,79 @@ public sealed class ShortArcSpkTests : IDisposable
         // burn, the second the states after and before the burns and states - 2 between them, the last the state after the
         // burn and states - 1, the end of the window the last of them
         var ends = new[] { 0.0, states - 1.5, 2.0 * states - 3.5, 3.0 * states - 5.0 }.Select(x => x * step).ToArray();
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
+        Check(-(7100 + 10 * (int)step + states), step, ends, Enumerable.Repeat(states < 8 ? SpkArcs.FilledArcStates : states, 3).ToArray());
+    }
+
+    /// <summary>Burns at dates that no tick of the grid nor a double of the file holds exactly, one a little less than a
+    /// tenth of a step from a state of the grid, which is dropped: the longest arcs of 4 states.</summary>
+    [Theory]
+    [InlineData(60.0, 204.1871235, 372.4542342, 780.0)]
+    [InlineData(60.0, 185.3712345, 376.1123457, 600.0)]
+    [InlineData(30.0, 130.502827, 253.6354499, 390.0)]
+    [InlineData(30.0, 92.6871231, 188.0123457, 300.0)]
+    [InlineData(120.0, 370.7123457, 752.1987653, 1200.0)]
+    public void ArcsBetweenBurnsAtAnyDate_AreTheMotion(double step, double first, double second, double end)
+    {
+        Check(-(8100 + (int)first), step, [0.0, first, second, end], null);
+    }
+
+    /// <summary>A window that starts in UTC just before the leap second of 2016 and a burn just after it: the states of the
+    /// filled arc are evenly spaced in elapsed time, none past the burn.</summary>
+    [Theory]
+    [InlineData(1.0, 4.5)]
+    [InlineData(2.0, 6.5)]
+    public void AcrossALeapSecond_TheFilledArcStopsAtTheBurn(double step, double burn)
+    {
+        var start = new Time(2016, 12, 31, 23, 59, 59, scale: TimeScale.UTC);
+        var spacecraft = Build(-(8900 + (int)burn), start, out _);
+        spacecraft.SetManeuvers(new DeltaVManeuver(start.ToTdb().AddSeconds(burn), new Vector3(0.0, 3.0, 4.0), DeltaVAxes.Icrf));
+        var window = new Window(start, start.ToTdb().AddSeconds(60.0).ToUtc());
+        var solution = spacecraft.Propagate(window, new PropagationOptions());
+        var arc = spacecraft.KernelArcs(window, TimeSpan.FromSeconds(step))[0];
+        Assert.Equal(SpkArcs.FilledArcStates, arc.Length);
+        double span = (arc[^1].Epoch - arc[0].Epoch).TotalSeconds;
+        Assert.Equal((solution.Maneuvers[0].Epoch - start).TotalSeconds, span, 6);
+        for (int i = 0; i < arc.Length; i++)
+        {
+            Assert.Equal(span * i / (arc.Length - 1), (arc[i].Epoch - arc[0].Epoch).TotalSeconds, 6);
+        }
+
+        var file = new FileInfo(Path.Combine(_root.FullName, "leap.bsp"));
+        spacecraft.WriteEphemeris(file, window, TimeSpan.FromSeconds(step));
+        SpiceApi.Instance.LoadKernels(file);
+        try
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                var epoch = start.ToTdb().AddSeconds(span * (i + 0.5) / 200);
+                var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, spacecraft.NaifId, Frame.ICRF, Aberration.None);
+                var expected = solution.GetStateVector(epoch);
+                Assert.True((read.Position - expected.Position).Magnitude() <= SpkAgainstProp2b, $"{epoch}");
+                Assert.True((read.Velocity - expected.Velocity).Magnitude() <= 0.01, $"{epoch}: the state of a burn of 5 m/s");
+            }
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(file);
+        }
+    }
+
+    // A circular LEO of 7000 km with an engine
+    private static Spacecraft Build(int naifId, in Time start, out StateVector initial)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start);
         double radius = 7.0e6, speed = System.Math.Sqrt(earth.GM / radius);
-        var initial = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.6 * speed, 0.8 * speed), earth, Start, Frame.ICRF);
-        int naifId = -(7100 + 10 * (int)step + states);
+        initial = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.6 * speed, 0.8 * speed), earth, start, Frame.ICRF);
         var spacecraft = new Spacecraft(naifId, $"SHORT{-naifId}", 800.0, initial);
         spacecraft.AddEngine(new Engine("engine", 300.0, 50.0, spacecraft.AddFuelTank(new FuelTank("tank", 300.0, 200.0))));
+        return spacecraft;
+    }
+
+    // Two burns of 5 m/s at ends[1] and ends[2], the window [ends[0], ends[3]] in seconds from Start: the SPK of each arc
+    // against prop2b_c; lengths null when every arc is not of a known number of states
+    private void Check(int naifId, double step, double[] ends, int[] lengths)
+    {
+        var spacecraft = Build(naifId, Start, out var initial);
         var deltaV = new[] { new Vector3(0.0, 3.0, 4.0), new Vector3(5.0, 0.0, 0.0) };
         spacecraft.SetManeuvers(new DeltaVManeuver(Start.AddSeconds(ends[1]), deltaV[0], DeltaVAxes.Icrf),
             new DeltaVManeuver(Start.AddSeconds(ends[2]), deltaV[1], DeltaVAxes.Icrf));
@@ -93,10 +161,12 @@ public sealed class ShortArcSpkTests : IDisposable
         for (int k = 0; k < 2; k++)
         {
             var before = TwoBody(bases[k], solution.Maneuvers[k].Epoch);
-            bases[k + 1] = new StateVector(before.Position, before.Velocity + deltaV[k], earth, before.Epoch, Frame.ICRF);
+            bases[k + 1] = new StateVector(before.Position, before.Velocity + deltaV[k], initial.Observer, before.Epoch, Frame.ICRF);
         }
 
-        Assert.Equal(Enumerable.Repeat(states < 8 ? SpkArcs.FilledArcStates : states, 3), spacecraft.KernelArcs(window, TimeSpan.FromSeconds(step)).Select(x => x.Length));
+        var arcs = spacecraft.KernelArcs(window, TimeSpan.FromSeconds(step)).Select(x => x.Length).ToArray();
+        if (lengths != null) Assert.Equal(lengths, arcs);
+        else Assert.Equal(SpkArcs.FilledArcStates, arcs[1]);
 
         var file = new FileInfo(Path.Combine(_root.FullName, "short.bsp"));
         spacecraft.WriteEphemeris(file, window, TimeSpan.FromSeconds(step));
@@ -115,7 +185,7 @@ public sealed class ShortArcSpkTests : IDisposable
                 }
             }
 
-            _output.WriteLine($"MEASURE #1088 SPK - prop2b, step {step} s, arcs of {states} states: before {worst[0]:E2} m, between {worst[1]:E2} m, after {worst[2]:E2} m");
+            _output.WriteLine($"MEASURE #1088 SPK - prop2b, step {step} s, arcs of {string.Join(", ", arcs)} states, burns at {ends[1]:R} and {ends[2]:R} s: before {worst[0]:E2} m, between {worst[1]:E2} m, after {worst[2]:E2} m");
             Assert.True(worst.Max() <= SpkAgainstProp2b, $"SPK - prop2b {worst[0]:E2}, {worst[1]:E2}, {worst[2]:E2} m");
         }
         finally
