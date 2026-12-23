@@ -1,9 +1,14 @@
 name: macOS
 
-# The native library, the C++ tests, the .NET tests and the conformance suite on macOS (Apple Silicon), on every pull
-# request but outside the CI (ci.yml): GitHub's macOS pools do not always acquire a job (#874), and a pull request is not
-# held for one. rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree of each release
-# before its tag ("Releasing" in docs/contributing/versioning.md). One job, so one runner to acquire.
+# The native library, the C++ tests, the .NET tests and the conformance suite on macOS (Apple Silicon), on the release
+# pull request, the one whose title starts with "chore(release):", and by hand on any branch. Not on the other pull
+# requests: GitHub's macOS pools do not always acquire a job (#874), and their runs took the runners a release waited for.
+# rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree of each release before its tag
+# ("Releasing" in docs/contributing/versioning.md). One job, so one runner to acquire.
+#
+# It also smoke-tests a package that holds its libraries and, once everything has passed, keeps them as the artifact
+# native-osx-<tree>, <tree> being the git tree it checked out: the CD of a tag on the same files packs those libraries and
+# asks for no macOS runner (tools/ci/macos-libraries.sh).
 
 on:
   pull_request:
@@ -19,6 +24,7 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || startsWith(github.event.pull_request.title, 'chore(release):')
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -105,9 +111,38 @@ jobs:
         path: IO.Astrodynamics.Net/conformance-report-macos.json
         retention-days: 30
 
-    # The x64 library of the package, cross-compiled as cd.yml does: checked to build, after the tests of arm64.
+    # The x64 library of the package, cross-compiled as cd.yml does, after the tests of arm64.
     - name: Build C++ (x64)
       if: ${{ !cancelled() }}
       run: |
         cmake -B build-x64 -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_OSX_ARCHITECTURES=x86_64 -DOSX_ARCH=x86_64
         cmake --build build-x64 --config $BUILD_TYPE -j 3
+
+    # The smoke tests of cd.yml, on a package that holds the macOS libraries only, at the places where cd.yml packs them.
+    - name: Smoke tests of the package
+      working-directory: IO.Astrodynamics.Net
+      env:
+        PACKAGE_VERSION: 0.0.0-macos.${{ github.run_id }}
+      run: |
+        mkdir -p IO.Astrodynamics/resources/osx-arm64 IO.Astrodynamics/resources/osx-x64
+        cp ../build/IO.Astrodynamics/libIO.Astrodynamics.dylib IO.Astrodynamics/resources/osx-arm64/
+        cp ../build-x64/IO.Astrodynamics/libIO.Astrodynamics.dylib IO.Astrodynamics/resources/osx-x64/
+        dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed "-p:Version=$PACKAGE_VERSION"
+        dotnet test IO.Astrodynamics.SmokeTests/IO.Astrodynamics.SmokeTests.csproj -c Release --verbosity minimal \
+          -p:IOAstrodynamicsReference=Package "-p:IOAstrodynamicsVersion=[$PACKAGE_VERSION]"
+
+    # Only when every step above has passed. The tree is the one checked out: of the merge commit on a pull request.
+    - name: Name of the kept libraries
+      id: tree
+      run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+
+    - name: Keep the libraries
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-osx-${{ steps.tree.outputs.tree }}
+        path: |
+          IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-arm64/libIO.Astrodynamics.dylib
+          IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-x64/libIO.Astrodynamics.dylib
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 30
