@@ -1,9 +1,10 @@
 name: macOS
 
-# The native library, the C++ tests, the .NET tests and the conformance suite on macOS (Apple Silicon), on every pull
-# request but outside the CI (ci.yml): GitHub's macOS pools do not always acquire a job (#874), and a pull request is not
-# held for one. rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree of each release
-# before its tag ("Releasing" in docs/contributing/versioning.md). One job, so one runner to acquire.
+# The native library, the C++ tests, the .NET tests and the conformance suite on macOS (Apple Silicon), on the release
+# pull request, the one whose title starts with "chore(release):", and by hand on any branch. Not on the other pull
+# requests: GitHub's macOS pools do not always acquire a job (#874), and their runs took the runners a release waited for.
+# rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree of each release before its tag
+# ("Releasing" in docs/contributing/versioning.md). One job, so one runner to acquire.
 #
 # It also smoke-tests a package that holds its libraries and, once everything has passed, keeps them as the artifact
 # native-osx-<tree>, <tree> being the git tree it checked out: the CD of a tag on the same files packs those libraries and
@@ -23,6 +24,7 @@ env:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || startsWith(github.event.pull_request.title, 'chore(release):')
     runs-on: macos-15
     timeout-minutes: 60
     env:
