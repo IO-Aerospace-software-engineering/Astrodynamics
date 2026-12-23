@@ -171,4 +171,17 @@ internal static class OpmPage
         }
         #endregion
     }
+
+    // docs/reference/opm.md, "The maneuvers of a message"
+    internal static void Block05(Opm opm, Spacecraft spacecraft, Window window)
+    {
+        #region docs/reference/opm.md:5
+        // Inputs: opm (Opm), a message with maneuvers, spacecraft (Spacecraft), with one engine and its fuel, and window (Window)
+        var plan = opm.GetManeuvers()
+            .Select(maneuver => new DeltaVManeuver(maneuver.Ignition + maneuver.Duration / 2.0, maneuver.DeltaV, maneuver.Axes))
+            .ToArray();
+        spacecraft.SetManeuvers(plan);
+        var solution = spacecraft.Propagate(window, new PropagationOptions());
+        #endregion
+    }
 }

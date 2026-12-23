@@ -93,6 +93,7 @@ In the step that holds the gate of a detector, `RK78Integrator` bisects [gate, s
 | `CombinedManeuver` | r . v | `PositiveToNegative` | Apogee (+ precondition) |
 | `PlaneAlignmentManeuver` | r . h_target | Adaptive | Nearest orbital node |
 | `ApsidalAlignmentManeuver` | r . (h x p) | `NegativeToPositive` | Nearest intersection |
+| `DeltaVManeuver` | t − date | `NegativeToPositive` | Its date |
 
 ## Events And The State Transition Matrix
 

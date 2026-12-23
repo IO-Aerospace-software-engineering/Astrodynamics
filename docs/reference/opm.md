@@ -494,6 +494,22 @@ foreach (var maneuver in opm.GetManeuvers())
 }
 ```
 
+A message gives neither the engine nor the tank of its maneuvers, so the library does not turn it into a plan. On a
+spacecraft that has them, each maneuver is a [`DeltaVManeuver`](impulse-maneuvers.md#deltavmaneuver) (since 13.1.0), whose
+date is the centroid of the thrust while `Ignition` is its start: about half the duration later, exactly
+`Duration` × (1/x + 1/ln(1 − x)) for x the fraction of the mass burned, −`MassChange` over the mass before the burn. A
+maneuver on `DeltaVAxes.Other` makes the constructor throw: turn its delta-V to the ICRF first. The fuel is that of the
+engine of the spacecraft, not `MAN_DELTA_MASS`.
+
+```csharp
+// Inputs: opm (Opm), a message with maneuvers, spacecraft (Spacecraft), with one engine and its fuel, and window (Window)
+var plan = opm.GetManeuvers()
+    .Select(maneuver => new DeltaVManeuver(maneuver.Ignition + maneuver.Duration / 2.0, maneuver.DeltaV, maneuver.Axes))
+    .ToArray();
+spacecraft.SetManeuvers(plan);
+var solution = spacecraft.Propagate(window, new PropagationOptions());
+```
+
 ## See Also
 
 - [OMM](omm.md)
