@@ -239,6 +239,29 @@ public class DeltaVManeuverTests
         }
     }
 
+    [Theory]
+    [InlineData(399, TimeScale.UTC)]
+    [InlineData(399, TimeScale.TT)]
+    [InlineData(301, TimeScale.TDB)]
+    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale)
+    {
+        // #1081, "hold the attitude until the burn", in the scale the hold counts: its end, a tick after the date in 11 to 12 %
+        // of the runs about the Earth, moved the burn there
+        var centre = new CelestialBody(body);
+        double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
+        var start = new TimeSystem.Time(2026, 3, 1, 0, 0, 0, scale: scale);
+        var window = new Window(start, TimeSpan.FromMinutes(30.0));
+        for (int seconds = 100; seconds <= 1700; seconds += 8)
+        {
+            var spacecraft = Craft(-77029, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
+            var date = start + TimeSpan.FromSeconds(seconds);
+            spacecraft.SetManeuvers(new ProgradeAttitude(start, TimeSpan.FromSeconds(seconds)), new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
+            var solution = spacecraft.Propagate(window, new PropagationOptions());
+            Assert.True(solution.Maneuvers[1].Epoch == date, $"{solution.Maneuvers[1].Epoch} for {date}");
+            Assert.True((solution.GetStateVector(date).Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude() < 1e-6);
+        }
+    }
+
     [Fact]
     public void TheSpkOfABurn_ReadAtItsDate_GivesTheStateAfterIt()
     {
@@ -257,8 +280,8 @@ public class DeltaVManeuverTests
             try
             {
                 var spk = SpiceApi.Instance.ReadEphemeris(date, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None);
-                double difference = (spk.Velocity - solution.GetStateVector(date).Velocity).Magnitude();
-                _output.WriteLine($"MEASURE F SPK at the burn {seconds} s after the start: {difference:E2} m/s from the solution");
+                double difference = (spk.Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude();
+                _output.WriteLine($"MEASURE F SPK at the burn {seconds} s after the start: {difference:E2} m/s from the state after it");
                 Assert.True(difference < 1e-3, difference.ToString("R"));
             }
             finally

@@ -351,8 +351,11 @@ date, or the run throws for a date at its very end.
 Velocity-Verlet, and a read of the solution there, or at the date in any time scale, gives the state after the burn
 ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053), [#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081);
 in 13.1.0 the label was a tick, 100 ns, beside the date in about 60 % of the burns, and always at the start of the window, and
-a read at the date gave the state before the burn in about 27 % of them). Two exceptions: a burn that Velocity-Verlet makes at
-the end of a step is after its date, up to a step, and a read at the date is before it; and about 2 dates in a million, in UTC,
+a read at the date gave the state before the burn in about 27 % of them). Three exceptions, where the burn is after its date
+and a read at the date is before it: a burn that Velocity-Verlet makes at the end of a step, up to a step late (its steps
+count TT seconds about the Earth and TDB seconds elsewhere, and so does a date on them); a burn behind a hold that ends after
+the date, up to 4 ms late (below), a hold of a number of seconds up to a date in the other scale ending up to a microsecond
+beside it over half an hour; and about 2 dates in a million, in UTC,
 TT, TAI or GPS, have no TDB label of the same tick, their burn at the nearest one. Read at `ExecutedManeuver.Epoch` where
 either matters.
 
