@@ -366,7 +366,7 @@ date is inside the propagated window and can no longer happen stops the run with
 | Passed by an `IIntegrator` outside the library, which did not evaluate the burn before it or ended before it | At that evaluation, or at the end of the run | `IntegratorMissedDate` |
 
 The exception (since 13.2.0, [#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)) derives from `InvalidOperationException`, the type of 13.1.0,
-whose messages it keeps:
+whose messages it keeps, but that of a second burn at the end of the window, which named the integrator:
 
 | Property | Description |
 |----------|-------------|
