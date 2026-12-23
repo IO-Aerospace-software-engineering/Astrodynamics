@@ -396,8 +396,8 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// The opening of the gate of this maneuver for the end of the window of the maneuver before it: that end, or the date
-        /// of a <see cref="DeltaVManeuver"/> whose label is the tick before it (#1081).
+        /// The opening of the gate of this maneuver for the end of the window of the maneuver before it: that end, or the
+        /// tick before the date of a <see cref="DeltaVManeuver"/> when the end is at that date or one tick after it (#1081).
         /// </summary>
         internal virtual Time OpeningOf(in Time gate) => gate;
 
