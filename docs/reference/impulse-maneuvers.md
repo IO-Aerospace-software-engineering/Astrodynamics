@@ -271,9 +271,9 @@ Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positiv
 λ_sc(burn) is Ω + ω + π.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
-it is back at the perigee together with its target: N periods of the phasing orbit are the time the target takes, on its own
+it is back at the perigee together with its target, in two-body motion: N periods of the phasing orbit are the time the target takes, on its own
 orbit, to come back to the direction of the burn. The target is Δθ ahead of that direction at the burn, in (−π, π], negative
-for a target behind. It comes back after N − 1 turns and the rest of one when it is ahead, after its way to the burn and N turns
+for a target behind: ahead or behind is decided by the angle, half a turn, not by half of the period of the target. It comes back after N − 1 turns and the rest of one when it is ahead, after its way to the burn and N turns
 when it is behind: N T₂ = N T_target − t(Δθ), t(Δθ) the time the target takes from the direction of the burn to Δθ ahead of it by
 Kepler's equation (negative for a target behind; the form of #484 for 0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not
 cancel near the perigee at e → 1, #756). The phasing orbit has the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and
@@ -306,7 +306,8 @@ revolutions. With EGM2008 to degree 10 and RK7(8), a target propagated from its 
 | a = 6928 km, e ≤ 1e-3: median, worst | 1.9 km, 3.2 km | 50 km, 99 km | 237 km, 530 km | 975 km, 2030 km |
 | Geosynchronous, e = 0: median, worst | | 0.05 km, 0.09 km | | 11 km, 22 km |
 
-and the distance of the spacecraft to the target at the rendezvous, both propagated with that field, over 1152 burns:
+and the distance of the spacecraft to the target at the rendezvous, both propagated with that field, over 1152 burns toward
+targets whose osculating orbit has the size, the eccentricity and the plane of the spacecraft's:
 
 | Orbits, target at the start of the run | 13.1.0: median, worst | Since | Since, target given at the burn |
 |----------------------------------------|-----------------------|-------|---------------------------------|
@@ -314,13 +315,19 @@ and the distance of the spacecraft to the target at the rendezvous, both propaga
 | Perigee of 6928 km, e = 0.1 (96) | 103 km, 1080 km | 72 km, 658 km | 18 km, 604 km |
 | Perigee of 6928 km, e = 0.5 (96) | 520 km, 3830 km | 615 km, 2200 km | 206 km, 2330 km |
 | Geosynchronous, e ≤ 0.01 (384) | 15 km, 118 km | 11 km, 83 km | 2.0 km, 73 km |
+| Perigee of 42 164 km, e = 0.1 (96) | 16 km, 177 km | 12 km, 109 km | 2.9 km, 98 km |
+| Perigee of 42 164 km, e = 0.5 (96) | 85 km, 653 km | 99 km, 363 km | 35 km, 385 km |
 
 What remains is not in the target: the osculating period at the burn is not the mean one under J2, for the spacecraft and the
-target alike. One burn along the velocity could come within 0.5 km (median) of the target in low orbit, but its ΔV is found by
-propagating both, which the maneuver does not do. Before 13.1.1 the maneuver took the time of the return from the orbit of the
-spacecraft and the speed before the burn from that of the target
+target alike. The maneuver is a two-body rendezvous, tens of kilometres off in low orbit with J2: 685 of the 1152 burns end
+nearer the target than in 13.1.0, 948 with the target given at the burn. One burn along the velocity could come within 0.5 km
+(median) of these targets in low orbit, but its ΔV is found by propagating both, which the maneuver does not do: for a precise
+rendezvous, target it yourself, with a [`DeltaVManeuver`](#deltavmaneuver) corrected on propagations of the two.
+
+Before 13.1.1 the maneuver took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target
 ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): exact only for a target on the orbit of the
-spacecraft, it missed a target 10 km larger by up to 1280 km in two-body motion.
+spacecraft, it missed a target whose semi-major axis is 10 km larger, in two-body motion, by up to 530 km for e ≤ 0.01, 640 km at
+e = 0.1 and 1800 km at e = 0.5 (N from 1 to 3).
 
 ### CombinedManeuver
 

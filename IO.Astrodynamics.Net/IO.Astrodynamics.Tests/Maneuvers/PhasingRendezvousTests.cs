@@ -158,4 +158,25 @@ public class PhasingRendezvousTests
 
         Assert.Contains("closed", error.Message);
     }
+
+    /// <summary>
+    /// A parabola, whose eccentricity read from the state rounds to either side of 1, and an ellipse whose period no
+    /// <see cref="TimeSpan"/> holds are refused alike.
+    /// </summary>
+    [Theory]
+    [InlineData(1.0, 0.1)]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.0, 2.0)]
+    [InlineData(1.0 - 1e-9, 0.1)]
+    [InlineData(1.0 + 1e-9, 0.1)]
+    public void AParabolicTarget_Throws(double eccentricity, double meanAnomaly)
+    {
+        var earth = TestHelpers.EarthAtJ2000;
+        var state = new KeplerianElements(2.0e7, 0.1, 0.9, 1.0, 0.4, 0.0, earth, Start, Frames.Frame.ICRF).ToStateVector();
+        var target = KeplerianElements.Parabolic(1.8e7, 0.9, 1.0, 0.4, meanAnomaly, earth, Start, Frames.Frame.ICRF, eccentricity);
+
+        var error = Assert.Throws<InvalidOperationException>(() => new PhasingManeuver(target, 3).ComputeDeltaV(state));
+
+        Assert.Contains("closed", error.Message);
+    }
 }

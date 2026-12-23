@@ -23,7 +23,8 @@ namespace IO.Astrodynamics.Maneuver
     /// h₂ / r_p − h / r_p, h₂ the angular momentum of the phasing orbit and h that of the spacecraft before the burn.
     /// A burn at the osculating apogee of a nearly circular orbit perturbed by J2 takes the radius of the state for r_p
     /// (#1054). The motion of the target from the epoch of its orbit, and of both during the N revolutions, is the two-body
-    /// one: perturbations move the rendezvous, and a target orbit given at the epoch of the burn misses it the least.
+    /// one: perturbations move the rendezvous, and a target orbit given at the epoch of the burn brings the median miss
+    /// down, not every miss. A precise rendezvous under J2 is targeted by the caller, on propagations.
     /// The hold of the maneuver is set to 0.9 N T₂ when a run executes it: the last run's value, 0 before and after the
     /// re-arm of the next run (decision 51 of #668, decided by S. Guillet, 2026-11-23: before 11.0.0 a constructor took a
     /// hold that the burn replaced, and the computed one was left for good, #784).
@@ -197,10 +198,13 @@ namespace IO.Astrodynamics.Maneuver
             var normal = target.SpecificAngularMomentum().NormalizeOrZero();
             var eccentricityVector = target.EccentricityVector();
             double e = eccentricityVector.Magnitude();
-            if (!(e < 1.0))
+            // A parabola rounds to an eccentricity on either side of 1: its period is then not finite, or longer than a span holds
+            double semiMajorAxis = target.SemiMajorAxis();
+            double span = RevolutionNumber * Constants.TwoPi * System.Math.Sqrt(semiMajorAxis / stateVector.Observer.GM) * semiMajorAxis;
+            if (!(e < 1.0) || !(span <= LongestSpanSeconds))
             {
                 throw new InvalidOperationException(
-                    $"The target orbit of a {nameof(PhasingManeuver)} must be closed: its eccentricity is {e:R}, so the target never comes back to the direction of the burn.");
+                    $"The target orbit of a {nameof(PhasingManeuver)} must be closed, and {RevolutionNumber} of its periods at most {LongestSpanSeconds:R} s: its eccentricity is {e:R} and its semi-major axis {semiMajorAxis:R} m, so the target does not come back to the direction of the burn.");
             }
 
             var burn = stateVector.Position;
@@ -210,6 +214,9 @@ namespace IO.Astrodynamics.Maneuver
             double period = target.Period().TotalSeconds;
             return period - turns * period / RevolutionNumber;
         }
+
+        // Half of the longest TimeSpan, about 14 600 years: the periods and the hold are spans
+        private const double LongestSpanSeconds = 4.6e11;
 
         // The angle from a to b about the unit vector axis, in (−π, π], of their projections on the plane normal to it
         private static double AngleAbout(in Vector3 axis, in Vector3 a, in Vector3 b) =>
