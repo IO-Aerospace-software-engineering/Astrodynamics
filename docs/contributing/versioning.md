@@ -58,7 +58,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Fixed**
 
-- **`ValidateArchive` of the PDS archives reports an `xsi:nil` that is not a boolean** ([#1060](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1060)): it is an error of the returned array and the validation goes on, where the call threw `FormatException`.
+- **`ValidateArchive` of the PDS archives reports an `xsi:nil` that is not a boolean** ([#1060](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1060)): it is an error of the returned array and the validation goes on, where the call threw `FormatException`; another value .NET fails to convert, which only a schema of the caller can meet (an `xs:dateTime` that rounds to the year 10000), is the last error, where it threw `ArgumentOutOfRangeException`.
 
 ### 13.1.0
 

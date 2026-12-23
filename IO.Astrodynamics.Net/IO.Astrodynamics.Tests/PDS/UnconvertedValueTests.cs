@@ -71,7 +71,7 @@ public class UnconvertedValueTests
 
         var without = Validate("");
         Assert.Equal(4, without.Length);
-        Assert.Equal([without[0], NilError("no"), without[1], without[2], NilError("no"), without[3]], Validate(" i:nil='no'"));
+        Assert.Equal([without[0], NilError("no"), without[1], NilError("no"), without[2], without[3]], Validate(" i:nil='no'"));
 
         var many = pds.ValidateArchive(Utf8($"<a xmlns='u' {Instance}>{string.Concat(Enumerable.Repeat("<n i:nil='no'>1</n>", 1000))}</a>"));
         Assert.Equal(101, many.Length);
@@ -95,6 +95,47 @@ public class UnconvertedValueTests
         Assert.Equal(Validate("lax", "<m i:nil='false'>1</m>"), Validate("lax", "<m i:nil='no'>1</m>"));
         Assert.Single(Validate("lax", "<m i:nil='no'>1</m>"));
         Assert.Empty(Validate("lax", "<n nil='no'>1</n>").Where(m => m.Contains("Boolean")));
+    }
+
+    // The element is nillable by its global declaration, which .NET does not give for a reference, a substitution or an xsi:type
+    // it refuses: it reads the value all the same
+    [Theory]
+    [InlineData("<r i:nil='no'>1</r>", 0)]
+    [InlineData("<r i:type='zz' i:nil='no'>1</r>", 1)]
+    [InlineData("<h i:nil='no'/>", 1)]
+    [InlineData("<s i:nil='no'>1</s>", 0)]
+    [InlineData("<l><r i:type='zz' i:nil='no'>1</r></l>", 0)]
+    [InlineData("<t i:nil='no' d='9999-12-31T23:59:59.99999999999999'/>", 1)]
+    public void AnInvalidXsiNilIsReportedWhereverNetReadsIt(string element, int others)
+    {
+        var pds = new PdsText("<xs:element name='r' type='xs:int' nillable='true'/>" +
+                              "<xs:element name='h' type='xs:int' nillable='true' abstract='true'/>" +
+                              "<xs:element name='s' type='xs:int' nillable='true' substitutionGroup='h'/>" +
+                              "<xs:element name='t' nillable='true'><xs:complexType><xs:attribute name='d' type='xs:dateTime'/></xs:complexType></xs:element>" +
+                              "<xs:element name='l'><xs:complexType><xs:sequence><xs:any processContents='lax'/></xs:sequence></xs:complexType></xs:element>" +
+                              "<xs:element name='a'><xs:complexType><xs:choice><xs:element ref='r'/><xs:element ref='h'/><xs:element ref='t'/><xs:element ref='l'/>" +
+                              "</xs:choice></xs:complexType></xs:element>");
+        var errors = pds.ValidateArchive(Utf8($"<a xmlns='u' {Instance}>{element}</a>"));
+        Assert.Equal(NilError("no"), errors[0]);
+        Assert.Equal(others, errors.Length - 1);
+    }
+
+    // An empty element that takes its default value ends the scope of its prefixes, with an invalid xsi:nil in the archive or not
+    [Theory]
+    [InlineData("urn:good", "urn:bad", "p:ok", 0)]
+    [InlineData("urn:bad", "urn:good", "p:ok", 1)]
+    [InlineData("urn:good", "urn:bad", "q:ok", 1)]
+    public void ThePrefixesOfAnEmptyElementOfADefaultValueEndWithIt(string outer, string inner, string value, int errors)
+    {
+        var pds = new PdsText("<xs:element name='a'><xs:complexType><xs:sequence><xs:element name='n' type='xs:int' nillable='true'/>" +
+                              "<xs:element name='d' type='xs:string' default='x'/><xs:element name='q'><xs:simpleType><xs:restriction base='xs:QName'>" +
+                              "<xs:enumeration value='g:ok' xmlns:g='urn:good'/></xs:restriction></xs:simpleType></xs:element></xs:sequence></xs:complexType></xs:element>");
+        string[] Validate(string nil) => pds.ValidateArchive(Utf8(
+            $"<a xmlns='u' xmlns:p='{outer}' {Instance}><n i:nil='{nil}'>1</n><d xmlns:p='{inner}' xmlns:q='urn:good'/><q>{value}</q></a>"));
+
+        var without = Validate("false");
+        Assert.Equal(errors, without.Length);
+        Assert.Equal([NilError("no"), .. without], Validate("no"));
     }
 
     // The one other value found, in a schema of the caller only: a second that rounds to the year 10000

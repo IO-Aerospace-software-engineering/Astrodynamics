@@ -6,8 +6,8 @@ using System.Xml.Schema;
 namespace IO.Astrodynamics.Helpers;
 
 /// <summary>
-/// The issues of one schema validation, which stops (<see cref="Stop"/>, thrown by <see cref="Add(ValidationEventArgs)"/>) once it has reported
-/// <see cref="MaximumIssues"/> of them, or a total of <see cref="MaximumCharacters"/> in their messages, each of which .NET
+/// The issues of one schema validation, which stops (<see cref="Stop"/>, thrown by <see cref="Add(ValidationEventArgs)"/>) once it
+/// has reported <see cref="MaximumIssues"/> of them, or a total of <see cref="MaximumCharacters"/> in their messages, each of which .NET
 /// writes with the names and the namespaces it quotes in full. Warnings alone stop nothing: the document may be valid.
 /// </summary>
 /// <param name="report">Receives the severity, the shortened message and the position of an issue.</param>

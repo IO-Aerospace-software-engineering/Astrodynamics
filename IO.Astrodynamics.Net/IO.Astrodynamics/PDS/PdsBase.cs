@@ -60,6 +60,20 @@ public abstract class PdsBase<T> where T : class
         ArgumentNullException.ThrowIfNull(xmlStream);
         var open = UntrustedXml.Buffered(xmlStream);
         UntrustedXml.Scan(open());
+        try
+        {
+            return Validate((settings, _) => new UntrustedXmlReader(open(), settings));
+        }
+        catch (FormatException)
+        {
+            // .NET throws for an xsi:nil that is not a boolean, where it reads it: the archive is invalid, and is validated again
+            // through a reader that reports the value
+            return Validate((settings, limit) => XmlReader.Create(new InvalidNilXmlReader(open(), limit), settings), true);
+        }
+    }
+
+    private string[] Validate(Func<XmlReaderSettings, SchemaIssueLimit, XmlReader> open, bool reportsNil = false)
+    {
         List<string> errors = new List<string>();
         XmlReaderSettings pdsSettings = UntrustedXml.Settings();
         pdsSettings.Schemas = Configuration.SchemaSet;
@@ -68,28 +82,22 @@ public abstract class PdsBase<T> where T : class
         pdsSettings.ValidationType = ValidationType.Schema;
         pdsSettings.ValidationEventHandler += (_, e) => limit.Add(e);
 
-        using var archive = new SchemaValidatedXmlReader(open());
-        using var pdsArchive = XmlReader.Create(archive, pdsSettings);
+        using var pdsArchive = open(pdsSettings, limit);
         try
         {
             while (pdsArchive.Read())
             {
-                // The validation has read the xsi:nil of an element that its schema declares nillable
-                if (archive.InvalidNil != null && pdsArchive.NodeType == XmlNodeType.Element &&
-                    pdsArchive.SchemaInfo?.SchemaElement?.IsNillable == true)
-                {
-                    limit.Add(XmlSeverityType.Error, archive.InvalidNil, archive.LineNumber, archive.LinePosition);
-                }
             }
         }
         catch (SchemaIssueLimit.Stop)
         {
             errors.Add($"The validation stopped after {limit.Count} errors: the archive may hold more.");
         }
-        catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or OverflowException || (reportsNil && ex is FormatException))
         {
             // A value .NET fails to convert instead of refusing it, such as an xs:dateTime that rounds to the year 10000
-            errors.Add($"The validation stopped at line {archive.LineNumber}, position {archive.LinePosition}: " +
+            var position = (IXmlLineInfo)pdsArchive;
+            errors.Add($"The validation stopped at line {position.LineNumber}, position {position.LinePosition}: " +
                        UntrustedXml.Shorten(ex.Message));
         }
 

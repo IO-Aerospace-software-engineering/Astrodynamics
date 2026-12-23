@@ -166,6 +166,9 @@ internal class UntrustedXmlReader : XmlReader, IXmlLineInfo
         return new XmlException(UntrustedXml.Shorten(message), null, ex.LineNumber, ex.LinePosition);
     }
 
+    /// <summary>The namespaces in scope, which every text reader of .NET resolves.</summary>
+    protected IXmlNamespaceResolver Namespaces => (IXmlNamespaceResolver)_reader;
+
     /// <inheritdoc/>
     public int LineNumber => ((IXmlLineInfo)_reader).LineNumber;
 
