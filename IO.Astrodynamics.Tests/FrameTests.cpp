@@ -110,9 +110,12 @@ TEST(Frames, FromTEMEToICRF)
     //IO::Astrodynamics::Math::Matrix mtxToTEME = IO::Astrodynamics::Frames::Frames::FromITRFToTEME(utc);
     auto satSvTEME2 = satSvICRF.ToFrame(tle.GetFrame());
 
-    ASSERT_NEAR(satSvTEME.GetPosition().GetX(), satSvTEME2.GetPosition().GetX(), 1e-8);
-    ASSERT_NEAR(satSvTEME.GetPosition().GetY(), satSvTEME2.GetPosition().GetY(), 1e-8);
-    ASSERT_NEAR(satSvTEME.GetPosition().GetZ(), satSvTEME2.GetPosition().GetZ(), 1e-8);
+    // The rounding of two rotations of a position of about 2e7 m, whose double is 3.7e-9 m from the next: twice the worst of
+    // the platforms, 1.49e-8 m on macOS x64
+    constexpr double positionTolerance = 3e-8;
+    EXPECT_NEAR(satSvTEME.GetPosition().GetX(), satSvTEME2.GetPosition().GetX(), positionTolerance);
+    EXPECT_NEAR(satSvTEME.GetPosition().GetY(), satSvTEME2.GetPosition().GetY(), positionTolerance);
+    EXPECT_NEAR(satSvTEME.GetPosition().GetZ(), satSvTEME2.GetPosition().GetZ(), positionTolerance);
     ASSERT_NEAR(satSvTEME.GetVelocity().GetX(), satSvTEME2.GetVelocity().GetX(), 1e-8);
     ASSERT_NEAR(satSvTEME.GetVelocity().GetY(), satSvTEME2.GetVelocity().GetY(), 1e-8);
     ASSERT_NEAR(satSvTEME.GetVelocity().GetZ(), satSvTEME2.GetVelocity().GetZ(), 1e-8);
