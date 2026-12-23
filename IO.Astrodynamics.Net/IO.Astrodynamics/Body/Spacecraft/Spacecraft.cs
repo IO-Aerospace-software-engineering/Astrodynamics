@@ -2368,7 +2368,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// and its maneuvers at that instant (#658, decided by S. Guillet, 2026-11-17). A spacecraft that holds propagated
         /// states (by <c>Propagate</c>, <c>Scenario.Simulate</c>, a propagator built directly or
         /// <see cref="AddPropagatedStates"/>) writes the state read from them, <see cref="GetEphemeris"/> relative to the
-        /// observer and in the frame of its initial orbital parameters without aberration, with the mass and the impulses
+        /// observer and in the frame of its initial orbital parameters (ICRF for TEME) without aberration, with the mass and the impulses
         /// ignited by then; one without them, the motion of its initial orbital parameters (two-body for
         /// osculating elements, SGP4 for a TLE, also when <see cref="TlePropagator"/> sampled it) with its mass now and the
         /// maneuvers of its last propagation, none for a spacecraft never propagated, as before 11.0.0.
@@ -2397,11 +2397,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <para>
         /// The state is written in the frame of the initial orbital parameters, and <c>REF_FRAME</c> carries the CCSDS name
         /// of that frame (#339): <c>ICRF</c> for <see cref="Frame.ICRF"/> (the SPICE frame <c>J2000</c>, written before
-        /// 11.0.0), the frame's own name otherwise. The delta-V components of each maneuver are exported unchanged, in the
+        /// 11.0.0), the frame's own name otherwise. The state of a TLE or of an initial orbit in TEME is written in
+        /// <c>ICRF</c>, its Keplerian elements and its covariance too: CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and
+        /// 4.2.4.9; #1057, decided by S. Guillet, 2026-12-23; <c>TEME</c> before 13.1.0). The delta-V components of each maneuver are exported unchanged, in the
         /// inertial frame of the propagation that executed it, and its <c>MAN_REF_FRAME</c> carries the CCSDS name of that
         /// frame (<see cref="Maneuver.ImpulseManeuver.ToOpmManeuverParameters"/> without a label): the frame of the state,
-        /// except <c>ICRF</c> for a TLE or an osculating TEME initial orbit, propagated in ICRF (#675) and written in TEME
-        /// (#841; before 11.0.0, <c>TEME</c> on those components).
+        /// <c>ICRF</c> for a TLE or an osculating TEME initial orbit, propagated in ICRF (#675, #841).
         /// </para>
         /// <para>
         /// If you need maneuvers in an orbital frame (RSW, RTN, TNW), you must perform the frame transformation
@@ -2428,15 +2429,16 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
             // The state at the epoch (or the initial epoch): the propagated trajectory when the spacecraft holds one (#658;
             // its solution since #955), relative to the observer and in the frame of the initial orbital parameters, within
-            // it (#527); the motion of the initial orbit otherwise, SGP4 for a TLE
+            // it (#527); the motion of the initial orbit otherwise, SGP4 for a TLE. In ICRF for an orbit in TEME, which the
+            // standard keeps for the OMM (#1057)
             var targetEpoch = epoch ?? InitialOrbitalParameters.Epoch;
-            var initialState = InitialOrbitalParameters.ToStateVector(targetEpoch);
+            var initialState = CcsdsFrameNames.ToOpmFrame(InitialOrbitalParameters.ToStateVector(targetEpoch));
             bool propagated = Trajectory != null;
             var stateVector = initialState;
             if (propagated)
             {
-                var read = GetEphemeris(targetEpoch, InitialOrbitalParameters.Observer, InitialOrbitalParameters.Frame, Aberration.None);
-                stateVector = new StateVector(read.Position, read.Velocity, InitialOrbitalParameters.Observer, targetEpoch, InitialOrbitalParameters.Frame,
+                var read = GetEphemeris(targetEpoch, InitialOrbitalParameters.Observer, initialState.Frame, Aberration.None);
+                stateVector = new StateVector(read.Position, read.Velocity, InitialOrbitalParameters.Observer, targetEpoch, initialState.Frame,
                     initialState.Covariance);
             }
 
@@ -2489,7 +2491,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                     if (maneuver is Maneuver.ImpulseManeuver impulseManeuver && impulseManeuver.ThrustWindow.HasValue)
                     {
                         // MAN_REF_FRAME names the frame of the delta-V, the propagation's: ICRF for a TLE or an
-                        // osculating TEME spacecraft, whose state is written in TEME (#841, #763)
+                        // osculating TEME spacecraft (#841, #763), as its state (#1057)
                         maneuverList.Add(impulseManeuver.ToOpmManeuverParameters());
                     }
                 }
