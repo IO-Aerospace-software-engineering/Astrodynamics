@@ -32,12 +32,13 @@ public class ApsisBurnRadiusTests
     private const double MoonRadius = 1937400.0;
     private const double TwoPi = 2.0 * System.Math.PI;
 
-    // The apsis opposite to the burn against its target, relative, worst over the runs of this class
-    private const double ApsisRelative = 4.0e-15;
+    // The apsis opposite to the burn against its target, relative: twice the worst of the runs of this class, 8.31e-16 on Linux
+    // and on Windows (CI run 51396562534)
+    private const double ApsisRelative = 1.7e-15;
 
-    // The period of the phasing orbit against its closed form, relative, worst over the runs of this class: the library reads
-    // the period of the orbit from a TimeSpan, 1e-7 s
-    private const double PhasingPeriodRelative = 6.0e-11;
+    // The period of the phasing orbit against its closed form, relative: the library reads
+    // the period of the orbit from a TimeSpan, 1e-7 s. Twice the worst, 2.86e-11 on Linux and on Windows (CI run 51396562534)
+    private const double PhasingPeriodRelative = 5.8e-11;
 
     private readonly ITestOutputHelper _output;
 
