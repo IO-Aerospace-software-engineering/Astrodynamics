@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **`ValidateArchive` of the PDS archives reports an `xsi:nil` that is not a boolean** ([#1060](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1060)): it is an error of the returned array and the validation goes on, where the call threw `FormatException`.
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.

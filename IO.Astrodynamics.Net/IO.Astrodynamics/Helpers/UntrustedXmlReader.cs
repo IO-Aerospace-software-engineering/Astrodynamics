@@ -19,7 +19,7 @@ internal sealed class XmlRefusedException(string message, Exception? innerExcept
 /// The reader of a caller's document: that of .NET, whose <see cref="Read"/> refuses what <see cref="UntrustedXml"/> refuses
 /// and shortens the message of a malformed document. It closes the document.
 /// </summary>
-internal sealed class UntrustedXmlReader : XmlReader, IXmlLineInfo
+internal class UntrustedXmlReader : XmlReader, IXmlLineInfo
 {
     // The message of .NET for a document type declaration, which only its text tells from another malformed document
     private static readonly Lazy<string> DtdMessage = new(() =>

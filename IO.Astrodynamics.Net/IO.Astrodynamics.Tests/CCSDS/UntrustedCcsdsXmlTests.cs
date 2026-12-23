@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Helpers;
@@ -121,6 +122,23 @@ public class UntrustedCcsdsXmlTests
             Assert.Contains("document type declaration", refusal.Message);
             Assert.IsType<XmlRefusedException>(refusal.InnerException);
         }
+    }
+
+    // No element of the NDM/XML schemas is nillable, so the validation refuses the attribute and converts no value (#1060)
+    [Theory]
+    [MemberData(nameof(Types))]
+    public void AnXsiNilIsAnErrorOfTheSchemaWhateverItsValue(string type)
+    {
+        var message = Messages.Value[type];
+        string WithNil(string nil) => new Regex("OBJECT_NAME(?=>)").Replace(message.Xml,
+            $"OBJECT_NAME xmlns:i='http://www.w3.org/2001/XMLSchema-instance' i:nil='{nil}'", 1);
+
+        var expected = Issues(Refusal(message, WithNil("false"), null));
+        Assert.Contains("nillable", Assert.Single(expected));
+        var refusal = Refusal(message, WithNil("maybe"), null);
+        Assert.IsType(message.ValidationException, refusal);
+        Assert.Equal(expected, Issues(refusal));
+        Assert.Equal(message.Write(message.Parse(message.Xml, WithoutSchema)), message.Write(message.Parse(WithNil("maybe"), WithoutSchema)));
     }
 
     [Theory]

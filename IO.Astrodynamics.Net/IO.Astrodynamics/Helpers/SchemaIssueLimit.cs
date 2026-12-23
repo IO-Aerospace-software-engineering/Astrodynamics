@@ -6,7 +6,7 @@ using System.Xml.Schema;
 namespace IO.Astrodynamics.Helpers;
 
 /// <summary>
-/// The issues of one schema validation, which stops (<see cref="Stop"/>, thrown by <see cref="Add"/>) once it has reported
+/// The issues of one schema validation, which stops (<see cref="Stop"/>, thrown by <see cref="Add(ValidationEventArgs)"/>) once it has reported
 /// <see cref="MaximumIssues"/> of them, or a total of <see cref="MaximumCharacters"/> in their messages, each of which .NET
 /// writes with the names and the namespaces it quotes in full. Warnings alone stop nothing: the document may be valid.
 /// </summary>
@@ -27,16 +27,17 @@ internal sealed class SchemaIssueLimit(Action<XmlSeverityType, string, string> r
 
     /// <summary>Reports an issue of the validating reader.</summary>
     /// <exception cref="Stop">The limit is reached.</exception>
-    internal void Add(ValidationEventArgs issue)
+    internal void Add(ValidationEventArgs issue) => Add(issue.Severity, issue.Message, issue.Exception?.LineNumber ?? 0,
+        issue.Exception?.LinePosition ?? 0);
+
+    /// <summary>Reports an issue at a position of the document, line 0 for none.</summary>
+    /// <exception cref="Stop">The limit is reached.</exception>
+    internal void Add(XmlSeverityType severity, string message, int line, int position)
     {
-        var message = issue.Message;
-        var path = issue.Exception?.LineNumber > 0
-            ? $"Line {issue.Exception.LineNumber}, Position {issue.Exception.LinePosition}"
-            : "XML";
         Count++;
-        _hasError |= issue.Severity == XmlSeverityType.Error;
+        _hasError |= severity == XmlSeverityType.Error;
         _characters += message.Length;
-        report(issue.Severity, UntrustedXml.Shorten(message), path);
+        report(severity, UntrustedXml.Shorten(message), line > 0 ? $"Line {line}, Position {position}" : "XML");
         if (_hasError && (Count >= MaximumIssues || _characters >= MaximumCharacters))
         {
             throw new Stop();
