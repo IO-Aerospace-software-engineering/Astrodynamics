@@ -47,7 +47,7 @@ public class PropagateTests
     ];
 
     /// <summary>
-    /// The first two lines the command writes on success, those of 13.x: the NAIF identifier of the spacecraft and the
+    /// The first two lines the command writes on success, those of 13.0.0: the NAIF identifier of the spacecraft and the
     /// output directory; the lines of the files written follow since #1037 (<see cref="PropagateOutputTests"/>).
     /// </summary>
     internal static string Written(string output) =>

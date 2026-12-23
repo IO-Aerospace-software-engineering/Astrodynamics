@@ -405,7 +405,7 @@ internal static class CliOutput
             p.Spk, p.Ck, p.FrameKernel, p.ClockKernel, p.CosmographiaCatalog]);
 
     /// <summary>
-    /// The text of <c>propagate</c>: its two lines of 13.x first, the identifier and the output, then one line per field,
+    /// The text of <c>propagate</c>: its two lines of 13.0.0 first, the identifier and the output, then one line per field,
     /// and the option that loads the export (#1037, C6), its path quoted where a shell would split it.
     /// </summary>
     internal static string PropagationText(PropagationRecord p)
