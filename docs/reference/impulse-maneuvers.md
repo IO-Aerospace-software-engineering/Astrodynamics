@@ -317,6 +317,9 @@ asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a northbound burn, by th
 An orbit in the equator of the frame gets its node where it burns: the ascending node there when it is exactly in the equator or
 moves north at the burn, however little, the descending node when it moves south.
 
+These three rules, the inclination and the perigee exact while the node moves, the closest inclination where the latitude does
+not allow the target, and the burn of an equatorial orbit at its first apogee, are decided by S. Guillet, 2026-12-23.
+
 Before 13.1.1 the node was kept, and the inclination and the perigee missed instead, in silence
 ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)). Over 144 orbits of a = 6928 km, e from 1e-4 to
 5e-3, at each of i = 51.6° and 98° (146 of the 288 burn), with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
