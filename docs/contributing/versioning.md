@@ -32,7 +32,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
      and documentation;
    - `gmat-reference.yml` green if what GMAT reads has changed;
    - `macos.yml` green on the tree being released: the C++ tests, the .NET tests and the conformance suite on macOS, for
-     which a pull request does not wait;
+     which a pull request does not wait. The CD packs the macOS libraries of that run, kept for 30 days: with a tag on
+     other files, or later, it needs macOS runners of its own;
    - the conformance suite green on Linux and Windows (the `conformance` job of the CI);
    - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed`, then
      `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsReference=Package -p:IOAstrodynamicsVersion=<version>`,

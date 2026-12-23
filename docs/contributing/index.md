@@ -43,15 +43,20 @@ The CI (`.github/workflows/ci.yml`) runs on each pull request to `main` or `deve
   kept as the artifact `conformance-report-<os>`.
 
 macOS is a workflow of its own, `macos.yml`, on each pull request and by hand: on Apple Silicon, in one job, the native
-library, its C++ tests, the .NET tests and the conformance suite, then the x64 library built by cross-compiling. GitHub's
+library, its C++ tests, the .NET tests and the conformance suite, then the x64 library built by cross-compiling and the
+smoke tests of a package that holds both libraries. Once all of it has passed, it keeps the two libraries for 30 days as
+the artifact `native-osx-<tree>`, named after the git tree it tested. GitHub's
 macOS pools do not always acquire a job (#874), so a pull request is not held for it: it merges on a green CI, and a
 failure on macOS that comes after the merge is corrected before the release, which needs a green run on its tree
 ([Releasing](versioning.md#releasing)). A failure of its tests seen before the merge is a failure like any other.
 
 A new push to a pull request cancels the runs of its previous commit (a concurrency group per pull request; pushes and
 manual runs are never cancelled). The CD (`cd.yml`, on a tag) builds the native libraries with the same `build-native`
-job, C++ tests included, packs the packages on Linux, smoke-tests them on the three platforms and publishes them, so it
-still needs two macOS runners. It runs the .NET tests before it packs only when the CI has not passed on the same files
+job, C++ tests included, packs the packages on Linux, compares the libraries inside with those tested, smoke-tests the
+package and publishes the packages. It asks for no macOS runner when `macos.yml` has passed on the same files, as before
+every release: it then packs the libraries that run kept (`tools/ci/macos-libraries.sh`: a successful run of `macos.yml`
+from a branch of this repository, on the same git tree). Otherwise it builds them and smoke-tests the package on macOS
+itself, on two macOS runners. It runs the .NET tests before it packs only when the CI has not passed on the same files
 (`tools/ci/already-tested.sh`: a successful CI run on the commit, or on the head of the merged pull request when both
 hold the same tree; whatever cannot be told runs the tests, and so does a manual run): the releases 11.3.0 to 13.0.0
 each held the files of a pull request whose CI had passed, and these tests took 11 of the 17 minutes of 13.0.0.
