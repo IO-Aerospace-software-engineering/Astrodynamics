@@ -168,8 +168,9 @@ var apsidalAlign = new ApsidalAlignmentManeuver(
 ### Combined maneuver
 
 `CombinedManeuver` performs a combined plane change and perigee change at apogee, the perigee
-moved to a target radius from the centre, in metres. It includes a precondition that the apogee is aligned with the ascending
-node before firing:
+moved to a target radius from the centre, in metres. It includes a precondition that the apogee is within 25.8° of a
+node, or the orbit equatorial, before firing. The inclination is the target wherever the latitude of the burn allows it, the
+closest one otherwise ([Impulse maneuvers](../reference/impulse-maneuvers.md#combinedmaneuver)):
 
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time), targetPerigeeRadius and targetInclination (double), engine (Engine)
