@@ -99,7 +99,7 @@ public class UntrustedArchiveTests
         Assert.All(new[] { "10./a", "10.a/", "10.a b/c", "11.a/b", "10.ab" }, doi => Assert.NotEmpty(Validated(doi)));
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.NotEmpty(Validated("10." + Repeat("/", 500_000) + " "));
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30); // 0.1 s measured, 6 min with the pattern of PDS
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30); // 0.1 s measured, about 6 min with the pattern of PDS, extrapolated
     }
 
     [Fact]
