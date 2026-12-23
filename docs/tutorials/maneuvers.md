@@ -155,7 +155,8 @@ var planeChange = new PlaneAlignmentManeuver(
 
 ### Apsidal alignment
 
-`ApsidalAlignmentManeuver` rotates the line of apsides to match a target orbit.
+`ApsidalAlignmentManeuver` rotates the line of apsides to match a target orbit, by one burn where the spacecraft reaches that
+orbit. A target orbit it never reaches leaves the maneuver not executed.
 It fires at the nearest orbit intersection point using the g-function r . (h x p):
 
 ```csharp
@@ -220,7 +221,7 @@ triggers execution, and the orbital location where it fires.
 | `PhasingManeuver` | r . v | Negative to Positive | Perigee |
 | `CombinedManeuver` | r . v | Positive to Negative | Apogee (+ precondition) |
 | `PlaneAlignmentManeuver` | r . h_target | Adaptive | Nearest orbital node |
-| `ApsidalAlignmentManeuver` | r . (h x p) | Negative to Positive | Nearest orbit intersection |
+| `ApsidalAlignmentManeuver` | d . d′, d the distance to the target orbit | Negative to Positive | First point on the target orbit |
 | `DeltaVManeuver` | t − date | Negative to Positive | Its date ([a given delta-V at a given date](../reference/impulse-maneuvers.md#deltavmaneuver)) |
 
 **Reading the table:**

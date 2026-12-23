@@ -304,11 +304,37 @@ orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the c
 
 ### PlaneAlignmentManeuver
 
-Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668).
+Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668); the last two are removed since 13.1.1 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)).
 
 ### ApsidalAlignmentManeuver
 
-Rotates the line of apsides. Fires at the nearest orbit intersection point using the g-function r . (h x p) with negative-to-positive crossing.
+Puts the spacecraft on `TargetOrbit`, its line of apsides, its eccentricity and its semi-major axis, by one burn at the first
+point where the spacecraft reaches that orbit. The target lies in the plane of the spacecraft's orbit; the maneuver is no
+plane change.
+
+**Where it burns.** The spacecraft is on the target orbit when d = |r| (1 + e · q̂) − p is zero (the focal equation of the
+target): r is its position, q̂ the direction of r in the target plane, e and p the eccentricity vector and the parameter of the
+target. The propagation searches the first zero of d after the [minimum epoch](#minimum-epoch), crossed from inside or from
+outside, two crossings within one step included. A spacecraft already on the target orbit burns at the start of the search. The
+velocity after the burn is that of the target orbit there. The public `ComputeEventValue` is d · ḋ, which goes from negative to
+positive at each crossing and at each closest approach without a crossing; the run tells them apart.
+
+**A target orbit that is not reached** leaves the maneuver in the plan, not executed, as an apsis never reached does: look
+for it in `PropagationSolution.Maneuvers`. Two orbits that touch without crossing count as reached when the closest approach
+is within 1e-8 of the radius, 7 cm in low Earth orbit.
+
+**Precision.** `RK78Integrator` burns on the target orbit: over 880 orbits of the Earth with EGM2008 to degree 10, of the
+Moon and of Mars, of eccentricities from 0 to 0.8, the semi-major axis is that of the target within 1.3e-4 m and the
+eccentricity vector, times a, within 0.025 m in the target plane. `VVIntegrator` burns at the end of the step that
+holds the crossing, a little off the target orbit: the apsides and the eccentricity are still those of the target, within 1 m
+times a, and the semi-major axis is off by the relative distance to the target orbit there, up to 330 m in low Earth orbit
+at a step of 5 s and 1 % at e = 0.8 for a step of a thousandth of the period.
+
+Before 13.1.1 the burn was at an intersection of the osculating orbit with the target orbit
+([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)). On a nearly circular orbit perturbed by J2 the
+osculating apsides turn with the spacecraft, and the two ellipses can stop crossing for a while: of 144 runs in low Earth orbit, half with each integrator,
+26 threw `ArgumentException` "Apsidal alignment requires orbits intersection", and with Velocity-Verlet the eccentricity vector
+times a was up to 37 km off without a message.
 
 ### DeltaVManeuver
 
