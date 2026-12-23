@@ -58,6 +58,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 **Fixed**
 
+- **An impulse at the very end of the window is read as executed** ([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068)): about the Earth the label of an impulse, the nearest tick of its TT seconds, could be one tick after the end of the solution, and a read at the end then gave the state before it, for 9 of 100 burns dated at the end of a window given in UTC or TT, with `VVIntegrator` and with RK7(8) alike; the label is now never after the end. **Breaking** (results): such a read jumps by the ΔV, and the epoch of such a burn is one tick earlier; every other result is bit for bit the same.
 - **`ValidateArchive` of the PDS archives reports an `xsi:nil` that is not a boolean** ([#1060](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1060)): it is an error of the returned array and the validation goes on, where the call threw `FormatException`; another value .NET fails to convert, which only a schema of the caller can meet (an `xs:dateTime` that rounds to the year 10000), is the last error, where it threw `ArgumentOutOfRangeException`.
 
 ### 13.1.0
