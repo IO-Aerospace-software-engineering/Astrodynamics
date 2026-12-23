@@ -54,6 +54,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+**Fixed**
+
+- **An impulse at the very end of the window is read as executed** ([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068)): about the Earth the label of an impulse, the nearest tick of its TT seconds, could be one tick after the end of the solution, and a read at the end then gave the state before it, for 9 of 100 burns dated at the end of a window given in UTC or TT, with `VVIntegrator` and with RK7(8) alike; the label is now never after the end. **Breaking** (results): such a read jumps by the ΔV, and the epoch of such a burn is one tick earlier; every other result is bit for bit the same.
+
 ### 13.1.0
 
 > **Warning: the command line changes.** A script that calls the CLI tool `astro` must be checked before the update: `propagate` requires `--naif-id`, an epoch without `Z`, an offset or a time scale is refused, `time-converter --format jd` is `--as jd`, and the text of most commands has a new layout. The changes and what to do are in [Migrating from 13.0.0](../reference/cli.md#migrating-from-1300). No public member of the library is removed or renamed.
