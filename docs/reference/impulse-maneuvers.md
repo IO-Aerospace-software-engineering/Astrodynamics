@@ -232,8 +232,8 @@ change of the ΔV vector (the burn can change sign):
 | `CombinedManeuver`, −200 km, same inclination | 311 | the perigee radius | 209 km | 7e-7 m | 234 m/s |
 | `PhasingManeuver`, two revolutions | 24 | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m | 3 m/s (768 burns) |
 
-With a plane change, `CombinedManeuver` keeps Ω and the argument of latitude, so a burn away from the node is not exactly
-at an apsis of the new orbit: the perigee is up to 0.06 m off for 0.5° in these runs, as before 13.1.0.
+With a plane change, the perigee of `CombinedManeuver` was still missed away from the node, by up to 0.5 m for 0.5° and 3 km
+for 5° over other orbits of this family; since 13.2.0 it is the target ([CombinedManeuver](#combinedmaneuver)).
 
 Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
 `CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
@@ -271,44 +271,149 @@ Adjusts orbital period for phasing. Fires at perigee (r . v, negative to positiv
 λ_sc(burn) is Ω + ω + π.
 
 The burn, along the velocity, puts the spacecraft on a phasing orbit after `RevolutionNumber` (N) revolutions of which
-it is back at the perigee together with its target. The target is Δθ ahead of the spacecraft at the burn, the
-difference of their true longitudes (Ω + ω + ν) at its epoch, beyond π a target behind. With t(Δθ) the time from the
-perigee to Δθ along the current orbit by Kepler's equation (negative for a target behind; the form of #484 for
-0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not cancel near the perigee at e → 1, #756), the phasing orbit has the
-period T₂ = T₁ − t(Δθ) / N and the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and ΔV = h₂ / r_p − h_target / r_p at the
-perigee. The hold is set to 0.9 N T₂ by the run that executes the burn, the last run's value: 0 before the burn and
+it is back at the perigee together with its target, in two-body motion: N periods of the phasing orbit are the time the target takes, on its own
+orbit, to come back to the direction of the burn. The target is Δθ ahead of that direction at the burn, in (−π, π], negative
+for a target behind: ahead or behind is decided by the angle, half a turn, not by half of the period of the target. It comes back after N − 1 turns and the rest of one when it is ahead, after its way to the burn and N turns
+when it is behind: N T₂ = N T_target − t(Δθ), t(Δθ) the time the target takes from the direction of the burn to Δθ ahead of it by
+Kepler's equation (negative for a target behind; the form of #484 for 0.5 ≤ e < 1, (1 − e) E + e (E − sin E), which does not
+cancel near the perigee at e → 1, #756). The phasing orbit has the semi-major axis a₂ = (√μ T₂ / 2π)^(2/3), and
+ΔV = h₂ / r_p − h / r_p at the perigee, h the angular momentum of the spacecraft before the burn. The hold is set to 0.9 N T₂ by the run that executes the burn, the last run's value: 0 before the burn and
 after the re-arm of the next run; the constructors take no hold (decision 51 of #668, decided by S. Guillet, 2026-11-23:
 before 11.0.0 they took one that the burn replaced, and the computed hold was left for good, #784). Two constructors set
 the target:
 
-| Constructor | Target | λ_target at the burn | h_target |
-|-------------|--------|----------------------|----------|
-| `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft | `targetOrbit.TrueLongitude(burn epoch)` | the target orbit's |
-| `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude`, in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
+| Constructor | Target | Δθ | T_target |
+|-------------|--------|----|----------|
+| `PhasingManeuver(targetOrbit, revolutionNumber, engine, minEpoch)` | the object on `targetOrbit`, about the maneuver center (its observer) in the frame of the spacecraft; its orbit closed (`InvalidOperationException` at the burn otherwise) | the angle from the burn to the target about the angular momentum of the target, at the burn | the target orbit's |
+| `PhasingManeuver(trueLongitude, revolutionNumber, engine, minEpoch, maneuverCenter)` | a virtual target on the spacecraft's current orbit (#588) | `trueLongitude` − λ_sc(burn), in radians, about the maneuver centre in the frame of the spacecraft's state | the current orbit's |
 
 With a true longitude, Δθ = λ − λ_sc(burn), and for a burn at the perigee λ_sc(burn) is the longitude of the
 perigee Ω + ω: λ − (Ω + ω) is the phase of the target ahead of the spacecraft along its orbit, taken modulo 2π. For
 instance, with a perigee longitude of 80°, 110° asks to catch up a target 30° ahead, 50° to let a target 30° behind
 catch up. `TargetTrueLongitude` holds the value given, NaN for the target-orbit constructor. Before 11.0.0 the
-true-longitude constructor threw `NullReferenceException` at its burn (#588).
+true-longitude constructor threw `NullReferenceException` at its burn (#588). A true longitude is counted from the node, which
+an orbit at i = 180° does not define: give a target orbit there.
+
+**What the maneuver reaches.** The burn is along the velocity: it sets the time of the return, neither the radius nor the plane
+of the rendezvous. At the end of the N revolutions a target of another size is in the direction of the spacecraft, at its own
+radius, and a target in another plane at its distance from the plane of the spacecraft: align the planes and the apsides first.
+
+**Give the target near the burn.** The target moves from the epoch of its orbit in two-body motion, and so do both during the N
+revolutions. With EGM2008 to degree 10 and RK7(8), a target propagated from its orbit is off its two-body motion by:
+
+| Orbit of the target | After 10 min | After 1 h | After 6 h | After a day |
+|---------------------|--------------|-----------|-----------|-------------|
+| a = 6928 km, e ≤ 1e-3: median, worst | 1.9 km, 3.2 km | 50 km, 99 km | 237 km, 530 km | 975 km, 2030 km |
+| Geosynchronous, e = 0: median, worst | | 0.05 km, 0.09 km | | 11 km, 22 km |
+
+and the distance of the spacecraft to the target at the rendezvous, both propagated with that field, over 1152 burns toward
+targets whose osculating orbit has the size, the eccentricity and the plane of the spacecraft's:
+
+| Orbits, target at the start of the run | 13.1.0: median, worst | Since | Since, target given at the burn |
+|----------------------------------------|-----------------------|-------|---------------------------------|
+| a = 6928 km, e ≤ 0.01 (384 burns) | 92 km, 719 km | 61 km, 504 km | 13 km, 454 km |
+| Perigee of 6928 km, e = 0.1 (96) | 103 km, 1080 km | 72 km, 658 km | 18 km, 604 km |
+| Perigee of 6928 km, e = 0.5 (96) | 520 km, 3830 km | 615 km, 2200 km | 206 km, 2330 km |
+| Geosynchronous, e ≤ 0.01 (384) | 15 km, 118 km | 11 km, 83 km | 2.0 km, 73 km |
+| Perigee of 42 164 km, e = 0.1 (96) | 16 km, 177 km | 12 km, 109 km | 2.9 km, 98 km |
+| Perigee of 42 164 km, e = 0.5 (96) | 85 km, 653 km | 99 km, 363 km | 35 km, 385 km |
+
+**A first estimate, not a precise rendezvous.** The maneuver is a two-body rendezvous (decided by S. Guillet, 2026-12-23), tens
+of kilometres off in low orbit with J2. In case 019 of the conformance suite (a = 7000 km, a target 10° ahead, three
+revolutions, spacecraft and target both propagated in the field) the spacecraft ends 47 km from its target when the orbit of the target is
+known at the burn, and about 350 km when it is given at the start of the run, half an hour before the burn. So give the target
+near the burn, and for a precise rendezvous correct a [`DeltaVManeuver`](#deltavmaneuver) on propagations of the two.
+
+What remains with the target given at the burn is the osculating period, which is not the mean one under J2, for the spacecraft and
+the target alike. In the table 685 of the 1152 burns end nearer the target than in 13.1.0, 948 with the target given at the burn; one
+burn along the velocity could come within 0.5 km (median) of these targets in low orbit, but its ΔV is found by propagating
+both, which the maneuver does not do.
+
+Before 13.2.0 the maneuver took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target
+([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): exact only for a target on the orbit of the
+spacecraft, it missed a target whose semi-major axis is 10 km larger, in two-body motion, by up to 530 km for e ≤ 0.01, 640 km at
+e = 0.1 and 1800 km at e = 0.5 (N from 1 to 3).
 
 ### CombinedManeuver
 
 Combined plane and perigee change: the perigee moves, up or down, to `TargetPerigeeRadius` (`TargetPerigeeHeight`
 before 11.0.0), a radius in metres from the centre of the maneuver centre (not an altitude), and the inclination to
 `TargetInclination`, in [0, π]. Fires at apogee (r . v,
-positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition
-that the apogee is aligned with the ascending node. Its target
-orbit carries its own perigee radius, a(1 − e); before 11.0.0 it carried the current orbit's, which no result read
-(#677).
+positive to negative), at the [radius of the state](#the-radius-of-a-burn-at-an-apsis), with an additional precondition:
+the apogee within 25.8° of a node (the cosine of the angle above 0.9), ascending or descending, or an orbit within 1e-4 rad
+(0.006°) of the equator of the propagation frame at the apogee, prograde or retrograde, which every point is a node of. The
+Earth's equator of date is inclined by 0.14° on that of ICRF in 2025, so an orbit in it has a node, and the 25.8° rule applies; an
+orbit started at i = 0 in ICRF leaves the threshold after a few revolutions in low Earth orbit. An apogee that does not meet it is
+skipped and the next one awaited; the maneuver is not executed when none does before the end of the window.
+
+**The burn** gives the speed of the orbit whose apsides are the radius of the state and `TargetPerigeeRadius`, and turns the
+velocity about the radius to `TargetInclination`, its flight-path angle kept. The perigee is the target whatever the
+latitude φ of the burn. The inclination is the target wherever a plane of that inclination passes through the
+spacecraft, |φ| ≤ i ≤ π − |φ|. Out of that range, reached with a burn away from the node and a target near the equator, the burn
+is due east (west for a target above 90°) and the inclination is the closest one, |φ| or π − |φ|: from 28.5° to 0°, an apogee
+10° from the node leaves 4.8°. Compare the inclination after the burn (`ExecutedManeuver.Epoch` read in the solution) with
+the target there, or give a minimum epoch at which the apogee is at the node.
+
+**The node moves** when the burn is away from it, since the plane turns about the radius: by
+asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a northbound burn, by the opposite for a southbound one, zero for a burn at the node.
+An orbit in the equator of the frame gets its node where it burns: the ascending node there when it is exactly in the equator or
+moves north at the burn, however little, the descending node when it moves south.
+
+These three rules, the inclination and the perigee exact while the node moves, the closest inclination where the latitude does
+not allow the target, and the burn of an equatorial orbit at its first apogee, are decided by S. Guillet, 2026-12-23.
+
+Before 13.2.0 the node was kept, and the inclination and the perigee missed instead, in silence
+([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)). Over 144 orbits of a = 6928 km, e from 1e-4 to
+5e-3, at each of i = 51.6° and 98° (146 of the 288 burn), with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
+
+| Change | Inclination missed, before | Since | Perigee missed, before | Since | Node moved, before | Since | Mean ΔV, before | Since |
+|--------|------|-------|------|-------|------|-------|------|-------|
+| 0.5° | 0.097° | 1e-14° | 0.51 m | 1e-8 m | 0.25° | 0.31° | 65.4 m/s | 68.2 m/s |
+| ±5° | 0.97° | 1e-14° | 3.1 km | 1e-8 m | 2.65° | 3.35° | 647 m/s | 675 m/s |
+| GTO, to 0°, 0.1°, 1° and 4° | 4.76° | 4.76° (the latitude), 1e-14° in reach | 870 km | 7e-8 m | | 72.6° | 1481 m/s (5°), 1803 m/s (28.5°) | 1481 m/s, 1813 m/s |
+
+An equatorial orbit burned only when its apogee happened to lie within 25.8° of the x axis of the frame, which stood for its
+undefined node, or of the node the perturbations gave it, sometimes hours later and with the perigee missed by kilometres; it now
+burns at its first apogee. The firing epochs of the others are unchanged. With `VVIntegrator`,
+which burns at the end of a step, the osculating perigee is off by 4 to 9 m in low Earth orbit at a step of 5 s and by 1.7 km on
+the transfer orbits, the flight-path angle at the step end being kept.
 
 ### PlaneAlignmentManeuver
 
-Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668).
+Changes orbital plane to match a target. Uses an adaptive crossing direction on the g-function r . h_target to fire at the nearest orbital node (ascending or descending). The detector of a run locks the node at its first evaluation (`IsAscendingNode`, `EventCrossingDirection`); the re-arm of the next run clears both, the direction back to `Any` (#784: before 11.0.0 the direction of the last run's node was left). `RelativeInclination`, and the `IntersectsP`/`IntersectsQ` of `ApsidalAlignmentManeuver`, side results of the execution that nothing read, are internal since 11.0.0 (decision 51 of #668); the last two are removed since 13.2.0 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)).
 
 ### ApsidalAlignmentManeuver
 
-Rotates the line of apsides. Fires at the nearest orbit intersection point using the g-function r . (h x p) with negative-to-positive crossing.
+Puts the spacecraft on `TargetOrbit`, its line of apsides, its eccentricity and its semi-major axis, by one burn at the first
+point where the spacecraft reaches that orbit. The target lies in the plane of the spacecraft's orbit; the maneuver is no
+plane change.
+
+**Where it burns.** The spacecraft is on the target orbit when d = |r| (1 + e · q̂) − p is zero (the focal equation of the
+target): r is its position, q̂ the direction of r in the target plane, e and p the eccentricity vector and the parameter of the
+target. The propagation searches the first zero of d after the [minimum epoch](#minimum-epoch), crossed from inside or from
+outside, two crossings within one step included. A spacecraft already on the target orbit burns at the start of the search. The
+velocity after the burn is that of the target orbit there. The public `ComputeEventValue` is d · ḋ, which goes from negative to
+positive at each crossing and at each closest approach without a crossing; the run tells them apart.
+
+**A target orbit that is not reached** leaves the maneuver in the plan, not executed, as an apsis never reached does: look
+for it in `PropagationSolution.Maneuvers`. Two orbits that touch without crossing count as reached when the closest approach
+is within 1e-8 of the radius, 7 cm in low Earth orbit. The closest approach is that of the integrated trajectory: with
+`VVIntegrator` at a thousandth of the period the periapsis is too high by 4e-7 to 1e-4 of the radius, so a target that touches
+the orbit there from the inside is not reached, and one that touches it from the outside is, its semi-major axis off by up to
+0.4 km about the Moon; use `RK78Integrator` for tangent orbits.
+
+**Precision.** `RK78Integrator` burns on the target orbit: over 880 orbits of the Earth with EGM2008 to degree 10, of the
+Moon and of Mars, of eccentricities from 0 to 0.8, the semi-major axis is that of the target within 1.3e-4 m and the
+eccentricity vector, times a, within 0.025 m in the target plane. `VVIntegrator` burns at the end of the step that
+holds the crossing, a little off the target orbit: the apsides and the eccentricity are still those of the target, within 1 m
+times a, and the semi-major axis is off by the relative distance to the target orbit there, up to 330 m in low Earth orbit
+at a step of 5 s and 1 % at e = 0.8 for a step of a thousandth of the period.
+
+Before 13.2.0 the burn was at an intersection of the osculating orbit with the target orbit
+([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)). On a nearly circular orbit perturbed by J2 the
+osculating apsides turn with the spacecraft, and the two ellipses can stop crossing for a while: of 144 runs in low Earth orbit, half with each integrator,
+26 threw `ArgumentException` "Apsidal alignment requires orbits intersection", and with Velocity-Verlet the eccentricity vector
+times a was up to 37 km off without a message.
 
 ### DeltaVManeuver
 
@@ -346,6 +451,10 @@ every maneuver, and at the end of the first step for a date at the start: up to 
 date on its steps, or use RK7(8). An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
 off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
 date, or the run throws for a date at its very end.
+
+An impulse at the very end of the window is labelled no later than that end, so a read at the end gives the state after it
+([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068); before 13.2.0, about the Earth and for a window given in
+UTC or TT, 9 of 100 such reads gave the state before the burn, with both integrators).
 
 Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
 ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). The date given can be before that

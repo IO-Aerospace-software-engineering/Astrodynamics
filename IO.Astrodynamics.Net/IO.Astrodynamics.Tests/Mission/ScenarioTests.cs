@@ -187,39 +187,43 @@ namespace IO.Astrodynamics.Tests.Mission
 
             maneuver1 = maneuver1.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(18.3896996, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-373.24910751995867, -125.23695719049852, 201.38103911830422), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            // 919.4849820926962 kg before #501: the parking orbit is given 47.3 h before the window, and the start state
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(18.5362701, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+            // The maneuvers from here on moved with #1066: the alignment burns on the target orbit, no longer with the ΔV of an
+            // intersection of the osculating orbit up to a step away. After the burn at this step of 1 s the eccentricity vector
+            // times a is 65 m from the target's, 14.1 km before, and |ΔV| 445.92 m/s, 442.21 m/s before, for 446.23 m/s with RK7(8),
+            // which burns at the crossing itself. The fuel was 919.4852 kg before #1066 and 919.4850 kg before #501:
+            // the parking orbit is given 47.3 h before the window, and the start state
             // is the two-body motion over the TT seconds to it, 2.96e-5 s fewer than the TDB seconds, 0.169 m along the
             // orbit (choice 8 of #501), then integrated in TT: 2.3e-4 kg more, 1.4e-3 kg per metre of the start. Held to
             // FuelTolerance, not to two decimals, whose rounding boundary the move crossed
-            Assert.Equal(919.4852155798366, maneuver1.FuelBurned, FuelTolerance);
+            Assert.Equal(926.8135027091382, maneuver1.FuelBurned, FuelTolerance);
 
             maneuver1 = maneuver1.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:32.5833681 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:18.8739093 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.8119908, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-140.04335222731913, 85.94149400214036, 195.56134898377059), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(490.5995445453046, maneuver1.FuelBurned, 2);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(9.8301373, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(491.50686735155625, maneuver1.FuelBurned, 2);
 
             maneuver1 = maneuver1.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.2946977, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(9.2775569, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
             // 1.8 mm/s and 1.5 g of fuel from the values before #1054: Velocity-Verlet fires at a step end, 0.45 m above the
             // perigee radius here, and the burn takes the radius it is at. The apogee is 0.5 m from its target, 5.2 m before
-            Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(464.73639896691765, maneuver1.FuelBurned, 2);
+            Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(463.87784680110207, maneuver1.FuelBurned, 2);
 
             LabelAssert.Equal(scenario.Window, summary.Window);
             Assert.Single(summary.SpacecraftSummaries);
@@ -229,10 +233,10 @@ namespace IO.Astrodynamics.Tests.Mission
                 Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow1.Value.StartDate, TestHelpers.TimeComparer);
                 // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
                 // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
             }
 
-            Assert.Equal(2281.5771732185044, summary.SpacecraftSummaries.First().FuelConsumption, 2);
+            Assert.Equal(2288.9559719503773, summary.SpacecraftSummaries.First().FuelConsumption, 2);
         }
 
         [Fact]
@@ -410,34 +414,34 @@ namespace IO.Astrodynamics.Tests.Mission
 
                 maneuver1 = maneuver1.NextManeuver;
 
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(18.3896996, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(-373.24910751995867, -125.23695719049852, 201.38103911830422), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                // 919.4849820926962 kg before #501: the start state of choice 8, as above
-                Assert.Equal(919.4852155798366, maneuver1.FuelBurned, FuelTolerance);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(18.5362701, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+                Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+                // The start state of choice 8 of #501 and the alignment of #1066, as above
+                Assert.Equal(926.8135027091382, maneuver1.FuelBurned, FuelTolerance);
 
                 maneuver1 = maneuver1.NextManeuver;
 
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:32.5833681 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:18.8739093 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(9.8119908, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(-140.04335222731913, 85.94149400214036, 195.56134898377059), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                Assert.Equal(490.5995445453046, maneuver1.FuelBurned, 2);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(9.8301373, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+                Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+                Assert.Equal(491.50686735155625, maneuver1.FuelBurned, 2);
 
                 maneuver1 = maneuver1.NextManeuver;
 
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(9.2946977, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                Assert.Equal(464.73639896691765, maneuver1.FuelBurned, 2);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(9.2775569, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
+                Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+                Assert.Equal(463.87784680110207, maneuver1.FuelBurned, 2);
 
                 LabelAssert.Equal(scenario.Window, summary1.Window);
                 Assert.Single(summary1.SpacecraftSummaries);
@@ -447,10 +451,10 @@ namespace IO.Astrodynamics.Tests.Mission
                     Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow1.Value.StartDate, TestHelpers.TimeComparer);
                     // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
                     // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                    Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
+                    Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
                 }
 
-                Assert.Equal(2281.5771732185044, summary1.SpacecraftSummaries.First().FuelConsumption, 2);
+                Assert.Equal(2288.9559719503773, summary1.SpacecraftSummaries.First().FuelConsumption, 2);
             }
             var summary2 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
             // Read maneuver results
@@ -466,33 +470,33 @@ namespace IO.Astrodynamics.Tests.Mission
 
             maneuver2 = maneuver2.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.6668488 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.0565484 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(18.3896996, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-373.24910751995867, -125.23695719049852, 201.38103911830422), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(919.4852155798366, maneuver2.FuelBurned, FuelTolerance);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(18.5362701, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(926.8135027091382, maneuver2.FuelBurned, FuelTolerance);
 
             maneuver2 = maneuver2.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:32.5833681 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:09.0619185 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:18.8739093 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.8119908, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-140.04335222731913, 85.94149400214036, 195.56134898377059), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(490.5995445453046, maneuver2.FuelBurned, 2);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(9.8301373, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(491.50686735155625, maneuver2.FuelBurned, 2);
 
             maneuver2 = maneuver2.NextManeuver;
 
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:26.3228880 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.2946977, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(140.5467976493965, -86.3106431740648, -196.3197160175824), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(464.73639896691765, maneuver2.FuelBurned, 2);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
+            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
+            Assert.Equal(9.2775569, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
+            Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
+            Assert.Equal(463.87784680110207, maneuver2.FuelBurned, 2);
 
             LabelAssert.Equal(scenario.Window, summary2.Window);
             Assert.Single(summary2.SpacecraftSummaries);
@@ -502,10 +506,10 @@ namespace IO.Astrodynamics.Tests.Mission
                 Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow2.Value.StartDate, TestHelpers.TimeComparer);
                 // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
                 // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:35.6175857 TDB").AddSeconds(3 * 60.0), maneuverWindow2.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow2.Value.EndDate, TestHelpers.TimeComparer);
             }
 
-            Assert.Equal(2281.5771732185044, summary2.SpacecraftSummaries.First().FuelConsumption, 2);
+            Assert.Equal(2288.9559719503773, summary2.SpacecraftSummaries.First().FuelConsumption, 2);
         }
 
         [Fact]
