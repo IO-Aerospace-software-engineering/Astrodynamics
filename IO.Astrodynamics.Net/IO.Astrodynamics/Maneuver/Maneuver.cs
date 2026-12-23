@@ -388,11 +388,18 @@ namespace IO.Astrodynamics.Maneuver
         /// <param name="gate">The end of the window of the previous maneuver of the chain.</param>
         internal void RaisePropagationGate(Time gate)
         {
+            gate = OpeningOf(gate);
             if (!PropagationGate.HasValue || gate > PropagationGate.Value)
             {
                 PropagationGate = gate;
             }
         }
+
+        /// <summary>
+        /// The opening of the gate of this maneuver for the end of the window of the maneuver before it: that end, or the
+        /// tick before the date of a <see cref="DeltaVManeuver"/> when the end is at that date or one tick after it (#1081).
+        /// </summary>
+        internal virtual Time OpeningOf(in Time gate) => gate;
 
         /// <summary>
         /// Sets the gate of the current propagation to <paramref name="gate"/>, earlier or later than the one it replaces;
@@ -404,7 +411,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <param name="gate">The end of the window of the previous maneuver of the chain, in TT seconds from its event.</param>
         internal void SetPropagationGate(Time gate)
         {
-            PropagationGate = gate;
+            PropagationGate = OpeningOf(gate);
         }
 
         /// <summary>

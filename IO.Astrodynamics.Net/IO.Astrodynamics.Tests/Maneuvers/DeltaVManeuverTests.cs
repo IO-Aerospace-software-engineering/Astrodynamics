@@ -137,7 +137,7 @@ public class DeltaVManeuverTests
 
             _output.WriteLine($"MEASURE F {name} run {run}: date {ticks} ticks, ΔV {dv:E2} m/s, after the burns {dr:E2} m {drDot:E2} m/s, end {endPosition:E2} m " +
                               $"{endVelocity:E2} m/s, covariance {dc:E2}, fuel {fuel:E2} kg, duration {duration:E2} s, lead {lead:E2} s");
-            Assert.True(ticks <= 1, $"{ticks}");
+            Assert.True(ticks == 0, $"{ticks}");
             Assert.True(dv <= DeltaVError, $"{dv:R}");
             Assert.True(dr <= BurnPosition && drDot <= BurnVelocity, $"{dr:R} {drDot:R}");
             Assert.True(endPosition <= EndPosition && endVelocity <= EndVelocity, $"{endPosition:R} {endVelocity:R}");
@@ -165,7 +165,7 @@ public class DeltaVManeuverTests
             var executed = Assert.Single(spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(2.0)), Verlet(1.0)).Maneuvers);
             double ticks = Ticks(executed.Epoch, date);
             _output.WriteLine($"MEASURE F Verlet {what} {scale}: {ticks} ticks after the date");
-            Assert.InRange(ticks - late * TimeSpan.TicksPerSecond, -1.0, 1.0);
+            Assert.InRange(ticks - late * TimeSpan.TicksPerSecond, late > 0.0 ? -1.0 : 0.0, late > 0.0 ? 1.0 : 0.0);
         }
     }
 
@@ -183,38 +183,120 @@ public class DeltaVManeuverTests
             var date = start.ConvertTo(k % 2 == 0 ? TimeScale.UTC : TimeScale.TT) + TimeSpan.FromSeconds(10.0 * (7 + k));
             spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(1.0, 0.0, 0.0), DeltaVAxes.Icrf));
             var executed = Assert.Single(spacecraft.Propagate(new Window(start, TimeSpan.FromSeconds(400.0)), Verlet(step)).Maneuvers);
-            Assert.InRange(Ticks(executed.Epoch, date), -1.0, 1.0);
+            Assert.Equal(0.0, Ticks(executed.Epoch, date));
+        }
+    }
+
+    [Theory]
+    [InlineData(399, 0.0)]
+    [InlineData(399, 60.0)]
+    [InlineData(301, 0.0)]
+    [InlineData(301, 60.0)]
+    public void TheBurnIsAtItsDate_AndAReadThereIsAfterIt_InAnyScale(int body, double fixedStep)
+    {
+        // #1081: the label was a tick beside the date in about 60 % of the burns, and always at the start of the window, and a
+        // read at the date gave the state before the burn. The dates at the start and at the end of the window, on a fixed step,
+        // a tick on either side of it, and on any tick
+        var centre = new CelestialBody(body);
+        double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
+        var scales = new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.GPS, TimeScale.TDB };
+        var options = new PropagationOptions
+        {
+            Integrator = fixedStep > 0.0 ? new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(fixedStep) } : new RK78IntegratorOptions()
+        };
+        const long tick = 1, second = TimeSpan.TicksPerSecond;
+        long[] offsets = [0, tick, 600 * second - tick, 600 * second, 600 * second + tick, 612345678L * 10 + 9, 987654321L * 10 + 3, 3600 * second - tick, 3600 * second];
+        for (int month = 1; month <= 12; month++)
+        {
+            foreach (var scale in scales)
+            {
+                var start = new TimeSystem.Time(new DateTime(2026, month, 1).AddTicks(1234567L * month), scale);
+                var window = new Window(start, TimeSpan.FromHours(1.0));
+                foreach (long offset in offsets)
+                {
+                    var spacecraft = Craft(-77026, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
+                    var date = start + TimeSpan.FromTicks(offset);
+                    spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
+                    var solution = spacecraft.Propagate(window, options);
+                    var executed = Assert.Single(solution.Maneuvers);
+                    Assert.True(executed.Epoch == date, $"{executed.Epoch} for {date}");
+
+                    // The state the segment after the burn starts from, whatever the scale of the read
+                    var after = solution.Segments[^1].Steps[0].StartVelocity;
+                    foreach (var read in scales)
+                    {
+                        Assert.True((solution.GetStateVector(date.ConvertTo(read)).Velocity - after).Magnitude() < 1e-6);
+                    }
+
+                    // The spacecraft reads the same state, and the state a few ticks before is the one before the burn
+                    Assert.True((spacecraft.GetEphemeris(date, centre).Velocity - after).Magnitude() < 1e-6);
+                    if (offset > 10)
+                    {
+                        Assert.Equal(100.0, (solution.GetStateVector(date - TimeSpan.FromTicks(5)).Velocity - after).Magnitude(), 1e-3);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(399, TimeScale.UTC, false)]
+    [InlineData(399, TimeScale.TT, false)]
+    [InlineData(301, TimeScale.TDB, false)]
+    [InlineData(399, TimeScale.UTC, true)]
+    [InlineData(399, TimeScale.TT, true)]
+    [InlineData(301, TimeScale.TDB, true)]
+    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale, bool verlet)
+    {
+        // #1081, "hold the attitude until the burn", in the scale the hold counts: its end, a tick after the date in 11 to 12 %
+        // of the runs about the Earth, moved the burn there; a step end of Velocity-Verlet on the date, a tick before that end in
+        // about 15 %, found the gate closed, and the burn was a whole step late
+        var centre = new CelestialBody(body);
+        double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
+        for (int seconds = 100; seconds <= 1700; seconds += 8)
+        {
+            // The rounding of the labels depends on the start: another day of the year each time
+            var start = new TimeSystem.Time(2026, 1, 1, 0, 0, 0, scale: scale) + TimeSpan.FromDays(seconds * 7 % 365);
+            var window = new Window(start, TimeSpan.FromMinutes(30.0));
+            var spacecraft = Craft(-77029, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
+            var date = start + TimeSpan.FromSeconds(seconds);
+            spacecraft.SetManeuvers(new ProgradeAttitude(start, TimeSpan.FromSeconds(seconds)), new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
+            var solution = spacecraft.Propagate(window, verlet
+                ? new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } }
+                : new PropagationOptions());
+            Assert.True(solution.Maneuvers[1].Epoch == date, $"{solution.Maneuvers[1].Epoch} for {date}");
+            Assert.True((solution.GetStateVector(date).Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude() < 1e-6);
         }
     }
 
     [Fact]
-    public void AReadAtTheLabelOfTheBurn_InAnyScale_IsAfterIt_AndAtTheDateNotAlways()
+    public void TheSpkOfABurn_ReadAtItsDate_GivesTheStateAfterIt()
     {
-        // The label can be one tick after the date given (#1053 is the read at the label in another scale)
-        int reads = 0, before = 0, later = 0;
-        foreach (var scale in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.TDB })
+        // The arcs of the SPK end at the label of the burn, now its date: SPICE reads the later arc there. A burn at the end of
+        // the window has no arc after it
+        var window = new Window(Start, TimeSpan.FromHours(1.0));
+        foreach (double seconds in new[] { 0.0, 600.0, 1234.5678901 })
         {
-            for (int k = 0; k < 60; k++)
+            var spacecraft = Leo(-77027);
+            var date = Start + TimeSpan.FromSeconds(seconds);
+            spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
+            var solution = spacecraft.Propagate(window, new PropagationOptions());
+            var file = new FileInfo(Path.Combine(Path.GetTempPath(), $"burn-at-date-{Guid.NewGuid():N}.bsp"));
+            spacecraft.WriteEphemeris(file, window, TimeSpan.FromSeconds(30.0));
+            SpiceApi.Instance.LoadKernels(file);
+            try
             {
-                var spacecraft = Leo(-77026);
-                var date = (Start + TimeSpan.FromSeconds(100.0 + 57.1234567 * k)).ConvertTo(scale);
-                spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
-                var solution = spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(1.0)), new PropagationOptions());
-                var executed = Assert.Single(solution.Maneuvers);
-                var after = solution.GetStateVector(executed.Epoch).Velocity;
-                foreach (var read in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.TDB })
-                {
-                    Assert.True((solution.GetStateVector(executed.Epoch.ConvertTo(read)).Velocity - after).Magnitude() < 1.0);
-                }
-
-                reads++;
-                later += Ticks(executed.Epoch, date) > 0.0 ? 1 : 0;
-                before += (solution.GetStateVector(date).Velocity - after).Magnitude() > 50.0 ? 1 : 0;
+                var spk = SpiceApi.Instance.ReadEphemeris(date, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None);
+                double difference = (spk.Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude();
+                _output.WriteLine($"MEASURE F SPK at the burn {seconds} s after the start: {difference:E2} m/s from the state after it");
+                Assert.True(difference < 1e-3, difference.ToString("R"));
+            }
+            finally
+            {
+                SpiceApi.Instance.UnloadKernels(file);
+                file.Delete();
             }
         }
-
-        _output.WriteLine($"MEASURE F reads at the date: {before} of {reads} before the burn, its label a tick after the date in {later}");
-        Assert.True(before <= later, $"{before} {later}");
     }
 
     [Theory]

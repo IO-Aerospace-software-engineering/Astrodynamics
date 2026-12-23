@@ -148,6 +148,9 @@ internal sealed class ManeuverEventDetector : IEventDetector, IGatedEventDetecto
     Time IGatedEventDetector.Gate => _maneuver.MinEpoch;
 
     /// <inheritdoc />
+    Time? IGatedEventDetector.Date => _maneuver.EventDate;
+
+    /// <inheritdoc />
     /// <remarks>The g-function of the maneuver from the start of a search
     /// (<see cref="ImpulseManeuver.ComputeEventValueAtSearchStart"/>), whatever the epoch.</remarks>
     double IGatedEventDetector.EvaluateOpen(StateVector state)
