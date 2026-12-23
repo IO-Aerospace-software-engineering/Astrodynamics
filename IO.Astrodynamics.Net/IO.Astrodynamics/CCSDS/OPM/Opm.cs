@@ -9,6 +9,7 @@ using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Maneuver;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
@@ -122,8 +123,10 @@ public class Opm
     /// <returns>A new OPM instance.</returns>
     /// <remarks>
     /// REF_FRAME is written as the CCSDS name of the state vector frame (#339): <c>ICRF</c> for <see cref="Frame.ICRF"/>
-    /// (the SPICE frame <c>J2000</c>), <c>GCRF</c> for <see cref="Frame.GCRF"/>, the frame's own name otherwise (<c>TEME</c>,
-    /// <c>ECLIPJ2000</c>, ...). <c>ICRF</c> and <c>GCRF</c> denote the ICRF axes and are both read back as
+    /// (the SPICE frame <c>J2000</c>), <c>GCRF</c> for <see cref="Frame.GCRF"/>, the frame's own name otherwise
+    /// (<c>ECLIPJ2000</c>, ...). A state in TEME is written in <c>ICRF</c>, turned at its epoch with its covariance: CCSDS
+    /// 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and 4.2.4.9; #1057, decided by S. Guillet, 2026-12-23; <c>TEME</c> before
+    /// 13.1.0). <c>ICRF</c> and <c>GCRF</c> denote the ICRF axes and are both read back as
     /// <see cref="Frame.ICRF"/>; no frame bias is applied. Before 11.0.0 <c>J2000</c> was written for
     /// <see cref="Frame.ICRF"/>, which is not a CCSDS frame name.
     /// The epoch is written in UTC under <c>TIME_SYSTEM = UTC</c>, whatever the time scale of the state's epoch (#479).
@@ -136,6 +139,9 @@ public class Opm
     {
         if (stateVector == null)
             throw new ArgumentNullException(nameof(stateVector));
+
+        // A state in TEME, which the standard keeps for the OMM, goes out in ICRF with its covariance (#1057)
+        stateVector = CcsdsFrameNames.ToOpmFrame(stateVector);
 
         var header = originator != null
             ? CcsdsHeader.Create(originator)
@@ -222,7 +228,12 @@ public class Opm
     /// 0 to 9, otherwise a <see cref="CelestialBody"/> in ICRF at the epoch (the Sun, a planet or a moon).
     /// </param>
     /// <returns>A new StateVector instance with the OPM data.</returns>
-    /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS.</exception>
+    /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS. Or the
+    /// covariance cannot be turned into the frame of the state (<see cref="CovarianceMatrix.ToStateCovariance"/>): a
+    /// <c>COV_REF_FRAME</c> the library does not know, named in the message, or local axes about a rectilinear state, or
+    /// <c>TNW_ROTATING</c> about an observer whose GM is not finite and above 0. The state
+    /// alone is that of the OPM rebuilt without its covariance:
+    /// <c>new Opm(opm.Header, opm.Metadata, new OpmData(opm.Data.StateVector)).ToStateVector()</c>.</exception>
     /// <exception cref="ArgumentException">
     /// No observer is given and <c>CENTER_NAME</c> is not a centre the library identifies (a site, a spacecraft, a body that
     /// only a kernel names): pass the observer. Or the observer's NAIF id differs from the centre <c>CENTER_NAME</c> names.
@@ -246,16 +257,18 @@ public class Opm
     /// ICRF is ignored (about 0.8 m on a LEO position, 4.7 m on a GEO position).
     /// </para>
     /// <para>
-    /// If the OPM contains a covariance matrix with a reference frame that differs from the state vector
-    /// reference frame (e.g., covariance in RTN while state vector in ICRF), the covariance is included
-    /// as-is without frame transformation. The caller is responsible for frame transformation if needed.
+    /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
+    /// (<see cref="CovarianceMatrix.ToStateCovariance"/>): <c>RTN</c>, <c>RSW</c> and <c>TNW</c> are turned on the inertial
+    /// state, the velocity terms relative to the turning axes for <c>RSW_ROTATING</c> and <c>TNW_ROTATING</c>, any other frame by the Jacobian of the change of frame; without <c>COV_REF_FRAME</c>, or in the frame of the
+    /// state, the terms are those of the message. Before 13.1.0 the matrix was attached as the message gives it, whatever its
+    /// frame.
     /// </para>
     /// <para>
-    /// Common covariance frame combinations:
-    /// <list type="bullet">
-    /// <item>State in ICRF, Covariance in ICRF: No transformation needed</item>
-    /// <item>State in ICRF, Covariance in RTN/RSW: Requires transformation for proper uncertainty propagation</item>
-    /// </list>
+    /// A state in TEME with a <c>REF_FRAME_EPOCH</c> that is not its <c>EPOCH</c> is on the true equator and mean equinox of
+    /// that other date, a frame the library has no object for: it is returned in ICRF, turned by the TEME of
+    /// <c>REF_FRAME_EPOCH</c>, with its covariance (CCSDS 502.0-B-3, table 3-2, verified on the text). Before 13.1.0 it
+    /// was returned in the TEME of its epoch, 29 to 40 m off at 6 800 km for 7 days between the two dates, 1.7 km for a year.
+    /// <c>REF_FRAME_EPOCH</c> is not read for another frame.
     /// </para>
     /// </remarks>
     public StateVector ToStateVector(ILocalizable observer = null)
@@ -269,27 +282,79 @@ public class Opm
         // Get the reference frame from metadata
         var frame = CcsdsFrameNames.ToFrame(Metadata.ReferenceFrameEnum, Metadata.ReferenceFrame);
 
-        // Convert covariance from CCSDS units (km²) to framework units (m²)
-        // Note: If covariance is in a different frame than the state vector, the caller
-        // must handle frame transformation. Check CovarianceReferenceFrameConsistent property.
-        Matrix? covariance = Data.Covariance?.ToMatrixWithUnitConversion();
+        var state = Data.StateVector.ToStateVector(observer, frame, null, timeScale);
+        if (Metadata.ReferenceFrameEnum == CcsdsReferenceFrame.TEME &&
+            Metadata.ReferenceFrameEpochDate?.ToTime(timeScale) is { } frameEpoch && frameEpoch != state.Epoch)
+        {
+            return FromTemeOfDate(state, frameEpoch);
+        }
 
-        return Data.StateVector.ToStateVector(observer, frame, covariance, timeScale);
+        return Data.Covariance is null
+            ? state
+            : new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, Data.Covariance.ToStateCovariance(state));
+    }
+
+    // A state on the TEME axes of another date than its epoch, in ICRF: the rotation of the TEME at that date, constant, since
+    // the TEME is quasi-inertial (TemeFrame). A covariance on the axes of the state turns with it.
+    private StateVector FromTemeOfDate(StateVector state, Time frameEpoch)
+    {
+        var covariance = Data.Covariance;
+        bool onAxesOfState = covariance != null &&
+                             (string.IsNullOrWhiteSpace(covariance.ReferenceFrame) || CcsdsFrameNames.ToFrame(covariance.ReferenceFrame) == state.Frame);
+        var turned = new StateVector(state.Position, state.Velocity, state.Observer, frameEpoch, state.Frame,
+            onAxesOfState ? covariance.ToMatrixWithUnitConversion() : null).ToFrame(Frame.ICRF);
+        var inIcrf = new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, turned.Covariance);
+        return covariance is null || onAxesOfState
+            ? inIcrf
+            : new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, covariance.ToStateCovariance(inIcrf));
+    }
+
+    /// <summary>
+    /// The maneuvers of this OPM in SI units, in the order of the message (#1056): the ignition a <see cref="Time"/> read in
+    /// the <c>TIME_SYSTEM</c> of the metadata, the delta-V in m/s on axes the library names.
+    /// </summary>
+    /// <returns>One <see cref="OpmManeuver"/> per <see cref="OpmData.Maneuvers"/>; an empty list without maneuvers.</returns>
+    /// <remarks>
+    /// <para>
+    /// A delta-V in an inertial frame (<c>ICRF</c>, <c>EME2000</c>, <c>GCRF</c>, <c>TEME</c>, <c>ECLIPJ2000</c>, or any frame
+    /// SPICE knows that does not rotate relative to the ICRF) is turned to the ICRF at its ignition, on <see cref="DeltaVAxes.Icrf"/>.
+    /// The local axes stay as the message gives them, <see cref="DeltaVAxes.Rtn"/> for <c>RTN</c> and <c>RSW</c> and
+    /// <see cref="DeltaVAxes.Tnw"/> for <c>TNW</c>, their versions <c>_INERTIAL</c> and <c>_ROTATING</c> of the SANA registry
+    /// (<c>RSW</c> and <c>TNW</c> only) included, a delta-V being the same vector in both: they need the state at the burn, which
+    /// <see cref="OpmManeuver.DeltaVIn"/> takes.
+    /// </para>
+    /// <para>
+    /// Every other frame, an Earth-fixed one, another rotating one, one the library does not know or whose orientation the
+    /// loaded data do not give, is <see cref="DeltaVAxes.Other"/>, the components as the message gives them, in m/s.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The message holds a maneuver and its <c>TIME_SYSTEM</c> is none of UTC,
+    /// TAI, TDB, TT and GPS; or a <c>MAN_DURATION</c> does not fit in a <see cref="TimeSpan"/> (922 337 203 685 s), or a
+    /// delta-V component is beyond the range of a double in m/s.</exception>
+    public IReadOnlyList<OpmManeuver> GetManeuvers()
+    {
+        if (Data.Maneuvers.Count == 0)
+        {
+            return [];
+        }
+
+        var timeScale = CcsdsTimeSystemMapping.ToTimeScale(Metadata.TimeSystemEnum, Metadata.TimeSystem);
+        return Array.AsReadOnly(Data.Maneuvers.Select(maneuver => OpmManeuver.Read(maneuver, timeScale)).ToArray());
     }
 
     /// <summary>
     /// Gets a value indicating whether the covariance reference frame is consistent with the state vector frame.
     /// </summary>
     /// <remarks>
-    /// Returns true if no covariance is present, or if the covariance reference frame matches
-    /// the metadata reference frame. Returns false if the frames differ, which may require
-    /// frame transformation for proper uncertainty propagation.
+    /// A fact about the message: true if no covariance is present, or if its <c>COV_REF_FRAME</c>, trimmed and in any letter
+    /// case, is absent or the <c>REF_FRAME</c> of the metadata, false if the two names differ. The conversions need no check
+    /// of it: <see cref="ToStateVector"/> gives the covariance in the frame of the state.
     /// </remarks>
     public bool CovarianceReferenceFrameConsistent
     {
         get
         {
-            if (!HasCovariance || string.IsNullOrEmpty(Data.Covariance.ReferenceFrame))
+            if (!HasCovariance || string.IsNullOrWhiteSpace(Data.Covariance.ReferenceFrame))
                 return true;
 
             // Compare covariance frame with metadata frame, both trimmed and in any letter case (#749)
@@ -320,7 +385,8 @@ public class Opm
     /// S. Guillet, 2026-11-26; before 11.0.0 <c>SOLAR_RAD_AREA</c> was never read).
     /// The reference frame and the epoch's time system are mapped as described on <see cref="ToStateVector"/>.
     /// </remarks>
-    /// <exception cref="InvalidOperationException"><c>DRAG_AREA</c> and <c>SOLAR_RAD_AREA</c> are given with different
+    /// <exception cref="InvalidOperationException">The state or its covariance cannot be converted, as on
+    /// <see cref="ToStateVector"/>, a <c>COV_REF_FRAME</c> the library does not know included. Or <c>DRAG_AREA</c> and <c>SOLAR_RAD_AREA</c> are given with different
     /// values, which one sectional area cannot hold (#805): read the state with <see cref="ToStateVector"/> and build the
     /// <see cref="Spacecraft"/> with the area of your choice; checked before anything is built, a clock given left
     /// unattached.</exception>

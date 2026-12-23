@@ -155,9 +155,16 @@ jobs:
       if: matrix.os == 'windows-latest'
 
   # Job 2: Build, test, and pack the NuGet package
+  # The CI of the pull request has normally passed the .NET tests on the very files of the tag: they are run here only
+  # when it has not, or when that cannot be told. The C++ tests (Job 1) and the smoke tests of the packed package (Job 3),
+  # on the libraries built by this run, always run.
   package-dotnet:
     needs: [get-version, build-native]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read        # the runs of the CI
+      pull-requests: read  # the pull request of the commit
     defaults:
       run:
         working-directory: ./IO.Astrodynamics.Net
@@ -217,7 +224,17 @@ jobs:
     - name: Build
       run: dotnet build --no-restore --configuration Release
 
+    # A manual run always runs the tests.
+    - name: Look for a CI that passed on the same files
+      id: tested
+      if: github.event_name == 'push'
+      working-directory: .
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: echo "tested=$(tools/ci/already-tested.sh "$(git rev-parse HEAD)")" >> "$GITHUB_OUTPUT"
+
     - name: Test
+      if: steps.tested.outputs.tested != 'true'
       # LongValidation runs in the manual workflow long-validation.yml only
       run: dotnet test --no-build --verbosity ${{ inputs.logLevel || 'minimal' }} --configuration Release --filter "Category!=LongValidation"
 

@@ -3,6 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using IO.Astrodynamics.Helpers;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -33,7 +35,9 @@ public sealed class CdmValidationResult
 
     internal void AddIssue(CdmValidationError issue)
     {
-        _issues.Add(issue);
+        // The rows of a result are bounded, whatever text of the document they quote
+        var message = UntrustedXml.Shorten(issue.Message);
+        _issues.Add(ReferenceEquals(message, issue.Message) ? issue : issue with { Message = message });
     }
 
     internal void AddError(string code, string message, string path)
@@ -57,12 +61,12 @@ public sealed class CdmValidationResult
 public sealed class CdmParseException : CcsdsFormatException
 {
     public CdmParseException(string message)
-        : base(message)
+        : base(UntrustedXml.Shorten(message))
     {
     }
 
     public CdmParseException(string message, Exception innerException)
-        : base(message, innerException)
+        : base(UntrustedXml.Shorten(message), innerException)
     {
     }
 }
@@ -75,6 +79,9 @@ public sealed class CdmParseException : CcsdsFormatException
 /// </summary>
 public sealed class CdmValidationException : CcsdsFormatException
 {
+    // The errors are all listed up to this length, more than a hundred ordinary ones
+    private const int MaximumListLength = 20_000;
+
     /// <summary>A CDM refused by its checks.</summary>
     /// <param name="message">The message.</param>
     /// <param name="validationResult">The result of the check that failed.</param>
@@ -87,13 +94,26 @@ public sealed class CdmValidationException : CcsdsFormatException
     /// <summary>The result of the check that failed, its errors and warnings.</summary>
     public CdmValidationResult ValidationResult { get; }
 
-    // The message, then each error, as the OMM and OPM validation exceptions write theirs
+    // The message, then each error, the last ones counted once the list is long, as the OMM and OPM validation exceptions write theirs
     private static string FormatMessage(string message, CdmValidationResult? result)
     {
         if (result == null || !result.Errors.Any())
             return message;
 
-        return message + Environment.NewLine + string.Join(Environment.NewLine,
-            result.Errors.Select(error => $"  {error.Code}: {error.Message} ({error.Path})"));
+        var text = new StringBuilder(message);
+        var errors = result.Errors.ToList();
+        for (int i = 0; i < errors.Count; i++)
+        {
+            text.Append(Environment.NewLine);
+            if (text.Length > MaximumListLength)
+            {
+                text.Append($"  ... and {errors.Count - i} more error(s)");
+                break;
+            }
+
+            text.Append($"  {errors[i].Code}: {errors[i].Message} ({errors[i].Path})");
+        }
+
+        return text.ToString();
     }
 }

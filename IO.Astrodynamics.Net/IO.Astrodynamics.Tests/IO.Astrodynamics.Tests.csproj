@@ -303,6 +303,11 @@
       <Content Include="Data\OccultationReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Covariances, delta-V and TEME states of tools/opm_axes_reference, for the axes of an OPM (#1056). -->
+      <None Remove="Data\OpmAxesReference\*" />
+      <Content Include="Data\OpmAxesReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- GMAT and ERFA states of tools/teme_reference, for the managed TEME frame (#451). -->
       <None Remove="Data\TemeReference\*" />
       <Content Include="Data\TemeReference\*">

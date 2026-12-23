@@ -556,8 +556,8 @@ rest of their rows, within `--max-rows` ([The rows of ephemeris and orientation]
 
 ## Migrating from 13.0.0
 
-Each change of the next release that a script or a program reading the tool can meet, and what to do (the entries
-marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)):
+Each change of 13.1.0 that a script or a program reading the tool can meet, and what to do (the entries
+marked **Breaking** in the [changelog](../contributing/versioning.md#1310)):
 
 | Change | What to do |
 |---|---|

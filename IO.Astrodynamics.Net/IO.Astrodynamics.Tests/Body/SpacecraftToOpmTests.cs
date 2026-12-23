@@ -191,8 +191,8 @@ public class SpacecraftToOpmTests
     }
 
     /// <summary>
-    /// A TLE spacecraft propagated numerically writes its propagated state in TEME, the frame of its TLE, not SGP4 (53.7 km
-    /// from it after 1 h for the ISS); one only sampled by <see cref="TlePropagator"/> writes SGP4, as before (the control).
+    /// A TLE spacecraft propagated numerically writes its propagated state, in ICRF (#1057; TEME before 13.1.0), not SGP4
+    /// (53.7 km from it after 1 h for the ISS); one only sampled by <see cref="TlePropagator"/> writes SGP4, as before (the control).
     /// </summary>
     [Fact]
     public void TleSpacecraft_PropagatedWritesItsStates_SampledWritesSgp4()
@@ -202,16 +202,16 @@ public class SpacecraftToOpmTests
         var window = new Window(tle.Epoch, tle.Epoch.AddHours(1.0));
         var earth = (CelestialItem)tle.Observer;
         var end = window.EndDate;
-        var sgp4 = tle.ToStateVector(end);
+        var sgp4 = tle.ToStateVector(end).ToFrame(Frame.ICRF);
 
         var propagated = new Spacecraft(-6585, "OPM6585", 1000.0, tle, 3000.0, new Clock("OPM6585_CLK", 65536), cosparId: "1998-067A");
         propagated.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var opm = propagated.ToOpm(epoch: end);
-        var read = propagated.GetEphemeris(end, earth, Frame.TEME, Aberration.None);
+        var read = propagated.GetEphemeris(end, earth, Frame.ICRF, Aberration.None);
         var written = new Vector3(opm.Data.StateVector.X, opm.Data.StateVector.Y, opm.Data.StateVector.Z) * 1000.0;
         double fromSgp4 = (written - sgp4.Position).Magnitude();
         _output.WriteLine($"MEASURE #658 TLE propagated: the OPM state {fromSgp4:E3} m from SGP4 at the end of 1 h");
-        Assert.Equal("TEME", opm.Metadata.ReferenceFrame);
+        Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
         Assert.Equal(read.Position.X / 1000.0, opm.Data.StateVector.X);
         Assert.Equal(read.Velocity.Z / 1000.0, opm.Data.StateVector.ZDot);
         Assert.True(fromSgp4 > 1000.0, $"{fromSgp4:E3} m");
@@ -233,7 +233,7 @@ public class SpacecraftToOpmTests
 
     /// <summary>
     /// A spacecraft whose initial orbit is a TLE, or an osculating TEME state, is propagated in ICRF (#675), so the delta-V
-    /// of its impulses is in ICRF: <c>ToOpm</c> writes <c>REF_FRAME = TEME</c>, its state, and <c>MAN_REF_FRAME = ICRF</c>,
+    /// of its impulses is in ICRF: <c>ToOpm</c> writes <c>MAN_REF_FRAME = ICRF</c>, as its <c>REF_FRAME</c> (#1057),
     /// the frame of the components, which <c>ToOpmManeuverParameters()</c> names too (#841, #763; before, <c>TEME</c> on
     /// components in ICRF). The reference: the velocity jump of the solution across the impulse, in the frame of the
     /// solution, ICRF, read from its segments (the velocity at the event against the start of the next segment), not from
@@ -270,7 +270,7 @@ public class SpacecraftToOpmTests
         Assert.Equal(2, solution.Segments.Count);
         var opm = spacecraft.ToOpm(epoch: window.EndDate);
         var maneuver = Assert.Single(opm.Data.Maneuvers);
-        Assert.Equal("TEME", opm.Metadata.ReferenceFrame);
+        Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
         Assert.Equal("ICRF", maneuver.ManRefFrame);
         Assert.Equal("ICRF", burn.ToOpmManeuverParameters().ManRefFrame);
         Assert.DoesNotContain(opm.Validate().Issues, i => i.Path.Contains("ReferenceFrame") || i.Path.Contains("ManRefFrame"));

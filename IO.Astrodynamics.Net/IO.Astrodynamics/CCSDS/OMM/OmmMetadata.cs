@@ -237,7 +237,7 @@ public class OmmMetadata
         ObjectId = objectId;
         CenterName = centerName;
         ReferenceFrame = referenceFrame;
-        ReferenceFrameEnum = TryParseReferenceFrame(referenceFrame);
+        ReferenceFrameEnum = CcsdsFrameNames.Parse(referenceFrame);
         ReferenceFrameEpoch = referenceFrameEpoch;
         TimeSystem = timeSystem;
         TimeSystemEnum = TryParseTimeSystem(timeSystem);
@@ -303,17 +303,6 @@ public class OmmMetadata
             CcsdsTimeSystem.UTC,
             Ccsds.MeanElementTheory.SGP4,
             comments: comments);
-    }
-
-    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
-    private static CcsdsReferenceFrame? TryParseReferenceFrame(string value)
-    {
-        foreach (CcsdsReferenceFrame frame in Enum.GetValues<CcsdsReferenceFrame>())
-        {
-            if (GetEnumDescription(frame).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
-                return frame;
-        }
-        return null;
     }
 
     // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)

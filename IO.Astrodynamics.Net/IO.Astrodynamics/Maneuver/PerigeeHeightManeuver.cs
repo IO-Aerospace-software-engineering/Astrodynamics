@@ -56,16 +56,22 @@ namespace IO.Astrodynamics.Maneuver
         }
 
         /// <summary>
-        /// Fires at apogee: r·v = 0, transitioning from positive to negative.
+        /// Fires at apogee: r·v = 0, transitioning from positive to negative. On a nearly circular perturbed orbit, that
+        /// crossing can be at the osculating perigee (#1054).
         /// </summary>
         public override double ComputeEventValue(StateVector localState) => localState.Position.Dot(localState.Velocity);
         public override CrossingDirection EventCrossingDirection => CrossingDirection.PositiveToNegative;
 
+        /// <inheritdoc />
+        /// <remarks>The burn is at the radius of the state, an apsis of its orbit since r·v = 0, the rule of
+        /// <see cref="ApogeeHeightManeuver"/> (#1054): on a nearly circular orbit perturbed by J2, r·v crosses zero from
+        /// positive to negative at the osculating perigee too, where the apogee radius a(1 + e) was taken before 13.1.0 and
+        /// the perigee missed its target by tens of km.</remarks>
         protected override Vector3 Execute(StateVector stateVector)
         {
-            var apogee = stateVector.ApogeeVector().Magnitude();
+            double radius = stateVector.Position.Magnitude();
             double vInit = stateVector.Velocity.Magnitude();
-            double vFinal = System.Math.Sqrt(stateVector.Observer.GM * ((2.0 / apogee) - (1.0 / ((apogee + TargetPerigeeRadius) / 2.0))));
+            double vFinal = System.Math.Sqrt(stateVector.Observer.GM * ((2.0 / radius) - (1.0 / ((radius + TargetPerigeeRadius) / 2.0))));
             return stateVector.Velocity.NormalizeOrZero() * (vFinal - vInit);
         }
     }

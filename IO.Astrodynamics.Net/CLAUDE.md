@@ -291,7 +291,8 @@ The `IO.Astrodynamics.Ccsds` namespace provides full support for CCSDS Orbit Par
 - `OpmData`, `OpmStateVector`, `OpmKeplerianElements`, `OpmMetadata`: Data structures
 - `OpmManeuverParameters`: Maneuver data (epoch, duration, delta-V, delta-mass)
 - `OpmUserDefinedParameters`: Custom user-defined parameters
-- `CovarianceMatrix`: 6x6 position-velocity covariance in CCSDS format
+- `CovarianceMatrix`: 6x6 position-velocity covariance in CCSDS format; `ToStateCovariance(state)` turns it from its `COV_REF_FRAME` (RTN, RSW, TNW, RSW_INERTIAL, RSW_ROTATING, TNW_INERTIAL, TNW_ROTATING or a frame the library knows, another throwing `InvalidOperationException`) into the frame of a state, in SI units, as `Opm.ToStateVector()` does since 13.1.0 (#1056)
+- `OpmManeuver`: a maneuver in SI units on `DeltaVAxes`, from `Opm.GetManeuvers()`; `DeltaVIn(state)` its delta-V in the frame of a state (#1056)
 
 **Loading and Saving OPM**
 ```csharp
@@ -637,6 +638,8 @@ Each `ImpulseManeuver` implements:
 | PlaneAlignmentManeuver | r·ĥ_target | adaptive | Nearest node |
 | ApsidalAlignmentManeuver | r·(ĥ×p̂) | neg→pos | Nearest intersection |
 
+A burn at r·v = 0 takes the radius of the state (#1054): on a nearly circular orbit with J2 the crossing can be at the other osculating apsis
+
 **Maneuver Chain Processing**
 - The engine and the centre (decisions 48, 61, 63, 64 and 93 of #668, decided by S. Guillet, 2026-11-23; decision 99, 2026-11-24): `Engine` is on `ImpulseManeuver` (an attitude takes none, so a spacecraft without a tank runs a plan of attitudes); an impulse given no engine takes the only engine of the spacecraft, a maneuver given no centre the observer of the initial orbit when it is a celestial body other than a star; where the centre cannot be inferred (SSB mode) the library's `TriadAttitude` or `InstrumentPointingToAttitude` whose targets are all library `CelestialAttitudeTarget`s takes the central body of the run and any other law (impulses, orbital directions, a user `IAttitudeTarget`, a user `Attitude` subclass, one of `TriadAttitude` or `InstrumentPointingToAttitude` included) throws `InvalidOperationException` from the propagator constructor and `Propagate`, as an impulse given no engine on a spacecraft of none or several; the resolved values are written right after the re-arm (`Engine`, `ManeuverCenter`: the given ones before a run, the last run's after it), and every check before the write and every preview read the given ones (internal `GivenEngine`, `GivenCenter`)
 - Leading `Attitude` maneuvers are laid on the attitude timeline (not via event detection): each activates at the later of its `MinEpoch` and the end of the previous hold; the last hold gates the first impulse
@@ -897,8 +900,9 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Use `Opm.ToSpacecraft()` to restore spacecraft (requires naifId; its one sectional area `DRAG_AREA` or `SOLAR_RAD_AREA`, two different values throwing `InvalidOperationException`, #805, decision 112 of #668; `maxOperatingMass` and `clock` optional, a MASS above the maximum throwing, decision 77 of #668)
    - Use `Opm.ToStateVector()` for simple state vector extraction
    - Unit conversions (km↔m, deg↔rad) are automatic
-   - Maneuver conversion is one-way: Spacecraft→OPM (OPM maneuvers are archival only)
-   - `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME` as the CCSDS name of the frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0), the frame's own name otherwise (#339); each `MAN_REF_FRAME` is the CCSDS name of the frame of its delta-V, that of the propagation, so `ICRF` for a TLE or an osculating TEME spacecraft, whose `REF_FRAME` is `TEME` (#841), the default of `ImpulseManeuver.ToOpmManeuverParameters()`, a label given written as given (#763: `EME2000` whatever the frame before 11.0.0)
+   - Maneuver conversion is one-way: Spacecraft→OPM (OPM maneuvers are archival only; `Opm.GetManeuvers()` reads them in SI units)
+   - Never turn the covariance of `Opm.ToStateVector()`: it is in the frame of the state whatever `COV_REF_FRAME`; a TEME state of another `REF_FRAME_EPOCH` comes back in ICRF (#1056)
+   - `Opm.CreateFromStateVector` and `Spacecraft.ToOpm` write `REF_FRAME` as the CCSDS name of the frame: `ICRF` for `Frame.ICRF` (SPICE `J2000`, written before 11.0.0), the frame's own name otherwise (#339), and `ICRF` for a TLE, an orbit or a state in TEME, turned at the epoch of the message with its covariance (#1057: TEME is the OMM's; the reader still reads it); each `MAN_REF_FRAME` is the CCSDS name of the frame of its delta-V, that of the propagation, so `ICRF` for a TLE or an osculating TEME spacecraft (#841), the default of `ImpulseManeuver.ToOpmManeuverParameters()`, a label given written as given (#763: `EME2000` whatever the frame before 11.0.0)
    - User-defined parameters support custom mission-specific data
 10. **Attitude Maneuvers**: When implementing attitude control:
    - Use `TriadAttitude` for fully-constrained orientation (eliminates roll ambiguity)

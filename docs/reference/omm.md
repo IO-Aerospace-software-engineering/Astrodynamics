@@ -110,7 +110,12 @@ naming the value and the validator warning.
 A term of the covariance (`CX_X` ... `CZ_DOT_Z_DOT`, km², km²/s, km²/s²) whose value in m², m²/s or m²/s², its product by
 1e6, is beyond the range of a `double` (above about 1.8e302) throws `OmmParseException` naming the keyword and the text,
 and `new CovarianceMatrix(...)` and its factories `ArgumentOutOfRangeException` naming the term
-([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)): `ToMatrixWithUnitConversion` gave ±Infinity before 11.0.0. `ToTle` throws `InvalidOperationException`
+([#729](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/729)): `ToMatrixWithUnitConversion` gave ±Infinity before 11.0.0.
+`CovarianceMatrix.ToStateCovariance(state)` gives the covariance in m², m²/s and m²/s² turned from its `COV_REF_FRAME`
+(`RTN`, `RSW`, `TNW`, the inertial and rotating versions of the last two, or a frame the library knows) into the frame of a state, such as the osculating state of the
+message's TLE, `omm.ToTle().ToOsculating()`, in TEME; without `COV_REF_FRAME` the state must be in the `REF_FRAME` of the
+message, the terms being returned as they are. The rules are those of [an OPM](opm.md#the-covariance)
+([#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). `ToTle` throws `InvalidOperationException`
 naming `MEAN_MOTION` and its value for a mean motion above the 99.99999999 rev/day its 11-character TLE field holds, as
 for a `NORAD_CAT_ID` or a `REV_AT_EPOCH` the TLE cannot represent; before 11.0.0 it threw the TLE's line-length
 `ArgumentException`, and above about 2.86e307 rev/day, where the conversion to rad/s and back overflowed, it returned a
@@ -145,6 +150,33 @@ nothing below its root was checked: an OMM with `ECCENTRICITY` -0.5 threw `Argum
 makes `Load` throw `OmmValidationException`; fix the document, or pass `new CcsdsReadOptions { ValidateSchema = false }` to read it without the
 schema step, where a keyword out of its range, as that `ECCENTRICITY`, throws `OmmParseException` since the fourth round
 (above). A valid document, the writer's output included, validates without a warning.
+
+### Documents nobody checked
+
+The three CCSDS readers (OMM, OPM, CDM) read a document from any source at a cost, in time and in memory, proportional to
+its size, and with no limit on its size or on its number of messages. Whatever `CcsdsReadOptions` asks, three documents are refused
+with the parse exception of the message (`OmmParseException`, `OpmParseException`, `CdmParseException`; `TryLoad` and
+`TryParse` return false):
+
+- a document that holds a document type declaration (`<!DOCTYPE ...>`), which NDM/XML does not use: no entity it
+  declares is expanded, and nothing it names is opened;
+- a document whose elements nest more than 64 deep, the root counting 1: a valid OMM, OPM or CDM has 7 levels, its
+  `ndm` included;
+- a document with an element or an attribute in a namespace whose name is longer than 1000 characters: the longest of a
+  valid message has 41. A namespace that is only declared is not refused.
+
+The schema check stops after 100 issues, or earlier once their messages hold more than 200000 characters; its last
+issue then says that the document may hold more. A document of fewer issues has them all, in the same order. Every
+message of an exception or of an issue is at most about 2000 characters: a longer one has the names, the namespaces and
+the values it quotes shortened to their ends, with the number of characters each had (`[... 50000 characters ...]`). The
+message of a validation exception holds the messages of its errors: the first three of an OMM or an OPM, and those of a
+CDM up to about 20000 characters, more than a hundred ordinary errors, the others counted. `ValidationResult` holds them all.
+
+The encoding that the XML declaration names is that of the bytes of a file. It is not read in a text given to `Parse`,
+whose characters are already decoded, so a text that starts with `<?xml version="1.0" encoding="utf-16"?>` is read with
+the schema check as without it. A file is read in UTF-16 or UTF-32 by its byte order mark or its first character,
+otherwise in the encoding its declaration names, in its first 64 kB, and in UTF-8 without one; an invalid byte of UTF-8,
+UTF-16 or UTF-32, a character cut at the end of the file included, is an error without a position.
 
 ### Content validation
 
