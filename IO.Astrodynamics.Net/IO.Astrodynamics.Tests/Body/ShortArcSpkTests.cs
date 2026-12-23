@@ -210,15 +210,43 @@ public sealed class ShortArcSpkTests : IDisposable
     [InlineData(120.0, 3)]
     public void AWindowOfAFewStatesWithoutAnImpulse_IsTheMotion(double step, int states)
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
-        double radius = 7.0e6, speed = System.Math.Sqrt(earth.GM / radius), length = (states - 1) * step;
-        var initial = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.6 * speed, 0.8 * speed), earth, Start, Frame.ICRF);
-        int naifId = -(8500 + 10 * (int)step + states);
-        var spacecraft = new Spacecraft(naifId, $"SHORT{-naifId}", 800.0, initial);
+        double length = (states - 1) * step;
+        var spacecraft = Build(-(8500 + 10 * (int)step + states), Start, out var initial);
         spacecraft.Propagate(new Window(Start, Start.AddSeconds(length + 200.0)), new PropagationOptions());
-        var window = new Window(Start.AddSeconds(100.0), TimeSpan.FromSeconds(length));
+        CheckWindow(spacecraft, initial, new Window(Start.AddSeconds(100.0), TimeSpan.FromSeconds(length)), step, states < 8 ? SpkArcs.FilledArcStates : states);
+    }
+
+    /// <summary>A window a little longer than 6 steps: 8 states, the last two so near that the file leaves one out (#858),
+    /// which made it an arc of 7. The first is the window of a solution, in TDB, over a run of 6 steps given in UTC, some
+    /// ticks longer than it (review of #1090).</summary>
+    [Fact]
+    public void AWindowALittleLongerThanSixSteps_IsTheMotion()
+    {
+        const double step = 120.0;
+        var start = new Time(2026, 1, 1, 0, 0, 0, scale: TimeScale.UTC);
+        var spacecraft = Build(-9401, start.ToTdb(), out var initial);
+        var solution = spacecraft.Propagate(new Window(start, start.AddSeconds(6.0 * step)), new PropagationOptions());
+        Assert.Equal(8, solution.Window.Sample(TimeSpan.FromSeconds(step), includeEnd: true).Count());
+        CheckWindow(spacecraft, initial, solution.Window, step, SpkArcs.FilledArcStates);
+
+        spacecraft = Build(-9402, Start, out initial);
+        spacecraft.Propagate(new Window(Start, Start.AddSeconds(1000.0)), new PropagationOptions());
+        CheckWindow(spacecraft, initial, new Window(Start, TimeSpan.FromSeconds(6.02 * step)), step, SpkArcs.FilledArcStates);
+    }
+
+    /// <summary>The same after a burn: the state after it, 6 states of the grid and the end of the window 2.4 s later.</summary>
+    [Fact]
+    public void AnArcWhoseEndIsNearTheGrid_IsTheMotion()
+    {
+        Check(-9403, 120.0, [0.0, 60.0, 300.0, 962.4], [16, 16, 16]);
+    }
+
+    // The SPK of a window without an impulse against prop2b_c from the initial state
+    private void CheckWindow(Spacecraft spacecraft, StateVector initial, in Window window, double step, int length)
+    {
+        int naifId = spacecraft.NaifId;
         var arc = Assert.Single(spacecraft.KernelArcs(window, TimeSpan.FromSeconds(step)));
-        Assert.Equal(states < 8 ? SpkArcs.FilledArcStates : states, arc.Length);
+        Assert.Equal(length, arc.Length);
 
         var file = new FileInfo(Path.Combine(_root.FullName, "window.bsp"));
         spacecraft.WriteEphemeris(file, window, TimeSpan.FromSeconds(step));
@@ -229,12 +257,12 @@ public sealed class ShortArcSpkTests : IDisposable
             const int samples = 200;
             for (int i = 0; i <= samples; i++)
             {
-                var epoch = window.StartDate.AddSeconds(length * i / samples);
+                var epoch = window.StartDate.AddSeconds(window.Length.TotalSeconds * i / samples);
                 var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, naifId, Frame.ICRF, Aberration.None);
                 worst = System.Math.Max(worst, (read.Position - TwoBody(initial, epoch).Position).Magnitude());
             }
 
-            _output.WriteLine($"MEASURE #1090 SPK - prop2b, step {step} s, a window of {states} states: {worst:E2} m");
+            _output.WriteLine($"MEASURE #1090 SPK - prop2b, step {step} s, a window of {window.Length.TotalSeconds:R} s, {length} states: {worst:E2} m");
             Assert.True(worst <= SpkAgainstProp2b, $"SPK - prop2b {worst:E2} m");
         }
         finally
