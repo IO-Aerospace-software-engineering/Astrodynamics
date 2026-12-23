@@ -20,7 +20,7 @@ public class EquinoctialElementsTests
     }
 
     /// <summary>
-    /// The text of the elements titles each of them, K included (#1039: <c>K 0.25</c> without its colon before 14.0.0).
+    /// The text of the elements titles each of them, K included (#1039: <c>K 0.25</c> without its colon before 13.1.0).
     /// </summary>
     [Fact]
     public void ToString_TitlesEveryElement()

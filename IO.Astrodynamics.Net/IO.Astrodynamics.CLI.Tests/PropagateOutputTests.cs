@@ -5,7 +5,7 @@ namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
 /// What <c>propagate</c> writes (#1037, choice C6 of the design of the machine output, decided by S. Guillet, 2026-12-20):
-/// in text its two lines of 13.x, then the spacecraft, the window, the step, each file and the option that loads the
+/// in text its two lines of 13.0.0, then the spacecraft, the window, the step, each file and the option that loads the
 /// export; in csv and json one record of the same fields, every path absolute. The export directory
 /// <c>&lt;output&gt;/Mission&lt;name&gt;_Scenario&lt;name&gt;</c> holds one spacecraft, and its SPK covers exactly the window.
 /// </summary>
@@ -47,7 +47,7 @@ public class PropagateOutputTests
     }
 
     /// <summary>
-    /// The text: the identifier and the output first, as in 13.x, then one line per field, the window in the scale of
+    /// The text: the identifier and the output first, as in 13.0.0, then one line per field, the window in the scale of
     /// <c>--begin</c>, and the export directory to load.
     /// </summary>
     [Fact]

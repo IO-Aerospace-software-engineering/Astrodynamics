@@ -2,7 +2,7 @@ namespace IO.Astrodynamics.CLI.Tests;
 
 /// <summary>
 /// <c>time-converter &lt;epoch&gt; --to tdb|tt|tai|utc|gps|local --as iso|jd|seconds</c> (D3.7 of #668, decided by
-/// S. Guillet, 2026-11-19; <c>--as</c> was <c>--format</c> before 14.0.0, #1041), TDB and ISO by default,
+/// S. Guillet, 2026-11-19; <c>--as</c> was <c>--format</c> before 13.1.0, #1041), TDB and ISO by default,
 /// <c>-t -u -l -j -e -d</c> their aliases, and <c>--format text|csv|json</c>, the output format of every command (#1041). The expected values are
 /// the definitions of the scales: 2017-01-01T00:00:00Z is TAI 00:00:37 (TAI − UTC = 37 s), TT = TAI + 32.184 s,
 /// GPS = TAI − 19 s; J2000 is 2000-01-01T12:00:00 and JD 2451545.0 of each scale.
@@ -182,7 +182,7 @@ public class TimeConverterOptionsTests
     }
 
     /// <summary>
-    /// A form given to <c>--format</c>, which took iso, jd or seconds before 14.0.0, is an input error naming <c>--as</c>
+    /// A form given to <c>--format</c>, which took iso, jd or seconds before 13.1.0, is an input error naming <c>--as</c>
     /// (#1041, decided by S. Guillet, 2026-12-20: no forwarder), in any case; another value the error of every command.
     /// </summary>
     [Theory]
@@ -194,7 +194,7 @@ public class TimeConverterOptionsTests
         using (Configuration.Lock())
         {
             Assert.Equal(
-                $"Error: --format: '{form}' is a form of the epoch, given with --as since 14.0.0 (--as {form}); --format takes text, csv or json.{Environment.NewLine}",
+                $"Error: --format: '{form}' is a form of the epoch, given with --as since 13.1.0 (--as {form}); --format takes text, csv or json.{Environment.NewLine}",
                 CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", given));
             Assert.Equal($"Error: --format: 'xml' is not one of text, csv, json.{Environment.NewLine}",
                 CliRun.Fails(2, "time-converter", "2024-01-01T00:00:00Z", "--format", "xml"));

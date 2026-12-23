@@ -538,7 +538,7 @@ is an input error, exit code 2, that names `--as`, no alias kept:
 
 ```text
 $ astro time-converter 2024-01-01T00:00:00Z --format jd
-Error: --format: 'jd' is a form of the epoch, given with --as since 14.0.0 (--as jd); --format takes text, csv or json.
+Error: --format: 'jd' is a form of the epoch, given with --as since 13.1.0 (--as jd); --format takes text, csv or json.
 ```
 
 ## Known limitations
@@ -554,7 +554,7 @@ On Windows a standard output closed by its reader is not detected: the tool writ
 ignores a closed pipe, so every command ends with its own exit code, not 141, and `ephemeris` and `orientation` read the
 rest of their rows, within `--max-rows` ([The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)).
 
-## Migrating from 13.x
+## Migrating from 13.0.0
 
 Each change of the next release that a script or a program reading the tool can meet, and what to do (the entries
 marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)):
@@ -568,7 +568,7 @@ marked **Breaking** in the [changelog](../contributing/versioning.md#unreleased)
 | `propagate` refuses an initial position inside its centre, exit code 2 ([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032)) | Give the lengths with their unit (`7000km`) or in metres |
 | `propagate` warns on the standard error of a periapsis below the surface of its centre, exit code 0 ([#1032](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1032)) | Tell a success by the exit code, not by an empty standard error |
 | An option that takes one value given twice is an input error, exit code 2 ([#1033](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1033); [Options](#options)) | Give each option once |
-| An epoch without `Z`, an offset or a scale tag is refused, exit code 2 ([#1040](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1040); [Objects, values, epochs and steps](#objects-values-epochs-and-steps)) | Append `Z` for UTC, or the tag `TDB` for the reading of 13.x (`2024-01-01T00:00:00 TDB`) |
+| An epoch without `Z`, an offset or a scale tag is refused, exit code 2 ([#1040](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1040); [Objects, values, epochs and steps](#objects-values-epochs-and-steps)) | Append `Z` for UTC, or the tag `TDB` for the reading of 13.0.0 (`2024-01-01T00:00:00 TDB`) |
 | `ephemeris` and `orientation` refuse more than 1000000 rows, exit code 2 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [The rows of ephemeris and orientation](#the-rows-of-ephemeris-and-orientation)) | Give `--max-rows none` or a larger step |
 | `ephemeris` and `orientation` write the rows read before a failed read, exit code 1 ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043)), and leave the json array unterminated ([Output](#output)) | Read the exit code, not an empty output, to tell a failure |
 | A standard output its reader closed ends the command with exit code 141, on Linux and macOS ([#1043](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1043); [Output](#output)) | Under `set -o pipefail`, accept 141 for a pipeline into `head`, or read the whole output |

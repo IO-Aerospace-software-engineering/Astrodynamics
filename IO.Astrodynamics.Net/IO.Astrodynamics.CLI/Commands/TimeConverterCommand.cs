@@ -17,7 +17,7 @@ public class TimeConverterCommand
 
     /// <summary>
     /// Converts an epoch to a time scale and writes it in a form (D3.7 of #668, decided by S. Guillet, 2026-11-19):
-    /// <c>--to tdb|tt|tai|utc|gps|local</c> and <c>--as iso|jd|seconds</c> (<c>--format iso|jd|seconds</c> before 14.0.0,
+    /// <c>--to tdb|tt|tai|utc|gps|local</c> and <c>--as iso|jd|seconds</c> (<c>--format iso|jd|seconds</c> before 13.1.0,
     /// #1041), TDB and ISO by default; <c>-t</c>, <c>-u</c>, <c>-l</c>, <c>-j</c>, <c>-e</c> and <c>-d</c> are aliases of
     /// <c>--to tdb</c>, <c>--to utc</c>, <c>--to local</c>, <c>--as jd</c>, <c>--as seconds</c> and <c>--as iso</c>. Local is
     /// the calendar of the machine's zone, written in ISO only. A Julian date is written <c>n JD TAG</c> and seconds
@@ -70,12 +70,12 @@ public class TimeConverterCommand
     }
 
     /// <summary>
-    /// The explanation of a form given to <c>--format</c>, which took iso, jd or seconds before 14.0.0 (#1041): the option
+    /// The explanation of a form given to <c>--format</c>, which took iso, jd or seconds before 13.1.0 (#1041): the option
     /// that takes it now; null for any other value.
     /// </summary>
     internal static string FormerFormat(string value) =>
         value is "iso" or "jd" or "seconds"
-            ? $"'{value}' is a form of the epoch, given with --as since 14.0.0 (--as {value}); --format takes text, csv or json."
+            ? $"'{value}' is a form of the epoch, given with --as since 13.1.0 (--as {value}); --format takes text, csv or json."
             : null;
 
     private static void Convert(string epoch, bool toTDB, bool toUTC, bool toLocal, bool toJulian, bool toSecondsFromJ2000, bool toDateTime,

@@ -442,7 +442,7 @@ namespace IO.Astrodynamics.OrbitalParameters
             return !Equals(left, right);
         }
 
-        /// <summary>The epoch, the six elements and the frame, each after its title (<c>K</c> without its colon before 14.0.0, #1039).</summary>
+        /// <summary>The epoch, the six elements and the frame, each after its title (<c>K</c> without its colon before 13.1.0, #1039).</summary>
         public override string ToString()
         {
             return $"Epoch : {Epoch.ToString()} P : {P} F : {F} G : {G} H : {H} K : {K} L0 : {L0} Frame : {Frame.Name}";
