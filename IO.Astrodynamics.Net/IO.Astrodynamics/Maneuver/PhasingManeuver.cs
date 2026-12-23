@@ -24,7 +24,8 @@ namespace IO.Astrodynamics.Maneuver
     /// A burn at the osculating apogee of a nearly circular orbit perturbed by J2 takes the radius of the state for r_p
     /// (#1054). The motion of the target from the epoch of its orbit, and of both during the N revolutions, is the two-body
     /// one: perturbations move the rendezvous, and a target orbit given at the epoch of the burn brings the median miss
-    /// down, not every miss. A precise rendezvous under J2 is targeted by the caller, on propagations.
+    /// down, not every miss. It is a first estimate (decided by S. Guillet, 2026-12-23): a precise rendezvous under J2 is a
+    /// <see cref="DeltaVManeuver"/> corrected by the caller on propagations.
     /// The hold of the maneuver is set to 0.9 N T₂ when a run executes it: the last run's value, 0 before and after the
     /// re-arm of the next run (decision 51 of #668, decided by S. Guillet, 2026-11-23: before 11.0.0 a constructor took a
     /// hold that the burn replaced, and the computed one was left for good, #784).

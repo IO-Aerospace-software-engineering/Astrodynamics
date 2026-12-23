@@ -318,11 +318,16 @@ targets whose osculating orbit has the size, the eccentricity and the plane of t
 | Perigee of 42 164 km, e = 0.1 (96) | 16 km, 177 km | 12 km, 109 km | 2.9 km, 98 km |
 | Perigee of 42 164 km, e = 0.5 (96) | 85 km, 653 km | 99 km, 363 km | 35 km, 385 km |
 
-What remains is not in the target: the osculating period at the burn is not the mean one under J2, for the spacecraft and the
-target alike. The maneuver is a two-body rendezvous, tens of kilometres off in low orbit with J2: 685 of the 1152 burns end
-nearer the target than in 13.1.0, 948 with the target given at the burn. One burn along the velocity could come within 0.5 km
-(median) of these targets in low orbit, but its ΔV is found by propagating both, which the maneuver does not do: for a precise
-rendezvous, target it yourself, with a [`DeltaVManeuver`](#deltavmaneuver) corrected on propagations of the two.
+**A first estimate, not a precise rendezvous.** The maneuver is a two-body rendezvous (decided by S. Guillet, 2026-12-23), tens
+of kilometres off in low orbit with J2. In case 019 of the conformance suite (a = 7000 km, a target 10° ahead, three
+revolutions, spacecraft and target both propagated in the field) the spacecraft ends 47 km from its target when the orbit of the target is
+known at the burn, and about 350 km when it is given at the start of the run, half an hour before the burn. So give the target
+near the burn, and for a precise rendezvous correct a [`DeltaVManeuver`](#deltavmaneuver) on propagations of the two.
+
+What remains with the target given at the burn is the osculating period, which is not the mean one under J2, for the spacecraft and
+the target alike. In the table 685 of the 1152 burns end nearer the target than in 13.1.0, 948 with the target given at the burn; one
+burn along the velocity could come within 0.5 km (median) of these targets in low orbit, but its ΔV is found by propagating
+both, which the maneuver does not do.
 
 Before 13.1.1 the maneuver took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target
 ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): exact only for a target on the orbit of the
