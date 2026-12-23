@@ -371,7 +371,9 @@ the states with the stage labels of the propagation and the steps the step contr
 `maneuver_epoch_s` 8.0e-7 s (8.0e-4), `maneuver_position_km` 6.0 mm (0.0060), `maneuver_delta_v_km_s` 1.1e-3 mm/s
 (0.0011), `maneuver_mass_kg` 3.2e-7 kg (3.2e-4, 008), `propagator_position_km` 31.4 mm and `propagator_velocity_km_s`
 0.034 mm/s (0.031 and 0.034), and per case 0.0018 (002), 0.0040 (003), 0.0022 (004), 0.0016 (005), 0.0027 (006, 007),
-0.034 (008), 0.0034 (009), 0.0026 (011) and 0.011 (012).
+0.034 (008), 0.0034 (009), 0.0026 (011) and 0.011 (012). 008 measured again with
+[#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066) (Release, Linux, 2026-12-23), whose burn is
+at the distance of the spacecraft itself to the target orbit: `propagator_position_km` 35.9 mm (0.036) before it.
 
 | Key | Worst delta | Ratio | Case and output |
 |-----|-------------|-------|-----------------|
@@ -379,8 +381,8 @@ the states with the stage labels of the propagation and the steps the step contr
 | `maneuver_position_km` | 6.8 mm | 0.0068 | 008, `burns[align].position_km` |
 | `maneuver_delta_v_km_s` | 8.0e-4 mm/s | 8.0e-4 | `maneuver_24h_leo_pm_gto_012`, `burns[raise].delta_v_km_s` |
 | `maneuver_mass_kg` | 2.4e-8 kg | 2.4e-5 | `maneuver_24h_leo_pm_combined_010`, `burns[combined].mass_after_kg` |
-| `propagator_position_km` | 35.9 mm | 0.036 | 008, `final_x_km` |
-| `propagator_velocity_km_s` | 0.040 mm/s | 0.040 | 008, `final_vx_km_s` |
+| `propagator_position_km` | 36.8 mm | 0.037 | 008, `final_x_km` |
+| `propagator_velocity_km_s` | 0.041 mm/s | 0.041 | 008, `final_vx_km_s` |
 | `lambert_velocity_km_s` | 4.2e-3 mm/s | 0.0042 | `lambert_10800s_0rev_002`, `v2_km_s` |
 
 | Case | Largest ratio | Output |
@@ -392,7 +394,7 @@ the states with the stage labels of the propagation and the steps the step contr
 | `maneuver_24h_leo_pm_lower_005` | 0.0023 | `burns[lower].position_km` |
 | `maneuver_24h_leo_pm_plane_006` | 0.0034 | `burns[plane].position_km` |
 | `maneuver_24h_leo_grav10_plane_007` | 0.0034 | `burns[plane].position_km` |
-| `maneuver_24h_leo_pm_apsidal_008` | 0.040 | `final_vx_km_s` |
+| `maneuver_24h_leo_pm_apsidal_008` | 0.041 | `final_vx_km_s` |
 | `maneuver_24h_leo_pm_phasing_009` | 0.0027 | `burns[restore].position_km` |
 | `maneuver_24h_leo_pm_combined_010` | 0.0024 | `burns[combined].position_km` |
 | `maneuver_24h_leo_grav10_chain_011` | 0.0018 | `burns[raise_periapsis].position_km` |

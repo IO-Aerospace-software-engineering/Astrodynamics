@@ -322,8 +322,9 @@ positive at each crossing and at each closest approach without a crossing; the r
 **A target orbit that is not reached** leaves the maneuver in the plan, not executed, as an apsis never reached does: look
 for it in `PropagationSolution.Maneuvers`. Two orbits that touch without crossing count as reached when the closest approach
 is within 1e-8 of the radius, 7 cm in low Earth orbit. The closest approach is that of the integrated trajectory: with
-`VVIntegrator` at a thousandth of the period the periapsis is off by 1e-5 to 1e-4 of the radius, so a target tangent there is not
-reached; use `RK78Integrator` for tangent orbits.
+`VVIntegrator` at a thousandth of the period the periapsis is too high by 4e-7 to 1e-4 of the radius, so a target that touches
+the orbit there from the inside is not reached, and one that touches it from the outside is, its semi-major axis off by up to
+0.4 km about the Moon; use `RK78Integrator` for tangent orbits.
 
 **Precision.** `RK78Integrator` burns on the target orbit: over 880 orbits of the Earth with EGM2008 to degree 10, of the
 Moon and of Mars, of eccentricities from 0 to 0.8, the semi-major axis is that of the target within 1.3e-4 m and the
