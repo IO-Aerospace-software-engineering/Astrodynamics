@@ -60,10 +60,23 @@ namespace IO.Astrodynamics.Maneuver
         public override CrossingDirection EventCrossingDirection => CrossingDirection.PositiveToNegative;
 
         /// <summary>
-        /// Apogee must be nearly aligned with ascending node (dot product > 0.9).
+        /// The sine of the inclination below which an orbit has no node to wait for: 0.006°, the burn at most at that
+        /// latitude. An equatorial orbit leaves the equator of the frame by about as much in a few revolutions of a low
+        /// Earth orbit, the equator of date being inclined on it.
         /// </summary>
-        public override bool CheckPreconditions(StateVector state) =>
-            System.Math.Abs(state.ApogeeVector().NormalizeOrZero().Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
+        private const double EquatorialThreshold = 1e-4;
+
+        /// <summary>
+        /// Apogee must be nearly aligned with a node, ascending or descending (dot product > 0.9), except on an equatorial
+        /// orbit, prograde or retrograde, which every point is a node of: before 13.1.1 the maneuver never burned there
+        /// (#1067).
+        /// </summary>
+        public override bool CheckPreconditions(StateVector state)
+        {
+            var normal = state.SpecificAngularMomentum().NormalizeOrZero();
+            return normal.X * normal.X + normal.Y * normal.Y <= EquatorialThreshold * EquatorialThreshold ||
+                   System.Math.Abs(state.ApogeeVector().NormalizeOrZero().Dot(state.AscendingNodeVector().NormalizeOrZero())) > 0.9;
+        }
 
         /// <inheritdoc />
         /// <remarks>

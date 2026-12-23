@@ -22,9 +22,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             TestKernels.EnsureSolarSystem();
         }
 
-        // The relative agreement of the target conic's perigee with min(target, apogee), worst: 1.77e-16 on Linux x64,
-        // Windows x64 and macOS arm64 alike (CI run 43595588856, 2026-11-14); twice that
-        private const double TargetPerigeeRelative = 3.6e-16;
+        // The relative agreement of the apsis opposite to the burn with its target: twice the worst, 5.30e-16
+        private const double TargetPerigeeRelative = 1.1e-15;
 
         // The relative agreement of |ΔV| with the closed form of a combined burn at an apsis on the line of nodes, worst:
         // 4.97e-16 on Linux x64, Windows x64 and macOS arm64 alike (CI run 43595588856, 2026-11-14); twice that
@@ -52,25 +51,22 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         }
 
         /// <summary>
-        /// The target orbit carries its own perigee: q = a(1 − e) exactly, which is min(target, apogee), the conic whose apsides
-        /// are the current apogee and the target radius (#677). It carried the current orbit's perigee (6 678 000 m) as a
-        /// cached radius.
+        /// After the burn at the apogee the opposite apsis, 2a − r with a from vis-viva, is the target radius, above the burn,
+        /// below it or equal to it (#677).
         /// </summary>
         [Theory]
         [InlineData(42164000.0, false)] // above the apogee
         [InlineData(6600000.0, false)] // below it
         [InlineData(0.0, true)] // equal to it
-        public void ComputeTargetOrbit_PerigeeIsTheTargetConics(double targetRadius, bool equalToApogee)
+        public void OrbitAfterTheBurn_HasTheTargetApsis(double targetRadius, bool equalToApogee)
         {
             var (state, maneuver) = AtApogee(targetRadius, equalToApogee);
-            var target = maneuver.ComputeTargetOrbit(state);
-            double apogee = state.ApogeeVector().Magnitude();
-            double expected = System.Math.Min(maneuver.TargetPerigeeRadius, apogee);
-
-            Assert.Equal(target.SemiMajorAxis() * (1.0 - target.Eccentricity()), target.PerigeeRadius());
-            double relative = System.Math.Abs(target.PerigeeRadius() - expected) / expected;
-            _output.WriteLine($"MEASURE #677 combined target perigee {maneuver.TargetPerigeeRadius}: {target.PerigeeRadius():R} m against {expected:R} m, relative {relative:E2}");
-            Assert.True(relative <= TargetPerigeeRelative, $"target perigee {target.PerigeeRadius():R} m, min(target, apogee) {expected:R} m, relative {relative:E3}");
+            var velocity = state.Velocity + maneuver.ComputeDeltaV(state);
+            double radius = state.Position.Magnitude();
+            double opposite = 2.0 / (2.0 / radius - velocity.Dot(velocity) / state.Observer.GM) - radius;
+            double relative = System.Math.Abs(opposite - maneuver.TargetPerigeeRadius) / maneuver.TargetPerigeeRadius;
+            _output.WriteLine($"MEASURE #677 combined apsis after the burn {maneuver.TargetPerigeeRadius}: relative {relative:E2}");
+            Assert.True(relative <= TargetPerigeeRelative, $"opposite apsis {opposite:R} m, target {maneuver.TargetPerigeeRadius:R} m, relative {relative:E3}");
         }
 
         /// <summary>
