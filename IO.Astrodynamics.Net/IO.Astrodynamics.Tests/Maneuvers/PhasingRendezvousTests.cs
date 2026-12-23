@@ -15,7 +15,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 
 /// <summary>
 /// The phasing toward a target orbit: N periods of the phasing orbit are the time the target takes on its own orbit to come
-/// back to the direction of the burn, whatever its size, shape and inclination, the equatorial ones included. Before 13.1.1
+/// back to the direction of the burn, whatever its size, shape and inclination, the equatorial ones included. Before 13.2.0
 /// the time was that of the spacecraft's orbit and the speed before the burn that of the target's, which holds only for a target
 /// on the orbit of the spacecraft.
 /// </summary>

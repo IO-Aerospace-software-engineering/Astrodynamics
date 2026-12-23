@@ -329,7 +329,7 @@ the target alike. In the table 685 of the 1152 burns end nearer the target than 
 burn along the velocity could come within 0.5 km (median) of these targets in low orbit, but its ΔV is found by propagating
 both, which the maneuver does not do.
 
-Before 13.1.1 the maneuver took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target
+Before 13.2.0 the maneuver took the time of the return from the orbit of the spacecraft and the speed before the burn from that of the target
 ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)): exact only for a target on the orbit of the
 spacecraft, it missed a target whose semi-major axis is 10 km larger, in two-body motion, by up to 530 km for e ≤ 0.01, 640 km at
 e = 0.1 and 1800 km at e = 0.5 (N from 1 to 3).
