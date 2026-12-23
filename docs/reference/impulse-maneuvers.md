@@ -362,7 +362,7 @@ date is inside the propagated window and can no longer happen stops the run with
 | Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude | `PrecedingWindowEndsAfterDate` |
 | Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns | `PrecedingWindowEndsAfterDate` |
 | Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run | `PrecedingManeuverNotExecuted` |
-| At the end of the window, behind a maneuver whose own window ends there or up to 4 ms after, which the run does not reach | At the end of the run | `PrecedingWindowEndsAfterDate` |
+| At the end of the window, behind a burn there, however short: the run ends with the first one | At the end of the run | `PrecedingWindowEndsAfterDate` |
 | Passed by an `IIntegrator` outside the library, which did not evaluate the burn before it or ended before it | At that evaluation, or at the end of the run | `IntegratorMissedDate` |
 
 The exception (since 13.2.0, [#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)) derives from `InvalidOperationException`, the type of 13.1.0,
@@ -398,7 +398,9 @@ an error: the burn stays in the plan, not executed, as every maneuver, and a lon
 
 A window that ends up to 4 ms after the date delays the burn to its end instead (decided by S. Guillet, 2026-12-23). Holds count TT seconds about the Earth and
 TDB seconds elsewhere (#547), so an attitude held up to the date ends beside it when the date is in the other scale: TDB − TT
-varies by at most 3.4 ms, 0.05 ms over three days. `VVIntegrator` executing a burn up to a step late moves the end of its
+varies by at most 3.4 ms, 0.05 ms over three days. When that end is at the end of the propagated window or after it, the
+burn is at the end of the window ([#1085](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1085); 13.1.0 refused it), so an attitude held for the
+whole window can be followed by a burn at its end. `VVIntegrator` executing a burn up to a step late moves the end of its
 hold as much: leave a step between that end and the next date.
 
 ## Maneuver Plan

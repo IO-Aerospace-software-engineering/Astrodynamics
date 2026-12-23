@@ -157,26 +157,45 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// A hold up to the end of the window can end a few ticks after it, and one up to a date in another time scale up to
+    /// <see cref="LateToleranceTicks"/> after: the run never reached that gate, and refused a date inside the window
+    /// (#1085). The last tick of the window, so that its end, whatever the rounding of its label, is after the gate.
+    /// </remarks>
+    internal override void OpenGateBeforeTheEnd(in Time windowEnd)
+    {
+        var last = windowEnd.ToTdb().Add(TimeSpan.FromTicks(-1));
+        if (PropagationGate is { } gate && gate > last && TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)
+        {
+            SetPropagationGate(last);
+        }
+    }
+
+    /// <inheritdoc />
     internal override void CheckNotMissed(in Time windowEnd, Maneuver waitedFor)
     {
         if (TicksSinceEpoch(windowEnd) >= -LabelToleranceTicks)
         {
-            bool integrator = ReferenceEquals(waitedFor, this);
-            // The burn itself was searched for, but its gate, up to 4 ms after its date, did not open before the end: the window
-            // of the maneuver before it prevented it, not the integrator (review of #1080)
-            var gate = integrator && PropagationGate is { } end && end.ToTdb().DateTime >= windowEnd.ToTdb().DateTime ? PropagationGate : null;
-            var preceding = gate.HasValue ? Preceding() : null;
+            bool searched = ReferenceEquals(waitedFor, this);
+            // A burn at the very end leaves no time to search for this one, though its window ends within the tolerance of the
+            // date: that burn prevents it, not the integrator (review of #1080). A hold no longer does (#1085)
+            if (searched && Preceding() is ImpulseManeuver { ManeuverWindow: { } window } burn && window.EndDate > windowEnd)
+            {
+                throw new MissedManeuverException(
+                    $"{Description} was not executed: the window of the {burn.GetType().Name} before it in the plan ends at {Labelled(window.EndDate)}, " +
+                    $"after the propagated window, which ends at {Labelled(windowEnd)}. End the window after both, or make them one burn.", this,
+                    MissedManeuverReason.PrecedingWindowEndsAfterDate, burn, Labelled(window.EndDate));
+            }
+
             throw new MissedManeuverException(
                 $"{Description} was not executed, and its date is inside the propagated window, which ends at {Labelled(windowEnd)}" +
-                (integrator
+                (searched
                     // An IIntegrator outside the library labels its steps in TDB seconds, whatever the time argument of the run
                     ? ": the integrator ended before it. End the window after the date."
                     : $": it waited for the {waitedFor.GetType().Name} before it in the plan, which was not executed. " +
                       "Order the plan by date, or take that maneuver out of it."), this,
-                preceding != null ? MissedManeuverReason.PrecedingWindowEndsAfterDate
-                    : integrator ? MissedManeuverReason.IntegratorMissedDate
-                    : MissedManeuverReason.PrecedingManeuverNotExecuted,
-                preceding ?? (integrator ? null : waitedFor), preceding != null ? Labelled(gate.Value) : null);
+                searched ? MissedManeuverReason.IntegratorMissedDate : MissedManeuverReason.PrecedingManeuverNotExecuted,
+                searched ? null : waitedFor);
         }
     }
 

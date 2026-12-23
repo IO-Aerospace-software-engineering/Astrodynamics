@@ -45,12 +45,12 @@ public class MissedManeuverExceptionTests
         ? new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } }
         : new PropagationOptions();
 
-    private static Spacecraft Craft(int naifId, int body = 399, TimeSystem.Time? epoch = null)
+    private static Spacecraft Craft(int naifId, int body = 399)
     {
         var center = new CelestialBody(body);
         double radius = body == 399 ? 7.0e6 : 1.9e6;
         double speed = System.Math.Sqrt(center.GM / radius);
-        var state = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, System.Math.Sqrt(0.51) * speed), center, epoch ?? Start, Frames.Frame.ICRF);
+        var state = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, System.Math.Sqrt(0.51) * speed), center, Start, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(naifId, $"MISSED{-naifId}", 800.0, state);
         spacecraft.AddEngine(new Engine("Engine", Isp, FuelFlow, spacecraft.AddFuelTank(new FuelTank("Tank", 300.0, 200.0))));
         return spacecraft;
@@ -147,42 +147,35 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ADateAtTheEnd_BehindAWindowThatEndsThereOrJustAfter(int body, bool verlet)
+    public void ASecondBurnAtTheEnd_NamesTheFirstOne(int body, bool verlet)
     {
-        // Within the 4 ms a date accepts, the burn waits for the end of the hold, which the run does not reach: the hold is the
-        // cause, not the integrator (review of #1080)
+        // Burns of a few milliseconds, within the 4 ms a date accepts: the first leaves no time to search for the second, and
+        // the message named the integrator (review of #1080). A hold that ends at the end does not prevent a burn (#1085).
+        // Where the label of the first burn is the tick before the end, there is time for both, and both are executed
         var end = TwoHours.EndDate;
-        foreach (double late in new[] { 1e-3, 3e-3 })
+        DeltaVManeuver Short() => new(end, new Vector3(0.0, 0.005, 0.0), DeltaVAxes.Rtn);
+        DeltaVManeuver first = Short(), second = Short();
+        var spacecraft = Craft(-77110, body);
+        spacecraft.SetManeuvers(first, second);
+        MissedManeuverException error;
+        try
         {
-            var nadir = new NadirAttitude(Start, TimeSpan.FromSeconds(7200.0 + late));
-            var error = Missed(Craft(-77110, body), Options(verlet), nadir, Burn(7200.0));
-            Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
-            Assert.Same(nadir, error.BlockingManeuver);
-            Assert.InRange((error.BlockingWindowEnd!.Value - end).TotalSeconds - late, -2e-6, 2e-6);
+            var solution = spacecraft.Propagate(TwoHours, Options(verlet));
+            Assert.Equal([first, second], solution.Maneuvers.Select(x => x.Definition));
+            Assert.All(solution.Maneuvers, x => Assert.Equal(0.005, x.DeltaV.Magnitude(), 1e-12));
+            return;
+        }
+        catch (MissedManeuverException missed)
+        {
+            error = missed;
         }
 
-        // A hold of the length of the window: the burn is executed, or the hold is named when the rounding of the labels or
-        // TDB - TT ends it a few ticks after the window
-        for (int month = 1; month <= 12; month++)
-        {
-            foreach (var scale in new[] { TimeScale.UTC, TimeScale.TDB })
-            {
-                var window = new Window(new TimeSystem.Time(2026, month, 1, 0, 0, 0, scale: scale), TimeSpan.FromHours(2.0));
-                var spacecraft = Craft(-77111, body, window.StartDate);
-                var hold = new NadirAttitude(window.StartDate, TimeSpan.FromHours(2.0));
-                spacecraft.SetManeuvers(hold, new DeltaVManeuver(window.EndDate, new Vector3(0.0, DeltaV, 0.0), DeltaVAxes.Rtn));
-                try
-                {
-                    Assert.Equal(2, spacecraft.Propagate(window, Options(verlet)).Maneuvers.Count);
-                }
-                catch (MissedManeuverException error)
-                {
-                    Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
-                    Assert.Same(hold, error.BlockingManeuver);
-                    Assert.InRange((error.BlockingWindowEnd!.Value - window.EndDate).TotalSeconds, -1e-7, 1e-5);
-                }
-            }
-        }
+        Assert.Same(second, error.Maneuver);
+        Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
+        Assert.Same(first, error.BlockingManeuver);
+        Assert.InRange((error.BlockingWindowEnd!.Value - end).TotalSeconds, 1e-4, 4e-3);
+        Assert.Contains("the window of the DeltaVManeuver before it in the plan ends at", error.Message);
+        Assert.DoesNotContain("integrator", error.Message);
     }
 
     [Fact]

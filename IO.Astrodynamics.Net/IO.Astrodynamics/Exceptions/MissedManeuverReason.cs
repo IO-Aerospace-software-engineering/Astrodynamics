@@ -16,7 +16,7 @@ public enum MissedManeuverReason
     /// <summary>
     /// The window of the maneuver right before it in the plan (<see cref="MissedManeuverException.BlockingManeuver"/>), its
     /// thrust and its hold, ends after the date (<see cref="MissedManeuverException.BlockingWindowEnd"/>); a plan out of order
-    /// included, and a window that ends at the end of the propagated window or just after it, for a date there.
+    /// included, and a burn at the end of the propagated window, for a second burn there.
     /// </summary>
     PrecedingWindowEndsAfterDate,
 

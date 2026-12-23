@@ -1378,6 +1378,7 @@ public abstract class PropagatorBase : IPropagator
     private ManeuverEventDetector NewRunDetector(ImpulseManeuver impulse)
     {
         impulse.RunStart = Window.StartDate;
+        impulse.OpenGateBeforeTheEnd(Window.EndDate);
         var detector = new ManeuverEventDetector(impulse);
         _runDetectors.Add(detector);
         return detector;
