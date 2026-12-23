@@ -130,7 +130,7 @@ internal static class VariationalReplay
                 for (int s = 0; s < segments.Count; s++)
                 {
                     var segment = segments[s];
-                    if (s > 0 && timeArgument.SecondsBetween(segment.BaseEpoch, end) < 0.0)
+                    if (s > 0 && !Reaches(timeArgument, segment, end))
                         break;
 
                     var context = segment.Context ??
@@ -176,7 +176,7 @@ internal static class VariationalReplay
 
                     // The values at the event that ends the segment become the entry values of the next one, evaluated
                     // as the propagator did, by a shortened step at the event time
-                    if (s + 1 < segments.Count && timeArgument.SecondsBetween(segments[s + 1].BaseEpoch, end) >= 0.0 &&
+                    if (s + 1 < segments.Count && Reaches(timeArgument, segments[s + 1], end) &&
                         segment.EventTime is { } eventTime)
                     {
                         entryY = new double[equations.YLength];
@@ -188,6 +188,13 @@ internal static class VariationalReplay
         }
 
         return replayed;
+    }
+
+    // Whether the end of the replay is at or after the base of a segment, as the reads of a solution pick it (#1053)
+    private static bool Reaches(PropagationTimeArgument timeArgument, PropagationSegment segment, in Time end)
+    {
+        double t = timeArgument.SecondsBetween(segment.BaseEpoch, end);
+        return t >= 0.0 || PropagationSolution.IsBase(segment, end, ref t);
     }
 
     // Q⁺ = Q⁻ + B L_e Bᵀ, B = [0 ; I]: the execution error of a burn on the velocity block (C5, model of Gates), as the

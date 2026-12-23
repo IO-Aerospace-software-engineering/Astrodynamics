@@ -310,8 +310,8 @@ public sealed class PropagationSolution
     /// the instant asked from the stored end of the last step, without its extension (#980, <see cref="InEndBand"/>).
     /// </para>
     /// <para>
-    /// At a maneuver, the state after the maneuver is returned for epochs at or after it. Before the solution, its
-    /// first state; after it, its last state.
+    /// At a maneuver, the state after the maneuver is returned for epochs at or after it, the epoch of the maneuver in any
+    /// time scale included (#1053). Before the solution, its first state; after it, its last state.
     /// </para>
     /// <para>
     /// The epoch may be in any time scale: an epoch and its conversion to another frame read the same instant, to the
@@ -660,8 +660,9 @@ public sealed class PropagationSolution
     /// Each segment base is converted once to the time argument (<see cref="PropagationTimeArgument.InstantOf"/>) and each
     /// epoch once, the seconds between them the difference of
     /// <see cref="PropagationTimeArgument.SecondsBetween(in Time, in Time)"/>, so they are its seconds bit for bit. The
-    /// segment of <see cref="SegmentAt"/> is the last one whose base is at or before the epoch: the reader moves to the
-    /// next segment while the epoch is at or after its base, the bases being in order. The step is searched forward from
+    /// segment of <see cref="SegmentAt"/> is the last one whose base is at or before the epoch, or is the epoch
+    /// (<see cref="IsBase"/>, #1053): the reader moves to the next segment while that holds for it, the bases being in
+    /// order. The step is searched forward from
     /// the step of the read before (<see cref="PropagationSegment.FindStepIndex(double, int)"/>, the same index). An epoch
     /// before the segment of the read before, out of order, is located from scratch.
     /// </remarks>
@@ -749,7 +750,7 @@ public sealed class PropagationSolution
                 while (segment + 1 < _bases.Length)
                 {
                     double next = _argument.SecondsBetween(_bases[segment + 1], instant);
-                    if (!(next >= 0.0))
+                    if (!(next >= 0.0 || IsBase(segments[segment + 1], epoch, ref next)))
                         break;
 
                     segment++;
@@ -1150,6 +1151,23 @@ public sealed class PropagationSolution
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="epoch"/> is the base of <paramref name="segment"/>, the same instant whatever its scale
+    /// (<see cref="Time.Equals(Time)"/>), when its seconds <paramref name="t"/> from that base are below zero, then set to
+    /// zero (#1053, approved by S. Guillet, 2026-12-23): the base is the TDB label of an impulse, and the label of the same
+    /// instant in UTC, TT, TAI or GPS is rounded to its own tick, so its seconds from the base fall up to a tick before zero
+    /// about half of the time. Such an epoch read the segment before, the state before the impulse.
+    /// </summary>
+    /// <remarks>The seconds are tested first, so that every other epoch costs one comparison and reads as before.</remarks>
+    internal static bool IsBase(PropagationSegment segment, in Time epoch, ref double t)
+    {
+        if (!(t < 0.0 && t > -2.0 * EpochTick) || epoch != segment.BaseEpoch)
+            return false;
+
+        t = 0.0;
+        return true;
+    }
+
     // The segment containing the epoch, the later one at boundaries (post-maneuver state), and the time from its start
     private PropagationSegment SegmentAt(in Time epoch, out double t)
     {
@@ -1161,7 +1179,7 @@ public sealed class PropagationSolution
             var segment = _segments[i];
             t = TimeArgument.SecondsBetween(segment.BaseEpoch, epoch);
 
-            if (t >= 0.0)
+            if (t >= 0.0 || IsBase(segment, epoch, ref t))
             {
                 return segment;
             }
