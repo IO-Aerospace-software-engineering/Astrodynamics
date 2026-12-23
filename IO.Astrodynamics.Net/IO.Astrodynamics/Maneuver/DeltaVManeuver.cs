@@ -156,9 +156,13 @@ public sealed class DeltaVManeuver : ImpulseManeuver
     }
 
     /// <inheritdoc />
-    /// <remarks>A hold up to the date ends at its label or at the tick beside it, by the rounding of the labels.</remarks>
+    /// <remarks>
+    /// A hold up to the date ends at its label or at the tick beside it, and a step of
+    /// <see cref="Propagator.Integrators.VVIntegrator"/> on the date too, by the rounding of the labels: the gate opens a
+    /// tick before the date, so that the step end finds it open.
+    /// </remarks>
     internal override Time OpeningOf(in Time gate) =>
-        TicksSinceEpoch(gate) is > 0 and <= LabelToleranceTicks ? Epoch.ToTdb() : gate;
+        TicksSinceEpoch(gate) is >= 0 and <= LabelToleranceTicks ? Epoch.ToTdb().Add(TimeSpan.FromTicks(-LabelToleranceTicks)) : gate;
 
     /// <inheritdoc />
     internal override void CheckNotMissed(in Time windowEnd, Maneuver waitedFor)

@@ -240,23 +240,30 @@ public class DeltaVManeuverTests
     }
 
     [Theory]
-    [InlineData(399, TimeScale.UTC)]
-    [InlineData(399, TimeScale.TT)]
-    [InlineData(301, TimeScale.TDB)]
-    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale)
+    [InlineData(399, TimeScale.UTC, false)]
+    [InlineData(399, TimeScale.TT, false)]
+    [InlineData(301, TimeScale.TDB, false)]
+    [InlineData(399, TimeScale.UTC, true)]
+    [InlineData(399, TimeScale.TT, true)]
+    [InlineData(301, TimeScale.TDB, true)]
+    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale, bool verlet)
     {
         // #1081, "hold the attitude until the burn", in the scale the hold counts: its end, a tick after the date in 11 to 12 %
-        // of the runs about the Earth, moved the burn there
+        // of the runs about the Earth, moved the burn there; a step end of Velocity-Verlet on the date, a tick before that end in
+        // about 15 %, found the gate closed, and the burn was a whole step late
         var centre = new CelestialBody(body);
         double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
-        var start = new TimeSystem.Time(2026, 3, 1, 0, 0, 0, scale: scale);
-        var window = new Window(start, TimeSpan.FromMinutes(30.0));
         for (int seconds = 100; seconds <= 1700; seconds += 8)
         {
+            // The rounding of the labels depends on the start: another day of the year each time
+            var start = new TimeSystem.Time(2026, 1, 1, 0, 0, 0, scale: scale) + TimeSpan.FromDays(seconds * 7 % 365);
+            var window = new Window(start, TimeSpan.FromMinutes(30.0));
             var spacecraft = Craft(-77029, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
             var date = start + TimeSpan.FromSeconds(seconds);
             spacecraft.SetManeuvers(new ProgradeAttitude(start, TimeSpan.FromSeconds(seconds)), new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
-            var solution = spacecraft.Propagate(window, new PropagationOptions());
+            var solution = spacecraft.Propagate(window, verlet
+                ? new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } }
+                : new PropagationOptions());
             Assert.True(solution.Maneuvers[1].Epoch == date, $"{solution.Maneuvers[1].Epoch} for {date}");
             Assert.True((solution.GetStateVector(date).Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude() < 1e-6);
         }
