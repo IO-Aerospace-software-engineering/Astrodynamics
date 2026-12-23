@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Xml;
+using System.Xml.Schema;
 using System.Xml.Serialization;
 using IO.Astrodynamics.Helpers;
 
@@ -45,8 +46,10 @@ public abstract class PdsBase<T> where T : class
     /// </summary>
     /// <remarks>
     /// The validation stops after 100 errors, a last line saying that the archive may hold more; a message of more than
-    /// 2000 characters is shortened. The schemas of the configuration are read once, at the first validation: one instance
-    /// validates any number of archives, on several threads at once included.
+    /// 2000 characters is shortened. An <c>xsi:nil</c> that is not a boolean is an error as any other (#1060). A value that
+    /// .NET fails to convert, which only a schema of the caller can meet, is the last error, with its position. The schemas
+    /// of the configuration are read once, at the first validation: one instance validates any number of archives, on
+    /// several threads at once included.
     /// </remarks>
     /// <param name="xmlStream"></param>
     /// <returns></returns>
@@ -57,6 +60,20 @@ public abstract class PdsBase<T> where T : class
         ArgumentNullException.ThrowIfNull(xmlStream);
         var open = UntrustedXml.Buffered(xmlStream);
         UntrustedXml.Scan(open());
+        try
+        {
+            return Validate((settings, _) => new UntrustedXmlReader(open(), settings));
+        }
+        catch (FormatException)
+        {
+            // .NET throws for an xsi:nil that is not a boolean, where it reads it: the archive is invalid, and is validated again
+            // through a reader that reports the value
+            return Validate((settings, limit) => XmlReader.Create(new InvalidNilXmlReader(open(), limit), settings), true);
+        }
+    }
+
+    private string[] Validate(Func<XmlReaderSettings, SchemaIssueLimit, XmlReader> open, bool reportsNil = false)
+    {
         List<string> errors = new List<string>();
         XmlReaderSettings pdsSettings = UntrustedXml.Settings();
         pdsSettings.Schemas = Configuration.SchemaSet;
@@ -65,9 +82,9 @@ public abstract class PdsBase<T> where T : class
         pdsSettings.ValidationType = ValidationType.Schema;
         pdsSettings.ValidationEventHandler += (_, e) => limit.Add(e);
 
+        using var pdsArchive = open(pdsSettings, limit);
         try
         {
-            using var pdsArchive = new UntrustedXmlReader(open(), pdsSettings);
             while (pdsArchive.Read())
             {
             }
@@ -76,11 +93,12 @@ public abstract class PdsBase<T> where T : class
         {
             errors.Add($"The validation stopped after {limit.Count} errors: the archive may hold more.");
         }
-
-        catch (FormatException ex) when (ex.Message.Length > UntrustedXml.MaximumMessageLength)
+        catch (Exception ex) when (ex is ArgumentException or OverflowException || (reportsNil && ex is FormatException))
         {
-            // .NET throws for an xsi:nil that is not a boolean
-            throw UntrustedXml.Shorten(ex);
+            // A value .NET fails to convert instead of refusing it, such as an xs:dateTime that rounds to the year 10000
+            var position = (IXmlLineInfo)pdsArchive;
+            errors.Add($"The validation stopped at line {position.LineNumber}, position {position.LinePosition}: " +
+                       UntrustedXml.Shorten(ex.Message));
         }
 
         return errors.ToArray();

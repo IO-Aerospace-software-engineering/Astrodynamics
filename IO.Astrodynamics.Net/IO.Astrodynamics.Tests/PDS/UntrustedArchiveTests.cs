@@ -130,10 +130,9 @@ public class UntrustedArchiveTests
                 Assert.InRange(error.Message.Length, 1, 2100);
             }
 
-            var messages = System.Array.Empty<string>();
-            var thrown = Xunit.Record.Exception(() => { messages = Validate(xml); });
-            Assert.True(thrown is null or FormatException);
-            Assert.All(messages.Append(thrown?.Message ?? ""), m => Assert.InRange(m.Length, 0, 2100));
+            var messages = Validate(xml);
+            Assert.NotEmpty(messages);
+            Assert.All(messages, m => Assert.InRange(m.Length, 1, 2100));
         }
     }
 
