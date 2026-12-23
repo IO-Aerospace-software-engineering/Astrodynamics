@@ -31,10 +31,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
    - `long-validation.yml` green on the tree being released, or on a tree that differs from it only in comments
      and documentation;
    - `gmat-reference.yml` green if what GMAT reads has changed;
-   - `macos-arm64.yml` green on the tree being released: the tests and the conformance suite on Apple Silicon, for which
-     a pull request does not wait;
-   - the conformance suite green on the three platforms (the `conformance` job on Linux and Windows, the macOS
-     `build-dotnet` job on macOS);
+   - `macos.yml` green on the tree being released: the C++ tests, the .NET tests and the conformance suite on macOS, for
+     which a pull request does not wait;
+   - the conformance suite green on Linux and Windows (the `conformance` job of the CI);
    - the smoke tests green against the packed package: `dotnet pack IO.Astrodynamics/IO.Astrodynamics.csproj -c Release -o local-feed`, then
      `dotnet test IO.Astrodynamics.SmokeTests -p:IOAstrodynamicsReference=Package -p:IOAstrodynamicsVersion=<version>`,
      from `IO.Astrodynamics.Net/`, which no CI job of a pull request runs; without `local-feed` the smoke tests reference

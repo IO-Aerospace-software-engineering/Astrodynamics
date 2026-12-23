@@ -1,10 +1,10 @@
 name: Re-run jobs without a runner
 
-# GitHub's hosted macOS arm64 pool sometimes gives a job no runner: the job is cancelled after about 15 min with the
+# GitHub's hosted macOS pool sometimes gives a job no runner: the job is cancelled after about 15 min with the
 # annotation "The job was not acquired by Runner of type hosted even after multiple attempts", its dependent jobs are
 # skipped and the run fails without testing anything (#874; 15 of 178 macOS jobs from 2026-11-28 to 2026-12-01).
 #
-# When a run of the CI, the CD or macos-arm64.yml fails at one of its first three attempts and every one of its failed or
+# When a run of the CI, the CD or macos.yml fails at one of its first three attempts and every one of its failed or
 # cancelled jobs carries that annotation, this workflow re-runs the failed jobs of the run (POST rerun-failed-jobs: the
 # failed and cancelled jobs and their dependents, in a new attempt, the fourth at most), and does nothing otherwise: a run
 # with a job that failed or was cancelled
@@ -16,7 +16,7 @@ name: Re-run jobs without a runner
 
 on:
   workflow_run:
-    workflows: ["Astrodynamics CI", "Astrodynamics CD", "macOS arm64"]
+    workflows: ["Astrodynamics CI", "Astrodynamics CD", "macOS"]
     types: [completed]
 
 permissions: {}

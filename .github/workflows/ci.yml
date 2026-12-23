@@ -19,7 +19,7 @@ on:
             - diagnostic
 
 # A new push to a pull request cancels the run of its previous commit, which would otherwise keep its jobs queued for
-# runners, macOS ones among them (#874). One group per pull request (refs/pull/<n>/merge); a push or a manual run
+# runners. One group per pull request (refs/pull/<n>/merge); a push or a manual run
 # is in a group of its own run id, so it is never cancelled by another.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
@@ -55,70 +55,29 @@ jobs:
     - name: Build documentation
       run: mkdocs build --strict
 
-  # Job 1: Build and test C++ native library on all platforms.
-  # Both macOS arches build in one job on GitHub's Intel runner, x64 natively and arm64 by cross-compiling: the arm64
-  # pool does not always acquire a job (#874), and every job of the run waits for this one.
-  # x64 in build/, arm64 in build-arm64/, each uploaded under its own artifact name.
+  # Job 1: Build and test the C++ native library on Linux and Windows. No job of the CI runs on macOS: GitHub's pools do
+  # not always acquire a job (#874), and every job here waits for this one. macOS is macos.yml, for which a pull request
+  # does not wait.
   build-native:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # The published dylibs require macOS 14.0 (the minos of 10.2.0-preview-1); on a macOS 15 runner they would
-    # otherwise require macOS 15. Read by the cc of SOFA and by CMake (CMAKE_OSX_DEPLOYMENT_TARGET).
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '14.0'
 
     steps:
     - uses: actions/checkout@v4
 
-    # SOFA has no prebuilt macOS archive: compile it from vendored source, once per target arch, into the static libs
-    # the CMake APPLE branch links (libsofa_c_osx_arm64.a, libsofa_c_osx_x64.a).
-    - name: Build SOFA (macOS arm64 and x64)
-      if: runner.os == 'macOS'
-      run: |
-        cd external-lib/sofa-src
-        # Compile library routines only; skip any t_*.c test drivers (they define main()).
-        sources=()
-        for f in ./*.c; do
-          case "$f" in ./t_*) ;; *) sources+=("$f") ;; esac
-        done
-        for arch in arm64 x64; do
-          if [ "$arch" = x64 ]; then cc_arch=x86_64; else cc_arch=arm64; fi
-          rm -f ./*.o
-          cc -arch "$cc_arch" -O2 -c "${sources[@]}"
-          ar rcs "../libsofa_c_osx_$arch.a" ./*.o
-        done
-        rm -f ./*.o
-
     - name: Configure CMake
-      if: runner.os != 'macOS'
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     - name: Build C++
-      if: runner.os != 'macOS'
-      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -j 2
-
-    - name: Configure CMake (macOS x64)
-      if: runner.os == 'macOS'
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_OSX_ARCHITECTURES=x86_64 -DOSX_ARCH=x86_64
-
-    - name: Build C++ (macOS x64)
-      if: runner.os == 'macOS'
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -j 2
 
     - name: C++ Tests (Linux)
       working-directory: ${{github.workspace}}/build/IO.Astrodynamics.Tests
       run: ./IO.Astrodynamics.Tests
       if: matrix.os == 'ubuntu-latest'
-
-    # The native x64 build runs its tests here; an Intel machine cannot run the arm64 one, whose tests are those of
-    # macos-arm64.yml (built there on Apple Silicon) and, for the dylib of the package, the smoke tests of cd.yml.
-    - name: C++ Tests (macOS x64)
-      working-directory: ${{github.workspace}}/build/IO.Astrodynamics.Tests
-      run: ./IO.Astrodynamics.Tests
-      if: runner.os == 'macOS'
 
     - name: C++ Tests (Windows)
       working-directory: ${{github.workspace}}\build\IO.Astrodynamics.Tests\Release
@@ -134,31 +93,6 @@ jobs:
         retention-days: 1
       if: matrix.os == 'ubuntu-latest'
 
-    - name: Upload native library (macOS x64)
-      uses: actions/upload-artifact@v4
-      with:
-        name: native-osx-x64
-        path: build/IO.Astrodynamics/libIO.Astrodynamics.dylib
-        retention-days: 1
-      if: runner.os == 'macOS'
-
-    # The arm64 dylib after the x64 one is tested and uploaded, so that a failure of the cross-compile leaves those.
-    - name: Configure CMake (macOS arm64)
-      if: runner.os == 'macOS'
-      run: cmake -B ${{github.workspace}}/build-arm64 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_OSX_ARCHITECTURES=arm64 -DOSX_ARCH=arm64
-
-    - name: Build C++ (macOS arm64)
-      if: runner.os == 'macOS'
-      run: cmake --build ${{github.workspace}}/build-arm64 --config ${{env.BUILD_TYPE}} -j 2
-
-    - name: Upload native library (macOS arm64)
-      uses: actions/upload-artifact@v4
-      with:
-        name: native-osx-arm64
-        path: build-arm64/IO.Astrodynamics/libIO.Astrodynamics.dylib
-        retention-days: 1
-      if: runner.os == 'macOS'
-
     - name: Upload native library (Windows)
       uses: actions/upload-artifact@v4
       with:
@@ -170,13 +104,9 @@ jobs:
       if: matrix.os == 'windows-latest'
 
   # Job 2: Build and test .NET with freshly built native libraries.
-  # macOS runs on GitHub's Intel runner, with the x64 dylib; the tests on Apple Silicon are those of macos-arm64.yml,
-  # which no job here waits for.
   # Tests in the Validation category (bit-for-bit goldens, heavy statistical validations) run on Linux only: a golden
   # holds on one platform, since the mathematical library differs between operating systems. Tests in the
   # LongValidation category (validations and studies of minutes each) run in the manual workflow long-validation.yml only.
-  # The macOS job also runs the conformance suite, the steps of the conformance job (Job 3) after the tests, so that a
-  # CI run asks for two macOS runners rather than three (#874).
   build-dotnet:
     needs: build-native
     strategy:
@@ -187,8 +117,6 @@ jobs:
         include:
           - os: ubuntu-latest
           - os: windows-latest
-          - os: macos-15-intel
-            osx_arch: x64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -211,14 +139,6 @@ jobs:
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
       if: matrix.os == 'windows-latest'
 
-    # The resolver loads resources/libIO.Astrodynamics.dylib for the from-source build.
-    - name: Download native macOS library
-      uses: actions/download-artifact@v4
-      with:
-        name: native-osx-${{ matrix.osx_arch }}
-        path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
-      if: matrix.osx_arch
-
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
@@ -240,54 +160,8 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: npx --yes cspell@8.19.4 --no-progress --config ../cspell.json IO.Astrodynamics.Tests/bin/Release/net10.0/ApiConventions/public-names.txt
 
-    # The conformance suite on macOS, as the conformance job runs it on Linux and Windows. It runs whether the tests
-    # passed or not (!cancelled()), as it did in a job of its own. The token reaches the checkout of the suite only, not
-    # the environment of the tests: this step tells the next ones whether it is set.
-    - name: Access to the conformance suite (macOS)
-      id: conformance
-      if: ${{ !cancelled() && runner.os == 'macOS' }}
-      working-directory: .
-      shell: bash
-      env:
-        CONFORMANCE_TESTS_TOKEN: ${{ secrets.CONFORMANCE_TESTS_TOKEN }}
-      run: |
-        if [ -n "$CONFORMANCE_TESTS_TOKEN" ]; then
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "::notice::CONFORMANCE_TESTS_TOKEN is not set; the conformance suite is not run."
-        fi
-
-    - name: Checkout the conformance suite (macOS)
-      if: ${{ !cancelled() && steps.conformance.outputs.enabled == 'true' }}
-      uses: actions/checkout@v4
-      with:
-        repository: IO-Aerospace-software-engineering/conformance-tests
-        token: ${{ secrets.CONFORMANCE_TESTS_TOKEN }}
-        path: conformance-tests
-        lfs: true
-
-    - name: Run the conformance suite (macOS)
-      if: ${{ !cancelled() && steps.conformance.outputs.enabled == 'true' }}
-      shell: bash
-      run: |
-        dotnet run --project IO.Astrodynamics.ConformanceRunner -c Release -- \
-          ../conformance-tests ../conformance-tests/data conformance-report-${{ matrix.os }}.json
-
-    - name: Print the report (macOS)
-      if: ${{ always() && steps.conformance.outputs.enabled == 'true' }}
-      shell: bash
-      run: cat conformance-report-${{ matrix.os }}.json
-
-    - name: Upload the report (macOS)
-      if: ${{ always() && steps.conformance.outputs.enabled == 'true' }}
-      uses: actions/upload-artifact@v4
-      with:
-        name: conformance-report-${{ matrix.os }}
-        path: IO.Astrodynamics.Net/conformance-report-${{ matrix.os }}.json
-        retention-days: 30
-
   # Job 3: the conformance suite (conformance-tests, private) run by the conformance runner on its latest version, on
-  # Linux and Windows here and on macOS in the macOS build-dotnet job (#874), with freshly built native libraries. The
+  # Linux and Windows here and on macOS in macos.yml, with freshly built native libraries. The
   # suite is checked out with a read-only token, the secret CONFORMANCE_TESTS_TOKEN (contents: read on
   # conformance-tests); without it (forks), the job only says so.
   # Its kernels are in Git LFS. The runner computes with the suite's own kernels, its data/ (#456: the library's test

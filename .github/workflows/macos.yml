@@ -1,12 +1,9 @@
-name: macOS arm64
+name: macOS
 
-# The C++ tests, the .NET tests and the conformance suite on Apple Silicon, on every pull request but outside the CI
-# (ci.yml), whose macOS jobs run on GitHub's Intel runner: the arm64 pool does not always acquire a job (#874), and a
-# pull request is not held for it. rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree
-# of each release before its tag ("Releasing" in docs/contributing/versioning.md).
-#
-# One job, so one runner to acquire. It builds the arm64 library on Apple Silicon; the dylib of the package, which cd.yml
-# cross-compiles on the Intel runner, is loaded on Apple Silicon by the smoke tests of cd.yml.
+# The native library, the C++ tests, the .NET tests and the conformance suite on macOS (Apple Silicon), on every pull
+# request but outside the CI (ci.yml): GitHub's macOS pools do not always acquire a job (#874), and a pull request is not
+# held for one. rerun-not-acquired.yml re-runs a run without a runner. This run is green on the tree of each release
+# before its tag ("Releasing" in docs/contributing/versioning.md). One job, so one runner to acquire.
 
 on:
   pull_request:
@@ -14,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('macos-arm64-{0}', github.ref) || format('macos-arm64-run-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'pull_request' && format('macos-{0}', github.ref) || format('macos-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -30,19 +27,22 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    # The library routines only: the t_*.c test drivers define main(). As in ci.yml.
-    - name: Build SOFA
+    # SOFA has no prebuilt macOS archive: the library routines only, the t_*.c test drivers define main(). As in cd.yml.
+    - name: Build SOFA (arm64 and x64)
       working-directory: external-lib/sofa-src
       run: |
         sources=()
         for f in ./*.c; do
           case "$f" in ./t_*) ;; *) sources+=("$f") ;; esac
         done
-        cc -arch arm64 -O2 -c "${sources[@]}"
-        ar rcs ../libsofa_c_osx_arm64.a ./*.o
-        rm -f ./*.o
+        for arch in arm64 x64; do
+          if [ "$arch" = x64 ]; then cc_arch=x86_64; else cc_arch=arm64; fi
+          cc -arch "$cc_arch" -O2 -c "${sources[@]}"
+          ar rcs "../libsofa_c_osx_$arch.a" ./*.o
+          rm -f ./*.o
+        done
 
-    - name: Build C++
+    - name: Build C++ (arm64)
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_OSX_ARCHITECTURES=arm64 -DOSX_ARCH=arm64
         cmake --build build --config $BUILD_TYPE -j 3
@@ -59,7 +59,7 @@ jobs:
       with:
         dotnet-version: '10.0.x'
 
-    # The tests and the logger of the macOS job of ci.yml: the MEASURE lines give the noise-level records of arm64.
+    # The tests of the Windows job of ci.yml, with its logger: the MEASURE lines give the noise-level records of macOS.
     - name: Test
       working-directory: IO.Astrodynamics.Net
       run: dotnet test --verbosity minimal --logger "console;verbosity=detailed" -c Release --filter "Category!=Validation&Category!=LongValidation"
@@ -91,16 +91,23 @@ jobs:
       working-directory: IO.Astrodynamics.Net
       run: |
         dotnet run --project IO.Astrodynamics.ConformanceRunner -c Release -- \
-          ../conformance-tests ../conformance-tests/data conformance-report-macos-arm64.json
+          ../conformance-tests ../conformance-tests/data conformance-report-macos.json
 
     - name: Print the report
       if: ${{ always() && steps.conformance.outputs.enabled == 'true' }}
-      run: cat IO.Astrodynamics.Net/conformance-report-macos-arm64.json
+      run: cat IO.Astrodynamics.Net/conformance-report-macos.json
 
     - name: Upload the report
       if: ${{ always() && steps.conformance.outputs.enabled == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: conformance-report-macos-arm64
-        path: IO.Astrodynamics.Net/conformance-report-macos-arm64.json
+        name: conformance-report-macos
+        path: IO.Astrodynamics.Net/conformance-report-macos.json
         retention-days: 30
+
+    # The x64 library of the package, cross-compiled as cd.yml does: checked to build, after the tests of arm64.
+    - name: Build C++ (x64)
+      if: ${{ !cancelled() }}
+      run: |
+        cmake -B build-x64 -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DCMAKE_OSX_ARCHITECTURES=x86_64 -DOSX_ARCH=x86_64
+        cmake --build build-x64 --config $BUILD_TYPE -j 3
