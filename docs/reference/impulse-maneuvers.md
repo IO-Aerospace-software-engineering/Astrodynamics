@@ -188,6 +188,13 @@ PlaneAlignmentManeuver(OrbitalParameters targetOrbit, Engine engine, Time minEpo
 ApsidalAlignmentManeuver(OrbitalParameters targetOrbit, Engine engine, Time minEpoch, TimeSpan holdDuration)
 ```
 
+```csharp-signature
+DeltaVManeuver(Time epoch, Vector3 deltaV, DeltaVAxes axes, Engine engine, TimeSpan holdDuration, CelestialItem maneuverCenter)
+```
+
+`DeltaVManeuver` takes its date in place of a minimum epoch. A `deltaV` with a component that is not finite, and the axes
+`DeltaVAxes.Other`, which the library does not turn, throw `ArgumentException` naming the parameter.
+
 Radii are checked (decision 68 of #668, decided by S. Guillet, 2026-11-23): a radius of 0 or less, or not finite, throws
 `ArgumentOutOfRangeException` naming it (`apogeeRadius`, `perigeeRadius`), its message "a radius from the centre ...;
 for a height h pass R + h"; an apogee radius below the equatorial radius of a celestial body centre throws
@@ -302,6 +309,67 @@ Changes orbital plane to match a target. Uses an adaptive crossing direction on 
 ### ApsidalAlignmentManeuver
 
 Rotates the line of apsides. Fires at the nearest orbit intersection point using the g-function r . (h x p) with negative-to-positive crossing.
+
+### DeltaVManeuver
+
+A burn of a given delta-V at a given date (since 13.1.0, [#1064](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1064), its name and signature decided by S. Guillet, 2026-12-23): a burn already decided, of an operations plan or of an OPM
+([The maneuvers of a message](opm.md#the-maneuvers-of-a-message)). `Epoch` is the date as given, `Components` the delta-V
+in m/s on `Axes`, one of [`DeltaVAxes`](enumerations.md#deltavaxes): `Icrf`, or `Rtn` and `Tnw`, the local axes of the state
+at the burn about the maneuver centre. `DeltaV` is the vector of the last run in the frame of the propagation, as for every
+impulse. An `Icrf` delta-V reads no centre, so it needs none in SSB mode.
+
+```csharp
+// Inputs: spacecraft (Spacecraft), with one engine and its fuel, and window (Window)
+// 12 m/s along the track an hour after the start, then 3 m/s along the normal to the orbit at a TT date
+var burn = new DeltaVManeuver(window.StartDate.AddHours(1.0), new Vector3(0.0, 12.0, 0.0), DeltaVAxes.Rtn);
+var correction = new DeltaVManeuver(window.StartDate.ToTT().AddHours(2.0), new Vector3(0.0, 0.0, 3.0), DeltaVAxes.Rtn);
+spacecraft.SetManeuvers(burn, correction);
+
+var solution = spacecraft.Propagate(window, new PropagationOptions());
+foreach (var executed in solution.Maneuvers)
+{
+    var after = solution.GetStateVector(executed.Epoch);
+    Console.WriteLine($"{executed.Epoch}: {executed.DeltaV.Magnitude()} m/s, {executed.FuelBurned} kg, then {after.Velocity}");
+}
+```
+
+**The date** is that of the impulse, at which the state takes the whole delta-V: the centroid of the thrust, not its start
+([Thrust Window Convention](#thrust-window-convention)). The burn of duration dt it stands for starts f dt before the date.
+A plan that gives the start of the thrust, such as `MAN_EPOCH_IGNITION`, gives the date t = ignition + f dt, and
+f = 1/x + 1/ln(1 − x) for x the fraction of the mass burned, which half the duration approaches: it is
+dt u/12 early, u = Δv/(Isp g0), 2.2 ms for the 7.3 s of 11 m/s at 300 s of Isp, 2.9 s for the 255 s of 401 m/s. The other
+way, `ThrustWindow.StartDate` of the executed maneuver is the ignition, which `ToOpmManeuverParameters` writes.
+
+**Precision.** `RK78Integrator` burns at the date to one tick (100 ns), the rounding of the date and of the labels of the
+propagation, in whatever scale the date is. `VVIntegrator` burns at the first end of a step at or after the date, as for
+every maneuver, and at the end of the first step for a date at the start: up to one step late, 1 s by default (decided by S. Guillet, 2026-12-23: a burn inside the step would change the propagation). Give it a
+date on its steps, or use RK7(8). An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
+off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
+date, or the run throws for a date at its very end.
+
+Read the state after the burn at `ExecutedManeuver.Epoch`, the label of the burn, in any time scale
+([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053)). The date given can be before that
+label, by one tick with RK7(8) and by up to a step with Velocity-Verlet, and a read there gives the state before the burn: in
+72 of 240 burns measured with RK7(8), at dates in UTC, TT, TAI and TDB.
+
+**A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
+date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the
+burn, its date and its spacecraft (decided by S. Guillet, 2026-12-23):
+
+| The date is | The run stops |
+|-------------|---------------|
+| Before the start of the window | At its start |
+| Inside the hold of an attitude before it | When the attitude is laid on the timeline: at the start of the run, or at the impulse before that attitude |
+| Inside the thrust or the hold of an impulse before it, a plan out of order included | At that impulse, before it burns |
+| Past, the burn still waiting for a maneuver that was not executed (an apsis never reached, an attitude after the end) | At the end of the run |
+
+The spacecraft is then as after any run that throws: re-armed, without a solution. A date after the end of the window is not
+an error: the burn stays in the plan, not executed, as every maneuver, and a longer run executes it.
+
+A window that ends up to 4 ms after the date delays the burn to its end instead (decided by S. Guillet, 2026-12-23). Holds count TT seconds about the Earth and
+TDB seconds elsewhere (#547), so an attitude held up to the date ends beside it when the date is in the other scale: TDB − TT
+varies by at most 3.4 ms, 0.05 ms over three days. `VVIntegrator` executing a burn up to a step late moves the end of its
+hold as much: leave a step between that end and the next date.
 
 ## Maneuver Plan
 

@@ -221,6 +221,7 @@ triggers execution, and the orbital location where it fires.
 | `CombinedManeuver` | r . v | Positive to Negative | Apogee (+ precondition) |
 | `PlaneAlignmentManeuver` | r . h_target | Adaptive | Nearest orbital node |
 | `ApsidalAlignmentManeuver` | r . (h x p) | Negative to Positive | Nearest orbit intersection |
+| `DeltaVManeuver` | t − date | Negative to Positive | Its date ([a given delta-V at a given date](../reference/impulse-maneuvers.md#deltavmaneuver)) |
 
 **Reading the table:**
 

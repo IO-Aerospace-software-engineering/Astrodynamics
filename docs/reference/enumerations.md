@@ -347,7 +347,7 @@ maneuver, the static axes before any plan ([Body Axes](attitudes.md#body-axes)).
 ## DeltaVAxes
 
 The axes the components of a delta-V are given on (`IO.Astrodynamics.Maneuver`, [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)), as
-[`Opm.GetManeuvers`](opm.md#the-maneuvers-of-a-message) reads them. r and v are the inertial position and velocity at the
+[`Opm.GetManeuvers`](opm.md#the-maneuvers-of-a-message) reads them and [`DeltaVManeuver`](impulse-maneuvers.md#deltavmaneuver) takes them, `Other` aside. r and v are the inertial position and velocity at the
 burn, about the centre of the orbit.
 
 | Value | Description |

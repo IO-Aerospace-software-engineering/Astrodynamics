@@ -308,6 +308,11 @@
       <Content Include="Data\OpmAxesReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Two-body orbits with burns at given dates, of tools/burn_at_date_reference. -->
+      <None Remove="Data\BurnAtDateReference\*" />
+      <Content Include="Data\BurnAtDateReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- GMAT and ERFA states of tools/teme_reference, for the managed TEME frame (#451). -->
       <None Remove="Data\TemeReference\*" />
       <Content Include="Data\TemeReference\*">

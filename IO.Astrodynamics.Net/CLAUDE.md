@@ -637,6 +637,7 @@ Each `ImpulseManeuver` implements:
 | CombinedManeuver (target: perigee radius from the centre, m, and inclination) | r·v | pos→neg | Apogee (+ precondition) |
 | PlaneAlignmentManeuver | r·ĥ_target | adaptive | Nearest node |
 | ApsidalAlignmentManeuver | r·(ĥ×p̂) | neg→pos | Nearest intersection |
+| DeltaVManeuver (a given delta-V on `DeltaVAxes` at a given date) | t − date | neg→pos | Its date |
 
 A burn at r·v = 0 takes the radius of the state (#1054): on a nearly circular orbit with J2 the crossing can be at the other osculating apsis
 

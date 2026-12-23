@@ -54,10 +54,29 @@ namespace DocumentationPageSamples.Reference;
 /// <summary>The C# examples of docs/reference/impulse-maneuvers.md, one method per block (#705).</summary>
 internal static class ImpulseManeuversPage
 {
-    // docs/reference/impulse-maneuvers.md, "Example"
-    internal static void Block01(CelestialBody earth, Engine engine, Spacecraft spacecraft, Window window, CelestialItem[] perturbingBodies)
+    // docs/reference/impulse-maneuvers.md, "DeltaVManeuver"
+    internal static void Block01(Spacecraft spacecraft, Window window)
     {
         #region docs/reference/impulse-maneuvers.md:1
+        // Inputs: spacecraft (Spacecraft), with one engine and its fuel, and window (Window)
+        // 12 m/s along the track an hour after the start, then 3 m/s along the normal to the orbit at a TT date
+        var burn = new DeltaVManeuver(window.StartDate.AddHours(1.0), new Vector3(0.0, 12.0, 0.0), DeltaVAxes.Rtn);
+        var correction = new DeltaVManeuver(window.StartDate.ToTT().AddHours(2.0), new Vector3(0.0, 0.0, 3.0), DeltaVAxes.Rtn);
+        spacecraft.SetManeuvers(burn, correction);
+
+        var solution = spacecraft.Propagate(window, new PropagationOptions());
+        foreach (var executed in solution.Maneuvers)
+        {
+            var after = solution.GetStateVector(executed.Epoch);
+            Console.WriteLine($"{executed.Epoch}: {executed.DeltaV.Magnitude()} m/s, {executed.FuelBurned} kg, then {after.Velocity}");
+        }
+        #endregion
+    }
+
+    // docs/reference/impulse-maneuvers.md, "Example"
+    internal static void Block02(CelestialBody earth, Engine engine, Spacecraft spacecraft, Window window, CelestialItem[] perturbingBodies)
+    {
+        #region docs/reference/impulse-maneuvers.md:2
         // Inputs: earth (CelestialBody), engine (Engine), spacecraft (Spacecraft), window (Window), perturbingBodies
         //   (CelestialItem[])
         // Raise the apogee radius to 42,164 km (meters), at the first perigee after J2000 TDB.
