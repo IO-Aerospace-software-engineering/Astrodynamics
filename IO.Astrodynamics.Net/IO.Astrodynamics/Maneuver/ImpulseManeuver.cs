@@ -106,6 +106,13 @@ namespace IO.Astrodynamics.Maneuver
         public virtual bool CheckPreconditions(StateVector state) => true;
 
         /// <summary>
+        /// <see cref="CheckPreconditions"/> as the propagation evaluates it, through its <see cref="ManeuverEventDetector"/>: a
+        /// maneuver that checks its occurrence against the states of its search overrides it
+        /// (<see cref="ApsidalAlignmentManeuver"/>, #1066).
+        /// </summary>
+        internal virtual bool CheckPreconditionsInRun(StateVector state) => CheckPreconditions(state);
+
+        /// <summary>
         /// The engine of the impulse: the one it was given (<see cref="GivenEngine"/>), null when it was given none, until
         /// a run resolves it; the engine the last run used, written right after its re-arm (decisions 61 and 63 of #668,
         /// decided by S. Guillet, 2026-11-23): the given one, else the only engine of the spacecraft

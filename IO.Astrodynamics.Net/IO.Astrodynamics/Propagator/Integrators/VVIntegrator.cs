@@ -192,7 +192,11 @@ public sealed class VVIntegrator : Integrator
                     // The earliest crossing of the step (#578), reported at the end of the step that holds it
                     int detIdx = count == 1 ? crossed[0] : EarliestCrossing(accepted, baseEpoch, eventDetectors, crossed, count, prevG, currG, gates);
                     RecordEvent(eventDetectors[detIdx], currG[detIdx]);
-                    return new IntegrationResult(segment, EventAtLabel(segment, accepted, baseEpoch, detIdx, eventDetectors[detIdx]));
+                    var integrationEvent = EventAtLabel(segment, accepted, baseEpoch, detIdx, eventDetectors[detIdx]);
+                    // The steps reserved for the rest of the window, which the segments of a maneuver that skips its
+                    // occurrences would each keep (#1066)
+                    segment.TrimExcess();
+                    return new IntegrationResult(segment, integrationEvent);
                 }
 
                 // Swap g-value arrays

@@ -191,7 +191,7 @@ internal sealed class ManeuverEventDetector : IEventDetector, IGatedEventDetecto
         RequireArmed();
 
         // Check optional preconditions (e.g., CombinedManeuver's apogee-node alignment)
-        if (!_maneuver.CheckPreconditions(Local(stateAtEvent)))
+        if (!_maneuver.CheckPreconditionsInRun(Local(stateAtEvent)))
         {
             // Skip this occurrence, wait for next crossing
             return new EventResult(stateAtEvent, null, EventAction.Continue, this);

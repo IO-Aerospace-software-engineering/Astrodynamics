@@ -133,7 +133,9 @@ var lowerPerigee = new PerigeeHeightManeuver(
 ### Phasing maneuver
 
 `PhasingManeuver` adjusts the orbital period so the spacecraft arrives at a
-particular relative position after a given number of revolutions:
+particular relative position after a given number of revolutions. The target
+moves in two-body motion from the epoch of its orbit, so give an orbit whose
+epoch is near the burn ([how near](../reference/impulse-maneuvers.md#phasingmaneuver)):
 
 ```csharp
 // Inputs: epoch (Time), targetOrbit (OrbitalParameters), revolutions (uint), engine (Engine)
@@ -155,8 +157,9 @@ var planeChange = new PlaneAlignmentManeuver(
 
 ### Apsidal alignment
 
-`ApsidalAlignmentManeuver` rotates the line of apsides to match a target orbit.
-It fires at the nearest orbit intersection point using the g-function r . (h x p):
+`ApsidalAlignmentManeuver` rotates the line of apsides to match a target orbit, by one burn where the spacecraft reaches that
+orbit. A target orbit it never reaches leaves the maneuver not executed.
+It fires at the first point on the target orbit, using the g-function d . d', d the distance to the target orbit:
 
 ```csharp
 // Inputs: epoch (Time), targetOrbit (OrbitalParameters), engine (Engine)
@@ -167,8 +170,9 @@ var apsidalAlign = new ApsidalAlignmentManeuver(
 ### Combined maneuver
 
 `CombinedManeuver` performs a combined plane change and perigee change at apogee, the perigee
-moved to a target radius from the centre, in metres. It includes a precondition that the apogee is aligned with the ascending
-node before firing:
+moved to a target radius from the centre, in metres. It includes a precondition that the apogee is within 25.8° of a
+node, or the orbit equatorial, before firing. The inclination is the target wherever the latitude of the burn allows it, the
+closest one otherwise ([Impulse maneuvers](../reference/impulse-maneuvers.md#combinedmaneuver)):
 
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time), targetPerigeeRadius and targetInclination (double), engine (Engine)
@@ -220,7 +224,7 @@ triggers execution, and the orbital location where it fires.
 | `PhasingManeuver` | r . v | Negative to Positive | Perigee |
 | `CombinedManeuver` | r . v | Positive to Negative | Apogee (+ precondition) |
 | `PlaneAlignmentManeuver` | r . h_target | Adaptive | Nearest orbital node |
-| `ApsidalAlignmentManeuver` | r . (h x p) | Negative to Positive | Nearest orbit intersection |
+| `ApsidalAlignmentManeuver` | d . d′, d the distance to the target orbit | Negative to Positive | First point on the target orbit |
 | `DeltaVManeuver` | t − date | Negative to Positive | Its date ([a given delta-V at a given date](../reference/impulse-maneuvers.md#deltavmaneuver)) |
 
 **Reading the table:**
