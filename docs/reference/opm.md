@@ -205,8 +205,9 @@ written as its clock reading under every time system. The library's own conversi
 
 | Method | Description |
 |--------|-------------|
-| `ToStateVector(observer)` | Convert to a `StateVector` (applies unit conversion); `EPOCH` is read in `TIME_SYSTEM` (UTC, TAI, TDB, TT or GPS), another time system throws (#485). The library's writers write the epoch in UTC under `TIME_SYSTEM = UTC` (#479). The observer is optional: see [The centre](#the-centre) |
+| `ToStateVector(observer)` | Convert to a `StateVector` (applies unit conversion), its covariance in the frame of the state: see [The covariance](#the-covariance); `EPOCH` is read in `TIME_SYSTEM` (UTC, TAI, TDB, TT or GPS), another time system throws (#485). The library's writers write the epoch in UTC under `TIME_SYSTEM = UTC` (#479). The observer is optional: see [The centre](#the-centre) |
 | `ToSpacecraft(naifId, maxOperatingMass, clock, observer)` | Create a `Spacecraft` from OPM data, under the rules of its constructor (`maxOperatingMass` `double.MaxValue` and `clock` `OBJECT_NAME + "_CLK"` at 65536 ticks per second by default, a `MASS` above `maxOperatingMass` throwing `ArgumentOutOfRangeException`, decision 77 of #668; before 11.0.0 the maximum was raised to the mass and the clock required): `naifId` in [-2147483, -1], and `clock` not attached to a spacecraft of another NAIF id (`ArgumentException`, #676); the observer as on `ToStateVector`; the sectional area, which drag and radiation pressure share, is `DRAG_AREA` or `SOLAR_RAD_AREA`, whichever is given, the value when both are equal, and different values throw `InvalidOperationException` naming both keywords and their values, pointing to `ToStateVector` and the `Spacecraft` constructor ([#805](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/805), decision 112 of #668; before 11.0.0 `SOLAR_RAD_AREA` was never read, 1 m² for an OPM that held it alone) |
+| `GetManeuvers()` | The maneuvers in SI units, a list of `OpmManeuver`: see [The maneuvers of a message](#the-maneuvers-of-a-message) |
 | `GetEpoch()` | `EPOCH` as a `Time` in its `TIME_SYSTEM` (UTC, TAI, TDB, TT or GPS), the epoch `ToStateVector` reads; another time system, as UT1, throws `InvalidOperationException` (R22 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7). `Epoch` keeps the `DateTime` of the message |
 | `Validate()` | Validate and return `OpmValidationResult` |
 | `IsValid()` | Whether `Validate()` reports no error (11.0.0) |
@@ -232,6 +233,68 @@ barycenters (NAIF IDs Required Reading). A `CelestialBody` is built in ICRF at t
 - An observer whose NAIF id differs from the centre a known `CENTER_NAME` names throws `ArgumentException`.
 
 Before 11.0.0 the observer was the Earth whatever `CENTER_NAME` said.
+
+### The covariance
+
+`ToStateVector`, and so `ToSpacecraft`, gives the covariance in the frame of the state it returns, in m², m²/s and m²/s²,
+whatever the `COV_REF_FRAME` of the message, read trimmed and in any case ([#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)):
+
+| `COV_REF_FRAME` | Covariance of the state |
+|-----------------|-------------------------|
+| none, or the frame of the state | the terms as given, bit for bit (`ICRF`, `EME2000` and `GCRF` are one frame) |
+| `RTN`, `RSW`, `RSW_INERTIAL` | turned from R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R, as the covariance of a [CDM](cdm.md) |
+| `TNW`, `TNW_INERTIAL` | turned from T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T, in the plane of the orbit |
+| `RSW_ROTATING`, `TNW_ROTATING` | the same axes, the velocity terms relative to the axes as they turn: the rate of the axes is added, below |
+| another frame the library knows, inertial or Earth-fixed | carried by the Jacobian of the change of frame, as `StateVector.ToFrame` |
+| a name it does not know | `InvalidOperationException` naming it |
+
+The local axes are those of the inertial position and velocity. CCSDS 502.0-B-3
+(3.2.4.11, verified on the text) makes RSW another name of RTN, puts the x axis of TNW along the velocity, W along the
+orbital angular momentum and N to complete a right-handed system; the axes of RTN themselves are written in the SANA
+registry of orbit-relative reference frames. The book also says (annex B5) that such a frame has an inertial and a rotating
+version, and not which one a bare `RTN`, `RSW` or `TNW` is. The registry gives RTN as another name of `RSW_ROTATING`, and of
+`RSW_INERTIAL` as the U.S. Space Force reads it in its CDMs. The library takes the inertial one, as for a
+[CDM](cdm.md) (decided by S. Guillet, 2026-12-23). A message states its version by the names of the registry,
+`RSW_INERTIAL`, `RSW_ROTATING`, `TNW_INERTIAL` and `TNW_ROTATING`; the registry has no `RTN_INERTIAL` nor `RTN_ROTATING`,
+which stay unknown names, as `NTW_ROTATING`, `LVLH_ROTATING` and its other local frames do.
+
+In the rotating version a position error p and a velocity error u, both on the axes, are the inertial velocity error
+u + ω × p on the same axes. ω is along r × v, the third axis, of magnitude |r × v|/|r|² for RSW, and for TNW
+GM |r × v|/(|r|³ |v|²), the rate of the direction of the velocity on the two-body motion about the observer (a
+perturbation changes it by its ratio to the central gravity); the two are equal on a circular orbit. ω is taken as exact,
+the one of the state given: it depends on the state, and the errors of the state it would carry are left out.
+`TNW_ROTATING` about an observer whose GM is not finite and above 0 (a Lagrange point, a site) throws
+`InvalidOperationException`; the other names read no GM.
+
+The version changes the velocity terms of a covariance, not a delta-V: the covariance below, given in RTN, reaches 34.9 km
+along the track after a day, and the same terms given in `RSW_ROTATING` 55.1 km.
+
+The local axes of a state in an ITRF are built on that state in ICRF, and the covariance is then carried into its frame, as
+`Cdm.ToStateVector` does. Local axes need a state whose position and velocity are not
+parallel, or `InvalidOperationException`; a known frame outside its data (an ITRF past the Earth's kernel) throws
+`SpiceException`.
+
+Before 13.1.0 the matrix was attached as the message gives it, whatever its frame: a covariance of 100, 500 and 100 m in
+RTN propagated for a day in LEO gave 12.7, 106 and 0.09 km where it gives 4.3, 34.9 and 0.09 km. A caller who turned the
+matrix after `ToStateVector` must stop. `CovarianceReferenceFrameConsistent` still says whether the message names two frames.
+
+A message whose covariance cannot be turned still gives its state, rebuilt without it:
+`new Opm(opm.Header, opm.Metadata, new OpmData(opm.Data.StateVector)).ToStateVector()`.
+
+`CovarianceMatrix.ToStateCovariance(state)` is the conversion itself, for the covariance of an [OMM](omm.md). Without
+`COV_REF_FRAME` the covariance is in the `REF_FRAME` of the message, which the matrix does not hold: the state given must be
+in that frame, the terms being returned as they are.
+
+### A TEME of another date
+
+`REF_FRAME_EPOCH` is the date of the axes of a `REF_FRAME` that has one. For a state in `TEME`, when it is not the `EPOCH`,
+the state is on the true equator and mean equinox of that other date: `ToStateVector` turns it by the TEME of
+`REF_FRAME_EPOCH` and returns it in ICRF, at its `EPOCH`, with its covariance (CCSDS 502.0-B-3,
+table 3-2, verified on the text: the epoch of the frame, when its definition does not hold one; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 13.1.0 it was read in the
+TEME of its epoch: at 6 800 km 29 to 40 m off for 7 days between the two dates (2000 to 2026), 1.7 km for a year, 45 km for the TEME of
+J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM,
+whose TEME is that of its epoch (4.2.4.9). The standard keeps TEME for the OMM (3.2.3.3, 4.2.4.9), although its table 3-2
+names it among the examples of an OPM: an OPM in TEME is a message it does not provide for, which the library reads.
 
 ### Properties
 
@@ -341,8 +404,8 @@ var maneuver = new OpmManeuverParameters(
     manDeltaMass: -30.0,       // kg (negative = expelled)
     manRefFrame: "RSW",
     manDv1: 0.05,              // km/s (radial)
-    manDv2: 0.0,               // km/s (along-track)
-    manDv3: 0.01);             // km/s (cross-track)
+    manDv2: 0.0,               // km/s (transverse)
+    manDv3: 0.01);             // km/s (normal)
 
 // User-defined parameters (optional)
 var userParams = new OpmUserDefinedParameters(
@@ -392,6 +455,41 @@ foreach (var maneuver in spacecraft.ExecutedManeuvers)
         Console.WriteLine($"Duration: {opmManeuver.ManDurationSeconds} s");
         Console.WriteLine($"Delta-V: {opmManeuver.DeltaVMagnitude:F6} km/s");
         Console.WriteLine($"Delta-Mass: {opmManeuver.ManDeltaMass} kg");
+    }
+}
+```
+
+## The maneuvers of a message
+
+`Opm.GetManeuvers()` reads the maneuver blocks in SI units ([#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)), an `OpmManeuver` each, in the order of the
+message; the list is empty without maneuvers.
+
+| Property | Description |
+|----------|-------------|
+| `Ignition` | `MAN_EPOCH_IGNITION` as a `Time` in the scale of `TIME_SYSTEM`; a UTC date inside a leap second is its instant in TAI |
+| `Duration` | `MAN_DURATION`, a `TimeSpan`, zero for an impulse |
+| `MassChange` | `MAN_DELTA_MASS` in kg, zero or negative |
+| `DeltaV` | The delta-V in m/s, on `Axes` |
+| `Axes` | A [`DeltaVAxes`](enumerations.md#deltavaxes): `Icrf`, `Rtn`, `Tnw` or `Other` |
+| `FrameName` | `MAN_REF_FRAME` as the message writes it, trimmed |
+
+A delta-V in an inertial frame (`EME2000`, `TEME`, `ECLIPJ2000`, any frame SPICE knows that does not rotate relative to the
+ICRF) is turned to the ICRF at the ignition. `RTN` and `RSW` are `Rtn`, `TNW` is `Tnw`, and so are
+`RSW_INERTIAL`, `RSW_ROTATING`, `TNW_INERTIAL` and `TNW_ROTATING`, a delta-V being one vector in both versions, the components as given: these axes
+need the state at the burn, which `DeltaVIn(state)` takes to give the vector in the frame of that state, the local axes
+those of its inertial position and velocity. An Earth-fixed or other rotating frame, a name the library does not know, or a
+frame whose orientation the loaded kernels do not give, is `Other`: `DeltaV` holds the components of the message, and
+`DeltaVIn` throws `InvalidOperationException`. A `TEME` maneuver is on the TEME of its ignition, whatever `REF_FRAME_EPOCH`.
+
+```csharp
+// Inputs: opm (Opm), a message with maneuvers, and atBurn (StateVector), the state of the spacecraft at the burn
+foreach (var maneuver in opm.GetManeuvers())
+{
+    Console.WriteLine($"{maneuver.Ignition}: {maneuver.DeltaV} m/s on {maneuver.Axes} ({maneuver.FrameName}), {maneuver.MassChange} kg");
+    if (maneuver.Axes != DeltaVAxes.Other)
+    {
+        // The velocity after the burn taken as an impulse, in the frame of the state
+        Vector3 after = atBurn.Velocity + maneuver.DeltaVIn(atBurn);
     }
 }
 ```

@@ -473,12 +473,12 @@ internal class OpmValidator
     private void ValidateCovarianceFrameConsistency(OpmMetadata metadata, CovarianceMatrix covariance, OpmValidationResult result)
     {
         // Check if covariance frame differs from state vector frame, both trimmed and in any letter case (#749)
-        if (!string.IsNullOrEmpty(covariance.ReferenceFrame) &&
+        if (!string.IsNullOrWhiteSpace(covariance.ReferenceFrame) &&
             !string.Equals(covariance.ReferenceFrame.Trim(), metadata.ReferenceFrame.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             result.AddWarning(InconsistentData,
                 $"Covariance reference frame '{covariance.ReferenceFrame}' differs from state vector frame '{metadata.ReferenceFrame}'. " +
-                "Frame transformation may be required for proper uncertainty propagation.",
+                "ToStateVector turns the covariance into the frame of the state, or throws when the library does not know its frame.",
                 "Data.Covariance.ReferenceFrame");
         }
     }
