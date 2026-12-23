@@ -24,7 +24,8 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// The SPK of a propagated spacecraft whose impulses are a few steps apart, or a few steps from an end of the window
 /// (#1088): an arc of 4 to 7 states was written at a degree of 3 to 6, metres off the motion. The reference is CSPICE's
 /// <c>prop2b_c</c>, from the initial state, then from its state at each impulse plus the ΔV given to the maneuver; the SPK
-/// is read by <c>spkez_c</c>.
+/// is read by <c>spkez_c</c>. And the SPK of a window of a few steps without an impulse (#1090), one arc written at the
+/// degree of its states less one, up to 3.7 km off at 2 states 60 s apart, 121 m at 3.
 /// </summary>
 public sealed class ShortArcSpkTests : IDisposable
 {
@@ -187,6 +188,54 @@ public sealed class ShortArcSpkTests : IDisposable
 
             _output.WriteLine($"MEASURE #1088 SPK - prop2b, step {step} s, arcs of {string.Join(", ", arcs)} states, burns at {ends[1]:R} and {ends[2]:R} s: before {worst[0]:E2} m, between {worst[1]:E2} m, after {worst[2]:E2} m");
             Assert.True(worst.Max() <= SpkAgainstProp2b, $"SPK - prop2b {worst[0]:E2}, {worst[1]:E2}, {worst[2]:E2} m");
+        }
+        finally
+        {
+            SpiceApi.Instance.UnloadKernels(file);
+        }
+    }
+
+    /// <summary>A window of a few steps without an impulse, inside a longer solution: one arc, filled below 8 states.</summary>
+    [Theory]
+    [InlineData(60.0, 2)]
+    [InlineData(60.0, 3)]
+    [InlineData(60.0, 4)]
+    [InlineData(60.0, 5)]
+    [InlineData(60.0, 6)]
+    [InlineData(60.0, 7)]
+    [InlineData(60.0, 8)]
+    [InlineData(60.0, 9)]
+    [InlineData(30.0, 3)]
+    [InlineData(30.0, 8)]
+    [InlineData(120.0, 3)]
+    public void AWindowOfAFewStatesWithoutAnImpulse_IsTheMotion(double step, int states)
+    {
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
+        double radius = 7.0e6, speed = System.Math.Sqrt(earth.GM / radius), length = (states - 1) * step;
+        var initial = new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.6 * speed, 0.8 * speed), earth, Start, Frame.ICRF);
+        int naifId = -(8500 + 10 * (int)step + states);
+        var spacecraft = new Spacecraft(naifId, $"SHORT{-naifId}", 800.0, initial);
+        spacecraft.Propagate(new Window(Start, Start.AddSeconds(length + 200.0)), new PropagationOptions());
+        var window = new Window(Start.AddSeconds(100.0), TimeSpan.FromSeconds(length));
+        var arc = Assert.Single(spacecraft.KernelArcs(window, TimeSpan.FromSeconds(step)));
+        Assert.Equal(states < 8 ? SpkArcs.FilledArcStates : states, arc.Length);
+
+        var file = new FileInfo(Path.Combine(_root.FullName, "window.bsp"));
+        spacecraft.WriteEphemeris(file, window, TimeSpan.FromSeconds(step));
+        SpiceApi.Instance.LoadKernels(file);
+        try
+        {
+            double worst = 0.0;
+            const int samples = 200;
+            for (int i = 0; i <= samples; i++)
+            {
+                var epoch = window.StartDate.AddSeconds(length * i / samples);
+                var read = SpiceApi.Instance.ReadEphemeris(epoch, 399, naifId, Frame.ICRF, Aberration.None);
+                worst = System.Math.Max(worst, (read.Position - TwoBody(initial, epoch).Position).Magnitude());
+            }
+
+            _output.WriteLine($"MEASURE #1090 SPK - prop2b, step {step} s, a window of {states} states: {worst:E2} m");
+            Assert.True(worst <= SpkAgainstProp2b, $"SPK - prop2b {worst:E2} m");
         }
         finally
         {

@@ -63,11 +63,20 @@ public class PropagatedEphemerisTests
     }
 
     [Fact]
-    public void WithoutAnImpulse_OneArc_NeverFilled()
+    public void WithoutAnImpulse_OneArc_FilledFromASolutionOnly()
     {
-        // Three outputs, fewer than the minimum of an arc: kept as they are, as before 11.0.0
+        // Three outputs, fewer than the minimum of an arc: filled from the solution (#1090), the ends kept
+        var three = new[] { State(0.0), State(10.0), State(20.0) };
+        var short3 = Assert.Single(SpkArcs.Build(three, Array.Empty<ImpulseBoundary>(), t => State((t - T0).TotalSeconds)));
+        Assert.Equal(SpkArcs.FilledArcStates, short3.Length);
+        Assert.Same(three[0], short3[0]);
+        Assert.Same(three[^1], short3[^1]);
+
+        // Eight, or no solution to fill them from: kept as they are
+        var eight = Enumerable.Range(0, 8).Select(i => State(10.0 * i)).ToArray();
+        LabelAssert.Equal(eight, Assert.Single(SpkArcs.Build(eight, Array.Empty<ImpulseBoundary>(), _ => throw new InvalidOperationException("filled"))));
         var outputs = new[] { State(0.0), State(10.0), State(20.0) };
-        var arcs = SpkArcs.Build(outputs, Array.Empty<ImpulseBoundary>(), _ => throw new InvalidOperationException("filled"));
+        var arcs = SpkArcs.Build(outputs, Array.Empty<ImpulseBoundary>(), null);
         Assert.Single(arcs);
         LabelAssert.Equal(outputs, arcs[0]);
 

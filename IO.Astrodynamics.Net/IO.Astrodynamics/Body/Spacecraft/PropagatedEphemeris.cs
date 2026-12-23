@@ -165,7 +165,8 @@ internal sealed class PropagatedEphemeris : IPropagatedTrajectory
     public bool CoversKernelWindow(in Window window) => Covers(window);
 
     /// <inheritdoc />
-    /// <remarks>The tables read at each epoch of the grid, one arc: a window covered holds no gap, so no discontinuity.</remarks>
+    /// <remarks>The tables read at each epoch of the grid, one arc: a window covered holds no gap, so no discontinuity.
+    /// Never filled (#1090): the tables are the states of the caller, the only ones there are.</remarks>
     public IReadOnlyList<StateVector[]> KernelArcs(in Window window, TimeSpan step)
     {
         var states = new List<StateVector>();

@@ -15,7 +15,7 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// impulse's epoch. A state of the grid closer to an impulse than <see cref="DropFraction"/> of its distance to the next
 /// one away from it is dropped, the impulse's state kept: two nodes that close make the interpolation ill-conditioned. The
 /// first and the last state of the grid, the ends of the window, are kept, but where an impulse falls on an end: there the
-/// state the impulse gives (the start) or the state before it (the end) takes its place. An arc bounded by an impulse and holding
+/// state the impulse gives (the start) or the state before it (the end) takes its place. An arc holding
 /// fewer than <see cref="MinimumArcStates"/> states takes <see cref="FilledArcStates"/> states of the solution, evenly
 /// spaced over it, its two ends kept, when they can be <see cref="MinimumFillSpacing"/> apart. An arc of zero length (two
 /// impulses at one event), or between two impulses and not longer than <see cref="SameEpochTolerance"/>, is not written;
@@ -55,7 +55,8 @@ internal static class SpkArcs
     /// </summary>
     internal const double MinimumFillSpacing = 1.0e-6;
 
-    /// <summary>An arc bounded by an impulse with fewer states than this is filled from the solution: the states of a
+    /// <summary>An arc with fewer states than this is filled from the solution, that of a window without an impulse
+    /// included since #1090: the states of a
     /// segment of the full degree, <see cref="Kernels.SpkWriter.MaximumDegree"/>, whose error is that of the step. Below it
     /// the degree fell to the number of states less one, over the whole arc: 4.1 m off in LEO at 4 states every 60 s, 0.21 m
     /// at 5, 1.1e-2 m at 6 (#1088; 4 before 13.2.0).</summary>
@@ -122,7 +123,7 @@ internal static class SpkArcs
                 continue;
             }
 
-            if (bounded && arc.Count < MinimumArcStates && fill != null && span >= (FilledArcStates - 1) * MinimumFillSpacing)
+            if (arc.Count < MinimumArcStates && fill != null && span >= (FilledArcStates - 1) * MinimumFillSpacing)
             {
                 arc = Fill(arc[0], arc[^1], fill);
             }
