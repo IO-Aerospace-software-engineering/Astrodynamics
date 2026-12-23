@@ -425,7 +425,7 @@ public class OpmAxesTests
             AssertClose(covariance, state.Covariance!.Value, "covariance", TemeCovariance);
         }
 
-        // What reading it in the TEME of its epoch, as before 14.0.0, was off by
+        // What reading it in the TEME of its epoch, as before 13.1.0, was off by
         var ofEpoch = Message(position, velocity, "TEME").ToStateVector().ToFrame(Frames.Frame.ICRF);
         Assert.Equal(shift, (opm.ToStateVector().Position - ofEpoch.Position).Magnitude(), 0.06);
     }

@@ -254,13 +254,13 @@ public class Opm
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
     /// (<see cref="CovarianceMatrix.ToStateCovariance"/>): <c>RTN</c>, <c>RSW</c> and <c>TNW</c> are turned on the inertial
     /// state, any other frame by the Jacobian of the change of frame; without <c>COV_REF_FRAME</c>, or in the frame of the
-    /// state, the terms are those of the message. Before 14.0.0 the matrix was attached as the message gives it, whatever its
+    /// state, the terms are those of the message. Before 13.1.0 the matrix was attached as the message gives it, whatever its
     /// frame.
     /// </para>
     /// <para>
     /// A state in TEME with a <c>REF_FRAME_EPOCH</c> that is not its <c>EPOCH</c> is on the true equator and mean equinox of
     /// that other date, a frame the library has no object for: it is returned in ICRF, turned by the TEME of
-    /// <c>REF_FRAME_EPOCH</c>, with its covariance (reading of CCSDS 502.0-B-3 to be verified by S. Guillet). Before 14.0.0 it
+    /// <c>REF_FRAME_EPOCH</c>, with its covariance (reading of CCSDS 502.0-B-3 to be verified by S. Guillet). Before 13.1.0 it
     /// was returned in the TEME of its epoch, 29 to 40 m off at 6 800 km for 7 days between the two dates, 1.7 km for a year.
     /// <c>REF_FRAME_EPOCH</c> is not read for another frame.
     /// </para>

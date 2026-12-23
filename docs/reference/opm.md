@@ -250,7 +250,7 @@ covariance then carried into its frame, as `Cdm.ToStateVector` does. They need a
 parallel, or `InvalidOperationException`; a known frame outside its data (an ITRF past the Earth's kernel) throws
 `SpiceException`.
 
-Before 14.0.0 the matrix was attached as the message gives it, whatever its frame: a covariance of 100, 500 and 100 m in
+Before 13.1.0 the matrix was attached as the message gives it, whatever its frame: a covariance of 100, 500 and 100 m in
 RTN propagated for a day in LEO gave 12.7, 106 and 0.09 km where it gives 4.3, 34.9 and 0.09 km. A caller who turned the
 matrix after `ToStateVector` must stop. `CovarianceReferenceFrameConsistent` still says whether the message names two frames.
 
@@ -266,7 +266,7 @@ in that frame, the terms being returned as they are.
 `REF_FRAME_EPOCH` is the date of the axes of a `REF_FRAME` that has one. For a state in `TEME`, when it is not the `EPOCH`,
 the state is on the true equator and mean equinox of that other date: `ToStateVector` turns it by the TEME of
 `REF_FRAME_EPOCH` and returns it in ICRF, at its `EPOCH`, with its covariance (reading of CCSDS 502.0-B-3 to be verified by
-S. Guillet; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 14.0.0 it was read in the
+S. Guillet; [#1056](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1056)). When it is the `EPOCH`, or absent, the state is in `Frame.TEME` as before. Before 13.1.0 it was read in the
 TEME of its epoch: at 6 800 km 29 to 40 m off for 7 days between the two dates (2000 to 2026), 1.7 km for a year, 45 km for the TEME of
 J2000 (`tools/opm_axes_reference`). `REF_FRAME_EPOCH` is not read for another frame, nor by the conversions of an OMM.
 
