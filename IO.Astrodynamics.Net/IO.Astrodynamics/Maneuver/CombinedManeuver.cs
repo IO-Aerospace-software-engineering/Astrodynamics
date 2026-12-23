@@ -75,7 +75,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <summary>
         /// Apogee must be nearly aligned with a node, ascending or descending (dot product > 0.9), except on an orbit within
         /// 1e-4 rad of the equator of the propagation frame, prograde or retrograde, which every point is a node of: before
-        /// 13.1.1 the maneuver burned there only for an apogee near the x axis of the frame or near the node the perturbations
+        /// 13.2.0 the maneuver burned there only for an apogee near the x axis of the frame or near the node the perturbations
         /// gave the orbit (#1067).
         /// </summary>
         /// <exception cref="InvalidOperationException">The state is rectilinear, or its orbit open.</exception>
@@ -100,7 +100,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <para>
         /// Turning the velocity about the radius gives the inclination and the perigee wherever the latitude φ of the burn
         /// allows that inclination, |φ| ≤ i ≤ π − |φ|; the node then moves, by asin(tan φ / tan i₁) − asin(tan φ / tan i₂) for a
-        /// northbound burn and by the opposite for a southbound one, zero for a burn at the node. Beyond, the burn is made due east or west, to the closest inclination, |φ| or π − |φ|. Before 13.1.1 the
+        /// northbound burn and by the opposite for a southbound one, zero for a burn at the node. Beyond, the burn is made due east or west, to the closest inclination, |φ| or π − |φ|. Before 13.2.0 the
         /// node was kept, and the inclination and the perigee missed away from it (#1067).
         /// </para>
         /// </remarks>

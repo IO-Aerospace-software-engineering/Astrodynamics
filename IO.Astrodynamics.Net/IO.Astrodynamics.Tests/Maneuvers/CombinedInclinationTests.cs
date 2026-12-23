@@ -14,7 +14,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 
 /// <summary>
 /// <see cref="CombinedManeuver"/> gives its inclination and its perigee wherever the latitude of its burn allows that
-/// inclination (#1067). Its precondition accepts an apogee up to 25.8° from the node; before 13.1.1 the node was kept, and a
+/// inclination (#1067). Its precondition accepts an apogee up to 25.8° from the node; before 13.2.0 the node was kept, and a
 /// change of 5° missed the inclination by up to 0.97° and the perigee by up to 3.1 km, 870 km on a transfer orbit.
 /// </summary>
 /// <remarks>The references are written here from the position and velocity after the burn: the inclination is that of r × v,
@@ -245,7 +245,7 @@ public class CombinedInclinationTests
     [InlineData("Earth", "RK78", 5e-3, 98.0, 0.35, 93.0, false)]
     [InlineData("Earth", "RK78", 5e-3, 98.0, 3.5, 98.5, true)]
     [InlineData("Earth", "RK78", 0.7, 28.5, 0.3, 0.0, false)] // out of reach
-    [InlineData("Earth", "RK78", 1e-3, 0.0, 0.3, 5.0, false)] // equatorial, its apogee at 1.3 rad from the x axis: no burn before 13.1.1
+    [InlineData("Earth", "RK78", 1e-3, 0.0, 0.3, 5.0, false)] // equatorial, its apogee at 1.3 rad from the x axis: no burn before 13.2.0
     [InlineData("Earth", "RK78", 0.1, 180.0, 2.0, 170.0, false)]
     [InlineData("Moon", "RK78", 0.01, 90.0, 0.4, 85.0, false)]
     [InlineData("Earth", "VV", 1e-3, 51.6, 0.4, 51.1, false)]

@@ -233,7 +233,7 @@ change of the ΔV vector (the burn can change sign):
 | `PhasingManeuver`, two revolutions | 24 | the distance to the target at the rendezvous, two-body motion | 105 km | 8e-4 m | 3 m/s (768 burns) |
 
 With a plane change, the perigee of `CombinedManeuver` was still missed away from the node, by up to 0.5 m for 0.5° and 3 km
-for 5° over other orbits of this family; since 13.1.1 it is the target ([CombinedManeuver](#combinedmaneuver)).
+for 5° over other orbits of this family; since 13.2.0 it is the target ([CombinedManeuver](#combinedmaneuver)).
 
 Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
 `CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
@@ -320,7 +320,7 @@ moves north at the burn, however little, the descending node when it moves south
 These three rules, the inclination and the perigee exact while the node moves, the closest inclination where the latitude does
 not allow the target, and the burn of an equatorial orbit at its first apogee, are decided by S. Guillet, 2026-12-23.
 
-Before 13.1.1 the node was kept, and the inclination and the perigee missed instead, in silence
+Before 13.2.0 the node was kept, and the inclination and the perigee missed instead, in silence
 ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)). Over 144 orbits of a = 6928 km, e from 1e-4 to
 5e-3, at each of i = 51.6° and 98° (146 of the 288 burn), with EGM2008 to degree 10 and RK7(8), and over transfer orbits (GTO) of 5° and 28.5°:
 
