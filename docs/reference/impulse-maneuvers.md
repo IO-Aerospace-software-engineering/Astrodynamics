@@ -460,12 +460,13 @@ UTC or TT, 9 of 100 such reads gave the state before the burn, with both integra
 Velocity-Verlet, and a read of the solution there, or at the date in any time scale, gives the state after the burn
 ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053), [#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081);
 in 13.1.0 the label was a tick, 100 ns, beside the date in about 60 % of the burns, and always at the start of the window, and
-a read at the date gave the state before the burn in about 27 % of them). Three exceptions, where the burn is after its date
-and a read at the date is before it: a burn that Velocity-Verlet makes at the end of a step, up to a step late (its steps
+a read at the date gave the state before the burn in about 27 % of them). Four exceptions, where the burn can be after its date
+and a read at the date before it: a burn that Velocity-Verlet makes at the end of a step, up to a step late (its steps
 count TT seconds about the Earth and TDB seconds elsewhere, and so does a date on them); a burn behind a hold that ends after
 the date, up to 4 ms late (below), a hold of a number of seconds up to a date in the other scale ending up to a microsecond
-beside it over half an hour; and about 2 dates in a million, in UTC, TT, TAI or GPS, which have no TDB label of the same
-tick, their burn at the nearest one. A read at `ExecutedManeuver.Epoch` is always after the burn.
+beside it over half an hour; about 2 dates in a million, in UTC, TT, TAI or GPS, which have no TDB label of the same
+tick, their burn at the nearest one; and a date more than 17 years after the start of the run or the burn before it, whose
+seconds, a double, no longer hold a tick: the burn is a tick beside it in some of the runs. A read at `ExecutedManeuver.Epoch` is always after the burn.
 
 **A date is not lost in silence.** A maneuver waits for the end of the window of the one before it in the plan. A burn whose
 date is inside the propagated window and can no longer happen stops the run with `InvalidOperationException`, naming the
