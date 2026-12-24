@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.2.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.2.0` |
+| NuGet (`IO.Astrodynamics`) | `13.3.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.3.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -55,9 +55,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 13.3.0
 
-Changes since 13.2.0: the avoidance options are judged on the riskiest approach left after their burn, and the probability that a better knowledge of the objects could reach.
+Published on 2026-12-24. Changes since 13.2.0: the avoidance options are judged on the riskiest approach left after their burn, and the probability that a better knowledge of the objects could reach. No public member is removed or renamed. The results that change are those of `ConjunctionAssessment.EvaluateAvoidance`, marked **Breaking** below; the CLI has no other change than its version.
 
 **Added**
 
@@ -67,6 +67,10 @@ Changes since 13.2.0: the avoidance options are judged on the riskiest approach 
 **Fixed**
 
 - **An avoidance option is judged on the riskiest approach left after its burn** ([#1093](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1093), decided by S. Guillet, 2026-12-24): `ConjunctionAssessment.EvaluateAvoidance` took the closest approach, whose probability can be far below that of another one, so an option could be ranked safe while a riskier approach remained (10 of 36 options of a measured pair, up to 4.3e-6 given as less, and up to 1.3e-4 with smaller sigmas). See [The approaches left after a burn](../reference/avoidance.md#the-approaches-left-after-a-burn). **Breaking**: `PostManeuverEncounter`, the ranking score and the order of the options change where several approaches remain; read `MitigatedEncounter` for the encounter to avoid.
+
+**Known limitations**
+
+- Those of [13.2.0](#1320).
 
 ### 13.2.0
 
