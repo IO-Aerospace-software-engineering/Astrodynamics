@@ -76,14 +76,16 @@ public class AvoidanceCovarianceTests : IClassFixture<ConjunctionCovarianceCase>
         var without = ConjunctionAssessment.EvaluateAvoidance(encounter, options).Options;
         var with = ConjunctionAssessment.EvaluateAvoidance(encounter, options with { ExecutionError = Gates }).Options;
 
-        // Assert: six options each; for each, the same trajectory and TCA, and P(with) − P(without) = Φ B L_e Bᵀ Φᵀ
+        // Assert: six options each; for each, on the encounter to mitigate (the riskiest approach left, on which an option is
+        // ranked, may be another one with the execution error, #1093), the same trajectory and TCA, and
+        // P(with) − P(without) = Φ B L_e Bᵀ Φᵀ
         // (C5 propagated through Φ(tca, t_b) of the option, the A5 threshold); the probability changes
         Assert.Equal(6, without.Count);
         foreach (var option in with)
         {
             var reference = without.Single(o => o.DeltaVInertial == option.DeltaVInertial);
-            var encounterWith = option.PostManeuverEncounter;
-            var encounterWithout = reference.PostManeuverEncounter;
+            var encounterWith = option.MitigatedEncounter;
+            var encounterWithout = reference.MitigatedEncounter;
             LabelAssert.Equal(encounterWithout.EncounterState.Epoch, encounterWith.EncounterState.Epoch);
             Assert.Equal(encounterWithout.ProtectedState.Position, encounterWith.ProtectedState.Position);
             Assert.Equal(CovarianceSource.Propagated, encounterWith.EncounterState.ProtectedCovariance.Source);
@@ -111,7 +113,7 @@ public class AvoidanceCovarianceTests : IClassFixture<ConjunctionCovarianceCase>
             var actual = Difference(encounterWith.ProtectedState.Covariance.Value, encounterWithout.ProtectedState.Covariance.Value);
             double error = RelativeError(expected, actual);
             _output.WriteLine($"option {option.DeltaVInertial}: P(Gates) − P against Φ B L_e Bᵀ Φᵀ {error:E2}; Pc " +
-                              $"{reference.PostManeuverEncounter.CollisionRisk.ProbabilityOfCollision:E3} → " +
+                              $"{reference.MitigatedEncounter.CollisionRisk.ProbabilityOfCollision:E3} → " +
                               $"{encounterWith.CollisionRisk.ProbabilityOfCollision:E3}");
             Assert.True(error < 1e-10, $"{error:E2}");
             Assert.NotEqual(encounterWithout.CollisionRisk.ProbabilityOfCollision,

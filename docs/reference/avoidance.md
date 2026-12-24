@@ -12,7 +12,7 @@
 | `encounter` | `EncounterCase` | The conjunction to mitigate |
 | `options` | `AvoidanceSearchOptions` | Search grid parameters |
 
-The method applies candidate burns in the protected spacecraft's RTN frame at each combination of lead time and delta-V magnitude, then reanalyzes the encounter after each candidate. The grid is the constraint: every lead time and magnitude is evaluated (R17 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided by S. Guillet, 2026-11-19; before 11.0.0 the `ManeuverConstraints` of the protected profile, 10 min to 24 h and 5 m/s by default, dropped the others, a magnitude of 0 included). The burn epoch must lie in the screening window of the encounter: a lead time whose burn falls before it gives no option and is listed in `AvoidanceStudy.Skipped` with the reason `AvoidanceSkipReason.BeforeWindow` (dropped without a word before 11.0.0), and so is one whose burn the propagation the options are propagated on does not hold (`OutsideTrajectory`, which the library's own analyses do not reach: their propagations cover the window).
+The method applies candidate burns in the protected spacecraft's RTN frame at each combination of lead time and delta-V magnitude, then reanalyzes the encounter after each candidate. The grid is the constraint: every lead time and magnitude is evaluated (R17 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided by S. Guillet, 2026-11-19; before 11.0.0 the `ManeuverConstraints` of the protected profile, 10 min to 24 h and 5 m/s by default, dropped the others, a magnitude of 0 included). The burn epoch must lie in the screening window of the encounter: a lead time whose burn falls before it gives no option and is listed in `AvoidanceStudy.Skipped` with the reason `AvoidanceSkipReason.BeforeWindow` (dropped without a word before 11.0.0), and so is one whose burn the propagation the options are propagated on does not hold (`OutsideTrajectory`, which the library's own analyses do not reach: their propagations cover the window; a spacecraft propagated only after the analysis, over a shorter window, does).
 
 The method returns an `AvoidanceStudy` (before 11.0.0 the list of options; `EvaluateAvoidance(...).Options` is that list):
 
@@ -21,13 +21,51 @@ The method returns an `AvoidanceStudy` (before 11.0.0 the list of options; `Eval
 | `Options` | `IReadOnlyList<AvoidanceOption>` | The options, by ranking score, lower first, at most `MaxReturnedOptions`: the feasible options first, those whose fuel exceeds the fuel on board after them ([fuel](#the-fuel-of-an-option)) |
 | `Skipped` | `IReadOnlyList<SkippedLeadTime>` | The lead times that gave no option, in the order of the grid, each with its `LeadTime` and `Reason` (`AvoidanceSkipReason`); its `ToString` the lead time and the reason |
 
+### The approaches left after a burn
+
+An option is judged on **every close approach left after its burn**, up to the end of the window of the encounter
+([#1093](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1093)): a burn that moves the encounter far away can leave, or create, another approach with the same object.
+
+| Property of the option | Encounter |
+|---|---|
+| `PostManeuverEncounter` | The riskiest approach left: the greatest probability of collision, an approach without a probability counting as 1, the closest on a tie or when none has a probability. The option is ranked on it |
+| `MitigatedEncounter` | The encounter to mitigate as the burn leaves it: the approach nearest in time to its TCA. Often the same instance as `PostManeuverEncounter` |
+
+The closest approach is not always the riskiest: with a large uncertainty along the track, a nearer pass can have a far
+lower probability than a farther one. Before 13.3.0 the option was judged on the closest approach alone; on a measured
+pair in LEO, 10 of the 36 options were so given a probability too low, down to 0 where the approach left had 4.3e-6, and
+26 of 36 with sigmas 20 times smaller, up to 1.3e-4 (`AvoidanceRemainingApproachesTests`).
+
+A burn can carry the TCA past an end of the window. `MitigatedEncounter` is then analyzed at that end, flagged
+`EncounterQualityFlags.TcaAtWindowEnd`: the real approach lies outside the window, which must be widened to find it. A
+window without any approach gives its closest end for both encounters, as `Analyze`.
+
+`AvoidanceSearchOptions.ApproachWindow` limits the approaches that count to a period, which must hold the TCA of the
+encounter and have a length (`ArgumentException` naming `options` otherwise). Give it for an object known only at the TCA: the state of a
+[CDM](cdm.md#ingest) moves on its two-body orbit, so its approaches hours away are not real ones. A few minutes on each
+side are enough, more than the burns move the TCA. The options are propagated only to the end of that period.
+
+```csharp
+// Inputs: encounter (EncounterCase)
+var minutes = TimeSpan.FromMinutes(5);
+var around = ConjunctionAssessment.EvaluateAvoidance(
+    encounter,
+    new AvoidanceSearchOptions { ApproachWindow = new Window(encounter.Tca - minutes, encounter.Tca + minutes) });
+
+foreach (var option in around.Options)
+{
+    Console.WriteLine($"{option.BurnEpoch}: Pc {option.PostManeuverEncounter.ProbabilityOfCollision:E2} at worst, "
+        + $"the encounter now at {option.MitigatedEncounter.MissDistanceMeters:F0} m");
+}
+```
+
 ### Trajectory and covariance of each option
 
 When the covariance of the protected participant was propagated to the encounter (`CovarianceSource.Propagated`, see
 [Conjunction Assessment](conjunction-assessment.md#covariance-at-tca)):
 
 - each option is **propagated numerically in RK7(8)** from the state after its burn to the end of the screening window
-  (or of the participant's propagation), with the forces, the integrator settings and the orientation cache of the
+  (of `ApproachWindow` when it ends earlier, or of the participant's propagation), with the forces, the integrator settings and the orientation cache of the
   trajectory it leaves, its mass after the burn (the mass of the trajectory at the burn less the fuel of the estimate,
   never less than its mass without fuel, [below](#the-fuel-of-an-option)) and its coefficients, for the state as for its
   covariance;
@@ -77,7 +115,7 @@ that holds the burn, not the continuous extension of the reads, [#961](https://g
 with its burn; the mass of the option is the mass of the trajectory at the burn less its fuel, never less than its
 mass without fuel ([below](#the-fuel-of-an-option)). A maneuver of the
 participant after the burn is not part of the option: each option is one burn on the trajectory, the open-loop model.
-The options end at the end of the screening window or of the propagation, whichever comes first; a burn outside the
+The options end at the end of the screening window, of `ApproachWindow` or of the propagation, whichever comes first; a burn outside the
 propagation is skipped.
 
 The covariance of the protected participant at the TCA of an option is the one the analysis resolves for it at the burn
@@ -120,6 +158,7 @@ Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
 | `DeltaVMagnitudesMetersPerSecond` | `IReadOnlyList<double>` | Candidate delta-V magnitudes (m/s; 0.05, 0.10 and 0.25); empty or a magnitude not positive and finite throws `ArgumentOutOfRangeException` at init |
 | `ExecutionError` | `ManeuverExecutionError` | Execution error of the burns (model of Gates), added to the covariance at the burn when the covariance is propagated, not used otherwise; null by default |
 | `Analysis` | `ConjunctionAnalysisOptions` | The settings of the re-analysis of each option; null (default) for those the encounter was analyzed with; a record given replaces them whole, its `SecondaryHardBodyRadiusMeters` by the rule of [Conjunction Assessment](conjunction-assessment.md#conjunctionassessment-methods) (a value that differs from the radius a secondary spacecraft gives throws `ArgumentException` naming `options`); the options are analyzed by the sampled search, so a record given with `ReadRangeRateOverWindow = true` throws `ArgumentException` naming `options` (give `encounter.AnalysisOptions with { ReadRangeRateOverWindow = false }`), only a null `Analysis` having it cleared; `ComputeNonlinearityIndex` is cleared, given or inherited |
+| `ApproachWindow` | `Window?` | The period in which the approaches left count, which must hold the TCA; null (default) for the whole window of the encounter ([above](#the-approaches-left-after-a-burn), 13.3.0) |
 | `MaxReturnedOptions` | `int` | Number of options returned after ranking (10) |
 | `PcThreshold` | `double` | Pc below which an option ranks first among the feasible options (1e-4) |
 
@@ -149,11 +188,12 @@ Each result describes one candidate impulsive burn.
 | `DeltaVInertial` | `Vector3` | Delta-V in inertial frame (m/s) |
 | `FuelCostEstimateKilograms` | `double` | Estimated fuel consumption (kg): m0 (1 − exp(−Δv / (Isp g0))) at the mass at the burn, Isp that of every engine fired together (`GetTotalIsp`); 0 without an engine |
 | `FuelAvailableKilograms` | `double` | The fuel of the protected spacecraft's own tanks at the burn (kg), after the burns of its plan before the burn, none after; the option is infeasible when `FuelCostEstimateKilograms` exceeds it (#801 part 2, 11.0.0) |
-| `PostManeuverEncounter` | `EncounterCase` | Reanalyzed encounter after the burn |
+| `PostManeuverEncounter` | `EncounterCase` | The riskiest encounter left after the burn, on which the option is ranked ([above](#the-approaches-left-after-a-burn)) |
+| `MitigatedEncounter` | `EncounterCase` | The encounter to mitigate, as the burn leaves it (13.3.0) |
 | `RankingScore` | `double` | Internal heuristic for ordering candidates |
 | `Trajectory` | `TrajectorySource` | `Propagated` with the force model of the protected participant, or `TwoBody` without one (`AvoidanceTrajectory` before 11.0.0) |
 
-The ranking score is `(Pc ≤ PcThreshold ? 0 : 1e9) + (infeasible ? 2e9 : 0) + |Δv|`: the feasible options first, those
+The ranking score is `(Pc ≤ PcThreshold ? 0 : 1e9) + (infeasible ? 2e9 : 0) + |Δv|`, Pc that of `PostManeuverEncounter`: the feasible options first, those
 that meet the threshold before those that do not, each group by magnitude, then the infeasible ones in the same order.
 It is useful for sorting candidates but should not replace mission-specific operational rules.
 

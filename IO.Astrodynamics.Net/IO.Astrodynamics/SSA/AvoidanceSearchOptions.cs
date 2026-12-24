@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using IO.Astrodynamics.Maneuver;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Ssa;
 
@@ -105,6 +106,18 @@ public sealed record AvoidanceSearchOptions
     /// <c>LowRelativeSpeedThresholdMetersPerSecond</c> of its own.
     /// </remarks>
     public ConjunctionAnalysisOptions Analysis { get; init; }
+
+    /// <summary>
+    /// Gets the period in which the close approaches count, which must hold the TCA of the encounter; null (the default) for
+    /// the whole window of the encounter, whose part before the burn and after its end never counts.
+    /// </summary>
+    /// <remarks>
+    /// Each option is judged on the riskiest approach left after its burn (#1093). Give a few minutes around the TCA for a
+    /// secondary known only there, as the state of a CDM on its two-body orbit: far from its epoch, its approaches are not
+    /// real ones. The options are propagated to the end of this period, so a short one is also faster. Leave a margin after
+    /// the TCA, which a burn moves.
+    /// </remarks>
+    public Window? ApproachWindow { get; init; }
 
     /// <summary>
     /// Gets the maximum number of avoidance options returned after ranking.

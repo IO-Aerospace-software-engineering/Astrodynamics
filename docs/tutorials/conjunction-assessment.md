@@ -220,8 +220,9 @@ held it before 11.0.0, throws since).
 
 Once a conjunction is identified, `EvaluateAvoidance` generates a matrix of
 avoidance options by varying lead time and delta-v magnitude. Each option
-shows the resulting miss distance and collision probability after the
-maneuver.
+shows the miss distance and collision probability of the riskiest approach
+left after the maneuver, which can be another than the one to avoid
+(`MitigatedEncounter`).
 
 ```csharp
 // Inputs: encounter (EncounterCase)

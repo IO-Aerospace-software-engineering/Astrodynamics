@@ -194,7 +194,7 @@ in-track sigma ahead, a sagitta up to 23 times the radial σ) moves Foster by at
 | `Screen(protectedSpacecraft, secondaries, window, options)` | Rank many candidates against one protected spacecraft |
 | `Analyze(protectedSpacecraft, secondary, window)` | Return the single best conjunction in a window |
 | `AnalyzeAll(protectedSpacecraft, secondary, window)` | Return every detected conjunction in a window |
-| `EvaluateAvoidance(encounter, options)` | Generate impulsive avoidance options for an encounter |
+| `EvaluateAvoidance(encounter, options)` | Generate impulsive avoidance options for an encounter, each judged on the riskiest approach left ([Avoidance Studies](avoidance.md)) |
 
 Each method has two families of overloads. Both refuse the protected spacecraft as its own secondary: a secondary
 with the NAIF identifier of the protected spacecraft throws `ArgumentException` naming `secondaryObject`, the rule by
@@ -394,6 +394,30 @@ a `SecondaryHardBodyRadiusMeters` that is not finite or is negative `ArgumentOut
 or negative `ArgumentOutOfRangeException`, a `CovariancePropagation`
 of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 
+## The probability a better knowledge could reach
+
+A low probability has two causes: the objects pass far from each other, or their positions are so badly known that the
+probability is spread over a large volume (the dilution region). In the second case it grows as the orbits are determined
+better. `CollisionProbability.ScaledMax` tells the two apart ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094), 13.3.0): it is the greatest Foster
+probability when the sigmas of each object are divided, by a factor of its own, by 1 to `maximumReduction` (1000 by
+default, 1e6 at most).
+
+```csharp
+// Inputs: encounter (EncounterCase)
+double? now = encounter.ProbabilityOfCollision;
+double? couldReach = CollisionProbability.ScaledMax(encounter);
+Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better known");
+```
+
+- Close to the probability, the probability is not low for lack of knowledge. Far above it, a better orbit
+  determination can raise it: it is not a reason to do nothing.
+- It is never below the probability of the encounter, and null without the covariance of both objects: the probability is
+  then already the maximum of Frisbee.
+- `ScaledMax(object1, object2, combinedHardBodyRadiusMeters)` takes two states at TCA, by the rules of `Foster2D`.
+- The covariances keep their shape: only their size changes, so it is not the maximum over every covariance.
+- Within 1.4e-8 of an independent reference (mpmath, `tools/collision_probability/scaled_maximum_reference.py`) on the
+  cases of `ConjunctionAssessmentTests`.
+
 ## Practical Limits
 
 - Collision probability uses a 2D Foster-style encounter-plane method. `CollisionProbability.Foster2D(object1, object2,
@@ -411,7 +435,8 @@ of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 - `EncounterQualityFlags.LowRelativeVelocityEncounter` is an applicability warning that the 2D assumption may be
   degraded: a relative speed below `LowRelativeSpeedThresholdMetersPerSecond`, or an encounter arc at or above
   `EncounterArcThresholdRadians` ([Slow encounters](#slow-encounters)).
-- `EncounterQualityFlags.TcaAtWindowEnd` says that the window holds no close approach: the TCA is the closest window end,
+- `EncounterQualityFlags.TcaAtWindowEnd` says that the window holds no close approach: the TCA is the closest window end
+  (for `AvoidanceOption.MitigatedEncounter`, the end past which the burn carries the encounter, 13.3.0),
   where the objects are in general still closing or already receding, their closest approach outside the window; widen
   the window to find it ([#621](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/621)). A close
   approach that the sampled search finds on a window end, its range-rate zero in the half-tick next to the end (the tick

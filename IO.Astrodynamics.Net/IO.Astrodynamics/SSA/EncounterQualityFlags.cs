@@ -77,7 +77,9 @@ public enum EncounterQualityFlags
     /// window (#621, decided by S. Guillet, 2026-11-17). Not raised for a close approach the search finds on an end: the
     /// sampled path returns the tick nearer the range-rate zero (#624), a window end for a zero in the half-tick next to it
     /// or exactly on it, an encounter the window holds, unflagged and listed by <c>AnalyzeAll</c> (a TCA equal to a window
-    /// end was flagged in the previews of 11.0.0, adversarial review of #621).
+    /// end was flagged in the previews of 11.0.0, adversarial review of #621). Raised too on the
+    /// <see cref="AvoidanceOption.MitigatedEncounter"/> of an avoidance option whose burn carries its TCA past an end of the
+    /// window, whatever the other approaches of the window (#1093).
     /// </summary>
     TcaAtWindowEnd = 1 << 8
 }
