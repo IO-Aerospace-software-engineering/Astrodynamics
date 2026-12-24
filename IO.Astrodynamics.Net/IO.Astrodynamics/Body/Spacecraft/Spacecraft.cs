@@ -2007,7 +2007,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// the states given by <see cref="AddPropagatedStates"/>, read at the epochs of
         /// <c>window.Sample(step, includeEnd: true)</c>, in the scale of the start of the window, the end appended however
         /// close; at each impulse of the window the state before it and the state after it (the arcs of #540, the #579
-        /// group of impulses within 2 µs one epoch), so the step need not fall on the maneuvers; then the pipeline of
+        /// group of impulses within 2 µs one epoch), so the step need not fall on the maneuvers; an arc of the solution of
+        /// which the file would hold fewer than 8 states, a window of a few steps included, takes 16 states of the solution
+        /// evenly spaced in place of the grid (#1088, #1090); then the pipeline of
         /// <see cref="WriteEphemeris(FileInfo)"/>: the nodes of #858, one type-9 segment of degree min(7, N - 1) per arc or
         /// per run of comparable steps (#915, #933), the managed writer, in J2000 about the central body.
         /// </summary>

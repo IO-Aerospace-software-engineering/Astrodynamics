@@ -90,7 +90,7 @@ internal sealed class SolutionTrajectory : IPropagatedTrajectory
             .Select(impulse => new ImpulseBoundary(impulse.Epoch, Icrf(impulse.Before),
                 Solution.Segments.Any(segment => segment.BaseEpoch == impulse.Epoch) ? Icrf(impulse.After) : null))
             .ToArray();
-        return SpkArcs.Build(grid, impulses, impulses.Length == 0 ? null : Read);
+        return SpkArcs.Build(grid, impulses, Read);
     }
 
     /// <inheritdoc />

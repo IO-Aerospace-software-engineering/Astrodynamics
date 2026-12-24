@@ -15,8 +15,8 @@ namespace IO.Astrodynamics.Body.Spacecraft;
 /// impulse's epoch. A state of the grid closer to an impulse than <see cref="DropFraction"/> of its distance to the next
 /// one away from it is dropped, the impulse's state kept: two nodes that close make the interpolation ill-conditioned. The
 /// first and the last state of the grid, the ends of the window, are kept, but where an impulse falls on an end: there the
-/// state the impulse gives (the start) or the state before it (the end) takes its place. An arc bounded by an impulse and holding
-/// fewer than <see cref="MinimumArcStates"/> states takes <see cref="FilledArcStates"/> states of the solution, evenly
+/// state the impulse gives (the start) or the state before it (the end) takes its place. An arc of which the file would
+/// hold fewer than <see cref="MinimumArcStates"/> states takes <see cref="FilledArcStates"/> states of the solution, evenly
 /// spaced over it, its two ends kept, when they can be <see cref="MinimumFillSpacing"/> apart. An arc of zero length (two
 /// impulses at one event), or between two impulses and not longer than <see cref="SameEpochTolerance"/>, is not written;
 /// an impulse at the end of the propagation, which the last segment of the solution carries, a segment of zero length
@@ -55,7 +55,8 @@ internal static class SpkArcs
     /// </summary>
     internal const double MinimumFillSpacing = 1.0e-6;
 
-    /// <summary>An arc bounded by an impulse with fewer states than this is filled from the solution: the states of a
+    /// <summary>An arc with fewer states than this in the file is filled from the solution, that of a window without an impulse
+    /// included since #1090: the states of a
     /// segment of the full degree, <see cref="Kernels.SpkWriter.MaximumDegree"/>, whose error is that of the step. Below it
     /// the degree fell to the number of states less one, over the whole arc: 4.1 m off in LEO at 4 states every 60 s, 0.21 m
     /// at 5, 1.1e-2 m at 6 (#1088; 4 before 13.2.0).</summary>
@@ -122,7 +123,7 @@ internal static class SpkArcs
                 continue;
             }
 
-            if (bounded && arc.Count < MinimumArcStates && fill != null && span >= (FilledArcStates - 1) * MinimumFillSpacing)
+            if (IsShort(arc) && fill != null && span >= (FilledArcStates - 1) * MinimumFillSpacing)
             {
                 arc = Fill(arc[0], arc[^1], fill);
             }
@@ -166,6 +167,13 @@ internal static class SpkArcs
         double step = System.Math.Abs((outputs[neighbour].Epoch - epoch).TotalSeconds);
         return distance < DropFraction * step;
     }
+
+    // Fewer states than MinimumArcStates in the file, which leaves out a state too near another (Spacecraft.SpkNodes, #858):
+    // the end of the window is appended however close to the last state of the grid, so a window a little longer than 6
+    // steps holds 8 states and the file 7 (review of #1090: 81 mm off in LEO at 120 s). An arc of FilledArcStates states or
+    // more, a grid with at most its ends too near, keeps enough of them
+    private static bool IsShort(List<StateVector> arc) =>
+        arc.Count < MinimumArcStates || arc.Count < FilledArcStates && Spacecraft.SpkNodes(arc.ToArray()).Length < MinimumArcStates;
 
     // FilledArcStates states evenly spaced over an arc, its two end states kept, stepped in TAI from a UTC epoch: a UTC
     // calendar skips the leap seconds, so the states after one came 1 s late, the last of them past the impulse (#1088)

@@ -230,8 +230,10 @@ public class TimeArgumentTests
         var rk78 = Spacecraft(-5016, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act and assert: the settings of the three former overloads (Velocity-Verlet, RK7(8), RK7(8) with the
-        // covariance options), each the propagation of its integrator: the states its SPK writes every 600 s, labelled in
-        // the scale of the window (#955, C10; the last one the end of the window)
+        // covariance options), each the propagation of its integrator: the states its SPK writes every 300 s, labelled in
+        // the scale of the window (#955, C10; the last one the end of the window), 13 of them: an arc of fewer than 8 is
+        // filled (#1090)
+        var grid = TimeSpan.FromSeconds(300.0);
         for (int overload = 0; overload < 3; overload++)
         {
             var scenario = new Scenario("time" + overload, new Astrodynamics.Mission.Mission("time501" + overload),
@@ -246,8 +248,8 @@ public class TimeArgumentTests
                 _ => scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, CovariancePropagation = new CovariancePropagationOptions() })
             };
 
-            var expected = (overload == 0 ? velocityVerlet : rk78).Sample(window, Step);
-            var actual = spacecraft.KernelArcs(window, Step).SelectMany(arc => arc).ToArray();
+            var expected = (overload == 0 ? velocityVerlet : rk78).Sample(window, grid);
+            var actual = spacecraft.KernelArcs(window, grid).SelectMany(arc => arc).ToArray();
             Assert.Equal(expected.Count, actual.Length);
             for (int i = 0; i < actual.Length; i++)
             {
