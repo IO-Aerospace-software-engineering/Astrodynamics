@@ -1,9 +1,9 @@
 {
-  "lineCoverage": 95.56,
-  "linesCovered": 31257,
+  "lineCoverage": 95.55,
+  "linesCovered": 31256,
   "linesTotal": 32711,
-  "commit": "37a232f05f0b9e9fc47ea889cab7aad04e59841c",
-  "measuredAt": "2026-12-24T16:57:54+00:00",
+  "commit": "2f59506fe6dd26db728758d14f43aae1f641b6eb",
+  "measuredAt": "2026-12-24T17:43:26+00:00",
   "source": "github-actions",
-  "runUrl": "https://github.com/IO-Aerospace-software-engineering/Astrodynamics/actions/runs/51626195942"
+  "runUrl": "https://github.com/IO-Aerospace-software-engineering/Astrodynamics/actions/runs/51633249410"
 }
