@@ -197,6 +197,9 @@
       <None Update="Data\CollisionProbabilityReference\collision_probability_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Data\CollisionProbabilityReference\scaled_maximum_reference.json">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
       <None Update="Data\CcsdsEpochReference\ccsds_epoch_reference.json">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>

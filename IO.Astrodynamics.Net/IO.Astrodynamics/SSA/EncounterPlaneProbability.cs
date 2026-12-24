@@ -296,6 +296,22 @@ internal static class EncounterPlaneProbability
     }
 
     /// <summary>
+    /// The integral of the same Gaussian over the square of the area of the disc, its sides along the principal axes: an
+    /// approximation of <see cref="Integrate"/> of four error functions, to search a maximum with (#1094).
+    /// </summary>
+    internal static double OverEqualSquare(double xCenter, double yCenter, double majorVariance, double minorVariance, double radius)
+    {
+        double halfSide = 0.5 * System.Math.Sqrt(System.Math.PI) * radius;
+        double Side(double center, double variance)
+        {
+            double scale = 1.0 / System.Math.Sqrt(2.0 * variance);
+            return ChordProbability((System.Math.Abs(center) - halfSide) * scale, (System.Math.Abs(center) + halfSide) * scale, out _);
+        }
+
+        return majorVariance > 0.0 && minorVariance > 0.0 ? Side(xCenter, majorVariance) * Side(yCenter, minorVariance) : 0.0;
+    }
+
+    /// <summary>
     /// ½[erf(<paramref name="upper"/>) − erf(<paramref name="lower"/>)] for <paramref name="upper"/> ≥ |<paramref name="lower"/>|:
     /// an erfc difference when both are non-negative, a sum of erf otherwise, so that no difference of values near 1 is taken.
     /// </summary>

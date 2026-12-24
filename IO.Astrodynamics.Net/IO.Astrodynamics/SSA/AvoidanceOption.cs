@@ -20,7 +20,7 @@ public sealed class AvoidanceOption
     /// <param name="deltaVInertial">Impulsive maneuver vector in the inertial frame.</param>
     /// <param name="fuelCostEstimateKilograms">Estimated fuel cost associated with the maneuver.</param>
     /// <param name="fuelAvailableKilograms">The fuel of the spacecraft's own tanks at the burn.</param>
-    /// <param name="postManeuverEncounter">Encounter produced by reanalyzing the post-maneuver state.</param>
+    /// <param name="postManeuverEncounter">The riskiest encounter left after the maneuver.</param>
     /// <param name="rankingScore">Internal ranking score used to sort candidate maneuvers. Lower is better.</param>
     internal AvoidanceOption(
         Time burnEpoch,
@@ -67,9 +67,19 @@ public sealed class AvoidanceOption
     public double FuelAvailableKilograms { get; }
 
     /// <summary>
-    /// Gets the encounter that remains after the maneuver is applied and the case is reanalyzed.
+    /// Gets the riskiest encounter that remains after the maneuver: of the close approaches between the burn and the end of
+    /// the window (<see cref="AvoidanceSearchOptions.ApproachWindow"/>), the one of the greatest probability of collision,
+    /// one without a probability counting as 1, the closest on a tie or when none has a probability. The option is ranked
+    /// on it (#1093: before 13.3.0 it was the closest approach, whose probability can be far below that of the others).
     /// </summary>
     public EncounterCase PostManeuverEncounter { get; }
+
+    /// <summary>
+    /// Gets the encounter to mitigate as the maneuver leaves it: the close approach nearest in time to its TCA, often
+    /// <see cref="PostManeuverEncounter"/> itself (the same instance). When the maneuver carries its TCA past an end of the
+    /// window, it is analyzed at that end, flagged <see cref="EncounterQualityFlags.TcaAtWindowEnd"/> (#1093).
+    /// </summary>
+    public EncounterCase MitigatedEncounter { get; internal init; }
 
     /// <summary>
     /// Gets the internal ranking score used to sort options. Lower values indicate a better candidate.

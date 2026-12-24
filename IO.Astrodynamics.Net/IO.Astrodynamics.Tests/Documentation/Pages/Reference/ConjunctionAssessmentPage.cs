@@ -65,10 +65,21 @@ internal static class ConjunctionAssessmentPage
         #endregion
     }
 
-    // docs/reference/conjunction-assessment.md, "Example"
-    internal static void Block02(Spacecraft protectedSpacecraft, Spacecraft secondarySpacecraft, Time epoch)
+    // docs/reference/conjunction-assessment.md, "The probability a better knowledge could reach"
+    internal static void Block02(EncounterCase encounter)
     {
         #region docs/reference/conjunction-assessment.md:2
+        // Inputs: encounter (EncounterCase)
+        double? now = encounter.ProbabilityOfCollision;
+        double? couldReach = CollisionProbability.ScaledMax(encounter);
+        Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better known");
+        #endregion
+    }
+
+    // docs/reference/conjunction-assessment.md, "Example"
+    internal static void Block03(Spacecraft protectedSpacecraft, Spacecraft secondarySpacecraft, Time epoch)
+    {
+        #region docs/reference/conjunction-assessment.md:3
         // Inputs: protectedSpacecraft and secondarySpacecraft (Spacecraft), epoch (Time)
         var encounter = ConjunctionAssessment.Analyze(
             protectedSpacecraft,

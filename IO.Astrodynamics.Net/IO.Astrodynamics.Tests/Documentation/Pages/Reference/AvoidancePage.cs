@@ -54,10 +54,28 @@ namespace DocumentationPageSamples.Reference;
 /// <summary>The C# examples of docs/reference/avoidance.md, one method per block (#705).</summary>
 internal static class AvoidancePage
 {
-    // docs/reference/avoidance.md, "Example"
+    // docs/reference/avoidance.md, "The approaches left after a burn"
     internal static void Block01(EncounterCase encounter)
     {
         #region docs/reference/avoidance.md:1
+        // Inputs: encounter (EncounterCase)
+        var minutes = TimeSpan.FromMinutes(5);
+        var around = ConjunctionAssessment.EvaluateAvoidance(
+            encounter,
+            new AvoidanceSearchOptions { ApproachWindow = new Window(encounter.Tca - minutes, encounter.Tca + minutes) });
+
+        foreach (var option in around.Options)
+        {
+            Console.WriteLine($"{option.BurnEpoch}: Pc {option.PostManeuverEncounter.ProbabilityOfCollision:E2} at worst, "
+                + $"the encounter now at {option.MitigatedEncounter.MissDistanceMeters:F0} m");
+        }
+        #endregion
+    }
+
+    // docs/reference/avoidance.md, "Example"
+    internal static void Block02(EncounterCase encounter)
+    {
+        #region docs/reference/avoidance.md:2
         // Inputs: encounter (EncounterCase)
         var study = ConjunctionAssessment.EvaluateAvoidance(
             encounter,

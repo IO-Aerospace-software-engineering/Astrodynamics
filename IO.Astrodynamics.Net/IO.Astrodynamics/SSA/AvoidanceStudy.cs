@@ -58,6 +58,8 @@ public enum AvoidanceSkipReason
     /// <summary>The burn falls outside the window of the encounter, before its start.</summary>
     BeforeWindow,
 
-    /// <summary>The burn falls outside the propagation of the protected spacecraft the options are propagated on.</summary>
+    /// <summary>The burn falls outside the propagation of the protected spacecraft the options are propagated on, or that
+    /// propagation ends before the period in which the approaches count
+    /// (<see cref="AvoidanceSearchOptions.ApproachWindow"/>).</summary>
     OutsideTrajectory
 }

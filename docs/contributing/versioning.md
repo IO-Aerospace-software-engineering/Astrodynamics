@@ -55,6 +55,19 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### Unreleased
+
+Changes since 13.2.0: the avoidance options are judged on the riskiest approach left after their burn, and the probability that a better knowledge of the objects could reach.
+
+**Added**
+
+- **The probability that a better knowledge could reach** ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094)): `CollisionProbability.ScaledMax`, of an encounter or of two states at TCA, is the greatest Foster probability when the sigmas of each object are divided by up to 1000 (`maximumReduction`), which tells a pass that is far from one whose positions are badly known. See [The probability a better knowledge could reach](../reference/conjunction-assessment.md#the-probability-a-better-knowledge-could-reach).
+- **The encounter to mitigate, as each avoidance burn leaves it** ([#1093](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1093)): `AvoidanceOption.MitigatedEncounter`, beside the riskiest approach left, and `AvoidanceSearchOptions.ApproachWindow`, the period in which the approaches count, for an object known only at the TCA, such as that of a CDM. See [The approaches left after a burn](../reference/avoidance.md#the-approaches-left-after-a-burn).
+
+**Fixed**
+
+- **An avoidance option is judged on the riskiest approach left after its burn** ([#1093](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1093), decided by S. Guillet, 2026-12-24): `ConjunctionAssessment.EvaluateAvoidance` took the closest approach, whose probability can be far below that of another one, so an option could be ranked safe while a riskier approach remained (10 of 36 options of a measured pair, up to 4.3e-6 given as less, and up to 1.3e-4 with smaller sigmas). See [The approaches left after a burn](../reference/avoidance.md#the-approaches-left-after-a-burn). **Breaking**: `PostManeuverEncounter`, the ranking score and the order of the options change where several approaches remain; read `MitigatedEncounter` for the encounter to avoid.
+
 ### 13.2.0
 
 Published on 2026-12-24. Changes since 13.1.0: every impulse maneuver checked over thousands of runs, with the fixes of `ApsidalAlignmentManeuver` ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)), `CombinedManeuver` ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)) and `PhasingManeuver` ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)); a `DeltaVManeuver` executed exactly at its date ([#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081)), and an exception that names the one that can no longer be ([#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)); and the SPK of a propagated spacecraft right between two close burns ([#1088](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1088)) and over a window of a few steps ([#1090](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1090)). No public member is removed or renamed. The results that change are those of these three maneuvers, marked **Breaking** below; any other burn is unchanged, or moves by one tick (100 ns) at most when it is given at a date or falls at the very end of the window.
