@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.1.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.1.0` |
+| NuGet (`IO.Astrodynamics`) | `13.2.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.2.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -55,7 +55,9 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
-### Unreleased
+### 13.2.0
+
+Published on 2026-12-24. Changes since 13.1.0: every impulse maneuver checked over thousands of runs, with the fixes of `ApsidalAlignmentManeuver` ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)), `CombinedManeuver` ([#1067](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1067)) and `PhasingManeuver` ([#1077](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1077)); a `DeltaVManeuver` executed exactly at its date ([#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081)), and an exception that names the one that can no longer be ([#1079](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1079)); and the SPK of a propagated spacecraft right between two close burns ([#1088](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1088)) and over a window of a few steps ([#1090](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1090)). No public member is removed or renamed. The results that change are those of these three maneuvers, marked **Breaking** below; any other burn is unchanged, or moves by one tick (100 ns) at most when it is given at a date or falls at the very end of the window.
 
 **Added**
 
@@ -73,6 +75,12 @@ Current version information and release notes since 8.0. Breaking changes are ca
 - **`VVIntegrator` keeps only the steps of a segment an event ended** ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)): each segment kept the memory reserved for the rest of the window, so a maneuver whose precondition skips its occurrences held 1 GB after 7 days at a step of 5 s, and ended the process with "Out of memory." after 30 days; it now holds the 20 MB and 86 MB of its steps. No result changes.
 - **An impulse at the very end of the window is read as executed** ([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068)): about the Earth the label of an impulse, the nearest tick of its TT seconds, could be one tick after the end of the solution, and a read at the end then gave the state before it, for 9 of 100 burns dated at the end of a window given in UTC or TT, with `VVIntegrator` and with RK7(8) alike; the label is now never after the end. **Breaking** (results): such a read jumps by the ΔV, and the epoch of such a burn is one tick earlier; every other result is bit for bit the same.
 - **`ValidateArchive` of the PDS archives reports an `xsi:nil` that is not a boolean** ([#1060](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1060)): it is an error of the returned array and the validation goes on, where the call threw `FormatException`; another value .NET fails to convert, which only a schema of the caller can meet (an `xs:dateTime` that rounds to the year 10000), is the last error, where it threw `ArgumentOutOfRangeException`.
+
+**Known limitations**
+
+- Those of [13.0.0](#1300).
+- **A `DeltaVManeuver` at the end of the window can be refused behind two attitudes** ([#1087](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1087)): the first held for the whole window, the second given no time, then the burn at the end throws `MissedManeuverException`; hold the first attitude a millisecond less.
+- The two of [13.1.0](#1310) that remain: the maneuver of an OPM in an Earth-fixed frame, which is not turned, and, for the CLI on Windows, a standard output closed by its reader.
 
 ### 13.1.0
 
