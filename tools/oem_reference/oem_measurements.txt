@@ -1,0 +1,50 @@
+Measured on 2026-12-26 on Linux x64, library 13.3.0 (main at 2f59506). See README.md.
+
+== probe accuracy
+worst position error at the middle of two lines (m); states per block
+orbit frame  step   LAGRANGE 7   HERMITE 7   HERMITE on 8 states   blocks
+LEO   ICRF    30    2.85E-004   3.30E-004             2.97E-004   668/16/997/1215
+LEO   ICRF    60    2.85E-004   3.30E-004             2.97E-004   335/16/500/608
+LEO   ICRF   120    3.44E-002   8.04E-004             2.97E-004   168/16/251/305
+LEO   ICRF   180    4.19E-001   2.72E-003             8.06E-004   113/16/168/204
+LEO   ICRF   300    2.42E+001   7.85E-002             1.81E-001   68/16/101/123
+LEO   ITRF    30    2.72E-004   3.45E-004             3.71E-004   668/16/997/1215
+LEO   ITRF    60    2.72E-004   3.30E-004             3.71E-004   335/16/500/608
+LEO   ITRF   120    3.16E-002   7.97E-004             3.71E-004   168/16/251/305
+LEO   ITRF   180    3.78E-001   2.75E-003             8.06E-004   113/16/168/204
+LEO   ITRF   300    2.05E+001   7.13E-002             1.74E-001   68/16/101/123
+GEO   ICRF    60    1.15E-004   1.32E-004             1.19E-004   335/16/500/608
+GEO   ICRF   300    1.15E-004   1.32E-004             1.19E-004   68/16/101/123
+GEO   ICRF   600    1.15E-004   1.32E-004             1.19E-004   35/16/52/62
+GEO   ICRF   900    2.54E-004   1.11E-004             1.19E-004   24/16/35/42
+HEO   ICRF    30    5.59E-005   1.31E-004             5.82E-005   668/16/997/1215
+HEO   ICRF    60    3.18E-003   1.31E-004             5.82E-005   335/16/500/608
+HEO   ICRF   120    6.92E-001   5.98E-003             5.82E-005   168/16/251/305
+HEO   ICRF   300    2.61E+003   6.65E+000             5.02E+000   68/16/101/123
+
+== orekit_read.py (Orekit 13.1.9.1 of orekit_jpype)
+document          blocks  states used  position (m)  velocity (m/s)  blocks share the date of their burn
+GEO_ICRF_060.oem       4            8      1.19e-04        3.98e-05  yes
+GEO_ICRF_300.oem       4            8      1.19e-04        3.98e-05  yes
+GEO_ICRF_600.oem       4            8      1.19e-04        3.98e-05  yes
+GEO_ICRF_900.oem       4            8      1.19e-04        3.98e-05  yes
+HEO_ICRF_030.oem       4            8      5.82e-05        1.94e-05  yes
+HEO_ICRF_060.oem       4            8      5.82e-05        1.94e-05  yes
+HEO_ICRF_120.oem       4            8      5.82e-05        1.94e-05  yes
+HEO_ICRF_300.oem       4            8      5.02e+00        6.20e-02  yes
+LEO_ICRF_030.oem       4            8      2.97e-04        9.91e-05  yes
+LEO_ICRF_060.oem       4            8      2.97e-04        9.91e-05  yes
+LEO_ICRF_120.oem       4            8      2.97e-04        9.91e-05  yes
+LEO_ICRF_180.oem       4            8      8.06e-04        9.91e-05  yes
+LEO_ICRF_300.oem       4            8      1.81e-01        2.24e-03  yes
+
+EME2000 and GCRF of Orekit: 23.147 mas apart (0.76 m at 6 778 km, 4.73 m at 42 164 km), 0.0003 mas from the IAU 2006 frame bias
+
+== probe size (one run, 4 shared cores: orders of magnitude, not a benchmark)
+propagation of 7 days with its covariance: 2581 ms
+10081 states with their covariance: 1362 ms
+covariances turned to RTN: 63 ms
+KVN: 1.42 MB without covariance, 6.56 MB with, 179 ms
+KVN with covariance, gzip: 2.73 MB
+XML with covariance: 14.0 MB, 361 ms, its tree in memory 37 MB
+coordinates of 17 digits: 10735 of 30243; written with 16, worst error 1.4E-009 m
