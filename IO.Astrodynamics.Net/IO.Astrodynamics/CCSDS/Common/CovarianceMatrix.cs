@@ -347,9 +347,9 @@ public class CovarianceMatrix
     /// two-body motion about the observer. ω is taken as exact, that of the state given: its own dependence on the
     /// errors of the state is left out;</item>
     /// <item>any other frame the library knows, inertial or rotating: the Jacobian of the change of frame at the epoch of the
-    /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>,
-    /// <c>EME2000</c> and <c>GCRF</c> are <see cref="Frame.ICRF"/>, an ITRF name the Earth's body-fixed frame of the
-    /// process.</item>
+    /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>
+    /// and <c>GCRF</c> are <see cref="Frame.ICRF"/>, <c>EME2000</c> is 23 mas from it (one frame with it before 13.4.0), an
+    /// ITRF name the Earth's body-fixed frame of the process.</item>
     /// </list>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>

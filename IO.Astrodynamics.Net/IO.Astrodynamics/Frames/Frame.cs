@@ -107,9 +107,9 @@ public class Frame : IEquatable<Frame>
     /// SPICE names this frame <c>J2000</c> and treats it as aligned with the ICRF; the DE planetary
     /// ephemerides it carries are ICRF-aligned. The library follows the same convention: the ICRF has
     /// no epoch, and <see cref="GCRF"/> shares its axes. The ~23 mas IAU 2006 frame bias separates the
-    /// ICRF from the mean equator and equinox of J2000 (EME2000, the dynamical frame); no frame of the
-    /// library models EME2000 separately, so data labelled EME2000 is read in this frame, ignoring the
-    /// bias (about 0.8 m on a LEO position, 4.7 m on a GEO position).
+    /// ICRF from the mean equator and equinox of J2000 (EME2000, the dynamical frame): the
+    /// CCSDS messages in EME2000 are read in this frame, their values turned by the bias (0.76 m on a LEO
+    /// position, 4.73 m on a GEO position; ignored before 13.4.0). No public frame of the library is EME2000.
     /// </remarks>
     public static readonly Frame ICRF = ProcessProviderFrame("J2000");
 

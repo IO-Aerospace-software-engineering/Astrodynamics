@@ -138,7 +138,7 @@ public class OpmAxesTests
     private static Matrix Diagonal(double[] variances) => Matrix.Create(6, 6, (i, j) => i == j ? variances[i] : 0.0);
     private static readonly double[] Variances = [1.0e4, 2.5e5, 4.0e4, 1.0e-2, 4.0e-2, 9.0e-2];
 
-    private static Opm Message(Vector3 position, Vector3 velocity, string frame = "EME2000", Matrix? covariance = null, string? covarianceFrame = null,
+    private static Opm Message(Vector3 position, Vector3 velocity, string frame = "ICRF", Matrix? covariance = null, string? covarianceFrame = null,
         string timeSystem = "UTC", DateTime? frameEpoch = null, params OpmManeuverParameters[] maneuvers) =>
         new(new CcsdsHeader(Epoch, "TEST"),
             new OpmMetadata("SAT", "2020-001A", "EARTH", frame, timeSystem, frameEpoch),
@@ -172,12 +172,12 @@ public class OpmAxesTests
     }
 
     [Theory]
-    [InlineData("EME2000", null)]
-    [InlineData("EME2000", "")]
-    [InlineData("EME2000", "  ")]
-    [InlineData("EME2000", " eme2000 ")]
-    [InlineData("EME2000", "ICRF")]
-    [InlineData("EME2000", "GCRF")]
+    [InlineData("ICRF", null)]
+    [InlineData("ICRF", "")]
+    [InlineData("ICRF", "  ")]
+    [InlineData("ICRF", " icrf ")]
+    [InlineData("ICRF", "ICRF")]
+    [InlineData("ICRF", "GCRF")]
     [InlineData("ICRF", "J2000")]
     [InlineData("TEME", null)]
     [InlineData("TEME", "teme")]
@@ -293,7 +293,7 @@ public class OpmAxesTests
     [Theory]
     [InlineData("RTN")]
     [InlineData("TNW")]
-    [InlineData("EME2000")]
+    [InlineData("ICRF")]
     [Trait("Category", "Validation")]
     public void ToStateVector_AStateInItrf_ItsCovarianceIsCarriedFromTheInertialState(string covarianceFrame)
     {
@@ -359,9 +359,9 @@ public class OpmAxesTests
     [InlineData("RTN_INERTIAL")]
     [InlineData("LVLH_ROTATING")]
     [InlineData("TVN")]
-    [InlineData("EME2000", "ITRS")] // the frame of the state unknown, its covariance to turn
+    [InlineData("ICRF", "ITRS")] // the frame of the state unknown, its covariance to turn
     [InlineData("RTN", "ITRS")]
-    public void ToStateVector_AFrameTheLibraryDoesNotKnow_ThrowsNamingIt_AndTheStateIsReadWithoutItsCovariance(string covarianceFrame, string stateFrame = "EME2000")
+    public void ToStateVector_AFrameTheLibraryDoesNotKnow_ThrowsNamingIt_AndTheStateIsReadWithoutItsCovariance(string covarianceFrame, string stateFrame = "ICRF")
     {
         var reference = Cases.Value["leo"];
         var opm = Message(reference.Position, reference.Velocity, stateFrame, reference.Covariance, covarianceFrame);
@@ -430,7 +430,7 @@ public class OpmAxesTests
         var source = Message(reference.Position, reference.Velocity, covariance: Diagonal(variances), covarianceFrame: frame);
         var epoch = new DateTime(2026, 12, 23, 12, 0, 18);
         var s = source.Data.StateVector;
-        var opm = new Opm(source.Header, new OpmMetadata("SAT", "2020-001A", "EARTH", "EME2000", "GPS"),
+        var opm = new Opm(source.Header, new OpmMetadata("SAT", "2020-001A", "EARTH", "ICRF", "GPS"),
             new OpmData(new OpmStateVector(epoch, s.X, s.Y, s.Z, s.XDot, s.YDot, s.ZDot), mass: 500.0, covariance: source.Data.Covariance));
         var spacecraft = opm.ToSpacecraft(-1001);
         var window = new Window(opm.GetEpoch(), TimeSpan.FromDays(1));
@@ -507,16 +507,16 @@ public class OpmAxesTests
     [Theory]
     [InlineData("RTN")]
     [InlineData("TNW")]
-    [InlineData("EME2000")]
+    [InlineData("ICRF")]
     public void ToStateVector_ATemeOfAnotherDate_ItsCovarianceInOtherAxes_IsTurnedOnTheIcrfState(string covarianceFrame)
     {
         // RTN and TNW of the state on the axes of its frame, then the rotation of SOFA's reference: the ICRF covariance is that
-        // of the reference state; in EME2000 it is as given
+        // of the reference state; in ICRF it is as given
         var reference = Cases.Value["leo"];
-        var given = covarianceFrame == "EME2000" ? reference.Covariance : reference.Turned[covarianceFrame];
+        var given = covarianceFrame == "ICRF" ? reference.Covariance : reference.Turned[covarianceFrame];
         var state = Message(reference.Position, reference.Velocity, "TEME", given, covarianceFrame, frameEpoch: new DateTime(2000, 1, 1, 12, 0, 0)).ToStateVector();
         var covariance = state.Covariance!.Value;
-        if (covarianceFrame == "EME2000")
+        if (covarianceFrame == "ICRF")
         {
             Assert.True(Difference(given, covariance) <= 1.0e-15);
             return;
@@ -595,7 +595,7 @@ public class OpmAxesTests
         var deltaV = new Vector3(0.5, -12.25, 3.75);
         var opm = Message(new Vector3(7.0e6, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), maneuvers:
         [
-            Maneuver("RTN", deltaV), Maneuver(" rsw ", deltaV), Maneuver("TNW", deltaV), Maneuver("eme2000", deltaV),
+            Maneuver("RTN", deltaV), Maneuver(" rsw ", deltaV), Maneuver("TNW", deltaV), Maneuver("icrf", deltaV),
             Maneuver("ITRF2000", deltaV), Maneuver("EFG", deltaV), Maneuver("IAU_EARTH", deltaV), Maneuver("RSW_INERTIAL", deltaV),
             Maneuver("rsw_rotating", deltaV), Maneuver("TNW_INERTIAL", deltaV), Maneuver(" TNW_ROTATING ", deltaV), Maneuver("RTN_ROTATING", deltaV)
         ]);
@@ -603,7 +603,7 @@ public class OpmAxesTests
         Assert.Equal([DeltaVAxes.Rtn, DeltaVAxes.Rtn, DeltaVAxes.Tnw, DeltaVAxes.Icrf, DeltaVAxes.Other, DeltaVAxes.Other, DeltaVAxes.Other,
                 DeltaVAxes.Rtn, DeltaVAxes.Rtn, DeltaVAxes.Tnw, DeltaVAxes.Tnw, DeltaVAxes.Other],
             maneuvers.Select(m => m.Axes));
-        Assert.Equal(["RTN", "rsw", "TNW", "eme2000", "ITRF2000", "EFG", "IAU_EARTH", "RSW_INERTIAL", "rsw_rotating", "TNW_INERTIAL", "TNW_ROTATING",
+        Assert.Equal(["RTN", "rsw", "TNW", "icrf", "ITRF2000", "EFG", "IAU_EARTH", "RSW_INERTIAL", "rsw_rotating", "TNW_INERTIAL", "TNW_ROTATING",
             "RTN_ROTATING"], maneuvers.Select(m => m.FrameName));
         foreach (var maneuver in maneuvers)
         {

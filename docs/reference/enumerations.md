@@ -237,7 +237,7 @@ its CCSDS keyword value, and a document whose value is none of them throws `CdmP
 
 | Value | Description |
 |-------|-------------|
-| `Eme2000` | `EME2000`, read as `Frame.ICRF` |
+| `Eme2000` | `EME2000`, turned to `Frame.ICRF` when it is read, 23 mas away ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)) |
 | `Gcrf` | `GCRF`, read as `Frame.ICRF` |
 | `Itrf` | `ITRF`, read as `Frame.ITRF93` |
 
@@ -488,7 +488,7 @@ The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with
 | Value | Description |
 |-------|-------------|
 | `ICRF` | `Frame.ICRF` |
-| `EME2000` | `Frame.ICRF`, the frame bias of about 23 mas between EME2000 and the ICRF ignored (0.8 m on a LEO position, 4.7 m on a GEO one) |
+| `EME2000` | The mean equator and equinox of J2000: its values are turned to `Frame.ICRF` when they are read, by the IAU 2006 bias of 23 mas (0.8 m on a LEO position, 4.7 m on a GEO one; ignored before 13.4.0, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)) |
 | `GCRF` | `Frame.ICRF`, whose axes it shares |
 | `TEME` | `Frame.TEME`, the frame of SGP4 |
 | `ITRF93` | the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994) |
