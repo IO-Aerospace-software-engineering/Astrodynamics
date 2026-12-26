@@ -191,6 +191,14 @@ Inferred metadata, which `ProtectedParticipantMetadata` and `SecondaryParticipan
   round of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668): `YES` for a
   spacecraft whose `SolarRadiationCoefficient` is above 0 before, whether or not any solar radiation pressure was modeled).
 
+### Mass and area-to-mass ratios
+
+`MASS` is the total mass of the spacecraft at TCA, and `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` are divided by it
+([#1100](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1100)): of a propagated spacecraft, the mass its
+propagation has there, less the fuel of the burns done by TCA, a burn at TCA included. Without a propagation that covers TCA
+it is `GetTotalMass()`. Before 13.4.0 it was the mass at the end of the propagation, the burns after TCA included:
+999.537 kg for a spacecraft of 1000 kg whose one burn, 1 m/s at an Isp of 220 s, came 30 minutes after the encounter.
+
 ### Propagated covariance
 
 For a participant whose covariance was propagated (`CovarianceSource.Propagated`):

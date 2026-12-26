@@ -55,6 +55,14 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.4.0
+
+Not published yet. Changes since 13.3.0.
+
+**Fixed**
+
+- **The mass of a CDM is that at the encounter** ([#1100](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1100)): `EncounterCase.ToCdm` wrote in `MASS`, `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` the mass at the end of the propagation, less the fuel of the burns placed after the encounter ([Mass and area-to-mass ratios](../reference/cdm.md#mass-and-area-to-mass-ratios)).
+
 ### 13.3.0
 
 Published on 2026-12-24. Changes since 13.2.0: the avoidance options are judged on the riskiest approach left after their burn, and the probability that a better knowledge of the objects could reach. No public member is removed or renamed. The results that change are those of `ConjunctionAssessment.EvaluateAvoidance`, marked **Breaking** below; the CLI has no other change than its version.
