@@ -569,6 +569,7 @@ public class Opm
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("The path is empty or blank.", nameof(path));
         options ??= CcsdsWriteOptions.Default;
+        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToFile(this, path);
     }
@@ -585,6 +586,7 @@ public class Opm
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= CcsdsWriteOptions.Default;
+        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToStream(this, stream);
     }

@@ -12,7 +12,8 @@ namespace IO.Astrodynamics.Ccsds;
 /// <summary>
 /// The one verb set of the CCSDS messages (R22 of #668): the read of a file or a text, one message or every message, with
 /// the checks of <see cref="CcsdsReadOptions"/>, and the check before a write of <see cref="CcsdsWriteOptions"/>, shared
-/// by <see cref="Omm"/>, <see cref="Opm"/> and <see cref="Cdm"/> through their internal reader and validator.
+/// by <see cref="Omm"/>, <see cref="Opm"/> and <see cref="Cdm"/> through their internal reader and validator. A document in
+/// the text form (KVN) is read through its XML form, for the types that have one here.
 /// </summary>
 /// <typeparam name="TMessage">The message type.</typeparam>
 /// <typeparam name="TResult">The validation result of the message type.</typeparam>
@@ -26,6 +27,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     private readonly Func<TResult, bool> _isValid;
     private readonly Func<string, TResult, CcsdsFormatException> _invalid;
     private readonly Func<string, Exception, CcsdsFormatException> _parseError;
+    private readonly Func<TextReader, string> _xmlOfKvn;
 
     /// <param name="type">The message type as CCSDS names it (OMM, OPM, CDM).</param>
     /// <param name="schemaOfFile">The schema validation of a file.</param>
@@ -36,10 +38,13 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     /// <param name="isValid">Whether a validation result holds no error.</param>
     /// <param name="invalid">The validation exception of the type.</param>
     /// <param name="parseError">The parse exception of the type.</param>
+    /// <param name="xmlOfKvn">The XML form of a document in the text form (KVN), which throws <see cref="KvnException"/>; null
+    /// for a type this library reads and writes in XML only.</param>
     internal CcsdsMessageIO(string type, Func<string, TResult> schemaOfFile, Func<string, TResult> schemaOfText,
         Func<XDocument, bool, IReadOnlyList<TMessage>> read, Func<CcsdsReadOptions, Func<TMessage, TResult>> validator,
         Func<TResult, bool> isValid,
-        Func<string, TResult, CcsdsFormatException> invalid, Func<string, Exception, CcsdsFormatException> parseError)
+        Func<string, TResult, CcsdsFormatException> invalid, Func<string, Exception, CcsdsFormatException> parseError,
+        Func<TextReader, string> xmlOfKvn = null)
     {
         _type = type;
         _schemaOfFile = schemaOfFile;
@@ -49,6 +54,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         _isValid = isValid;
         _invalid = invalid;
         _parseError = parseError;
+        _xmlOfKvn = xmlOfKvn;
     }
 
     /// <summary>The messages of a file: the one message (<paramref name="all"/> false) or every message.</summary>
@@ -70,7 +76,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         options ??= CcsdsReadOptions.Default;
         var validate = _validator(options);
         if (string.IsNullOrWhiteSpace(xml))
-            throw _parseError($"The text holds no {_type} XML.", null);
+            throw _parseError($"The text holds no {_type}.", null);
 
         return Read(UntrustedXml.Text(xml), () => _schemaOfText(xml), options, validate, all);
     }
@@ -130,6 +136,16 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
             throw _invalid($"Content validation failed before writing the {_type}.", result);
     }
 
+    /// <summary>Whether <c>Save</c> writes the text form; a type without one refuses it.</summary>
+    /// <exception cref="ArgumentException">The text form for a type without one, or a value outside <see cref="CcsdsFormat"/>.</exception>
+    internal bool WritesKvn(CcsdsWriteOptions options) => options.Format switch
+    {
+        CcsdsFormat.Xml => false,
+        CcsdsFormat.Kvn when _xmlOfKvn != null => true,
+        CcsdsFormat.Kvn => throw new ArgumentException($"This library writes the {_type} in XML only, not in the text form (KVN).", nameof(options)),
+        _ => throw new ArgumentException($"{options.Format} is not a form of a CCSDS message.", nameof(options))
+    };
+
     // The schema once per document, then the reader, then the content of each message. A document UntrustedXml refuses is a
     // parse exception with or without the schema, whose validation reads the document to its end first
     private IReadOnlyList<TMessage> Read(Func<TextReader> open, Func<TResult> schema, CcsdsReadOptions options,
@@ -138,6 +154,17 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         XDocument document;
         try
         {
+            if (IsKvn(open))
+            {
+                if (_xmlOfKvn == null)
+                    throw _parseError($"The document is in the text form (KVN): this library reads the {_type} in XML only.", null);
+
+                // Its XML form, each element on the line of the text it comes from, then checked and read as a document in XML
+                string xml = _xmlOfKvn(open());
+                open = UntrustedXml.Text(xml);
+                schema = () => _schemaOfText(xml);
+            }
+
             if (options.ValidateSchema)
             {
                 var schemaResult = schema();
@@ -146,6 +173,10 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
             }
 
             document = UntrustedXml.Load(open());
+        }
+        catch (KvnException ex)
+        {
+            throw _parseError($"Failed to parse {_type} KVN. {ex.Message}", ex);
         }
         catch (XmlRefusedException ex)
         {
@@ -172,5 +203,25 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         }
 
         return messages;
+    }
+
+    // The text form begins with its version keyword (CCSDS_CDM_VERS); a comment before it is tolerated. Any other text is taken
+    // as XML, whose checks say what is wrong with it
+    private static bool IsKvn(Func<TextReader> open)
+    {
+        using var document = open();
+        int c;
+        do
+        {
+            c = document.Read();
+        } while (c == '\uFEFF' || (c >= 0 && char.IsWhiteSpace((char)c)));
+
+        if (c != 'C')
+            return false;
+
+        var start = new char[6];
+        int length = document.ReadBlock(start, 0, start.Length);
+        var text = new string(start, 0, length);
+        return text == "OMMENT" || text.StartsWith("CSDS_", StringComparison.Ordinal);
     }
 }

@@ -481,6 +481,16 @@ The `OBJECT_TYPE` of a CCSDS message and of a catalogue object (`TrackedObject.O
 | `Unknown` | `UNKNOWN` |
 | `Other` | `OTHER`: another type |
 
+## CcsdsFormat
+
+The form in which `Save` writes a CCSDS message (`CcsdsWriteOptions.Format`), in the `IO.Astrodynamics.Ccsds` namespace. The
+reads take either form without being told.
+
+| Value | Description |
+|-------|-------------|
+| `Xml` | The NDM/XML form, of every message; the default |
+| `Kvn` | The text form, `keyword = value`, of the [CDM](cdm.md#the-text-form-kvn); an OMM or an OPM throws `ArgumentException` |
+
 ## CcsdsReferenceFrame
 
 The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with the frame of the library each maps to.

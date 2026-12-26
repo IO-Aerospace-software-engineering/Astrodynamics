@@ -3,7 +3,7 @@
 !!! note
     The CDM types live in the `IO.Astrodynamics.Ccsds` namespace.
 
-The CDM module supports constructing, reading, writing, and validating CCSDS Conjunction Data Messages in XML format.
+The CDM module supports constructing, reading, writing, and validating CCSDS Conjunction Data Messages in XML and in the text form (KVN, `keyword = value`), the one most exchanges use.
 
 ## Cdm Object Model
 
@@ -15,10 +15,13 @@ The CDM module supports constructing, reading, writing, and validating CCSDS Con
 |--------|-------------|
 | `Cdm.Load(path, options?)` | The one CDM of a file, with the checks of `CcsdsReadOptions`: the schema, then the content, both by default |
 | `Cdm.LoadAll(path, options?)` | Every CDM of a file, in document order |
-| `Cdm.Parse(xml, options?)` | The one CDM of an XML text, or of a `TextReader` read to its end |
-| `Cdm.ParseAll(xml, options?)` | Every CDM of an XML text, or of a `TextReader` |
+| `Cdm.Parse(xml, options?)` | The one CDM of a text, XML or KVN, or of a `TextReader` read to its end |
+| `Cdm.ParseAll(xml, options?)` | Every CDM of a text, XML or KVN, or of a `TextReader` |
 | `Cdm.TryLoad(path, out cdm, options?)` | `Load` without an exception: false for a missing file or a document the checks or the reader refuse |
 | `Cdm.TryParse(xml, out cdm, options?)` | `Parse` without an exception |
+
+Each of them reads both forms, told by what the document holds, never by the name of the file: see
+[The text form (KVN)](#the-text-form-kvn).
 
 The CDM shares the verb set of the OMM and the OPM (R22 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7). Before 11.0.0 it was read
@@ -121,14 +124,65 @@ The SANA NDM/XML 4.0.0 qualified master, which declares `ndm` and `cdm` in no na
 root was in the namespace too (`<ndm xmlns="urn:ccsds:schema:ndmxml">`,
 [#615](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/615)), which that master rejects at the
 root ("No matching global declaration available for the validation root"); `Cdm.Load` and `Cdm.Parse`, schema check
-included, still accept that form. A reader that matches local names reads both.
+included, still accept that form. A reader that matches local names reads both. Orekit (13.1.9) does not: it takes
+neither the prefix `ndm:` nor the `ndm` that wraps the message, so give it the [text form](#the-text-form-kvn).
+
+### The text form (KVN)
+
+Since 13.4.0 a CDM is also read and written in the text form of CCSDS 508.0-B-1, one `keyword = value [unit]` per line:
+
+```text
+CCSDS_CDM_VERS               = 1.0
+CREATION_DATE                = 2026-02-28T09:15:00.0000000Z
+ORIGINATOR                   = MyOpsCenter
+MESSAGE_ID                   = CDM-20260315-001
+TCA                          = 2026-03-01T12:00:00.0000000Z
+MISS_DISTANCE                = 118.1 [m]
+```
+
+```csharp
+using IO.Astrodynamics.Ccsds;
+
+// Inputs: cdm (Cdm)
+string text = cdm.ToKvn();
+cdm.Save("encounter.cdm", new CcsdsWriteOptions { Format = CcsdsFormat.Kvn });
+
+// The form is told by what the document holds
+Cdm fromText = Cdm.Parse(text);
+Cdm fromFile = Cdm.Load("encounter.cdm");
+```
+
+**Reading.** The text is put in its XML form, each element on the line of the text it comes from, then checked by the same
+schema and content checks and read by the same reader: a message says the same in both forms, and the line of an error is
+the line of the text. Blanks around a line and around `=`, blank lines, the three line ends and lines of any length are
+accepted; so is a `COMMENT` anywhere, which goes to the block of the next keyword, and several messages one after the
+other, which `LoadAll` and `ParseAll` read. `CdmParseException` names the line of:
+
+- a keyword that is not one of the CDM 1.0 (`COVARIANCE_SOURCE` and `CLASSIFICATION`, which Orekit reads, are not of it);
+- a keyword given twice or out of its order, which the standard fixes;
+- a unit other than the one of its keyword (`[km]` for `MISS_DISTANCE`), or a unit where there is none;
+- a control character.
+
+**Writing.** `ToKvn` and `Save` with `CcsdsFormat.Kvn` keep to the rules of the standards (CCSDS 508.0-B-1; CCSDS 502.0-B-3, 7.3 to
+7.5, for the numbers and the lines): the keywords in their order, each value with its unit, printable ASCII characters, 254
+characters at most in a line, 16 digits at most in a number. So:
+
+- a value that needs 17 digits is rounded to 16, half a unit of the 16th (nanometres on a position): the XML form keeps every bit;
+- a comment longer than a line is written on several ones;
+- a character outside ASCII, a text longer than a line or an empty mandatory text throws `InvalidOperationException` naming the
+  keyword, and nothing is written: the XML form holds them.
+
+Orekit 13.1.9 reads the texts written from the 20 CDMs tried (the six of the conformance suite and 14 of Orekit's own test files), and gives
+for each the same keywords, texts and numbers to 1e-15 as from the document it comes from
+(`tools/oem_reference/orekit_cdm.py`). No operator nor screening service has received one yet.
 
 ## Instance Methods
 
 | Method | Description |
 |--------|-------------|
-| `Save(path, options?)` | Write the CDM to a file, in UTF-8, or to a `Stream` left open, with the output of `CcsdsWriteOptions`: the content validated, wrapped in an `ndm` and indented by default |
+| `Save(path, options?)` | Write the CDM to a file or to a `Stream` left open, with the output of `CcsdsWriteOptions`: the content validated, XML in UTF-8 wrapped in an `ndm` and indented by default, the [text form](#the-text-form-kvn) with `Format = CcsdsFormat.Kvn` |
 | `ToXml(options?)` | The XML text, as `Save` writes it |
+| `ToKvn(options?)` | The [text form](#the-text-form-kvn) (KVN), as `Save` writes it with `CcsdsFormat.Kvn` |
 | `Validate()` | The content check, a `CdmValidationResult` |
 | `IsValid()` | Whether `Validate()` reports no error |
 
@@ -210,7 +264,7 @@ For a participant whose covariance was propagated (`CovarianceSource.Propagated`
   spacecraft, m its total mass at TCA. Cd and Cr are independent consider parameters: `CSRP_DRG` is 0 when both are;
 - `GRAVITY_MODEL` (`EGM2008: nD nO` for the Earth's harmonics to degree and order n evaluated with the constants of
   EGM2008, its default; `GEOPOTENTIAL: nD nO` for harmonics evaluated with other constants, given to
-  `GeopotentialModelParameters` or those of another body; `POINT MASS` otherwise), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
+  `GeopotentialModelParameters` or those of another body; `POINT_MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers, Orekit among them, require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
   `US STANDARD ATMOSPHERE 1976`, `MARS STANDARD ATMOSPHERE`, `NONE` without drag), `N_BODY_PERTURBATIONS` (the third
   bodies, `NONE` without any) and `SOLAR_RAD_PRESSURE` (`YES` or `NO`, whatever the `SolarRadiationCoefficient` of the
   spacecraft) describe the forces the propagation actually used. The library

@@ -6,6 +6,8 @@ Developer tools of the Orbit Ephemeris Message (CCSDS 502.0-B-3, section 5), run
   `accuracy` writes a document for each orbit, frame and step, and gives the worst distance between the solution and what a reader finds at the
   middle of two lines, with Lagrange's and Hermite's interpolations. `size` gives the time and the size of seven days every 60 s with a
   covariance per state, as text (KVN) and as XML. Its assembly has the name of the tests' to read the arcs, which are internal.
+- `orekit_cdm.py`: Orekit reads the CDMs the library writes in the text form (KVN) and gives the same keywords, texts and numbers as from
+  the documents they come from.
 - `orekit_read.py`: Orekit reads the documents in ICRF and its own interpolation is compared with the same solution; then the rotation
   between its GCRF and its EME2000, against the frame bias of IAU 2006.
 - `oem_measurements.txt`: their output of 2026-12-26.
