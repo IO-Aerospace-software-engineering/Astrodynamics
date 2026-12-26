@@ -1,50 +1,63 @@
-Measured on 2026-12-26 on Linux x64, library 13.3.0 (main at 2f59506). See README.md.
+Measured on 2026-12-26 on Linux x64, on the documents that Spacecraft.ToOem writes (13.4.0). See README.md.
 
 == probe accuracy
 worst position error at the middle of two lines (m); states per block
-orbit frame  step   LAGRANGE 7   HERMITE 7   HERMITE on 8 states   blocks
-LEO   ICRF    30    2.85E-004   3.30E-004             2.97E-004   668/16/997/1215
-LEO   ICRF    60    2.85E-004   3.30E-004             2.97E-004   335/16/500/608
-LEO   ICRF   120    3.44E-002   8.04E-004             2.97E-004   168/16/251/305
-LEO   ICRF   180    4.19E-001   2.72E-003             8.06E-004   113/16/168/204
-LEO   ICRF   300    2.42E+001   7.85E-002             1.81E-001   68/16/101/123
-LEO   ITRF    30    2.72E-004   3.45E-004             3.71E-004   668/16/997/1215
-LEO   ITRF    60    2.72E-004   3.30E-004             3.71E-004   335/16/500/608
-LEO   ITRF   120    3.16E-002   7.97E-004             3.71E-004   168/16/251/305
-LEO   ITRF   180    3.78E-001   2.75E-003             8.06E-004   113/16/168/204
-LEO   ITRF   300    2.05E+001   7.13E-002             1.74E-001   68/16/101/123
-GEO   ICRF    60    1.15E-004   1.32E-004             1.19E-004   335/16/500/608
-GEO   ICRF   300    1.15E-004   1.32E-004             1.19E-004   68/16/101/123
-GEO   ICRF   600    1.15E-004   1.32E-004             1.19E-004   35/16/52/62
-GEO   ICRF   900    2.54E-004   1.11E-004             1.19E-004   24/16/35/42
-HEO   ICRF    30    5.59E-005   1.31E-004             5.82E-005   668/16/997/1215
-HEO   ICRF    60    3.18E-003   1.31E-004             5.82E-005   335/16/500/608
-HEO   ICRF   120    6.92E-001   5.98E-003             5.82E-005   168/16/251/305
-HEO   ICRF   300    2.61E+003   6.65E+000             5.02E+000   68/16/101/123
+orbit frame    step   LAGRANGE 7   HERMITE 7   HERMITE on 8 states   GetStateVector   blocks
+LEO   ICRF       30    4.35E-005   5.74E-005             3.39E-005         5.74E-005   668/16/997/1215
+LEO   ICRF       60    5.93E-005   5.73E-005             3.39E-005         5.73E-005   335/16/500/608
+LEO   ICRF      120    3.44E-002   9.12E-005             3.39E-005         9.12E-005   168/16/251/305
+LEO   ICRF      180    4.19E-001   1.33E-003             1.63E-004         1.33E-003   113/16/168/204
+LEO   ICRF      300    2.42E+001   7.85E-002             1.81E-001         7.85E-002   68/16/101/123
+LEO   EME2000    30    4.35E-005   5.74E-005             3.39E-005         5.74E-005   668/16/997/1215
+LEO   EME2000    60    5.93E-005   5.73E-005             3.39E-005         5.73E-005   335/16/500/608
+LEO   EME2000   120    3.44E-002   9.12E-005             3.39E-005         9.12E-005   168/16/251/305
+LEO   EME2000   180    4.19E-001   1.33E-003             1.63E-004         1.33E-003   113/16/168/204
+LEO   EME2000   300    2.42E+001   7.85E-002             1.81E-001         7.85E-002   68/16/101/123
+LEO   ITRF       30    4.35E-005   5.74E-005             2.10E-004         5.74E-005   668/16/997/1215
+LEO   ITRF       60    7.37E-005   5.73E-005             1.09E-004         5.73E-005   335/16/500/608
+LEO   ITRF      120    3.16E-002   9.15E-005             2.67E-004         9.15E-005   168/16/251/305
+LEO   ITRF      180    3.78E-001   1.29E-003             2.71E-004         1.29E-003   113/16/168/204
+LEO   ITRF      300    2.05E+001   7.13E-002             1.74E-001         7.13E-002   68/16/101/123
+GEO   ICRF       60    1.74E-005   2.30E-005             1.31E-005         2.30E-005   335/16/500/608
+GEO   ICRF      300    1.74E-005   2.30E-005             1.31E-005         2.30E-005   68/16/101/123
+GEO   ICRF      600    2.04E-005   2.30E-005             1.27E-005         2.30E-005   35/16/52/62
+GEO   ICRF      900    2.54E-004   2.30E-005             1.23E-005         2.30E-005   24/16/35/42
+HEO   ICRF       30    4.37E-005   5.70E-005             3.26E-005         5.70E-005   668/16/997/1215
+HEO   ICRF       60    3.18E-003   5.68E-005             3.27E-005         5.68E-005   335/16/500/608
+HEO   ICRF      120    6.92E-001   5.98E-003             3.26E-005         5.98E-003   168/16/251/305
+HEO   ICRF      300    2.61E+003   6.65E+000             5.02E+000         6.65E+000   68/16/101/123
 
-== orekit_read.py (Orekit 13.1.9.1 of orekit_jpype)
-document          blocks  states used  position (m)  velocity (m/s)  blocks share the date of their burn
-GEO_ICRF_060.oem       4            8      1.19e-04        3.98e-05  yes
-GEO_ICRF_300.oem       4            8      1.19e-04        3.98e-05  yes
-GEO_ICRF_600.oem       4            8      1.19e-04        3.98e-05  yes
-GEO_ICRF_900.oem       4            8      1.19e-04        3.98e-05  yes
-HEO_ICRF_030.oem       4            8      5.82e-05        1.94e-05  yes
-HEO_ICRF_060.oem       4            8      5.82e-05        1.94e-05  yes
-HEO_ICRF_120.oem       4            8      5.82e-05        1.94e-05  yes
-HEO_ICRF_300.oem       4            8      5.02e+00        6.20e-02  yes
-LEO_ICRF_030.oem       4            8      2.97e-04        9.91e-05  yes
-LEO_ICRF_060.oem       4            8      2.97e-04        9.91e-05  yes
-LEO_ICRF_120.oem       4            8      2.97e-04        9.91e-05  yes
-LEO_ICRF_180.oem       4            8      8.06e-04        9.91e-05  yes
-LEO_ICRF_300.oem       4            8      1.81e-01        2.24e-03  yes
+== orekit_read.py (Orekit 13.1.9.1 of orekit_jpype, ccsds-ndm 3.1.1)
+document             blocks  states used  position (m)  velocity (m/s)  date of a burn shared  XML the same  covariances  ccsds-ndm
+GEO_ICRF_060.oem          4            8      1.31e-05        1.39e-06                    yes           yes         1459        yes
+GEO_ICRF_300.oem          4            8      1.31e-05        3.34e-07                    yes           yes          308        yes
+GEO_ICRF_600.oem          4            8      1.27e-05        3.34e-07                    yes           yes          165        yes
+GEO_ICRF_900.oem          4            8      1.24e-05        3.34e-07                    yes           yes          117        yes
+HEO_ICRF_030.oem          4            8      3.26e-05        6.92e-06                    yes           yes            0        yes
+HEO_ICRF_060.oem          4            8      3.27e-05        3.47e-06                    yes           yes            0        yes
+HEO_ICRF_120.oem          4            8      3.26e-05        1.73e-06                    yes           yes            0        yes
+HEO_ICRF_300.oem          4            8      5.02e+00        6.20e-02                    yes           yes            0        yes
+LEO_EME2000_030.oem       4            8      3.81e-05        1.27e-05                    yes           yes            0        yes
+LEO_EME2000_060.oem       4            8      3.79e-05        1.27e-05                    yes           yes            0        yes
+LEO_EME2000_120.oem       4            8      3.79e-05        1.27e-05                    yes           yes            0        yes
+LEO_EME2000_180.oem       4            8      1.59e-04        1.27e-05                    yes           yes            0        yes
+LEO_EME2000_300.oem       4            8      1.81e-01        2.24e-03                    yes           yes            0        yes
+LEO_ICRF_030.oem          4            8      3.39e-05        1.27e-05                    yes           yes            0        yes
+LEO_ICRF_060.oem          4            8      3.39e-05        1.27e-05                    yes           yes            0        yes
+LEO_ICRF_120.oem          4            8      3.39e-05        1.27e-05                    yes           yes            0        yes
+LEO_ICRF_180.oem          4            8      1.63e-04        1.27e-05                    yes           yes            0        yes
+LEO_ICRF_300.oem          4            8      1.81e-01        2.24e-03                    yes           yes            0        yes
+LEO_ITRF_030.oem          4            8             -               -                    yes           yes            0        yes
+LEO_ITRF_060.oem          4            8             -               -                    yes           yes            0        yes
+LEO_ITRF_120.oem          4            8             -               -                    yes           yes            0        yes
+LEO_ITRF_180.oem          4            8             -               -                    yes           yes            0        yes
+LEO_ITRF_300.oem          4            8             -               -                    yes           yes            0        yes
 
 EME2000 and GCRF of Orekit: 23.147 mas apart (0.76 m at 6 778 km, 4.73 m at 42 164 km), 0.0003 mas from the IAU 2006 frame bias
 
 == probe size (one run, 4 shared cores: orders of magnitude, not a benchmark)
-propagation of 7 days with its covariance: 2581 ms
-10081 states with their covariance: 1362 ms
-covariances turned to RTN: 63 ms
-KVN: 1.42 MB without covariance, 6.56 MB with, 179 ms
-KVN with covariance, gzip: 2.73 MB
-XML with covariance: 14.0 MB, 361 ms, its tree in memory 37 MB
-coordinates of 17 digits: 10735 of 30243; written with 16, worst error 1.4E-009 m
+propagation of 7 days with its covariance: 2423 ms
+ToOem, 10099 states: 2009 ms, 17 MB in memory
+KVN: 6.9 MB, 2.7 MB with gzip; written in 1307 ms, read in 1747 ms
+XML: 21.0 MB, 3.3 MB with gzip; written in 744 ms, read in 1011 ms
+KVN without covariance: 1.5 MB

@@ -62,25 +62,38 @@ internal sealed class KvnTable
                 throw lines.Error($"the first keyword is {name}, not {_versionKeyword}.");
             }
 
-            if (!_keywords.TryGetValue(name, out var found))
-            {
-                throw lines.Error($"{name} is not a keyword of this message.");
-            }
-
-            if (found.Rank <= rank && found.Keyword.Opens == null)
-            {
-                throw lines.Error($"{name} is given twice or out of its order, which the standard fixes.");
-            }
-
-            rank = found.Rank;
-            Add(tree, lines, found.Keyword, value);
+            rank = Add(tree, lines, name, value, rank);
         }
 
         return tree.HoldsMessage ? tree.ToXml() : throw lines.Error($"the document holds no {_versionKeyword}.");
     }
 
-    /// <summary>Adds the element of a keyword to its block, its unit read and compared with its own.</summary>
-    internal static void Add(KvnTree tree, KvnLines lines, KvnKeyword keyword, string value)
+    /// <summary>Adds the element of a keyword, checked against the keyword before it.</summary>
+    /// <param name="tree">The tree of the message.</param>
+    /// <param name="lines">The document, at the line of the keyword.</param>
+    /// <param name="name">The keyword.</param>
+    /// <param name="value">Its value.</param>
+    /// <param name="rank">The rank of the keyword before it, -1 for none.</param>
+    /// <returns>Its rank.</returns>
+    /// <exception cref="KvnException">The keyword is not of the message, is out of its order or given twice, or has another unit.</exception>
+    internal int Add(KvnTree tree, KvnLines lines, string name, string value, int rank)
+    {
+        if (!_keywords.TryGetValue(name, out var found))
+        {
+            throw lines.Error($"{name} is not a keyword of this message.");
+        }
+
+        if (found.Rank <= rank && found.Keyword.Opens == null)
+        {
+            throw lines.Error($"{name} is given twice or out of its order, which the standard fixes.");
+        }
+
+        Add(tree, lines, found.Keyword, value);
+        return found.Rank;
+    }
+
+    // Adds the element of a keyword to its block, its unit read and compared with its own
+    private static void Add(KvnTree tree, KvnLines lines, KvnKeyword keyword, string value)
     {
         string? unit = null;
         if (keyword.IsReal && value.EndsWith(']'))

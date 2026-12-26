@@ -3,8 +3,8 @@
 namespace IO.Astrodynamics.Ccsds;
 
 /// <summary>
-/// How <c>Save</c>, <c>ToXml</c> and <c>ToKvn</c> of the CCSDS messages (<see cref="Omm"/>, <see cref="Opm"/>, <see cref="Cdm"/>) write a
-/// message (R22 of #668, D1's options of the CCSDS write, decided by S. Guillet, 2026-11-19).
+/// How <c>Save</c>, <c>ToXml</c> and <c>ToKvn</c> of the CCSDS messages (<see cref="Oem"/>, <see cref="Omm"/>, <see cref="Opm"/>,
+/// <see cref="Cdm"/>) write a message (R22 of #668, D1's options of the CCSDS write, decided by S. Guillet, 2026-11-19).
 /// </summary>
 public sealed record CcsdsWriteOptions
 {

@@ -527,7 +527,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
             };
             var dynamics = new PropagationDynamics(forces, earth, Frames.Frame.ICRF, epoch, null, null, null, null);
             var model2 = CdmForceModel.From(dynamics);
-            Assert.Equal("POINT_MASS: 0D 0O", model2.GravityModel);
+            Assert.Equal("POINT-MASS: 0D 0O", model2.GravityModel);
             Assert.Equal("SUN", model2.NBodyPerturbations);
             Assert.False(model2.SolarRadiationPressure);
             return model2.AtmosphericModel;

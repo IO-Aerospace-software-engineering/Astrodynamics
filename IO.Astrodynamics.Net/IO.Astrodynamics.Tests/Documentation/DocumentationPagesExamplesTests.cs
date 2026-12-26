@@ -829,6 +829,35 @@ public class DocumentationPagesExamplesTests
             new CelestialBody(PlanetsAndMoons.Moon));
     }
 
+    /// <summary>The examples of oem.md run: the message of a propagated satellite, the reading of its blocks, a message built by
+    /// hand, whose two states 60 s apart are those of a circular orbit.</summary>
+    [Fact]
+    public void OemReference_Examples_Run()
+    {
+        var start = new TimeSystem.Time(2026, 3, 1, 12, 0, 0, TimeScale.UTC);
+        var orbit = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(6778000.0, 0.0, 0.0),
+            new IO.Astrodynamics.Math.Vector3(0.0, 7668.6, 0.0), new CelestialBody(PlanetsAndMoons.Earth), start, Frames.Frame.ICRF);
+        var spacecraft = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-1097, "SAT", 500.0, orbit);
+        var window = new Window(start, start.AddHours(1));
+        spacecraft.Propagate(window, new IO.Astrodynamics.Propagator.PropagationOptions());
+        try
+        {
+            var read = DocumentationPageSamples.Reference.OemPage.Block01(spacecraft, window);
+            Assert.Equal(61, Assert.Single(read.Segments).States.Count);
+            DocumentationPageSamples.Reference.OemPage.Block02(read);
+        }
+        finally
+        {
+            File.Delete("plan.oem");
+        }
+
+        var built = IO.Astrodynamics.Ccsds.Oem.Parse(DocumentationPageSamples.Reference.OemPage.Block03());
+        Assert.True(built.IsValid());
+        var middle = built.GetStateVector(start.AddSeconds(30));
+        // Hermite's error at the middle of two states: h⁴ r n⁴ / 384, 0.38 m
+        Assert.Equal(-0.375, middle.Position.Magnitude() - 6778000.0, 0.01);
+    }
+
     /// <summary>The datum example of sites.md runs with its inputs, a state about the Earth (#995).</summary>
     [Fact]
     public void SitesReference_Datum_Runs()

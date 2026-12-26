@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Ccsds;
 /// <param name="GravityModel">The gravity of the central body: <c>EGM2008: nD nO</c> for the harmonics of EGM2008 to
 /// degree and order n with its own constants (the Earth's default), <c>GEOPOTENTIAL: nD nO</c> for other harmonics, as
 /// in the example of CCSDS 508.0-B-1, §3.3 (<c>EGM-96: 36D 36O</c>; verified by S. Guillet, 2026-10-23), and
-/// <c>POINT_MASS: 0D 0O</c> otherwise.</param>
+/// <c>POINT-MASS: 0D 0O</c> otherwise.</param>
 /// <param name="AtmosphericModel">The atmosphere of the drag, <c>NONE</c> without drag.</param>
 /// <param name="NBodyPerturbations">The third bodies, comma-separated, <c>NONE</c> without any.</param>
 /// <param name="SolarRadiationPressure">Whether solar radiation pressure was modeled.</param>
@@ -34,7 +34,7 @@ internal sealed record CdmForceModel(string GravityModel, string AtmosphericMode
 
     // The form "model: nD nO" of the standard's example, the only one some readers take (Orekit); an underscore is a blank
     // (CCSDS 502.0-B-3, 7.5.9). POINT MASS before 13.4.0
-    private const string PointMass = "POINT_MASS: 0D 0O";
+    private const string PointMass = "POINT-MASS: 0D 0O";
 
     /// <summary>
     /// The force model of the dynamics of a propagation, its central body being <paramref name="dynamics"/>' observer.

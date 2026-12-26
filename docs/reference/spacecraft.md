@@ -157,6 +157,7 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `WriteOrientation(FileInfo)` | Write the attitudes added by hand as a type-3 CK, in J2000; a spacecraft that holds a solution `InvalidOperationException` naming the overload with a window (#955, C10) |
 | `WriteKernels(DirectoryInfo, Window, TimeSpan)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, the SPK and the CK over the window at the step, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668; `WriteKernels(DirectoryInfo)` before 12.0.0, #955 C10) |
 | `ToOpm(...)` | Export to CCSDS OPM |
+| `ToOem(window, step, options?)` | The trajectory of the last propagation as a CCSDS [OEM](oem.md), a block between two maneuvers |
 
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
 built directly), starts the maneuver chain again from its
@@ -1174,3 +1175,4 @@ file behind it, unlike the instruments' (a payload name reaches no kernel): it i
 - [Maneuvers](../tutorials/maneuvers.md)
 - [Attitudes](attitudes.md)
 - [OPM](opm.md)
+- [OEM](oem.md)

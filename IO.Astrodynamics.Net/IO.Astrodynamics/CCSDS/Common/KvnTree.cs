@@ -35,16 +35,19 @@ internal sealed class KvnTree
     internal void AddComment(string comment) => _comments.Add(comment);
 
     /// <summary>The block of a path, from the root of the message: the last ones of their names, opened when the last element
-    /// is outside them, and from <paramref name="opens"/> on a new one.</summary>
-    internal Block Open(string path, int line, string? opens = null)
+    /// is outside them, and from <paramref name="opens"/> on a new one. A block that takes no comment
+    /// (<paramref name="takesComments"/>) leaves them to the one that holds it.</summary>
+    internal Block Open(string path, int line, string? opens = null, bool takesComments = true)
     {
         var block = _message;
+        var parent = _message;
         foreach (var name in path.Split('/'))
         {
+            parent = block;
             block = name != opens && block.Last is { } last && last.Name == name ? last : block.AddBlock(name, line);
         }
 
-        _last = block;
+        _last = takesComments ? block : parent;
         FlushComments();
         return block;
     }

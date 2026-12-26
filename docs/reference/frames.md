@@ -361,12 +361,13 @@ forces read.
 The mean equator and equinox of J2000 (EME2000, the dynamical frame) is a different frame: the
 ~23 mas frame bias separates it from the ICRF, about 0.8 m on a LEO position (6,778 km) and 4.7 m on
 a GEO position (42,164 km). The library gives no state in it and has no public frame of that name.
-The values a CCSDS message gives in `EME2000`, whether OPM, OMM or CDM, are turned to `Frame.ICRF` by the
+The values a CCSDS message gives in `EME2000`, whether OPM, OMM, CDM or OEM, are turned to `Frame.ICRF` by the
 IAU 2006 bias when they are read, the state, its covariance, the mean elements and the delta-V alike
 ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098), decided by S. Guillet, 2026-12-26). Before 13.4.0 they were read in `Frame.ICRF` as given, 0.3 m
 off for a LEO state and 4.5 m for a GEO one of the tests, against SOFA (`tools/sofa_reference/eme2000_ref.c`) and
-Orekit, which agree within 0.05 mm. The
-writers never choose the name `EME2000`: a caller that writes it over ICRF components, such as the `referenceFrame` of
+Orekit, which agree within 0.05 mm. An
+[OEM](oem.md) is written in `EME2000` when its options ask for it, its values turned by the same bias. No
+other writer chooses the name: a caller that writes it over ICRF components, such as the `referenceFrame` of
 `ImpulseManeuver.ToOpmManeuverParameters`, states a frame 23 mas away from them.
 
 Use `Frame.ICRF` for everything that comes from SPICE: ephemerides, propagation, geometry. Use

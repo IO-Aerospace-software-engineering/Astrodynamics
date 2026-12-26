@@ -264,7 +264,7 @@ For a participant whose covariance was propagated (`CovarianceSource.Propagated`
   spacecraft, m its total mass at TCA. Cd and Cr are independent consider parameters: `CSRP_DRG` is 0 when both are;
 - `GRAVITY_MODEL` (`EGM2008: nD nO` for the Earth's harmonics to degree and order n evaluated with the constants of
   EGM2008, its default; `GEOPOTENTIAL: nD nO` for harmonics evaluated with other constants, given to
-  `GeopotentialModelParameters` or those of another body; `POINT_MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers, Orekit among them, require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
+  `GeopotentialModelParameters` or those of another body; `POINT-MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers, Orekit among them, require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
   `US STANDARD ATMOSPHERE 1976`, `MARS STANDARD ATMOSPHERE`, `NONE` without drag), `N_BODY_PERTURBATIONS` (the third
   bodies, `NONE` without any) and `SOLAR_RAD_PRESSURE` (`YES` or `NO`, whatever the `SolarRadiationCoefficient` of the
   spacecraft) describe the forces the propagation actually used. The library
@@ -396,3 +396,4 @@ Console.WriteLine(encounter);
 - [Avoidance Studies](avoidance.md)
 - [OMM](omm.md)
 - [OPM](opm.md)
+- [OEM](oem.md)

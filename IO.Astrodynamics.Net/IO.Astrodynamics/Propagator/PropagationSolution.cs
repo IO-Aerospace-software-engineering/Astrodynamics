@@ -942,6 +942,23 @@ public sealed class PropagationSolution
         return new StateVector(position, velocity, Observer, epoch, Frame);
     }
 
+    /// <summary>
+    /// The state just before the maneuver at <paramref name="epoch"/>, with its covariance, without the execution error of the
+    /// maneuver: the end of the segment it ends, that of the first of several maneuvers at one event.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance.</exception>
+    internal StateVector StateBeforeImpulse(Time epoch)
+    {
+        RequireCovariance();
+        int next = _segments.FindIndex(1, candidate => candidate.BaseEpoch == epoch);
+        var segment = _segments[(next < 0 ? _segments.Count : next) - 1];
+        var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
+        // The event, not the end of the last step, which RK7(8) keeps past it
+        var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, segment.EventTime ?? segment.DurationSeconds, covariance, false);
+        return new StateVector(position, velocity, Observer, epoch, Frame,
+            new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+    }
+
     private StateVector StateAndCovarianceAt(Time epoch, bool restartState)
     {
         var segment = SegmentAt(epoch, out double t);

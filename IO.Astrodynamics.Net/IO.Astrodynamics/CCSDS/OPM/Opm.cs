@@ -284,34 +284,7 @@ public class Opm
         var frame = CcsdsFrameNames.ToFrame(Metadata.ReferenceFrameEnum, Metadata.ReferenceFrame);
 
         var state = Data.StateVector.ToStateVector(observer, frame, null, timeScale);
-        if (Metadata.ReferenceFrameEnum == CcsdsReferenceFrame.TEME &&
-            Metadata.ReferenceFrameEpochDate?.ToTime(timeScale) is { } frameEpoch && frameEpoch != state.Epoch)
-        {
-            return FromTemeOfDate(state, frameEpoch);
-        }
-
-        if (Data.Covariance is not null)
-        {
-            state = new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, Data.Covariance.ToStateCovariance(state));
-        }
-
-        // No state of the library is in EME2000: turned to the ICRF, its covariance with it (choice E of the design of #1097)
-        return frame is Eme2000Frame ? state.ToFrame(Frame.ICRF) : state;
-    }
-
-    // A state on the TEME axes of another date than its epoch, in ICRF: the rotation of the TEME at that date, constant, since
-    // the TEME is quasi-inertial (TemeFrame). A covariance on the axes of the state turns with it.
-    private StateVector FromTemeOfDate(StateVector state, Time frameEpoch)
-    {
-        var covariance = Data.Covariance;
-        bool onAxesOfState = covariance != null &&
-                             (string.IsNullOrWhiteSpace(covariance.ReferenceFrame) || CcsdsFrameNames.ToFrame(covariance.ReferenceFrame) == state.Frame);
-        var turned = new StateVector(state.Position, state.Velocity, state.Observer, frameEpoch, state.Frame,
-            onAxesOfState ? covariance.ToMatrixWithUnitConversion() : null).ToFrame(Frame.ICRF);
-        var inIcrf = new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, turned.Covariance);
-        return covariance is null || onAxesOfState
-            ? inIcrf
-            : new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, covariance.ToStateCovariance(inIcrf));
+        return CcsdsStates.InLibraryFrame(state, Metadata.ReferenceFrameEnum, Metadata.ReferenceFrameEpochDate?.ToTime(timeScale), Data.Covariance);
     }
 
     /// <summary>

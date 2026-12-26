@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Ccsds;
 /// <summary>
 /// The one verb set of the CCSDS messages (R22 of #668): the read of a file or a text, one message or every message, with
 /// the checks of <see cref="CcsdsReadOptions"/>, and the check before a write of <see cref="CcsdsWriteOptions"/>, shared
-/// by <see cref="Omm"/>, <see cref="Opm"/> and <see cref="Cdm"/> through their internal reader and validator. A document in
+/// by <see cref="Omm"/>, <see cref="Opm"/>, <see cref="Oem"/> and <see cref="Cdm"/> through their internal reader and validator. A document in
 /// the text form (KVN) is read through its XML form, for the types that have one here.
 /// </summary>
 /// <typeparam name="TMessage">The message type.</typeparam>
@@ -29,7 +29,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     private readonly Func<string, Exception, CcsdsFormatException> _parseError;
     private readonly Func<TextReader, string> _xmlOfKvn;
 
-    /// <param name="type">The message type as CCSDS names it (OMM, OPM, CDM).</param>
+    /// <param name="type">The message type as CCSDS names it (OMM, OPM, OEM, CDM).</param>
     /// <param name="schemaOfFile">The schema validation of a file.</param>
     /// <param name="schemaOfText">The schema validation of a text.</param>
     /// <param name="read">The reader: the one message of a document (false) or every message (true).</param>
@@ -160,7 +160,8 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
                     throw _parseError($"The document is in the text form (KVN): this library reads the {_type} in XML only.", null);
 
                 // Its XML form, each element on the line of the text it comes from, then checked and read as a document in XML
-                string xml = _xmlOfKvn(open());
+                using var text = open();
+                string xml = _xmlOfKvn(text);
                 open = UntrustedXml.Text(xml);
                 schema = () => _schemaOfText(xml);
             }

@@ -61,11 +61,12 @@ Not published yet. Changes since 13.3.0.
 
 **Added**
 
+- **The trajectory of a spacecraft as a CCSDS OEM** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097), approved by S. Guillet, 2026-12-26): `Spacecraft.ToOem(window, step, options?)` writes the last propagation, a block between two maneuvers, in `ICRF`, `GCRF`, `EME2000` or an ITRF, with the covariance of each state; `Oem` reads, checks and writes the message in the text form (KVN) and in XML, and `Oem.GetStateVector(epoch)` gives its state at any date, interpolated as the message says ([CCSDS OEM](../reference/oem.md)).
 - **The CDM in the text form (KVN)** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097), approved by S. Guillet, 2026-12-26): `Cdm.ToKvn`, and `Cdm.Save` with `CcsdsWriteOptions.Format = CcsdsFormat.Kvn`; `Cdm.Load`, `Parse` and their variants read both forms, told by what the document holds, a refusal naming the line of the text ([The text form (KVN)](../reference/cdm.md#the-text-form-kvn)).
 
 **Changed**
 
-- **The point mass in the `GRAVITY_MODEL` of a CDM** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097)): `POINT_MASS: 0D 0O`, the form `name: nD nO` of the standard's example, which Orekit requires, instead of `POINT MASS` ([Propagated covariance](../reference/cdm.md#propagated-covariance)).
+- **The point mass in the `GRAVITY_MODEL` of a CDM** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097)): `POINT-MASS: 0D 0O`, the form `name: nD nO` of the standard's example, which Orekit requires, instead of `POINT MASS` ([Propagated covariance](../reference/cdm.md#propagated-covariance)).
 
 **Fixed**
 
