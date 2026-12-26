@@ -1,0 +1,56 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_export_24h_leo_pm_apoapsis_periapsis_006"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Write a one-day trajectory with two burns in an OEM and read it back: a LEO about the point-mass Earth whose
+  apoapsis is raised to 7600 km, then its periapsis to 7500 km, the states of the document every 60 s in ICRF, one
+  block between two burns. The states the document gives at the samples, and the burns read between its blocks,
+  against GMAT's trajectory (spec.md section 17.3).
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "export"
+  epoch: "2026-04-12T10:00:00.000 UTC"
+  orbit:                                # GMAT R2026a's conversion of the elements of the case (reference-check.json)
+    type: "state_vector"
+    position_km: [6398.207026607716, 2390.3776748067303, -1073.524912355137]
+    velocity_km_s: [-0.26353740888195665, 3.5848117226696963, 6.7104009865368734]
+  propagation_window:
+    start: "2026-04-12T10:00:00.000 UTC"
+    end: "2026-04-13T10:00:00.000 UTC"
+  central_body: "Earth"
+  geopotential_degree: 0
+  geopotential_model: "none"
+  perturbation_bodies: []
+  force_model:
+    drag: false
+    srp: false
+  spacecraft:                           # mass_kg the dry mass; the area and coefficients informative (spec.md 13.1)
+    mass_kg: 800.0
+    sectional_area_m2: 1.0
+    drag_coefficient: 2.2
+    radiation_pressure_coefficient: 1.0
+  step_size_s: 60.0                     # informative (spec.md 13.1)
+  propulsion:
+    fuel_mass_kg: 400.0
+    isp_s: 300.0
+  kernels: ["gm_de440.tpc"]
+  maneuvers:
+    - label: "raise_apoapsis"
+      type: "apoapsis_radius"
+      earliest_after_previous_s: 0.0
+      target_apoapsis_radius_km: 7600.0
+    - label: "raise_periapsis"
+      type: "periapsis_radius"
+      earliest_after_previous_s: 0.0
+      target_periapsis_radius_km: 7500.0
+  output_step_s: 60.0
+  ref_frame: "ICRF"
+  samples_s: [333.25, 1000.5, 3215.75, 5000.125, 9999.5, 21617.0, 43210.5, 64801.25, 86371.5]

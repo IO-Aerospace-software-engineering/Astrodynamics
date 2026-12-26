@@ -174,7 +174,8 @@ characters at most in a line, 16 digits at most in a number. So:
 
 Orekit 13.1.9 reads the texts written from the 20 CDMs tried (the six of the conformance suite and 14 of Orekit's own test files), and gives
 for each the same keywords, texts and numbers to 1e-15 as from the document it comes from
-(`tools/oem_reference/orekit_cdm.py`). No operator nor screening service has received one yet.
+(`tools/oem_reference/orekit_cdm.py`). The conformance runner reads the six CDMs of the suite in their two forms, which give the same values to
+the bit ([Lot 6](../guides/validation.md#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)). No operator nor screening service has received one yet.
 
 ## Instance Methods
 

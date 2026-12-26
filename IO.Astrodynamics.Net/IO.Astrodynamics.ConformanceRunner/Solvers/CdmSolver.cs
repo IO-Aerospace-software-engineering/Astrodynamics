@@ -22,7 +22,8 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <para>
 /// <c>decode</c> reads the CDM next to <c>inputs.yaml</c> with <see cref="Cdm.Load"/>, which checks its schema and content; the framework holds its
 /// fields in SI units (m, m/s, m², the consider terms in the units of CCSDS 508.0 table 3-2), which the solver gives in
-/// the suite's (km: a value in m^p times 10^(−3p)). <c>to_inertial</c> turns each RTN covariance by
+/// the suite's (km: a value in m^p times 10^(−3p)). The text form (KVN) of the CDM, <c>kvn_file</c>, is read the same
+/// way: it gives the outputs of the XML to the bit, or the case is an ERROR. <c>to_inertial</c> turns each RTN covariance by
 /// <see cref="Cdm.ToStateVector"/>, on the object's state, then into the inertial axes of the message, which the suite's
 /// values are in. <c>export</c> builds the encounter at the given TCA from the
 /// CDM of its states (<see cref="EncounterMessage"/>, <see cref="Cdm.ToEncounter"/>), writes its CDM by <c>EncounterCase.ToCdm</c> and
@@ -67,8 +68,11 @@ public class CdmSolver : ICategorySolver
             throw new InvalidOperationException("The runner gives no directory of the case, where its CDM lies.");
         }
 
-        var cdm = Cdm.Load(Path.Combine(caseInput.Directory, inputs.CdmFile));
-        return Fields(cdm, inputs.Operation == CdmInputs.ToInertial);
+        bool inertial = inputs.Operation == CdmInputs.ToInertial;
+        var fields = Fields(Cdm.Load(Path.Combine(caseInput.Directory, inputs.CdmFile)), inertial);
+        return inputs.KvnFile == null
+            ? fields
+            : SolverOutput.SameOf(inputs.CdmFile, fields, inputs.KvnFile, Fields(Cdm.Load(Path.Combine(caseInput.Directory, inputs.KvnFile)), inertial));
     }
 
     /// <summary>

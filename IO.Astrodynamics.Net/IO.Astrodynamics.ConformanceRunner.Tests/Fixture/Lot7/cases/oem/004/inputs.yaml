@@ -1,0 +1,28 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_interpolate_hermite_leo_eme2000_004"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Interpolate an OEM by HERMITE of degree 7 on unevenly spaced states: a LEO orbit every 40 to 90 s in EME2000,
+  tagged TAI, sampled at UTC instants, the states asked in ICRF: the frame bias of 23 mas moves them by up to 0.8 m
+  (spec.md section 17.2). The document is written by the suite's generator in KVN and in the unqualified NDM/XML
+  4.0.0 form.
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "TAI"
+
+inputs:
+  operation: "interpolate"
+  oem_file: "oem.kvn"
+  xml_file: "oem.xml"
+  samples:
+    - "2026-09-14T08:00:12.500 UTC"
+    - "2026-09-14T08:03:41.250 UTC"
+    - "2026-09-14T08:07:23.000 UTC"
+    - "2026-09-14T08:10:59.875 UTC"
+    - "2026-09-14T08:14:40.125 UTC"
+  kernels: []

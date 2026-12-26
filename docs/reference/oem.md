@@ -179,6 +179,8 @@ string text = built.ToKvn();
 - **ccsds-ndm 3.1.1** reads the same files, with every state.
 - **The interpolation** is compared with exact polynomials in rational arithmetic, the three methods at several degrees.
 - The scripts are in `tools/oem_reference`.
+- The seven `oem` cases of the conformance suite, two of them against a trajectory of GMAT R2026a, are in
+  [The Trajectory Message (OEM)](../guides/validation.md#the-trajectory-message-oem).
 
 What is not known: whether a given service accepts several blocks, and a date given twice, before and after a burn, as the
 standard allows. Send it a message with a maneuver first.

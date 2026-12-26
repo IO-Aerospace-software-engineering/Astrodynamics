@@ -28,6 +28,7 @@ public class OemKvnTests
     }
 
     // Every keyword and every part of the message, its values invented: two blocks which share the date of a maneuver
+    // (the line ends of a checkout on Windows are those of the file)
     internal static readonly string Text = """
         CCSDS_OEM_VERS = 3.0
         COMMENT A comment of the header
@@ -84,7 +85,7 @@ public class OemKvnTests
         META_STOP
         2026-03-01T12:02:00.5 6960.0 900.0 15.0 -1.0 7.31 0.125
         2026-03-01T12:04:00.0 6850.0 1770.0 30.0 -2.0 7.11 0.125
-        """ + "\n";
+        """.ReplaceLineEndings("\n") + "\n";
 
     // The number of the line of a text
     private static int LineOf(string line) => Array.IndexOf(Text.Split('\n'), line) + 1;

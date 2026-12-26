@@ -28,7 +28,7 @@ public class CdmKvnTests
         TestKernels.EnsureSolarSystem();
     }
 
-    // Every keyword of the message, its values invented
+    // Every keyword of the message, its values invented (the line ends of a checkout on Windows are those of the file)
     internal static readonly string Text = """
         CCSDS_CDM_VERS = 1.0
         COMMENT A comment of the header
@@ -58,7 +58,7 @@ public class CdmKvnTests
         SCREEN_EXIT_TIME = 2026-03-01T12:00:00.6
         COLLISION_PROBABILITY = 4.835E-05
         COLLISION_PROBABILITY_METHOD = FOSTER-1992
-        """ + "\n" + Object(1) + Object(2);
+        """.ReplaceLineEndings("\n") + "\n" + Object(1) + Object(2);
 
     private static string Object(int number)
     {
@@ -119,7 +119,7 @@ public class CdmKvnTests
             text.Append(CultureInfo.InvariantCulture, $"{keyword.Name} = {++value * (value % 3 == 0 ? -1 : 1)}.25 [{keyword.Unit}]\n");
         }
 
-        return text.ToString();
+        return text.ToString().ReplaceLineEndings("\n");
     }
 
     // The expected order, units and blocks are read in the schema of the standard, not in the table of the library

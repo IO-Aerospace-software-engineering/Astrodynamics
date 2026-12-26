@@ -1,0 +1,29 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_interpolate_hermite_maneuver_005"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Interpolate an OEM of two blocks that share the date of a maneuver of 10 m/s, by HERMITE of degree 7 at 60 s, with
+  their useable spans: a sample 1 ms before the maneuver takes the first block alone, one at its date and after it
+  the second, since a reader does not interpolate across two blocks (CCSDS 502.0-B-3, section 5.2.4.6). Tagged TDB,
+  ICRF (spec.md section 17.2). The document is written by the suite's generator in KVN and in the unqualified
+  NDM/XML 4.0.0 form.
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "TDB"
+
+inputs:
+  operation: "interpolate"
+  oem_file: "oem.kvn"
+  xml_file: "oem.xml"
+  samples:
+    - "2026-11-05T00:05:15.500 TDB"
+    - "2026-11-05T00:10:29.999 TDB"
+    - "2026-11-05T00:10:30.000 TDB"
+    - "2026-11-05T00:10:30.001 TDB"
+    - "2026-11-05T00:16:07.250 TDB"
+  kernels: []

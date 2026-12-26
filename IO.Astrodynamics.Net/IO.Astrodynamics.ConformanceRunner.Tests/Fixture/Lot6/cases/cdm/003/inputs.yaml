@@ -18,5 +18,5 @@ metadata:
 inputs:
   operation: "decode"
   cdm_file: "cdm.xml"
-  kvn_file: "cdm.kvn"                   # informative: the KVN source of the XML, which decodes identically
+  kvn_file: "cdm.kvn"                   # the same CDM in KVN, which gives the same outputs (spec.md 16.3)
   kernels: []

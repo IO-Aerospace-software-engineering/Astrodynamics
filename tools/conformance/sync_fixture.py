@@ -4,7 +4,7 @@ section 6.4), the propagator cases 006 to 018; lot 3 (design of #587, section 8.
 lambert; lot 4 (design of lot 4 of #457, section 8.2), the categories ground_station, eclipse, orbital_events and
 attitude; lot 5 (design of lot 5 of #457, section 8.2), the categories sgp4 and tle_conversion and the TEME cases 032 to
 036 of frame_transformation (lot 1 keeps its cases 001 to 031); lot 6 (design of lot 6 of #457, section 8.2), the
-categories conjunction, collision_probability, cdm and stm.
+categories conjunction, collision_probability, cdm and stm; lot 7 (design PR #1097), the category oem.
 
 Written into IO.Astrodynamics.Net/IO.Astrodynamics.ConformanceRunner.Tests/Fixture/Lot<n>/, which is replaced:
   schemas/v1/case.schema.json, expected.schema.json, runner-report.schema.json
@@ -12,15 +12,16 @@ Written into IO.Astrodynamics.Net/IO.Astrodynamics.ConformanceRunner.Tests/Fixtu
   tolerances.yaml
       the tolerances of the suite
   cases/<category>/<NNN>/inputs.yaml, expected-result.json
-      every case of the lot, and the CDM a cdm case reads next to its inputs.yaml (inputs.cdm_file); nothing else of the
-      case directories (scripts, reports, logs, checks, the informative KVN source of a CDM)
+      every case of the lot, and the message a cdm or an oem case reads next to its inputs.yaml, in its two forms
+      (inputs.cdm_file and kvn_file, inputs.oem_file and xml_file); nothing else of the case directories (scripts,
+      reports, logs, checks)
   SOURCE
       the suite commit (git -C <suite> rev-parse HEAD, or the value of --source); without --source, the script stops
       unless <suite> is the root of its own checkout and the files it copies (schemas/v1, tolerances.yaml, data/ and the
       cases of the lot's categories) are those committed at HEAD, untracked files included
   data.sha256
       the SHA-256 and the name of every file of data/ a case reads: those named in its inputs.kernels and, for lots 2
-      to 4 and 6, its geopotential_model (the field file, which the runner reads from data/); for lot 4, the SPK of a
+      to 4, 6 and 7, its geopotential_model (the field file, which the runner reads from data/); for lot 4, the SPK of a
       bsp_source orbit (orbit.filename, data/<name>) and the field file EGM2008_to70_TideFree, whose header carries the
       GM of a two-body trajectory (the runner's TwoBodyTrajectory); one per line
   data/
@@ -34,7 +35,7 @@ The tests hash the same way.
 
 Requires PyYAML. A file of data/ left as a Git LFS pointer (a suite cloned without LFS) stops the script.
 
-Usage: python3 -I -B tools/conformance/sync_fixture.py --lot <1|2|3|4|5|6> <suite checkout> [--source <sha>]
+Usage: python3 -I -B tools/conformance/sync_fixture.py --lot <1|2|3|4|5|6|7> <suite checkout> [--source <sha>]
 """
 import argparse
 import hashlib
@@ -47,6 +48,7 @@ import yaml
 
 SCHEMAS = ("case.schema.json", "expected.schema.json", "runner-report.schema.json")
 CASE_FILES = ("inputs.yaml", "expected-result.json")
+MESSAGE_FILES = ("cdm_file", "kvn_file", "oem_file", "xml_file")
 LFS_POINTER_HEADER = b"version https://git-lfs.github.com/spec/"
 NO_FIELD = "none"
 
@@ -104,6 +106,7 @@ LOTS = {
            spks=True, reference=(TESTS_LRO,)),
     5: Lot(5, ("sgp4", "tle_conversion", "frame_transformation"), ranges={"frame_transformation": (32, 36)}),
     6: Lot(6, ("conjunction", "collision_probability", "cdm", "stm"), fields=True),
+    7: Lot(7, ("oem",), fields=True),
 }
 
 
@@ -138,14 +141,15 @@ def suite_commit(suite, lot):
 
 
 def case_files(case):
-    """The files of a case the runner reads: its inputs and golden, and the CDM its inputs name (inputs.cdm_file)."""
+    """The files of a case the runner reads: its inputs and golden, and the message its inputs name (MESSAGE_FILES)."""
     inputs = yaml.safe_load((case / "inputs.yaml").read_text(encoding="utf-8")).get("inputs") or {}
     names = list(CASE_FILES)
-    cdm = inputs.get("cdm_file")
-    if cdm is not None:
-        if not isinstance(cdm, str) or cdm != pathlib.PurePath(cdm).name or cdm.startswith("."):
-            fail(f"{case / 'inputs.yaml'}: the CDM {cdm!r} is not a file name next to it")
-        names.append(cdm)
+    for message in (inputs.get(key) for key in MESSAGE_FILES):
+        if message is None:
+            continue
+        if not isinstance(message, str) or message != pathlib.PurePath(message).name or message.startswith("."):
+            fail(f"{case / 'inputs.yaml'}: the message {message!r} is not a file name next to it")
+        names.append(message)
     return names
 
 
