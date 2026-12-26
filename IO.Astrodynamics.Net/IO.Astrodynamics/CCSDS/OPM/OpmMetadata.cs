@@ -111,7 +111,7 @@ public class OpmMetadata
         ReferenceFrameEnum = CcsdsFrameNames.Parse(referenceFrame);
         ReferenceFrameEpoch = referenceFrameEpoch;
         TimeSystem = timeSystem;
-        TimeSystemEnum = TryParseTimeSystem(timeSystem);
+        TimeSystemEnum = CcsdsTimeSystemMapping.Parse(timeSystem);
         Comments = comments ?? Array.Empty<string>();
     }
 
@@ -180,6 +180,11 @@ public class OpmMetadata
     /// <param name="objectId">The object ID (international designator).</param>
     /// <param name="comments">Optional comments.</param>
     /// <returns>A new OpmMetadata instance configured for Earth-centered EME2000/UTC.</returns>
+    /// <remarks>
+    /// The values given beside it must be on the axes of EME2000, 23 mas from those of <see cref="Frames.Frame.ICRF"/>: since
+    /// 13.4.0 <see cref="Opm.ToStateVector"/> turns them to the ICRF. A state of the library in the ICRF takes
+    /// <c>REF_FRAME</c> <c>ICRF</c>, which <see cref="Opm.CreateFromStateVector"/> writes.
+    /// </remarks>
     public static OpmMetadata CreateForEme2000(
         string objectName,
         string objectId,
@@ -192,17 +197,6 @@ public class OpmMetadata
             CcsdsReferenceFrame.EME2000,
             CcsdsTimeSystem.UTC,
             comments: comments);
-    }
-
-    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
-    private static CcsdsTimeSystem? TryParseTimeSystem(string value)
-    {
-        foreach (CcsdsTimeSystem ts in Enum.GetValues<CcsdsTimeSystem>())
-        {
-            if (GetEnumDescription(ts).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
-                return ts;
-        }
-        return null;
     }
 
     private static string GetEnumDescription<T>(T value) where T : Enum

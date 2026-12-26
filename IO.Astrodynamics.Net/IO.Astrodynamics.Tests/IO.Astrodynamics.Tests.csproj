@@ -311,6 +311,11 @@
       <Content Include="Data\OpmAxesReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- The exact interpolations of an OEM, of tools/oem_reference. -->
+      <None Remove="Data\OemReference\*" />
+      <Content Include="Data\OemReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- Two-body orbits with burns at given dates, of tools/burn_at_date_reference. -->
       <None Remove="Data\BurnAtDateReference\*" />
       <Content Include="Data\BurnAtDateReference\*">

@@ -1,0 +1,27 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_interpolate_lagrange_geo_003"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Interpolate an OEM by LAGRANGE of degree 5: a GEO orbit every 240 s in ICRF, tagged UTC; samples between two
+  states, at a state and near both ends of the block (CCSDS 502.0-B-3, section 5.2.4; spec.md section 17.2). The
+  document is written by the suite's generator in KVN and in the unqualified NDM/XML 4.0.0 form.
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "interpolate"
+  oem_file: "oem.kvn"
+  xml_file: "oem.xml"
+  samples:
+    - "2026-06-10T00:00:51.300 UTC"
+    - "2026-06-10T00:21:57.125 UTC"
+    - "2026-06-10T00:32:00.000 UTC"
+    - "2026-06-10T00:46:13.777 UTC"
+    - "2026-06-10T01:19:30.500 UTC"
+  kernels: []

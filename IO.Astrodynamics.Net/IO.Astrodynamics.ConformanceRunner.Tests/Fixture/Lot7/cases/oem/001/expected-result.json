@@ -1,0 +1,88 @@
+{
+  "id": "oem_decode_synthetic_minimal_001",
+  "category": "oem",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "exact decimal reading of the CCSDS 502.0 OEM and its polynomial in exact rationals (tools/legacy_goldens/oem.py, Python decimal and fractions), mpmath at 50 digits",
+    "tool_version": "Python 3.13, mpmath 1.4.1",
+    "kernel": "data/: gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140)",
+    "date": "2026-12-26",
+    "method": "CCSDS 502.0-B-3: the decimal text of each field, the double nearest the exact value in the suite's units; the dates as instants of the document's time system",
+    "reference_frame": "the document's REF_FRAME"
+  },
+  "outputs": {
+    "creation_date": "2026-03-01T06:30:00 UTC",
+    "originator": "IO-AEROSPACE",
+    "blocks": [
+      {
+        "object_name": "SYNTHETIC-1",
+        "object_id": "2026-001A",
+        "center_name": "EARTH",
+        "ref_frame": "EME2000",
+        "time_system": "UTC",
+        "start_time": "2026-03-01T12:00:00.000 UTC",
+        "stop_time": "2026-03-01T12:03:00.000 UTC",
+        "state_count": 4,
+        "covariance_count": 0
+      }
+    ],
+    "states": [
+      {
+        "block": 0,
+        "epoch": "2026-03-01T12:00:00.000 UTC",
+        "position_km": [
+          -454.8807874109,
+          -2451.210015346,
+          6403.478808158
+        ],
+        "velocity_km_s": [
+          -3.8709775767,
+          -6.0340482466,
+          -2.5819811033
+        ]
+      },
+      {
+        "block": 0,
+        "epoch": "2026-03-01T12:01:00.000 UTC",
+        "position_km": [
+          -685.9628720437,
+          -2807.568207073,
+          6234.520446839
+        ],
+        "velocity_km_s": [
+          -3.8289203126,
+          -5.8401827749,
+          -3.0478828863
+        ]
+      },
+      {
+        "block": 0,
+        "epoch": "2026-03-01T12:02:00.000 UTC",
+        "position_km": [
+          -914.0127505925,
+          -3151.515888355,
+          6038.003096606
+        ],
+        "velocity_km_s": [
+          -3.7699418449,
+          -5.620518129,
+          -3.5002749588
+        ]
+      },
+      {
+        "block": 0,
+        "epoch": "2026-03-01T12:03:00.000 UTC",
+        "position_km": [
+          -1138.022705927,
+          -3481.53388459,
+          5814.797743482
+        ],
+        "velocity_km_s": [
+          -3.6943064734,
+          -5.3760322601,
+          -3.9371547753
+        ]
+      }
+    ]
+  }
+}

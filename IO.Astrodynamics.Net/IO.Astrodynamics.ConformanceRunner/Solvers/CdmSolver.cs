@@ -6,7 +6,9 @@ using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.ConformanceRunner.Comparison;
 using IO.Astrodynamics.ConformanceRunner.Models;
 using IO.Astrodynamics.ConformanceRunner.Utilities;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.ConformanceRunner.Solvers;
@@ -20,8 +22,10 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <para>
 /// <c>decode</c> reads the CDM next to <c>inputs.yaml</c> with <see cref="Cdm.Load"/>, which checks its schema and content; the framework holds its
 /// fields in SI units (m, m/s, m², the consider terms in the units of CCSDS 508.0 table 3-2), which the solver gives in
-/// the suite's (km: a value in m^p times 10^(−3p)). <c>to_inertial</c> turns each RTN covariance by
-/// <see cref="Cdm.ToStateVector"/>, on the object's state. <c>export</c> builds the encounter at the given TCA from the
+/// the suite's (km: a value in m^p times 10^(−3p)). The text form (KVN) of the CDM, <c>kvn_file</c>, is read the same
+/// way: it gives the outputs of the XML to the bit, or the case is an ERROR. <c>to_inertial</c> turns each RTN covariance by
+/// <see cref="Cdm.ToStateVector"/>, on the object's state, then into the inertial axes of the message, which the suite's
+/// values are in. <c>export</c> builds the encounter at the given TCA from the
 /// CDM of its states (<see cref="EncounterMessage"/>, <see cref="Cdm.ToEncounter"/>), writes its CDM by <c>EncounterCase.ToCdm</c> and
 /// <see cref="Cdm.ToXml"/>, reads it back with <see cref="Cdm.Parse(string, IO.Astrodynamics.Ccsds.CcsdsReadOptions)"/> and gives the fields read.
 /// </para>
@@ -64,8 +68,11 @@ public class CdmSolver : ICategorySolver
             throw new InvalidOperationException("The runner gives no directory of the case, where its CDM lies.");
         }
 
-        var cdm = Cdm.Load(Path.Combine(caseInput.Directory, inputs.CdmFile));
-        return Fields(cdm, inputs.Operation == CdmInputs.ToInertial);
+        bool inertial = inputs.Operation == CdmInputs.ToInertial;
+        var fields = Fields(Cdm.Load(Path.Combine(caseInput.Directory, inputs.CdmFile)), inertial);
+        return inputs.KvnFile == null
+            ? fields
+            : SolverOutput.SameOf(inputs.CdmFile, fields, inputs.KvnFile, Fields(Cdm.Load(Path.Combine(caseInput.Directory, inputs.KvnFile)), inertial));
     }
 
     /// <summary>
@@ -138,13 +145,23 @@ public class CdmSolver : ICategorySolver
 
             if (inertial)
             {
-                outputs[Name("covariance_inertial")] = SolverOutput.Of(() => LowerTriangle.Of(cdm.ToStateVector((CdmObjectRole)k).Covariance!.Value, 1e-6));
+                outputs[Name("covariance_inertial")] = SolverOutput.Of(() => LowerTriangle.Of(InMessageFrame(cdm, k).Covariance!.Value, 1e-6));
             }
         }
 
         var od = segment.Data?.OdParameters;
         Optional(outputs, Name("time_lastob_start"), od?.TimeLastObservationStartUtc);
         Optional(outputs, Name("time_lastob_end"), od?.TimeLastObservationEndUtc);
+    }
+
+    // The state of an object in the inertial axes of its message, those of the suite's covariance_inertial (spec.md section
+    // 16.3: on the rows of the state as given): an EME2000 state comes from the framework in ICRF, 23 mas away
+    private static StateVector InMessageFrame(Cdm cdm, int k)
+    {
+        var state = cdm.ToStateVector((CdmObjectRole)k);
+        return cdm.Segments[k].Metadata?.ReferenceFrame == CdmReferenceFrame.Eme2000
+            ? state.ToFrame(Eme2000Frame.Instance)
+            : state;
     }
 
     // The consider terms present, in their order, each in km: the 7, 15 or 24 terms of whole rows CDRG, then CSRP, then

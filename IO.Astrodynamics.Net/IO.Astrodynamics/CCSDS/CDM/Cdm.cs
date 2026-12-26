@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Text;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
@@ -46,7 +47,7 @@ public sealed class Cdm
     private static readonly CcsdsMessageIO<Cdm, CdmValidationResult> Format = new("CDM",
         DefaultValidator.ValidateSchema, DefaultValidator.ValidateSchemaFromXml, DefaultReader.Read, ContentValidator,
         result => result.IsValid, (message, result) => new CdmValidationException(message, result),
-        (message, inner) => new CdmParseException(message, inner));
+        (message, inner) => new CdmParseException(message, inner), CdmKvn.ToXml);
 
     // The content check of a CDM, which has none of the validator switches of the read options
     private static Func<Cdm, CdmValidationResult> ContentValidator(CcsdsReadOptions options)
@@ -58,7 +59,8 @@ public sealed class Cdm
     }
 
     /// <summary>
-    /// Reads the one CDM of a file: a standalone <c>cdm</c> or an <c>ndm</c> that holds one (R22 of #668).
+    /// Reads the one CDM of a file: in XML, a standalone <c>cdm</c> or an <c>ndm</c> that holds one, or in the text form (KVN),
+    /// told by what the file holds (R22 of #668; the text form since 13.4.0). The lines of its refusals are those of the file.
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The checks, every one by default (<see cref="CcsdsReadOptions.Default"/>): the NDM/XML 4.0.0
@@ -85,9 +87,9 @@ public sealed class Cdm
     public static IReadOnlyList<Cdm> LoadAll(string path, CcsdsReadOptions? options = null) => Format.Load(path, options, true);
 
     /// <summary>
-    /// Reads the one CDM of an XML text, as <see cref="Load"/> reads a file.
+    /// Reads the one CDM of a text, in XML or in the text form (KVN), as <see cref="Load"/> reads a file.
     /// </summary>
-    /// <param name="xml">The XML text.</param>
+    /// <param name="xml">The text, XML or KVN.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>The CDM.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="xml"/> is null.</exception>
@@ -108,9 +110,9 @@ public sealed class Cdm
     public static Cdm Parse(TextReader reader, CcsdsReadOptions? options = null) => Format.Parse(reader, options, false)[0];
 
     /// <summary>
-    /// Reads every CDM of an XML text, as <see cref="LoadAll"/> reads a file.
+    /// Reads every CDM of a text, in XML or in the text form (KVN), as <see cref="LoadAll"/> reads a file.
     /// </summary>
-    /// <param name="xml">The XML text.</param>
+    /// <param name="xml">The text, XML or KVN.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>The messages, in document order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="xml"/> is null.</exception>
@@ -142,14 +144,15 @@ public sealed class Cdm
     /// <summary>
     /// <see cref="Parse(string, CcsdsReadOptions)"/> without an exception for a text that the checks or the reader refuse.
     /// </summary>
-    /// <param name="xml">The XML text, or null.</param>
+    /// <param name="xml">The text, XML or KVN, or null.</param>
     /// <param name="result">The CDM, or null.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>Whether the text holds one CDM that passes the checks.</returns>
     public static bool TryParse(string? xml, [NotNullWhen(true)] out Cdm? result, CcsdsReadOptions? options = null) => Format.TryParse(xml, options, out result);
 
     /// <summary>
-    /// Writes the CDM to a file, in UTF-8, replacing it (R22 of #668).
+    /// Writes the CDM to a file, replacing it: in XML, in UTF-8, or in the text form (KVN), in ASCII, as
+    /// <see cref="CcsdsWriteOptions.Format"/> says (R22 of #668).
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The output, by default validated, wrapped in an <c>ndm</c> and indented
@@ -157,6 +160,8 @@ public sealed class Cdm
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty or blank.</exception>
     /// <exception cref="CdmValidationException">The content check fails; nothing is written.</exception>
+    /// <exception cref="InvalidOperationException">The text form is asked and cannot hold a value of the message
+    /// (<see cref="ToKvn"/>); nothing is written.</exception>
     public void Save(string path, CcsdsWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -164,21 +169,36 @@ public sealed class Cdm
             throw new ArgumentException("The path is empty or blank.", nameof(path));
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
+        if (Format.WritesKvn(options))
+        {
+            // The text first: a value it cannot hold leaves the file as it was
+            File.WriteAllText(path, CdmKvn.Write(new CdmWriter().CreateMessage(this)), Encoding.ASCII);
+            return;
+        }
+
         new CdmWriter { IndentOutput = options.Indent }.WriteToFile(this, path, options.WrapInNdmContainer);
     }
 
     /// <summary>
-    /// Writes the CDM to a stream, in UTF-8, as <see cref="Save(string, CcsdsWriteOptions)"/>; the stream stays open.
+    /// Writes the CDM to a stream, as <see cref="Save(string, CcsdsWriteOptions)"/>; the stream stays open.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="options">The output, by default validated, wrapped in an <c>ndm</c> and indented.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="CdmValidationException">The content check fails; nothing is written.</exception>
+    /// <exception cref="InvalidOperationException">The text form is asked and cannot hold a value of the message
+    /// (<see cref="ToKvn"/>); nothing is written.</exception>
     public void Save(Stream stream, CcsdsWriteOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
+        if (Format.WritesKvn(options))
+        {
+            stream.Write(Encoding.ASCII.GetBytes(CdmKvn.Write(new CdmWriter().CreateMessage(this))));
+            return;
+        }
+
         new CdmWriter { IndentOutput = options.Indent }.WriteToStream(this, stream, options.WrapInNdmContainer);
     }
 
@@ -194,6 +214,25 @@ public sealed class Cdm
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
         return new CdmWriter { IndentOutput = options.Indent }.WriteToString(this, options.WrapInNdmContainer);
+    }
+
+    /// <summary>
+    /// The CDM in the text form (KVN) of CCSDS 508.0-B-1, as <see cref="Save(string, CcsdsWriteOptions)"/> writes it with
+    /// <see cref="CcsdsFormat.Kvn"/>: the keywords in the order of the standard, each value with its unit, real values of at most
+    /// 16 digits, lines of at most 254 printable ASCII characters.
+    /// </summary>
+    /// <param name="options">Whether the content is validated first, true by default; the other options are of the XML form.</param>
+    /// <returns>The text, its lines ended by a line feed.</returns>
+    /// <remarks>A value that needs 17 digits is rounded to 16, half a unit of the 16th: the XML form keeps every
+    /// bit. A comment longer than a line is written on several ones.</remarks>
+    /// <exception cref="CdmValidationException">The content check fails.</exception>
+    /// <exception cref="InvalidOperationException">The text form cannot hold a value of the message, which the exception names:
+    /// a character that is not a printable ASCII one, a text longer than a line, an empty mandatory text.</exception>
+    public string ToKvn(CcsdsWriteOptions? options = null)
+    {
+        options ??= CcsdsWriteOptions.Default;
+        Format.CheckBeforeWrite(this, options);
+        return CdmKvn.Write(new CdmWriter().CreateMessage(this));
     }
 
     /// <summary>
@@ -219,8 +258,9 @@ public sealed class Cdm
     /// <see cref="CdmObjectRole.Object2"/> (the second).</param>
     /// <returns>
     /// The state of the segment at <c>TCA</c> (UTC), about the centre <c>ORBIT_CENTER</c> names (the Earth without one):
-    /// for <c>REF_FRAME</c> <c>EME2000</c> or <c>GCRF</c>, in <see cref="Frame.ICRF"/>, its covariance the RTN covariance
-    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>); for <c>ITRF</c>, in the Earth's body-fixed
+    /// for <c>REF_FRAME</c> <c>GCRF</c> or <c>EME2000</c>, in <see cref="Frame.ICRF"/>, its covariance the RTN covariance
+    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>), a state in <c>EME2000</c> first turned by the
+    /// frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km; before 13.4.0 its values as given); for <c>ITRF</c>, in the Earth's body-fixed
     /// frame of the process (#994): the ITRS (an <see cref="ItrsFrame"/>) of
     /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, <see cref="Frame.ITRF93"/> otherwise, its
     /// covariance the RTN covariance turned on the state in ICRF, then carried into that frame
@@ -248,10 +288,12 @@ public sealed class Cdm
             case CdmReferenceFrame.Eme2000:
             case CdmReferenceFrame.Gcrf:
             {
-                var inertial = new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF);
+                // Its values turned from EME2000, which no state of the library is in (choice E of the design of #1097)
+                var inertial = segment.Metadata.ReferenceFrame == CdmReferenceFrame.Eme2000
+                    ? new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Eme2000Frame.Instance).ToFrame(Frame.ICRF)
+                    : new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF);
                 return covarianceRtn is { } rtn
-                    ? new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF,
-                        inertial.RotateCovarianceFromRtn(rtn))
+                    ? new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF, inertial.RotateCovarianceFromRtn(rtn))
                     : inertial;
             }
             case CdmReferenceFrame.Itrf:

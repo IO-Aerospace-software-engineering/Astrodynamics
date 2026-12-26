@@ -237,7 +237,7 @@ its CCSDS keyword value, and a document whose value is none of them throws `CdmP
 
 | Value | Description |
 |-------|-------------|
-| `Eme2000` | `EME2000`, read as `Frame.ICRF` |
+| `Eme2000` | `EME2000`, turned to `Frame.ICRF` when it is read, 23 mas away ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)) |
 | `Gcrf` | `GCRF`, read as `Frame.ICRF` |
 | `Itrf` | `ITRF`, read as `Frame.ITRF93` |
 
@@ -481,6 +481,16 @@ The `OBJECT_TYPE` of a CCSDS message and of a catalogue object (`TrackedObject.O
 | `Unknown` | `UNKNOWN` |
 | `Other` | `OTHER`: another type |
 
+## CcsdsFormat
+
+The form in which `Save` writes a CCSDS message (`CcsdsWriteOptions.Format`), in the `IO.Astrodynamics.Ccsds` namespace. The
+reads take either form without being told.
+
+| Value | Description |
+|-------|-------------|
+| `Xml` | The NDM/XML form, of every message; the default |
+| `Kvn` | The text form, `keyword = value`, of the [CDM](cdm.md#the-text-form-kvn) and the [OEM](oem.md#writing-a-message); an OMM or an OPM throws `ArgumentException` |
+
 ## CcsdsReferenceFrame
 
 The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with the frame of the library each maps to.
@@ -488,7 +498,7 @@ The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with
 | Value | Description |
 |-------|-------------|
 | `ICRF` | `Frame.ICRF` |
-| `EME2000` | `Frame.ICRF`, the frame bias of about 23 mas between EME2000 and the ICRF ignored (0.8 m on a LEO position, 4.7 m on a GEO one) |
+| `EME2000` | The mean equator and equinox of J2000: its values are turned to `Frame.ICRF` when they are read, by the IAU 2006 bias of 23 mas (0.8 m on a LEO position, 4.7 m on a GEO one; ignored before 13.4.0, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)) |
 | `GCRF` | `Frame.ICRF`, whose axes it shares |
 | `TEME` | `Frame.TEME`, the frame of SGP4 |
 | `ITRF93` | the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994) |
@@ -525,6 +535,24 @@ The `MEAN_ELEMENT_THEORY` of an OMM (`IO.Astrodynamics.Ccsds`).
 | Value | Description |
 |-------|-------------|
 | `SGP4` | SGP4, with SDP4 for deep-space objects: the theory of a TLE, the one `Omm.ToTle` requires |
+
+## OemInterpolation
+
+The `INTERPOLATION` values of an [OEM](oem.md) (`IO.Astrodynamics.Ccsds`): how a state is read between two of its lines.
+
+| Value | Description |
+|-------|-------------|
+| `Linear` | A line between the two states around the epoch, for the position and for the velocity |
+| `Lagrange` | The polynomial of degree d through d + 1 positions, and the one through the d + 1 velocities |
+| `Hermite` | The polynomial of degree d = 2n − 1 through n positions whose rates are the velocities; the velocity is its rate |
+
+## OemValidationSeverity
+
+| Value | Description |
+|-------|-------------|
+| `Error` | The data are invalid |
+| `Warning` | The data may have issues but can still be processed |
+| `Info` | The data are valid, with a noteworthy characteristic |
 
 ## OmmValidationSeverity
 

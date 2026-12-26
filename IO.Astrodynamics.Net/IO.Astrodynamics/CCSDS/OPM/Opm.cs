@@ -252,9 +252,10 @@ public class Opm
     /// read as UTC whatever the time system, 69.19 s late for a TDB file.
     /// </para>
     /// <para>
-    /// Frames: CCSDS <c>ICRF</c> and <c>GCRF</c> map exactly onto <see cref="Frame.ICRF"/>, whose axes are the ICRF's.
-    /// <c>EME2000</c> also maps onto <see cref="Frame.ICRF"/>: the ~23 mas IAU 2006 frame bias between EME2000 and the
-    /// ICRF is ignored (about 0.8 m on a LEO position, 4.7 m on a GEO position).
+    /// Frames: CCSDS <c>ICRF</c> and <c>GCRF</c> map exactly onto <see cref="Frame.ICRF"/>, whose axes are the ICRF's. A state
+    /// in <c>EME2000</c>, the mean equator and equinox of J2000, is returned in <see cref="Frame.ICRF"/> too, turned with its
+    /// covariance by the frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km, 4.73 m at 42 164 km). Before 13.4.0 its
+    /// values were returned as given, the bias ignored.
     /// </para>
     /// <para>
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
@@ -283,30 +284,7 @@ public class Opm
         var frame = CcsdsFrameNames.ToFrame(Metadata.ReferenceFrameEnum, Metadata.ReferenceFrame);
 
         var state = Data.StateVector.ToStateVector(observer, frame, null, timeScale);
-        if (Metadata.ReferenceFrameEnum == CcsdsReferenceFrame.TEME &&
-            Metadata.ReferenceFrameEpochDate?.ToTime(timeScale) is { } frameEpoch && frameEpoch != state.Epoch)
-        {
-            return FromTemeOfDate(state, frameEpoch);
-        }
-
-        return Data.Covariance is null
-            ? state
-            : new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, Data.Covariance.ToStateCovariance(state));
-    }
-
-    // A state on the TEME axes of another date than its epoch, in ICRF: the rotation of the TEME at that date, constant, since
-    // the TEME is quasi-inertial (TemeFrame). A covariance on the axes of the state turns with it.
-    private StateVector FromTemeOfDate(StateVector state, Time frameEpoch)
-    {
-        var covariance = Data.Covariance;
-        bool onAxesOfState = covariance != null &&
-                             (string.IsNullOrWhiteSpace(covariance.ReferenceFrame) || CcsdsFrameNames.ToFrame(covariance.ReferenceFrame) == state.Frame);
-        var turned = new StateVector(state.Position, state.Velocity, state.Observer, frameEpoch, state.Frame,
-            onAxesOfState ? covariance.ToMatrixWithUnitConversion() : null).ToFrame(Frame.ICRF);
-        var inIcrf = new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, turned.Covariance);
-        return covariance is null || onAxesOfState
-            ? inIcrf
-            : new StateVector(turned.Position, turned.Velocity, state.Observer, state.Epoch, Frame.ICRF, covariance.ToStateCovariance(inIcrf));
+        return CcsdsStates.InLibraryFrame(state, Metadata.ReferenceFrameEnum, Metadata.ReferenceFrameEpochDate?.ToTime(timeScale), Data.Covariance);
     }
 
     /// <summary>
@@ -564,6 +542,7 @@ public class Opm
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("The path is empty or blank.", nameof(path));
         options ??= CcsdsWriteOptions.Default;
+        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToFile(this, path);
     }
@@ -580,6 +559,7 @@ public class Opm
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= CcsdsWriteOptions.Default;
+        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToStream(this, stream);
     }

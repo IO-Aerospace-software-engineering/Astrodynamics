@@ -97,6 +97,9 @@ public class CdmInputs
     /// <summary>The CDM next to <c>inputs.yaml</c> (decode, to_inertial).</summary>
     public string CdmFile { get; set; }
 
+    /// <summary>The text form (KVN) of the same CDM next to <c>inputs.yaml</c> (decode, to_inertial); null when the case has none.</summary>
+    public string KvnFile { get; set; }
+
     /// <summary>The encounter at an exact TCA (export).</summary>
     public string Tca { get; set; }
 

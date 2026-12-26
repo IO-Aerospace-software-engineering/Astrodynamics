@@ -317,7 +317,7 @@ public class OutputComparerTests
     [Fact]
     public void TheTable_CoversEveryCategoryOfTheSuiteAndStm_AndNamesTheirSummaryRows()
     {
-        Assert.All(Lot1Fixture.Categories.Concat(new[] { "propagator", "eclipse", "tracking_data", "pointing_triad", "geosynchronous", "stm" }),
+        Assert.All(Lot1Fixture.Categories.Concat(new[] { "propagator", "eclipse", "tracking_data", "pointing_triad", "geosynchronous", "stm", "oem" }),
             category => Assert.True(MetricTable.Covers(category), category));
         Assert.False(MetricTable.Covers("unknown"));
         Assert.False(MetricTable.Covers(null));

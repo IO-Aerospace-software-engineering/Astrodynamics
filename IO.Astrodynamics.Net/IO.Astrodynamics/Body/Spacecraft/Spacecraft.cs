@@ -2066,11 +2066,15 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// the step, the trajectory (when <paramref name="trajectoryRequired"/>), the length and the coverage of the
         /// window.
         /// </summary>
-        internal void CheckKernelGrid(in Window window, TimeSpan step, bool trajectoryRequired)
+        /// <param name="window">The window.</param>
+        /// <param name="step">The step.</param>
+        /// <param name="trajectoryRequired">Whether a spacecraft without a trajectory is refused.</param>
+        /// <param name="written">What is written, for the messages.</param>
+        internal void CheckKernelGrid(in Window window, TimeSpan step, bool trajectoryRequired, string written = "kernels")
         {
             if (step <= TimeSpan.Zero)
             {
-                throw new ArgumentOutOfRangeException(nameof(step), step, "The step of the kernels must be positive.");
+                throw new ArgumentOutOfRangeException(nameof(step), step, $"The step of the {written} must be positive.");
             }
 
             if ((double)window.Length.Ticks / step.Ticks + 2.0 > Array.MaxLength)
@@ -2089,7 +2093,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             if (window.Length.TotalSeconds < SpacecraftFrame.SameEpochTolerance)
             {
                 throw new ArgumentException(
-                    $"The window of the kernels of {Name} is shorter than {SpacecraftFrame.SameEpochTolerance.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s: the kernels hold two epochs at least, which the CK keeps that far apart.",
+                    $"The window of the {written} of {Name} is shorter than {SpacecraftFrame.SameEpochTolerance.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} s: two epochs at least are written, that far apart.",
                     nameof(window));
             }
 
@@ -2379,6 +2383,46 @@ namespace IO.Astrodynamics.Body.Spacecraft
         internal override OrbitalParameters.OrbitalParameters GetGeometricStateFromICRF(in Time date)
         {
             return GetGeometricStateRelativeTo(date, Barycenters.SolarSystemBarycenter);
+        }
+
+        /// <summary>
+        /// The trajectory of this spacecraft over a window as an Orbit Ephemeris Message (OEM, CCSDS 502.0-B-3): the states of its
+        /// last propagation at a step, one block between two maneuvers.
+        /// </summary>
+        /// <param name="window">The window, in the propagated trajectory.</param>
+        /// <param name="step">The time between two states. The message is interpolated by its reader: the step sets how well it
+        /// gives the trajectory back between two states, and the reference page gives the error of several steps.</param>
+        /// <param name="options">The sender, the frame and the covariances, by default those of
+        /// <see cref="OemExportOptions.Default"/>.</param>
+        /// <returns>The message, which <see cref="Oem.ToKvn"/>, <see cref="Oem.ToXml"/> and <see cref="Oem.Save(string, CcsdsWriteOptions)"/>
+        /// write.</returns>
+        /// <remarks>
+        /// <para>The states are at the start of the window, then every <paramref name="step"/>, in elapsed time, and at its end,
+        /// each at the date written, a UTC date of 100 ns. <c>INTERPOLATION</c> is <c>HERMITE</c> of degree 7.</para>
+        /// <para>A maneuver ends a block with the state before it and starts the next one, at the same date, with the state after
+        /// it, whatever the step; a state nearer the maneuver than a tenth of the step is left out, and a block of fewer than 8
+        /// states takes 16, evenly spaced. Maneuvers within 2 µs are one date. After a maneuver at the end of the window there is
+        /// no block: the message ends with the state before it.</para>
+        /// <para>With a covariance propagated (<see cref="PropagationOptions.CovariancePropagation"/>), each state has its own, in the
+        /// axes <c>RTN</c> of its inertial motion, their velocity terms without the rotation of the axes; before a maneuver it is
+        /// without the execution error of the maneuver, after it with it.</para>
+        /// <para>The name is <see cref="CelestialItem.Name"/>, the designator <see cref="CosparId"/> or <c>UNKNOWN</c>. The states of
+        /// <see cref="AddPropagatedStates"/> are written as those of a propagation, a block for each of their windows, without a
+        /// covariance.</para>
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The spacecraft has no trajectory: neither a propagation nor states given by
+        /// <see cref="AddPropagatedStates"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="step"/> is not positive or gives too many states, or
+        /// <paramref name="window"/> leaves the trajectory.</exception>
+        /// <exception cref="ArgumentException"><paramref name="window"/> is shorter than 2 µs, or the frame of
+        /// <paramref name="options"/> is none of those an OEM is written in, or is the ITRF for a trajectory about another body than
+        /// the Earth.</exception>
+        public Oem ToOem(Window window, TimeSpan step, OemExportOptions options = null)
+        {
+            options ??= OemExportOptions.Default;
+            OemExporter.CheckFrame(options.ReferenceFrame);
+            CheckKernelGrid(window, step, trajectoryRequired: true, written: "OEM");
+            return new OemExporter(this, _solutionTrajectory?.Solution, options).Export(window, step);
         }
 
         /// <summary>
