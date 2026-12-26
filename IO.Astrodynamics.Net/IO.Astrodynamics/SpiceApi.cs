@@ -645,7 +645,7 @@ public class SpiceApi
     /// </summary>
     internal static string WithIcrfHint(string name, string message) =>
         string.Equals(name, "ICRF", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "EME2000", StringComparison.OrdinalIgnoreCase)
-            ? message + " Use Frame.ICRF, the ICRF, which SPICE names J2000 (EME2000 data are read in it, its 23 mas frame bias ignored)."
+            ? message + " Use Frame.ICRF, the ICRF, which SPICE names J2000 (EME2000 is 23 mas from it: the CCSDS messages in EME2000 are turned to it when they are read)."
             : message;
 
     /// <summary>The last error message of the native proxy layer, or a generic message when it holds none.</summary>

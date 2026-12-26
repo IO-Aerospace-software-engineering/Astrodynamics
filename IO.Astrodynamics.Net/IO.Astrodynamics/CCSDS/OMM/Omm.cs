@@ -7,6 +7,7 @@ using System.IO;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Math;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -549,8 +550,9 @@ public class Omm
     /// axis ∛(GM/n²) of the observer's GM; from <c>SEMI_MAJOR_AXIS</c>, that axis in m.</returns>
     /// <remarks>
     /// The GM is the observer's, from the kernels, as <c>FromOMM</c> took it; a <c>GM</c> keyword of the message is not read.
-    /// <c>REF_FRAME</c> <c>ICRF</c>, <c>GCRF</c> and <c>EME2000</c> map onto <see cref="Frame.ICRF"/>, <c>TEME</c> onto
-    /// <see cref="Frame.TEME"/>. Mean elements give no state: an SGP4 message gives its state through <see cref="ToTle"/>.
+    /// <c>REF_FRAME</c> <c>ICRF</c> and <c>GCRF</c> map onto <see cref="Frame.ICRF"/>, <c>TEME</c> onto
+    /// <see cref="Frame.TEME"/>. Elements in <c>EME2000</c> are returned in <see cref="Frame.ICRF"/>, their inclination, node
+    /// and argument of pericenter those of the same orbit seen from it, 23 mas away (before 13.4.0 the angles as given). Mean elements give no state: an SGP4 message gives its state through <see cref="ToTle"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS.</exception>
     /// <exception cref="ArgumentOutOfRangeException">From <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more (parameter
@@ -570,6 +572,14 @@ public class Omm
         observer = CcsdsCenterNames.Observer(Metadata.CenterName, observer, epoch);
         var frame = CcsdsFrameNames.ToFrame(Metadata.ReferenceFrameEnum, Metadata.ReferenceFrame);
         var m = Data.MeanElements;
+        var (inclination, node, pericenter) = (m.Inclination, m.RightAscensionOfAscendingNode, m.ArgumentOfPericenter);
+        if (frame is Eme2000Frame)
+        {
+            // No orbit of the library is in EME2000 (choice E of the design of #1097)
+            (inclination, node, pericenter) = AnglesInIcrf(inclination, node, pericenter, frame.GetStateOrientationToIcrf(epoch).Rotation);
+            frame = Frame.ICRF;
+        }
+
         if (m.MeanMotion.HasValue)
         {
             // The part of the band below 1, |e − 1| < 1e-6 of IsParabolic (1 − e exact there): an e of 1 or more reaches
@@ -580,8 +590,8 @@ public class Omm
                 throw NearParabolicBand(m.Eccentricity);
             }
 
-            return OrbitalParameters.KeplerianElements.FromOMM(m.MeanMotion.Value, m.Eccentricity, m.Inclination,
-                m.RightAscensionOfAscendingNode, m.ArgumentOfPericenter, m.MeanAnomaly, observer, epoch, frame);
+            return OrbitalParameters.KeplerianElements.FromOMM(m.MeanMotion.Value, m.Eccentricity, inclination,
+                node, pericenter, m.MeanAnomaly, observer, epoch, frame);
         }
 
         // The band on both sides of 1, which the constructor refuses with the same parameter and a message that pointed
@@ -592,9 +602,27 @@ public class Omm
         }
 
         return new OrbitalParameters.KeplerianElements(m.SemiMajorAxis!.Value * 1000.0, m.Eccentricity,
-            m.Inclination * Constants.Deg2Rad, m.RightAscensionOfAscendingNode * Constants.Deg2Rad,
-            m.ArgumentOfPericenter * Constants.Deg2Rad, m.MeanAnomaly * Constants.Deg2Rad, observer, epoch, frame,
+            inclination * Constants.Deg2Rad, node * Constants.Deg2Rad,
+            pericenter * Constants.Deg2Rad, m.MeanAnomaly * Constants.Deg2Rad, observer, epoch, frame,
             OrbitalParameters.OrbitalElementsType.Mean);
+    }
+
+    // The inclination, the node and the argument of pericenter, in degrees, of an orbit seen from the ICRF: the normal of the
+    // orbit, and the directions of its pericenter and 90 degrees ahead of it, turned by the constant rotation of their frame
+    private static (double Inclination, double Node, double Pericenter) AnglesInIcrf(double inclination, double node, double pericenter,
+        Quaternion toIcrf)
+    {
+        var (sinI, cosI) = System.Math.SinCos(inclination * Constants.Deg2Rad);
+        var (sinNode, cosNode) = System.Math.SinCos(node * Constants.Deg2Rad);
+        var (sinPericenter, cosPericenter) = System.Math.SinCos(pericenter * Constants.Deg2Rad);
+        var normal = new Vector3(sinNode * sinI, -cosNode * sinI, cosI).Rotate(toIcrf);
+        double pericenterZ = new Vector3(cosNode * cosPericenter - sinNode * sinPericenter * cosI,
+            sinNode * cosPericenter + cosNode * sinPericenter * cosI, sinPericenter * sinI).Rotate(toIcrf).Z;
+        double aheadZ = new Vector3(-cosNode * sinPericenter - sinNode * cosPericenter * cosI,
+            -sinNode * sinPericenter + cosNode * cosPericenter * cosI, cosPericenter * sinI).Rotate(toIcrf).Z;
+        return (System.Math.Atan2(double.Hypot(normal.X, normal.Y), normal.Z) * Constants.Rad2Deg,
+            SpecialFunctions.NormalizeAngle(System.Math.Atan2(normal.X, -normal.Y)) * Constants.Rad2Deg,
+            SpecialFunctions.NormalizeAngle(System.Math.Atan2(pericenterZ, aheadZ)) * Constants.Rad2Deg);
     }
 
     /// <summary>
