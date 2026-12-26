@@ -234,6 +234,14 @@ barycenters (NAIF IDs Required Reading). A `CelestialBody` is built in ICRF at t
 
 Before 11.0.0 the observer was the Earth whatever `CENTER_NAME` said.
 
+### A message in EME2000
+
+`EME2000` is the mean equator and equinox of J2000, 23 mas from the ICRF. `ToStateVector`, and so `ToSpacecraft`, returns the
+state of such a message in `Frame.ICRF`, its position, its velocity and its covariance turned by the IAU 2006 bias, and
+`GetManeuvers` turns a delta-V given in `EME2000` the same way ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098), decided by S. Guillet, 2026-12-26). A LEO position
+moves by up to 0.8 m and a GEO one by up to 4.7 m; before 13.4.0 the values were taken as if they were in the ICRF. `ICRF`
+and `GCRF` are read as given. See [ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000).
+
 ### The covariance
 
 `ToStateVector`, and so `ToSpacecraft`, gives the covariance in the frame of the state it returns, in m², m²/s and m²/s²,
@@ -241,7 +249,8 @@ whatever the `COV_REF_FRAME` of the message, read trimmed and in any case ([#105
 
 | `COV_REF_FRAME` | Covariance of the state |
 |-----------------|-------------------------|
-| none, or the frame of the state | the terms as given, bit for bit (`ICRF`, `EME2000` and `GCRF` are one frame) |
+| none, or the frame of the state | the terms as given, bit for bit (`ICRF` and `GCRF` are one frame), turned with the state when `REF_FRAME` is `EME2000` |
+| `EME2000`, the state in another frame | turned by the 23 mas between EME2000 and the ICRF |
 | `RTN`, `RSW`, `RSW_INERTIAL` | turned from R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R, as the covariance of a [CDM](cdm.md) |
 | `TNW`, `TNW_INERTIAL` | turned from T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T, in the plane of the orbit |
 | `RSW_ROTATING`, `TNW_ROTATING` | the same axes, the velocity terms relative to the axes as they turn: the rate of the axes is added, below |

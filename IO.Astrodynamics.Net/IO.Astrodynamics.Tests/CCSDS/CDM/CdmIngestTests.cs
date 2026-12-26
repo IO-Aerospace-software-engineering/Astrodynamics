@@ -60,12 +60,12 @@ public class CdmIngestTests
             new List<CdmSegment> { Segment(CdmObjectRole.Object1, Position1, Velocity1, 1.0), Segment(CdmObjectRole.Object2, Position2, Velocity2, 4.0) });
     }
 
-    [Theory]
-    [InlineData(CdmReferenceFrame.Eme2000)]
-    [InlineData(CdmReferenceFrame.Gcrf)]
-    public void ToStateVector_InertialFrames_IsTheStateInIcrf_ItsCovarianceTurnedFromRtn(CdmReferenceFrame frame)
+    // EME2000, 23 mas from these axes since 13.4.0: CcsdsEme2000Tests
+    [Fact]
+    public void ToStateVector_Gcrf_IsTheStateInIcrf_ItsCovarianceTurnedFromRtn()
     {
         // Act
+        const CdmReferenceFrame frame = CdmReferenceFrame.Gcrf;
         var cdm = Message(frame);
         var s1 = cdm.ToStateVector(CdmObjectRole.Object1);
         var s2 = cdm.ToStateVector(CdmObjectRole.Object2);
