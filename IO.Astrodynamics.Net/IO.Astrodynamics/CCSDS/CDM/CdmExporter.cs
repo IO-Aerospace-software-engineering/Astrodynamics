@@ -184,7 +184,7 @@ internal static class CdmExporter
             Data = new CdmData
             {
                 Comments = dataComments,
-                AdditionalParameters = BuildAdditionalParameters(source, hardBodyRadiusMeters),
+                AdditionalParameters = BuildAdditionalParameters(source, hardBodyRadiusMeters, state.Epoch, covariance),
                 StateVector = new CdmStateVector
                 {
                     PositionMeters = state.Position,
@@ -298,14 +298,15 @@ internal static class CdmExporter
         return -1;
     }
 
-    private static CdmAdditionalParameters? BuildAdditionalParameters(ILocalizable source, double hardBodyRadiusMeters)
+    private static CdmAdditionalParameters? BuildAdditionalParameters(ILocalizable source, double hardBodyRadiusMeters, in TimeSystem.Time tca,
+        EncounterCovariance covariance)
     {
         double? mass = source.Mass > 0.0 ? source.Mass : null;
         double? areaPc = hardBodyRadiusMeters > 0.0 ? System.Math.PI * hardBodyRadiusMeters * hardBodyRadiusMeters : null;
 
         if (source is Spacecraft spacecraft)
         {
-            var totalMass = spacecraft.GetTotalMass();
+            var totalMass = MassAt(spacecraft, tca, covariance);
             return new CdmAdditionalParameters
             {
                 MassKilograms = totalMass > 0.0 ? totalMass : mass,
@@ -327,6 +328,21 @@ internal static class CdmExporter
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The total mass of a participant at TCA, that of the consider terms (<see cref="WithConsiderParameters"/>): the mass in
+    /// the segment of its propagation that holds TCA, after a burn at that epoch. The propagation is that of its covariance
+    /// when it was propagated, the last one of the spacecraft otherwise. Without a propagation that covers TCA (the two-body
+    /// orbit, a TLE), <see cref="Spacecraft.GetTotalMass"/>, which after a run is the mass left by every burn of the plan,
+    /// those after TCA included (#1100: written until 13.3.0).
+    /// </summary>
+    private static double MassAt(Spacecraft spacecraft, in TimeSystem.Time tca, EncounterCovariance covariance)
+    {
+        var propagation = covariance.Propagation ?? covariance.Solution ?? spacecraft.LastPropagation;
+        return propagation != null && propagation.Covers(tca, PropagationSolution.EpochTick) && propagation.ContextAt(tca) is { } context
+            ? context.TotalMass
+            : spacecraft.GetTotalMass();
     }
 
     private static CdmParticipantMetadata InferMetadata(
