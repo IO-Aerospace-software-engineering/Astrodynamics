@@ -192,7 +192,7 @@ public class SpacecraftToOpmTests
     }
 
     /// <summary>
-    /// A TLE spacecraft propagated numerically writes its propagated state, in ICRF (#1057; TEME before 13.1.0), not SGP4
+    /// A TLE spacecraft propagated numerically writes its propagated state, on the axes of the ICRF (#1057; TEME before 13.1.0), not SGP4
     /// (53.7 km from it after 1 h for the ISS); one only sampled by <see cref="TlePropagator"/> writes SGP4, as before (the control).
     /// </summary>
     [Fact]
