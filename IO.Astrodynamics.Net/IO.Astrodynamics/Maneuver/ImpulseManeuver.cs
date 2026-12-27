@@ -39,6 +39,9 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         internal Frames.Frame DeltaVFrame { get; private set; }
 
+        // The centre of the propagation that executed the impulse, which names the axes of the ICRF in an OPM; with DeltaVFrame
+        private ILocalizable _deltaVCenter;
+
         /// <summary>
         /// The execution error of the maneuver (model of Gates, <see cref="ManeuverExecutionError"/>), added to the
         /// velocity covariance at the burn when the propagation carries a covariance
@@ -384,6 +387,7 @@ namespace IO.Astrodynamics.Maneuver
             engine.Ignite(fuelBurned);
             DeltaV = deltaV;
             DeltaVFrame = stateVector.Frame;
+            _deltaVCenter = stateVector.Observer;
             FuelBurned = fuelBurned;
             execution.Commit?.Invoke();
             ThrustLead = thrustLead;
@@ -443,6 +447,7 @@ namespace IO.Astrodynamics.Maneuver
         {
             DeltaV = Vector3.Zero;
             DeltaVFrame = null;
+            _deltaVCenter = null;
             ThrustLead = 0.5;
             Engine = GivenEngine;
             base.Reset();
@@ -452,10 +457,11 @@ namespace IO.Astrodynamics.Maneuver
         /// Converts this executed maneuver to CCSDS OPM maneuver parameters.
         /// </summary>
         /// <param name="referenceFrame">The <c>MAN_REF_FRAME</c> written. Null (the default) writes the CCSDS name of the
-        /// frame of <see cref="DeltaV"/>, the inertial frame of the propagation that executed the impulse: <c>ICRF</c> for
-        /// <see cref="Frames.Frame.ICRF"/> (the SPICE frame <c>J2000</c>), the frame's own name otherwise (<c>ECLIPJ2000</c>,
-        /// <c>GCRF</c>, ...; #339), so <c>ICRF</c> for a TLE or an osculating TEME start, propagated in ICRF (#675). A name
-        /// given is written as given, the components unchanged whatever it names. Before 11.0.0 the default was
+        /// frame of <see cref="DeltaV"/>, the inertial frame of the propagation that executed the impulse: for
+        /// <see cref="Frames.Frame.ICRF"/> and <see cref="Frames.Frame.GCRF"/>, the same axes, <c>GCRF</c> after a propagation
+        /// about the Earth and <c>ICRF</c> about another body (before 13.5.0 <c>ICRF</c> for the first whatever the centre), the
+        /// frame's own name otherwise (<c>ECLIPJ2000</c>, ...; #339), so <c>GCRF</c> for a TLE or an osculating TEME start,
+        /// propagated in ICRF (#675). A name given is written as given, the components unchanged whatever it names. Before 11.0.0 the default was
         /// <c>EME2000</c> whatever the frame of the delta-V (#763), 23.4° off after an ECLIPJ2000 propagation.</param>
         /// <param name="comments">Optional comments to include with the maneuver.</param>
         /// <returns>An OpmManeuverParameters instance representing this maneuver.</returns>
@@ -485,8 +491,7 @@ namespace IO.Astrodynamics.Maneuver
             }
 
             // The frame the components are in, by default (#763); a label given is written as given
-            var manRefFrame = referenceFrame ?? CcsdsFrameNames.ToCcsdsName(DeltaVFrame ?? throw new InvalidOperationException(
-                "Cannot convert to OPM maneuver parameters: the frame of the delta-V is unknown; give referenceFrame."));
+            var manRefFrame = referenceFrame ?? DeltaVFrameName();
 
             // Convert delta-V from m/s to km/s
             var deltaVKmPerSec = DeltaV / 1000.0;
@@ -502,6 +507,19 @@ namespace IO.Astrodynamics.Maneuver
                 manDv2: deltaVKmPerSec.Y,
                 manDv3: deltaVKmPerSec.Z,
                 comments: comments) { ManEpochIgnitionLeapSecond = ignition.LeapSecond };
+        }
+
+        /// <summary>
+        /// The CCSDS name of the frame of <see cref="DeltaV"/>.
+        /// </summary>
+        /// <param name="icrfAxes">The name the message gives to the axes of the ICRF; null for that of the centre of the
+        /// propagation.</param>
+        /// <exception cref="InvalidOperationException">No execution recorded the frame.</exception>
+        internal string DeltaVFrameName(CcsdsReferenceFrame? icrfAxes = null)
+        {
+            var frame = DeltaVFrame ?? throw new InvalidOperationException(
+                "Cannot convert to OPM maneuver parameters: the frame of the delta-V is unknown; give referenceFrame.");
+            return CcsdsFrameNames.ToCcsdsName(frame, icrfAxes ?? CcsdsFrameNames.IcrfAxes(_deltaVCenter));
         }
     }
 }

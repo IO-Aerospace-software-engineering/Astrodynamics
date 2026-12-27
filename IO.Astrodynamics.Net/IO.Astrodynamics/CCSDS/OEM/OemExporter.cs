@@ -8,7 +8,6 @@ using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
-using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Ccsds;
@@ -30,9 +29,9 @@ internal sealed class OemExporter(Spacecraft spacecraft, PropagationSolution? so
 
     /// <summary>Refuses a frame in which no OEM is written.</summary>
     /// <exception cref="ArgumentException">The frame is none of ICRF, GCRF, EME2000 and the names of the ITRF.</exception>
-    internal static void CheckFrame(CcsdsReferenceFrame frame)
+    internal static void CheckFrame(CcsdsReferenceFrame? frame)
     {
-        if (frame is not (CcsdsReferenceFrame.ICRF or CcsdsReferenceFrame.GCRF or CcsdsReferenceFrame.EME2000) && !CcsdsFrameNames.IsItrf(frame))
+        if (frame is { } asked and not (CcsdsReferenceFrame.ICRF or CcsdsReferenceFrame.GCRF or CcsdsReferenceFrame.EME2000) && !CcsdsFrameNames.IsItrf(asked))
         {
             throw new ArgumentException($"An OEM is written in ICRF, GCRF, EME2000 or an ITRF, not in {frame}.", nameof(options));
         }
@@ -59,13 +58,11 @@ internal sealed class OemExporter(Spacecraft spacecraft, PropagationSolution? so
     private OemSegment Segment(StateVector[] arc)
     {
         var center = arc[0].Observer;
-        if (CcsdsFrameNames.IsItrf(options.ReferenceFrame) && center.NaifId != PlanetsAndMoons.Earth.NaifId)
-        {
-            throw new ArgumentException($"The trajectory of {spacecraft.Name} is about {center.Name}: the ITRF is the frame of the Earth.", nameof(options));
-        }
+        var referenceFrame = options.ReferenceFrame ?? CcsdsFrameNames.IcrfAxes(center);
+        CcsdsFrameNames.CheckCenter(referenceFrame, center, spacecraft.Name);
 
-        var name = CcsdsFrameNames.NameOf(options.ReferenceFrame);
-        var frame = CcsdsFrameNames.ToFrame(options.ReferenceFrame, name);
+        var name = CcsdsFrameNames.NameOf(referenceFrame);
+        var frame = CcsdsFrameNames.ToFrame(referenceFrame, name);
         var states = new OemStateVector[arc.Length];
         for (int i = 0; i < arc.Length; i++)
         {

@@ -155,7 +155,8 @@ public class OpmStateVector
     /// leap second keeps its instant, which the writer writes <c>23:59:60.fffffff</c> (#616), <see cref="Epoch"/> reading
     /// the second before. The components are those of the state, in its frame, which the <c>REF_FRAME</c> of the message
     /// must name; for a state in TEME, which CCSDS 502.0-B-3 keeps for the OMM, call
-    /// <see cref="Opm.CreateFromStateVector"/>, which writes it in ICRF (#1057), or turn it first.
+    /// <see cref="Opm.CreateFromStateVector"/>, which turns it to the axes of the ICRF, named <c>GCRF</c>
+    /// about the Earth (#1057), or turn it first.
     /// </remarks>
     public static OpmStateVector FromStateVector(StateVector stateVector, IReadOnlyList<string> comments = null)
     {

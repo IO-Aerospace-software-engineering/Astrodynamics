@@ -348,8 +348,17 @@ committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m
 
 `Frame.ICRF` is the SPICE frame `J2000`. SPICE treats it as aligned with the ICRF, and the DE
 planetary ephemerides it carries are ICRF-aligned; the library follows the same convention.
-`Frame.GCRF` has the same axes: the rotation between the two is the identity. The IAU 2006 frame
-bias belongs to the precession-nutation matrix that leads from GCRF to CIRS.
+`Frame.GCRF` has the same axes. GCRF: origin at the centre of the Earth, axes of the ICRF, no rotation
+between the two. The IAU 2006 frame bias belongs to the precession-nutation matrix that leads from GCRF to
+CIRS.
+
+**The name in the messages.** In an [OPM](opm.md) and an [OEM](oem.md) the name follows the centre of the positions (decided by
+S. Guillet, 2026-12-27): `GCRF` about the Earth, `ICRF` about any other centre, the barycentre of the Earth and the Moon
+included, whichever of `Frame.ICRF` and `Frame.GCRF` the state carries. A message has one name, in `REF_FRAME` and in each
+`MAN_REF_FRAME`. The values are the same under both names, and both are read as `Frame.ICRF`. Before 13.5.0 the name was `ICRF`
+for a state in `Frame.ICRF`, whatever its centre. The `ReferenceFrame` of `OpmExportOptions` and of `OemExportOptions` asks for
+`ICRF` about the Earth, for a tool that does not know `GCRF`; `GCRF` about another body is refused. A [CDM](cdm.md) says `GCRF`
+about every centre: its standard has no `ICRF`.
 
 The orientation of ICRF to itself (`Frame.ICRF`, or a base frame named `J2000`) is the identity, (1, 0, 0, 0) with a
 zero angular velocity, given without asking the data provider, exactly what SPICE's `sxform_c` from J2000 to J2000
@@ -370,7 +379,7 @@ Orekit, which agree within 0.05 mm. An
 other writer chooses the name: a caller that writes it over ICRF components, such as the `referenceFrame` of
 `ImpulseManeuver.ToOpmManeuverParameters`, states a frame 23 mas away from them.
 
-Use `Frame.ICRF` for everything that comes from SPICE: ephemerides, propagation, geometry. Use
+In the code, use `Frame.ICRF` for everything that comes from SPICE: ephemerides, propagation, geometry. Use
 `Frame.GCRF` when you want to name the celestial end of the `GCRF -> CIRS -> TIRS` chain
 explicitly; coordinates are the same in both. SPICE has no GCRF frame: `SpiceApi` hands a frame
 named GCRF (`Frame.GCRF`, or `new Frame("GCRF")` as the CLI builds it, in any case) to SPICE as

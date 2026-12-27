@@ -54,10 +54,19 @@ namespace DocumentationPageSamples.Reference;
 /// <summary>The C# examples of docs/reference/opm.md, one method per block (#705).</summary>
 internal static class OpmPage
 {
-    // docs/reference/opm.md, "Example"
-    internal static void Block01(Spacecraft spacecraft, Time epoch, CelestialBody earth)
+    // docs/reference/opm.md, "The name of the frame"
+    internal static void Block01(Spacecraft spacecraft, Time epoch)
     {
         #region docs/reference/opm.md:1
+        // Inputs: spacecraft (Spacecraft), epoch (Time)
+        var icrf = spacecraft.ToOpm(epoch: epoch, options: new OpmExportOptions { ReferenceFrame = CcsdsReferenceFrame.ICRF });
+        #endregion
+    }
+
+    // docs/reference/opm.md, "Example"
+    internal static void Block02(Spacecraft spacecraft, Time epoch, CelestialBody earth)
+    {
+        #region docs/reference/opm.md:2
         // Inputs: spacecraft (Spacecraft), epoch (Time), earth (CelestialBody)
         // Export spacecraft state to OPM, in the frame of its state
         var opm = spacecraft.ToOpm(epoch: epoch);
@@ -70,12 +79,12 @@ internal static class OpmPage
     }
 
     // docs/reference/opm.md, "Building an OPM"
-    internal static void Block02(DateTime epoch, double x, double y, double z, double vx, double vy, double vz)
+    internal static void Block03(DateTime epoch, double x, double y, double z, double vx, double vy, double vz)
     {
-        #region docs/reference/opm.md:2
+        #region docs/reference/opm.md:3
         // Inputs: epoch (DateTime), the epoch of the state; x, y, z (double, km) and vx, vy, vz (double, km/s), its components
         var header = CcsdsHeader.Create("My Organization");
-        var metadata = new OpmMetadata("SAT-1", "2024-001A", "EARTH", "ICRF", "UTC");
+        var metadata = new OpmMetadata("SAT-1", "2024-001A", "EARTH", "GCRF", "UTC");
 
         // State vector (required) - units: km, km/s
         var stateVector = new OpmStateVector(epoch, x, y, z, vx, vy, vz);
@@ -96,7 +105,7 @@ internal static class OpmPage
             cxDotX: 0.0, cxDotY: 0.0, cxDotZ: 0.0, cxDotXDot: 1.0e-9,
             cyDotX: 0.0, cyDotY: 0.0, cyDotZ: 0.0, cyDotXDot: 0.0, cyDotYDot: 1.0e-9,
             czDotX: 0.0, czDotY: 0.0, czDotZ: 0.0, czDotXDot: 0.0, czDotYDot: 0.0, czDotZDot: 1.0e-9,
-            referenceFrame: "ICRF");
+            referenceFrame: "GCRF");
 
         // Maneuver parameters (optional) - units: s, kg, km/s
         var maneuver = new OpmManeuverParameters(
@@ -135,9 +144,9 @@ internal static class OpmPage
     }
 
     // docs/reference/opm.md, "The maneuvers of a propagation"
-    internal static void Block03(Spacecraft spacecraft)
+    internal static void Block04(Spacecraft spacecraft)
     {
-        #region docs/reference/opm.md:3
+        #region docs/reference/opm.md:4
         // Inputs: spacecraft (Spacecraft), propagated with impulse maneuvers
         foreach (var maneuver in spacecraft.ExecutedManeuvers)
         {
@@ -156,9 +165,9 @@ internal static class OpmPage
     }
 
     // docs/reference/opm.md, "The maneuvers of a message"
-    internal static void Block04(Opm opm, StateVector atBurn)
+    internal static void Block05(Opm opm, StateVector atBurn)
     {
-        #region docs/reference/opm.md:4
+        #region docs/reference/opm.md:5
         // Inputs: opm (Opm), a message with maneuvers, and atBurn (StateVector), the state of the spacecraft at the burn
         foreach (var maneuver in opm.GetManeuvers())
         {
@@ -173,9 +182,9 @@ internal static class OpmPage
     }
 
     // docs/reference/opm.md, "The maneuvers of a message"
-    internal static void Block05(Opm opm, Spacecraft spacecraft, Window window)
+    internal static void Block06(Opm opm, Spacecraft spacecraft, Window window)
     {
-        #region docs/reference/opm.md:5
+        #region docs/reference/opm.md:6
         // Inputs: opm (Opm), a message with maneuvers, spacecraft (Spacecraft), with one engine and its fuel, and window (Window)
         var plan = opm.GetManeuvers()
             .Select(maneuver => new DeltaVManeuver(maneuver.Ignition + maneuver.Duration / 2.0, maneuver.DeltaV, maneuver.Axes))

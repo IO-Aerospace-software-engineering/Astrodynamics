@@ -55,6 +55,20 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.5.0
+
+Not published yet. Changes since 13.4.0. No value changes: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`.
+
+**Added**
+
+- **The name of the frame of an OPM can be asked** (decided by S. Guillet, 2026-12-27): `OpmExportOptions.ReferenceFrame`, `ICRF` or `GCRF`, the two names of the same axes, `null` by default for that of the centre; an orbit in another frame, as `ECLIPJ2000`, is turned to these axes when one of them is asked ([The name of the frame](../reference/opm.md#the-name-of-the-frame)).
+
+**Changed**
+
+- **The OPM of an orbit about the Earth is in GCRF** (decided by S. Guillet, 2026-12-27): `REF_FRAME` from `Spacecraft.ToOpm`, `Opm.CreateFromStateVector` and `OpmMetadata.CreateDefault`, and `MAN_REF_FRAME` from `Spacecraft.ToOpm` and `ImpulseManeuver.ToOpmManeuverParameters`, say `GCRF` where they said `ICRF`, with the same values, a TLE included, and `ICRF` about any other body, a state in `Frame.GCRF` included; both names are read back as the same state ([ICRF, GCRF And EME2000](../reference/frames.md#icrf-gcrf-and-eme2000)). **Breaking**: code that compares the name with `ICRF` accepts `GCRF` too; for a tool that knows only `ICRF`, ask it with `OpmExportOptions.ReferenceFrame`, or give the label to `ToOpmManeuverParameters`.
+- **The OEM is by default in GCRF about the Earth** (decided by S. Guillet, 2026-12-27): `OemExportOptions.ReferenceFrame` is a `CcsdsReferenceFrame?`, `null` by default for `GCRF` about the Earth, where the default was `ICRF`, and `ICRF` about another body, with the same values; a frame given is written as given ([CCSDS OEM](../reference/oem.md)). **Breaking**: ask `ICRF` with the option for a tool that knows only it; code that reads the property takes a nullable value.
+- **GCRF is refused for an OEM about another body than the Earth** (decided by S. Guillet, 2026-12-27): `Spacecraft.ToOem` throws `ArgumentException` (`options`), as for the ITRF, where it wrote `GCRF` about the Moon or Mars ([CCSDS OEM](../reference/oem.md)). **Breaking**: ask `ICRF`, the same values, or leave the option out.
+
 ### 13.4.0
 
 Published on 2026-12-27. Changes since 13.3.0: the trajectory of a spacecraft as a CCSDS OEM, written and read in text and in XML, and the text form (KVN) of the CDM. No public member is removed or renamed. The results that change are those read from a message in `EME2000`, marked **Breaking** below, and the mass of a CDM when a burn follows the encounter; nothing changes in the propagation, and the CLI has no other change than its version.

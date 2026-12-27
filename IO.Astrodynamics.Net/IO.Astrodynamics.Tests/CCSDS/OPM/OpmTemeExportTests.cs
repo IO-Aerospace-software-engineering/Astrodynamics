@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM;
 
 /// <summary>
 /// CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3, 4.2.4.9): <see cref="Opm.CreateFromStateVector"/> and
-/// <see cref="Spacecraft.ToOpm"/> write a state in TEME in ICRF, turned at its epoch, with its covariance and its Keplerian
+/// <see cref="Spacecraft.ToOpm"/> write a state in TEME on the axes of the ICRF, named GCRF about the Earth, turned at its epoch, with its covariance and its Keplerian
 /// elements (#1057). The reference is IAU SOFA (<c>tools/opm_axes_reference/teme_of_date_ref.c</c>): the ICRF state of
 /// one TEME state at three dates.
 /// </summary>
@@ -55,10 +55,10 @@ public class OpmTemeExportTests
     }
 
     // The message, written and read back, against the reference; its frame, and no COV_REF_FRAME: that of the state
-    private StateVector AssertIcrf(Opm opm, Vector3 position, Vector3 velocity, Matrix? covariance, string what)
+    private StateVector AssertGcrf(Opm opm, Vector3 position, Vector3 velocity, Matrix? covariance, string what)
     {
         var xml = opm.ToXml();
-        Assert.Contains("<REF_FRAME>ICRF</REF_FRAME>", xml);
+        Assert.Contains("<REF_FRAME>GCRF</REF_FRAME>", xml);
         Assert.DoesNotContain("TEME", xml);
         Assert.DoesNotContain("COV_REF_FRAME", xml);
         Assert.Null(opm.Metadata.ReferenceFrameEpoch);
@@ -90,11 +90,11 @@ public class OpmTemeExportTests
     [InlineData("2025-03-08T12:00:00", "TEME")]
     [InlineData("2000-01-01T12:00:00", "TEME")]
     [InlineData("2025-03-08T12:00:00", "by name")]
-    public void CreateFromStateVector_AStateInTeme_IsWrittenInIcrf(string date, string how)
+    public void CreateFromStateVector_AStateInTeme_IsWrittenInGcrf(string date, string how)
     {
         var frame = how == "TEME" ? Frames.Frame.TEME : new Frames.Frame("teme");
         var (state, position, velocity, covariance) = Reference(date, frame);
-        AssertIcrf(Opm.CreateFromStateVector("SAT", "2020-001A", state), position, velocity, covariance, $"CreateFromStateVector {date} {how}");
+        AssertGcrf(Opm.CreateFromStateVector("SAT", "2020-001A", state), position, velocity, covariance, $"CreateFromStateVector {date} {how}");
         Assert.Null(Opm.CreateFromStateVector("SAT", "2020-001A", new StateVector(state.Position, state.Velocity, _earth, state.Epoch, frame)).Data.Covariance);
     }
 
@@ -102,12 +102,12 @@ public class OpmTemeExportTests
     [InlineData("2026-03-01T12:00:00", -76901)]
     [InlineData("2025-03-08T12:00:00", -76902)]
     [InlineData("2000-01-01T12:00:00", -76903)]
-    public void ToOpm_AnInitialOrbitInTeme_IsWrittenInIcrf_ItsElementsAndCovarianceToo(string date, int naifId)
+    public void ToOpm_AnInitialOrbitInTeme_IsWrittenInGcrf_ItsElementsAndCovarianceToo(string date, int naifId)
     {
         var (state, position, velocity, covariance) = Reference(date, Frames.Frame.TEME);
         var spacecraft = new Spacecraft(naifId, $"T{-naifId}", 1000.0, state, cosparId: "2020-001A");
         var opm = spacecraft.ToOpm();
-        AssertIcrf(opm, position, velocity, covariance, $"ToOpm {date}");
+        AssertGcrf(opm, position, velocity, covariance, $"ToOpm {date}");
 
         // The inclination and the node of the elements, from the angular momentum of the reference
         var h = position.Cross(velocity);
@@ -123,7 +123,7 @@ public class OpmTemeExportTests
         var epoch = state.Epoch.AddHours(1.0);
         var later = spacecraft.ToOpm(epoch: epoch);
         var expected = state.ToStateVector(epoch).ToFrame(Frames.Frame.ICRF);
-        Assert.Equal("ICRF", later.Metadata.ReferenceFrame);
+        Assert.Equal("GCRF", later.Metadata.ReferenceFrame);
         Assert.Null(later.Data.Covariance);
         Assert.Equal(expected.Position.X / 1000.0, later.Data.StateVector.X);
         Assert.Equal(expected.Velocity.Z / 1000.0, later.Data.StateVector.ZDot);
@@ -136,13 +136,13 @@ public class OpmTemeExportTests
         var spacecraft = new Spacecraft(-76904, "T76904", 1000.0, state, cosparId: "2020-001A");
         var window = new Window(state.Epoch, TimeSpan.FromHours(1.0));
         var solution = spacecraft.Propagate(window, new PropagationOptions());
-        AssertIcrf(spacecraft.ToOpm(), position, velocity, covariance, "ToOpm propagated, at its start");
+        AssertGcrf(spacecraft.ToOpm(), position, velocity, covariance, "ToOpm propagated, at its start");
 
         // The solution is in ICRF: its state is the one written, but for the km of the message
         var middle = window.StartDate.AddMinutes(33.0);
         var opm = spacecraft.ToOpm(epoch: middle);
         var expected = solution.GetStateVector(middle);
-        Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
+        Assert.Equal("GCRF", opm.Metadata.ReferenceFrame);
         Assert.Equal(expected.Position.X / 1000.0, opm.Data.StateVector.X);
         Assert.Equal(expected.Position.Z / 1000.0, opm.Data.StateVector.Z);
         Assert.Equal(expected.Velocity.Y / 1000.0, opm.Data.StateVector.YDot);

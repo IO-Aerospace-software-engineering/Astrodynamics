@@ -179,8 +179,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
         /// <summary>
         /// Without a label, <c>ToOpmManeuverParameters</c> writes as <c>MAN_REF_FRAME</c> the CCSDS name of the frame its
-        /// components are in, the frame of the state the impulse was executed on (#763): <c>ICRF</c> for
-        /// <see cref="Frames.Frame.ICRF"/> (SPICE <c>J2000</c>), the frame's own name otherwise (#339); before, <c>EME2000</c>
+        /// components are in, the frame of the state the impulse was executed on (#763): <c>GCRF</c> for
+        /// <see cref="Frames.Frame.ICRF"/> about the Earth, the frame's own name otherwise (#339); before, <c>EME2000</c>
         /// whatever the frame, 23.4° off for an ECLIPJ2000 delta-V. The reference: the first burn of the transfer from the
         /// perigee of the LEO (6 678 km, 7 727 m/s, r·v = 0) to an apogee of 42 164 km, by vis-viva,
         /// (√(μ (2/r − 2/(r + r_a))) − |v|) v̂, along the velocity of the state in that frame, so that the components written
@@ -206,8 +206,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             maneuver.TryExecute(state);
             var parameters = maneuver.ToOpmManeuverParameters();
 
-            // The CCSDS name of the frame of the state: ICRF for SPICE J2000, the others by their own name
-            Assert.Equal(frameName, parameters.ManRefFrame);
+            // The CCSDS name of the frame of the state: GCRF for the ICRF about the Earth, the others by their own name
+            Assert.Equal(frameName == "ICRF" ? "GCRF" : frameName, parameters.ManRefFrame);
             Assert.Equal(maneuver.DeltaV.X / 1000.0, parameters.ManDv1);
             Assert.Equal(maneuver.DeltaV.Y / 1000.0, parameters.ManDv2);
             Assert.Equal(maneuver.DeltaV.Z / 1000.0, parameters.ManDv3);

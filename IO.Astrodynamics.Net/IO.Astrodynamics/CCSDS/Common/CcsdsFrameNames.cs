@@ -3,19 +3,23 @@
 using System;
 using System.ComponentModel;
 using System.Reflection;
+using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.SolarSystemObjects;
 
 namespace IO.Astrodynamics.Ccsds;
 
 /// <summary>
-/// The CCSDS name of a frame of the library, the <c>REF_FRAME</c> and <c>MAN_REF_FRAME</c> the OPM writers emit (#339,
-/// decided by S. Guillet, 2026-11-18).
+/// The CCSDS name of a frame of the library, the <c>REF_FRAME</c> and <c>MAN_REF_FRAME</c> the OPM and OEM writers emit
+/// (#339, decided by S. Guillet, 2026-11-18).
 /// </summary>
 /// <remarks>
-/// <see cref="Frame.ICRF"/> is the SPICE frame <c>J2000</c>, which the library treats as the ICRF axes: its CCSDS name is
-/// <c>ICRF</c>. An <see cref="ItrsFrame"/> is written <c>ITRF2000</c> (#994). Every other frame keeps its name, which is the CCSDS one for <see cref="Frame.GCRF"/> (<c>GCRF</c>),
+/// <see cref="Frame.ICRF"/> (the SPICE frame <c>J2000</c>) and <see cref="Frame.GCRF"/> have the same axes: whichever of the
+/// two a state carries, the name follows its centre, <c>GCRF</c> about the Earth and <c>ICRF</c> about any other centre
+/// (<see cref="IcrfAxes"/>). An <see cref="ItrsFrame"/> is written <c>ITRF2000</c> (#994). Every other frame keeps its name, which is the CCSDS one for
 /// <see cref="Frame.TEME"/> (<c>TEME</c>, which the OPM writers never reach: <see cref="ToOpmFrame"/>), <c>ITRF93</c>, <c>ECLIPJ2000</c>, <c>B1950</c> and <c>FK4</c>, the values of
 /// <see cref="CcsdsReferenceFrame"/>. Before 11.0.0 the writers wrote <c>J2000</c>, which no CCSDS list holds and
 /// <c>OpmValidator</c> reported as not a standard CCSDS frame. The reader maps <c>ICRF</c> and <c>GCRF</c> back onto
@@ -23,9 +27,6 @@ namespace IO.Astrodynamics.Ccsds;
 /// </remarks>
 internal static class CcsdsFrameNames
 {
-    /// <summary>The CCSDS name of the ICRF, the name written for <see cref="Frame.ICRF"/>.</summary>
-    internal const string Icrf = "ICRF";
-
     /// <summary>
     /// The name written for a state in the ITRS (an <see cref="ItrsFrame"/>, #994): <c>ITRF2000</c>, the realization the
     /// design of #994 chose (its SANA spellings, and the realization of IERS Bulletin A, confirmed by S. Guillet,
@@ -34,13 +35,45 @@ internal static class CcsdsFrameNames
     internal const string Itrs = "ITRF2000";
 
     /// <summary>
-    /// The CCSDS name of a frame: <c>ICRF</c> for the SPICE frame <c>J2000</c> (<see cref="Frame.ICRF"/>, in any letter case),
+    /// The name of the axes of the ICRF in a message, by the centre of its positions (decided by S. Guillet, 2026-12-27):
+    /// <c>GCRF</c> from the centre of the Earth (NAIF 399 only), <c>ICRF</c> from any other centre. The axes, and so the
+    /// values, are the same.
+    /// </summary>
+    /// <param name="center">The centre of the positions.</param>
+    /// <returns>The frame to name.</returns>
+    internal static CcsdsReferenceFrame IcrfAxes(ILocalizable center) =>
+        center.NaifId == PlanetsAndMoons.Earth.NaifId ? CcsdsReferenceFrame.GCRF : CcsdsReferenceFrame.ICRF;
+
+    /// <summary>Whether a frame has the axes of the ICRF: <see cref="Frame.ICRF"/> or <see cref="Frame.GCRF"/>.</summary>
+    /// <param name="frame">The frame.</param>
+    /// <returns>True for one of the two.</returns>
+    internal static bool HasIcrfAxes(Frame frame) => PropagatorBase.SameAxes(frame, Frame.ICRF);
+
+    /// <summary>Refuses a frame centred on the Earth, <c>GCRF</c> or an ITRF, for an orbit about another body.</summary>
+    /// <param name="frame">The frame asked.</param>
+    /// <param name="center">The centre of the orbit.</param>
+    /// <param name="objectName">The name of the object, for the message.</param>
+    /// <exception cref="ArgumentException">The frame is centred on the Earth and the orbit is not (<c>options</c>).</exception>
+    internal static void CheckCenter(CcsdsReferenceFrame frame, ILocalizable center, string objectName)
+    {
+        if ((frame == CcsdsReferenceFrame.GCRF || IsItrf(frame)) && center.NaifId != PlanetsAndMoons.Earth.NaifId)
+        {
+            throw new ArgumentException(
+                $"The orbit of {objectName} is about {center.Name}: the {(IsItrf(frame) ? "ITRF is the frame of" : "GCRF is centred on")} the Earth. Take ICRF.",
+                "options");
+        }
+    }
+
+    /// <summary>
+    /// The CCSDS name of a frame: <paramref name="icrfAxes"/> for <see cref="Frame.ICRF"/> and <see cref="Frame.GCRF"/>,
     /// <see cref="Itrs"/> (<c>ITRF2000</c>) for an <see cref="ItrsFrame"/> (#994), the frame's own name otherwise.
     /// </summary>
     /// <param name="frame">The frame.</param>
+    /// <param name="icrfAxes">The name the message gives to the axes of the ICRF: that of its centre (<see cref="IcrfAxes"/>)
+    /// or the one its caller asks for, one name for the whole message.</param>
     /// <returns>The name to write under <c>REF_FRAME</c> or <c>MAN_REF_FRAME</c>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="frame"/> is null.</exception>
-    internal static string ToCcsdsName(Frame frame)
+    internal static string ToCcsdsName(Frame frame, CcsdsReferenceFrame icrfAxes)
     {
         ArgumentNullException.ThrowIfNull(frame);
         if (frame is ItrsFrame)
@@ -48,17 +81,19 @@ internal static class CcsdsFrameNames
             return Itrs;
         }
 
-        return string.Equals(frame.Name, Frame.ICRF.Name, StringComparison.OrdinalIgnoreCase) ? Icrf : frame.Name;
+        return HasIcrfAxes(frame) ? NameOf(icrfAxes) : frame.Name;
     }
 
     /// <summary>
     /// The state an OPM writes: a state in TEME turned into <see cref="Frame.ICRF"/> at its epoch, its covariance with it,
     /// since CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and 4.2.4.9, verified on the text; #1057, decided by
-    /// S. Guillet, 2026-12-23); any other state itself.
+    /// S. Guillet, 2026-12-23), and so a state in another frame when the caller asks for these axes; any other state itself.
     /// </summary>
     /// <param name="state">The state.</param>
+    /// <param name="icrfAxesAsked">Whether the message must be on the axes of the ICRF.</param>
     /// <returns>The state to write, whose frame names <c>REF_FRAME</c>.</returns>
-    internal static StateVector ToOpmFrame(StateVector state) => SpiceApi.IsTeme(state.Frame) ? state.ToFrame(Frame.ICRF) : state;
+    internal static StateVector ToOpmFrame(StateVector state, bool icrfAxesAsked = false) =>
+        SpiceApi.IsTeme(state.Frame) || (icrfAxesAsked && !HasIcrfAxes(state.Frame)) ? state.ToFrame(Frame.ICRF) : state;
 
     /// <summary>
     /// The frame of <see cref="CcsdsReferenceFrame"/> a frame keyword names, trimmed and in any letter case (#749), null when

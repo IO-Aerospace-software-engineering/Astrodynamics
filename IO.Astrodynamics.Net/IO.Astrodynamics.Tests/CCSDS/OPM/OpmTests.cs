@@ -1574,15 +1574,15 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
 
         /// <summary>
         /// <c>Opm.CreateFromStateVector</c> writes <c>REF_FRAME</c> as the CCSDS name of the state's frame (#339, decided by
-        /// S. Guillet, 2026-11-18): <c>ICRF</c> for <see cref="Frames.Frame.ICRF"/>, whose SPICE name is <c>J2000</c>, and
-        /// <c>GCRF</c> for <see cref="Frames.Frame.GCRF"/>; a frame whose name is already a CCSDS one keeps it. The expected
+        /// S. Guillet, 2026-11-18): for <see cref="Frames.Frame.ICRF"/> and <see cref="Frames.Frame.GCRF"/>, <c>GCRF</c> about the
+        /// Earth (another centre: <c>GcrfNamingTests</c>); a frame whose name is already a CCSDS one keeps it. The expected
         /// names are literals of CCSDS's list of reference frames, the values of <c>CcsdsReferenceFrame</c> that the validator
         /// accepts. Before 11.0.0 <c>J2000</c> was written, which no CCSDS list holds and <c>OpmValidator</c> warned about.
         /// The OPM read back is in <see cref="Frames.Frame.ICRF"/> for both names (they share the ICRF axes), its state the
-        /// state written. A state in TEME is written in ICRF (#1057): <c>OpmTemeExportTests</c>.
+        /// state written. A state in TEME is turned to these axes (#1057): <c>OpmTemeExportTests</c>.
         /// </summary>
         [Theory]
-        [InlineData("ICRF", "ICRF")]
+        [InlineData("ICRF", "GCRF")]
         [InlineData("GCRF", "GCRF")]
         [InlineData("ECLIPJ2000", "ECLIPJ2000")]
         public void CreateFromStateVector_WritesTheCcsdsNameOfTheFrame(string frameName, string expected)
