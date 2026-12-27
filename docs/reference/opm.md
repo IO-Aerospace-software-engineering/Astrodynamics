@@ -198,7 +198,7 @@ written as its clock reading under every time system. The library's own conversi
 
 | Method | Description |
 |--------|-------------|
-| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: for `Frame.ICRF` and `Frame.GCRF`, the same axes, `GCRF` about the Earth and `ICRF` about another centre ([ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000); before 13.5.0 `ICRF` for `Frame.ICRF` whatever the centre), the frame's own name otherwise (`ECLIPJ2000`, ...); a state in TEME is turned to these axes at its epoch with its covariance ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `TEME` before 13.1.0), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)) |
+| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: for `Frame.ICRF` and `Frame.GCRF`, the same axes, `GCRF` about the Earth and `ICRF` about another centre ([ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000); before 13.5.0 `ICRF` for `Frame.ICRF` whatever the centre), the frame's own name otherwise (`ECLIPJ2000`, ...); a state in TEME is turned to these axes at its epoch with its covariance ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `TEME` before 13.1.0), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)), a name now read as [EME2000](#a-message-in-eme2000) |
 | `Opm.CreateMinimal(...)` | Create a minimal OPM with required fields only |
 
 ### Conversion
@@ -242,6 +242,13 @@ state of such a message in `Frame.ICRF`, its position, its velocity and its cova
 moves by up to 0.8 m and a GEO one by up to 4.7 m; before 13.4.0 the values were taken as if they were in the ICRF. `ICRF`
 and `GCRF` are read as given. See [ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000).
 
+`J2000` is another name of `EME2000` in a message, in `REF_FRAME`, `COV_REF_FRAME` and `MAN_REF_FRAME`: CCSDS 502.0-B-3 (annex D)
+defines it as the "Earth Mean Equator and Equinox of J2000". `Metadata.ReferenceFrameEnum` is `EME2000`, the values are
+turned the same way, and the validator gives a warning for a `REF_FRAME` in `J2000` ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27; before 13.5.0 they were read as given). An OPM
+that this library wrote before 11.0.0 says `J2000` over values in the ICRF: replace the name by `GCRF`, or by `ICRF` about another centre than the
+Earth, in `REF_FRAME` and in each `MAN_REF_FRAME`, before reading it. In the code, `J2000` stays the SPICE name of the ICRF ([The two meanings of
+J2000](frames.md#the-two-meanings-of-j2000)).
+
 ### The covariance
 
 `ToStateVector`, and so `ToSpacecraft`, gives the covariance in the frame of the state it returns, in m², m²/s and m²/s²,
@@ -249,8 +256,8 @@ whatever the `COV_REF_FRAME` of the message, read trimmed and in any case ([#105
 
 | `COV_REF_FRAME` | Covariance of the state |
 |-----------------|-------------------------|
-| none, or the frame of the state | the terms as given, bit for bit (`ICRF` and `GCRF` are one frame), turned with the state when `REF_FRAME` is `EME2000` |
-| `EME2000`, the state in another frame | turned by the 23 mas between EME2000 and the ICRF |
+| none, or the frame of the state | the terms as given, bit for bit (`ICRF` and `GCRF` are one frame), turned with the state when `REF_FRAME` is `EME2000` or `J2000` |
+| `EME2000` or `J2000`, the state in another frame | turned by the 23 mas between EME2000 and the ICRF |
 | `RTN`, `RSW`, `RSW_INERTIAL` | turned from R = r/\|r\|, N = (r × v)/\|r × v\|, T = N × R, as the covariance of a [CDM](cdm.md) |
 | `TNW`, `TNW_INERTIAL` | turned from T = v/\|v\|, W = (r × v)/\|r × v\|, N = W × T, in the plane of the orbit |
 | `RSW_ROTATING`, `TNW_ROTATING` | the same axes, the velocity terms relative to the axes as they turn: the rate of the axes is added, below |
@@ -508,7 +515,7 @@ message; the list is empty without maneuvers.
 | `Axes` | A [`DeltaVAxes`](enumerations.md#deltavaxes): `Icrf`, `Rtn`, `Tnw` or `Other` |
 | `FrameName` | `MAN_REF_FRAME` as the message writes it, trimmed |
 
-A delta-V in an inertial frame (`EME2000`, `TEME`, `ECLIPJ2000`, any frame SPICE knows that does not rotate relative to the
+A delta-V in an inertial frame (`EME2000` or `J2000`, which are one frame, `TEME`, `ECLIPJ2000`, any frame SPICE knows that does not rotate relative to the
 ICRF) is turned to the ICRF at the ignition. `RTN` and `RSW` are `Rtn`, `TNW` is `Tnw`, and so are
 `RSW_INERTIAL`, `RSW_ROTATING`, `TNW_INERTIAL` and `TNW_ROTATING`, a delta-V being one vector in both versions, the components as given: these axes
 need the state at the burn, which `DeltaVIn(state)` takes to give the vector in the frame of that state, the local axes

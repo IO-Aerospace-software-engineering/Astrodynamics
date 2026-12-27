@@ -1577,7 +1577,7 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
         /// S. Guillet, 2026-11-18): for <see cref="Frames.Frame.ICRF"/> and <see cref="Frames.Frame.GCRF"/>, <c>GCRF</c> about the
         /// Earth (another centre: <c>GcrfNamingTests</c>); a frame whose name is already a CCSDS one keeps it. The expected
         /// names are literals of CCSDS's list of reference frames, the values of <c>CcsdsReferenceFrame</c> that the validator
-        /// accepts. Before 11.0.0 <c>J2000</c> was written, which no CCSDS list holds and <c>OpmValidator</c> warned about.
+        /// accepts. Before 11.0.0 <c>J2000</c>, the SPICE name, was written, which a message reads as EME2000 (#1104: <c>CcsdsEme2000Tests</c>).
         /// The OPM read back is in <see cref="Frames.Frame.ICRF"/> for both names (they share the ICRF axes), its state the
         /// state written. A state in TEME is turned to these axes (#1057): <c>OpmTemeExportTests</c>.
         /// </summary>

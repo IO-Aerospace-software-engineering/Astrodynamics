@@ -120,7 +120,8 @@ the date:
 - Outside the useable span of every block (`USEABLE_START_TIME` to `USEABLE_STOP_TIME`, or `START_TIME` to `STOP_TIME`), it throws
   `ArgumentOutOfRangeException` with the spans. Nothing is extrapolated, nor joined between two blocks.
 
-The state is in the frame of the block, in the ICRF for `EME2000`. Its centre is the one `CENTER_NAME` names; a caller of many
+The state is in the frame of the block, in the ICRF for `EME2000` and for `J2000`, the same frame in a message ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104); see [The two
+meanings of J2000](frames.md#the-two-meanings-of-j2000)). Its centre is the one `CENTER_NAME` names; a caller of many
 reads gives `observer`, so that it is not built each time.
 
 `OemSegment.ToStateVectors(observer?)` gives the states of the table themselves, each with the covariance of its date, turned
@@ -147,7 +148,7 @@ foreach (OemSegment block in read.Segments)
 | Severity | Checked |
 |----------|---------|
 | Error | More than one `OBJECT_ID` (5.1.3) or `TIME_SYSTEM` (5.2.4.5); states that are not in increasing order of date; a span that ends before it begins; a negative variance |
-| Warning | Useable spans that overlap (5.2.4.4); states or covariances outside the time span; states that do not cover the useable span; fewer states than the degree wants (5.2.4.7); covariances out of order (5.2.5.7); an interpolation without its degree; a name of frame, time system or interpolation that is not known |
+| Warning | Useable spans that overlap (5.2.4.4); states or covariances outside the time span; states that do not cover the useable span; fewer states than the degree wants (5.2.4.7); covariances out of order (5.2.5.7); an interpolation without its degree; a name of frame, time system or interpolation that is not known; `J2000` as `REF_FRAME`, read as `EME2000` |
 
 ## Writing a message
 

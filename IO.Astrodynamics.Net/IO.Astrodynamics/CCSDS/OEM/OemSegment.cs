@@ -88,7 +88,7 @@ public sealed class OemSegment
     /// <param name="epoch">The epoch, in any time scale, inside <see cref="GetUseableWindow"/>.</param>
     /// <param name="observer">The centre, or null for the one <c>CENTER_NAME</c> names. It is built at each read: a caller of many
     /// reads gives it.</param>
-    /// <returns>The state in SI units, in the frame of the block, in the ICRF for <c>EME2000</c>, without a covariance.</returns>
+    /// <returns>The state in SI units, in the frame of the block, in the ICRF for <c>EME2000</c> (or <c>J2000</c>), without a covariance.</returns>
     /// <remarks>
     /// <para>The states around the epoch are taken as <c>INTERPOLATION</c> and <c>INTERPOLATION_DEGREE</c> say, on each side of it
     /// or, near an end of the block, all of its nearest ones; a block with fewer states than the degree wants gives them all. Without
@@ -120,7 +120,7 @@ public sealed class OemSegment
 
     /// <summary>The states of the block in SI units, each with the covariance of its date when the block gives one.</summary>
     /// <param name="observer">The centre, or null for the one <c>CENTER_NAME</c> names.</param>
-    /// <returns>The states in their order, in the frame of the block, in the ICRF for <c>EME2000</c>; each covariance turned from
+    /// <returns>The states in their order, in the frame of the block, in the ICRF for <c>EME2000</c> (or <c>J2000</c>); each covariance turned from
     /// its <c>COV_REF_FRAME</c> into the frame of its state, as <see cref="Opm.ToStateVector"/> does.</returns>
     /// <remarks>A covariance at the date of no state is in <see cref="Covariances"/> only.</remarks>
     /// <exception cref="ArgumentException"><paramref name="observer"/> is null and the library does not know <c>CENTER_NAME</c>, or

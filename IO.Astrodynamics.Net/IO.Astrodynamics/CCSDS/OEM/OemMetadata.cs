@@ -16,7 +16,8 @@ public sealed class OemMetadata
     /// <param name="objectName">The name of the object (<c>OBJECT_NAME</c>).</param>
     /// <param name="objectId">Its international designator, or <c>UNKNOWN</c> (<c>OBJECT_ID</c>).</param>
     /// <param name="centerName">The centre of the states (<c>CENTER_NAME</c>).</param>
-    /// <param name="referenceFrame">Their frame (<c>REF_FRAME</c>).</param>
+    /// <param name="referenceFrame">Their frame (<c>REF_FRAME</c>), by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
+    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system of every date of the block (<c>TIME_SYSTEM</c>).</param>
     /// <param name="startTime">The start of the time span of the block (<c>START_TIME</c>).</param>
     /// <param name="stopTime">Its end (<c>STOP_TIME</c>).</param>
@@ -77,7 +78,8 @@ public sealed class OemMetadata
     /// <summary>The frame of the states, as the message gives it.</summary>
     public string ReferenceFrame { get; }
 
-    /// <summary>The frame of the states, null for a name outside <see cref="CcsdsReferenceFrame"/>.</summary>
+    /// <summary>The frame of the states, <see cref="CcsdsReferenceFrame.EME2000"/> for <c>J2000</c> too (#1104), null for a name
+    /// outside <see cref="CcsdsReferenceFrame"/>.</summary>
     public CcsdsReferenceFrame? ReferenceFrameEnum { get; }
 
     /// <summary>The date of the frame, or null.</summary>

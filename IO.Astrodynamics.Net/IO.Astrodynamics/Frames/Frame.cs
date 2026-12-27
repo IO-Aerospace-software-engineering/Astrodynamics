@@ -110,6 +110,8 @@ public class Frame : IEquatable<Frame>
     /// ICRF from the mean equator and equinox of J2000 (EME2000, the dynamical frame): the
     /// CCSDS messages in EME2000 are read in this frame, their values turned by the bias (0.76 m on a LEO
     /// position, 4.73 m on a GEO position; ignored before 13.4.0). No public frame of the library is EME2000.
+    /// A CCSDS message that names its frame <c>J2000</c> means EME2000, not this frame, whose name is SPICE's
+    /// (#1104, decided by S. Guillet, 2026-12-27).
     /// </remarks>
     public static readonly Frame ICRF = ProcessProviderFrame("J2000");
 

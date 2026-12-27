@@ -175,7 +175,8 @@ public class Opm
     /// <param name="objectName">The object name.</param>
     /// <param name="objectId">The object ID.</param>
     /// <param name="centerName">The orbit center name.</param>
-    /// <param name="referenceFrame">The reference frame.</param>
+    /// <param name="referenceFrame">The reference frame, by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
+    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system.</param>
     /// <param name="stateVector">The state vector.</param>
     /// <param name="originator">The message originator.</param>
@@ -256,7 +257,10 @@ public class Opm
     /// Frames: CCSDS <c>ICRF</c> and <c>GCRF</c> map exactly onto <see cref="Frame.ICRF"/>, whose axes are the ICRF's. A state
     /// in <c>EME2000</c>, the mean equator and equinox of J2000, is returned in <see cref="Frame.ICRF"/> too, turned with its
     /// covariance by the frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km, 4.73 m at 42 164 km). Before 13.4.0 its
-    /// values were returned as given, the bias ignored.
+    /// values were returned as given, the bias ignored. <c>J2000</c> is <c>EME2000</c> in a message (CCSDS 502.0-B-3, annex D),
+    /// not the ICRF that SPICE names so: before 13.5.0 its values were returned as given, and an OPM this library wrote before
+    /// 11.0.0, which names <c>J2000</c> a state in the ICRF, is now moved by the same distance until its <c>REF_FRAME</c>, and
+    /// each <c>MAN_REF_FRAME</c> for its maneuvers, is edited to <c>GCRF</c> or <c>ICRF</c> (#1104).
     /// </para>
     /// <para>
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
@@ -295,7 +299,7 @@ public class Opm
     /// <returns>One <see cref="OpmManeuver"/> per <see cref="OpmData.Maneuvers"/>; an empty list without maneuvers.</returns>
     /// <remarks>
     /// <para>
-    /// A delta-V in an inertial frame (<c>ICRF</c>, <c>EME2000</c>, <c>GCRF</c>, <c>TEME</c>, <c>ECLIPJ2000</c>, or any frame
+    /// A delta-V in an inertial frame (<c>ICRF</c>, <c>EME2000</c> or <c>J2000</c>, <c>GCRF</c>, <c>TEME</c>, <c>ECLIPJ2000</c>, or any frame
     /// SPICE knows that does not rotate relative to the ICRF) is turned to the ICRF at its ignition, on <see cref="DeltaVAxes.Icrf"/>.
     /// The local axes stay as the message gives them, <see cref="DeltaVAxes.Rtn"/> for <c>RTN</c> and <c>RSW</c> and
     /// <see cref="DeltaVAxes.Tnw"/> for <c>TNW</c>, their versions <c>_INERTIAL</c> and <c>_ROTATING</c> of the SANA registry
@@ -326,7 +330,8 @@ public class Opm
     /// </summary>
     /// <remarks>
     /// A fact about the message: true if no covariance is present, or if its <c>COV_REF_FRAME</c>, trimmed and in any letter
-    /// case, is absent or the <c>REF_FRAME</c> of the metadata, false if the two names differ. The conversions need no check
+    /// case, is absent or the <c>REF_FRAME</c> of the metadata, <c>J2000</c> and <c>EME2000</c> being one frame, false otherwise
+    /// (<c>ICRF</c> against <c>GCRF</c> too). The conversions need no check
     /// of it: <see cref="ToStateVector"/> gives the covariance in the frame of the state.
     /// </remarks>
     public bool CovarianceReferenceFrameConsistent
@@ -336,9 +341,7 @@ public class Opm
             if (!HasCovariance || string.IsNullOrWhiteSpace(Data.Covariance.ReferenceFrame))
                 return true;
 
-            // Compare covariance frame with metadata frame, both trimmed and in any letter case (#749)
-            return string.Equals(Data.Covariance.ReferenceFrame.Trim(), Metadata.ReferenceFrame.Trim(),
-                StringComparison.OrdinalIgnoreCase);
+            return CcsdsFrameNames.AreSame(Data.Covariance.ReferenceFrame, Metadata.ReferenceFrame);
         }
     }
 

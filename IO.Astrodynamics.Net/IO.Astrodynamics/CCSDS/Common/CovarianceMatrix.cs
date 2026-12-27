@@ -77,7 +77,8 @@ public class CovarianceMatrix
     /// Gets the reference frame for the covariance matrix.
     /// </summary>
     /// <remarks>
-    /// Optional. Common values: "RTN" (Radial-Transverse-Normal), "TNW", "RSW_ROTATING", "ICRF".
+    /// Optional. Common values: "RTN" (Radial-Transverse-Normal), "TNW", "RSW_ROTATING", "ICRF". "J2000" is EME2000, not
+    /// the ICRF (<see cref="ToStateCovariance"/>).
     /// If not specified, the covariance is in the same frame as the state.
     /// </remarks>
     public string ReferenceFrame { get; }
@@ -348,8 +349,8 @@ public class CovarianceMatrix
     /// errors of the state is left out;</item>
     /// <item>any other frame the library knows, inertial or rotating: the Jacobian of the change of frame at the epoch of the
     /// state, as <see cref="StateVector.ToFrame(Frame)"/>. The names are those of <c>REF_FRAME</c>: <c>ICRF</c>
-    /// and <c>GCRF</c> are <see cref="Frame.ICRF"/>, <c>EME2000</c> is 23 mas from it (one frame with it before 13.4.0), an
-    /// ITRF name the Earth's body-fixed frame of the process.</item>
+    /// and <c>GCRF</c> are <see cref="Frame.ICRF"/>, <c>EME2000</c> is 23 mas from it (one frame with it before 13.4.0)
+    /// and <c>J2000</c> is <c>EME2000</c>, not the ICRF that SPICE names so (it was before 13.5.0, #1104), an ITRF name the Earth's body-fixed frame of the process.</item>
     /// </list>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
