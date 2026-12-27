@@ -53,7 +53,7 @@ is reserved for changes between inertial frames.
 
 | Static Properties | Description |
 |-------------------|-------------|
-| `Frame.ICRF` | International Celestial Reference Frame (SPICE `J2000`), the pivot of every transform |
+| `Frame.ICRF` | International Celestial Reference Frame (SPICE `J2000`), the pivot of every transform; in a CCSDS message `J2000` is another frame ([The two meanings of J2000](#the-two-meanings-of-j2000)) |
 | `Frame.ECLIPJ2000` | Ecliptic plane at J2000 |
 | `Frame.TEME` | True Equator, Mean Equinox, the frame of SGP4 states: the managed `TemeFrame`, see [TEME](#teme) |
 | `Frame.ECLIPB1950` | Ecliptic plane at B1950 |
@@ -370,7 +370,7 @@ forces read.
 The mean equator and equinox of J2000 (EME2000, the dynamical frame) is a different frame: the
 ~23 mas frame bias separates it from the ICRF, about 0.8 m on a LEO position (6,778 km) and 4.7 m on
 a GEO position (42,164 km). The library gives no state in it and has no public frame of that name.
-The values a CCSDS message gives in `EME2000`, whether OPM, OMM, CDM or OEM, are turned to `Frame.ICRF` by the
+The values a CCSDS message gives in `EME2000`, whether OPM, OMM, CDM or OEM, or in `J2000`, the same frame in an OPM, an OMM or an OEM, are turned to `Frame.ICRF` by the
 IAU 2006 bias when they are read, the state, its covariance, the mean elements and the delta-V alike
 ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098), decided by S. Guillet, 2026-12-26). Before 13.4.0 they were read in `Frame.ICRF` as given, 0.3 m
 off for a LEO state and 4.5 m for a GEO one of the tests, against SOFA (`tools/sofa_reference/eme2000_ref.c`) and
@@ -378,6 +378,30 @@ Orekit, which agree within 0.05 mm. An
 [OEM](oem.md) is written in `EME2000` when its options ask for it, its values turned by the same bias. No
 other writer chooses the name: a caller that writes it over ICRF components, such as the `referenceFrame` of
 `ImpulseManeuver.ToOpmManeuverParameters`, states a frame 23 mas away from them.
+
+#### The two meanings of J2000
+
+The name `J2000` does not mean the same frame in the code and in a CCSDS message:
+
+| Where | `J2000` is |
+|-------|------------|
+| In the code: SPICE, `Frame.ICRF.Name`, `new Frame("J2000")`, `SpiceApi`, the data providers, the command line | The ICRF |
+| In an OPM, an OMM or an OEM: `REF_FRAME`, `COV_REF_FRAME`, `MAN_REF_FRAME` | EME2000, 23 mas from the ICRF |
+
+CCSDS 502.0-B-3 defines the name in its annex D (informative): "J2000: Earth Mean Equator and Equinox of J2000 (Julian Date
+2000)", the meaning its section 3.2.3.3 gives to `EME2000`. So the values of a message in `J2000` are turned to `Frame.ICRF`
+as those in `EME2000`, bit for bit ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27). Orekit reads both names as EME2000 too, and gives the
+same positions within 0.04 mm. Before 13.5.0 the library did not turn the values of a message in `J2000`: they were 0.3 m off for a
+LEO state and 4.5 m for a GEO one of the tests.
+
+`Metadata.ReferenceFrame` keeps the text `J2000`, which the writer writes back. The validators give a warning for a `REF_FRAME` in
+`J2000`, which the list of frame names of CCSDS does not hold: the message is valid.
+
+- **An OPM written by this library before 11.0.0** has the name `J2000` and values in the ICRF
+  ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)). It is now read as EME2000, so its state moves by up to
+  0.8 m in LEO and 4.7 m in GEO. Replace `J2000` by `GCRF` about the Earth, or by `ICRF` about another centre, in its `REF_FRAME`.
+- **Never give `Frame.Name` as the frame of a message.** For `Frame.ICRF` it is `J2000`. Give `GCRF` or `ICRF`, or let
+  `Opm.CreateFromStateVector`, `Spacecraft.ToOpm` and `Spacecraft.ToOem` choose the name.
 
 In the code, use `Frame.ICRF` for everything that comes from SPICE: ephemerides, propagation, geometry. Use
 `Frame.GCRF` when you want to name the celestial end of the `GCRF -> CIRS -> TIRS` chain

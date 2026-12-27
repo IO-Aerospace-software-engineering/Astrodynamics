@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.5.0
 
-Not published yet. Changes since 13.4.0. No value changes: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`.
+Not published yet. Changes since 13.4.0: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`, with the same values, and a message in `J2000` is read as `EME2000`. The only results that change are those read from an OPM, an OMM or an OEM in `J2000`, marked **Breaking** below.
 
 **Added**
 
@@ -68,6 +68,10 @@ Not published yet. Changes since 13.4.0. No value changes: the OPM and the OEM o
 - **The OPM of an orbit about the Earth is in GCRF** (decided by S. Guillet, 2026-12-27): `REF_FRAME` from `Spacecraft.ToOpm`, `Opm.CreateFromStateVector` and `OpmMetadata.CreateDefault`, and `MAN_REF_FRAME` from `Spacecraft.ToOpm` and `ImpulseManeuver.ToOpmManeuverParameters`, say `GCRF` where they said `ICRF`, with the same values, a TLE included, and `ICRF` about any other body, a state in `Frame.GCRF` included; both names are read back as the same state ([ICRF, GCRF And EME2000](../reference/frames.md#icrf-gcrf-and-eme2000)). **Breaking**: code that compares the name with `ICRF` accepts `GCRF` too; for a tool that knows only `ICRF`, ask it with `OpmExportOptions.ReferenceFrame`, or give the label to `ToOpmManeuverParameters`.
 - **The OEM is by default in GCRF about the Earth** (decided by S. Guillet, 2026-12-27): `OemExportOptions.ReferenceFrame` is a `CcsdsReferenceFrame?`, `null` by default for `GCRF` about the Earth, where the default was `ICRF`, and `ICRF` about another body, with the same values; a frame given is written as given ([CCSDS OEM](../reference/oem.md)). **Breaking**: ask `ICRF` with the option for a tool that knows only it; code that reads the property takes a nullable value.
 - **GCRF is refused for an OEM about another body than the Earth** (decided by S. Guillet, 2026-12-27): `Spacecraft.ToOem` throws `ArgumentException` (`options`), as for the ITRF, where it wrote `GCRF` about the Moon or Mars ([CCSDS OEM](../reference/oem.md)). **Breaking**: ask `ICRF`, the same values, or leave the option out.
+
+**Fixed**
+
+- **A CCSDS message in J2000 is read as EME2000** ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27): `Opm.ToStateVector`, `ToSpacecraft` and `GetManeuvers`, `Omm.ToMeanElements`, `Oem.GetStateVector` and `OemSegment.ToStateVectors` turn to the ICRF the values given in `J2000`, which CCSDS 502.0-B-3 (annex D) defines as the mean equator and equinox of J2000, where they read them as given, so such a state moves by up to 0.8 m in LEO and 4.7 m in GEO; the text of the message is kept, the validators give a warning, and `J2000` stays the ICRF in the code, as in SPICE ([The two meanings of J2000](../reference/frames.md#the-two-meanings-of-j2000)). **Breaking**: in an OPM that this library wrote before 11.0.0, whose values are in the ICRF, replace `J2000` by `GCRF`, or by `ICRF` about another centre than the Earth; code that builds a message gives `GCRF` or `ICRF` as its frame, never `Frame.Name`, which is `J2000` for `Frame.ICRF`.
 
 ### 13.4.0
 
