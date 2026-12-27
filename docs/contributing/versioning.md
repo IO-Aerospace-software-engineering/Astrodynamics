@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.3.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.3.0` |
+| NuGet (`IO.Astrodynamics`) | `13.4.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.4.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.4.0
 
-Not published yet. Changes since 13.3.0.
+Published on 2026-12-27. Changes since 13.3.0: the trajectory of a spacecraft as a CCSDS OEM, written and read in text and in XML, and the text form (KVN) of the CDM. No public member is removed or renamed. The results that change are those read from a message in `EME2000`, marked **Breaking** below, and the mass of a CDM when a burn follows the encounter; nothing changes in the propagation, and the CLI has no other change than its version.
 
 **Added**
 
@@ -72,6 +72,10 @@ Not published yet. Changes since 13.3.0.
 
 - **A CCSDS message in EME2000 is turned to the ICRF** ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)): `Opm.ToStateVector`, `ToSpacecraft` and `GetManeuvers`, `Omm.ToMeanElements`, `Cdm.ToStateVector` and `ToEncounter` apply the 23 mas between the two frames, which they ignored, so a state given in `EME2000` moves by up to 0.8 m in LEO and 4.7 m in GEO; `ICRF` and `GCRF` are read as before, bit for bit ([ICRF, GCRF And EME2000](../reference/frames.md#icrf-gcrf-and-eme2000)). **Breaking**: a message whose values are in fact in the ICRF, written with the label `EME2000`, must say `ICRF` or `GCRF`.
 - **The mass of a CDM is that at the encounter** ([#1100](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1100)): `EncounterCase.ToCdm` wrote in `MASS`, `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` the mass at the end of the propagation, less the fuel of the burns placed after the encounter ([Mass and area-to-mass ratios](../reference/cdm.md#mass-and-area-to-mass-ratios)).
+
+**Known limitations**
+
+- Those of [13.3.0](#1330).
 
 ### 13.3.0
 
