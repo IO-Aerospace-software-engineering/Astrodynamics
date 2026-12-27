@@ -55,6 +55,14 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.4.0
+
+Not published yet. Changes since 13.3.0.
+
+**Fixed**
+
+- **A CCSDS message in EME2000 is turned to the ICRF** ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)): `Opm.ToStateVector`, `ToSpacecraft` and `GetManeuvers`, `Omm.ToMeanElements`, `Cdm.ToStateVector` and `ToEncounter` apply the 23 mas between the two frames, which they ignored, so a state given in `EME2000` moves by up to 0.8 m in LEO and 4.7 m in GEO; `ICRF` and `GCRF` are read as before, bit for bit ([ICRF, GCRF And EME2000](../reference/frames.md#icrf-gcrf-and-eme2000)). **Breaking**: a message whose values are in fact in the ICRF, written with the label `EME2000`, must say `ICRF` or `GCRF`.
+
 ### 13.3.0
 
 Published on 2026-12-24. Changes since 13.2.0: the avoidance options are judged on the riskiest approach left after their burn, and the probability that a better knowledge of the objects could reach. No public member is removed or renamed. The results that change are those of `ConjunctionAssessment.EvaluateAvoidance`, marked **Breaking** below; the CLI has no other change than its version.

@@ -25,8 +25,8 @@ public enum CcsdsReferenceFrame
 
     /// <summary>
     /// Earth Mean Equator and Equinox of J2000.
-    /// Maps to Frame.ICRF, ignoring the ~23 mas IAU 2006 frame bias between EME2000 and the ICRF
-    /// (about 0.8 m on a LEO position, 4.7 m on a GEO position).
+    /// Read in Frame.ICRF, the values of the message turned by the 23.147 mas of the IAU 2006 frame bias
+    /// (0.76 m on a LEO position, 4.73 m on a GEO position; ignored before 13.4.0).
     /// </summary>
     [Description("EME2000")]
     EME2000,

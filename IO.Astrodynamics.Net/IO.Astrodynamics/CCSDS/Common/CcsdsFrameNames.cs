@@ -119,8 +119,9 @@ internal static class CcsdsFrameNames
     internal static Frame ToFrame(string name) => ToFrame(Parse(name), name);
 
     /// <summary>
-    /// The frame of a <c>REF_FRAME</c>: CCSDS <c>ICRF</c>, <c>GCRF</c> and <c>EME2000</c> onto <see cref="Frame.ICRF"/> (the
-    /// ~23 mas frame bias of EME2000 ignored), <c>TEME</c> onto <see cref="Frame.TEME"/>, every ITRF name
+    /// The frame of a <c>REF_FRAME</c>: CCSDS <c>ICRF</c> and <c>GCRF</c> onto <see cref="Frame.ICRF"/>, <c>EME2000</c> onto the
+    /// internal <see cref="Eme2000Frame"/>, 23 mas from it, which the conversions turn to the ICRF (before 13.4.0
+    /// <see cref="Frame.ICRF"/>, the bias ignored), <c>TEME</c> onto <see cref="Frame.TEME"/>, every ITRF name
     /// (<see cref="IsItrf"/>) onto the Earth's body-fixed frame of the process (<see cref="EarthFixedFrame"/>, #994), any
     /// other value the frame of its name, trimmed (#749).
     /// </summary>
@@ -130,7 +131,7 @@ internal static class CcsdsFrameNames
     internal static Frame ToFrame(CcsdsReferenceFrame? frame, string name) => frame switch
     {
         CcsdsReferenceFrame.ICRF => Frame.ICRF,
-        CcsdsReferenceFrame.EME2000 => Frame.ICRF,
+        CcsdsReferenceFrame.EME2000 => Eme2000Frame.Instance,
         CcsdsReferenceFrame.GCRF => Frame.ICRF,
         CcsdsReferenceFrame.TEME => Frame.TEME,
         { } itrf when IsItrf(itrf) => EarthFixedFrame(),

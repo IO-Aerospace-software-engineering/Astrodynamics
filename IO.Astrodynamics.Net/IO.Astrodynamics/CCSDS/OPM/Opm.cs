@@ -252,9 +252,10 @@ public class Opm
     /// read as UTC whatever the time system, 69.19 s late for a TDB file.
     /// </para>
     /// <para>
-    /// Frames: CCSDS <c>ICRF</c> and <c>GCRF</c> map exactly onto <see cref="Frame.ICRF"/>, whose axes are the ICRF's.
-    /// <c>EME2000</c> also maps onto <see cref="Frame.ICRF"/>: the ~23 mas IAU 2006 frame bias between EME2000 and the
-    /// ICRF is ignored (about 0.8 m on a LEO position, 4.7 m on a GEO position).
+    /// Frames: CCSDS <c>ICRF</c> and <c>GCRF</c> map exactly onto <see cref="Frame.ICRF"/>, whose axes are the ICRF's. A state
+    /// in <c>EME2000</c>, the mean equator and equinox of J2000, is returned in <see cref="Frame.ICRF"/> too, turned with its
+    /// covariance by the frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km, 4.73 m at 42 164 km). Before 13.4.0 its
+    /// values were returned as given, the bias ignored.
     /// </para>
     /// <para>
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>
@@ -289,9 +290,13 @@ public class Opm
             return FromTemeOfDate(state, frameEpoch);
         }
 
-        return Data.Covariance is null
-            ? state
-            : new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, Data.Covariance.ToStateCovariance(state));
+        if (Data.Covariance is not null)
+        {
+            state = new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame, Data.Covariance.ToStateCovariance(state));
+        }
+
+        // No state of the library is in EME2000: turned to the ICRF, its covariance with it (choice E of the design of #1097)
+        return frame is Eme2000Frame ? state.ToFrame(Frame.ICRF) : state;
     }
 
     // A state on the TEME axes of another date than its epoch, in ICRF: the rotation of the TEME at that date, constant, since
