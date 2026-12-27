@@ -771,10 +771,10 @@ namespace IO.Astrodynamics.Tests.Body
             var expected = impulse.ToOpmManeuverParameters("ICRF");
             Assert.Equal(expected.ManEpochIgnition, maneuver.ManEpochIgnition);
             Assert.Equal(expected.ManDv2, maneuver.ManDv2);
-            // The CCSDS names of Frame.ICRF (SPICE J2000), in REF_FRAME and MAN_REF_FRAME alike (#339); J2000 before 11.0.0
-            Assert.Equal("ICRF", maneuver.ManRefFrame);
-            Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
-            Assert.Contains("<MAN_REF_FRAME>ICRF</MAN_REF_FRAME>", opm.ToXml());
+            // The CCSDS name of Frame.ICRF about the Earth, in REF_FRAME and MAN_REF_FRAME alike (#339)
+            Assert.Equal("GCRF", maneuver.ManRefFrame);
+            Assert.Equal("GCRF", opm.Metadata.ReferenceFrame);
+            Assert.Contains("<MAN_REF_FRAME>GCRF</MAN_REF_FRAME>", opm.ToXml());
             Assert.DoesNotContain(opm.Validate().Issues, i => i.Path.Contains("ReferenceFrame") || i.Path.Contains("ManRefFrame"));
             Assert.Null(spc.ToOpm(options: new OpmExportOptions { IncludeManeuvers = false }).Data.Maneuvers.FirstOrDefault());
         }
@@ -831,8 +831,8 @@ namespace IO.Astrodynamics.Tests.Body
             AssertKm2(0.0, c.CzDotXDot);
             AssertKm2(2.0e-11, c.CzDotYDot);
             AssertKm2(9.0e-10, c.CzDotZDot);
-            // The CCSDS name of the frame (#339): ICRF for Frame.ICRF (SPICE J2000), ECLIPJ2000 kept
-            Assert.Equal(frameName == "ICRF" ? "ICRF" : "ECLIPJ2000", opm.Metadata.ReferenceFrame);
+            // The CCSDS name of the frame (#339): GCRF for Frame.ICRF about the Earth, ECLIPJ2000 kept
+            Assert.Equal(frameName == "ICRF" ? "GCRF" : "ECLIPJ2000", opm.Metadata.ReferenceFrame);
             Assert.Equal(6778.137, opm.Data.StateVector.X);
             Assert.Equal(0.0, opm.Data.StateVector.Y);
             Assert.Equal(0.0, opm.Data.StateVector.Z);

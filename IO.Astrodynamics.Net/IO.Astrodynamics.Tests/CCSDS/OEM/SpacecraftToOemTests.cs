@@ -135,7 +135,7 @@ public class SpacecraftToOemTests
         Assert.Empty(oem.Validate().Issues);
         Assert.All(oem.Segments, s =>
         {
-            Assert.Equal(("EARTH", "ICRF", "UTC", "HERMITE", 7), (s.Metadata.CenterName, s.Metadata.ReferenceFrame, s.Metadata.TimeSystem, s.Metadata.Interpolation, s.Metadata.InterpolationDegree));
+            Assert.Equal(("EARTH", "GCRF", "UTC", "HERMITE", 7), (s.Metadata.CenterName, s.Metadata.ReferenceFrame, s.Metadata.TimeSystem, s.Metadata.Interpolation, s.Metadata.InterpolationDegree));
             Assert.Equal((s.States[0].Epoch, s.States[^1].Epoch), (s.Metadata.StartTime, s.Metadata.StopTime));
             Assert.Null(s.Metadata.UseableStartTime);
             Assert.InRange(s.States.Count, 8, int.MaxValue);
@@ -415,7 +415,7 @@ public class SpacecraftToOemTests
         Assert.Throws<InvalidOperationException>(() => spacecraft.ToOem(window, TimeSpan.FromSeconds(60)));
         var solution = spacecraft.Propagate(window, Precise);
         var oem = Oem.Parse(spacecraft.ToOem(window, TimeSpan.FromSeconds(60)).ToKvn());
-        Assert.Equal(("ICRF", "EARTH"), (oem.Segments[0].Metadata.ReferenceFrame, oem.Segments[0].Metadata.CenterName));
+        Assert.Equal(("GCRF", "EARTH"), (oem.Segments[0].Metadata.ReferenceFrame, oem.Segments[0].Metadata.CenterName));
         var written = Compare(oem, solution);
         _output.WriteLine($"MEASURE oem-other-2 position={written.Position:E3} between={written.Between:E3}");
         Assert.InRange(written.Position, 0, AtAState);
@@ -430,13 +430,16 @@ public class SpacecraftToOemTests
         var window = new Window(Start, Start.AddHours(2));
         var solution = spacecraft.Propagate(window, Precise);
         var oem = Oem.Parse(spacecraft.ToOem(window, TimeSpan.FromSeconds(60)).ToKvn());
-        Assert.Equal("MOON", oem.Segments[0].Metadata.CenterName);
+        Assert.Equal(("ICRF", "MOON"), (oem.Segments[0].Metadata.ReferenceFrame, oem.Segments[0].Metadata.CenterName));
         var written = Compare(oem, solution);
         _output.WriteLine($"MEASURE oem-other-3 position={written.Position:E3} between={written.Between:E3}");
         Assert.InRange(written.Position, 0, AtAState);
-        var refusal = Assert.Throws<ArgumentException>(() => spacecraft.ToOem(window, TimeSpan.FromSeconds(60), new OemExportOptions { ReferenceFrame = CcsdsReferenceFrame.ITRF }));
-        Assert.Equal("options", refusal.ParamName);
-        Assert.Contains("the ITRF is the frame of the Earth", refusal.Message);
+        foreach (var (asked, reason) in new[] { (CcsdsReferenceFrame.ITRF, "the ITRF is the frame of the Earth"), (CcsdsReferenceFrame.GCRF, "the GCRF is centred on the Earth") })
+        {
+            var refusal = Assert.Throws<ArgumentException>(() => spacecraft.ToOem(window, TimeSpan.FromSeconds(60), new OemExportOptions { ReferenceFrame = asked }));
+            Assert.Equal("options", refusal.ParamName);
+            Assert.Contains(reason, refusal.Message);
+        }
     }
 
     [Fact]

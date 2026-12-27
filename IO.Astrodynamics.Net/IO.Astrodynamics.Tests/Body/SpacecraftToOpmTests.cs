@@ -124,11 +124,12 @@ public class SpacecraftToOpmTests
             Assert.Equal(read.Velocity.X / 1000.0, sv.XDot);
             Assert.Equal(read.Velocity.Y / 1000.0, sv.YDot);
             Assert.Equal(read.Velocity.Z / 1000.0, sv.ZDot);
-            // The CCSDS name of the frame (#339): ICRF for Frame.ICRF (SPICE J2000), ECLIPJ2000 kept
-            Assert.Equal(frame, opm.Metadata.ReferenceFrame);
-            Assert.All(opm.Data.Maneuvers ?? [], m => Assert.Equal(frame, m.ManRefFrame));
+            // The CCSDS name of the frame (#339): GCRF for Frame.ICRF about the Earth, ECLIPJ2000 kept
+            string name = frame == "ICRF" ? "GCRF" : frame;
+            Assert.Equal(name, opm.Metadata.ReferenceFrame);
+            Assert.All(opm.Data.Maneuvers ?? [], m => Assert.Equal(name, m.ManRefFrame));
             // The default label of the impulse names the frame of its delta-V, that of the propagation (#763; EME2000 before)
-            Assert.Equal(frame, burn.ToOpmManeuverParameters().ManRefFrame);
+            Assert.Equal(name, burn.ToOpmManeuverParameters().ManRefFrame);
 
             // Against the solution, in the frame of the initial orbit, which the integration keeps (#529)
             var (r, _) = solution.InterpolateAt(t);
@@ -211,7 +212,7 @@ public class SpacecraftToOpmTests
         var written = new Vector3(opm.Data.StateVector.X, opm.Data.StateVector.Y, opm.Data.StateVector.Z) * 1000.0;
         double fromSgp4 = (written - sgp4.Position).Magnitude();
         _output.WriteLine($"MEASURE #658 TLE propagated: the OPM state {fromSgp4:E3} m from SGP4 at the end of 1 h");
-        Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
+        Assert.Equal("GCRF", opm.Metadata.ReferenceFrame);
         Assert.Equal(read.Position.X / 1000.0, opm.Data.StateVector.X);
         Assert.Equal(read.Velocity.Z / 1000.0, opm.Data.StateVector.ZDot);
         Assert.True(fromSgp4 > 1000.0, $"{fromSgp4:E3} m");
@@ -233,7 +234,7 @@ public class SpacecraftToOpmTests
 
     /// <summary>
     /// A spacecraft whose initial orbit is a TLE, or an osculating TEME state, is propagated in ICRF (#675), so the delta-V
-    /// of its impulses is in ICRF: <c>ToOpm</c> writes <c>MAN_REF_FRAME = ICRF</c>, as its <c>REF_FRAME</c> (#1057),
+    /// of its impulses is in ICRF: <c>ToOpm</c> writes <c>MAN_REF_FRAME = GCRF</c>, the name of these axes about the Earth, as its <c>REF_FRAME</c> (#1057),
     /// the frame of the components, which <c>ToOpmManeuverParameters()</c> names too (#841, #763; before, <c>TEME</c> on
     /// components in ICRF). The reference: the velocity jump of the solution across the impulse, in the frame of the
     /// solution, ICRF, read from its segments (the velocity at the event against the start of the next segment), not from
@@ -246,7 +247,7 @@ public class SpacecraftToOpmTests
     [InlineData("VV", "TLE", -76342)]
     [InlineData("RK", "TEME", -76343)]
     [InlineData("VV", "TEME", -76344)]
-    public void TemeSpacecraft_ToOpm_LabelsItsImpulsesIcrf(string integrator, string start, int naifId)
+    public void TemeSpacecraft_ToOpm_LabelsItsImpulsesGcrf(string integrator, string start, int naifId)
     {
         var tle = new Tle("ISS", "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
@@ -270,9 +271,9 @@ public class SpacecraftToOpmTests
         Assert.Equal(2, solution.Segments.Count);
         var opm = spacecraft.ToOpm(epoch: window.EndDate);
         var maneuver = Assert.Single(opm.Data.Maneuvers);
-        Assert.Equal("ICRF", opm.Metadata.ReferenceFrame);
-        Assert.Equal("ICRF", maneuver.ManRefFrame);
-        Assert.Equal("ICRF", burn.ToOpmManeuverParameters().ManRefFrame);
+        Assert.Equal("GCRF", opm.Metadata.ReferenceFrame);
+        Assert.Equal("GCRF", maneuver.ManRefFrame);
+        Assert.Equal("GCRF", burn.ToOpmManeuverParameters().ManRefFrame);
         Assert.DoesNotContain(opm.Validate().Issues, i => i.Path.Contains("ReferenceFrame") || i.Path.Contains("ManRefFrame"));
 
         // The components are the velocity jump of the solution, in ICRF: the velocity at the event (RK7(8) keeps its last

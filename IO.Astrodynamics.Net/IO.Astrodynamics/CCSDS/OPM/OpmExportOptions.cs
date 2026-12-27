@@ -3,13 +3,26 @@
 namespace IO.Astrodynamics.Ccsds;
 
 /// <summary>
-/// The blocks <see cref="Body.Spacecraft.Spacecraft.ToOpm"/> writes besides the state (D1 of #668, lot L7: the three bools
-/// of <c>ToOpm</c> before 11.0.0), every one by default.
+/// What <see cref="Body.Spacecraft.Spacecraft.ToOpm"/> writes: the name of the frame, and the blocks besides the state (D1 of
+/// #668, lot L7: the three bools of <c>ToOpm</c> before 11.0.0), every one by default.
 /// </summary>
 public sealed record OpmExportOptions
 {
     /// <summary>The options of every block, as <c>new()</c>.</summary>
     public static OpmExportOptions Default { get; } = new();
+
+    /// <summary>
+    /// The <c>REF_FRAME</c> of the message on the axes of the ICRF: <see cref="CcsdsReferenceFrame.GCRF"/>, for an orbit about the
+    /// Earth only, or <see cref="CcsdsReferenceFrame.ICRF"/>, the same axes and the same values. Null, the default, follows the
+    /// centre: <c>GCRF</c> about the Earth, <c>ICRF</c> about another body.
+    /// </summary>
+    /// <remarks>
+    /// Ask for <c>ICRF</c> when the tool that reads the message does not know <c>GCRF</c>. An orbit given in another frame
+    /// (<c>ECLIPJ2000</c>, ...) is written in its own frame by default, and turned to these axes when one of the two names is
+    /// asked, with its covariance and its Keplerian elements; a maneuver keeps the frame its delta-V is in. Any other frame is
+    /// refused by <see cref="Body.Spacecraft.Spacecraft.ToOpm"/>.
+    /// </remarks>
+    public CcsdsReferenceFrame? ReferenceFrame { get; init; }
 
     /// <summary>Whether the optional Keplerian elements of the state are written; true by default.</summary>
     public bool IncludeKeplerianElements { get; init; } = true;

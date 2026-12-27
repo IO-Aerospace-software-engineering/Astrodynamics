@@ -122,13 +122,14 @@ public class Opm
     /// <param name="originator">The message originator.</param>
     /// <returns>A new OPM instance.</returns>
     /// <remarks>
-    /// REF_FRAME is written as the CCSDS name of the state vector frame (#339): <c>ICRF</c> for <see cref="Frame.ICRF"/>
-    /// (the SPICE frame <c>J2000</c>), <c>GCRF</c> for <see cref="Frame.GCRF"/>, the frame's own name otherwise
-    /// (<c>ECLIPJ2000</c>, ...). A state in TEME is written in <c>ICRF</c>, turned at its epoch with its covariance: CCSDS
+    /// REF_FRAME is written as the CCSDS name of the state vector frame (#339). A state on the axes of the ICRF
+    /// (<see cref="Frame.ICRF"/> or <see cref="Frame.GCRF"/>) is named by its centre: <c>GCRF</c> about the Earth, <c>ICRF</c> about
+    /// any other body, whichever of the two frames it carries (before 13.5.0 <c>ICRF</c> for <see cref="Frame.ICRF"/> and
+    /// <c>GCRF</c> for <see cref="Frame.GCRF"/>, whatever the centre). Another frame keeps its own name
+    /// (<c>ECLIPJ2000</c>, ...). A state in TEME is turned to these axes at its epoch with its covariance: CCSDS
     /// 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and 4.2.4.9; #1057, decided by S. Guillet, 2026-12-23; <c>TEME</c> before
-    /// 13.1.0). <c>ICRF</c> and <c>GCRF</c> denote the ICRF axes and are both read back as
-    /// <see cref="Frame.ICRF"/>; no frame bias is applied. Before 11.0.0 <c>J2000</c> was written for
-    /// <see cref="Frame.ICRF"/>, which is not a CCSDS frame name.
+    /// 13.1.0). <c>ICRF</c> and <c>GCRF</c> are both read back as
+    /// <see cref="Frame.ICRF"/>, the same values; no frame bias is applied.
     /// The epoch is written in UTC under <c>TIME_SYSTEM = UTC</c>, whatever the time scale of the state's epoch (#479).
     /// </remarks>
     public static Opm CreateFromStateVector(
@@ -140,7 +141,7 @@ public class Opm
         if (stateVector == null)
             throw new ArgumentNullException(nameof(stateVector));
 
-        // A state in TEME, which the standard keeps for the OMM, goes out in ICRF with its covariance (#1057)
+        // A state in TEME, which the standard keeps for the OMM, goes out on the axes of the ICRF with its covariance (#1057)
         stateVector = CcsdsFrameNames.ToOpmFrame(stateVector);
 
         var header = originator != null
@@ -151,7 +152,7 @@ public class Opm
             objectName,
             objectId,
             stateVector.Observer.Name,
-            CcsdsFrameNames.ToCcsdsName(stateVector.Frame),
+            CcsdsFrameNames.ToCcsdsName(stateVector.Frame, CcsdsFrameNames.IcrfAxes(stateVector.Observer)),
             "UTC");
 
         var opmStateVector = OpmStateVector.FromStateVector(stateVector);

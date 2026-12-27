@@ -15,11 +15,13 @@ public sealed record OemExportOptions
     public string Originator { get; init; } = "IO.Astrodynamics";
 
     /// <summary>
-    /// The <c>REF_FRAME</c> of the states: <see cref="CcsdsReferenceFrame.ICRF"/>, the default, <see cref="CcsdsReferenceFrame.GCRF"/>
-    /// (the same axes), <see cref="CcsdsReferenceFrame.EME2000"/> (23 mas from them) or a name of the ITRF, the Earth's body-fixed
-    /// frame of the process, in which the velocities are relative to the turning Earth. Another frame is refused.
+    /// The <c>REF_FRAME</c> of the states. Null, the default, follows the centre: <see cref="CcsdsReferenceFrame.GCRF"/> about the
+    /// Earth, <see cref="CcsdsReferenceFrame.ICRF"/>, the same axes, about another body. A frame given is written as given:
+    /// one of these two, <see cref="CcsdsReferenceFrame.EME2000"/> (23 mas from them) or a name of the ITRF, the Earth's body-fixed
+    /// frame of the process, in which the velocities are relative to the turning Earth. Another frame is refused, and so are
+    /// <c>GCRF</c> and the ITRF about another body than the Earth.
     /// </summary>
-    public CcsdsReferenceFrame ReferenceFrame { get; init; } = CcsdsReferenceFrame.ICRF;
+    public CcsdsReferenceFrame? ReferenceFrame { get; init; }
 
     /// <summary>Whether the covariance of each state is written when the propagation has propagated it, in RTN; true by
     /// default.</summary>

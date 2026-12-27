@@ -125,12 +125,17 @@ public class CcsdsEarthFixedFrameTests
     [Fact]
     public void ToCcsdsName_OfTheItrs_IsItrf2000_OtherFramesAsBefore()
     {
-        Assert.Equal("ITRF2000", CcsdsFrameNames.ToCcsdsName(new ItrsFrame(EarthOrientation.From2025.Value)));
-        Assert.Equal("ITRF93", CcsdsFrameNames.ToCcsdsName(Frames.Frame.ITRF93));
-        Assert.Equal("ICRF", CcsdsFrameNames.ToCcsdsName(Frames.Frame.ICRF));
-        Assert.Equal("TEME", CcsdsFrameNames.ToCcsdsName(Frames.Frame.TEME));
+        Assert.Equal("ITRF2000", CcsdsFrameNames.ToCcsdsName(new ItrsFrame(EarthOrientation.From2025.Value), CcsdsReferenceFrame.ICRF));
+        Assert.Equal("ITRF93", CcsdsFrameNames.ToCcsdsName(Frames.Frame.ITRF93, CcsdsReferenceFrame.ICRF));
+        foreach (var frame in new[] { Frames.Frame.ICRF, Frames.Frame.GCRF, new Frames.Frame("j2000") })
+        {
+            Assert.Equal("ICRF", CcsdsFrameNames.ToCcsdsName(frame, CcsdsReferenceFrame.ICRF));
+            Assert.Equal("GCRF", CcsdsFrameNames.ToCcsdsName(frame, CcsdsReferenceFrame.GCRF));
+        }
+
+        Assert.Equal("TEME", CcsdsFrameNames.ToCcsdsName(Frames.Frame.TEME, CcsdsReferenceFrame.ICRF));
         // A plain frame named ITRS is not the ITRS of a provider: its own name, as before
-        Assert.Equal("ITRS", CcsdsFrameNames.ToCcsdsName(new Frames.Frame("ITRS")));
+        Assert.Equal("ITRS", CcsdsFrameNames.ToCcsdsName(new Frames.Frame("ITRS"), CcsdsReferenceFrame.ICRF));
     }
 
     [Fact]
@@ -160,7 +165,7 @@ public class CcsdsEarthFixedFrameTests
     {
         using var _ = EarthOrientation.Set(EarthOrientation.From2025.Value);
         var itrs = Configuration.Instance.EarthFixedFrame!;
-        var omm = OmmOf(CcsdsFrameNames.ToCcsdsName(itrs));
+        var omm = OmmOf(CcsdsFrameNames.ToCcsdsName(itrs, CcsdsReferenceFrame.ICRF));
         var xml = omm.ToXml();
         Assert.Contains("<REF_FRAME>ITRF2000</REF_FRAME>", xml);
 

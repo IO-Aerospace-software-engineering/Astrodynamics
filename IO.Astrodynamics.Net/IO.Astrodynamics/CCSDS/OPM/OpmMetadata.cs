@@ -153,12 +153,12 @@ public class OpmMetadata
     }
 
     /// <summary>
-    /// Creates an OpmMetadata for a standard ICRF/UTC configuration.
+    /// Creates an OpmMetadata for a standard GCRF/UTC configuration: the centre of the Earth, the axes of the ICRF.
     /// </summary>
     /// <param name="objectName">The object name.</param>
     /// <param name="objectId">The object ID (international designator).</param>
     /// <param name="comments">Optional comments.</param>
-    /// <returns>A new OpmMetadata instance configured for Earth-centered ICRF/UTC.</returns>
+    /// <returns>A new OpmMetadata instance configured for Earth-centered GCRF/UTC (<c>ICRF</c>, the same axes, before 13.5.0).</returns>
     public static OpmMetadata CreateDefault(
         string objectName,
         string objectId,
@@ -168,7 +168,7 @@ public class OpmMetadata
             objectName,
             objectId,
             "EARTH",
-            CcsdsReferenceFrame.ICRF,
+            CcsdsReferenceFrame.GCRF,
             CcsdsTimeSystem.UTC,
             comments: comments);
     }
@@ -182,8 +182,8 @@ public class OpmMetadata
     /// <returns>A new OpmMetadata instance configured for Earth-centered EME2000/UTC.</returns>
     /// <remarks>
     /// The values given beside it must be on the axes of EME2000, 23 mas from those of <see cref="Frames.Frame.ICRF"/>: since
-    /// 13.4.0 <see cref="Opm.ToStateVector"/> turns them to the ICRF. A state of the library in the ICRF takes
-    /// <c>REF_FRAME</c> <c>ICRF</c>, which <see cref="Opm.CreateFromStateVector"/> writes.
+    /// 13.4.0 <see cref="Opm.ToStateVector"/> turns them to the ICRF. A state of the library about the Earth, in the
+    /// ICRF, takes <c>REF_FRAME</c> <c>GCRF</c>, which <see cref="Opm.CreateFromStateVector"/> writes.
     /// </remarks>
     public static OpmMetadata CreateForEme2000(
         string objectName,
