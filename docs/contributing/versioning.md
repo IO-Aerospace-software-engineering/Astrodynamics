@@ -62,6 +62,7 @@ Not published yet. Changes since 13.3.0.
 **Fixed**
 
 - **A CCSDS message in EME2000 is turned to the ICRF** ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)): `Opm.ToStateVector`, `ToSpacecraft` and `GetManeuvers`, `Omm.ToMeanElements`, `Cdm.ToStateVector` and `ToEncounter` apply the 23 mas between the two frames, which they ignored, so a state given in `EME2000` moves by up to 0.8 m in LEO and 4.7 m in GEO; `ICRF` and `GCRF` are read as before, bit for bit ([ICRF, GCRF And EME2000](../reference/frames.md#icrf-gcrf-and-eme2000)). **Breaking**: a message whose values are in fact in the ICRF, written with the label `EME2000`, must say `ICRF` or `GCRF`.
+- **The mass of a CDM is that at the encounter** ([#1100](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1100)): `EncounterCase.ToCdm` wrote in `MASS`, `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` the mass at the end of the propagation, less the fuel of the burns placed after the encounter ([Mass and area-to-mass ratios](../reference/cdm.md#mass-and-area-to-mass-ratios)).
 
 ### 13.3.0
 
