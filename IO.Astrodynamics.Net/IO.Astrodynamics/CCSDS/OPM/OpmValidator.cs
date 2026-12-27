@@ -263,6 +263,10 @@ internal class OpmValidator
                 $"Reference frame '{metadata.ReferenceFrame}' is not a standard CCSDS frame.",
                 "Metadata.ReferenceFrame");
         }
+        else if (CcsdsFrameNames.IsJ2000(metadata.ReferenceFrame))
+        {
+            result.AddWarning(InvalidValue, CcsdsFrameNames.J2000Warning, "Metadata.ReferenceFrame");
+        }
 
         if (string.IsNullOrWhiteSpace(metadata.TimeSystem))
         {
@@ -472,9 +476,9 @@ internal class OpmValidator
 
     private void ValidateCovarianceFrameConsistency(OpmMetadata metadata, CovarianceMatrix covariance, OpmValidationResult result)
     {
-        // Check if covariance frame differs from state vector frame, both trimmed and in any letter case (#749)
+        // Check if covariance frame differs from state vector frame
         if (!string.IsNullOrWhiteSpace(covariance.ReferenceFrame) &&
-            !string.Equals(covariance.ReferenceFrame.Trim(), metadata.ReferenceFrame.Trim(), StringComparison.OrdinalIgnoreCase))
+            !CcsdsFrameNames.AreSame(covariance.ReferenceFrame, metadata.ReferenceFrame))
         {
             result.AddWarning(InconsistentData,
                 $"Covariance reference frame '{covariance.ReferenceFrame}' differs from state vector frame '{metadata.ReferenceFrame}'. " +

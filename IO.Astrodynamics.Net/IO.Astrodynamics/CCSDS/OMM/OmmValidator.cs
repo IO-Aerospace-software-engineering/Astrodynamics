@@ -282,6 +282,10 @@ internal class OmmValidator
                 "ITRF, ITRF-93, ITRF-97, ITRF2000, ITRF2005, ITRF2008, ITRF2014, ITRF2020.",
                 "Metadata.ReferenceFrame");
         }
+        else if (CcsdsFrameNames.IsJ2000(metadata.ReferenceFrame))
+        {
+            result.AddWarning(InvalidValue, CcsdsFrameNames.J2000Warning, "Metadata.ReferenceFrame");
+        }
 
         if (string.IsNullOrWhiteSpace(metadata.TimeSystem))
         {

@@ -198,7 +198,8 @@ public class Omm
     /// <param name="objectName">The object name.</param>
     /// <param name="objectId">The object ID.</param>
     /// <param name="centerName">The orbit center name.</param>
-    /// <param name="referenceFrame">The reference frame.</param>
+    /// <param name="referenceFrame">The reference frame, by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
+    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system.</param>
     /// <param name="meanElementTheory">The mean element theory.</param>
     /// <param name="meanElements">The mean orbital elements.</param>
@@ -551,8 +552,8 @@ public class Omm
     /// <remarks>
     /// The GM is the observer's, from the kernels, as <c>FromOMM</c> took it; a <c>GM</c> keyword of the message is not read.
     /// <c>REF_FRAME</c> <c>ICRF</c> and <c>GCRF</c> map onto <see cref="Frame.ICRF"/>, <c>TEME</c> onto
-    /// <see cref="Frame.TEME"/>. Elements in <c>EME2000</c> are returned in <see cref="Frame.ICRF"/>, their inclination, node
-    /// and argument of pericenter those of the same orbit seen from it, 23 mas away (before 13.4.0 the angles as given). Mean elements give no state: an SGP4 message gives its state through <see cref="ToTle"/>.
+    /// <see cref="Frame.TEME"/>. Elements in <c>EME2000</c>, or in <c>J2000</c>, the same frame in a message, are returned in <see cref="Frame.ICRF"/>, their inclination, node
+    /// and argument of pericenter those of the same orbit seen from it, 23 mas away (before 13.4.0 the angles as given, before 13.5.0 for <c>J2000</c>). Mean elements give no state: an SGP4 message gives its state through <see cref="ToTle"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The <c>TIME_SYSTEM</c> is none of UTC, TAI, TDB, TT and GPS.</exception>
     /// <exception cref="ArgumentOutOfRangeException">From <c>MEAN_MOTION</c>, an <c>ECCENTRICITY</c> of 1 or more (parameter

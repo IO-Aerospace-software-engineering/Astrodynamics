@@ -128,6 +128,10 @@ internal sealed class OemValidator
         {
             result.AddWarning(InvalidValue, $"Reference frame '{metadata.ReferenceFrame}' is not a standard CCSDS frame.", $"{path}.Metadata.ReferenceFrame");
         }
+        else if (CcsdsFrameNames.IsJ2000(metadata.ReferenceFrame))
+        {
+            result.AddWarning(InvalidValue, CcsdsFrameNames.J2000Warning, $"{path}.Metadata.ReferenceFrame");
+        }
 
         if (metadata.TimeSystemEnum == null)
         {

@@ -178,7 +178,6 @@ public class OpmAxesTests
     [InlineData("ICRF", " icrf ")]
     [InlineData("ICRF", "ICRF")]
     [InlineData("ICRF", "GCRF")]
-    [InlineData("ICRF", "J2000")]
     [InlineData("TEME", null)]
     [InlineData("TEME", "teme")]
     [InlineData("ITRF2000", null)]

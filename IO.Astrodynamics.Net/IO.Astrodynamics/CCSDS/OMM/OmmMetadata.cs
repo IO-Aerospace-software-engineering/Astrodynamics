@@ -35,7 +35,8 @@ public class OmmMetadata
 
     /// <summary>
     /// Gets the reference frame as an enum value (if recognized), parsed from <see cref="ReferenceFrame"/> trimmed and in
-    /// any letter case, the text kept as read for the writer (#749).
+    /// any letter case, the text kept as read for the writer (#749); <c>J2000</c> gives
+    /// <see cref="CcsdsReferenceFrame.EME2000"/> (#1104).
     /// </summary>
     public CcsdsReferenceFrame? ReferenceFrameEnum { get; }
 
@@ -205,7 +206,8 @@ public class OmmMetadata
     /// <param name="objectName">The object name.</param>
     /// <param name="objectId">The object ID (international designator).</param>
     /// <param name="centerName">The orbit center name.</param>
-    /// <param name="referenceFrame">The reference frame.</param>
+    /// <param name="referenceFrame">The reference frame, by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
+    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system.</param>
     /// <param name="meanElementTheory">The mean element theory.</param>
     /// <param name="referenceFrameEpoch">Optional reference frame epoch.</param>

@@ -6,7 +6,7 @@ using IO.Astrodynamics.TimeSystem;
 namespace IO.Astrodynamics.Frames;
 
 /// <summary>
-/// The mean equator and equinox of J2000, the <c>EME2000</c> of the CCSDS messages: the ICRF turned by the constant frame
+/// The mean equator and equinox of J2000, the <c>EME2000</c> of the CCSDS messages, which <c>J2000</c> names too: the ICRF turned by the constant frame
 /// bias of IAU 2006, 23.147 mas (0.76 m at 6 778 km, 4.73 m at 42 164 km).
 /// </summary>
 /// <remarks>
