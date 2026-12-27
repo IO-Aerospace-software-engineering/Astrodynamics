@@ -219,8 +219,9 @@ public sealed class Cdm
     /// <see cref="CdmObjectRole.Object2"/> (the second).</param>
     /// <returns>
     /// The state of the segment at <c>TCA</c> (UTC), about the centre <c>ORBIT_CENTER</c> names (the Earth without one):
-    /// for <c>REF_FRAME</c> <c>EME2000</c> or <c>GCRF</c>, in <see cref="Frame.ICRF"/>, its covariance the RTN covariance
-    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>); for <c>ITRF</c>, in the Earth's body-fixed
+    /// for <c>REF_FRAME</c> <c>GCRF</c> or <c>EME2000</c>, in <see cref="Frame.ICRF"/>, its covariance the RTN covariance
+    /// turned on that state (<see cref="StateVector.RotateCovarianceFromRtn"/>), a state in <c>EME2000</c> first turned by the
+    /// frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km; before 13.4.0 its values as given); for <c>ITRF</c>, in the Earth's body-fixed
     /// frame of the process (#994): the ITRS (an <see cref="ItrsFrame"/>) of
     /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, <see cref="Frame.ITRF93"/> otherwise, its
     /// covariance the RTN covariance turned on the state in ICRF, then carried into that frame
@@ -248,10 +249,12 @@ public sealed class Cdm
             case CdmReferenceFrame.Eme2000:
             case CdmReferenceFrame.Gcrf:
             {
-                var inertial = new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF);
+                // Its values turned from EME2000, which no state of the library is in (choice E of the design of #1097)
+                var inertial = segment.Metadata.ReferenceFrame == CdmReferenceFrame.Eme2000
+                    ? new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Eme2000Frame.Instance).ToFrame(Frame.ICRF)
+                    : new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF);
                 return covarianceRtn is { } rtn
-                    ? new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF,
-                        inertial.RotateCovarianceFromRtn(rtn))
+                    ? new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF, inertial.RotateCovarianceFromRtn(rtn))
                     : inertial;
             }
             case CdmReferenceFrame.Itrf:

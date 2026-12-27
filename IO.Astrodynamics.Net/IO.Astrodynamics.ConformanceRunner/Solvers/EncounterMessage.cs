@@ -10,7 +10,7 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <summary>
 /// An encounter given by the states of its two objects at TCA (spec.md sections 16.2 and 16.3) as the CDM that holds
 /// them, which <see cref="Cdm.ToEncounter"/> turns into the encounter at that TCA (decision 110 of #668): the states in
-/// EME2000 (ICRF) in m and m/s, each covariance in its object's RTN.
+/// GCRF, the axes of the ICRF, in m and m/s, each covariance in its object's RTN.
 /// </summary>
 internal static class EncounterMessage
 {
@@ -35,7 +35,7 @@ internal static class EncounterMessage
                 {
                     Object = k == 0 ? CdmObjectRole.Object1 : CdmObjectRole.Object2,
                     ObjectName = $"Encounter{k + 1}",
-                    ReferenceFrame = CdmReferenceFrame.Eme2000
+                    ReferenceFrame = CdmReferenceFrame.Gcrf
                 },
                 Data = new CdmData
                 {
