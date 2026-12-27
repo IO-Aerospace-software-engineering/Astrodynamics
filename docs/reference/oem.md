@@ -44,11 +44,13 @@ StateVector state = read.GetStateVector(window.StartDate.AddMinutes(10));
   evenly spaced. Maneuvers within 2 µs are one date. After a maneuver at the very end of the window there is no block.
 - **The interpolation** announced is `HERMITE` of degree 7: the positions and the velocities of 4 states
   ([The step](#the-step)).
-- **The frame** is that of the options, `ICRF`, `GCRF`, `EME2000` or an ITRF. The states are turned to it: 23 mas for `EME2000`
+- **The frame** is `GCRF` about the Earth and `ICRF` about another body, the same axes under the name of their centre (before
+  13.5.0 `ICRF` about every body), or the one of the options, `ICRF`, `GCRF`, `EME2000` or an ITRF, written as given. The states
+  are turned to it: 23 mas for `EME2000`
   ([ICRF, GCRF and EME2000](frames.md#icrf-gcrf-and-eme2000)); an ITRF is the Earth's frame of the process
   ([The body-fixed frame of the Earth](frames.md#the-body-fixed-frame-of-the-earth)), with the velocities relative to the
-  turning Earth. Another frame throws `ArgumentException`, and so does an ITRF for a trajectory about another body than the
-  Earth.
+  turning Earth. Another frame throws `ArgumentException`, and so do `GCRF` and an ITRF for a trajectory about another body
+  than the Earth.
 - **The covariance**, when the propagation has propagated it
   ([Covariance propagation](covariance-propagation.md)), is given for each state, in `RTN` on the inertial motion, the
   velocity terms without the rotation of the axes, as in a [CDM](cdm.md). Before a maneuver it is without the execution error of
@@ -64,7 +66,7 @@ A spacecraft that was not propagated throws `InvalidOperationException`, a windo
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `Originator` | `string` | `"IO.Astrodynamics"` | The country or the operator that sends the message |
-| `ReferenceFrame` | `CcsdsReferenceFrame` | `ICRF` | The frame of the states |
+| `ReferenceFrame` | `CcsdsReferenceFrame?` | `null` | The frame of the states; `null` for `GCRF` about the Earth and `ICRF` about another body |
 | `IncludeCovariance` | `bool` | `true` | Writes the covariance of each state when the propagation has it |
 
 ### The step

@@ -156,8 +156,8 @@ Instance-level overrides can be set via constructor parameters (`bodyFront`, `bo
 | `WriteOrientation(FileInfo, Window, TimeSpan)` | Write the attitude over a window as a type-3 CK, in J2000, sampled at a step: the law of the last propagation at the grid, each activation and 1 µs before each discrete change, or the attitudes added by hand ([The kernels](#the-kernels); #955, C10); the errors of `WriteEphemeris(FileInfo, Window, TimeSpan)`, a spacecraft without an attitude `InvalidOperationException` |
 | `WriteOrientation(FileInfo)` | Write the attitudes added by hand as a type-3 CK, in J2000; a spacecraft that holds a solution `InvalidOperationException` naming the overload with a window (#955, C10) |
 | `WriteKernels(DirectoryInfo, Window, TimeSpan)` | Write the clock, frame, instrument, SPK and CK kernels into one directory and load them, the SPK and the CK over the window at the step, each byte for byte what its writer writes; `Dispose` the returned `SpacecraftKernels` to unload exactly what the call loaded ([The kernels](#the-kernels); R14 and decisions 79 to 81 of #668; `WriteKernels(DirectoryInfo)` before 12.0.0, #955 C10) |
-| `ToOpm(...)` | Export to CCSDS OPM |
-| `ToOem(window, step, options?)` | The trajectory of the last propagation as a CCSDS [OEM](oem.md), a block between two maneuvers |
+| `ToOpm(...)` | Export to CCSDS [OPM](opm.md), in `GCRF` about the Earth |
+| `ToOem(window, step, options?)` | The trajectory of the last propagation as a CCSDS [OEM](oem.md), a block between two maneuvers, in `GCRF` about the Earth by default |
 
 Each propagation, by every path (`Propagate`, `Scenario.Simulate`, `BatchPropagator` and a `CentralBodyPropagator`
 built directly), starts the maneuver chain again from its

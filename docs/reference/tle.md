@@ -281,9 +281,9 @@ hour), while its geometric state and the reads from any other body were SGP4. Th
 propagation, give it those states by `AddPropagatedStates`.
 `Spacecraft.ToOpm` writes the state of the solution after a numerical propagation, and the SGP4 state otherwise,
 also when `TlePropagator` sampled it (#658, decided by S. Guillet, 2026-11-17; the SGP4 state on every path before 11.0.0). Both are
-written in `ICRF`, turned at the epoch of the message ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `REF_FRAME = TEME` before 13.1.0: CCSDS 502.0-B-3 keeps TEME for the
-OMM). Its impulses carry `MAN_REF_FRAME = ICRF`: their delta-V is in ICRF, the frame of the propagation (#675), and is
-written unrotated (#841; `TEME` before 11.0.0, about 0.28° off for an epoch of 2021). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
+written in `GCRF`, about the Earth on the axes of the ICRF, turned at the epoch of the message ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `REF_FRAME = TEME` before 13.1.0: CCSDS 502.0-B-3 keeps TEME for the
+OMM). Its impulses carry `MAN_REF_FRAME = GCRF`: their delta-V is on the same axes, those of the propagation (#675), and is
+written unrotated (`ICRF` in both before 13.5.0; #841; `TEME` before 11.0.0, about 0.28° off for an epoch of 2021). For SGP4 itself, use `TlePropagator` or `tle.ToStateVector(t)`.
 
 ## Reading TLE text
 

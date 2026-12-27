@@ -84,7 +84,7 @@ transforms as `r' = R r` and `v' = R v - (R ω) × r'`. See [Frames & Orientatio
     These frames are exposed as `Frame.GCRF`, `Frame.CIRS` and `Frame.TIRS`; the ITRS as `new ItrsFrame(eop)`.
 
 - `ICRF`: shared inertial frame used throughout the API, the SPICE frame `J2000`, treated as ICRF-aligned
-- `GCRF`: ICRS axes centred on the Earth, the same axes as `ICRF`
+- `GCRF`: ICRS axes centred on the Earth, the same axes as `ICRF`; the name of these axes in the OPM and the OEM of an orbit about the Earth
 - `CIRS`: celestial intermediate frame, CIO-based, IAU 2006 precession with IAU 2000B nutation; built with Earth
   orientation parameters, IAU 2006/2000A with their celestial pole offsets dX, dY (`new CirsFrame(eop)`, #993)
 - `TIRS`: terrestrial intermediate frame adding Earth rotation angle to `CIRS`
