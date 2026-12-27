@@ -481,6 +481,16 @@ The `OBJECT_TYPE` of a CCSDS message and of a catalogue object (`TrackedObject.O
 | `Unknown` | `UNKNOWN` |
 | `Other` | `OTHER`: another type |
 
+## CcsdsFormat
+
+The form in which `Save` writes a CCSDS message (`CcsdsWriteOptions.Format`), in the `IO.Astrodynamics.Ccsds` namespace. The
+reads take either form without being told.
+
+| Value | Description |
+|-------|-------------|
+| `Xml` | The NDM/XML form, of every message; the default |
+| `Kvn` | The text form, `keyword = value`, of the [CDM](cdm.md#the-text-form-kvn) and the [OEM](oem.md#writing-a-message); an OMM or an OPM throws `ArgumentException` |
+
 ## CcsdsReferenceFrame
 
 The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with the frame of the library each maps to.
@@ -525,6 +535,24 @@ The `MEAN_ELEMENT_THEORY` of an OMM (`IO.Astrodynamics.Ccsds`).
 | Value | Description |
 |-------|-------------|
 | `SGP4` | SGP4, with SDP4 for deep-space objects: the theory of a TLE, the one `Omm.ToTle` requires |
+
+## OemInterpolation
+
+The `INTERPOLATION` values of an [OEM](oem.md) (`IO.Astrodynamics.Ccsds`): how a state is read between two of its lines.
+
+| Value | Description |
+|-------|-------------|
+| `Linear` | A line between the two states around the epoch, for the position and for the velocity |
+| `Lagrange` | The polynomial of degree d through d + 1 positions, and the one through the d + 1 velocities |
+| `Hermite` | The polynomial of degree d = 2n − 1 through n positions whose rates are the velocities; the velocity is its rate |
+
+## OemValidationSeverity
+
+| Value | Description |
+|-------|-------------|
+| `Error` | The data are invalid |
+| `Warning` | The data may have issues but can still be processed |
+| `Info` | The data are valid, with a noteworthy characteristic |
 
 ## OmmValidationSeverity
 

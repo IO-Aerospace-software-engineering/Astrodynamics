@@ -21,7 +21,7 @@ One verb set reads and writes the three CCSDS messages, `Omm`, `Opm` and `Cdm`, 
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7): `CcsdsReadOptions`
 (`ValidateSchema`, `ValidateContent`, both true, and the switches of the content check `ValidatePhysicalConstraints`,
 `ValidateTleRequirements` and `WarnOnMissingOptionalFields`, null to run it, false to turn it off) and `CcsdsWriteOptions`
-(`ValidateContent`, `WrapInNdmContainer`, `Indent`, all true) are the options of every read and every write, `null` for
+(`ValidateContent`, `WrapInNdmContainer`, `Indent`, all true, and `Format`, XML, the only form of an OMM and an OPM here) are the options of every read and every write, `null` for
 `Default`. Before 11.0.0 the loads were
 `LoadFromFile`, `LoadFromString`, `LoadFromStream` and `TryLoadFromFile` with two bools; the reader, the writer and the
 validator (`OmmReader`, `OmmWriter`, `OmmValidator`) are internal since 11.0.0, their switches those of
@@ -246,7 +246,7 @@ written as its clock reading under every time system. The library's own conversi
 | Type | Description |
 |------|-------------|
 | `CcsdsReadOptions` | The checks of a read (`ValidateSchema`, `ValidateContent`, `ValidatePhysicalConstraints`, `ValidateTleRequirements`, `WarnOnMissingOptionalFields`) |
-| `CcsdsWriteOptions` | The output of a write (`ValidateContent`, `WrapInNdmContainer`, `Indent`) |
+| `CcsdsWriteOptions` | The output of a write (`ValidateContent`, `Format`, `WrapInNdmContainer`, `Indent`) |
 
 ## COSPAR ID Format
 

@@ -290,6 +290,8 @@ public static class OutputComparer
             int count when golden.ValueKind == JsonValueKind.Array => count == golden.GetArrayLength(),
             // An integer of the golden: an identifier of a TLE (spec.md section 15.2)
             int number when golden.ValueKind == JsonValueKind.Number => golden.TryGetInt64(out long integer) && number == integer,
+            // A sample of the inputs, in seconds from the start (spec.md section 17.3)
+            double sample when golden.ValueKind == JsonValueKind.Number => sample.Equals(golden.GetDouble()),
             IReadOnlyList<Window> arcs when golden.ValueKind == JsonValueKind.Array => SameArcs(arcs, golden, output),
             _ => throw new InvalidOperationException(
                 $"The solver gives {output} as {computed?.GetType().Name ?? "null"} and the golden as {golden.ValueKind}: they cannot be compared.")

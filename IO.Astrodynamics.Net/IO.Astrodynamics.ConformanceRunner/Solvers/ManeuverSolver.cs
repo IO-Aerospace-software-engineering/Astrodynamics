@@ -70,19 +70,8 @@ public class ManeuverSolver : ICategorySolver
         using var kernels = new CaseKernels(_conformanceTestsPath, InputParser.ParseKernels(caseInput.Inputs));
         var propagationCase = PropagationCase.Build(caseInput, _dataPath);
         var chain = InputParser.ParseManeuverInputs(caseInput.Inputs);
-        CheckPlanes(chain.Steps);
-
-        var spacecraft = propagationCase.Spacecraft;
-        var center = (CelestialBody)propagationCase.Bodies[0];
-        var tank = new FuelTank("ConformanceTank", chain.FuelMassKg, chain.FuelMassKg, "conformance", "0001");
-        spacecraft.AddFuelTank(tank);
-        var engine = new Engine("ConformanceEngine", chain.IspS, FuelFlow, tank, "conformance", "0001");
-        spacecraft.AddEngine(engine);
-        double initialMass = spacecraft.GetTotalMass();
-
         var start = propagationCase.Window.StartDate;
-        var initialState = spacecraft.InitialOrbitalParameters.ToStateVector();
-        var (maneuvers, solution) = Propagate(chain.Steps, center, initialState, engine, propagationCase, start);
+        var (maneuvers, solution, initialMass) = Propagate(chain, propagationCase);
 
         var outputs = new Dictionary<string, object>();
         double mass = initialMass;
@@ -127,6 +116,26 @@ public class ManeuverSolver : ICategorySolver
         outputs["final_vy_km_s"] = UnitConversion.MSToKmS(finalVel.Y);
         outputs["final_vz_km_s"] = UnitConversion.MSToKmS(finalVel.Z);
         return outputs;
+    }
+
+    /// <summary>
+    /// The propagation of a case with its chain of maneuvers: the tank and the engine added to its spacecraft, the maneuvers
+    /// of the steps in their order, the solution and the total mass at the start.
+    /// </summary>
+    internal static (List<ImpulseManeuver> Maneuvers, PropagationSolution Solution, double InitialMass) Propagate(ManeuverInputs chain,
+        PropagationCase propagationCase)
+    {
+        CheckPlanes(chain.Steps);
+        var spacecraft = propagationCase.Spacecraft;
+        var center = (CelestialBody)propagationCase.Bodies[0];
+        var tank = new FuelTank("ConformanceTank", chain.FuelMassKg, chain.FuelMassKg, "conformance", "0001");
+        spacecraft.AddFuelTank(tank);
+        var engine = new Engine("ConformanceEngine", chain.IspS, FuelFlow, tank, "conformance", "0001");
+        spacecraft.AddEngine(engine);
+        double initialMass = spacecraft.GetTotalMass();
+        var initialState = spacecraft.InitialOrbitalParameters.ToStateVector();
+        var (maneuvers, solution) = Propagate(chain.Steps, center, initialState, engine, propagationCase, propagationCase.Window.StartDate);
+        return (maneuvers, solution, initialMass);
     }
 
     // Propagates the chain, again while the plane at the burn of an apsidal_alignment step moves that burn: its target lies in

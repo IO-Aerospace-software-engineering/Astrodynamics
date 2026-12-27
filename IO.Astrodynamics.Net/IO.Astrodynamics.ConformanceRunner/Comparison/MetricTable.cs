@@ -102,7 +102,7 @@ public sealed record Metric(MetricKind Kind, string Key, string Unit, string Tim
 /// TLE categories (spec.md section 15): <c>sgp4</c> and <c>tle_conversion</c>, and of the conjunction categories (spec.md
 /// section 16): <c>conjunction</c>, <c>collision_probability</c>, <c>cdm</c> (a decode and a conversion; an export in
 /// its own table, <see cref="CdmExportTable"/>) and the final state of <c>stm</c>, compared as the propagator's (its
-/// matrix by <see cref="StmComparer"/>), each with its kind and tolerance key. The arrays of the geometry and event categories are indexed
+/// matrix by <see cref="StmComparer"/>), and of the trajectory message (spec.md section 17): <c>oem</c>, each with its kind and tolerance key. The arrays of the geometry and event categories are indexed
 /// (<see cref="IsIndexed"/>): the array is the number of its elements, an exact output, and each element gives its
 /// outputs, named <c>&lt;array&gt;[k].&lt;field&gt;</c> or <c>&lt;array&gt;[k]</c>, k from 0, held as
 /// <c>&lt;array&gt;[].&lt;field&gt;</c> or <c>&lt;array&gt;[]</c>; a field of an element that is itself an object gives its
@@ -145,6 +145,8 @@ public static class MetricTable
     private static readonly Metric Probability = new(MetricKind.Relative, "collision_probability_rel", "-");
     private static readonly Metric CdmValue = new(MetricKind.Relative, "cdm_value_rel", "-");
     private static readonly Metric CdmEpoch = new(MetricKind.Instant, "cdm_epoch_s", "s");
+    private static readonly Metric OemValue = new(MetricKind.Relative, "oem_value_rel", "-");
+    private static readonly Metric OemEpoch = new(MetricKind.Instant, "oem_epoch_s", "s");
     private static readonly Metric CdmCovariance = new(MetricKind.NormalizedCovariance, "cdm_covariance_corr", "-");
 
     /// <summary>The output of the two lines of a computed TLE (spec.md section 15.2), an element of <c>items</c>.</summary>
@@ -233,7 +235,8 @@ public static class MetricTable
         ["tle_conversion"] = ["items"],
         ["conjunction"] = ["objects", "minima"],
         ["cdm"] = ["objects"],
-        [CdmExportTable] = ["objects"]
+        [CdmExportTable] = ["objects"],
+        ["oem"] = ["blocks", "states", "covariances", "samples", "trajectory"]
     };
 
     /// <summary>
@@ -517,6 +520,54 @@ public static class MetricTable
             ["objects[].time_lastob_start"] = CdmEpoch,
             ["objects[].time_lastob_end"] = CdmEpoch,
             ["objects[].covariance_inertial"] = CdmCovariance
+        },
+        // The fields of an OEM read, the states it gives at the samples, and the trajectory, the burns and the covariances of
+        // the OEM a framework writes, read back (spec.md section 17)
+        ["oem"] = new Dictionary<string, Metric>
+        {
+            ["creation_date"] = OemEpoch,
+            ["originator"] = Exact,
+            ["message_id"] = Exact,
+            ["blocks"] = Exact,
+            ["blocks[].object_name"] = Exact,
+            ["blocks[].object_id"] = Exact,
+            ["blocks[].center_name"] = Exact,
+            ["blocks[].ref_frame"] = Exact,
+            ["blocks[].time_system"] = Exact,
+            ["blocks[].start_time"] = OemEpoch,
+            ["blocks[].stop_time"] = OemEpoch,
+            ["blocks[].useable_start_time"] = OemEpoch,
+            ["blocks[].useable_stop_time"] = OemEpoch,
+            ["blocks[].interpolation"] = Exact,
+            ["blocks[].interpolation_degree"] = Exact,
+            ["blocks[].state_count"] = Exact,
+            ["blocks[].covariance_count"] = Exact,
+            ["states"] = Exact,
+            ["states[].block"] = Exact,
+            ["states[].epoch"] = OemEpoch,
+            ["states[].position_km"] = OemValue,
+            ["states[].velocity_km_s"] = OemValue,
+            ["states[].acceleration_km_s2"] = OemValue,
+            ["covariances"] = Exact,
+            ["covariances[].block"] = Exact,
+            ["covariances[].epoch"] = OemEpoch,
+            ["covariances[].ref_frame"] = Exact,
+            ["covariances[].covariance"] = OemValue,
+            ["samples"] = Exact,
+            ["samples[].epoch"] = Exact,
+            ["samples[].position_km"] = new(MetricKind.ScalarPerComponent, "oem_position_km", "km"),
+            ["samples[].velocity_km_s"] = new(MetricKind.ScalarPerComponent, "oem_velocity_km_s", "km/s"),
+            ["block_count"] = Exact,
+            [BurnOutput("elapsed_s")] = new(MetricKind.Seconds, "maneuver_epoch_s", "s"),
+            [BurnOutput("position_km")] = new(MetricKind.Vector3, "maneuver_position_km", "km"),
+            [BurnOutput("delta_v_km_s")] = new(MetricKind.Vector3, "maneuver_delta_v_km_s", "km/s"),
+            ["trajectory"] = Exact,
+            ["trajectory[].elapsed_s"] = Exact,
+            ["trajectory[].position_km"] = new(MetricKind.ScalarPerComponent, "propagator_position_km", "km"),
+            ["trajectory[].velocity_km_s"] = new(MetricKind.ScalarPerComponent, "propagator_velocity_km_s", "km/s"),
+            ["covariances[].elapsed_s"] = Exact,
+            ["covariances[].sigma_rtn"] = new(MetricKind.Relative, "covariance_sigma_rel", "-"),
+            ["covariances[].correlation_rtn"] = new(MetricKind.ScalarPerComponent, "covariance_correlation", "-")
         },
         // The fields of the CDM a framework writes, read back (spec.md section 16.3)
         [CdmExportTable] = new Dictionary<string, Metric>

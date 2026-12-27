@@ -1,0 +1,175 @@
+{
+  "id": "oem_export_24h_leo_grav10_covariance_007",
+  "category": "oem",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "GMAT",
+    "tool_version": "R2026a",
+    "tool_sha256": "fe124b4a606b2e3b704a6fbb1c37b87598d5df0d18cb661c304b5f60074a7754",
+    "kernel": "data/: EGM2008_to70_TideFree.cof (SHA-256 311f101576fc68d569f70d82a2d46014fc69f9597f9c65ad7d97dfddfe8628d6), de440s.bsp (SHA-256 c1c7feeab882263fc493a9d5a5b2ddd71b54826cdf65d8d17a76126b260a49f2), earth_latest_high_prec.bpc (SHA-256 a3e65d8acfa368f03bbbdc74bf1c5ee8fd40ff28d93c6f4bc7033b3798831a53), gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140), pck00011.tpc (SHA-256 3dff7b1dbeceaa01f25467767d3fa25816051c85d162d1edf04acb310ee28bb1)",
+    "date": "2026-12-26",
+    "gravity_model": "EGM2008 tide-free (data/EGM2008_to70_TideFree.cof, from data/EGM2008_to70_TideFree), degree and order 10, GM 3.986004415e14 m^3/s^2 and R 6378.1363 km of the model applied to the whole field, oriented by ITRF93 of data/'s bpc through SPICE (GMAT's user-defined planet EarthS)",
+    "perturbations": "Moon, Sun as point masses (de440s positions, GMs of data/gm_de440.tpc). No drag, no SRP, no relativity.",
+    "integrator": "PrinceDormand78, accuracy 1e-13, MaxStep 60 s",
+    "method": "GMAT R2026a: the user-defined planet EarthS (NAIF 399 at its de440s position, its body-fixed frame ITRF93 of data/'s bpc through SPICE), EGM2008 of data/ (EGM2008_to70_TideFree.cof, the model GM and radius) to degree and order 10, third bodies Moon, Sun at their de440s positions with the GMs of data/gm_de440.tpc, EarthS's radius and flattening those of data/pck00011.tpc, PrinceDormand78 at 1e-13, MaxStep 60 s; the window integrated over its TT seconds; state entered in EarthSICRF, read in EarthSMJ2000Eq and rotated to ICRF with GMAT's rotation at the epoch. Phi: Sat.OrbitSTM of Propagate P(Sat, 'STM'), turned from EarthSMJ2000Eq to ICRF by R0 at both ends. The covariances: Phi P0 Phi^T in mpmath at 50 digits, turned to the RTN of the state.",
+    "reference_frame": "EarthSMJ2000Eq rotated to ICRF",
+    "script": "oem_export_24h_leo_grav10_covariance_007.script",
+    "log": "oem_export_24h_leo_grav10_covariance_007.log"
+  },
+  "outputs": {
+    "block_count": 1,
+    "trajectory": [
+      {
+        "elapsed_s": 1234.5,
+        "position_km": [
+          -1998.8699545141242,
+          3735.745516839103,
+          5283.5040447670835
+        ],
+        "velocity_km_s": [
+          -7.035303627511796,
+          -3.003670812241903,
+          -0.5394242091378164
+        ]
+      },
+      {
+        "elapsed_s": 10007.25,
+        "position_km": [
+          4806.322478265254,
+          -1964.1403854156638,
+          -4346.62573319068
+        ],
+        "velocity_km_s": [
+          5.0256758558771555,
+          4.663509381936463,
+          3.443203288220889
+        ]
+      },
+      {
+        "elapsed_s": 30031.0,
+        "position_km": [
+          -6556.417849333708,
+          -1043.9106563308317,
+          1336.080869825796
+        ],
+        "velocity_km_s": [
+          -0.39119647905696725,
+          -4.987198748082073,
+          -5.8211649768783795
+        ]
+      },
+      {
+        "elapsed_s": 57777.75,
+        "position_km": [
+          -6595.955401791183,
+          -1019.1064938694898,
+          1147.834831341806
+        ],
+        "velocity_km_s": [
+          -0.258445631740656,
+          -4.935354220938889,
+          -5.872571686399488
+        ]
+      },
+      {
+        "elapsed_s": 86390.5,
+        "position_km": [
+          -3774.694623476831,
+          -4136.396643761821,
+          -3805.4352173621646
+        ],
+        "velocity_km_s": [
+          6.179555651039867,
+          -1.7833537707358613,
+          -4.186347115011219
+        ]
+      }
+    ],
+    "covariances": [
+      {
+        "elapsed_s": 600.0,
+        "sigma_rtn": [
+          0.11554734999058419,
+          0.17995675262057753,
+          0.03247046888328748,
+          0.00022300143526649867,
+          0.00012704016838667708,
+          2.6492604321953685e-05
+        ],
+        "correlation_rtn": [
+          0.06473473780852396,
+          0.0010963878786338576,
+          0.000997839450107781,
+          0.5346784952463,
+          -0.7443684498239612,
+          -0.00012980814036433463,
+          -0.9819897402678703,
+          -0.08862348659743263,
+          -0.0013130273298482293,
+          -0.5178759660008139,
+          0.0025221247346985947,
+          -0.006667865620375404,
+          -0.062051922387048555,
+          0.006372654173255392,
+          -0.002154809865203294
+        ]
+      },
+      {
+        "elapsed_s": 21600.0,
+        "sigma_rtn": [
+          0.11350491965468378,
+          1.6366038249653907,
+          0.02456937373417611,
+          0.0018432160591606134,
+          0.00012520031308463415,
+          3.5660480110340746e-05
+        ],
+        "correlation_rtn": [
+          -0.2467114418664883,
+          -0.012932973746765478,
+          0.05710120081379143,
+          0.17583757095320693,
+          -0.9964983591493001,
+          -0.05709675812534012,
+          -0.9844103580596731,
+          0.07368566135549486,
+          0.0029990348861595214,
+          -0.0010665925062147523,
+          -0.011289444155901223,
+          0.043733048794559776,
+          0.18842402001676448,
+          -0.04358013731282805,
+          0.0035155076834395326
+        ]
+      },
+      {
+        "elapsed_s": 86400.0,
+        "sigma_rtn": [
+          0.10842269225800949,
+          6.454591685351311,
+          0.0313679032191926,
+          0.00729104941561339,
+          0.00010723025370458775,
+          3.0315591712194738e-05
+        ],
+        "correlation_rtn": [
+          -0.5260615059856691,
+          0.07094875404661775,
+          -0.12858307264933097,
+          0.542665494395096,
+          -0.9997268202160803,
+          0.12864751195395926,
+          -0.9661172482047762,
+          0.28893746471722737,
+          -0.040278968326381906,
+          -0.30759220856605374,
+          -0.2201479839610404,
+          0.4104209489492009,
+          -0.0020060988427631175,
+          -0.41046402691597816,
+          0.12345767626150445
+        ]
+      }
+    ]
+  }
+}

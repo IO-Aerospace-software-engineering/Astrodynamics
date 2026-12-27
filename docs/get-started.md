@@ -9,7 +9,7 @@ dotnet add package IO.Astrodynamics
 One package, no licence key, LGPL-3.0-or-later. It provides the whole API: orbital mechanics, SPICE
 integration, numerical propagation with both integrators, maneuvers, attitude control, geometry
 searches, Earth orientation frames, batch and Monte Carlo analysis, conjunction assessment, and
-CCSDS OMM, OPM and CDM support.
+CCSDS OEM, OMM, OPM and CDM support.
 
 The package targets `net10.0` and bundles the native CSPICE interop library for `win-x64`,
 `linux-x64`, `osx-arm64` (Apple Silicon) and `osx-x64` (Intel). The right one is resolved

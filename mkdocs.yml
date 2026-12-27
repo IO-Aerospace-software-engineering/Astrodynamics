@@ -89,6 +89,7 @@ nav:
       - Avoidance Studies: reference/avoidance.md
     - CCSDS:
       - CDM: reference/cdm.md
+      - OEM: reference/oem.md
       - OMM: reference/omm.md
       - OPM: reference/opm.md
     - Utilities:

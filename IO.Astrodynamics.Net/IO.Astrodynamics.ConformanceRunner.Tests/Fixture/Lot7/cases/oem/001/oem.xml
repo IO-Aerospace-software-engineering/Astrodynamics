@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="CCSDS_OEM_VERS" version="3.0">
+ <header>
+  <CREATION_DATE>2026-03-01T06:30:00</CREATION_DATE>
+  <ORIGINATOR>IO-AEROSPACE</ORIGINATOR>
+ </header>
+ <body>
+  <segment>
+   <metadata>
+    <OBJECT_NAME>SYNTHETIC-1</OBJECT_NAME>
+    <OBJECT_ID>2026-001A</OBJECT_ID>
+    <CENTER_NAME>EARTH</CENTER_NAME>
+    <REF_FRAME>EME2000</REF_FRAME>
+    <TIME_SYSTEM>UTC</TIME_SYSTEM>
+    <START_TIME>2026-03-01T12:00:00.000</START_TIME>
+    <STOP_TIME>2026-03-01T12:03:00.000</STOP_TIME>
+   </metadata>
+   <data>
+    <stateVector>
+     <EPOCH>2026-03-01T12:00:00.000</EPOCH>
+     <X units="km">-454.8807874109</X>
+     <Y units="km">-2451.210015346</Y>
+     <Z units="km">6403.478808158</Z>
+     <X_DOT units="km/s">-3.8709775767</X_DOT>
+     <Y_DOT units="km/s">-6.0340482466</Y_DOT>
+     <Z_DOT units="km/s">-2.5819811033</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-03-01T12:01:00.000</EPOCH>
+     <X units="km">-685.9628720437</X>
+     <Y units="km">-2807.568207073</Y>
+     <Z units="km">6234.520446839</Z>
+     <X_DOT units="km/s">-3.8289203126</X_DOT>
+     <Y_DOT units="km/s">-5.8401827749</Y_DOT>
+     <Z_DOT units="km/s">-3.0478828863</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-03-01T12:02:00.000</EPOCH>
+     <X units="km">-914.0127505925</X>
+     <Y units="km">-3151.515888355</Y>
+     <Z units="km">6038.003096606</Z>
+     <X_DOT units="km/s">-3.7699418449</X_DOT>
+     <Y_DOT units="km/s">-5.6205181290</Y_DOT>
+     <Z_DOT units="km/s">-3.5002749588</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-03-01T12:03:00.000</EPOCH>
+     <X units="km">-1138.022705927</X>
+     <Y units="km">-3481.533884590</Y>
+     <Z units="km">5814.797743482</Z>
+     <X_DOT units="km/s">-3.6943064734</X_DOT>
+     <Y_DOT units="km/s">-5.3760322601</Y_DOT>
+     <Z_DOT units="km/s">-3.9371547753</Z_DOT>
+    </stateVector>
+   </data>
+  </segment>
+ </body>
+</oem>

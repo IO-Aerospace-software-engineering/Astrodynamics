@@ -55,11 +55,11 @@ defaults:
   # T = max(T_op, ceil2(2 max(S_gen, E_2nd, floor))) over the outputs of the key (spec.md 6.4), the same
   # T_op for every burn of a chain; the final state of a maneuver case takes the propagator keys above.
   maneuver_epoch_s:
-    # T_op 0.001 s (1 ms); reference term 1e-05 s (maneuver_24h_leo_pm_hohmann_003 burns[raise_periapsis].elapsed_s)
+    # T_op 0.001 s (1 ms); reference term 2e-05 s (maneuver_24h_nearcirc_grav10_phasing_019 burns[restore].elapsed_s)
     abs_tol: 0.001
     rel_tol: 0.0
   maneuver_position_km:
-    # T_op 0.001 km (1 m); reference term 8e-05 km (maneuver_24h_leo_pm_hohmann_003 burns[raise_periapsis].position_km)
+    # T_op 0.001 km (1 m); reference term 0.00015 km (maneuver_24h_nearcirc_grav10_phasing_019 burns[restore].position_km)
     abs_tol: 0.001
     rel_tol: 0.0
   maneuver_delta_v_km_s:
@@ -67,7 +67,7 @@ defaults:
     abs_tol: 1.0e-6
     rel_tol: 0.0
   maneuver_mass_kg:
-    # T_op 0.001 kg (1 g); reference term 2.4e-08 kg (maneuver_24h_leo_pm_combined_010 burns[combined].mass_after_kg)
+    # T_op 0.001 kg (1 g); reference term 4.7e-07 kg (maneuver_24h_nearcirc_grav10_combined_offnode_024 burns[combined].mass_after_kg)
     abs_tol: 0.001
     rel_tol: 0.0
   lambert_velocity_km_s:
@@ -218,6 +218,28 @@ defaults:
     # T_op 1.0e-7 relative (1e-7 on Phi maps to the 1e-5 of the covariance through the small-variance directions (x150 at most)); reference term 6.8e-10 relative (stm_24h_leo_grav10_002 final_stm)
     abs_tol: 0.0
     rel_tol: 1.0e-7
+
+  # ---- Trajectory message (spec.md sections 6 and 17) ---------------------------------------------------------
+  # Written by tools/legacy_goldens/generate.py. One active threshold per key: rel_tol 0.0, but abs_tol 0.0
+  # for the relative key oem_value_rel (spec.md 6.2). T = max(T_op, ceil2(2 max(S_gen, E_2nd, floor))) over
+  # the outputs of the key (spec.md 6.4). The exports of the category take the propagator, maneuver and
+  # covariance keys above.
+  oem_value_rel:
+    # T_op 1.0e-12 relative (a unit error or a lost digit); reference term 0 relative (oem_decode_synthetic_full_002 covariances[2].covariance)
+    abs_tol: 0.0
+    rel_tol: 1.0e-12
+  oem_epoch_s:
+    # T_op 1.0e-6 s (1 us); reference term 0 s (oem_decode_synthetic_full_002 covariances[2].epoch)
+    abs_tol: 1.0e-6
+    rel_tol: 0.0
+  oem_position_km:
+    # T_op 1.0e-6 km (1 mm); reference term 1.2e-08 km (oem_interpolate_lagrange_geo_003 samples[1].position_km)
+    abs_tol: 1.0e-6
+    rel_tol: 0.0
+  oem_velocity_km_s:
+    # T_op 1.0e-9 km/s (1 um/s); reference term 3.2e-10 km/s (oem_interpolate_lagrange_geo_003 samples[4].velocity_km_s)
+    abs_tol: 1.0e-9
+    rel_tol: 0.0
 
   # ---- Lot 1: conversions without propagation (spec.md sections 6 and 11) --------------------------------------
   # One active threshold per key (#7): rel_tol 0 = absolute, abs_tol 0 = relative. Value (spec.md 6.4):

@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="CCSDS_OEM_VERS" version="3.0">
+ <header>
+  <CREATION_DATE>2026-06-09T18:00:00</CREATION_DATE>
+  <ORIGINATOR>IO-AEROSPACE</ORIGINATOR>
+ </header>
+ <body>
+  <segment>
+   <metadata>
+    <OBJECT_NAME>SYNTHETIC-3</OBJECT_NAME>
+    <OBJECT_ID>2026-003A</OBJECT_ID>
+    <CENTER_NAME>EARTH</CENTER_NAME>
+    <REF_FRAME>ICRF</REF_FRAME>
+    <TIME_SYSTEM>UTC</TIME_SYSTEM>
+    <START_TIME>2026-06-10T00:00:00.000</START_TIME>
+    <STOP_TIME>2026-06-10T01:20:00.000</STOP_TIME>
+    <INTERPOLATION>LAGRANGE</INTERPOLATION>
+    <INTERPOLATION_DEGREE>5</INTERPOLATION_DEGREE>
+   </metadata>
+   <data>
+    <stateVector>
+     <EPOCH>2026-06-10T00:00:00.000</EPOCH>
+     <X units="km">17826.03581150474</X>
+     <Y units="km">-38228.07587607766</Y>
+     <Z units="km">-23.66037217573098</Z>
+     <X_DOT units="km/s">2.785362529214799</X_DOT>
+     <Y_DOT units="km/s">1.299300636888774</Y_DOT>
+     <Z_DOT units="km/s">-0.002054401275288850</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:04:00.000</EPOCH>
+     <X units="km">18491.76192336063</X>
+     <Y units="km">-37910.41195962917</Y>
+     <Z units="km">-24.14978406635199</Z>
+     <X_DOT units="km/s">2.762213599709032</X_DOT>
+     <Y_DOT units="km/s">1.347831234802526</Y_DOT>
+     <Z_DOT units="km/s">-0.002023927127775547</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:08:00.000</EPOCH>
+     <X units="km">19151.83071940213</X>
+     <Y units="km">-37581.14984274626</Y>
+     <Z units="km">-24.63180764248015</Z>
+     <X_DOT units="km/s">2.738219429264698</X_DOT>
+     <Y_DOT units="km/s">1.395949844716253</Y_DOT>
+     <Z_DOT units="km/s">-0.001992833554278816</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:12:00.000</EPOCH>
+     <X units="km">19806.04021501787</X>
+     <Y units="km">-37240.39017045875</Y>
+     <Z units="km">-25.10629537724134</Z>
+     <X_DOT units="km/s">2.713387337472404</X_DOT>
+     <Y_DOT units="km/s">1.443641755284439</Y_DOT>
+     <Z_DOT units="km/s">-0.001961130047435687</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:16:00.000</EPOCH>
+     <X units="km">20454.19021303100</X>
+     <Y units="km">-36888.23710305077</Y>
+     <Z units="km">-25.57310204440611</Z>
+     <X_DOT units="km/s">2.687724899655093</X_DOT>
+     <Y_DOT units="km/s">1.490892384809197</Y_DOT>
+     <Z_DOT units="km/s">-0.001928826286165017</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:20:00.000</EPOCH>
+     <X units="km">21096.08236480249</X>
+     <Y units="km">-36524.79828441232</Y>
+     <Z units="km">-26.03208476274728</Z>
+     <X_DOT units="km/s">2.661239944584833</X_DOT>
+     <Y_DOT units="km/s">1.537687285675290</Y_DOT>
+     <Z_DOT units="km/s">-0.001895932132741191</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:24:00.000</EPOCH>
+     <X units="km">21731.52023077729</X>
+     <Y units="km">-36150.18480933121</Y>
+     <Z units="km">-26.48310303968855</Z>
+     <X_DOT units="km/s">2.633940552123028</X_DOT>
+     <Y_DOT units="km/s">1.584012148745405</Y_DOT>
+     <Z_DOT units="km/s">-0.001862457629812270</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:28:00.000</EPOCH>
+     <X units="km">22360.30934045502</X>
+     <Y units="km">-35764.51118973501</Y>
+     <Z units="km">-26.92601881423090</Z>
+     <X_DOT units="km/s">2.605835050784754</X_DOT>
+     <Y_DOT units="km/s">1.629852807714354</Y_DOT>
+     <Z_DOT units="km/s">-0.001828412997363443</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:32:00.000</EPOCH>
+     <X units="km">22982.25725176698</X>
+     <Y units="km">-35367.89531989309</Y>
+     <Z units="km">-27.36069649914368</Z>
+     <X_DOT units="km/s">2.576932015227898</X_DOT>
+     <Y_DOT units="km/s">1.675195243420908</Y_DOT>
+     <Z_DOT units="km/s">-0.001793808629626671</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:36:00.000</EPOCH>
+     <X units="km">23597.17360984173</X>
+     <Y units="km">-34960.45844058894</Y>
+     <Z units="km">-27.78700302240773</Z>
+     <X_DOT units="km/s">2.547240263667838</X_DOT>
+     <Y_DOT units="km/s">1.720025588115979</Y_DOT>
+     <Z_DOT units="km/s">-0.001758655091937418</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:40:00.000</EPOCH>
+     <X units="km">24204.87020514126</X>
+     <Y units="km">-34542.32510227362</Y>
+     <Z units="km">-28.20480786789782</Z>
+     <X_DOT units="km/s">2.516768855218391</X_DOT>
+     <Y_DOT units="km/s">1.764330129685868</Y_DOT>
+     <Z_DOT units="km/s">-0.001722963117539388</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:44:00.000</EPOCH>
+     <X units="km">24805.16103095017</X>
+     <Y units="km">-34113.62312721103</Y>
+     <Z units="km">-28.61398311529206</Z>
+     <X_DOT units="km/s">2.485527087159799</X_DOT>
+     <Y_DOT units="km/s">1.808095315829327</Y_DOT>
+     <Z_DOT units="km/s">-0.001686743604338189</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:48:00.000</EPOCH>
+     <X units="km">25397.86234020064</X>
+     <Y units="km">-33674.48357062647</Y>
+     <Z units="km">-29.01440347919618</Z>
+     <X_DOT units="km/s">2.453524492134538</X_DOT>
+     <Y_DOT units="km/s">1.851307758187162</Y_DOT>
+     <Z_DOT units="km/s">-0.001650007611604878</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:52:00.000</EPOCH>
+     <X units="km">25982.79270161562</X>
+     <Y units="km">-33225.04068086977</Y>
+     <Z units="km">-29.40594634747075</Z>
+     <X_DOT units="km/s">2.420770835271758</X_DOT>
+     <Y_DOT units="km/s">1.893954236423168</Y_DOT>
+     <Z_DOT units="km/s">-0.001612766356630333</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T00:56:00.000</EPOCH>
+     <X units="km">26559.77305515357</X>
+     <Y units="km">-32765.43185860511</Y>
+     <Z units="km">-29.78849181874962</Z>
+     <X_DOT units="km/s">2.387276111241177</X_DOT>
+     <Y_DOT units="km/s">1.936021702255138</Y_DOT>
+     <Z_DOT units="km/s">-0.001575031211331444</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:00:00.000</EPOCH>
+     <X units="km">27128.62676673766</X>
+     <Y units="km">-32295.79761503940</Y>
+     <Z units="km">-30.16192273913817</Z>
+     <X_DOT units="km/s">2.353050541237275</X_DOT>
+     <Y_DOT units="km/s">1.977497283434758</Y_DOT>
+     <Z_DOT units="km/s">-0.001536813698810090</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:04:00.000</EPOCH>
+     <X units="km">27689.17968225291</X>
+     <Y units="km">-31816.28152920181</Y>
+     <Z units="km">-30.52612473808018</Z>
+     <X_DOT units="km/s">2.318104569894665</X_DOT>
+     <Y_DOT units="km/s">2.018368287675181</Y_DOT>
+     <Z_DOT units="km/s">-0.001498125489865927</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:08:00.000</EPOCH>
+     <X units="km">28241.26018079491</X>
+     <Y units="km">-31327.03020428699</Y>
+     <Z units="km">-30.88098626338228</Z>
+     <X_DOT units="km/s">2.282448862135520</X_DOT>
+     <Y_DOT units="km/s">2.058622206525092</Y_DOT>
+     <Z_DOT units="km/s">-0.001458978399463983</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:12:00.000</EPOCH>
+     <X units="km">28784.69922715374</X>
+     <Y units="km">-30828.19322307518</Y>
+     <Z units="km">-31.22639861538532</Z>
+     <X_DOT units="km/s">2.246094299949976</X_DOT>
+     <Y_DOT units="km/s">2.098246719188098</Y_DOT>
+     <Z_DOT units="km/s">-0.001419384383158109</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:16:00.000</EPOCH>
+     <X units="km">29319.33042351740</X>
+     <Y units="km">-30319.92310244224</Y>
+     <Z units="km">-31.56225598027220</Z>
+     <X_DOT units="km/s">2.209051979110421</X_DOT>
+     <Y_DOT units="km/s">2.137229696286285</Y_DOT>
+     <Z_DOT units="km/s">-0.001379355533471314</Z_DOT>
+    </stateVector>
+    <stateVector>
+     <EPOCH>2026-06-10T01:20:00.000</EPOCH>
+     <X units="km">29844.99006037866</X>
+     <Y units="km">-29802.37524697326</Y>
+     <Z units="km">-31.88845546250189</Z>
+     <X_DOT units="km/s">2.171333205820649</X_DOT>
+     <Y_DOT units="km/s">2.175559203566809</Y_DOT>
+     <Z_DOT units="km/s">-0.001338904076234052</Z_DOT>
+    </stateVector>
+   </data>
+  </segment>
+ </body>
+</oem>

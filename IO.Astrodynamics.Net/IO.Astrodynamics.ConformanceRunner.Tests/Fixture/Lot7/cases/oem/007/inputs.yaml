@@ -1,0 +1,67 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_export_24h_leo_grav10_covariance_007"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Write a one-day trajectory with its uncertainty in an OEM in EME2000 and read it back: a LEO in the EGM2008 field
+  of data/ to degree and order 10 with the Moon and the Sun, its 6x6 covariance propagated from the epoch, a state
+  and a covariance every 60 s. The states the document gives at the samples, in ICRF, against GMAT's trajectory, and
+  its covariances in RTN against P = Phi P0 Phi^T of GMAT's state transition matrix (spec.md section 17.3).
+
+metadata:
+  ephemeris_kernel: "de440s.bsp"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "export"
+  epoch: "2021-03-20T11:58:50.814 UTC"
+  orbit:
+    type: "state_vector"
+    position_km: [5776.749959692774, 3261.6052187414525, 1374.1545894227438]
+    velocity_km_s: [-3.4404278507247144, 3.646519559567989, 5.807923128665473]
+  propagation_window:
+    start: "2021-03-20T11:58:50.814 UTC"
+    end: "2021-03-21T11:58:50.814 UTC"
+  central_body: "Earth"
+  geopotential_degree: 10
+  geopotential_model: "EGM2008_to70_TideFree"
+  perturbation_bodies: ["Moon", "Sun"]
+  force_model:
+    drag: false
+    srp: false
+  spacecraft:                           # informative, no drag and no SRP
+    mass_kg: 1000.0
+    sectional_area_m2: 1.0
+    drag_coefficient: 2.2
+    radiation_pressure_coefficient: 1.0
+  step_size_s: 60.0                     # informative (spec.md 12.1)
+  kernels: ["earth_latest_high_prec.bpc", "gm_de440.tpc", "pck00011.tpc"]
+  initial_covariance_rtn:
+    - 0.0025000000000000005
+    - 0.0
+    - 0.04000000000000001
+    - 0.0
+    - 0.0
+    - 0.0009
+    - 0.0
+    - -2.4e-5
+    - 0.0
+    - 4.0e-8
+    - -2.25e-6
+    - 0.0
+    - 0.0
+    - 0.0
+    - 2.5e-9
+    - 0.0
+    - 0.0
+    - 2.6999999999999996e-7
+    - 0.0
+    - 0.0
+    - 8.999999999999999e-10
+  output_step_s: 60.0
+  ref_frame: "EME2000"
+  samples_s: [1234.5, 10007.25, 30031.0, 57777.75, 86390.5]
+  covariance_samples_s: [600.0, 21600.0, 86400.0]

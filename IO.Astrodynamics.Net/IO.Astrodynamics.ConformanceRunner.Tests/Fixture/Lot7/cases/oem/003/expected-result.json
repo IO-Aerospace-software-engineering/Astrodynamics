@@ -1,0 +1,82 @@
+{
+  "id": "oem_interpolate_lagrange_geo_003",
+  "category": "oem",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "exact decimal reading of the CCSDS 502.0 OEM and its polynomial in exact rationals (tools/legacy_goldens/oem.py, Python decimal and fractions), mpmath at 50 digits",
+    "tool_version": "Python 3.13, mpmath 1.4.1",
+    "kernel": "data/: gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140)",
+    "date": "2026-12-26",
+    "method": "CCSDS 502.0-B-3: the polynomial of INTERPOLATION and INTERPOLATION_DEGREE through the states of the block of each sample, in exact rationals from their decimal text; the frame bias of an EME2000 document at 50 digits",
+    "reference_frame": "ICRF"
+  },
+  "outputs": {
+    "samples": [
+      {
+        "epoch": "2026-06-10T00:00:51.300 UTC",
+        "position_km": [
+          17968.79998820735,
+          -38161.15472839688,
+          -23.76559735063874
+        ],
+        "velocity_km_s": [
+          2.7804858287744914,
+          1.3097079312814348,
+          -0.0020479399452907024
+        ]
+      },
+      {
+        "epoch": "2026-06-10T00:21:57.125 UTC",
+        "position_km": [
+          21407.00770154648,
+          -36343.368118265615,
+          -26.25319467426719
+        ],
+        "velocity_km_s": [
+          2.648018508280088,
+          1.5603543861688114,
+          -0.0018796677508077654
+        ]
+      },
+      {
+        "epoch": "2026-06-10T00:32:00.000 UTC",
+        "position_km": [
+          22982.25725176698,
+          -35367.89531989309,
+          -27.36069649914368
+        ],
+        "velocity_km_s": [
+          2.576932015227898,
+          1.675195243420908,
+          -0.001793808629626671
+        ]
+      },
+      {
+        "epoch": "2026-06-10T00:46:13.777 UTC",
+        "position_km": [
+          25136.483067614085,
+          -33870.123885620626,
+          -28.8382669441067
+        ],
+        "velocity_km_s": [
+          2.467781937175984,
+          1.8322511440255385,
+          -0.0016663298031951773
+        ]
+      },
+      {
+        "epoch": "2026-06-10T01:19:30.500 UTC",
+        "position_km": [
+          29780.866789010313,
+          -29866.485301381046,
+          -31.848884107758366
+        ],
+        "velocity_km_s": [
+          2.1760055488794188,
+          2.1708834906951613,
+          -0.0013438985992790724
+        ]
+      }
+    ]
+  }
+}

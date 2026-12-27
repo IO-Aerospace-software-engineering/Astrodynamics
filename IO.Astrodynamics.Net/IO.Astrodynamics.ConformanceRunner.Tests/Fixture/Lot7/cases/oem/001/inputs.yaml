@@ -1,0 +1,22 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/oem.yaml; do not edit.
+id: "oem_decode_synthetic_minimal_001"
+schema_version: "v1"
+version: "0.1.0"
+category: "oem"
+created: "2026-12-26"
+description: >
+  Decode an OEM with the obligatory keywords only (CCSDS 502.0-B-3, sections 5.2.2 to 5.2.4): one block of four
+  states in EME2000, tagged UTC, without interpolation, useable span or covariance. The document is written by the
+  suite's generator in KVN and in the unqualified NDM/XML 4.0.0 form, which give the same outputs (spec.md section
+  17.1).
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "decode"
+  oem_file: "oem.kvn"
+  xml_file: "oem.xml"
+  kernels: []

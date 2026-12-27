@@ -29,7 +29,7 @@ It is free and open source under LGPL-3.0-or-later, published as a single packag
 - Batch propagation with fault isolation and progress reporting
 - Monte Carlo dispersion analysis with covariance-based initial-state sampling and per-epoch statistics
 - Conjunction screening, conjunction assessment with the covariance propagated to the time of closest approach, and avoidance trade studies
-- CCSDS OMM, OPM and CDM reading, writing, and validation, the CDM with a propagated covariance and its consider parameters
+- CCSDS OEM, OMM, OPM and CDM reading, writing, and validation, the CDM with a propagated covariance and its consider parameters
 
 ## Non-Goals
 

@@ -595,13 +595,12 @@ public static class InputParser
         {
             case CdmInputs.Decode:
             case CdmInputs.ToInertial:
-                var file = Required(map, "cdm_file", where).ToString();
-                if (file != System.IO.Path.GetFileName(file) || file.StartsWith('.'))
+                return new CdmInputs
                 {
-                    throw new ArgumentException($"The cdm_file '{file}' of {where} is not a file name next to inputs.yaml.");
-                }
-
-                return new CdmInputs { Operation = operation, CdmFile = file };
+                    Operation = operation,
+                    CdmFile = FileName(map, "cdm_file", where),
+                    KvnFile = map.ContainsKey("kvn_file") ? FileName(map, "kvn_file", where) : null
+                };
             case CdmInputs.Export:
                 return new CdmInputs
                 {
@@ -615,6 +614,59 @@ public static class InputParser
                     $"The operation '{operation}' of {where} is not {CdmInputs.Decode}, {CdmInputs.ToInertial} or {CdmInputs.Export} (spec.md section 16.3).");
         }
     }
+
+    /// <summary>The inputs of an <c>oem</c> case (spec.md section 17), but those of the propagation and of the maneuvers of
+    /// an export (<see cref="ParsePropagatorInputs"/>, <see cref="ParseManeuverInputs"/>).</summary>
+    /// <exception cref="ArgumentException">The operation is not one of spec.md section 17, or a field of the operation
+    /// is missing or malformed.</exception>
+    public static OemInputs ParseOemInputs(Dictionary<string, object> inputs)
+    {
+        var map = inputs.ToDictionary(kv => (object)kv.Key, kv => kv.Value);
+        const string where = "an oem case";
+        var operation = Required(map, "operation", where).ToString();
+        switch (operation)
+        {
+            case OemInputs.Decode:
+            case OemInputs.Interpolate:
+                return new OemInputs
+                {
+                    Operation = operation,
+                    OemFile = FileName(map, "oem_file", where),
+                    XmlFile = FileName(map, "xml_file", where),
+                    Samples = operation == OemInputs.Interpolate ? List(map, "samples", where).ConvertAll(s => s.ToString()) : null
+                };
+            case OemInputs.Export:
+                return new OemInputs
+                {
+                    Operation = operation,
+                    OutputStepS = ToDouble(Required(map, "output_step_s", where)),
+                    ReferenceFrame = Required(map, "ref_frame", where).ToString(),
+                    SamplesS = List(map, "samples_s", where).ConvertAll(ToDouble),
+                    HasManeuvers = map.ContainsKey("maneuvers"),
+                    InitialCovarianceRtn = map.TryGetValue("initial_covariance_rtn", out var covariance)
+                        ? Numbers(covariance, 21, $"the initial_covariance_rtn of {where}")
+                        : null,
+                    CovarianceSamplesS = map.ContainsKey("covariance_samples_s")
+                        ? List(map, "covariance_samples_s", where).ConvertAll(ToDouble)
+                        : null
+                };
+            default:
+                throw new ArgumentException(
+                    $"The operation '{operation}' of {where} is not {OemInputs.Decode}, {OemInputs.Interpolate} or {OemInputs.Export} (spec.md section 17).");
+        }
+    }
+
+    // A file next to inputs.yaml, by its name alone
+    private static string FileName(Dictionary<object, object> map, string key, string where)
+    {
+        var file = Required(map, key, where).ToString();
+        return file == System.IO.Path.GetFileName(file) && !file.StartsWith('.')
+            ? file
+            : throw new ArgumentException($"The {key} '{file}' of {where} is not a file name next to inputs.yaml.");
+    }
+
+    private static List<object> List(Dictionary<object, object> map, string key, string where) =>
+        Required(map, key, where) as List<object> ?? throw new ArgumentException($"{where} gives its {key} as no list.");
 
     private static EncounterObject ParseEncounterObject(Dictionary<object, object> map, int covarianceLength, string where)
     {

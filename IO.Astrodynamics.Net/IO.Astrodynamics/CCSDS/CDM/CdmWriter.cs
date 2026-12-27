@@ -121,6 +121,9 @@ internal sealed class CdmWriter
         return new XDocument(new XDeclaration("1.0", "UTF-8", null), root);
     }
 
+    /// <summary>The <c>cdm</c> element of a message, for its text form (<see cref="CdmKvn"/>).</summary>
+    internal XElement CreateMessage(Cdm cdm) => CreateCdmElement(cdm, "cdm");
+
     private XElement CreateCdmElement(Cdm cdm, XName name)
     {
         return new XElement(name,

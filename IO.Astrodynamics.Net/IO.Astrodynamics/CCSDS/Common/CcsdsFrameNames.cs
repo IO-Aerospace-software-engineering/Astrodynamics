@@ -70,15 +70,22 @@ internal static class CcsdsFrameNames
     {
         foreach (var frame in Enum.GetValues<CcsdsReferenceFrame>())
         {
-            var symbol = frame.ToString();
-            var description = typeof(CcsdsReferenceFrame).GetField(symbol)?.GetCustomAttribute<DescriptionAttribute>()?.Description ?? symbol;
-            if (description.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (NameOf(frame).Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return frame;
             }
         }
 
         return null;
+    }
+
+    /// <summary>The name of a frame of <see cref="CcsdsReferenceFrame"/> in a message.</summary>
+    /// <param name="frame">The frame.</param>
+    /// <returns>The value of the keyword.</returns>
+    internal static string NameOf(CcsdsReferenceFrame frame)
+    {
+        var symbol = frame.ToString();
+        return typeof(CcsdsReferenceFrame).GetField(symbol)?.GetCustomAttribute<DescriptionAttribute>()?.Description ?? symbol;
     }
 
     /// <summary>

@@ -111,7 +111,7 @@ public class OpmMetadata
         ReferenceFrameEnum = CcsdsFrameNames.Parse(referenceFrame);
         ReferenceFrameEpoch = referenceFrameEpoch;
         TimeSystem = timeSystem;
-        TimeSystemEnum = TryParseTimeSystem(timeSystem);
+        TimeSystemEnum = CcsdsTimeSystemMapping.Parse(timeSystem);
         Comments = comments ?? Array.Empty<string>();
     }
 
@@ -197,17 +197,6 @@ public class OpmMetadata
             CcsdsReferenceFrame.EME2000,
             CcsdsTimeSystem.UTC,
             comments: comments);
-    }
-
-    // The value trimmed, in any letter case: #679's rule for the keyword values of the metadata (#749)
-    private static CcsdsTimeSystem? TryParseTimeSystem(string value)
-    {
-        foreach (CcsdsTimeSystem ts in Enum.GetValues<CcsdsTimeSystem>())
-        {
-            if (GetEnumDescription(ts).Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
-                return ts;
-        }
-        return null;
     }
 
     private static string GetEnumDescription<T>(T value) where T : Enum

@@ -81,8 +81,11 @@ Linux only. Lot 2 adds 13 propagator cases (see [Lot 2](#lot-2-drag-srp-heo-and-
 12 maneuver and 7 lambert cases (see [Lot 3](#lot-3-impulsive-maneuvers-and-lamberts-problem)), lot 4 21 geometry and
 event cases (see [Lot 4](#lot-4-geometry-and-events)), lot 5 20 TLE cases and 5 TEME frame cases (see
 [Lot 5](#lot-5-tles-sgp4-and-teme)), lot 6 8 conjunction, 7 collision-probability, 7 CDM and 3 state transition matrix
-cases (see [Lot 6](#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)).
-Eight harnesses run the cases:
+cases (see [Lot 6](#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)), and the lot of the trajectory message 7 OEM
+cases (see [The Trajectory Message](#the-trajectory-message-oem)), with 12 more maneuver cases before it
+([conformance-tests#36](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/36)): 220 cases in 20 categories on the branch of
+[conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), which the runner passes (Release, Linux, 2026-12-26).
+Nine harnesses run the cases:
 
 - the conformance runner `IO.Astrodynamics.ConformanceRunner` runs every case and writes a report,
   `IO.Astrodynamics.Net/conformance-report.json`; it propagates with the adaptive RK7(8) integrator
@@ -119,11 +122,16 @@ Eight harnesses run the cases:
   component state, field and line;
 - `Lot6CaseTests` runs the runner on the 8 conjunction, 7 collision_probability, 7 cdm and 3 stm cases of lot 6,
   copied into `Fixture/Lot6` by `tools/conformance/sync_fixture.py --lot 6` with the CDM each cdm case reads next to its
-  inputs and the two SPKs of conjunction 007 (the other data files are the runner's or `Fixture/Lot1`'s); its `SOURCE`
-  records the suite commit, 970a3bf of the suite's lot-6 branch (2026-11-09). It prints the same `MEASURE` lines and the
+  inputs, in XML and in text (KVN), and the two SPKs of conjunction 007 (the other data files are the runner's or `Fixture/Lot1`'s); its `SOURCE`
+  records the suite commit, 992618f of the branch of conformance-tests#38 (2026-12-26; 970a3bf of the suite's lot-6 branch
+  before it, without the texts). It prints the same `MEASURE` lines and the
   worst ratio of each case (`WORST`). `StmCaseTests` runs the variants of stm 001 (a perturbed, a null or a malformed
   golden) on the same fixture, which replaces the stm case and the schemas the runner's tests extended before the suite
-  held the category.
+  held the category;
+- `Lot7CaseTests` runs the runner on the 7 oem cases, copied into `Fixture/Lot7` by
+  `tools/conformance/sync_fixture.py --lot 7` with the document each decode or interpolate case reads next to its inputs,
+  in its two forms; its `SOURCE` records the suite commit, 992618f of the branch of conformance-tests#38 (2026-12-26). It
+  prints the same `MEASURE` and `WORST` lines, and checks that a CDM or an OEM whose two forms differ is an ERROR.
 
 The first two evaluate the final state of a propagation at the end of the window as it is tagged, the end of the TT
 seconds the library integrates about the Earth since #501, like the reference tool's elapsed time, and report the
@@ -608,7 +616,7 @@ of the CDMs.
 |----------|---------------------|-------------|
 | `conjunction` | `ConjunctionSolver` | each object the spacecraft of a propagator case (`PropagationCase`, the case's force model), its initial state carrying its covariance rotated from its RTN (`RotateCovarianceFromRtn`), propagated in RK7(8) from the epoch to the end of the window; `ConjunctionAssessment.Analyze` (`closest`) or `AnalyzeAll` (`all_minima`) on the two `PropagationSolution`s, which propagates each covariance to TCA by the replay of the variational equations; the combined hard-body radius on object 1. Kernel objects: the kernel-backed `Spacecraft`, its orbit about the Earth (#620), and the `ILocalizable` overloads. `tca_s` in TT seconds from the epoch, TDB seconds for kernel objects |
 | `collision_probability` | `CollisionProbabilitySolver` | the CDM of the two states at TCA (`EncounterMessage`: GCRF, each covariance in its RTN) and `Cdm.ToStateVector`; `CollisionProbability.Foster2D`, or `FrisbeeMax` with one covariance absent; `remediated` from `CovarianceRemediated` of `Cdm.ToEncounter`, the encounter at that TCA (decision 110 of #668; before lot L7 of #668, `Analyze` on straight-line trajectories over TCA ± 10 s, `StraightLineEncounter`, whose Pc differed by up to 6.7e-11 relative); the sigmas from the eigenvalues of `ProjectedCovariance` of the given covariances, an absent one given as zero (the projection of a maximum Pc holds Frisbee's addition) |
-| `cdm` | `CdmSolver` | `Cdm.Load` (decode), `Cdm.ToStateVector` (to_inertial, an EME2000 state turned back from ICRF into the axes of its message, which the suite's values are in, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)), and `Cdm.ToEncounter` of the CDM of the given states + `EncounterCase.ToCdm` + `ToXml` + `Cdm.Parse` (export); the fields in the suite's units, a value in m^p times 10^(−3p) |
+| `cdm` | `CdmSolver` | `Cdm.Load` of the XML and of the text (KVN), which give the same outputs to the bit or the case is an ERROR (decode), `Cdm.ToStateVector` (to_inertial, an EME2000 state turned back from ICRF into the axes of its message, which the suite's values are in, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)), and `Cdm.ToEncounter` of the CDM of the given states + `EncounterCase.ToCdm` + `ToXml` + `Cdm.Parse` (export); the fields in the suite's units, a value in m^p times 10^(−3p) |
 | `stm` | `StmSolver` | as before; it now takes the `propagator` category's data files of `data/` and its RK7(8) settings (1 ms to 300 s) |
 
 - **New kind** (`spec.md` §6.1): the normalized covariance (`MetricKind.NormalizedCovariance`), max |ΔC_ij|/√(C_ii C_jj)
@@ -698,6 +706,38 @@ cdm 007 writes the exact TCA (12:00:00.0000000Z), its states equal to the golden
 element, 0.019. The encounter-plane sigmas of `collision_probability` 002, 004 and 005, computed at the refined TCA,
 moved from 1.5e-6 to 7.5e-6 of their tolerance to below 1e-9. 006 carries the
 drag's partials at 0.30 of the correlation tolerance, inside GMAT's own spread (lot 6 design, §7.2). The CI logs of `Lot6CaseTests` give the ratios on Windows and macOS arm64.
+
+### The Trajectory Message (OEM)
+
+The category `oem` ([conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), the suite's
+`spec.md` §17; the design is [#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097)) checks the
+[OEM](../reference/oem.md) against references that share no code with the library. 001 and 002 read every field of a
+document; 003 to 005 give its state at dates between its states, in LAGRANGE and in HERMITE, in ICRF and in EME2000, on the
+two sides of a maneuver; 006 and 007 write the document of a one-day propagation, with two burns or with a covariance, and
+read it back. The goldens are the decimal text of the documents, the interpolating polynomials in exact rational
+arithmetic (CSPICE's `lgrint` and `hrmint` the second reference), and GMAT R2026a for the two trajectories.
+
+| Operation | The runner (`OemSolver`) |
+|-----------|--------------------------|
+| `decode` | `Oem.Load` of the text (KVN) and of the XML, the same outputs to the bit, or the case is an ERROR |
+| `interpolate` | the same two documents, `Oem.GetStateVector` at each sample |
+| `export` | the propagation of the `propagator` or of the `maneuver` category, `Spacecraft.ToOem` over the window at the step of the case, `ToKvn` and `ToXml` read by `Oem.Parse`; every output comes from the document: a sample from its interpolation, a burn from the two states at the date two blocks share, a covariance from the state of its date. The outputs of the two forms agree to 1e-12 relative: the text form has 16 digits |
+
+Release, Linux, 2026-12-26, the suite at 992618f; the worst ratio of each case to its tolerance:
+
+| Case | Largest ratio | Output | Delta |
+|------|---------------|--------|-------|
+| `oem_decode_synthetic_minimal_001` | 0 | every field | 0 |
+| `oem_decode_synthetic_full_002` | 0 | every field | 0 |
+| `oem_interpolate_lagrange_geo_003` | 3.6e-6 | `samples[3].position_km` | 3.6e-12 km |
+| `oem_interpolate_hermite_leo_eme2000_004` | 0.0098 | `samples[2].velocity_km_s` | 9.8e-12 km/s |
+| `oem_interpolate_hermite_maneuver_005` | 1.1e-5 | `samples[0].velocity_km_s` | 1.1e-14 km/s |
+| `oem_export_24h_leo_pm_apoapsis_periapsis_006` | 0.0063 | `burns[raise_periapsis].position_km` | 6.3 mm |
+| `oem_export_24h_leo_grav10_covariance_007` | 0.0037 | `trajectory[4].velocity_km_s` | 3.7e-9 km/s |
+
+What these cases do not cover: an OEM of another operator (the documents are the suite's own), a frame that turns with the
+Earth, and the acceptance of the document by a screening service. [OEM](../reference/oem.md) gives the readings
+by Orekit and by ccsds-ndm.
 
 ### Measured Errors
 

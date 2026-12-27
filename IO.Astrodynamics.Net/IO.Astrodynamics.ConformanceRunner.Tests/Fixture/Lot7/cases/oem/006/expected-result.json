@@ -1,0 +1,171 @@
+{
+  "id": "oem_export_24h_leo_pm_apoapsis_periapsis_006",
+  "category": "oem",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "GMAT",
+    "tool_version": "R2026a",
+    "tool_sha256": "fe124b4a606b2e3b704a6fbb1c37b87598d5df0d18cb661c304b5f60074a7754",
+    "kernel": "data/: gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140)",
+    "date": "2026-12-26",
+    "gravity_model": "point-mass Earth, GM 398600.4355070226 km^3/s^2 (BODY399_GM of data/gm_de440.tpc)",
+    "perturbations": "None (two-body).",
+    "integrator": "PrinceDormand78, accuracy 1e-13, MaxStep 60 s",
+    "method": "GMAT R2026a: point-mass Earth with BODY399_GM of data/gm_de440.tpc, PrinceDormand78 at 1e-13, MaxStep 60 s; each step targeted by a DifferentialCorrector, its burn an ImpulsiveBurn in VNB with DecrementMass and GravitationalAccel 9.80665; the window integrated over its TT seconds; state entered in ICRF, every burn state and the final state read in MJ2000Eq and rotated to ICRF with GMAT's rotation at the epoch. The states of the trajectory at stops on the samples.",
+    "reference_frame": "EarthMJ2000Eq rotated to ICRF",
+    "script": "oem_export_24h_leo_pm_apoapsis_periapsis_006.script",
+    "log": "oem_export_24h_leo_pm_apoapsis_periapsis_006.log"
+  },
+  "outputs": {
+    "block_count": 3,
+    "burns": [
+      {
+        "label": "raise_apoapsis",
+        "elapsed_s": 789.6534469632,
+        "position_km": [
+          3947.9857385388336,
+          4030.41408200509,
+          3962.5651156629665
+        ],
+        "delta_v_km_s": [
+          -0.1109635481010054,
+          0.005980836242918897,
+          0.10447203937250293
+        ]
+      },
+      {
+        "label": "raise_periapsis",
+        "elapsed_s": 3859.6391868672,
+        "position_km": [
+          -4352.038121028596,
+          -4442.902503882644,
+          -4368.109606466786
+        ],
+        "delta_v_km_s": [
+          0.11236873468792297,
+          -0.006056574570121098,
+          -0.10579502079961411
+        ]
+      }
+    ],
+    "trajectory": [
+      {
+        "elapsed_s": 333.25,
+        "position_km": [
+          5887.772421708701,
+          3399.8299809565356,
+          1184.21807899429
+        ],
+        "velocity_km_s": [
+          -2.767782832098816,
+          2.4043610086179443,
+          6.687412399970962
+        ]
+      },
+      {
+        "elapsed_s": 1000.5,
+        "position_km": [
+          2658.101990996457,
+          3985.806297365783,
+          4970.427815753805
+        ],
+        "velocity_km_s": [
+          -6.5147743307052925,
+          -0.7258810102139435,
+          4.184399118978574
+        ]
+      },
+      {
+        "elapsed_s": 3215.75,
+        "position_km": [
+          -6658.331702112246,
+          -3461.7568751251147,
+          -645.9839044947337
+        ],
+        "velocity_km_s": [
+          1.7810499600768226,
+          -2.684095904212648,
+          -6.360939566172528
+        ]
+      },
+      {
+        "elapsed_s": 5000.125,
+        "position_km": [
+          2852.6968640948153,
+          -2326.5196152627796,
+          -6618.193904847031
+        ],
+        "velocity_km_s": [
+          6.1104030193802075,
+          3.62702123010719,
+          1.4075123510265053
+        ]
+      },
+      {
+        "elapsed_s": 9999.5,
+        "position_km": [
+          -6052.355928558042,
+          -4033.645346552077,
+          -2192.431765999238
+        ],
+        "velocity_km_s": [
+          3.3919548883213664,
+          -1.7977828218178373,
+          -6.116363426067751
+        ]
+      },
+      {
+        "elapsed_s": 21617.0,
+        "position_km": [
+          -4643.63222097139,
+          1064.414823727348,
+          5845.425855319415
+        ],
+        "velocity_km_s": [
+          -5.058664885200192,
+          -4.130009821232824,
+          -3.205462204435638
+        ]
+      },
+      {
+        "elapsed_s": 43210.5,
+        "position_km": [
+          -3357.935178915319,
+          -4429.178271241991,
+          -5182.243087875612
+        ],
+        "velocity_km_s": [
+          5.876752960471554,
+          0.4367034707233936,
+          -4.169310881377691
+        ]
+      },
+      {
+        "elapsed_s": 64801.25,
+        "position_km": [
+          6890.310889028678,
+          1922.9783622507866,
+          -2334.7604604557228
+        ],
+        "velocity_km_s": [
+          0.9605395835204381,
+          3.832898374459153,
+          6.126343053094542
+        ]
+      },
+      {
+        "elapsed_s": 86371.5,
+        "position_km": [
+          -1462.0333280924722,
+          3032.373889969508,
+          6722.0383398710455
+        ],
+        "velocity_km_s": [
+          -6.612316507936014,
+          -3.085941033839511,
+          -0.004646273877623023
+        ]
+      }
+    ]
+  }
+}

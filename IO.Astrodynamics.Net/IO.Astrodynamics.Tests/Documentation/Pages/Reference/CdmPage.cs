@@ -54,10 +54,24 @@ namespace DocumentationPageSamples.Reference;
 /// <summary>The C# examples of docs/reference/cdm.md, one method per block (#705).</summary>
 internal static class CdmPage
 {
-    // docs/reference/cdm.md, "Example"
-    internal static void Block01(EncounterCase encounter)
+    // docs/reference/cdm.md, "The text form (KVN)"
+    internal static void Block01(Cdm cdm)
     {
         #region docs/reference/cdm.md:1
+        // Inputs: cdm (Cdm)
+        string text = cdm.ToKvn();
+        cdm.Save("encounter.cdm", new CcsdsWriteOptions { Format = CcsdsFormat.Kvn });
+
+        // The form is told by what the document holds
+        Cdm fromText = Cdm.Parse(text);
+        Cdm fromFile = Cdm.Load("encounter.cdm");
+        #endregion
+    }
+
+    // docs/reference/cdm.md, "Example"
+    internal static void Block02(EncounterCase encounter)
+    {
+        #region docs/reference/cdm.md:2
         // Inputs: encounter (EncounterCase)
         var cdm = encounter.ToCdm(new CdmExportOptions
         {
@@ -74,9 +88,9 @@ internal static class CdmPage
     }
 
     // docs/reference/cdm.md, "Ingest"
-    internal static void Block02(Cdm cdm)
+    internal static void Block03(Cdm cdm)
     {
-        #region docs/reference/cdm.md:2
+        #region docs/reference/cdm.md:3
         // Inputs: cdm (Cdm)
         StateVector object1 = cdm.ToStateVector(CdmObjectRole.Object1);
         StateVector object2 = cdm.ToStateVector(CdmObjectRole.Object2);
