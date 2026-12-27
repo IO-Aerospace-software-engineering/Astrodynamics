@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.4.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.4.0` |
+| NuGet (`IO.Astrodynamics`) | `13.5.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.5.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.5.0
 
-Not published yet. Changes since 13.4.0: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`, with the same values, and a message in `J2000` is read as `EME2000`. The only results that change are those read from an OPM, an OMM or an OEM in `J2000`, marked **Breaking** below.
+Published on 2026-12-27. Changes since 13.4.0: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`, with the same values, and a message in `J2000` is read as `EME2000`. No public member is removed or renamed; `OemExportOptions.ReferenceFrame` becomes nullable. The only results that change are those read from an OPM, an OMM or an OEM in `J2000`; that change and those of the names are marked **Breaking** below. Nothing changes in the propagation, and the CLI has no other change than its version.
 
 **Added**
 
@@ -72,6 +72,12 @@ Not published yet. Changes since 13.4.0: the OPM and the OEM of an orbit about t
 **Fixed**
 
 - **A CCSDS message in J2000 is read as EME2000** ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27): `Opm.ToStateVector`, `ToSpacecraft` and `GetManeuvers`, `Omm.ToMeanElements`, `Oem.GetStateVector` and `OemSegment.ToStateVectors` turn to the ICRF the values given in `J2000`, which CCSDS 502.0-B-3 (annex D) defines as the mean equator and equinox of J2000, where they read them as given, so such a state moves by up to 0.8 m in LEO and 4.7 m in GEO; the text of the message is kept, the validators give a warning for a `REF_FRAME` in `J2000`, and `J2000` stays the ICRF in the code, as in SPICE ([The two meanings of J2000](../reference/frames.md#the-two-meanings-of-j2000)). **Breaking**: in an OPM that this library wrote before 11.0.0, whose values are in the ICRF, replace `J2000` by `GCRF`, or by `ICRF` about another centre than the Earth, in `REF_FRAME` and in each `MAN_REF_FRAME`; code that builds a message gives `GCRF` or `ICRF` as its frame, never `Frame.Name`, which is `J2000` for `Frame.ICRF`.
+
+**Known limitations**
+
+- Those of [13.4.0](#1340).
+- **The raw `SpiceApi.WriteEphemeris` refuses states in `Frame.GCRF`** ([#1105](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1105)): it throws `SpiceException`; give it the same states in `Frame.ICRF`. `Spacecraft.WriteEphemeris` is not concerned.
+- **The XML of an OPM, an OMM or a CDM written by `Save` begins with a byte order mark** ([#1106](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1106)): Orekit and this library read it, ccsds-ndm does not; for such a reader, `File.WriteAllText(path, message.ToXml())` writes none.
 
 ### 13.4.0
 
