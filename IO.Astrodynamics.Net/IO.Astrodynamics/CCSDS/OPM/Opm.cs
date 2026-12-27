@@ -259,8 +259,8 @@ public class Opm
     /// covariance by the frame bias of IAU 2006 (23.147 mas: 0.76 m at 6 778 km, 4.73 m at 42 164 km). Before 13.4.0 its
     /// values were returned as given, the bias ignored. <c>J2000</c> is <c>EME2000</c> in a message (CCSDS 502.0-B-3, annex D),
     /// not the ICRF that SPICE names so: before 13.5.0 its values were returned as given, and an OPM this library wrote before
-    /// 11.0.0, which names <c>J2000</c> a state in the ICRF, is now moved by the same distance until its <c>REF_FRAME</c> is
-    /// edited to <c>GCRF</c> or <c>ICRF</c> (#1104).
+    /// 11.0.0, which names <c>J2000</c> a state in the ICRF, is now moved by the same distance until its <c>REF_FRAME</c>, and
+    /// each <c>MAN_REF_FRAME</c> for its maneuvers, is edited to <c>GCRF</c> or <c>ICRF</c> (#1104).
     /// </para>
     /// <para>
     /// The covariance is in the frame of the state returned, whatever its <c>COV_REF_FRAME</c>

@@ -395,11 +395,13 @@ same positions within 0.04 mm. Before 13.5.0 the library did not turn the values
 LEO state and 4.5 m for a GEO one of the tests.
 
 `Metadata.ReferenceFrame` keeps the text `J2000`, which the writer writes back. The validators give a warning for a `REF_FRAME` in
-`J2000`, which the list of frame names of CCSDS does not hold: the message is valid.
+`J2000`, which is not in the set of names of section 3.2.3.3, and say nothing of the name in a `COV_REF_FRAME` or a `MAN_REF_FRAME`: the message is
+valid.
 
 - **An OPM written by this library before 11.0.0** has the name `J2000` and values in the ICRF
   ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)). It is now read as EME2000, so its state moves by up to
-  0.8 m in LEO and 4.7 m in GEO. Replace `J2000` by `GCRF` about the Earth, or by `ICRF` about another centre, in its `REF_FRAME`.
+  0.8 m in LEO and 4.7 m in GEO, and the delta-V of its maneuvers turns by 23 mas. Replace `J2000` by `GCRF` about the Earth, or by
+  `ICRF` about another centre, in its `REF_FRAME` and in each `MAN_REF_FRAME`.
 - **Never give `Frame.Name` as the frame of a message.** For `Frame.ICRF` it is `J2000`. Give `GCRF` or `ICRF`, or let
   `Opm.CreateFromStateVector`, `Spacecraft.ToOpm` and `Spacecraft.ToOem` choose the name.
 

@@ -437,7 +437,7 @@ public class CcsdsEme2000Tests
                     }
 
                     var message = Assert.Single(messages);
-                    Assert.All((string[])["J2000", "EME2000", "23 mas", "before 11.0.0", "GCRF or ICRF"], text => Assert.Contains(text, message));
+                    Assert.All((string[])["J2000", "EME2000", "23 mas", "before 11.0.0", "GCRF or ICRF", "each MAN_REF_FRAME"], text => Assert.Contains(text, message));
                 }
             }
         }

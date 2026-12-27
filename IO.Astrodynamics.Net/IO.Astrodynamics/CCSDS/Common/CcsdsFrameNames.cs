@@ -42,11 +42,11 @@ internal static class CcsdsFrameNames
 
     /// <summary>
     /// The warning of the validators on a <c>REF_FRAME</c> of <c>J2000</c> (<see cref="IsJ2000"/>), which is read: the OPMs this
-    /// library wrote before 11.0.0 have this name on values in the ICRF (#339, #1104).
+    /// library wrote before 11.0.0 have this name on values in the ICRF, in their <c>MAN_REF_FRAME</c> too, which gets no warning of its own (#339, #1104).
     /// </summary>
     internal const string J2000Warning =
-        "Reference frame 'J2000' is read as EME2000, 23 mas from the ICRF. A message whose values are on the axes of the ICRF, " +
-        "as an OPM written by this library before 11.0.0, must name GCRF or ICRF.";
+        "Reference frame 'J2000' is read as EME2000, 23 mas from the ICRF. A message whose values are on the axes of the ICRF " +
+        "must name GCRF or ICRF: an OPM written by this library before 11.0.0, in REF_FRAME and in each MAN_REF_FRAME.";
 
     // SPICE's name of the ICRF, and another name of EME2000 in a message
     private const string J2000 = "J2000";

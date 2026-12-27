@@ -244,9 +244,9 @@ and `GCRF` are read as given. See [ICRF, GCRF And EME2000](frames.md#icrf-gcrf-a
 
 `J2000` is another name of `EME2000` in a message, in `REF_FRAME`, `COV_REF_FRAME` and `MAN_REF_FRAME`: CCSDS 502.0-B-3 (annex D)
 defines it as the "Earth Mean Equator and Equinox of J2000". `Metadata.ReferenceFrameEnum` is `EME2000`, the values are
-turned the same way, and the validator gives a warning ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27; before 13.5.0 they were read as given). An OPM
+turned the same way, and the validator gives a warning for a `REF_FRAME` in `J2000` ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27; before 13.5.0 they were read as given). An OPM
 that this library wrote before 11.0.0 says `J2000` over values in the ICRF: replace the name by `GCRF`, or by `ICRF` about another centre than the
-Earth, before reading it. In the code, `J2000` stays the SPICE name of the ICRF ([The two meanings of
+Earth, in `REF_FRAME` and in each `MAN_REF_FRAME`, before reading it. In the code, `J2000` stays the SPICE name of the ICRF ([The two meanings of
 J2000](frames.md#the-two-meanings-of-j2000)).
 
 ### The covariance
