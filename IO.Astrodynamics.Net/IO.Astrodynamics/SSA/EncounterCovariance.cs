@@ -98,7 +98,8 @@ internal sealed record EncounterCovariance(Matrix? CovarianceInertial, TimeSpan?
 /// <para>
 /// The covariance is propagated when the options are given, the participant comes with an RK7(8) solution that covers
 /// the encounter epoch, and either that solution propagated the covariance, read as it is, or the initial state of the
-/// participant carries a covariance at the start of the solution: the variational equations are then replayed along its
+/// participant carries a covariance at the start of the solution, or at the epoch of the state the solution was propagated
+/// from (<see cref="PropagationOptions.CarryInitialState"/>): the variational equations are then replayed along its
 /// steps, once, up to the last encounter epoch of the analysis (<see cref="VariationalReplay"/>). The covariance is
 /// evaluated at the final encounter epoch only, never during the search.
 /// </para>
@@ -157,9 +158,9 @@ internal sealed class EncounterCovarianceResolver
         // An initial covariance at another epoch, or one that cannot be propagated nor remediated: held in RTN. P0 in the
         // frame of the propagation: an osculating TEME state is propagated in ICRF (#675)
         if (_participant.InitialOrbitalParameters is not StateVector { Covariance: not null } ||
-            PropagatorBase.InertialInitialOrbit(_participant.InitialOrbitalParameters, _solution.Segments[0].BaseEpoch)
+            PropagatorBase.InertialInitialOrbit(_participant.InitialOrbitalParameters, CovarianceEpochOf(_solution))
                 is not StateVector { Covariance: not null } initial ||
-            initial.Epoch.ToTdb() != _solution.Segments[0].BaseEpoch ||
+            initial.Epoch.ToTdb() != CovarianceEpochOf(_solution) ||
             !ResolveInitialCovariance(initial))
             return null;
 
@@ -186,6 +187,10 @@ internal sealed class EncounterCovarianceResolver
 
         return _replayed;
     }
+
+    // The epoch the covariance of a propagation counts from: that of the state it was given (CarryInitialState), or its start
+    private static Time CovarianceEpochOf(PropagationSolution solution) =>
+        solution.StateEpoch ?? solution.Segments[0].BaseEpoch;
 
     // P0 as the propagation takes it, or, when rounding made it indefinite (the propagation would reject it), remediated by
     // eigenvalue clipping (decision of S. Guillet, 2026-10-18, H3 review of step 10, N2); false when it is not one that

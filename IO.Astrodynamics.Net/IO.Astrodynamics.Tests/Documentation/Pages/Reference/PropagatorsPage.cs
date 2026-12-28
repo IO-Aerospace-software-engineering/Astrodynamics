@@ -147,10 +147,37 @@ internal static class PropagatorsPage
         #endregion
     }
 
-    // docs/reference/propagators.md, "Going back in time"
+    // docs/reference/propagators.md, "A state inside the window"
     internal static void Block05(StateVector state)
     {
         #region docs/reference/propagators.md:5
+        // Inputs: state (StateVector)
+        // The object of an alert, whose state is dated of the closest approach, and an avoidance burn 12 hours before it
+        var spacecraft = new Spacecraft(-2003, "OBJECT", 450.0, state, sectionalArea: 4.0, dragCoefficient: 2.2);
+        var tank = spacecraft.AddFuelTank(new FuelTank("TANK", 50.0, 50.0));
+        var engine = spacecraft.AddEngine(new Engine("ENGINE", 220.0, 0.01, tank));
+        spacecraft.SetManeuvers(new DeltaVManeuver(state.Epoch.AddHours(-12.0), new Vector3(0.0, 0.1, 0.0), DeltaVAxes.Rtn, engine));
+
+        // A day before the state and a day after it, in one propagation
+        var window = new Window(state.Epoch.AddDays(-1.0), state.Epoch.AddDays(1.0));
+        var solution = spacecraft.Propagate(window, new PropagationOptions
+        {
+            CarryInitialState = true,
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
+            ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
+            Geopotential = GeopotentialModelParameters.Egm2008(20),
+            AtmosphericDrag = true,
+            SolarRadiationPressure = true
+        });
+        double moved = (solution.GetStateVector(state.Epoch).Position - state.Position).Magnitude();
+        Console.WriteLine($"{moved:F0} m away from the state given, by the burn");
+        #endregion
+    }
+
+    // docs/reference/propagators.md, "Going back in time"
+    internal static void Block06(StateVector state)
+    {
+        #region docs/reference/propagators.md:6
         // Inputs: state (StateVector)
         var options = new PropagationOptions
         {
@@ -175,9 +202,9 @@ internal static class PropagatorsPage
     }
 
     // docs/reference/propagators.md, "Cancellation"
-    internal static void Block06(Spacecraft spacecraft, Window window)
+    internal static void Block07(Spacecraft spacecraft, Window window)
     {
-        #region docs/reference/propagators.md:6
+        #region docs/reference/propagators.md:7
         // Inputs: spacecraft (Spacecraft), window (Window)
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try

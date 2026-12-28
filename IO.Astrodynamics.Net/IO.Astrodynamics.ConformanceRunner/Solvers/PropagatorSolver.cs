@@ -20,7 +20,9 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// The framework integrates about the Earth over the TT seconds between the instants of the window and about the Moon,
 /// Mars and the Sun over its TDB seconds (#501), the time arguments of the suite (spec.md section 12.1). The final state
 /// is read at the end of the window as the case tags it, the instant of the end whatever its frame. A window that ends
-/// before it starts is propagated back in time (<c>Spacecraft.PropagateBackward</c>), its final state the earliest.
+/// before it starts is propagated back in time (<c>Spacecraft.PropagateBackward</c>), its final state the earliest. A
+/// state dated inside its window is that of the object without the burn of the case, made before that date: it is carried
+/// back to the burn, then forwards with it (<see cref="PropagationOptions.CarryInitialState"/>).
 /// </remarks>
 public class PropagatorSolver : ICategorySolver
 {
@@ -60,7 +62,8 @@ public class PropagatorSolver : ICategorySolver
         ThirdBodies = propagationCase.Bodies,
         AtmosphericDrag = propagationCase.Drag,
         SolarRadiationPressure = propagationCase.SolarRadiationPressure,
-        CovariancePropagation = covariancePropagation ?? CovariancePropagationOptions.None
+        CovariancePropagation = covariancePropagation ?? CovariancePropagationOptions.None,
+        CarryInitialState = propagationCase.Burn != null
     };
 
     public Dictionary<string, object> Solve(CaseInput caseInput)

@@ -491,7 +491,9 @@ gives the implementation, the tests and the citation status of each equation.
   as `ApogeeHeightManeuver` does at its perigee, removes part of the deviation: in the eclipsing LEO case of the
   validation, Φ after the burn differs from that of the retargeted maneuver by 0.23 to 0.48 per block (Φ against the
   open-loop reference: 3.2e-8 at most per block).
-- **P0 at the start of the window.** `Propagate` does not carry a covariance from another epoch. From a later one,
+- **P0 at the start of the window.** By default, `Propagate` does not carry a covariance from another epoch. With
+  `PropagationOptions.CarryInitialState` it takes the covariance at the date of the state, whatever that date, and Φ and Ψ count
+  from there in both directions ([A state inside the window](propagators.md#a-state-inside-the-window)). From a later one,
   `Spacecraft.PropagateBackward` carries the state and its covariance back to the start, P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ with Φ and
   Ψ counted from the epoch of the state, without process noise ([Going back in time](propagators.md#going-back-in-time)). A
   covariance carried there and back over 3 days comes within 3e-5 of its standard deviations in LEO at the default tolerance.

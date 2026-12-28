@@ -85,7 +85,8 @@ cases (see [Lot 6](#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)),
 cases (see [The Trajectory Message](#the-trajectory-message-oem)), with 12 more maneuver cases before it
 ([conformance-tests#36](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/36)): 220 cases in 20 categories on the branch of
 [conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), which the runner passes (Release, Linux, 2026-12-26). `propagator` 019, back in time
-([conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39)), is the 221st (see [The Propagation Back In Time](#the-propagation-back-in-time)).
+([conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39)), is the 221st (see [The Propagation Back In Time](#the-propagation-back-in-time)), and 020, a state dated inside its window
+([conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40)), the 222nd (see [A State Inside The Window](#a-state-inside-the-window)).
 Nine harnesses run the cases:
 
 - the conformance runner `IO.Astrodynamics.ConformanceRunner` runs every case and writes a report,
@@ -101,10 +102,10 @@ Nine harnesses run the cases:
   from the runner's (NAIF's `earth_000101_270122_261026.bpc` since conformance-tests#24); its
   `SOURCE` file records the suite commit, d4e9905 (2026-10-27). The test prints one `MEASURE` line
   per output: the delta, the tolerance and their ratio;
-- `Lot2CaseTests` runs the runner on the 13 propagator cases of lot 2 and on 019, back in time, copied into `Fixture/Lot2` by
+- `Lot2CaseTests` runs the runner on the 13 propagator cases of lot 2, on 019, back in time, and on 020, a state dated inside its window, copied into `Fixture/Lot2` by
   `tools/conformance/sync_fixture.py --lot 2` with the data files that differ from the runner's and
   from `Fixture/Lot1` (the lunar and Martian fields, the Mars cut, `moon_assoc_pa.tf`); its `SOURCE`
-  records the suite commit, e351fd1 of the branch of [conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39) (2026-12-28). It prints the same
+  records the suite commit, 0a2e313 of the branch of [conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40) (2026-12-28). It prints the same
   `MEASURE` lines, which the CI logs carry on the three platforms;
 - `Lot3CaseTests` runs the runner on the 19 maneuver and lambert cases of lot 3, copied into `Fixture/Lot3` by
   `tools/conformance/sync_fixture.py --lot 3`, whose data files are all the runner's or `Fixture/Lot1`'s; its `SOURCE`
@@ -834,6 +835,39 @@ cd IO.Astrodynamics.Net
 dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj \
     --filter "FullyQualifiedName~Conformance00" --logger "console;verbosity=detailed"
 ```
+
+### A State Inside The Window
+
+`PropagationOptions.CarryInitialState` ([A state inside the window](../reference/propagators.md#a-state-inside-the-window)) is
+compared with GMAT R2026a and Orekit 13.1.9 on the four orbits of [the next section](#the-propagation-back-in-time), its forces and its
+constants: one solution over 7 days on each side of the date of the state, with a burn of 0.37 m/s made 12 hours before that date.
+The references carry the state back to the burn, apply it, then go forwards. The distance in m from the date of the state on, RK7(8) at
+1e-12 (`CarriedInitialStateReferenceTests`; Linux, 2026-12-28; `tools/backward_reference`):
+
+| Orbit | Forces | GMAT, date of the state | GMAT, 1 day after | GMAT, 7 days after | Orekit, date of the state | Orekit, 7 days after |
+|-------|--------|------|------|------|------|------|
+| LEO, 420 km | without S and D | 0.001 | 0.010 | 0.030 | 0.001 | 0.065 |
+| LEO, 420 km | S | 0.003 | 0.015 | 0.052 | 0.000 | 0.128 |
+| LEO, 420 km | S, D | 0.006 | 0.044 | 0.771 | – | – |
+| Sun-synchronous, 700 km | without S and D | 0.005 | 0.005 | 0.036 | 0.001 | 0.049 |
+| Sun-synchronous, 700 km | S | 0.002 | 0.004 | 0.036 | 0.001 | 0.048 |
+| Sun-synchronous, 700 km | S, D | 0.002 | 0.001 | 0.015 | – | – |
+| GEO | S | – | – | – | 0.000 | 0.003 |
+| GEO | S, D | 0.002 | 0.030 | 0.159 | – | – |
+| Eccentric (e = 0.72) | S | – | – | – | 0.000 | 0.015 |
+| Eccentric (e = 0.72) | S, D | 0.008 | 0.021 | 0.083 | – | – |
+
+- Before the burn, the distances are those of the way back below, a few centimetres more or less: the past goes back from the burn.
+- At 1e-10, the tolerance advised for a state a week away from the start, the position at the date of the state is within 5.3 cm of
+  GMAT's with every force.
+- The covariance 6 hours after the date of the state, carried through the burn, agrees with Orekit's within 2.4e-8 of the product of its
+  standard deviations; the probability of an encounter there, with an object known at the same date, within 5.7e-7 (Patera 2005 in
+  Orekit, relative), and the miss of 120 m within 2.3 mm.
+- To the last bit, the solution is that of `PropagateBackward` then `Propagate` from the date where they meet, in its states and its
+  covariance (`CarriedInitialStateTests`).
+- The conformance case `propagator_48h_sso700_grav10_burn_020` ([conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40)),
+  a state at the middle of a window of 48 hours with a burn 12 hours before it, is 17 mm and 0.023 mm/s from GMAT's golden for
+  tolerances of 2 m and 2 mm/s (the largest component; Release, Linux, 2026-12-28).
 
 ### The Propagation Back In Time
 

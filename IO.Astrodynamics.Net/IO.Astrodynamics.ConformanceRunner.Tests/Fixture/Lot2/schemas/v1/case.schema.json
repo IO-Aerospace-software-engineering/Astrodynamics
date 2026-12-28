@@ -201,6 +201,16 @@
           ]
         },
         "propagation_window":  { "$ref": "#/$defs/search_window" },
+        "burn": {
+          "description": "An impulsive burn between the start of the window and the epoch, whose state is that of the object without it (spec.md section 12.1).",
+          "type": "object",
+          "properties": {
+            "epoch":        { "$ref": "#/$defs/tagged_epoch" },
+            "delta_v_km_s": { "$ref": "#/$defs/vec3" }
+          },
+          "required": ["epoch", "delta_v_km_s"],
+          "additionalProperties": false
+        },
         "central_body":        { "type": "string" },
         "geopotential_degree": { "type": "integer", "minimum": 0 },
         "geopotential_model":  { "type": "string" },

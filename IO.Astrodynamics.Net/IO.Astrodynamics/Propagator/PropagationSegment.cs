@@ -53,6 +53,12 @@ public sealed class PropagationSegment
     internal ForceEvaluationContext? Context { get; set; }
 
     /// <summary>
+    /// The dynamics that computed the segment when they are not those of its solution (<see cref="PropagationSolution.DynamicsOf"/>):
+    /// the past of <see cref="PropagationOptions.CarryInitialState"/>, integrated back in time; null otherwise.
+    /// </summary>
+    internal PropagationDynamics Dynamics { get; set; }
+
+    /// <summary>
     /// The variational data of the segment, when the propagation integrates the variational equations; null otherwise.
     /// </summary>
     internal VariationalSegmentData Variational { get; set; }
@@ -116,6 +122,14 @@ public sealed class PropagationSegment
     // The seconds of the time argument between the ends of a segment run back in time
     private double _backwardDuration;
 
+    /// <summary>The seconds of the time argument between the ends of a segment run back in time, zero for one run
+    /// forwards.</summary>
+    internal double BackwardDuration => _backwardDuration;
+
+    /// <summary>The segment as its run integrated it, from the start of that run: <see cref="Backward"/> for a run back in
+    /// time, itself for a run forwards.</summary>
+    internal PropagationSegment Integrated => Backward ?? this;
+
     /// <summary>
     /// The seconds before the base of <see cref="Backward"/> of <paramref name="t"/>, seconds after the base of this
     /// segment: zero at its end or after it, and past the last step at its start or before it, so that the two ends read
@@ -127,8 +141,8 @@ public sealed class PropagationSegment
 
     /// <summary>
     /// The segment of a run back in time in the order of time: from <paramref name="start"/>, the end of the run, to the
-    /// base of <paramref name="backward"/>, <paramref name="duration"/> seconds of the time argument later, each step the
-    /// one computed with its ends exchanged.
+    /// base of <paramref name="backward"/>, <paramref name="duration"/> seconds of the time argument later
+    /// (<see cref="BackwardDuration"/>), each step the one computed with its ends exchanged.
     /// </summary>
     internal static PropagationSegment InOrderOfTime(PropagationSegment backward, in Time start, double duration)
     {

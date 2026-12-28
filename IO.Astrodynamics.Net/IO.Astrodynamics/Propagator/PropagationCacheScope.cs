@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Propagator;
 /// <para>
 /// Two caches are the same when they are built from the same instances (the bodies, in their order, with their
 /// aberrations, the observer and the frame, compared by reference), over the same window (its two labels) at the same
-/// grid step: a cache is a function of those, its grid read through those instances and the provider each reads, and its
+/// grid step, with the same earlier cache (<see cref="PropagationEphemerisCache.Earlier"/>): a cache is a function of those, its grid read through those instances and the provider each reads, and its
 /// reads outside the grid through the instances of the propagation that built it, which are the same. The points are
 /// read only when the cache is built, its orientation grid once, published by compare-exchange, so a cache is read only
 /// after it is built and serves any number of threads. The kernel pool is that of the call, as for one propagator reused
@@ -38,10 +38,10 @@ internal sealed class PropagationCacheScope
     private readonly List<OrientationEntry> _orientationCaches = new();
 
     private sealed record EphemerisEntry(Window Window, (CelestialItem Body, Aberration Aberration)[] Bodies,
-        ILocalizable Observer, Frame Frame, TimeSpan GridStep, PropagationEphemerisCache Cache);
+        ILocalizable Observer, Frame Frame, TimeSpan GridStep, PropagationEphemerisCache Earlier, PropagationEphemerisCache Cache);
 
     private sealed record OrientationEntry(Window Window, Frame Frame, TimeSpan GridStep,
-        PropagationFrameOrientationCache Cache);
+        PropagationFrameOrientationCache Earlier, PropagationFrameOrientationCache Cache);
 
     /// <summary>
     /// The ephemeris cache of these inputs (those of the constructor of <see cref="PropagationEphemerisCache"/>): the one
@@ -49,11 +49,11 @@ internal sealed class PropagationCacheScope
     /// </summary>
     internal PropagationEphemerisCache EphemerisCache(in Window window,
         IReadOnlyList<(CelestialItem Body, Aberration Aberration)> bodies, ILocalizable observer, Frame frame,
-        TimeSpan gridStep)
+        TimeSpan gridStep, PropagationEphemerisCache earlier = null)
     {
         lock (_gate)
         {
-            if (FindEphemerisCache(window, bodies, observer, frame, gridStep) is { } held)
+            if (FindEphemerisCache(window, bodies, observer, frame, gridStep, earlier) is { } held)
                 return held;
         }
 
@@ -64,13 +64,13 @@ internal sealed class PropagationCacheScope
             entries[i] = bodies[i];
         }
 
-        var built = new PropagationEphemerisCache(window, entries, observer, frame, gridStep);
+        var built = new PropagationEphemerisCache(window, entries, observer, frame, gridStep) { Earlier = earlier };
         lock (_gate)
         {
-            if (FindEphemerisCache(window, bodies, observer, frame, gridStep) is { } published)
+            if (FindEphemerisCache(window, bodies, observer, frame, gridStep, earlier) is { } published)
                 return published;
 
-            _ephemerisCaches.Add(new EphemerisEntry(window, entries, observer, frame, gridStep, built));
+            _ephemerisCaches.Add(new EphemerisEntry(window, entries, observer, frame, gridStep, earlier, built));
             return built;
         }
     }
@@ -79,31 +79,34 @@ internal sealed class PropagationCacheScope
     /// The orientation cache of <paramref name="frame"/> over <paramref name="window"/> (the inputs of the constructor of
     /// <see cref="PropagationFrameOrientationCache"/>): the one the scope holds, or a new one, then held. Its grid is read at its first read, or by <see cref="PropagationFrameOrientationCache.ReadGrid"/>, once.
     /// </summary>
-    internal PropagationFrameOrientationCache OrientationCache(in Window window, Frame frame, TimeSpan gridStep)
+    internal PropagationFrameOrientationCache OrientationCache(in Window window, Frame frame, TimeSpan gridStep,
+        PropagationFrameOrientationCache earlier = null)
     {
         lock (_gate)
         {
             foreach (var entry in _orientationCaches)
             {
-                if (SameWindow(entry.Window, window) && ReferenceEquals(entry.Frame, frame) && entry.GridStep == gridStep)
+                if (SameWindow(entry.Window, window) && ReferenceEquals(entry.Frame, frame) && entry.GridStep == gridStep &&
+                    ReferenceEquals(entry.Earlier, earlier))
                     return entry.Cache;
             }
 
             // The constructor reads nothing: the grid is read at the first read of the cache
-            var cache = new PropagationFrameOrientationCache(window, frame, gridStep);
-            _orientationCaches.Add(new OrientationEntry(window, frame, gridStep, cache));
+            var cache = new PropagationFrameOrientationCache(window, frame, gridStep) { Earlier = earlier };
+            _orientationCaches.Add(new OrientationEntry(window, frame, gridStep, earlier, cache));
             return cache;
         }
     }
 
     private PropagationEphemerisCache FindEphemerisCache(in Window window,
         IReadOnlyList<(CelestialItem Body, Aberration Aberration)> bodies, ILocalizable observer, Frame frame,
-        TimeSpan gridStep)
+        TimeSpan gridStep, PropagationEphemerisCache earlier)
     {
         foreach (var entry in _ephemerisCaches)
         {
             if (SameWindow(entry.Window, window) && ReferenceEquals(entry.Observer, observer) &&
-                ReferenceEquals(entry.Frame, frame) && entry.GridStep == gridStep && SameBodies(entry.Bodies, bodies))
+                ReferenceEquals(entry.Frame, frame) && entry.GridStep == gridStep &&
+                ReferenceEquals(entry.Earlier, earlier) && SameBodies(entry.Bodies, bodies))
                 return entry.Cache;
         }
 

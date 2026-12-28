@@ -8,9 +8,11 @@ using IO.Astrodynamics.Body;
 using IO.Astrodynamics.ConformanceRunner.Models;
 using IO.Astrodynamics.ConformanceRunner.Solvers;
 using IO.Astrodynamics.ConformanceRunner.Utilities;
+using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 using Xunit;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -36,7 +38,8 @@ public class PropagationCaseTests
 
     // A case as the runner reads it from its inputs.yaml
     private static CaseInput Parse(string orbit, string geopotential, string bodies, string forces, string spacecraft = "",
-        string centralBody = "Earth", string start = "2021-03-20T12:00:00.000 UTC", string end = "2021-03-20T18:00:00.000 UTC")
+        string centralBody = "Earth", string start = "2021-03-20T12:00:00.000 UTC", string end = "2021-03-20T18:00:00.000 UTC",
+        string epoch = null)
     {
         var yaml = $$"""
                      id: "propagation_case_test"
@@ -50,7 +53,7 @@ public class PropagationCaseTests
                        reference_frame: "ICRF"
                        time_scale: "UTC"
                      inputs:
-                       epoch: "{{start}}"
+                       epoch: "{{epoch ?? start}}"
                        orbit:
                      {{orbit}}
                        propagation_window:
@@ -195,6 +198,57 @@ public class PropagationCaseTests
         Assert.Equal(UnitConversion.MSToKmS(first.Velocity.X), computed["final_vx_km_s"]);
         Assert.Equal(UnitConversion.MSToKmS(first.Velocity.Y), computed["final_vy_km_s"]);
         Assert.Equal(UnitConversion.MSToKmS(first.Velocity.Z), computed["final_vz_km_s"]);
+    }
+
+    // A burn of 0.37 m/s, 2 hours after the start of the window
+    private const string Burn = """
+                                  burn:
+                                    epoch: "2021-03-20T14:00:00.000 UTC"
+                                    delta_v_km_s: [0.0001, 0.0002, -0.0003]
+                                """;
+
+    [Fact]
+    public void PropagatorSolver_OnAStateDatedAfterTheBurn_CarriesItBackToTheBurn()
+    {
+        // Arrange: a state dated at the middle of its window, and the same run in two parts: back to the burn, the delta-V
+        // of the case in m/s added there, forwards to the end
+        const string middle = "2021-03-20T15:00:00.000 UTC";
+        CaseInput Case(string burn) => Parse(KeplerianOrbit, Geopotential10, "[\"Moon\", \"Sun\"]", NoForces, burn, epoch: middle);
+        // The burn is made at its TDB label, as the dates of a run: a UTC label of it can be a tick beside, 0.75 mm of the orbit
+        var date = EpochParser.Parse("2021-03-20T14:00:00.000 UTC").ToTdb();
+        var end = EpochParser.Parse("2021-03-20T18:00:00.000 UTC");
+        var reference = PropagationCase.Build(Case(""), KernelsPath);
+        var options = PropagatorSolver.Options(reference);
+        var before = reference.Spacecraft.PropagateBackward(date, options).GetStateVector(date);
+        var after = new StateVector(before.Position, before.Velocity + new Vector3(0.1, 0.2, -0.3), before.Observer, date, before.Frame);
+        var expected = new Body.Spacecraft.Spacecraft(-998, "TwoParts", 100.0, after).Propagate(new Window(date, end), options).GetStateVector(end);
+
+        // Act
+        var propagationCase = PropagationCase.Build(Case(Burn), KernelsPath);
+        var computed = new PropagatorSolver(null, KernelsPath).Solve(Case(Burn));
+
+        // Assert: the burn is the plan of the spacecraft, and the final states are the same within the rounding of the sum
+        Assert.NotNull(propagationCase.Burn);
+        Assert.Same(propagationCase.Burn, Assert.Single(propagationCase.Spacecraft.Maneuvers));
+        Assert.True(PropagatorSolver.Options(propagationCase).CarryInitialState);
+        Assert.False(options.CarryInitialState);
+        Assert.Equal(UnitConversion.MToKm(expected.Position.X), (double)computed["final_x_km"], 1e-8);
+        Assert.Equal(UnitConversion.MToKm(expected.Position.Y), (double)computed["final_y_km"], 1e-8);
+        Assert.Equal(UnitConversion.MToKm(expected.Position.Z), (double)computed["final_z_km"], 1e-8);
+        Assert.Equal(UnitConversion.MSToKmS(expected.Velocity.X), (double)computed["final_vx_km_s"], 1e-11);
+        Assert.Equal(UnitConversion.MSToKmS(expected.Velocity.Y), (double)computed["final_vy_km_s"], 1e-11);
+        Assert.Equal(UnitConversion.MSToKmS(expected.Velocity.Z), (double)computed["final_vz_km_s"], 1e-11);
+    }
+
+    [Fact]
+    public void ABurnWithDragOrSrp_IsAnError()
+    {
+        // Arrange: the suite gives a burn no change of mass
+        var caseInput = Parse(KeplerianOrbit, Geopotential10, "[\"Moon\", \"Sun\"]", DragAndSrp, Spacecraft + "\n" + Burn);
+
+        // Act and assert
+        var exception = Assert.Throws<InvalidOperationException>(() => PropagationCase.Build(caseInput, KernelsPath));
+        Assert.Contains("burn", exception.Message);
     }
 
     [Fact]

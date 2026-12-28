@@ -93,6 +93,15 @@ public static class InputParser
             })
         };
 
+        if (inputs.TryGetValue("burn", out var burnObj) && burnObj is Dictionary<object, object> burn)
+        {
+            result.Burn = new BurnInputs
+            {
+                Epoch = burn["epoch"]?.ToString(),
+                DeltaVKmS = ((List<object>)burn["delta_v_km_s"]).ConvertAll(ToDouble).ToArray()
+            };
+        }
+
         var bodies = inputs["perturbation_bodies"] as List<object>;
         result.PerturbationBodies = bodies?.ConvertAll(b => b.ToString()) ?? new List<string>();
 

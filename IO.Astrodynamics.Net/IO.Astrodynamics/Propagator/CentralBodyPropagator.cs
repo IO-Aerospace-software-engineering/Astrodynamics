@@ -27,7 +27,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     private readonly CelestialItem _centralBody;
 
     // Orientation cache of the central body frame, active on the propagating thread only (Frame.UseOrientationCache)
-    private readonly PropagationFrameOrientationCache _orientationCache;
+    private PropagationFrameOrientationCache _orientationCache;
 
     /// <summary>
     /// A central-body propagator of the settings of <paramref name="options"/> (R06 of #668): the integrator, the output
@@ -88,21 +88,24 @@ public partial class CentralBodyPropagator : PropagatorBase
 
     // The options constructors once the settings are resolved and the integrator claimed (PlanOptions)
     private CentralBodyPropagator(in Window window, Spacecraft spacecraft, OptionsPlan plan)
-        : this(window, spacecraft, plan.Integrator, plan.Forces)
+        : this(window, spacecraft, plan.Integrator, plan.Forces, plan.Carry)
     {
         EnableCovariancePropagation(plan.CovariancePropagation);
         RequireStorableSteps("options");
+        _carry?.RequireStorableSteps();
         ResolvedOptions = plan.Resolved;
         CovarianceAbsence = plan.CovarianceAbsence;
     }
 
     /// <summary>
     /// The resolved settings of an options constructor: the integrator, built and claimed, its forces, the covariance
-    /// options to enable (null for none), why the covariance is not propagated under Auto, and the settings reported on
-    /// the solution.
+    /// options to enable (null for none), why the covariance is not propagated under Auto, the settings reported on
+    /// the solution, and what carries the initial state to the run (<see cref="PropagationOptions.CarryInitialState"/>, null
+    /// when the state is that of the start of the window or is moved there by two-body motion).
     /// </summary>
     private sealed record OptionsPlan(Integrator Integrator, ForceModelPlan Forces,
-        CovariancePropagationOptions CovariancePropagation, string CovarianceAbsence, PropagationOptions Resolved);
+        CovariancePropagationOptions CovariancePropagation, string CovarianceAbsence, PropagationOptions Resolved,
+        CarriedState Carry);
 
     /// <summary>
     /// Resolves <paramref name="options"/> for <paramref name="spacecraft"/>: checks the settings and the inputs, then
@@ -119,6 +122,7 @@ public partial class CentralBodyPropagator : PropagatorBase
         ValidateInertialFrame(spacecraft);
         ValidateOsculatingInitialOrbit(spacecraft);
         var centralBody = ResolveCentralBody(spacecraft);
+        var carry = CarriedState.For(window, spacecraft, options, scenarioBodies, caches);
 
         var (runGeopotential, geopotential) = ResolveGeopotential(centralBody, options.Geopotential);
         var (runAtmosphere, atmosphere) = ResolveAtmosphere(centralBody, options.Atmosphere);
@@ -131,7 +135,8 @@ public partial class CentralBodyPropagator : PropagatorBase
         AddRadiationForces(forces, centralBody, spacecraft, options);
 
         var integrator = options.Integrator.CreateIntegrator();
-        var tdbStart = window.StartDate.ToTdb();
+        // The epoch the covariance is propagated from
+        var tdbStart = carry?.StateEpoch ?? window.StartDate.ToTdb();
         var (covariance, absence) = ResolveCovariance(spacecraft, tdbStart, integrator, options.CovariancePropagation);
         integrator.ClaimForForces();
 
@@ -143,7 +148,7 @@ public partial class CentralBodyPropagator : PropagatorBase
             CovariancePropagation = covariance ?? CovariancePropagationOptions.None
         };
         return new OptionsPlan(integrator, new ForceModelPlan(bodies, forces, caches), covariance, absence,
-            resolved);
+            resolved, carry);
     }
 
     /// <summary>
@@ -310,7 +315,7 @@ public partial class CentralBodyPropagator : PropagatorBase
         {
             return (default, $"the covariance of the initial orbital parameters is given at {initial.Epoch.ToTdb()}, and " +
                              $"the propagation starts at {tdbStart}: the propagator does not carry a covariance from " +
-                             "another epoch.");
+                             "another epoch. PropagationOptions.CarryInitialState carries the state and its covariance.");
         }
 
         return (covariance.Value, null);
@@ -332,10 +337,22 @@ public partial class CentralBodyPropagator : PropagatorBase
     {
         var integrator = options.Integrator.CreateIntegrator();
         var tdbStart = window.StartDate.ToTdb();
-        double duration = PropagationTimeArgument.For(spacecraft.InitialOrbitalParameters.Observer)
-            .SecondsBetween(tdbStart, window.EndDate.ToTdb());
-        RequireStorableSteps(integrator, duration, "options",
-            () => PropagatedVariationalDoublesPerStep(spacecraft, tdbStart, integrator, options));
+        var argument = PropagationTimeArgument.For(spacecraft.InitialOrbitalParameters.Observer);
+        var carry = CarriedState.For(window, spacecraft, options, null, null);
+        if (carry == null)
+        {
+            Require(argument.SecondsBetween(tdbStart, window.EndDate.ToTdb()), tdbStart);
+            return;
+        }
+
+        // The run that executes the plan, then the parts before it, as the constructor checks them
+        var pivot = carry.PivotOf(spacecraft).ToTdb();
+        Require(argument.SecondsBetween(pivot, window.EndDate.ToTdb()), carry.StateEpoch);
+        Require(System.Math.Abs(argument.SecondsBetween(carry.StateEpoch, pivot)), carry.StateEpoch);
+        Require(argument.SecondsBetween(tdbStart, pivot), carry.StateEpoch);
+
+        void Require(double duration, Time covarianceEpoch) => RequireStorableSteps(integrator, duration, "options",
+            () => PropagatedVariationalDoublesPerStep(spacecraft, covarianceEpoch, integrator, options));
     }
 
     /// <summary>
@@ -368,13 +385,26 @@ public partial class CentralBodyPropagator : PropagatorBase
     }
 
     // The options constructors once their forces are planned and the integrator claimed (PlanOptions)
-    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator, ForceModelPlan plan)
-        : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer))
+    private CentralBodyPropagator(in Window window, Spacecraft spacecraft, Integrator integrator, ForceModelPlan plan,
+        CarriedState carry)
+        : this(window, spacecraft, integrator, PropagationTimeArgument.For(spacecraft?.InitialOrbitalParameters?.Observer),
+            carry?.StateEpoch)
     {
-        // The caches cover the span the propagation integrates, its window (choice 6 of #668, #626); the reads of the
-        // solution beyond its ends, within the light time of a corrected read (#955), read the data provider
-        InjectEphemerisCache(Window, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame, plan.Caches);
-        _orientationCache = CreateFrameOrientationCache(Window, _centralBody, plan.Forces, plan.Caches);
+        _forcePlan = plan;
+        _carry = carry;
+        if (carry != null)
+        {
+            CovarianceEpoch = carry.StateEpoch;
+            PrepareCarriedRun(null);
+        }
+        else
+        {
+            // The caches cover the span the propagation integrates, its window (choice 6 of #668, #626); the reads of the
+            // solution beyond its ends, within the light time of a corrected read (#955), read the data provider
+            InjectEphemerisCache(Window, plan.Forces, plan.Bodies, _centralBody, InitialState.Frame, plan.Caches, null);
+            _orientationCache = CreateFrameOrientationCache(Window, _centralBody, plan.Forces, plan.Caches, null, null);
+        }
+
         foreach (var force in plan.Forces)
         {
             integrator.AddForce(force);
@@ -503,16 +533,19 @@ public partial class CentralBodyPropagator : PropagatorBase
     // A fixed-step RK7(8) (#768) or a Velocity-Verlet (#864) whose steps over the window cannot be stored is refused when
     // the propagator is built; every run checks it again before its re-arm, whatever the subclass (#924)
     private void RequireStorableSteps(string paramName) =>
-        RequireStorableSteps(Integrator, TimeArgument.SecondsBetween(Window.StartDate, Window.EndDate), paramName);
+        RequireStorableSteps(Integrator, TimeArgument.SecondsBetween(RunStart, Window.EndDate), paramName);
 
-    // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly
+    // Every constructor ends here; the internal one of the avoidance options and of the non-linearity index directly.
+    // The initial state is that at the start of the window, or at stateEpoch, the epoch of a state the run carries to its start itself
+    // (CarryInitialState)
     private CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator,
-        PropagationTimeArgument timeArgument)
+        PropagationTimeArgument timeArgument, Time? stateEpoch = null)
         : base(window, spacecraft, integrator, timeArgument)
     {
         _centralBody = ResolveCentralBody(spacecraft);
 
-        InitialState = StartState(InertialInitialOrbit(Spacecraft.InitialOrbitalParameters, Window.StartDate), Window.StartDate)
+        var start = stateEpoch ?? Window.StartDate;
+        InitialState = StartState(InertialInitialOrbit(Spacecraft.InitialOrbitalParameters, start), start)
             .RelativeTo(_centralBody, Aberration.None).ToStateVector();
     }
 
@@ -729,17 +762,30 @@ public partial class CentralBodyPropagator : PropagatorBase
     // orientation (a point mass, no drag) reads none. The cache of the scope of a batch when given (#956), whose grid is
     // read once
     private static PropagationFrameOrientationCache CreateFrameOrientationCache(Window tdbWindow,
-        CelestialItem centralBody, IEnumerable<ForceBase> forces, PropagationCacheScope caches)
+        CelestialItem centralBody, IEnumerable<ForceBase> forces, PropagationCacheScope caches,
+        PropagationFrameOrientationCache earlier, PropagationFrameOrientationCache sameFrameAs)
     {
         if (centralBody is not CelestialBody celestialBody)
         {
             return null;
         }
 
-        var cache = caches != null
-            ? caches.OrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60))
-            : new PropagationFrameOrientationCache(tdbWindow, celestialBody.Frame, TimeSpan.FromSeconds(60));
-        if (forces.Any(force => ReadsOrientationOf(force, celestialBody.Frame)))
+        // The Earth's frame of a propagation is that of its construction, whatever the setting does after (#994)
+        var frame = sameFrameAs?.Frame ?? celestialBody.Frame;
+        PropagationFrameOrientationCache cache;
+        if (caches != null)
+        {
+            cache = caches.OrientationCache(tdbWindow, frame, TimeSpan.FromSeconds(60), earlier);
+        }
+        else
+        {
+            cache = new PropagationFrameOrientationCache(tdbWindow, frame, TimeSpan.FromSeconds(60))
+            {
+                Earlier = earlier, EarthFixedFrame = sameFrameAs != null ? sameFrameAs.EarthFixedFrame : Configuration.Instance.EarthFixedFrame
+            };
+        }
+
+        if (forces.Any(force => ReadsOrientationOf(force, celestialBody, frame)))
         {
             cache.ReadGrid();
         }
@@ -749,13 +795,17 @@ public partial class CentralBodyPropagator : PropagatorBase
 
     // Whether the force reads the orientation of the frame at each evaluation: a geopotential of degree 2 or more about
     // the body of that frame (a field of degree 0 or 1 is the point mass, #457), or the drag of its atmosphere
-    private static bool ReadsOrientationOf(ForceBase force, Frame frame) => force switch
+    private static bool ReadsOrientationOf(ForceBase force, CelestialBody centralBody, Frame frame) => force switch
     {
         GravitationalAcceleration { CelestialItem: CelestialBody body } gravity =>
-            ReferenceEquals(body.Frame, frame) && gravity.Field is GeopotentialGravitationalField { MaxDegree: >= 2 },
-        AtmosphericDrag drag => ReferenceEquals(drag.CelestialBody.Frame, frame),
+            HasFrame(body, centralBody, frame) && gravity.Field is GeopotentialGravitationalField { MaxDegree: >= 2 },
+        AtmosphericDrag drag => HasFrame(drag.CelestialBody, centralBody, frame),
         _ => false
     };
+
+    // The central body has the frame of the cache, whatever its setting became since the propagator was built
+    private static bool HasFrame(CelestialBody body, CelestialBody centralBody, Frame frame) =>
+        ReferenceEquals(body, centralBody) || ReferenceEquals(body.Frame, frame);
 
     /// <summary>
     /// Gives the forces an ephemeris cache of the geometric positions of the bodies relative to
@@ -764,10 +814,11 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// radiation forces no longer apply the light time from the observer (#360). The cache of
     /// <paramref name="caches"/>, the scope of a batch, when given (#956).
     /// </summary>
-    private static void InjectEphemerisCache(Window tdbWindow, List<ForceBase> forces,
-        CelestialItem[] celestialBodies, ILocalizable observer, Frame frame, PropagationCacheScope caches)
+    private static PropagationEphemerisCache InjectEphemerisCache(Window tdbWindow, List<ForceBase> forces,
+        CelestialItem[] celestialBodies, ILocalizable observer, Frame frame, PropagationCacheScope caches,
+        PropagationEphemerisCache earlier)
     {
-        if (celestialBodies.Length == 0) return;
+        if (celestialBodies.Length == 0) return null;
 
         var entries = new List<(CelestialItem, Aberration)>();
         foreach (var body in celestialBodies)
@@ -776,12 +827,14 @@ public partial class CentralBodyPropagator : PropagatorBase
         }
 
         var cache = caches != null
-            ? caches.EphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60))
-            : new PropagationEphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60));
+            ? caches.EphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60), earlier)
+            : new PropagationEphemerisCache(tdbWindow, entries, observer, frame, TimeSpan.FromSeconds(60)) { Earlier = earlier };
         foreach (var force in forces)
         {
             force.EphemerisCache = cache;
         }
+
+        return cache;
     }
 
     /// <summary>The orientation cache of the central body's frame, null for a central body that is not a

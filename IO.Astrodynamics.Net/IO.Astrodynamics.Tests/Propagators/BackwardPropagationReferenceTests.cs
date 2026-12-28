@@ -33,9 +33,9 @@ namespace IO.Astrodynamics.Tests.Propagators;
 [Collection(nameof(EarthOrientationCollection))]
 public class BackwardPropagationReferenceTests
 {
-    private const double Mass = 1000.0;
-    private const double DragCoefficient = 2.2;
-    private static readonly TimeSystem.Time Epoch = TimeSystem.Time.Parse("2026-03-05T00:00:00Z", CultureInfo.InvariantCulture);
+    internal const double Mass = 1000.0;
+    internal const double DragCoefficient = 2.2;
+    internal static readonly TimeSystem.Time Epoch = TimeSystem.Time.Parse("2026-03-05T00:00:00Z", CultureInfo.InvariantCulture);
     private static readonly int[] Days = [1, 3, 7];
 
     private readonly ITestOutputHelper _output;
@@ -139,7 +139,7 @@ public class BackwardPropagationReferenceTests
             dragCoefficient: DragCoefficient, solarRadiationCoefficient: 1.3);
     }
 
-    private static PropagationOptions Options(string forces, double tolerance) => new()
+    internal static PropagationOptions Options(string forces, double tolerance) => new()
     {
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
         Geopotential = GeopotentialModelParameters.Egm2008(10),
@@ -149,7 +149,7 @@ public class BackwardPropagationReferenceTests
     };
 
     // The state of an orbit and its Cd·A/m, m²/kg
-    private static (StateVector State, double DragArea) Orbit(string name)
+    internal static (StateVector State, double DragArea) Orbit(string name)
     {
         var fields = Lines("orbits").Single(line => line[0] == name);
         var values = fields.Skip(1).Select(Number).ToArray();
@@ -158,13 +158,13 @@ public class BackwardPropagationReferenceTests
         return (state, values[0]);
     }
 
-    private static Dictionary<(string Orbit, string Forces, int Day), Vector3> References(string name) =>
+    internal static Dictionary<(string Orbit, string Forces, int Day), Vector3> References(string name) =>
         Lines(name).ToDictionary(f => (f[0], f[1], int.Parse(f[2], CultureInfo.InvariantCulture)),
             f => new Vector3(Number(f[3]), Number(f[4]), Number(f[5])));
 
-    private static IEnumerable<string[]> Lines(string name) =>
+    internal static IEnumerable<string[]> Lines(string name) =>
         File.ReadLines(Path.Combine("Data", "BackwardReference", $"{name}.txt")).Where(line => line.Length > 0 && line[0] != '#')
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+    internal static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 }

@@ -41,7 +41,8 @@ during the search, in this order:
    for a hand-built `ILocalizable` whose ephemeris gives one (age zero).
 3. **Initial state held in RTN** (`InitialStateHeldInRtn`), the fallback for a participant that the library does not
    propagate in RK7(8) (Velocity-Verlet, not propagated and so two-body, TLE, SPICE), for an initial covariance at another
-   epoch than the start of the propagation, for one that rounding does not explain (a negative variance, a value that is
+   epoch than the start of the propagation (unless `PropagationOptions.CarryInitialState` propagates it from its own date, as for the
+   state of a CDM, [A state inside the window](propagators.md#a-state-inside-the-window)), for one that rounding does not explain (a negative variance, a value that is
    not finite: the analysis does not throw, it holds that covariance in RTN as before 10.2.0-preview-1), and for every
    participant when `CovariancePropagation` is `CovariancePropagationOptions.None` (null before 11.0.0, which throws since). The
    covariance of the initial `StateVector` is rotated into RTN with the initial state, then back into the inertial frame

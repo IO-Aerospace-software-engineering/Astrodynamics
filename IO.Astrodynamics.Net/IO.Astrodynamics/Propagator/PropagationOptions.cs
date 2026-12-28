@@ -126,6 +126,34 @@ public sealed record PropagationOptions
     }
 
     /// <summary>
+    /// Whether an initial state given at another date than the start of the window is carried from its date with every
+    /// force of these options, false by default: the state is then moved to the start of the window by two-body motion,
+    /// without the forces, as before 13.8.0.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// With it, the state is used at its own date T, such as the closest approach of a conjunction data message, and one
+    /// propagation gives both the past, back from T to the start of the window, and the future, forwards to its end. The
+    /// covariance is the one given, at T, and <see cref="PropagationSolution.GetStateTransitionMatrix"/> counts from T. A T
+    /// before the window is carried forwards to its start; a T after its end, back into it. A state at the start of the
+    /// window, or a TLE, which SGP4 gives at any date, is propagated as without the option.
+    /// </para>
+    /// <para>
+    /// The state is that of the object without the maneuvers of its plan: a maneuver of the plan before T changes the
+    /// trajectory after it, so the propagated state at T is then no longer the state given. The past goes back from the date
+    /// the first maneuver can act from (the date of a <see cref="Maneuver.DeltaVManeuver"/>, the minimum epoch of another,
+    /// the start of the window for one without), or from T when it is earlier. Nothing tells a maneuver the object made
+    /// before T that is not in its plan.
+    /// </para>
+    /// <para>
+    /// Going back in time takes RK7(8) and no process noise. The mass of the past is that of a start of run, the tanks full.
+    /// The parts of a round trip add their errors: 1e-10 on the tolerances of <see cref="RK78IntegratorOptions"/> suits a
+    /// state a week away from the start.
+    /// </para>
+    /// </remarks>
+    public bool CarryInitialState { get; init; }
+
+    /// <summary>
     /// The geopotential of the central body, null by default for the body's: a fallback (see the remarks of the type).
     /// Each run builds its own field from the model, over its shared coefficients, so propagations sharing a body never
     /// share a field (section A of the re-baseline of #668).
@@ -143,7 +171,7 @@ public sealed record PropagationOptions
     /// The propagation of the state transition matrix and of the covariance; null by default for Auto (R06 of #668,
     /// structuring choice 3, decided by S. Guillet, 2026-11-19): the covariance of the initial orbital parameters is
     /// propagated (<see cref="CovariancePropagationMode.Covariance"/>) when the integrator is RK7(8) and the covariance is
-    /// given at the start of the window; a covariance at another epoch, under Velocity-Verlet, or none, is not, and
+    /// given at the start of the window, or at any epoch with <see cref="CarryInitialState"/>; a covariance at another epoch, under Velocity-Verlet, or none, is not, and
     /// <see cref="PropagationSolution.GetCovariance"/> says why; a covariance that is not positive semi-definite throws
     /// <see cref="InvalidOperationException"/> naming <see cref="OrbitalParameters.StateVector.WithRemediatedCovariance"/>
     /// and <see cref="CovariancePropagationOptions.None"/>, which turns the propagation off.
