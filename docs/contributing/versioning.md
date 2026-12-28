@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.6.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.6.0` |
+| NuGet (`IO.Astrodynamics`) | `13.7.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.7.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,11 +57,15 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.7.0
 
-Not published yet. Changes since 13.6.0: the drag follows the space weather of each day. No result changes without the new table, and no public member is removed or renamed.
+Published on 2026-12-28. Changes since 13.6.0: the drag can follow the space weather of each day. No result changes without the new table, and no public member is removed or renamed; the CLI has no other change than its version.
 
 **Added**
 
-- **The space weather of each day** (decided by S. Guillet, 2026-12-28): `new Nrlmsise00Model(SpaceWeatherTable)` takes the F10.7 and the Ap measured each day, from GFZ's file of the daily indices (`SpaceWeatherTable.Load`) or from values of your own, and a rule for the days to come; the application downloads the file, and `KnownUntil(day)` computes again as on a past day; on the 286 measured weeks of Sentinel-1, along-track after 7 days with the usual drag, 416 m at the median against 3.1 km with the nominal values, which stay the default ([The space weather of each day](../reference/force-models.md#the-space-weather-of-each-day), [Against the Measured Orbit of Sentinel-1](../guides/validation.md#against-the-measured-orbit-of-sentinel-1)).
+- **The space weather of each day** (decided by S. Guillet, 2026-12-28): `new Nrlmsise00Model(SpaceWeatherTable)` takes the F10.7 and the Ap measured each day, from GFZ's file of the daily indices (`SpaceWeatherTable.Load`) or from values of your own, and a rule for the days to come; the application downloads the file, and `KnownUntil(day)` computes again as on a past day; on the 286 measured weeks of Sentinel-1, along-track after 7 days with the usual drag, 416 m at the median against 3.1 km with the nominal values, which stay the default ([#1116](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1116), [The space weather of each day](../reference/force-models.md#the-space-weather-of-each-day), [Against the Measured Orbit of Sentinel-1](../guides/validation.md#against-the-measured-orbit-of-sentinel-1)).
+
+**Known limitations**
+
+- Those of [13.6.0](#1360).
 
 ### 13.6.0
 
