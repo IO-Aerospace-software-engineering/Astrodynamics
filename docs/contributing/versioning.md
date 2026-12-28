@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.7.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.7.0` |
+| NuGet (`IO.Astrodynamics`) | `13.8.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.8.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.8.0
 
-Not published yet. Changes since 13.7.0: a state dated inside the window gives its past and its future in one propagation. No result changes without the new option, and no public member is removed or renamed; the CLI has no other change than its version.
+Published on 2026-12-28. Changes since 13.7.0: a state dated inside the window gives its past and its future in one propagation. No result changes without the new option, and no public member is removed or renamed; the CLI has no other change than its version.
 
 **Added**
 
