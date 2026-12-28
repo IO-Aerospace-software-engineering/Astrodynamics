@@ -203,6 +203,15 @@ public sealed class RK78Integrator : Integrator
         : new RK78IntegratorOptions { FixedStep = Time.SecondsToSpan(_initialH) };
 
     /// <summary>
+    /// The direction of the runs of this integrator: 1, forwards, or -1, back in time from the base of the segment
+    /// (<see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>). The loop of a segment counts its progress in positive
+    /// seconds, those of the accepted steps, whatever the direction; the steps it computes, their epochs and the variational
+    /// equations take the sign, so that a run forwards multiplies by 1, which changes no bit. A run back in time has no
+    /// event detector.
+    /// </summary>
+    internal double Direction { get; set; } = 1.0;
+
+    /// <summary>
     /// A new integrator with the settings of this one (tolerances, step sizes and controller, or the fixed step), without
     /// forces or variational equations: the integrator of the propagation of an avoidance option from the state at its
     /// burn (step 10, E4).
@@ -444,7 +453,7 @@ public sealed class RK78Integrator : Integrator
                 h = remaining;
 
             // Compute one RK78 step
-            var (posNew, velNew, err) = ComputeRK78Step(pos, vel, baseEpoch, t, h);
+            var (posNew, velNew, err) = ComputeRK78Step(pos, vel, baseEpoch, Direction * t, Direction * h);
 
             // A step never crosses a zero of a switching function (#445): one that does is computed again up to the
             // earliest zero, before the controller judges it, without counting a rejection or changing its history
@@ -461,7 +470,7 @@ public sealed class RK78Integrator : Integrator
             double variationalError = 0.0;
             if (variational != null && _variationalInStepControl)
             {
-                AdvanceVariational(h);
+                AdvanceVariational(Direction * h);
                 variationalError = _variational.ScaledError(_variationalY0, _variationalY1, _variationalScales,
                     AbsoluteTolerance, RelativeTolerance);
                 err = System.Math.Max(err, variationalError);
@@ -507,7 +516,7 @@ public sealed class RK78Integrator : Integrator
                 {
                     if (!_variationalInStepControl)
                     {
-                        AdvanceVariational(h);
+                        AdvanceVariational(Direction * h);
                     }
 
                     CommitVariational(variational);
@@ -574,7 +583,7 @@ public sealed class RK78Integrator : Integrator
                     _stepper.EndAcceleration));
                 if (variational != null)
                 {
-                    AdvanceVariational(h);
+                    AdvanceVariational(Direction * h);
                     CommitVariational(variational);
                 }
 
@@ -690,7 +699,7 @@ public sealed class RK78Integrator : Integrator
         double t, double h, out double hContact)
     {
         hContact = h;
-        EvaluateSwitchingFunctions(pos1, TimeArgument.EpochAt(baseEpoch, t + h), _switchEnd);
+        EvaluateSwitchingFunctions(pos1, TimeArgument.EpochAt(baseEpoch, Direction * (t + h)), _switchEnd);
         var forces = ForceList;
         double earliest = double.PositiveInfinity;
         for (int i = 0; i < _switchEnd.Length; i++)
@@ -708,8 +717,8 @@ public sealed class RK78Integrator : Integrator
             {
                 double mid = 0.5 * (lo + hi);
                 double theta = mid / h;
-                var position = HermitePosition(pos0, vel0, pos1, vel1, h, theta);
-                UpdateStateVector(_switchState, position, Vector3.Zero, TimeArgument.EpochAt(baseEpoch, t + mid));
+                var position = HermitePosition(pos0, vel0, pos1, vel1, Direction * h, theta);
+                UpdateStateVector(_switchState, position, Vector3.Zero, TimeArgument.EpochAt(baseEpoch, Direction * (t + mid)));
                 if (force.EvaluateSwitchingFunction(_switchState, index) > 0.0 == startSide)
                     lo = mid;
                 else

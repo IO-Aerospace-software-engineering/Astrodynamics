@@ -278,6 +278,15 @@ public abstract class PropagatorBase : IPropagator
 
         var covarianceModel = CreateCovarianceModel(options);
 
+        EnableVariationalEquations(rk78, options);
+        _variationalOptions = options;
+        _covarianceModel = covarianceModel;
+        _covariancePropagation = null;
+    }
+
+    // The variational equations of an integrator that holds its forces
+    private protected static void EnableVariationalEquations(RK78Integrator rk78, VariationalOptions options)
+    {
         var gravities = rk78.ForceList.OfType<GravitationalAcceleration>().ToArray();
         foreach (var gravity in gravities)
         {
@@ -290,9 +299,6 @@ public abstract class PropagatorBase : IPropagator
         }
 
         rk78.EnableVariationalEquations(options);
-        _variationalOptions = options;
-        _covarianceModel = covarianceModel;
-        _covariancePropagation = null;
     }
 
     /// <summary>

@@ -32,6 +32,12 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IReadOnlyList<CelestialItem> Bodies,
     bool Drag, bool SolarRadiationPressure, TimeSpan StepSize)
 {
+    /// <summary>
+    /// Whether the case goes back in time: its <c>propagation_window</c> ends before it starts, at the epoch of its state
+    /// (spec.md section 12.1). <see cref="Window"/> then runs from the end of the case to its start.
+    /// </summary>
+    public bool Backward { get; init; }
+
     /// <summary>The atmosphere model of the suite's drag (spec.md section 12.1).</summary>
     public const string DragModel = "NRLMSISE-00";
 
@@ -48,6 +54,8 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
     /// initial state in its frame (a pure rotation, <see cref="StateVector.RotateCovarianceFromRtn"/>); none when
     /// null.</param>
     /// <param name="hardBodyRadius">The hard-body radius of the spacecraft, m.</param>
+    /// <param name="allowBackward">Whether a window that ends before it starts is a case (<see cref="Backward"/>), as in
+    /// the <c>propagator</c> category; an <see cref="ArgumentException"/> otherwise.</param>
     /// <exception cref="InvalidOperationException">The case is not one the framework computes as spec.md section 12.1
     /// specifies it: an unknown field, the field of another body or a degree beyond its file, no field with a degree
     /// other than 0, drag or SRP about another body than the Earth, drag with another model, drag or SRP without the
@@ -56,7 +64,7 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
     /// a body is unknown.</exception>
     /// <exception cref="FormatException">An epoch is not a tagged epoch of spec.md section 3.</exception>
     public static PropagationCase Build(CaseInput caseInput, string dataPath, int naifId = DefaultNaifId,
-        Matrix? initialCovarianceRtn = null, double hardBodyRadius = 0.0)
+        Matrix? initialCovarianceRtn = null, double hardBodyRadius = 0.0, bool allowBackward = false)
     {
         var inputs = InputParser.ParsePropagatorInputs(caseInput.Inputs);
         var frame = FrameMapper.Map(caseInput.Metadata.ReferenceFrame);
@@ -93,7 +101,8 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
         // Propagation window: its end may carry up to 7 decimals (spec.md section 3)
         var windowStart = EpochParser.Parse(inputs.PropagationWindow.Start);
         var windowEnd = EpochParser.ParseWindowEnd(inputs.PropagationWindow.End);
-        var propWindow = new Window(windowStart, windowEnd);
+        var backward = allowBackward && windowEnd < windowStart;
+        var propWindow = backward ? new Window(windowEnd, windowStart) : new Window(windowStart, windowEnd);
 
         // Build bodies list: central body + perturbation bodies
         var bodies = new List<CelestialItem> { centralBody };
@@ -110,7 +119,7 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
 
         var spacecraft = BuildSpacecraft(inputs, sv, naifId, hardBodyRadius);
         return new PropagationCase(propWindow, spacecraft, bodies, inputs.ForceModel.Drag != null, inputs.ForceModel.Srp != null,
-            TimeSpan.FromSeconds(inputs.StepSizeS));
+            TimeSpan.FromSeconds(inputs.StepSizeS)) { Backward = backward };
     }
 
     /// <summary>

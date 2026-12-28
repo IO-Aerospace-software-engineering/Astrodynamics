@@ -765,6 +765,7 @@ public sealed class PropagationSolution
 
             _segment = segment;
             var current = segments[segment];
+            CarryToGivenState(current, epoch, ref t);
             _step = current.FindStepIndex(System.Math.Min(t, current.DurationSeconds), _step);
             stepIndex = _step;
             return current;
@@ -1185,6 +1186,20 @@ public sealed class PropagationSolution
         return true;
     }
 
+    /// <summary>
+    /// Whether the solution was carried back in time from the state of the spacecraft
+    /// (<see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>).
+    /// </summary>
+    internal bool IsBackward => _segments.Count > 0 && _segments[0].Backward != null;
+
+    // At the epoch of the state a run went back from, in any scale, the seconds of the end of its segment: the state given,
+    // to the bit, the rule of IsBase at the other end of the segment
+    private static void CarryToGivenState(PropagationSegment segment, in Time epoch, ref double t)
+    {
+        if (segment.Backward is { } backward && epoch == backward.BaseEpoch)
+            t = segment.DurationSeconds;
+    }
+
     // The segment containing the epoch, the later one at boundaries (post-maneuver state), and the time from its start
     private PropagationSegment SegmentAt(in Time epoch, out double t)
     {
@@ -1198,6 +1213,7 @@ public sealed class PropagationSolution
 
             if (t >= 0.0 || IsBase(segment, epoch, ref t))
             {
+                CarryToGivenState(segment, epoch, ref t);
                 return segment;
             }
         }

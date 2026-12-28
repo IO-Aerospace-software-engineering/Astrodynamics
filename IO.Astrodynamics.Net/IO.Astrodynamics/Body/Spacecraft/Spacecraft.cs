@@ -1789,6 +1789,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// fills (R12 of #668: a body without a model counts as not given). The propagation replaces the trajectory of the
         /// spacecraft once the settings are checked, so that a rejected input leaves the previous propagation as it was
         /// (#583). The resolved settings are on <see cref="PropagationSolution.Options"/>.
+        /// <para>
+        /// An initial orbit given at another date than the start of the window is first moved to it by two-body motion, without
+        /// the forces of the options: 230 km to 310 km off after one day in LEO, 4 km in GEO. Give the state at the start of
+        /// the window; for a state dated after it, <see cref="PropagateBackward"/> carries it back with every force.
+        /// </para>
         /// </remarks>
         /// <param name="window">The propagation window.</param>
         /// <param name="options">The settings; null for <see cref="PropagationOptions.Default"/>.</param>
@@ -1816,6 +1821,70 @@ namespace IO.Astrodynamics.Body.Spacecraft
             if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
             var propagator = new CentralBodyPropagator(window, this, options);
             return propagator.Propagate(cancellationToken);
+        }
+
+        /// <summary>
+        /// Carries the state of the spacecraft, its initial orbital parameters, back in time from its epoch to
+        /// <paramref name="start"/>, with its covariance: the state a run forwards needs when the state known is later, as that
+        /// of a conjunction data message, given at the closest approach.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The solution covers [<paramref name="start"/>, epoch of the state] and reads in the order of time, as any other
+        /// (<see cref="PropagationSolution.GetStateVector"/>, <see cref="PropagationSolution.Sample"/>,
+        /// <see cref="PropagationSolution.GetCovariance"/>); at the epoch of the state it gives that state, to the bit.
+        /// As for a run forwards, a TLE or a TEME state is carried in ICRF, and a state about the solar system barycentre about
+        /// the Sun. <see cref="PropagationSolution.GetStateTransitionMatrix"/> and
+        /// <see cref="PropagationSolution.GetParameterSensitivity"/> count from the epoch of the state, where the first is the
+        /// identity.
+        /// </para>
+        /// <para>
+        /// The spacecraft does not change: its trajectory, attitude, tanks and plan stay, and its kernels, its messages and the
+        /// conjunction analysis keep reading its runs forwards. Build the spacecraft of the run forwards from the state found:
+        /// <c>back.GetStateVector(start)</c>, which carries its covariance when it was propagated.
+        /// </para>
+        /// <para>
+        /// The way back supposes that the spacecraft made no maneuver between <paramref name="start"/> and the epoch of its
+        /// state: nothing in the state tells it. The mass is constant, that of a start of run, the tanks full.
+        /// </para>
+        /// <para>
+        /// A way back followed by a way forwards comes near the first state to the error of the integrator in both
+        /// directions: about 100 m after 7 days in LEO at the default tolerance of 1e-9, under 1 m at 1e-11, the tolerance to
+        /// take for such a round trip. Consider parameters
+        /// (<see cref="CovariancePropagationOptions.ConsiderParameters"/>) are accounted for in the covariance at
+        /// <paramref name="start"/>; going forwards again with the same ones counts their uncertainty twice.
+        /// </para>
+        /// </remarks>
+        /// <param name="start">The date to go back to, before the epoch of the state.</param>
+        /// <param name="options">The settings, those of <see cref="Propagate(Window, PropagationOptions, CancellationToken)"/>:
+        /// RK7(8) and no process noise; null for <see cref="PropagationOptions.Default"/>.</param>
+        /// <param name="cancellationToken">Stops the run, at each accepted step of the integrator; nothing changes on the
+        /// spacecraft.</param>
+        /// <returns>The solution, from <paramref name="start"/> to the epoch of the state.</returns>
+        /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception
+        /// carries it.</exception>
+        /// <exception cref="InvalidOperationException">The spacecraft comes from a kernel; it has a plan of maneuvers, attitudes
+        /// included; a run holds it (one run at a time per spacecraft, #793); drag is asked about a central body without an
+        /// atmosphere; the covariance cannot be propagated; or the mass is 0 while a force divides by it.</exception>
+        /// <exception cref="ArgumentException"><paramref name="start"/> is not before the epoch of the state, naming it; the
+        /// options hold a process noise, contradict each other or the inputs, naming <paramref name="options"/>; or the state is
+        /// one a run forwards refuses (mean elements other than a TLE, a frame that is not inertial, a central body without a
+        /// GM).</exception>
+        /// <exception cref="NotSupportedException">The integrator of the options is not RK7(8).</exception>
+        public PropagationSolution PropagateBackward(Time start, PropagationOptions options = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (_isFromKernel) throw new InvalidOperationException("Cannot propagate a kernel-backed spacecraft.");
+            var run = new object();
+            EnterRun(run);
+            try
+            {
+                return CentralBodyPropagator.PropagateBackward(this, start, options, cancellationToken);
+            }
+            finally
+            {
+                ExitRun(run);
+            }
         }
 
         /// <summary>

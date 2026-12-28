@@ -84,7 +84,8 @@ event cases (see [Lot 4](#lot-4-geometry-and-events)), lot 5 20 TLE cases and 5 
 cases (see [Lot 6](#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)), and the lot of the trajectory message 7 OEM
 cases (see [The Trajectory Message](#the-trajectory-message-oem)), with 12 more maneuver cases before it
 ([conformance-tests#36](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/36)): 220 cases in 20 categories on the branch of
-[conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), which the runner passes (Release, Linux, 2026-12-26).
+[conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), which the runner passes (Release, Linux, 2026-12-26). `propagator` 019, back in time
+([conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39)), is the 221st (see [The Propagation Back In Time](#the-propagation-back-in-time)).
 Nine harnesses run the cases:
 
 - the conformance runner `IO.Astrodynamics.ConformanceRunner` runs every case and writes a report,
@@ -100,10 +101,10 @@ Nine harnesses run the cases:
   from the runner's (NAIF's `earth_000101_270122_261026.bpc` since conformance-tests#24); its
   `SOURCE` file records the suite commit, d4e9905 (2026-10-27). The test prints one `MEASURE` line
   per output: the delta, the tolerance and their ratio;
-- `Lot2CaseTests` runs the runner on the 13 propagator cases of lot 2, copied into `Fixture/Lot2` by
+- `Lot2CaseTests` runs the runner on the 13 propagator cases of lot 2 and on 019, back in time, copied into `Fixture/Lot2` by
   `tools/conformance/sync_fixture.py --lot 2` with the data files that differ from the runner's and
   from `Fixture/Lot1` (the lunar and Martian fields, the Mars cut, `moon_assoc_pa.tf`); its `SOURCE`
-  records the suite commit, 8b5a347 of the suite's lot-2 branch, [conformance-tests#28](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/28) (2026-10-28). It prints the same
+  records the suite commit, e351fd1 of the branch of [conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39) (2026-12-28). It prints the same
   `MEASURE` lines, which the CI logs carry on the three platforms;
 - `Lot3CaseTests` runs the runner on the 19 maneuver and lambert cases of lot 3, copied into `Fixture/Lot3` by
   `tools/conformance/sync_fixture.py --lot 3`, whose data files are all the runner's or `Fixture/Lot1`'s; its `SOURCE`
@@ -833,6 +834,38 @@ cd IO.Astrodynamics.Net
 dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj \
     --filter "FullyQualifiedName~Conformance00" --logger "console;verbosity=detailed"
 ```
+
+### The Propagation Back In Time
+
+`Spacecraft.PropagateBackward` ([Going back in time](../reference/propagators.md#going-back-in-time)) is compared with GMAT
+R2026a and Orekit 13.1.9 from the same states, with the same models and constants, and so is the run forwards from each
+state: a way back as near the references as the way forwards adds no error of its own. Four orbits at 2026-03-05 UTC,
+EGM2008 10×10 with the Moon and the Sun, solar radiation pressure (S) and NRLMSISE-00 drag (D); the distance in m after 7
+days, RK7(8) at 1e-12 (`BackwardPropagationReferenceTests`, asserted at twice the worst of the two directions after 1, 3 and 7
+days; Linux, 2026-12-28; the scripts and every figure in `tools/backward_reference`).
+
+| Orbit | Forces | GMAT, back | GMAT, forwards | Orekit, back | Orekit, forwards |
+|-------|--------|------------|----------------|--------------|------------------|
+| LEO, 420 km | without S and D | 0.024 | 0.043 | 0.032 | 0.034 |
+| | S | 0.031 | 0.027 | 0.093 | 0.086 |
+| | S, D | 0.663 | 0.618 | 41.7 | 41.1 |
+| Sun-synchronous, 700 km | without S and D | 0.040 | 0.019 | 0.034 | 0.030 |
+| | S | 0.028 | 0.019 | 0.035 | 0.030 |
+| | S, D | 0.082 | 0.072 | 300 | 290 |
+| GEO | S, D | 0.028 | 0.153 | 0.000 | 0.001 |
+| Eccentric (e = 0.72) | S, D | 0.110 | 0.051 | 1.38 | 0.72 |
+
+- With drag, the distance to Orekit is that of its density, the same in both directions; it is not asserted.
+- Orekit takes here the shadow of a spherical Earth, as the library and GMAT. With its own, that of the ellipsoid, it is
+  3.9 m away after 7 days back at 420 km, and 18.3 m forwards.
+- Seven days back then forwards, every force, come within 0.9 m of the first state in LEO, 2 cm in GEO and 4 cm on the
+  eccentric orbit at 1e-11.
+- The state transition matrix and the covariance are compared with the closed form of the two-body problem and with central
+  differences of whole runs back (`BackwardPropagationTests`).
+- The conformance case `propagator_24hback_leo420_grav10_drag_srp_019` ([conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39)),
+  whose window ends before it starts, is one day back at 420 km with every force, its golden GMAT's `BackProp`: 21.4 mm and
+  0.023 mm/s for tolerances of 1 m and 1 mm/s (the largest component; Release, Linux, 2026-12-28). The runner takes such a
+  window in the `propagator` category only.
 
 ## Error Budget
 

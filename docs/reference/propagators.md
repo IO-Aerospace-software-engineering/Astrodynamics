@@ -33,6 +33,13 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
 (`tle.ToMeanKeplerianElements()`, which has no state without its theory) are still rejected. For a TLE, see
 [Numerical propagation of a TLE](tle.md#numerical-propagation-of-a-tle): its point-mass Earth is not SGP4.
 
+### The date of the initial state
+
+Give the state at the start of the window. A state given at another date is first moved to the start by two-body motion,
+without the forces of the options: after one day, 230 km to 310 km off in LEO and 4 km in GEO. For a state dated later than
+the start, [`PropagateBackward`](#going-back-in-time) carries it there with every force. A TLE is read by SGP4 at the start,
+whatever its epoch.
+
 ### Propagation Loop
 
 1. Write on each maneuver of the plan the engine and the centre the run resolved when it checked the chain, right after
@@ -567,10 +574,83 @@ var last = result.EpochStatistics[^1];
 Console.WriteLine($"Position 95th percentile RSS: {last.RssPositionPercentiles.P95:F1} m");
 ```
 
+## Going back in time
+
+A propagation goes forwards from the state of the spacecraft. When the state known is dated later than the start needed, as
+that of a conjunction data message (CDM), given at the closest approach, `Spacecraft.PropagateBackward(start, options,
+cancellationToken)` carries it back to `start` with every force of the options, and its covariance with it
+([#1110](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1110), 13.6.0).
+
+```csharp
+// Inputs: state (StateVector)
+var options = new PropagationOptions
+{
+    Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
+    ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
+    Geopotential = GeopotentialModelParameters.Egm2008(20),
+    AtmosphericDrag = true,
+    SolarRadiationPressure = true
+};
+
+// The object of an alert, whose state is dated of the closest approach: a day earlier
+var known = new Spacecraft(-2001, "OBJECT", 500.0, state, sectionalArea: 4.0, dragCoefficient: 2.2);
+var start = state.Epoch.AddDays(-1.0);
+var back = known.PropagateBackward(start, options);
+var found = back.GetStateVector(start);   // with its covariance when the state has one
+
+// Then forwards from the state found, over a week
+var spacecraft = new Spacecraft(-2002, "OBJECT FROM START", 500.0, found, sectionalArea: 4.0, dragCoefficient: 2.2);
+var solution = spacecraft.Propagate(new Window(start, start.AddDays(7.0)), options);
+Console.WriteLine($"{(solution.GetStateVector(state.Epoch).Position - state.Position).Magnitude():F3} m from the state given");
+```
+
+The solution is over [`start`, epoch of the state] and reads as any other, in the order of time: `GetStateVector`, `Sample`,
+`GetCovariance`. At the epoch of the state it gives that state, bit for bit. `GetStateTransitionMatrix` and
+`GetParameterSensitivity` count from the epoch of the state, where the first is the identity.
+
+**The spacecraft does not change**: its trajectory, its attitude, its tanks and its plan stay, and no kernel, message or
+conjunction analysis reads the way back; `ConjunctionAssessment` refuses its solution (`ArgumentException`). It only
+prepares a start: build the spacecraft of the run forwards from the state found, as above.
+
+!!! warning "A maneuver before the state"
+    The way back supposes that the object made no maneuver between `start` and the epoch of its state. Nothing in a state
+    says whether it did. The mass is constant, that of a start of run, the tanks full.
+
+**What is refused**, before anything runs:
+
+| Case | Exception |
+|------|-----------|
+| `start` at the epoch of the state or after it | `ArgumentException` (`start`) |
+| A plan of maneuvers, attitudes included: a burn is decided from the state before it, the one sought | `InvalidOperationException` |
+| A process noise in `CovariancePropagation`: it adds uncertainty as time passes, and going back would have to remove some | `ArgumentException` (`options`) |
+| Another integrator than RK7(8) | `NotSupportedException` |
+| What `Propagate` refuses (mean elements, a rotating frame, a central body without a GM, a mass of 0 with drag, a run in progress on the spacecraft, a kernel-backed spacecraft) | As `Propagate` |
+
+Consider parameters are accepted, and the covariance found holds their part. Going forwards again with the same ones counts
+their uncertainty twice.
+
+**Accuracy.** The way back is as accurate as the way forwards. Against GMAT R2026a, over 7 days with EGM2008 10×10, the Moon,
+the Sun, solar radiation pressure and NRLMSISE-00 drag:
+
+| Orbit | 7 days back | 7 days forwards |
+|-------|-------------|-----------------|
+| LEO, 420 km | 0.66 m | 0.62 m |
+| Sun-synchronous, 700 km | 0.08 m | 0.07 m |
+| GEO | 0.03 m | 0.15 m |
+| Eccentric (e = 0.72) | 0.11 m | 0.05 m |
+
+Orekit 13.1.9 agrees within 10 cm without drag; [Validation](../guides/validation.md#the-propagation-back-in-time) gives its
+figures, with drag too.
+
+**The tolerance.** Back then forwards over the same 7 days, the error of the integrator adds in both directions. In LEO the
+last state is about 100 m from the first at the default tolerance of 1e-9, 10 m at 1e-10 and under 1 m at 1e-11: take 1e-11
+for a round trip. The time of a run is that of a run forwards of the same length.
+
 ## Cancellation
 
 The methods that run take a `CancellationToken` as their last parameter (R28 of #668, decision 4 of lot L4, decided by
 S. Guillet, 2026-11-22): `Spacecraft.Propagate(window, options, cancellationToken)`,
+`Spacecraft.PropagateBackward(start, options, cancellationToken)`,
 `Scenario.Simulate(options, cancellationToken)`, `IPropagator.Propagate(cancellationToken)` (`CentralBodyPropagator`
 and `TlePropagator`), `BatchPropagator.Propagate(…, cancellationToken)` and
 `MonteCarloPropagator.Propagate(config, [progress,] cancellationToken)`. No constructor, record or property holds a
@@ -599,6 +679,7 @@ Where the token is read:
 | Path | Read |
 |------|------|
 | `Spacecraft.Propagate`, `CentralBodyPropagator.Propagate` | Once the checks pass, before the spacecraft is re-armed; before each segment; by `VVIntegrator` and `RK78Integrator` at each accepted step, never between the rejections of a step (at most 101). Not after the last segment, so the solution published to the spacecraft, with its attitude timeline, is written as one block |
+| `Spacecraft.PropagateBackward` | Once the checks pass, then at each accepted step; a stopped run changes nothing on the spacecraft |
 | An `IIntegrator` implemented outside the library | Between its segments only (the interface does not change) |
 | `TlePropagator.Propagate` | Before the first sample and at each sample; a stopped run changes nothing on the spacecraft |
 | `Scenario.Simulate` | Once the settings are checked, before anything changes; before each star and each spacecraft; inside each propagation |

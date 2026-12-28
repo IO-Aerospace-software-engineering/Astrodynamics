@@ -55,6 +55,20 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.6.0
+
+Not published yet. Changes since 13.5.0: a state goes back in time. No result changes, and no public member is removed or renamed.
+
+**Added**
+
+- **A state goes back in time** (decided by S. Guillet, 2026-12-28): `Spacecraft.PropagateBackward(start, options)` carries the state of a spacecraft, with its covariance, from its epoch back to an earlier date with every force of the options, to start a run forwards from there, as for the state of a CDM, dated of the closest approach; the spacecraft does not change, and a plan of maneuvers, a process noise and Velocity-Verlet are refused ([#1110](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1110), [Going back in time](../reference/propagators.md#going-back-in-time)).
+
+**Known limitations**
+
+- **An orbit given at another date than the start of the window** is moved to it by two-body motion, without the forces of the options, as before: 230 km to 310 km off after one day in LEO; `Spacecraft.PropagateBackward` carries a later state to the start with every force; 14.0.0 will refuse or replace that move ([#1112](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1112), [The date of the initial state](../reference/propagators.md#the-date-of-the-initial-state)).
+
+- **The shadow of solar radiation pressure** is that of a spherical Earth, as in GMAT and as before: against the ellipsoid of Orekit, 18 m after 7 days at 420 km ([#1113](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1113)).
+
 ### 13.5.0
 
 Published on 2026-12-27. Changes since 13.4.0: the OPM and the OEM of an orbit about the Earth name its axes `GCRF`, with the same values, and a message in `J2000` is read as `EME2000`. No public member is removed or renamed; `OemExportOptions.ReferenceFrame` becomes nullable. The only results that change are those read from an OPM, an OMM or an OEM in `J2000`; that change and those of the names are marked **Breaking** below. Nothing changes in the propagation, and the CLI has no other change than its version.

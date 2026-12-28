@@ -349,7 +349,7 @@
     },
     "frame_name": {
       "description": "A frame of spec.md section 2.1.",
-      "enum": ["ICRF", "ECLIPJ2000", "ITRF93", "IAU_EARTH", "MOON_PA", "MOON_ME", "IAU_MOON"]
+      "enum": ["ICRF", "ECLIPJ2000", "ITRF93", "IAU_EARTH", "MOON_PA", "MOON_ME", "IAU_MOON", "TEME"]
     },
     "frame_center": {
       "enum": ["Earth", "Moon"]
@@ -394,8 +394,1195 @@
           "to_center":   { "const": "Earth" }
         }
       }
-    }
+    },
+    "maneuver_step_common": {
+      "description": "The fields every step of a maneuver chain has (spec.md 13.1): its label, unique in the chain, its type, and its earliest epoch, the previous burn (the start for the first step) plus earliest_after_previous_s TT seconds.",
+      "type": "object",
+      "properties": {
+        "label":                     { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "type":                      { "enum": ["apoapsis_radius", "periapsis_radius", "plane_change", "apsidal_alignment", "phasing", "combined"] },
+        "earliest_after_previous_s": { "type": "number", "minimum": 0.0 }
       },
+      "required": ["label", "type", "earliest_after_previous_s"]
+    },
+    "maneuver_step": {
+      "description": "A step of a maneuver chain (spec.md 13.1): its event and its target by its type.",
+      "allOf": [ { "$ref": "#/$defs/maneuver_step_common" } ],
+      "oneOf": [
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "apoapsis_radius" },
+            "target_apoapsis_radius_km": { "type": "number", "exclusiveMinimum": 0.0 }
+          },
+          "required": ["target_apoapsis_radius_km"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "periapsis_radius" },
+            "target_periapsis_radius_km": { "type": "number", "exclusiveMinimum": 0.0 }
+          },
+          "required": ["target_periapsis_radius_km"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "plane_change" },
+            "target_plane": {
+              "type": "object",
+              "properties": {
+                "inclination_deg": { "type": "number", "minimum": 0.0, "maximum": 180.0 },
+                "raan_deg":        { "type": "number" }
+              },
+              "required": ["inclination_deg", "raan_deg"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["target_plane"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "apsidal_alignment" },
+            "target_orbit": {
+              "type": "object",
+              "properties": {
+                "a_km":     { "type": "number", "exclusiveMinimum": 0.0 },
+                "e":        { "type": "number", "minimum": 0.0, "exclusiveMaximum": 1.0 },
+                "argp_deg": { "type": "number" }
+              },
+              "required": ["a_km", "e", "argp_deg"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["target_orbit"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "phasing" },
+            "revolutions": { "type": "integer", "minimum": 1 },
+            "target":      { "$ref": "#/$defs/state_vector_orbit" }
+          },
+          "required": ["revolutions", "target"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "label": true, "earliest_after_previous_s": true,
+            "type": { "const": "combined" },
+            "target_periapsis_radius_km": { "type": "number", "exclusiveMinimum": 0.0 },
+            "target_inclination_deg":     { "type": "number", "minimum": 0.0, "maximum": 180.0 }
+          },
+          "required": ["target_periapsis_radius_km", "target_inclination_deg"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "propulsion": {
+      "description": "The propellant of a maneuver case (spec.md 13.1): the fuel mass, which each burn consumes by Tsiolkovsky with g0 = 9.80665 m/s^2, and the specific impulse.",
+      "type": "object",
+      "properties": {
+        "fuel_mass_kg": { "type": "number", "exclusiveMinimum": 0 },
+        "isp_s":        { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "required": ["fuel_mass_kg", "isp_s"],
+      "additionalProperties": false
+    },
+    "maneuver_inputs": {
+      "description": "A maneuver case (spec.md 13.1): the propagation of a propagator case (spec.md 12.1) with a chain of impulsive steps; spacecraft.mass_kg is the dry mass. Labels are unique in the chain (tools/legacy_goldens/check.py: a schema cannot compare items).",
+      "type": "object",
+      "properties": {
+        "epoch": { "$ref": "#/$defs/tagged_epoch" },
+        "orbit": { "$ref": "#/$defs/state_vector_orbit" },
+        "propagation_window":  { "$ref": "#/$defs/search_window" },
+        "central_body":        { "const": "Earth" },
+        "geopotential_degree": { "type": "integer", "minimum": 0 },
+        "geopotential_model":  { "type": "string" },
+        "perturbation_bodies": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "force_model":   { "const": { "drag": false, "srp": false } },
+        "spacecraft":    { "$ref": "#/$defs/spacecraft" },
+        "step_size_s":   { "type": "number", "exclusiveMinimum": 0 },
+        "propulsion":    { "$ref": "#/$defs/propulsion" },
+        "kernels":       { "$ref": "#/$defs/kernels" },
+        "maneuvers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/maneuver_step" },
+          "minItems": 1,
+          "maxItems": 5
+        }
+      },
+      "required": ["epoch", "orbit", "propagation_window", "central_body", "geopotential_degree",
+                   "geopotential_model", "perturbation_bodies", "force_model", "spacecraft", "step_size_s",
+                   "propulsion", "kernels", "maneuvers"],
+      "additionalProperties": false
+    },
+    "lambert_inputs": {
+      "description": "Lambert's problem about the Earth (spec.md 13.2); departure_epoch is informative. branch is null for 0 revolutions, lower_a or higher_a otherwise.",
+      "type": "object",
+      "properties": {
+        "central_body":     { "const": "Earth" },
+        "departure_epoch":  { "$ref": "#/$defs/tagged_epoch" },
+        "r1_km":            { "$ref": "#/$defs/vec3" },
+        "r2_km":            { "$ref": "#/$defs/vec3" },
+        "time_of_flight_s": { "type": "number", "exclusiveMinimum": 0.0 },
+        "revolutions":      { "type": "integer", "minimum": 0 },
+        "branch":           { "enum": [null, "lower_a", "higher_a"] },
+        "direction":        { "enum": ["prograde", "retrograde"] },
+        "kernels":          { "$ref": "#/$defs/kernels" }
+      },
+      "required": ["central_body", "departure_epoch", "r1_km", "r2_km", "time_of_flight_s", "revolutions", "branch",
+                   "direction", "kernels"],
+      "additionalProperties": false,
+      "if": { "properties": { "revolutions": { "const": 0 } } },
+      "then": { "properties": { "branch": { "const": null } } },
+      "else": { "properties": { "branch": { "enum": ["lower_a", "higher_a"] } } }
+    },
+    "eclipse_events_inputs": {
+      "description": "The second branch of eclipse (spec.md 12.2): every eclipse of the window by the occulting bodies, each partial, total or annular interval its own event. Chosen against the first branch by occulting_bodies (eclipse_inputs has occulting_body).",
+      "type": "object",
+      "properties": {
+        "epoch":            { "$ref": "#/$defs/tagged_epoch" },
+        "orbit":            { "$ref": "#/$defs/keplerian_orbit" },
+        "search_window":    { "$ref": "#/$defs/search_window" },
+        "occulting_bodies": { "type": "array", "items": { "enum": ["Earth", "Moon"] }, "minItems": 1, "uniqueItems": true },
+        "light_source":     { "const": "Sun" },
+        "light_time":       { "enum": ["none", "cn"], "description": "none: geometric; cn: the converged light time (SPICE CN), spec.md 12.2." },
+        "gm_km3_s2":        { "type": "number", "exclusiveMinimum": 0.0, "description": "The GM of the two-body trajectory (spec.md 12.2)." },
+        "kernels":          { "$ref": "#/$defs/kernels" }
+      },
+      "required": ["epoch", "orbit", "search_window", "occulting_bodies", "light_source", "light_time", "gm_km3_s2", "kernels"],
+      "additionalProperties": false
+    },
+    "station_location": {
+      "description": "A ground station (spec.md 14.1): tracking_data's location block, every field required, fixed in ITRF93.",
+      "allOf": [
+        { "$ref": "#/$defs/location" },
+        {
+          "properties": { "reference_frame": { "const": "ITRF93" } },
+          "required": ["reference_frame", "latitude_deg", "longitude_deg", "height_km", "ellipsoid"]
+        }
+      ]
+    },
+    "ground_station_inputs": {
+      "description": "A ground_station case (spec.md 14.1): the passes of the target above the station's elevation mask, and the azimuth, elevation, range and range rate at sample_epochs. A two-body target (state_vector) takes gm_km3_s2 and sample_epochs; an SPK target (bsp_source) takes neither, nor its own aberration: the case's aberration governs.",
+      "type": "object",
+      "properties": {
+        "epoch":              { "$ref": "#/$defs/tagged_epoch" },
+        "orbit":              { "oneOf": [ { "$ref": "#/$defs/state_vector_orbit" }, { "$ref": "#/$defs/bsp_source_orbit" } ] },
+        "gm_km3_s2":          { "type": "number", "exclusiveMinimum": 0.0 },
+        "search_window":      { "$ref": "#/$defs/search_window" },
+        "location":           { "$ref": "#/$defs/station_location" },
+        "elevation_mask_deg": { "type": "number", "minimum": 0.0, "exclusiveMaximum": 90.0 },
+        "aberration":         { "enum": ["none", "lt", "lt+s", "xlt"] },
+        "occulting_bodies":   { "type": "array", "items": { "const": "Moon" }, "maxItems": 1 },
+        "sample_epochs":      { "type": "array", "items": { "$ref": "#/$defs/tagged_epoch" }, "minItems": 1 },
+        "kernels":            { "$ref": "#/$defs/kernels" }
+      },
+      "required": ["epoch", "orbit", "search_window", "location", "elevation_mask_deg", "aberration", "occulting_bodies", "kernels"],
+      "additionalProperties": false,
+      "if": { "properties": { "orbit": { "properties": { "type": { "const": "state_vector" } } } } },
+      "then": { "required": ["gm_km3_s2", "sample_epochs"] },
+      "else": {
+        "properties": { "orbit": { "not": { "required": ["aberration"] } } },
+        "not": { "anyOf": [ { "required": ["gm_km3_s2"] }, { "required": ["sample_epochs"] } ] }
+      }
+    },
+    "orbital_event": {
+      "description": "An event of an orbital_events case (spec.md 14.2): an apsis or a node, or a crossing of the geodetic altitude value_km in a direction.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "type": { "enum": ["periapsis", "apoapsis", "ascending_node", "descending_node"] } },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type":      { "const": "altitude" },
+            "value_km":  { "type": "number" },
+            "direction": { "enum": ["up", "down", "any"] }
+          },
+          "required": ["type", "value_km", "direction"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "orbital_events_inputs": {
+      "description": "An orbital_events case (spec.md 14.2): the propagation of a maneuver case without its propulsion and chain (spec.md 13.1), and its events, each type at most once (tools/legacy_goldens/check.py: a schema cannot compare items); spacecraft is informative.",
+      "type": "object",
+      "properties": {
+        "epoch":               { "$ref": "#/$defs/tagged_epoch" },
+        "orbit":               { "$ref": "#/$defs/state_vector_orbit" },
+        "propagation_window":  { "$ref": "#/$defs/search_window" },
+        "central_body":        { "const": "Earth" },
+        "geopotential_degree": { "type": "integer", "minimum": 0 },
+        "geopotential_model":  { "type": "string" },
+        "perturbation_bodies": { "type": "array", "items": { "type": "string" } },
+        "force_model":         { "const": { "drag": false, "srp": false } },
+        "spacecraft":          { "$ref": "#/$defs/spacecraft" },
+        "step_size_s":         { "type": "number", "exclusiveMinimum": 0 },
+        "kernels":             { "$ref": "#/$defs/kernels" },
+        "events":              { "type": "array", "items": { "$ref": "#/$defs/orbital_event" }, "minItems": 1, "maxItems": 5, "uniqueItems": true }
+      },
+      "required": ["epoch", "orbit", "propagation_window", "central_body", "geopotential_degree", "geopotential_model",
+                   "perturbation_bodies", "force_model", "spacecraft", "step_size_s", "kernels", "events"],
+      "additionalProperties": false
+    },
+    "body_axis": {
+      "description": "A signed unit body axis, +X, -X, +Y, -Y, +Z or -Z (spec.md 14.3).",
+      "enum": [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]
+    },
+    "attitude_axis": {
+      "type": "object",
+      "properties": {
+        "body_vector": { "$ref": "#/$defs/body_axis" },
+        "direction":   { "enum": ["nadir", "velocity", "orbit_normal"] }
+      },
+      "required": ["body_vector", "direction"],
+      "additionalProperties": false
+    },
+    "attitude_law": {
+      "description": "The law of an attitude case (spec.md 14.3): a primary and a secondary axis (TRIAD), their body vectors not parallel, or a single pointing axis.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "primary":   { "$ref": "#/$defs/attitude_axis" },
+            "secondary": { "$ref": "#/$defs/attitude_axis" }
+          },
+          "required": ["primary", "secondary"],
+          "additionalProperties": false,
+          "allOf": [
+            { "not": { "properties": { "primary":   { "properties": { "body_vector": { "enum": [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] } } },
+                                      "secondary": { "properties": { "body_vector": { "enum": [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] } } } } } },
+            { "not": { "properties": { "primary":   { "properties": { "body_vector": { "enum": [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] } } },
+                                      "secondary": { "properties": { "body_vector": { "enum": [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] } } } } } },
+            { "not": { "properties": { "primary":   { "properties": { "body_vector": { "enum": [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] } } },
+                                      "secondary": { "properties": { "body_vector": { "enum": [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] } } } } } }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": { "pointing": { "$ref": "#/$defs/attitude_axis" } },
+          "required": ["pointing"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "attitude_inputs": {
+      "description": "An attitude case (spec.md 14.3): the two-body orbit of the state with gm_km3_s2, and the attitude of its law every sample_step_s TT seconds from the start, the last at the end of the window.",
+      "type": "object",
+      "properties": {
+        "epoch":              { "$ref": "#/$defs/tagged_epoch" },
+        "orbit":              { "$ref": "#/$defs/state_vector_orbit" },
+        "gm_km3_s2":          { "type": "number", "exclusiveMinimum": 0.0 },
+        "propagation_window": { "$ref": "#/$defs/search_window" },
+        "sample_step_s":      { "type": "number", "exclusiveMinimum": 0.0 },
+        "attitude":           { "$ref": "#/$defs/attitude_law" },
+        "kernels":            { "$ref": "#/$defs/kernels" }
+      },
+      "required": ["epoch", "orbit", "gm_km3_s2", "propagation_window", "sample_step_s", "attitude", "kernels"],
+      "additionalProperties": false
+    }
+,
+    "tle": {
+      "description": "A two-line element set (spec.md 15.2): two lines of 69 characters, the name informative.",
+      "type": "object",
+      "properties": {
+        "name":  { "type": "string" },
+        "line1": { "type": "string", "pattern": "^1 [ 0-9A-HJ-NP-Z][ 0-9]{4}.{61}[0-9]$" },
+        "line2": { "type": "string", "pattern": "^2 [ 0-9A-HJ-NP-Z][ 0-9]{4}.{61}[0-9]$" }
+      },
+      "required": ["name", "line1", "line2"],
+      "additionalProperties": false
+    },
+    "utc_epoch": {
+      "description": "An instant of spec.md section 3 tagged UTC.",
+      "allOf": [ { "$ref": "#/$defs/tagged_epoch" }, { "pattern": " UTC$" } ]
+    },
+    "sgp4_inputs": {
+      "description": "An sgp4 case (spec.md 15.1): Vallado's SGP4/SDP4 with the gravity model and mode of the case, the TEME state at each tsince (minutes since the TLE epoch) or at each UTC instant, and in ICRF too for UTC instants only.",
+      "type": "object",
+      "properties": {
+        "tle":           { "$ref": "#/$defs/tle" },
+        "gravity_model": { "enum": ["wgs72old"] },
+        "opsmode":       { "enum": ["afspc"] },
+        "samples": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": { "tsince_min": { "type": "array", "items": { "type": "number" }, "minItems": 1 } },
+              "required": ["tsince_min"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": { "utc_epochs": { "type": "array", "items": { "$ref": "#/$defs/utc_epoch" }, "minItems": 1 } },
+              "required": ["utc_epochs"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "output_frames": { "enum": [["TEME"], ["TEME", "ICRF"]] },
+        "kernels":       { "type": "array", "maxItems": 0 }
+      },
+      "required": ["tle", "gravity_model", "opsmode", "samples", "output_frames", "kernels"],
+      "additionalProperties": false,
+      "if": { "properties": { "samples": { "required": ["tsince_min"] } } },
+      "then": { "properties": { "output_frames": { "const": ["TEME"] } } }
+    },
+    "omm_mean_elements": {
+      "description": "The mean elements and TLE parameters of an OMM about the Earth in TEME, theory SGP4 (spec.md 15.2), in CCSDS units; EPOCH in the CCSDS form without a tag, its scale in TIME_SYSTEM.",
+      "type": "object",
+      "properties": {
+        "OBJECT_NAME":         { "type": "string" },
+        "OBJECT_ID":           { "type": "string", "pattern": "^[0-9]{4}-[0-9]{3}[A-Z]{1,3}$" },
+        "TIME_SYSTEM":         { "enum": ["UTC", "TT", "TAI", "TDB"] },
+        "EPOCH":               { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,6})?$" },
+        "MEAN_MOTION":         { "type": "number", "exclusiveMinimum": 0.0 },
+        "ECCENTRICITY":        { "type": "number", "minimum": 0.0, "exclusiveMaximum": 1.0 },
+        "INCLINATION":         { "type": "number" },
+        "RA_OF_ASC_NODE":      { "type": "number" },
+        "ARG_OF_PERICENTER":   { "type": "number" },
+        "MEAN_ANOMALY":        { "type": "number" },
+        "EPHEMERIS_TYPE":      { "type": "integer", "minimum": 0, "maximum": 9 },
+        "CLASSIFICATION_TYPE": { "type": "string", "pattern": "^[A-Z]$" },
+        "NORAD_CAT_ID":        { "type": "integer", "minimum": 0, "maximum": 339999 },
+        "ELEMENT_SET_NO":      { "type": "integer", "minimum": 0, "maximum": 9999 },
+        "REV_AT_EPOCH":        { "type": "integer", "minimum": 0, "maximum": 99999 },
+        "BSTAR":               { "type": "number" },
+        "MEAN_MOTION_DOT":     { "type": "number" },
+        "MEAN_MOTION_DDOT":    { "type": "number" }
+      },
+      "required": ["OBJECT_NAME", "OBJECT_ID", "TIME_SYSTEM", "EPOCH", "MEAN_MOTION", "ECCENTRICITY", "INCLINATION", "RA_OF_ASC_NODE", "ARG_OF_PERICENTER", "MEAN_ANOMALY", "EPHEMERIS_TYPE", "CLASSIFICATION_TYPE", "NORAD_CAT_ID", "ELEMENT_SET_NO", "REV_AT_EPOCH", "BSTAR", "MEAN_MOTION_DOT", "MEAN_MOTION_DDOT"],
+      "additionalProperties": false
+    },
+    "tle_conversion_inputs": {
+      "description": "A tle_conversion case (spec.md 15.2): the items of one operation, a TLE for tle_to_omm, OMM mean elements for omm_to_tle.",
+      "type": "object",
+      "properties": {
+        "operation": { "enum": ["tle_to_omm", "omm_to_tle"] },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              { "type": "object", "properties": { "tle": { "$ref": "#/$defs/tle" } }, "required": ["tle"], "additionalProperties": false },
+              { "type": "object", "properties": { "omm": { "$ref": "#/$defs/omm_mean_elements" } }, "required": ["omm"], "additionalProperties": false }
+            ]
+          }
+        },
+        "kernels": { "type": "array", "maxItems": 0 }
+      },
+      "required": ["operation", "items", "kernels"],
+      "additionalProperties": false,
+      "if": { "properties": { "operation": { "const": "tle_to_omm" } } },
+      "then": { "properties": { "items": { "items": { "required": ["tle"] } } } },
+      "else": { "properties": { "items": { "items": { "required": ["omm"] } } } }
+    },
+    "rtn_covariance_6x6": {
+      "description": "A 6x6 covariance in the RTN of its object (spec.md 16.1): its 21 lower-triangle elements in the order of CCSDS 508.0 (CR_R, CT_R, CT_T, CN_R, CN_T, CN_N, CRDOT_R, ..., CNDOT_NDOT), in km^2, km^2/s and km^2/s^2.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 21,
+      "maxItems": 21
+    },
+    "rtn_covariance_3x3": {
+      "description": "A 3x3 position covariance in the RTN of its object (spec.md 16.2): RR, TR, TT, NR, NT, NN, in km^2.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "conjunction_spacecraft": {
+      "description": "The spacecraft of a conjunction object with drag (spec.md 16.1), as that of a propagator case.",
+      "$ref": "#/$defs/spacecraft"
+    },
+    "conjunction_propagated_object": {
+      "description": "An object of a conjunction case propagated from its state at the epoch (spec.md 16.1): ICRF, km and km/s; its initial covariance in its RTN at the epoch, where the case reports it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "position_km": {
+          "$ref": "#/$defs/vec3"
+        },
+        "velocity_km_s": {
+          "$ref": "#/$defs/vec3"
+        },
+        "spacecraft": {
+          "$ref": "#/$defs/conjunction_spacecraft"
+        },
+        "covariance_rtn": {
+          "$ref": "#/$defs/rtn_covariance_6x6"
+        }
+      },
+      "required": [
+        "name",
+        "position_km",
+        "velocity_km_s"
+      ],
+      "additionalProperties": false
+    },
+    "conjunction_kernel_object": {
+      "description": "An object of a conjunction case read from an SPK of inputs.kernels (spec.md 16.1).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "naif_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "naif_id"
+      ],
+      "additionalProperties": false
+    },
+    "conjunction_window": {
+      "description": "The analysis window of a conjunction case (spec.md 16.1): a TCA lies strictly inside it.",
+      "type": "object",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "end": {
+          "$ref": "#/$defs/tagged_epoch"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "conjunction_inputs": {
+      "description": "A conjunction case (spec.md 16.1): two objects, object 1 then object 2, propagated about the Earth by the force model of spec.md 12.1 or read from SPKs; the TCA of least miss (report closest) or every TCA (all_minima) inside the analysis window; hard_body_radius_km where the case reports the Pc.",
+      "type": "object",
+      "properties": {
+        "epoch": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "objects": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/conjunction_propagated_object"
+              },
+              {
+                "$ref": "#/$defs/conjunction_kernel_object"
+              }
+            ]
+          }
+        },
+        "central_body": {
+          "const": "Earth"
+        },
+        "geopotential_degree": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "geopotential_model": {
+          "type": "string"
+        },
+        "perturbation_bodies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "force_model": {
+          "$ref": "#/$defs/force_model"
+        },
+        "analysis_window": {
+          "$ref": "#/$defs/conjunction_window"
+        },
+        "report": {
+          "enum": [
+            "closest",
+            "all_minima"
+          ]
+        },
+        "hard_body_radius_km": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kernels": {
+          "$ref": "#/$defs/kernels"
+        }
+      },
+      "required": [
+        "epoch",
+        "objects",
+        "analysis_window",
+        "report",
+        "kernels"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "objects": {
+                "items": {
+                  "required": [
+                    "naif_id"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "central_body"
+                  ]
+                },
+                {
+                  "required": [
+                    "force_model"
+                  ]
+                },
+                {
+                  "required": [
+                    "geopotential_degree"
+                  ]
+                },
+                {
+                  "required": [
+                    "geopotential_model"
+                  ]
+                },
+                {
+                  "required": [
+                    "perturbation_bodies"
+                  ]
+                },
+                {
+                  "required": [
+                    "hard_body_radius_km"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "kernels": {
+                "minItems": 2
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "central_body",
+              "geopotential_degree",
+              "geopotential_model",
+              "perturbation_bodies",
+              "force_model"
+            ],
+            "properties": {
+              "objects": {
+                "items": {
+                  "$ref": "#/$defs/conjunction_propagated_object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "report": {
+                "const": "all_minima"
+              }
+            },
+            "required": [
+              "report"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "hard_body_radius_km"
+              ]
+            },
+            "properties": {
+              "objects": {
+                "items": {
+                  "not": {
+                    "required": [
+                      "covariance_rtn"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "force_model": {
+                "properties": {
+                  "drag": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "drag"
+                ]
+              }
+            },
+            "required": [
+              "force_model"
+            ]
+          },
+          "then": {
+            "properties": {
+              "objects": {
+                "items": {
+                  "required": [
+                    "spacecraft"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "hard_body_radius_km"
+            ]
+          },
+          "then": {
+            "properties": {
+              "objects": {
+                "items": {
+                  "required": [
+                    "covariance_rtn"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "collision_probability_object": {
+      "description": "An object of a collision_probability case (spec.md 16.2): its state at TCA in ICRF and its 3x3 position covariance in its own RTN, or null when absent.",
+      "type": "object",
+      "properties": {
+        "position_km": {
+          "$ref": "#/$defs/vec3"
+        },
+        "velocity_km_s": {
+          "$ref": "#/$defs/vec3"
+        },
+        "covariance_rtn": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/rtn_covariance_3x3"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "position_km",
+        "velocity_km_s",
+        "covariance_rtn"
+      ],
+      "additionalProperties": false
+    },
+    "collision_probability_inputs": {
+      "description": "A collision_probability case (spec.md 16.2): two states at TCA, at least one covariance, the combined hard-body radius; the TCA is informative.",
+      "type": "object",
+      "properties": {
+        "tca": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "objects": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/collision_probability_object"
+          }
+        },
+        "hard_body_radius_km": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kernels": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "tca",
+        "objects",
+        "hard_body_radius_km",
+        "kernels"
+      ],
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "objects": {
+            "items": {
+              "properties": {
+                "covariance_rtn": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "cdm_export_object": {
+      "description": "An object of a cdm export case (spec.md 16.3): its state at TCA in ICRF and its 6x6 covariance in its own RTN.",
+      "type": "object",
+      "properties": {
+        "position_km": {
+          "$ref": "#/$defs/vec3"
+        },
+        "velocity_km_s": {
+          "$ref": "#/$defs/vec3"
+        },
+        "covariance_rtn": {
+          "$ref": "#/$defs/rtn_covariance_6x6"
+        }
+      },
+      "required": [
+        "position_km",
+        "velocity_km_s",
+        "covariance_rtn"
+      ],
+      "additionalProperties": false
+    },
+    "cdm_inputs": {
+      "description": "A cdm case (spec.md 16.3): decode or to_inertial a CDM file next to inputs.yaml (NDM/XML 4.0.0, unqualified; the same message in KVN beside it), or export the CDM of an encounter at an exact TCA.",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "enum": [
+            "decode",
+            "to_inertial",
+            "export"
+          ]
+        },
+        "cdm_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.xml$"
+        },
+        "kvn_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.kvn$"
+        },
+        "tca": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "objects": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/cdm_export_object"
+          }
+        },
+        "hard_body_radius_km": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "kernels": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "operation",
+        "kernels"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tca",
+          "objects",
+          "hard_body_radius_km"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "cdm_file"
+              ]
+            },
+            {
+              "required": [
+                "kvn_file"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "cdm_file"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "tca"
+              ]
+            },
+            {
+              "required": [
+                "objects"
+              ]
+            },
+            {
+              "required": [
+                "hard_body_radius_km"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "oem_inputs": {
+      "description": "An oem case (spec.md 17): decode the CCSDS OEM next to inputs.yaml (its KVN and its unqualified NDM/XML 4.0.0 form, which give the same outputs), interpolate it at samples, or export the trajectory of a propagation in an OEM and read it back.",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "enum": [
+            "decode",
+            "interpolate",
+            "export"
+          ]
+        },
+        "oem_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.kvn$"
+        },
+        "xml_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.xml$"
+        },
+        "samples": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/tagged_epoch"
+          }
+        },
+        "epoch": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "orbit": {
+          "$ref": "#/$defs/state_vector_orbit"
+        },
+        "propagation_window": {
+          "$ref": "#/$defs/search_window"
+        },
+        "central_body": {
+          "const": "Earth"
+        },
+        "geopotential_degree": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "geopotential_model": {
+          "type": "string"
+        },
+        "perturbation_bodies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "force_model": {
+          "const": {
+            "drag": false,
+            "srp": false
+          }
+        },
+        "spacecraft": {
+          "$ref": "#/$defs/spacecraft"
+        },
+        "step_size_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "propulsion": {
+          "$ref": "#/$defs/propulsion"
+        },
+        "maneuvers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/maneuver_step"
+          },
+          "minItems": 1,
+          "maxItems": 5
+        },
+        "initial_covariance_rtn": {
+          "$ref": "#/$defs/rtn_covariance_6x6"
+        },
+        "output_step_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ref_frame": {
+          "enum": [
+            "ICRF",
+            "EME2000"
+          ]
+        },
+        "samples_s": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "covariance_samples_s": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "kernels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "operation",
+        "kernels"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "maneuvers": [
+          "propulsion"
+        ],
+        "propulsion": [
+          "maneuvers"
+        ],
+        "initial_covariance_rtn": [
+          "covariance_samples_s"
+        ],
+        "covariance_samples_s": [
+          "initial_covariance_rtn"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "export"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "epoch",
+              "orbit",
+              "propagation_window",
+              "central_body",
+              "geopotential_degree",
+              "geopotential_model",
+              "perturbation_bodies",
+              "force_model",
+              "spacecraft",
+              "output_step_s",
+              "ref_frame",
+              "samples_s"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "oem_file"
+                  ]
+                },
+                {
+                  "required": [
+                    "xml_file"
+                  ]
+                },
+                {
+                  "required": [
+                    "samples"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "oem_file",
+              "xml_file"
+            ],
+            "properties": {
+              "kernels": {
+                "maxItems": 0
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "epoch"
+                  ]
+                },
+                {
+                  "required": [
+                    "orbit"
+                  ]
+                },
+                {
+                  "required": [
+                    "propagation_window"
+                  ]
+                },
+                {
+                  "required": [
+                    "central_body"
+                  ]
+                },
+                {
+                  "required": [
+                    "geopotential_degree"
+                  ]
+                },
+                {
+                  "required": [
+                    "geopotential_model"
+                  ]
+                },
+                {
+                  "required": [
+                    "perturbation_bodies"
+                  ]
+                },
+                {
+                  "required": [
+                    "force_model"
+                  ]
+                },
+                {
+                  "required": [
+                    "spacecraft"
+                  ]
+                },
+                {
+                  "required": [
+                    "step_size_s"
+                  ]
+                },
+                {
+                  "required": [
+                    "propulsion"
+                  ]
+                },
+                {
+                  "required": [
+                    "maneuvers"
+                  ]
+                },
+                {
+                  "required": [
+                    "initial_covariance_rtn"
+                  ]
+                },
+                {
+                  "required": [
+                    "output_step_s"
+                  ]
+                },
+                {
+                  "required": [
+                    "ref_frame"
+                  ]
+                },
+                {
+                  "required": [
+                    "samples_s"
+                  ]
+                },
+                {
+                  "required": [
+                    "covariance_samples_s"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "interpolate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "samples"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "samples"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
 
   "required": ["id", "schema_version", "version", "category", "created", "description", "metadata", "inputs"],
 
@@ -403,7 +1590,7 @@
     "id":              { "type": "string" },
     "schema_version":  { "type": "string" },
     "version":         { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
-    "category":        { "type": "string", "enum": ["pointing_triad", "eclipse", "propagator", "tracking_data", "geosynchronous", "orbital_elements", "time_conversion", "frame_transformation"] },
+    "category":        { "type": "string", "enum": ["pointing_triad", "eclipse", "propagator", "tracking_data", "geosynchronous", "orbital_elements", "time_conversion", "frame_transformation", "maneuver", "lambert", "ground_station", "orbital_events", "attitude", "sgp4", "tle_conversion", "conjunction", "collision_probability", "cdm", "stm", "oem"] },
     "created":         { "type": "string", "format": "date" },
     "description":     { "type": "string" },
     "metadata": {
@@ -435,7 +1622,7 @@
       "properties": { "category": { "const": "eclipse" } }
     },
     "then": {
-      "properties": { "inputs": { "$ref": "#/$defs/eclipse_inputs" } }
+      "properties": { "inputs": { "oneOf": [ { "$ref": "#/$defs/eclipse_inputs" }, { "$ref": "#/$defs/eclipse_events_inputs" } ] } }
     },
     "else": {
       "if": {
@@ -486,6 +1673,142 @@
       },
       "then": {
         "properties": { "inputs": { "$ref": "#/$defs/frame_transformation_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "maneuver" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/maneuver_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "lambert" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/lambert_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "ground_station" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/ground_station_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "orbital_events" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/orbital_events_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "attitude" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/attitude_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "sgp4" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/sgp4_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "tle_conversion" } }
+      },
+      "then": {
+        "properties": { "inputs": { "$ref": "#/$defs/tle_conversion_inputs" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "conjunction"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/conjunction_inputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "collision_probability"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/collision_probability_inputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "cdm"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/cdm_inputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "stm"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/propagator_inputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "oem"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/oem_inputs"
+          }
+        }
       }
     }
   ]
