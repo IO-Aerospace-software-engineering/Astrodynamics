@@ -44,23 +44,42 @@ namespace IO.Astrodynamics.Ssa;
 /// <para>
 /// The twelve propagations run once per participant and per analysis, to its last encounter epoch, under the lock of
 /// the dynamics of the nominal propagation, whose forces they share; their solutions evaluate Φ under that lock too.
-/// The index is computed for a propagation of a single segment only (no maneuver, no event that restarts the
-/// integration): the perturbed trajectories would need the maneuvers of the nominal one.
+/// The index is computed for a propagation without a maneuver nor an event that restarts the integration: the perturbed
+/// trajectories would need the maneuvers of the nominal one.
+/// </para>
+/// <para>
+/// With <see cref="PropagationOptions.CarryInitialState"/> P0 is the covariance of the state at its own epoch, and an
+/// encounter can be before it: the twelve propagations then go back in time from there, to the earliest encounter read.
 /// </para>
 /// </remarks>
 internal sealed class NonlinearityIndex
 {
-    private readonly PropagationSolution[] _perturbed;
+    private readonly PropagationSolution _nominal;
+    private readonly Time _stateEpoch;
+    private readonly Time _end;
+    private readonly Math.Vector3 _position;
+    private readonly Math.Vector3 _velocity;
+    private readonly Matrix<double> _root;
 
-    private NonlinearityIndex(PropagationSolution[] perturbed)
+    // The perturbed propagations from the epoch of P0 to the last encounter, and back to the earliest one read before it
+    private PropagationSolution[] _forwards;
+    private PropagationSolution[] _backwards;
+
+    private NonlinearityIndex(PropagationSolution nominal, in Time stateEpoch, in Time end, in Math.Vector3 position,
+        in Math.Vector3 velocity, Matrix<double> root)
     {
-        _perturbed = perturbed;
+        _nominal = nominal;
+        _stateEpoch = stateEpoch;
+        _end = end;
+        _position = position;
+        _velocity = velocity;
+        _root = root;
     }
 
     /// <summary>
-    /// The twelve perturbed propagations of <paramref name="nominal"/>, from its start to <paramref name="end"/>, for the
-    /// index at any epoch up to <paramref name="end"/>; null when the index cannot be computed (a propagation with
-    /// maneuvers, without the dynamics of RK7(8), or an initial state without a covariance).
+    /// The index of <paramref name="nominal"/> at any epoch up to <paramref name="end"/>, whose twelve perturbed
+    /// propagations run at the first read; null when it cannot be computed (a propagation with maneuvers, without the
+    /// dynamics of RK7(8), or an initial state without a covariance).
     /// </summary>
     /// <param name="nominal">The propagation of the participant, or the replay of its variational equations.</param>
     /// <param name="participant">The participant, whose initial state carries P0.</param>
@@ -70,43 +89,67 @@ internal sealed class NonlinearityIndex
     internal static NonlinearityIndex Create(PropagationSolution nominal, ILocalizable participant, in Time end,
         Math.Matrix? initialCovariance = null)
     {
-        var dynamics = nominal.Dynamics;
-        if (dynamics?.Integrator == null || nominal.Segments.Count != 1 || nominal.Segments[0].Context is not { } context ||
+        // One segment for the run that executed the plan, after the past when there is one
+        int past = nominal.Segments.Count > 0 && nominal.Segments[0].Backward != null ? 1 : 0;
+        if (nominal.Dynamics?.Integrator == null || nominal.Segments.Count is 0 || nominal.Segments.Count > past + 1 ||
+            nominal.Segments[0].Context is null || nominal.Segments[^1].EntryManeuver != null ||
             participant.InitialOrbitalParameters is not StateVector { Covariance: not null })
         {
             return null;
         }
 
-        var segment = nominal.Segments[0];
-        var start = segment.BaseEpoch;
+        // The state at the epoch of P0: the start of the first run
+        var stateEpoch = nominal.StateEpoch ?? nominal.Segments[0].BaseEpoch;
+        var first = (nominal.Carry ?? nominal.Segments[0]).Integrated.Steps[0];
         // P0 in the frame of the propagation: an osculating TEME state is propagated in ICRF (#675)
-        var initial = (StateVector)PropagatorBase.InertialInitialOrbit(participant.InitialOrbitalParameters, start);
-        var x0Position = segment.Steps[0].StartPosition;
-        var x0Velocity = segment.Steps[0].StartVelocity;
-        var root = SquareRoot(initialCovariance ?? initial.Covariance.Value);
+        var initial = (StateVector)PropagatorBase.InertialInitialOrbit(participant.InitialOrbitalParameters, stateEpoch);
+        return new NonlinearityIndex(nominal, stateEpoch, end, first.StartPosition, first.StartVelocity,
+            SquareRoot(initialCovariance ?? initial.Covariance.Value));
+    }
 
-        var perturbed = new PropagationSolution[12];
-        var window = new Window(start, end);
+    // The twelve propagations that hold an epoch
+    private PropagationSolution[] PerturbedAt(in Time epoch)
+    {
+        if (epoch >= _stateEpoch)
+        {
+            // Over a window that holds the epoch, whatever the last encounter
+            return _forwards ??= Perturb(_nominal.Dynamics, _end > epoch ? _end : epoch);
+        }
+
+        if (_backwards == null || !_backwards[0].Covers(epoch, 0.0))
+        {
+            _backwards = Perturb((_nominal.Carry?.Backward != null ? _nominal.Carry : _nominal.Segments[0]).Dynamics, epoch);
+        }
+
+        return _backwards;
+    }
+
+    private PropagationSolution[] Perturb(PropagationDynamics dynamics, in Time to)
+    {
+        var context = _nominal.Segments[0].Context!.Value;
         var options = new CovariancePropagationOptions();
+        var perturbed = new PropagationSolution[12];
         lock (dynamics.SyncRoot)
         {
             for (int k = 0; k < 6; k++)
             {
-                var offsetPosition = new Math.Vector3(root[0, k], root[1, k], root[2, k]);
-                var offsetVelocity = new Math.Vector3(root[3, k], root[4, k], root[5, k]);
+                var offsetPosition = new Math.Vector3(_root[0, k], _root[1, k], _root[2, k]);
+                var offsetVelocity = new Math.Vector3(_root[3, k], _root[4, k], _root[5, k]);
                 for (int sign = 0; sign < 2; sign++)
                 {
                     var state = sign == 0
-                        ? new StateVector(x0Position + offsetPosition, x0Velocity + offsetVelocity, dynamics.Observer,
-                            start, dynamics.Frame)
-                        : new StateVector(x0Position - offsetPosition, x0Velocity - offsetVelocity, dynamics.Observer,
-                            start, dynamics.Frame);
-                    perturbed[2 * k + sign] = Propagate(dynamics, context, state, window, options);
+                        ? new StateVector(_position + offsetPosition, _velocity + offsetVelocity, dynamics.Observer,
+                            _stateEpoch, dynamics.Frame)
+                        : new StateVector(_position - offsetPosition, _velocity - offsetVelocity, dynamics.Observer,
+                            _stateEpoch, dynamics.Frame);
+                    perturbed[2 * k + sign] = to < _stateEpoch
+                        ? CentralBodyPropagator.PropagateBackward(state, to, dynamics, context, options)
+                        : Propagate(dynamics, context, state, new Window(_stateEpoch, to), options);
                 }
             }
         }
 
-        return new NonlinearityIndex(perturbed);
+        return perturbed;
     }
 
     /// <summary>
@@ -116,11 +159,12 @@ internal sealed class NonlinearityIndex
     internal double At(PropagationSolution nominal, in Time epoch)
     {
         double norm = Frobenius(nominal.GetStateTransitionMatrix(epoch));
+        var perturbed = PerturbedAt(epoch);
         var m = Matrix<double>.Build.Dense(36, 6);
         for (int k = 0; k < 6; k++)
         {
-            var plus = _perturbed[2 * k].GetStateTransitionMatrix(epoch);
-            var minus = _perturbed[2 * k + 1].GetStateTransitionMatrix(epoch);
+            var plus = perturbed[2 * k].GetStateTransitionMatrix(epoch);
+            var minus = perturbed[2 * k + 1].GetStateTransitionMatrix(epoch);
             for (int i = 0; i < 6; i++)
             {
                 for (int j = 0; j < 6; j++)

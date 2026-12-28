@@ -1,7 +1,7 @@
 # The propagation back in time: the references
 
 Developer tools, run by hand; the build and the test suite never run them. The tests read the orbits and the states of GMAT and
-Orekit from `IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/BackwardReference/` (`BackwardPropagationReferenceTests`). Four orbits (`orbits.txt`: LEO at 420 km,
+Orekit from `IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/BackwardReference/` (`BackwardPropagationReferenceTests`, `CarriedInitialStateReferenceTests`). Four orbits (`orbits.txt`: LEO at 420 km,
 sun-synchronous at 700 km, geostationary, eccentric with a perigee at 1 060 km), their state at 2026-03-05T00:00:00Z, are
 carried 1, 3 and 7 days back and forwards by GMAT R2026a and by Orekit 13.1.9, and compared with the library. Forces: EGM2008
 10×10 (`-`), with the Sun and the Moon (`T`), solar radiation pressure (`S`, Cr 1.3) and NRLMSISE-00 drag (`D`, F10.7 150, Ap 4).
@@ -12,8 +12,9 @@ carried 1, 3 and 7 days back and forwards by GMAT R2026a and by Orekit 13.1.9, a
 | `gmat_backward.py` | Writes and runs the GMAT scripts (`BackProp`), Prince-Dormand 7(8) at 1e-12 |
 | `bodies.py` | The Sun and the Moon of the Orekit runs, from `de440s.bsp` by CSPICE (spiceypy 8.4.0) |
 | `BackwardReference.java` | The Orekit runs, Dormand-Prince 8(5,3), with the constants of the library |
+| `JoinedReference.java` | The Orekit runs with a burn 12 hours before the date of the state, the covariance and the risk (below) |
 | `compare.py` | The distances between two sets of states |
-| `Data/BackwardReference/` | The states of the references: `gmat.txt`, `orekit-sphere.txt` |
+| `Data/BackwardReference/` | The states of the references: `gmat.txt`, `orekit-sphere.txt`, and with the burn `burn-gmat.txt`, `burn-orekit.txt` |
 | `results/` | The states of the library (`library.txt`, RK7(8) at 1e-12) and of Orekit with its own shadow (`orekit-ellipsoid.txt`) |
 
 GMAT is installed as `tools/gmat_reference/README.md` says. Orekit 13.1.9 and Hipparchus 4.0.3 (core, geometry, ode, fitting,
@@ -59,3 +60,50 @@ Library against Orekit, the shadow of a spherical Earth (`sphere`), its position
   9 cm both ways. Orekit needs a tight tolerance there: at 1e-6 m, 6.6 m and 11.7 m of its own.
 - **The metres with drag** are Orekit's density, not the direction: with the same inputs, GMAT agrees within 0.7 m at 420 km and
   9 cm at 700 km.
+
+## A state inside the window
+
+The references of `PropagationOptions.CarryInitialState` (13.8.0, #1118): the same orbits and forces, with a burn of
+(0.3, −0.2, 0.1) m/s in ICRF 12 hours before the date of the state, specific impulse 300 s, 1000 kg before it. The state given is
+that of the object without the burn. Each reference carries it back to the burn, applies the burn, then goes forwards to 0, 1, 3 and
+7 days after the date of the state. The part before the burn is that of the runs above.
+
+```bash
+python3 -I tools/backward_reference/gmat_backward.py <GMAT> <scratch> burn > burn-gmat.txt
+java -cp "<jars>/*:<classes>" JoinedReference <data> <tests>/Data/BackwardReference/orbits.txt LEO420 T sphere 1e-8
+```
+
+`JoinedReference` runs with the forces `T` at 1e-8 m and `TS` at 1e-9 m; each run writes its states, and with `T` also:
+
+- `covariance`: the 21 terms (lower triangle, m and s) of the covariance 6 hours after the date of the state, from 50 m and 0.01 m/s on
+  each axis at that date, by Orekit's state transition matrices back to the burn and forwards;
+- `second`: the state, at the date given, of an object that the first one meets 6 hours later at 120 m, with 100 m and 0.02 m/s;
+- `risk`: the miss (m) and the probability of collision of that encounter, Patera (2005), for a combined radius of 20 m.
+
+GMAT and Orekit agree within 9 mm at the date of the state and 18 cm after 7 days (`T`, `TS`). The distances in m of one solution of the
+library, RK7(8) at 1e-12, over 7 days on each side of the date of the state, to GMAT:
+
+| Orbit | Forces | −7 d | −3 d | −1 d | 0 d | +1 d | +3 d | +7 d |
+|---|---|---|---|---|---|---|---|---|
+| LEO 420 km | T | 0.024 | 0.020 | 0.003 | 0.001 | 0.010 | 0.028 | 0.030 |
+| | TS | 0.030 | 0.010 | 0.000 | 0.003 | 0.015 | 0.037 | 0.052 |
+| | TSD | 0.638 | 0.097 | 0.002 | 0.006 | 0.044 | 0.212 | 0.771 |
+| SSO 700 km | T | 0.040 | 0.011 | 0.002 | 0.005 | 0.005 | 0.003 | 0.036 |
+| | TS | 0.028 | 0.008 | 0.003 | 0.002 | 0.004 | 0.005 | 0.036 |
+| | TSD | 0.079 | 0.020 | 0.002 | 0.002 | 0.001 | 0.009 | 0.015 |
+| GEO | TSD | 0.028 | 0.054 | 0.003 | 0.002 | 0.030 | 0.080 | 0.159 |
+| HEO | TSD | 0.110 | 0.034 | 0.005 | 0.008 | 0.021 | 0.045 | 0.083 |
+
+And to Orekit:
+
+| Orbit | Forces | −7 d | −3 d | −1 d | 0 d | +1 d | +3 d | +7 d |
+|---|---|---|---|---|---|---|---|---|
+| LEO 420 km | T | 0.032 | 0.004 | 0.000 | 0.001 | 0.006 | 0.020 | 0.065 |
+| | TS | 0.093 | 0.012 | 0.000 | 0.000 | 0.007 | 0.032 | 0.128 |
+| SSO 700 km | T | 0.034 | 0.005 | 0.000 | 0.001 | 0.011 | 0.029 | 0.049 |
+| | TS | 0.034 | 0.005 | 0.000 | 0.001 | 0.011 | 0.029 | 0.048 |
+| GEO | TS | 0.001 | 0.000 | 0.000 | 0.000 | 0.001 | 0.001 | 0.003 |
+| HEO | TS | 0.011 | 0.003 | 0.001 | 0.000 | 0.003 | 0.009 | 0.015 |
+
+The covariance is within 2.4e-8 of Orekit's (each term over the product of its standard deviations), the miss within 2.3 mm and the
+probability within 5.7e-7 of its value (Linux, 2026-12-28).

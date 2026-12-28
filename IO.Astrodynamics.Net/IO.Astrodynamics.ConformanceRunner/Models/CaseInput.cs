@@ -143,6 +143,20 @@ public class PropagatorInputs
     public PropagatorForceModel ForceModel { get; set; }
     public SpacecraftInputs Spacecraft { get; set; }
     public double StepSizeS { get; set; }
+
+    /// <summary>The burn made between the start of the window and the date of the state; null when the case has none.</summary>
+    public BurnInputs Burn { get; set; }
+}
+
+/// <summary>
+/// The burn of a propagator case (spec.md section 12.1): an impulse whose state is that of the object without it.
+/// </summary>
+public class BurnInputs
+{
+    public string Epoch { get; set; }
+
+    /// <summary>The three components of the delta-V in ICRF, km/s.</summary>
+    public double[] DeltaVKmS { get; set; }
 }
 
 /// <summary>

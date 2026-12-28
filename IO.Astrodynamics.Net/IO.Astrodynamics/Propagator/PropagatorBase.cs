@@ -44,7 +44,7 @@ public abstract class PropagatorBase : IPropagator
     // the integration is done (#955, C9)
     private AttitudeTimeline _timeline;
 
-    // The length of the propagation, in seconds of the time argument from the start of the window: an activation after it
+    // The length of the propagation, in seconds of the time argument from the start of the run: an activation after it
     // is not executed (#539)
     private double _propagationDuration;
 
@@ -66,7 +66,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     internal object HeldRun { get; init; }
 
-    // The point the run reached, in seconds of the time argument from the start of the window: the base of the segment in
+    // The point the run reached, in seconds of the time argument from the start of the run: the base of the segment in
     // progress and whether a segment is in progress, or the end of the last segment (its event, or the end of the
     // propagation once the segment loop has ended) (#794)
     private double _reachedTau;
@@ -124,7 +124,56 @@ public abstract class PropagatorBase : IPropagator
     internal PropagationTimeArgument TimeArgument { get; }
 
     // The length of the window in seconds of the time argument, between its ends as the caller tagged them
-    private readonly double _windowLength;
+    private double _runLength;
+
+    /// <summary>
+    /// The start of the run that executes the plan, from which every time argument of the run is counted: the start of the
+    /// window, or, with <see cref="PropagationOptions.CarryInitialState"/>, the pivot, where the past ends (13.8.0).
+    /// </summary>
+    internal Time RunStart { get; private set; }
+
+    /// <summary>
+    /// The epoch the initial covariance is propagated from, a TDB label: the start of the window, or, with
+    /// <see cref="PropagationOptions.CarryInitialState"/>, the epoch of the state.
+    /// </summary>
+    private protected Time CovarianceEpoch { get; set; }
+
+    /// <summary>
+    /// What a run starts from in place of the initial state of its constructor, with
+    /// <see cref="PropagationOptions.CarryInitialState"/>: the state at the start of the run, carried there from its epoch,
+    /// the variational values there (null without the variational equations), and the parts computed before it.
+    /// </summary>
+    /// <param name="State">The state at <see cref="RunStart"/>, about the central body, in the frame of the run.</param>
+    /// <param name="Y">The cumulative Y there, from the epoch of the state; null without the variational equations.</param>
+    /// <param name="Q">The cumulative Q there; null without the variational equations.</param>
+    /// <param name="StateEpoch">The epoch of the state given, a TDB label.</param>
+    /// <param name="Carry">The segment from the epoch of the state to the start of the run, null when they are one.</param>
+    /// <param name="Past">The segment from the start of the window to the start of the run, null when they are one.</param>
+    private protected sealed record RunEntry(StateVector State, double[] Y, double[] Q, Time StateEpoch,
+        PropagationSegment Carry, PropagationSegment Past);
+
+    /// <summary>
+    /// Called at the start of every run, before anything is read of it: a run that does not start at the start of its
+    /// window sets its start there (<see cref="StartRunAt"/>). Nothing by default.
+    /// </summary>
+    private protected virtual void PrepareRun()
+    {
+    }
+
+    /// <summary>
+    /// Computes what comes before the run, once its checks passed and before the re-arm, so that a failure or a stop there
+    /// changes nothing; null by default, the run starting from <see cref="InitialState"/>.
+    /// </summary>
+    private protected virtual RunEntry RunBefore(CancellationToken cancellationToken) => null;
+
+    /// <summary>
+    /// Sets the start of the run and its length in seconds of the time argument.
+    /// </summary>
+    private protected void StartRunAt(in Time start, double length)
+    {
+        RunStart = start;
+        _runLength = length;
+    }
 
     /// <summary>
     /// A propagator over TDB seconds.
@@ -210,7 +259,8 @@ public abstract class PropagatorBase : IPropagator
         OriginalObserver = spacecraft.InitialOrbitalParameters.Observer as CelestialItem;
         Window = new Window(window.StartDate.ToTdb(), window.EndDate.ToTdb());
         TimeArgument = timeArgument ?? throw new ArgumentNullException(nameof(timeArgument));
-        _windowLength = TimeArgument.Length(window, Window);
+        CovarianceEpoch = Window.StartDate;
+        StartRunAt(Window.StartDate, TimeArgument.Length(window, Window));
 
         // The integrator is this propagator's, before anything changes it (#782, decision 24 of lot L4 of #668)
         ClaimIntegrator(integrator);
@@ -356,7 +406,7 @@ public abstract class PropagatorBase : IPropagator
 
     // The covariance model of the options, after the checks of P0; null without the covariance
     private CovarianceModel CreateCovarianceModel(VariationalOptions options) =>
-        CreateCovarianceModel(Spacecraft, Window.StartDate, options);
+        CreateCovarianceModel(Spacecraft, CovarianceEpoch, options);
 
     /// <summary>
     /// The covariance model of <paramref name="options"/> for a propagation of <paramref name="participant"/> from
@@ -720,10 +770,6 @@ public abstract class PropagatorBase : IPropagator
     /// whose forces the run cannot read, is not checked.</exception>
     public PropagationSolution Propagate(CancellationToken cancellationToken = default)
     {
-        // The orientation cache is active on this thread only, so concurrent propagations sharing a central body do not
-        // see each other's cache, and none is left on the shared frame
-        var (cacheFrame, cache) = OrientationCache;
-        using (Frame.UseOrientationCache(cacheFrame, cache))
         // The run holds the lock of the forces of the propagator for the whole run, user forces included, so that it
         // serializes with the evaluations of the solutions of its earlier runs, which evaluate the same forces, and with
         // another call on the instance (#782, decisions 25 and 28 of lot L4 of #668)
@@ -742,7 +788,14 @@ public abstract class PropagatorBase : IPropagator
 
             try
             {
-                return PropagateHeld(cacheFrame, cache, cancellationToken);
+                PrepareRun();
+                // The orientation cache is active on this thread only, so concurrent propagations sharing a central body do
+                // not see each other's cache, and none is left on the shared frame
+                var (cacheFrame, cache) = OrientationCache;
+                using (Frame.UseOrientationCache(cacheFrame, cache))
+                {
+                    return PropagateHeld(cacheFrame, cache, cancellationToken);
+                }
             }
             finally
             {
@@ -1005,7 +1058,7 @@ public abstract class PropagatorBase : IPropagator
     {
         // 1. The length of the propagation, in seconds of the time argument: that of the window, which it ends at
         // (choice 6 of #668, #955: no output grid). The caches of the forces cover the same span (#626)
-        double propagationDuration = _windowLength;
+        double propagationDuration = _runLength;
         var propagationEnd = Window.EndDate;
         _propagationDuration = propagationDuration;
 
@@ -1042,6 +1095,13 @@ public abstract class PropagatorBase : IPropagator
         // Before the re-arm, so that a token already cancelled changes nothing (decision 6 of lot L4 of #668)
         cancellationToken.ThrowIfCancellationRequested();
 
+        // With CarryInitialState, the state carried to the start of the run and the past, before anything changes
+        var entry = RunBefore(cancellationToken);
+        if (entry != null)
+        {
+            InitialState = entry.State;
+        }
+
         // Every run starts its integrator from the initial state of the propagation, so that each run of this instance is
         // a fresh run (#782, decision 22 of lot L4 of #668, decided by S. Guillet, 2026-11-22: an adaptive RK7(8) reset its
         // step and the history of its controller only here); after the token, so that a token already cancelled changes
@@ -1077,10 +1137,19 @@ public abstract class PropagatorBase : IPropagator
 
         // 3. Create solution
         var solution = new PropagationSolution { TimeArgument = TimeArgument, Owner = Spacecraft };
+        if (entry != null)
+        {
+            solution.StateEpoch = entry.StateEpoch;
+            solution.Carry = entry.Carry;
+            if (entry.Past != null)
+            {
+                solution.AddSegment(entry.Past);
+            }
+        }
 
         var currentPos = InitialState.Position;
         var currentVel = InitialState.Velocity;
-        var currentEpoch = Window.StartDate;
+        var currentEpoch = RunStart;
 
         // RK7(8): the dynamics, kept by the solution, and the variational equations when they are on
         var rk78 = Integrator as RK78Integrator;
@@ -1096,21 +1165,21 @@ public abstract class PropagatorBase : IPropagator
         }
 
         var variational = _variationalOptions != null ? rk78.VariationalEquations : null;
-        double[] entryY = null;
-        double[] entryQ = null;
+        double[] entryY = entry?.Y;
+        double[] entryQ = entry?.Q;
         ManeuverRecord? entryManeuver = null;
 
         // In RK7(8), the maneuver that starts each segment, recorded with or without the variational equations for their
         // replay by the conjunction analysis
         ManeuverRecord? segmentManeuver = null;
-        if (variational != null)
+        if (variational != null && entryY == null)
         {
             entryY = new double[variational.YLength];
             variational.SetIdentity(entryY);
             entryQ = new double[variational.CarriedCovarianceLength];
         }
 
-        // The seconds of the time argument from the start of the window to the base of the current segment, the sum of the
+        // The seconds of the time argument from the start of the run to the base of the current segment, the sum of the
         // event times: the time argument of each event, from which the windows of the chain count their seconds (#547)
         double segmentBaseTau = 0.0;
 
@@ -1120,7 +1189,7 @@ public abstract class PropagatorBase : IPropagator
         bool afterImpulse = false;
         while (true)
         {
-            double remaining = TimeArgument.Remaining(Window.StartDate, propagationDuration, propagationEnd, currentEpoch);
+            double remaining = TimeArgument.Remaining(RunStart, propagationDuration, propagationEnd, currentEpoch);
             bool lastAfterImpulse = remaining <= 0.0;
             if (lastAfterImpulse && !afterImpulse) break;
 
@@ -1380,7 +1449,7 @@ public abstract class PropagatorBase : IPropagator
     private List<IEventDetector> BuildEventDetectors()
     {
         var detectors = new List<IEventDetector>();
-        var impulse = ScheduleAttitudes(Spacecraft.StandbyManeuver, Window.StartDate, 0.0);
+        var impulse = ScheduleAttitudes(Spacecraft.StandbyManeuver, RunStart, 0.0);
         if (impulse != null)
         {
             detectors.Add(NewRunDetector(impulse));
@@ -1392,7 +1461,7 @@ public abstract class PropagatorBase : IPropagator
     // The detector of an impulse of the current run, which the run disarms when it ends (decision 95 of #668)
     private ManeuverEventDetector NewRunDetector(ImpulseManeuver impulse)
     {
-        impulse.RunStart = Window.StartDate;
+        impulse.RunStart = RunStart;
         impulse.OpenGateBeforeTheEnd(Window.EndDate);
         var detector = new ManeuverEventDetector(impulse);
         _runDetectors.Add(detector);
@@ -1416,7 +1485,7 @@ public abstract class PropagatorBase : IPropagator
             var start = previousEnd;
             double tau = previousEndTau;
             var minimumEpoch = attitude.MinEpoch;
-            double minimumTau = TimeArgument.SecondsBetween(Window.StartDate, minimumEpoch);
+            double minimumTau = TimeArgument.SecondsBetween(RunStart, minimumEpoch);
             if (minimumTau > tau)
             {
                 // Labelled TDB, as every epoch of the propagation (#501, #508), whatever the frame of the minimum epoch
@@ -1460,7 +1529,7 @@ public abstract class PropagatorBase : IPropagator
     }
 
     /// <summary>
-    /// The point the run reached, in seconds of the time argument from the start of the window (#794, step 3 of #850): inside
+    /// The point the run reached, in seconds of the time argument from the start of the run (#794, step 3 of #850): inside
     /// a segment, its base plus the end of the last step the integrator accepted (<see cref="Integrators.Integrator.AcceptedSeconds"/>;
     /// the base alone for an integrator outside the library, which the propagator stops between its segments); between
     /// segments, the end of the last one, its event or the end of the propagation; once the segment loop has ended, the end
@@ -1497,10 +1566,10 @@ public abstract class PropagatorBase : IPropagator
         }
     }
 
-    // The epoch at tau seconds of the time argument from the start of the window, span after from: about the Earth the TT
+    // The epoch at tau seconds of the time argument from the start of the run, span after from: about the Earth the TT
     // seconds of the argument (#547); otherwise from + span, the TDB arithmetic of the maneuvers, bit for bit
     private Time After(in Time from, double tau, TimeSpan span) =>
-        TimeArgument == PropagationTimeArgument.Tdb ? from + span : TimeArgument.EpochAt(Window.StartDate, tau);
+        TimeArgument == PropagationTimeArgument.Tdb ? from + span : TimeArgument.EpochAt(RunStart, tau);
 
     /// <summary>
     /// An executed impulse on the timeline: about the Earth, its thrust and maneuver windows in TT seconds from the time
@@ -1510,7 +1579,7 @@ public abstract class PropagatorBase : IPropagator
     /// </summary>
     /// <param name="impulse">The impulse its detector executed.</param>
     /// <param name="eventEpoch">The TDB label of its event.</param>
-    /// <param name="eventTau">The seconds of the time argument from the start of the window to its event.</param>
+    /// <param name="eventTau">The seconds of the time argument from the start of the run to its event.</param>
     /// <param name="orientation">Its attitude, the front along ΔV; null for none.</param>
     /// <param name="massBefore">The total mass of the spacecraft before the burn.</param>
     /// <returns>The detector of the next impulse, null if none.</returns>
@@ -1523,18 +1592,18 @@ public abstract class PropagatorBase : IPropagator
         double maneuverEndTau;
         if (TimeArgument == PropagationTimeArgument.Tdb)
         {
-            maneuverEndTau = TimeArgument.SecondsBetween(Window.StartDate, impulse.ManeuverWindow!.Value.EndDate);
+            maneuverEndTau = TimeArgument.SecondsBetween(RunStart, impulse.ManeuverWindow!.Value.EndDate);
         }
         else
         {
             double dt = thrust.Length.TotalSeconds;
             // The burn's lead before the impulse, the centroid of its acceleration (#335), as TryExecute set it
             double thrustStartTau = eventTau - dt * impulse.ThrustLead;
-            var thrustStart = TimeArgument.EpochAt(Window.StartDate, thrustStartTau);
-            thrust = new Window(thrustStart, TimeArgument.EpochAt(Window.StartDate, thrustStartTau + dt));
+            var thrustStart = TimeArgument.EpochAt(RunStart, thrustStartTau);
+            thrust = new Window(thrustStart, TimeArgument.EpochAt(RunStart, thrustStartTau + dt));
             maneuverEndTau = thrustStartTau + System.Math.Max(impulse.HoldDuration.TotalSeconds, dt);
             impulse.ThrustWindow = thrust;
-            impulse.ManeuverWindow = new Window(thrustStart, TimeArgument.EpochAt(Window.StartDate, maneuverEndTau));
+            impulse.ManeuverWindow = new Window(thrustStart, TimeArgument.EpochAt(RunStart, maneuverEndTau));
 
             // TryExecute raised the gate of the next maneuver to the TDB end of the window: the TT end replaces it, for
             // this propagation only (#573)

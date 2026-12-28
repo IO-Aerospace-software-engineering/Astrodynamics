@@ -61,6 +61,13 @@ internal sealed class PropagationEphemerisCache
     public Frame Frame { get; }
 
     /// <summary>
+    /// The cache that serves the reads before the first point of this one, of the same bodies, observer and frame; null for
+    /// none, those reads then going to the data provider. With <see cref="PropagationOptions.CarryInitialState"/>, the
+    /// forces of the run that executed the plan evaluate an avoidance option whose burn is in the past of the solution.
+    /// </summary>
+    internal PropagationEphemerisCache Earlier { get; init; }
+
+    /// <summary>
     /// Create a propagation ephemeris cache for the given bodies over the specified time window, in ICRF.
     /// </summary>
     /// <param name="window">Propagation time window (TDB).</param>
@@ -211,6 +218,11 @@ internal sealed class PropagationEphemerisCache
         double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
+            if (t < 0.0 && Earlier != null && Earlier.TryGetBody(body.Body.NaifId, body.Aberration, out var earlier))
+            {
+                return Earlier.GetPosition(earlier, epoch);
+            }
+
             return ReadAt(body, epoch).Position;
         }
 
@@ -236,6 +248,11 @@ internal sealed class PropagationEphemerisCache
         double t = StageTime.SecondsFrom(epoch, _originTicks);
         if (OutsideTheGrid(points, t))
         {
+            if (t < 0.0 && Earlier != null && Earlier.TryGetBody(body.Body.NaifId, body.Aberration, out var earlier))
+            {
+                return Earlier.GetState(earlier, epoch);
+            }
+
             var read = ReadAt(body, epoch);
             return (read.Position, read.Velocity);
         }

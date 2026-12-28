@@ -55,6 +55,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.8.0
+
+Not published yet. Changes since 13.7.0: a state dated inside the window gives its past and its future in one propagation. No result changes without the new option, and no public member is removed or renamed; the CLI has no other change than its version.
+
+**Added**
+
+- **A state inside the window** (decided by S. Guillet, 2026-12-28): with `PropagationOptions.CarryInitialState`, false by default, a state of another date than the start of the window, such as that of a CDM, is propagated from its own date with every force, back to the start and forwards to the end, in one solution that the kernels, the messages and the conjunction analysis read; its covariance is the one given, at its date; a maneuver of the plan before that date is taken into account ([#1119](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1119), [A state inside the window](../reference/propagators.md#a-state-inside-the-window), [Validation](../guides/validation.md#a-state-inside-the-window)).
+
+**Known limitations**
+
+- Those of [13.7.0](#1370). `CarryInitialState` replaces the two-body move of an orbit given at another date than the start of the window; 14.0.0 will make it the default ([#1112](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1112)).
+
 ### 13.7.0
 
 Published on 2026-12-28. Changes since 13.6.0: the drag can follow the space weather of each day. No result changes without the new table, and no public member is removed or renamed; the CLI has no other change than its version.

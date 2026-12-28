@@ -36,9 +36,9 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
 ### The date of the initial state
 
 Give the state at the start of the window. A state given at another date is first moved to the start by two-body motion,
-without the forces of the options: after one day, 230 km to 310 km off in LEO and 4 km in GEO. For a state dated later than
-the start, [`PropagateBackward`](#going-back-in-time) carries it there with every force. A TLE is read by SGP4 at the start,
-whatever its epoch.
+without the forces of the options: after one day, 230 km to 310 km off in LEO and 4 km in GEO. With
+[`PropagationOptions.CarryInitialState`](#a-state-inside-the-window) it is propagated from its own date, with every force. A TLE is
+read by SGP4 at the start, whatever its epoch.
 
 ### Propagation Loop
 
@@ -168,7 +168,8 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
 | `AlbedoRadiationPressure`, `ThermalRadiationPressure` | false | The albedo and thermal radiation pressure of the central body, which needs the coefficients of its `CelestialBody` constructor: a coefficient of 0, the value of every predefined body, throws `ArgumentException`. Another body's goes through the constructor that takes an integrator with its forces |
 | `Geopotential` | null | The geopotential of the central body, a fallback: a body without a model takes it, a body with an equal model runs with it, a body with another model throws `ArgumentException` naming both; null, the body's ([Force Models](force-models.md#geopotential-model-parameters)) |
 | `Atmosphere` | null | The atmosphere of the central body's drag, the same fallback (an Earth without a model counts as not given: the option replaces its NRLMSISE-00 at nominal space weather; give it [the space weather of each day](force-models.md#the-space-weather-of-each-day)); about the Sun it throws |
-| `CovariancePropagation` | null (Auto) | The covariance options; Auto propagates the covariance of the initial orbital parameters under RK7(8) when it is given at the window start, and says otherwise why in `GetCovariance`; an indefinite one throws, naming `StateVector.WithRemediatedCovariance()` and `CovariancePropagationOptions.None`, which turns it off ([Covariance Propagation](covariance-propagation.md#activation)) |
+| `CarryInitialState` | false | Whether a state of another date than the start of the window is propagated from its own date with every force, back and forwards; false moves it to the start by two-body motion ([A state inside the window](#a-state-inside-the-window); 13.8.0) |
+| `CovariancePropagation` | null (Auto) | The covariance options; Auto propagates the covariance of the initial orbital parameters under RK7(8) when it is given at the window start, or at any date with `CarryInitialState`, and says otherwise why in `GetCovariance`; an indefinite one throws, naming `StateVector.WithRemediatedCovariance()` and `CovariancePropagationOptions.None`, which turns it off ([Covariance Propagation](covariance-propagation.md#activation)) |
 
 !!! warning "Covariance Auto: the cost of an explicit request"
     With `CovariancePropagation` null (Auto), a covariance that the initial orbital parameters carry at the window start
@@ -574,12 +575,82 @@ var last = result.EpochStatistics[^1];
 Console.WriteLine($"Position 95th percentile RSS: {last.RssPositionPercentiles.P95:F1} m");
 ```
 
+## A state inside the window
+
+A state is often known at a date inside the period studied: a conjunction data message (CDM) gives it at the closest approach,
+and both the days before and the days after matter. `PropagationOptions.CarryInitialState`, false by default, propagates it from
+its own date, with every force, in one run ([#1119](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1119), 13.8.0,
+design of [#1118](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1118)).
+
+```csharp
+// Inputs: state (StateVector)
+// The object of an alert, whose state is dated of the closest approach, and an avoidance burn 12 hours before it
+var spacecraft = new Spacecraft(-2003, "OBJECT", 450.0, state, sectionalArea: 4.0, dragCoefficient: 2.2);
+var tank = spacecraft.AddFuelTank(new FuelTank("TANK", 50.0, 50.0));
+var engine = spacecraft.AddEngine(new Engine("ENGINE", 220.0, 0.01, tank));
+spacecraft.SetManeuvers(new DeltaVManeuver(state.Epoch.AddHours(-12.0), new Vector3(0.0, 0.1, 0.0), DeltaVAxes.Rtn, engine));
+
+// A day before the state and a day after it, in one propagation
+var window = new Window(state.Epoch.AddDays(-1.0), state.Epoch.AddDays(1.0));
+var solution = spacecraft.Propagate(window, new PropagationOptions
+{
+    CarryInitialState = true,
+    Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
+    ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
+    Geopotential = GeopotentialModelParameters.Egm2008(20),
+    AtmosphericDrag = true,
+    SolarRadiationPressure = true
+});
+double moved = (solution.GetStateVector(state.Epoch).Position - state.Position).Magnitude();
+Console.WriteLine($"{moved:F0} m away from the state given, by the burn");
+```
+
+**How it works.** T is the date of the state. The run meets three cases, by the first maneuver of the plan:
+
+| First maneuver of the plan | The past, back to the start of the window | The future, forwards to its end |
+|----------------------------|-------------------------------------------|---------------------------------|
+| None before T | From T | From T |
+| Before T, with a date (`DeltaVManeuver`) or a minimum epoch | From that date | From that date, with the plan |
+| Before T, with neither | None: the state is carried back to the start of the window | From the start of the window, with the plan |
+
+When the two parts do not start from T, the state is first carried there without the plan. They start from one state, so they join
+to the last bit, and the solution reads as any other over the whole window. Without a maneuver before T, it gives the state and the
+covariance as given at T, bit for bit. A T before the window is carried forwards to its start, a T after its end back into it.
+Without the option, the state is moved to the start of the window by [two-body motion](#the-date-of-the-initial-state), as before.
+
+!!! warning "The state is that of the object without the maneuvers of the plan"
+    As the state of a CDM, predicted before anyone decides a burn. A maneuver of the plan before T moves the object away from the
+    state given. A maneuver that the object really made before T, and that is not in the plan, stays unknown: the past computed
+    before it is then wrong, and nothing can tell.
+
+**The covariance** is the one given, at T. `GetStateTransitionMatrix` and `GetParameterSensitivity` count from T, where the first is
+the identity, over the whole window. An uncertain drag or reflectivity coefficient (`ConsiderParameters`) is counted once.
+
+**The past** has the mass of a start of run, the tanks full, and no attitude before the first one of the plan. The spacecraft keeps
+the solution as its trajectory, so its reads, its SPK and CK, its OPM and OEM, and the conjunction analysis read the past and the
+future alike. Every path that takes the options takes this one: `Scenario.Simulate`, `BatchPropagator`, `MonteCarloPropagator`.
+
+**What is refused**, before anything runs, and only when a part goes back in time:
+
+| Case | Exception |
+|------|-----------|
+| A process noise in `CovariancePropagation`: going back would have to remove uncertainty | `ArgumentException` (`options`) |
+| Another integrator than RK7(8) | `NotSupportedException` |
+
+A TLE is not concerned: SGP4 gives its state at the start of the window.
+
+**The time and the tolerance.** The run computes the window, plus the time between T and the first maneuver before it. A
+[way back](#going-back-in-time) followed by a run forwards computes the past twice. Against GMAT R2026a, at the tolerance of 1e-10, the
+position at T after a burn of 0.37 m/s made 12 hours before it is within 5.3 cm on four orbits
+([Validation](../guides/validation.md#a-state-inside-the-window)).
+
 ## Going back in time
 
 A propagation goes forwards from the state of the spacecraft. When the state known is dated later than the start needed, as
 that of a conjunction data message (CDM), given at the closest approach, `Spacecraft.PropagateBackward(start, options,
 cancellationToken)` carries it back to `start` with every force of the options, and its covariance with it
-([#1110](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1110), 13.6.0).
+([#1110](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1110), 13.6.0). When the period studied holds the
+date of the state, [`CarryInitialState`](#a-state-inside-the-window) gives the past and the future in one run instead.
 
 ```csharp
 // Inputs: state (StateVector)

@@ -63,7 +63,33 @@ public sealed class PropagationSolution
     /// The dynamics of the propagation, kept in RK7(8) for the evaluations of the variational equations after it; null
     /// for another integrator.
     /// </summary>
+    /// <remarks>
+    /// Those of the run that executed the plan: a segment computed by another run, the past of
+    /// <see cref="PropagationOptions.CarryInitialState"/>, carries its own (<see cref="DynamicsOf"/>), of the same forces and
+    /// settings.
+    /// </remarks>
     internal PropagationDynamics Dynamics { get; set; }
+
+    /// <summary>
+    /// The dynamics that computed <paramref name="segment"/>, a segment of this solution, null for an integrator that keeps
+    /// none.
+    /// </summary>
+    internal PropagationDynamics DynamicsOf(PropagationSegment segment) => segment.Dynamics ?? Dynamics;
+
+    /// <summary>
+    /// The epoch of the state the propagation started from, a TDB label, from which Φ, Ψ and Q count, when it is not the
+    /// start of the window: that of the initial orbital parameters with
+    /// <see cref="PropagationOptions.CarryInitialState"/>, and for a solution carried back in time; null otherwise.
+    /// </summary>
+    internal Time? StateEpoch { get; set; }
+
+    /// <summary>
+    /// With <see cref="PropagationOptions.CarryInitialState"/>, the segment that carried the state, without the plan, from
+    /// its epoch to the start of the run that executed it, when they differ; null otherwise. It is no part of the
+    /// trajectory: the plan takes its place there. The replay of the variational equations by the conjunction analysis
+    /// starts with it.
+    /// </summary>
+    internal PropagationSegment Carry { get; set; }
 
     /// <summary>
     /// The spacecraft the propagation propagated (the instance the propagator was given), set by
@@ -154,7 +180,7 @@ public sealed class PropagationSolution
     internal (Vector3 position, Vector3 velocity) InterpolateAtElapsed(double t)
     {
         var segment = SegmentAtElapsed(t, out double local);
-        return Dynamics != null ? Dynamics.StateAt(segment, local) : segment.InterpolateAt(local);
+        return DynamicsOf(segment) is { } dynamics ? dynamics.StateAt(segment, local) : segment.InterpolateAt(local);
     }
 
     /// <summary>
@@ -165,7 +191,7 @@ public sealed class PropagationSolution
     internal void EvaluateVariationalAtElapsed(double t, Span<double> y, Span<double> q)
     {
         var segment = VariationalSegmentAtElapsed(t, out double local);
-        Dynamics.Evaluate(segment, local, y, q);
+        DynamicsOf(segment).Evaluate(segment, local, y, q);
     }
 
     /// <summary><see cref="EvaluateCovariance"/> at <paramref name="t"/> seconds of the time argument from the start of
@@ -173,7 +199,7 @@ public sealed class PropagationSolution
     internal void EvaluateCovarianceAtElapsed(double t, Span<double> covariance)
     {
         var segment = VariationalSegmentAtElapsed(t, out double local);
-        Dynamics.EvaluateCovariance(segment, local, covariance, false);
+        DynamicsOf(segment).EvaluateCovariance(segment, local, covariance, false);
     }
 
     private PropagationSegment VariationalSegmentAtElapsed(double t, out double local)
@@ -289,6 +315,13 @@ public sealed class PropagationSolution
         _segments.Add(segment);
     }
 
+    /// <summary>This solution, once <paramref name="segment"/> is added to it.</summary>
+    internal PropagationSolution With(PropagationSegment segment)
+    {
+        AddSegment(segment);
+        return this;
+    }
+
     /// <summary>
     /// Position and velocity at the given epoch, in the frame of the propagation and relative to its central body.
     /// </summary>
@@ -329,7 +362,7 @@ public sealed class PropagationSolution
         if (InEndBand(segment, t, out double d))
             return TaylorFromEnd(segment, d);
 
-        return Dynamics != null ? Dynamics.StateAt(segment, t) : segment.InterpolateAt(t);
+        return DynamicsOf(segment) is { } dynamics ? dynamics.StateAt(segment, t) : segment.InterpolateAt(t);
     }
 
     /// <summary>
@@ -423,7 +456,8 @@ public sealed class PropagationSolution
     }
 
     /// <summary>
-    /// The state transition matrix Φ(t, t0) at <paramref name="epoch"/>, from the start of the propagation: the
+    /// The state transition matrix Φ(t, t0) at <paramref name="epoch"/>, t0 the start of the propagation, or the epoch of
+    /// the state given with <see cref="PropagationOptions.CarryInitialState"/> and for a solution carried back in time: the
     /// derivative of the state at t with respect to the initial state, 6×6, rows and columns ordered x, y, z, vx, vy, vz.
     /// </summary>
     /// <remarks>
@@ -467,7 +501,7 @@ public sealed class PropagationSolution
     /// <summary>
     /// The sensitivity Ψ(t) of the state at <paramref name="epoch"/> to the force parameters, 6×p, one column per
     /// parameter in the order of <see cref="SensitivityParameters"/>: the derivative of the state with respect to Cd and
-    /// Cr, the initial state held.
+    /// Cr, the initial state held, counted from the epoch <see cref="GetStateTransitionMatrix"/> counts from.
     /// </summary>
     /// <remarks>
     /// Units: the position rows in m, the velocity rows in m/s, per unit of the dimensionless coefficient. Evaluated as
@@ -502,7 +536,7 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The propagated covariance P(t) = Φ P0 Φᵀ + Ψc Pp Ψcᵀ + Q(t) at <paramref name="epoch"/>, symmetrized, 6×6, rows and
-    /// columns ordered x, y, z, vx, vy, vz.
+    /// columns ordered x, y, z, vx, vy, vz, P0 the covariance at the epoch <see cref="GetStateTransitionMatrix"/> counts from.
     /// </summary>
     /// <remarks>
     /// Units: m², m²/s, m²/s². In the frame of the initial orbital parameters, which is the inertial frame of the
@@ -696,7 +730,7 @@ public sealed class PropagationSolution
             if (_solution.InEndBand(segment, t, out double d))
                 return TaylorFromEnd(segment, d);
 
-            var dynamics = _solution.Dynamics;
+            var dynamics = _solution.DynamicsOf(segment);
             return dynamics != null ? dynamics.StateAt(segment, t, k) : segment.InterpolateAt(t, k);
         }
 
@@ -707,14 +741,14 @@ public sealed class PropagationSolution
         /// </summary>
         internal StateVector StateVectorAt(in Time epoch)
         {
-            var dynamics = _solution.Dynamics;
-            if (dynamics?.Covariance == null)
+            if (_solution.Dynamics?.Covariance == null)
             {
                 var (position, velocity) = InterpolateAt(epoch);
                 return new StateVector(position, velocity, _solution.Observer, epoch, _solution.Frame);
             }
 
             var segment = Locate(epoch, out double t, out int k);
+            var dynamics = _solution.DynamicsOf(segment);
             var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
             if (_solution.InEndBand(segment, t, out double d))
             {
@@ -868,9 +902,9 @@ public sealed class PropagationSolution
 
         var step = forward ? segment.Steps[^1] : segment.Steps[0];
         double maximumStep = AdjacentStepSize(forward);
-        if (Dynamics != null)
+        if (DynamicsOf(segment) is { } dynamics)
         {
-            return Dynamics.Extrapolate(segment, forward, seconds, maximumStep);
+            return dynamics.Extrapolate(segment, forward, seconds, maximumStep);
         }
 
         if (ForceModel != null && segment.Context is { } context)
@@ -939,7 +973,7 @@ public sealed class PropagationSolution
             return StateAndCovarianceAt(epoch, true);
 
         var segment = SegmentAt(epoch, out double t);
-        var (position, velocity) = Dynamics != null ? Dynamics.RestartStateAt(segment, t) : segment.InterpolateAt(t);
+        var (position, velocity) = DynamicsOf(segment) is { } dynamics ? dynamics.RestartStateAt(segment, t) : segment.InterpolateAt(t);
         return new StateVector(position, velocity, Observer, epoch, Frame);
     }
 
@@ -955,7 +989,7 @@ public sealed class PropagationSolution
         var segment = _segments[(next < 0 ? _segments.Count : next) - 1];
         var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
         // The event, not the end of the last step, which RK7(8) keeps past it
-        var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, segment.EventTime ?? segment.DurationSeconds, covariance, false);
+        var (position, velocity) = DynamicsOf(segment).StateAndCovarianceAt(segment, segment.EventTime ?? segment.DurationSeconds, covariance, false);
         return new StateVector(position, velocity, Observer, epoch, Frame,
             new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
     }
@@ -970,14 +1004,14 @@ public sealed class PropagationSolution
         var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
         if (!restartState && InEndBand(segment, t, out double d))
         {
-            Dynamics.StateAndCovarianceAt(segment, segment.DurationSeconds, covariance, false);
+            DynamicsOf(segment).StateAndCovarianceAt(segment, segment.DurationSeconds, covariance, false);
             KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
             var (p, v) = TaylorFromEnd(segment, d);
             return new StateVector(p, v, Observer, epoch, Frame,
                 new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
         }
 
-        var (position, velocity) = Dynamics.StateAndCovarianceAt(segment, t, covariance, restartState);
+        var (position, velocity) = DynamicsOf(segment).StateAndCovarianceAt(segment, t, covariance, restartState);
         return new StateVector(position, velocity, Observer, epoch, Frame,
             new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
     }
@@ -1033,13 +1067,13 @@ public sealed class PropagationSolution
         var segment = VariationalSegmentAt(epoch, out double t);
         if (InEndBand(segment, t, out double d))
         {
-            Dynamics.Evaluate(segment, segment.DurationSeconds, y, q);
+            DynamicsOf(segment).Evaluate(segment, segment.DurationSeconds, y, q);
             KinematicRows(y, Dynamics.ColumnCount, d);
             KinematicPackedCovariance(q, d);
             return;
         }
 
-        Dynamics.Evaluate(segment, t, y, q);
+        DynamicsOf(segment).Evaluate(segment, t, y, q);
     }
 
     /// <summary>
@@ -1058,12 +1092,12 @@ public sealed class PropagationSolution
         var segment = VariationalSegmentAt(epoch, out double t);
         if (InEndBand(segment, t, out double d))
         {
-            Dynamics.EvaluateCovariance(segment, segment.DurationSeconds, covariance, false);
+            DynamicsOf(segment).EvaluateCovariance(segment, segment.DurationSeconds, covariance, false);
             KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
             return;
         }
 
-        Dynamics.EvaluateCovariance(segment, t, covariance, false);
+        DynamicsOf(segment).EvaluateCovariance(segment, t, covariance, false);
     }
 
     /// <summary>
@@ -1081,12 +1115,12 @@ public sealed class PropagationSolution
         var segment = VariationalSegmentAt(epoch, out double t);
         if (InEndBand(segment, t, out double d))
         {
-            Dynamics.EvaluateCovariance(segment, segment.DurationSeconds, covariance, true);
+            DynamicsOf(segment).EvaluateCovariance(segment, segment.DurationSeconds, covariance, true);
             KinematicCovariance(covariance, Dynamics.Covariance.ExtendedDimension, d);
             return;
         }
 
-        Dynamics.EvaluateCovariance(segment, t, covariance, true);
+        DynamicsOf(segment).EvaluateCovariance(segment, t, covariance, true);
     }
 
     /// <summary>
@@ -1108,7 +1142,7 @@ public sealed class PropagationSolution
         int m = model.ExtendedDimension;
         var covariance = new double[m * m];
         var segment = VariationalSegmentAt(epoch, out double t);
-        Dynamics.EvaluateCovariance(segment, t, covariance, true, restart: true);
+        DynamicsOf(segment).EvaluateCovariance(segment, t, covariance, true, restart: true);
         return new Matrix(m, m, covariance);
     }
 
@@ -1187,10 +1221,11 @@ public sealed class PropagationSolution
     }
 
     /// <summary>
-    /// Whether the solution was carried back in time from the state of the spacecraft
-    /// (<see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>).
+    /// Whether the solution is the way back alone of <see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>, which the
+    /// spacecraft does not hold; false for the past of <see cref="PropagationOptions.CarryInitialState"/>, a trajectory of
+    /// the spacecraft as any other.
     /// </summary>
-    internal bool IsBackward => _segments.Count > 0 && _segments[0].Backward != null;
+    internal bool IsBackward { get; init; }
 
     // At the epoch of the state a run went back from, in any scale, the seconds of the end of its segment: the state given,
     // to the bit, the rule of IsBase at the other end of the segment

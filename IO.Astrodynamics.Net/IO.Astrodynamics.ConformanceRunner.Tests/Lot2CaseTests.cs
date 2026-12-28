@@ -71,7 +71,7 @@ public sealed class Lot2CaseTests : IDisposable
         }
 
         Assert.All(report.Results, r => Assert.True(r.Status == "PASS", $"{r.CaseId}: {r.Status} {r.Message}"));
-        Assert.Equal(14, report.Summary.Passed);
+        Assert.Equal(15, report.Summary.Passed);
         Assert.Equal(SuiteFixture.Lot2.CaseDirectories().Count, report.Summary.Total);
 
         // Every output of every golden is compared, in its order, against the tolerance of its key: the case's override

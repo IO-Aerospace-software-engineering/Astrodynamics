@@ -103,7 +103,13 @@ internal sealed class PropagationFrameOrientationCache
     /// evaluation of its solution, so that a propagation is one Earth frame whatever the setting does after its build
     /// (<see cref="Body.CelestialBody.Frame"/>).
     /// </summary>
-    internal Frames.ItrsFrame EarthFixedFrame { get; }
+    internal Frames.ItrsFrame EarthFixedFrame { get; init; }
+
+    /// <summary>
+    /// The cache of the same frame that serves the reads before the first point of this one; null for none
+    /// (<see cref="PropagationEphemerisCache.Earlier"/>).
+    /// </summary>
+    internal PropagationFrameOrientationCache Earlier { get; init; }
 
     /// <summary>The body-fixed frame of this cache, the frame it was built on.</summary>
     internal Frame Frame => _frame;
@@ -372,7 +378,7 @@ internal sealed class PropagationFrameOrientationCache
         // Outside the grid the frame is read at the epoch, never held at its first or last point (#626)
         if (t < points[0].EpochSeconds || t > points[_gridSize - 1].EpochSeconds)
         {
-            return false;
+            return t < points[0].EpochSeconds && Earlier != null && Earlier.Locate(epoch, out grid, out index, out ratio);
         }
 
         int idx = (int)(t / _gridStepSeconds);

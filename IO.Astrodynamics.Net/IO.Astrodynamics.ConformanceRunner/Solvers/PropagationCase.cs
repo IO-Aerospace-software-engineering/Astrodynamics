@@ -5,6 +5,7 @@ using IO.Astrodynamics.Atmosphere;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Maneuver;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.ConformanceRunner.Models;
@@ -37,6 +38,12 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
     /// (spec.md section 12.1). <see cref="Window"/> then runs from the end of the case to its start.
     /// </summary>
     public bool Backward { get; init; }
+
+    /// <summary>
+    /// The burn of the case, on the plan of <see cref="Spacecraft"/>: made between the start of the window and the date of
+    /// the state, which is that of the object without it (spec.md section 12.1); null when the case has none.
+    /// </summary>
+    public DeltaVManeuver Burn { get; init; }
 
     /// <summary>The atmosphere model of the suite's drag (spec.md section 12.1).</summary>
     public const string DragModel = "NRLMSISE-00";
@@ -119,7 +126,33 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
 
         var spacecraft = BuildSpacecraft(inputs, sv, naifId, hardBodyRadius);
         return new PropagationCase(propWindow, spacecraft, bodies, inputs.ForceModel.Drag != null, inputs.ForceModel.Srp != null,
-            TimeSpan.FromSeconds(inputs.StepSizeS)) { Backward = backward };
+            TimeSpan.FromSeconds(inputs.StepSizeS)) { Backward = backward, Burn = PlanBurn(inputs, spacecraft) };
+    }
+
+    // The burn of the case as the plan of the spacecraft (spec.md section 12.1). The mass of the suite does not change; the
+    // framework's does, by the fuel of the burn, which nothing reads in a case without drag or SRP
+    private static DeltaVManeuver PlanBurn(PropagatorInputs inputs, Spacecraft spacecraft)
+    {
+        if (inputs.Burn == null)
+        {
+            return null;
+        }
+
+        if (inputs.ForceModel.Drag != null || inputs.ForceModel.Srp != null)
+        {
+            throw new InvalidOperationException(
+                "The case has a burn with drag or SRP: spec.md section 12.1 gives a burn no change of mass, which these forces read.");
+        }
+
+        var tank = new FuelTank("ConformanceTank", 10.0, 10.0);
+        spacecraft.AddFuelTank(tank);
+        spacecraft.AddEngine(new Engine("ConformanceEngine", 300.0, 1.0, tank));
+        var deltaV = inputs.Burn.DeltaVKmS;
+        var burn = new DeltaVManeuver(EpochParser.Parse(inputs.Burn.Epoch),
+            new Vector3(UnitConversion.KmSToMS(deltaV[0]), UnitConversion.KmSToMS(deltaV[1]), UnitConversion.KmSToMS(deltaV[2])),
+            DeltaVAxes.Icrf);
+        spacecraft.SetManeuvers(burn);
+        return burn;
     }
 
     /// <summary>

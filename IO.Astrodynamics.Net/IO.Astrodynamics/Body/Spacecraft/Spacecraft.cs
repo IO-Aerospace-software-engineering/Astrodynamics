@@ -1792,7 +1792,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <para>
         /// An initial orbit given at another date than the start of the window is first moved to it by two-body motion, without
         /// the forces of the options: 230 km to 310 km off after one day in LEO, 4 km in GEO. Give the state at the start of
-        /// the window; for a state dated after it, <see cref="PropagateBackward"/> carries it back with every force.
+        /// the window, or set <see cref="PropagationOptions.CarryInitialState"/> (13.8.0): the state is then carried from its own
+        /// date with every force, and a date inside the window gives its past and its future in one solution;
+        /// <see cref="PropagateBackward"/> gives the past alone.
         /// </para>
         /// </remarks>
         /// <param name="window">The propagation window.</param>
@@ -1813,8 +1815,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// and nothing changes (#813).</exception>
         /// <exception cref="ArgumentException">The settings contradict each other or the inputs (see
         /// <see cref="CentralBodyPropagator(in Window, Spacecraft, PropagationOptions)"/>), or the target orbit of an
-        /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685).</exception>
-        /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet.</exception>
+        /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685); or, with
+        /// <see cref="PropagationOptions.CarryInitialState"/>, a part of the run goes back in time and the options hold a
+        /// process noise.</exception>
+        /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet, or, with
+        /// <see cref="PropagationOptions.CarryInitialState"/>, a part of the run goes back in time under an integrator other
+        /// than RK7(8).</exception>
         public PropagationSolution Propagate(Window window, PropagationOptions options = null,
             CancellationToken cancellationToken = default)
         {
@@ -1841,7 +1847,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <para>
         /// The spacecraft does not change: its trajectory, attitude, tanks and plan stay, and its kernels, its messages and the
         /// conjunction analysis keep reading its runs forwards. Build the spacecraft of the run forwards from the state found:
-        /// <c>back.GetStateVector(start)</c>, which carries its covariance when it was propagated.
+        /// <c>back.GetStateVector(start)</c>, which carries its covariance when it was propagated. A run with
+        /// <see cref="PropagationOptions.CarryInitialState"/> does both in one call, the way back kept as its past, and takes
+        /// a plan of maneuvers.
         /// </para>
         /// <para>
         /// The way back supposes that the spacecraft made no maneuver between <paramref name="start"/> and the epoch of its

@@ -1,11 +1,13 @@
 """The orbits of orbits.txt carried 1, 3 and 7 days back and forwards by GMAT R2026a, the constants and models those of the
 library (tools/gmat_reference/README.md, "Alignment of the models").
 
-Usage, from the repository root: python3 -I gmat_backward.py <GMAT directory, that holds bin/> <empty scratch directory>
+Usage, from the repository root: python3 -I gmat_backward.py <GMAT directory, that holds bin/> <empty scratch directory> [burn]
 Output: one line a date, orbit forces days x y z vx vy vz (m, m/s, ICRF axes); forces hold T (Sun and Moon), S (solar
-radiation pressure) and D (drag).
+radiation pressure) and D (drag). With "burn", the state is that of the object without the burn of JoinedReference.java,
+12 hours before its date: it is carried back to the burn, then forwards from it, and the lines are at 0, 1, 3 and 7 days.
 """
 import concurrent.futures
+import math
 import pathlib
 import subprocess
 import sys
@@ -16,9 +18,12 @@ MASS, CD, CR = 1000.0, 2.2, 1.3
 COMPONENTS = ('X', 'Y', 'Z', 'VX', 'VY', 'VZ')
 # The days of the three legs of a run, each counted from the end of the one before
 LEGS = ((1, 1), (3, 2), (7, 4))
+# The burn of JoinedReference.java: days before the state, m/s in the axes of the ICRF, exhaust velocity in m/s
+BURN_DAYS, DELTA_V, EXHAUST_VELOCITY = 0.5, (0.3, -0.2, 0.1), 300.0 * 9.80665
+BURN_LEGS = ((0, 0.5), *LEGS)
 
 
-def script(orbit, forces, direction, report):
+def script(orbit, forces, direction, report, burn):
     name, area_ratio, *state = orbit
     area = float(area_ratio) * MASS / CD
     lines = ["GMAT SolarSystem.EphemerisSource = 'SPICE';",
@@ -54,35 +59,44 @@ def script(orbit, forces, direction, report):
               'GMAT Prop.InitialStepSize = 30;', 'GMAT Prop.Accuracy = 1e-12;', 'GMAT Prop.MinStep = 0;',
               'GMAT Prop.MaxStep = 600;', 'GMAT Prop.MaxStepAttempts = 500;', 'Create ReportFile RF;',
               f"GMAT RF.Filename = '{report}';", 'GMAT RF.Precision = 17;', 'GMAT RF.WriteHeaders = false;',
-              'GMAT RF.LeftJustify = On;', 'BeginMissionSequence;']
+              'GMAT RF.LeftJustify = On;']
+    if burn:
+        lines += ['Create ImpulsiveBurn IB;', 'GMAT IB.CoordinateSystem = EarthICRF;', 'GMAT IB.DecrementMass = false;',
+                  *(f'GMAT IB.Element{i + 1} = {v / 1e3!r};' for i, v in enumerate(DELTA_V))]
+    lines += ['BeginMissionSequence;']
     lines += [f'Sat.{c} = Probe.EarthMJ2000Eq.{c};' for c in COMPONENTS]
     back = 'BackProp ' if direction < 0 else ''
-    for _, leg in LEGS:
+    if burn:
+        mass = MASS * math.exp(-math.hypot(*DELTA_V) / EXHAUST_VELOCITY)
+        lines += [f'Propagate BackProp Prop(Sat) {{Sat.ElapsedDays = {-BURN_DAYS}}};', 'Maneuver IB(Sat);',
+                  f'Sat.DryMass = {mass!r};']
+    for _, leg in BURN_LEGS if burn else LEGS:
         lines += [f'Propagate {back}Prop(Sat) {{Sat.ElapsedDays = {direction * leg}}};',
                   f"Report RF {' '.join(f'Sat.EarthICRF.{c}' for c in COMPONENTS)};"]
     return '\n'.join(lines) + '\n'
 
 
-def run(gmat, scratch, orbit, forces, direction):
+def run(gmat, scratch, orbit, forces, direction, burn):
     name = f"{orbit[0]}-{forces}-{'back' if direction < 0 else 'forwards'}"
     source, report = scratch / f'{name}.script', scratch / f'{name}.txt'
-    source.write_text(script(orbit, forces, direction, report))
+    source.write_text(script(orbit, forces, direction, report, burn))
     done = subprocess.run(['./GmatConsole', '--run', str(source)], cwd=gmat / 'bin', capture_output=True, text=True,
                           check=False)
     if done.returncode or '**** ERROR' in done.stdout or not report.exists():
         raise RuntimeError(f'GMAT failed on {name}:\n{done.stdout[-2000:]}')
     rows = [[1e3 * float(value) for value in line.split()] for line in report.read_text().splitlines()]
     return [' '.join([orbit[0], forces, str(direction * day), *map(repr, row)])
-            for (day, _), row in zip(LEGS, rows, strict=True)]
+            for (day, _), row in zip(BURN_LEGS if burn else LEGS, rows, strict=True)]
 
 
-def main(gmat, scratch):
+def main(gmat, scratch, burn=''):
     orbits = [line.split() for line in (DATA / 'BackwardReference/orbits.txt').read_text(encoding='utf-8').splitlines() if line[0] != '#']
-    jobs = [(orbit, forces, direction) for orbit in orbits for forces in ('T', 'TS', 'TSD') for direction in (-1, 1)]
+    jobs = [(orbit, forces, direction, bool(burn)) for orbit in orbits for forces in ('T', 'TS', 'TSD')
+            for direction in ((1,) if burn else (-1, 1))]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for lines in pool.map(lambda job: run(pathlib.Path(gmat).resolve(), pathlib.Path(scratch).resolve(), *job), jobs):
             print('\n'.join(lines))
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
