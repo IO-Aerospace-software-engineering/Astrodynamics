@@ -62,6 +62,7 @@ Published on 2026-12-28. Changes since 13.5.0: a state goes back in time. No res
 **Added**
 
 - **A state goes back in time** (decided by S. Guillet, 2026-12-28): `Spacecraft.PropagateBackward(start, options)` carries the state of a spacecraft, with its covariance, from its epoch back to an earlier date with every force of the options, to start a run forwards from there, as for the state of a CDM, dated of the closest approach; the spacecraft does not change, and a plan of maneuvers, a process noise and Velocity-Verlet are refused ([#1110](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1110), [Going back in time](../reference/propagators.md#going-back-in-time)).
+- **The propagation is compared with the measured orbit of a satellite**: Sentinel-1, 286 weeks without a maneuver from 2017 to January 2024, each forecast for 7 days from one measured state; along-track, 443 m at the median after 7 days with the usual drag, 200 m with the drag fitted on the week before, under 50 m in the other two directions ([Against the Measured Orbit of Sentinel-1](../guides/validation.md#against-the-measured-orbit-of-sentinel-1)).
 
 **Known limitations**
 
