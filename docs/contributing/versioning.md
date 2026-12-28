@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.5.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.5.0` |
+| NuGet (`IO.Astrodynamics`) | `13.6.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.6.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.6.0
 
-Not published yet. Changes since 13.5.0: a state goes back in time. No result changes, and no public member is removed or renamed.
+Published on 2026-12-28. Changes since 13.5.0: a state goes back in time, and the propagation is compared with the measured orbit of a satellite. No result changes, and no public member is removed or renamed; the CLI has no other change than its version.
 
 **Added**
 
@@ -66,8 +66,8 @@ Not published yet. Changes since 13.5.0: a state goes back in time. No result ch
 
 **Known limitations**
 
+- Those of [13.5.0](#1350).
 - **An orbit given at another date than the start of the window** is moved to it by two-body motion, without the forces of the options, as before: 230 km to 310 km off after one day in LEO; `Spacecraft.PropagateBackward` carries a later state to the start with every force; 14.0.0 will refuse or replace that move ([#1112](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1112), [The date of the initial state](../reference/propagators.md#the-date-of-the-initial-state)).
-
 - **The shadow of solar radiation pressure** is that of a spherical Earth, as in GMAT and as before: against the ellipsoid of Orekit, 18 m after 7 days at 420 km ([#1113](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1113)).
 
 ### 13.5.0
