@@ -147,10 +147,37 @@ internal static class PropagatorsPage
         #endregion
     }
 
-    // docs/reference/propagators.md, "Cancellation"
-    internal static void Block05(Spacecraft spacecraft, Window window)
+    // docs/reference/propagators.md, "Going back in time"
+    internal static void Block05(StateVector state)
     {
         #region docs/reference/propagators.md:5
+        // Inputs: state (StateVector)
+        var options = new PropagationOptions
+        {
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
+            ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
+            Geopotential = GeopotentialModelParameters.Egm2008(20),
+            AtmosphericDrag = true,
+            SolarRadiationPressure = true
+        };
+
+        // The object of an alert, whose state is dated of the closest approach: a day earlier
+        var known = new Spacecraft(-2001, "OBJECT", 500.0, state, sectionalArea: 4.0, dragCoefficient: 2.2);
+        var start = state.Epoch.AddDays(-1.0);
+        var back = known.PropagateBackward(start, options);
+        var found = back.GetStateVector(start);   // with its covariance when the state has one
+
+        // Then forwards from the state found, over a week
+        var spacecraft = new Spacecraft(-2002, "OBJECT FROM START", 500.0, found, sectionalArea: 4.0, dragCoefficient: 2.2);
+        var solution = spacecraft.Propagate(new Window(start, start.AddDays(7.0)), options);
+        Console.WriteLine($"{(solution.GetStateVector(state.Epoch).Position - state.Position).Magnitude():F3} m from the state given");
+        #endregion
+    }
+
+    // docs/reference/propagators.md, "Cancellation"
+    internal static void Block06(Spacecraft spacecraft, Window window)
+    {
+        #region docs/reference/propagators.md:6
         // Inputs: spacecraft (Spacecraft), window (Window)
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try

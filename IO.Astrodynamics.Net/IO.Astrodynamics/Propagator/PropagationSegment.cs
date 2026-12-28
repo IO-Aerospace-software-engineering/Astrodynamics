@@ -104,6 +104,51 @@ public sealed class PropagationSegment
         System.Threading.Volatile.Write(ref extensions[index], extension);
     }
 
+    /// <summary>
+    /// The segment as a run back in time integrated it (<see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>), null for
+    /// a run forwards: its base the end of this one, its steps in the order they were computed, their times the positive
+    /// seconds before that base. The reads inside a step evaluate it
+    /// (<see cref="PropagationDynamics"/>), so that they repeat the step that was computed, in its direction; this segment
+    /// shows the same steps in the order of time.
+    /// </summary>
+    internal PropagationSegment Backward { get; private init; }
+
+    // The seconds of the time argument between the ends of a segment run back in time
+    private double _backwardDuration;
+
+    /// <summary>
+    /// The seconds before the base of <see cref="Backward"/> of <paramref name="t"/>, seconds after the base of this
+    /// segment: zero at its end or after it, and past the last step at its start or before it, so that the two ends read
+    /// the stored states.
+    /// </summary>
+    internal double BackwardTime(double t) => t <= 0.0 ? double.PositiveInfinity
+        : t >= DurationSeconds ? 0.0
+        : _backwardDuration - t;
+
+    /// <summary>
+    /// The segment of a run back in time in the order of time: from <paramref name="start"/>, the end of the run, to the
+    /// base of <paramref name="backward"/>, <paramref name="duration"/> seconds of the time argument later, each step the
+    /// one computed with its ends exchanged.
+    /// </summary>
+    internal static PropagationSegment InOrderOfTime(PropagationSegment backward, in Time start, double duration)
+    {
+        var steps = new List<AcceptedStep>(backward._steps.Count);
+        double from = 0.0;
+        for (int i = backward._steps.Count - 1; i >= 0; i--)
+        {
+            var step = backward._steps[i];
+            double to = duration - step.CumulativeTime;
+            steps.Add(new AcceptedStep(from, to - from, step.EndPosition, step.EndVelocity, step.StartPosition,
+                step.StartVelocity, step.EndAcceleration, step.StartAcceleration));
+            from = to;
+        }
+
+        return new PropagationSegment(start, steps)
+        {
+            Backward = backward, _backwardDuration = duration, Context = backward.Context
+        };
+    }
+
     /// <summary>The number of steps whose extension was computed, for the tests.</summary>
     internal int ExtendedStepCount
     {

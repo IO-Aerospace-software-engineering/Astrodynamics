@@ -1,18 +1,20 @@
 # The propagation back in time: the references
 
-Developer tools, run by hand; the build and the test suite never run them. Four orbits (`orbits.txt`: LEO at 420 km,
+Developer tools, run by hand; the build and the test suite never run them. The tests read the orbits and the states of GMAT and
+Orekit from `IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/BackwardReference/` (`BackwardPropagationReferenceTests`). Four orbits (`orbits.txt`: LEO at 420 km,
 sun-synchronous at 700 km, geostationary, eccentric with a perigee at 1 060 km), their state at 2026-03-05T00:00:00Z, are
 carried 1, 3 and 7 days back and forwards by GMAT R2026a and by Orekit 13.1.9, and compared with the library. Forces: EGM2008
 10×10 (`-`), with the Sun and the Moon (`T`), solar radiation pressure (`S`, Cr 1.3) and NRLMSISE-00 drag (`D`, F10.7 150, Ap 4).
 
 | File | What it does |
 |---|---|
-| `orbits.txt` | The states, and Cd·A/m of each object |
+| `Data/BackwardReference/orbits.txt` | The states, and Cd·A/m of each object |
 | `gmat_backward.py` | Writes and runs the GMAT scripts (`BackProp`), Prince-Dormand 7(8) at 1e-12 |
 | `bodies.py` | The Sun and the Moon of the Orekit runs, from `de440s.bsp` by CSPICE (spiceypy 8.4.0) |
 | `BackwardReference.java` | The Orekit runs, Dormand-Prince 8(5,3), with the constants of the library |
 | `compare.py` | The distances between two sets of states |
-| `results/` | The states of each tool: `library.txt` (a prototype on 13.5.0, RK7(8) at 1e-12), `gmat.txt`, `orekit-sphere.txt`, `orekit-ellipsoid.txt` |
+| `Data/BackwardReference/` | The states of the references: `gmat.txt`, `orekit-sphere.txt` |
+| `results/` | The states of the library (`library.txt`, RK7(8) at 1e-12) and of Orekit with its own shadow (`orekit-ellipsoid.txt`) |
 
 GMAT is installed as `tools/gmat_reference/README.md` says. Orekit 13.1.9 and Hipparchus 4.0.3 (core, geometry, ode, fitting,
 optim, filtering, stat) come from Maven Central. The data directory of the Orekit runs holds `finals2000A.all`
@@ -21,7 +23,7 @@ optim, filtering, stat) come from Maven Central. The data directory of the Oreki
 
 ```bash
 python3 -I tools/backward_reference/gmat_backward.py <GMAT> <scratch> > gmat.txt
-java -cp "<jars>/*:<classes>" BackwardReference <data> tools/backward_reference/orbits.txt LEO420 TS sphere 1e-9
+java -cp "<jars>/*:<classes>" BackwardReference <data> <tests>/Data/BackwardReference/orbits.txt LEO420 TS sphere 1e-9
 python3 -I tools/backward_reference/compare.py tools/backward_reference/results/library.txt gmat.txt
 ```
 

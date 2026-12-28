@@ -31,7 +31,7 @@ internal sealed class SuiteFixture
         new[] { "orbital_elements", "time_conversion", "frame_transformation" }, new[] { KernelsPath });
 
     /// <summary>
-    /// Lot 2 (design of #500): the propagator cases 006 to 018, whose field files the runner reads from <c>data/</c>; the
+    /// Lot 2 (design of #500): the propagator cases 006 to 018, and 019, back in time (#1110), whose field files the runner reads from <c>data/</c>; the
     /// suite's Earth orientation file is the one of lot 1's fixture.
     /// </summary>
     public static readonly SuiteFixture Lot2 = new("Fixture/Lot2",

@@ -34,6 +34,11 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// one solution are serialized by its lock: the stepper and the force partials reuse buffers. A read of a step boundary
 /// or of a step already extended takes no lock (#961, D4; #970, D4).
 /// </para>
+/// <para>
+/// A solution carried back in time (<see cref="Body.Spacecraft.Spacecraft.PropagateBackward"/>) shows its steps in the order
+/// of time and evaluates the ones the run computed, from their start, the later end, with the sign of the run: the reads
+/// inside a step keep the accuracy of the integrator, and Φ, Ψ and Q count from the epoch of the state.
+/// </para>
 /// </remarks>
 internal sealed class PropagationDynamics
 {
@@ -195,6 +200,7 @@ internal sealed class PropagationDynamics
     /// not hold 21 values when Q is carried (process noise or covariance) and none otherwise.</exception>
     internal void Evaluate(PropagationSegment segment, double t, Span<double> y, Span<double> q, bool restart = false)
     {
+        AsIntegrated(ref segment, ref t);
         var data = VariationalData(segment);
         if (y.Length != _evaluationEquations.YLength)
             throw new ArgumentException(
@@ -240,6 +246,7 @@ internal sealed class PropagationDynamics
                 $"The {(extended ? "extended covariance" : "covariance")} holds {dimension * dimension} values " +
                 $"({dimension}×{dimension}); got {covariance.Length}.", nameof(covariance));
 
+        AsIntegrated(ref segment, ref t);
         var data = VariationalData(segment);
         Span<double> y = stackalloc double[_evaluationEquations.YLength];
         Span<double> q = stackalloc double[_carriedCovarianceLength];
@@ -282,6 +289,9 @@ internal sealed class PropagationDynamics
             throw new InvalidOperationException(
                 "The solution holds no covariance: the propagation did not propagate the covariance.");
 
+        if (AsIntegrated(ref segment, ref t))
+            stepIndex = -1;
+
         var data = VariationalData(segment);
         if (segment.Steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
@@ -319,6 +329,7 @@ internal sealed class PropagationDynamics
     internal (Vector3 Position, Vector3 Velocity) RestartStateAt(PropagationSegment segment, double t)
     {
         ArgumentNullException.ThrowIfNull(segment);
+        AsIntegrated(ref segment, ref t);
         if (segment.Steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
 
@@ -382,6 +393,9 @@ internal sealed class PropagationDynamics
     internal (Vector3 Position, Vector3 Velocity) StateAt(PropagationSegment segment, double t, int stepIndex)
     {
         ArgumentNullException.ThrowIfNull(segment);
+        if (AsIntegrated(ref segment, ref t))
+            stepIndex = -1;
+
         if (segment.Steps.Count == 0)
             throw new InvalidOperationException("Segment contains no steps.");
 
@@ -398,7 +412,7 @@ internal sealed class PropagationDynamics
 
         using (SolutionEvaluationGuard.Enter(OwnerName))
         {
-            return RK78ContinuousExtension.Evaluate(step, ExtensionOf(segment, k),
+            return RK78ContinuousExtension.Evaluate(Signed(step), ExtensionOf(segment, k),
                 (t - step.CumulativeTime) / step.StepSizeSeconds);
         }
     }
@@ -417,7 +431,7 @@ internal sealed class PropagationDynamics
         if (t >= step.CumulativeTime + step.StepSizeSeconds)
             return (step.EndPosition, step.EndVelocity);
 
-        return RK78ContinuousExtension.Evaluate(step, ExtensionOf(segment, k),
+        return RK78ContinuousExtension.Evaluate(Signed(step), ExtensionOf(segment, k),
             (t - step.CumulativeTime) / step.StepSizeSeconds);
     }
 
@@ -443,7 +457,8 @@ internal sealed class PropagationDynamics
                 Step(segment, context, k, step.StepSizeSeconds);
                 Vector3? endAcceleration = k + 1 < segment.Steps.Count ? segment.Steps[k + 1].StartAcceleration : null;
                 extension = _stepper.Extend(step.StartPosition, step.StartVelocity, step.EndPosition, step.EndVelocity,
-                    endAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds);
+                    endAcceleration, segment.BaseEpoch, Direction * step.CumulativeTime,
+                    Direction * step.StepSizeSeconds);
             }
 
             segment.PublishExtension(k, extension);
@@ -529,14 +544,15 @@ internal sealed class PropagationDynamics
                 Step(segment, context, k, step.StepSizeSeconds);
                 Vector3? endAcceleration = k + 1 < segment.Steps.Count ? segment.Steps[k + 1].StartAcceleration : null;
                 var stateExtension = _stepper.Extend(step.StartPosition, step.StartVelocity, step.EndPosition,
-                    step.EndVelocity, endAcceleration, segment.BaseEpoch, step.CumulativeTime, step.StepSizeSeconds);
+                    step.EndVelocity, endAcceleration, segment.BaseEpoch, Direction * step.CumulativeTime,
+                    Direction * step.StepSizeSeconds);
                 if (segment.ExtensionAt(k) == null)
                     segment.PublishExtension(k, stateExtension);
 
                 ReadOnlySpan<double> yStart = k == 0 ? _identity : data.StepEndY(k - 1);
                 ReadOnlySpan<double> qStart = k == 0 ? _zeroCovariance : data.StepEndQ(k - 1);
                 extension = _evaluationEquations.Extend(data.StageJacobians(k), _stepper.ExtraStageStates, _forces,
-                    context, step.StepSizeSeconds, yStart, qStart, data.StepEndY(k), data.StepEndQ(k));
+                    context, Direction * step.StepSizeSeconds, yStart, qStart, data.StepEndY(k), data.StepEndQ(k));
             }
 
             data.PublishExtension(k, extension);
@@ -554,9 +570,28 @@ internal sealed class PropagationDynamics
         using (Frame.UseOrientationCache(_orientationCacheFrame, _orientationCache))
         {
             var state = Step(segment, context, k, tau);
-            _evaluationEquations.Step(_stepper.StageStates, _forces, context, tau, yStart, qStart, y, q);
+            _evaluationEquations.Step(_stepper.StageStates, _forces, context, Direction * tau, yStart, qStart, y, q);
             return state;
         }
+    }
+
+    // The direction of the run (RK78Integrator.Direction), which the steps computed again take: -1 for a run back in time
+    private double Direction => Integrator?.Direction ?? 1.0;
+
+    // An accepted step with the sign of the direction, for the polynomial of its extension
+    private AcceptedStep Signed(in AcceptedStep step) =>
+        Direction < 0.0 ? step with { StepSizeSeconds = -step.StepSizeSeconds } : step;
+
+    // The segment and the seconds a read evaluates: for a segment of a run back in time, shown in the order of time, those
+    // of the segment that run integrated (PropagationSegment.Backward), whose steps have other indices; true then
+    private static bool AsIntegrated(ref PropagationSegment segment, ref double t)
+    {
+        if (segment?.Backward is not { } backward)
+            return false;
+
+        t = segment.BackwardTime(t);
+        segment = backward;
+        return true;
     }
 
     private static ForceEvaluationContext ContextOf(PropagationSegment segment) =>
@@ -570,7 +605,8 @@ internal sealed class PropagationDynamics
         var step = segment.Steps[k];
         _stepper.Context = context;
         _stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity, step.StartAcceleration,
-            segment.BaseEpoch, step.CumulativeTime, tau, out var position, out var velocity, out _, out _);
+            segment.BaseEpoch, Direction * step.CumulativeTime, Direction * tau, out var position, out var velocity, out _,
+            out _);
         return (position, velocity);
     }
 

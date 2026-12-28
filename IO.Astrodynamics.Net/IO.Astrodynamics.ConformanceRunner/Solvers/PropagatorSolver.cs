@@ -19,7 +19,8 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <remarks>
 /// The framework integrates about the Earth over the TT seconds between the instants of the window and about the Moon,
 /// Mars and the Sun over its TDB seconds (#501), the time arguments of the suite (spec.md section 12.1). The final state
-/// is read at the end of the window as the case tags it, the instant of the end whatever its frame.
+/// is read at the end of the window as the case tags it, the instant of the end whatever its frame. A window that ends
+/// before it starts is propagated back in time (<c>Spacecraft.PropagateBackward</c>), its final state the earliest.
 /// </remarks>
 public class PropagatorSolver : ICategorySolver
 {
@@ -65,17 +66,19 @@ public class PropagatorSolver : ICategorySolver
     public Dictionary<string, object> Solve(CaseInput caseInput)
     {
         using var kernels = new CaseKernels(_conformanceTestsPath, InputParser.ParseKernels(caseInput.Inputs));
-        var propagationCase = PropagationCase.Build(caseInput, _dataPath);
+        var propagationCase = PropagationCase.Build(caseInput, _dataPath, allowBackward: true);
 
-        // Propagate
-        var propagator = new CentralBodyPropagator(propagationCase.Window, propagationCase.Spacecraft,
-            Options(propagationCase));
-
-        var res = propagator.Propagate();
+        // Propagate, from the state of the case to the end of its window, which is the start of Window for a case that goes
+        // back in time
+        var options = Options(propagationCase);
+        var res = propagationCase.Backward
+            ? propagationCase.Spacecraft.PropagateBackward(propagationCase.Window.StartDate, options)
+            : new CentralBodyPropagator(propagationCase.Window, propagationCase.Spacecraft, options).Propagate();
+        var end = propagationCase.Backward ? propagationCase.Window.StartDate : propagationCase.Window.EndDate;
 
         // Read at exact window end to avoid DeltaT sampling gap, through the public reader of a solution (decision 54 of
         // #668: InterpolateAt is internal; the same state, bit for bit)
-        var final = res.GetStateVector(propagationCase.Window.EndDate);
+        var final = res.GetStateVector(end);
         var (finalPos, finalVel) = (final.Position, final.Velocity);
 
         // Return position (km) and velocity (km/s)

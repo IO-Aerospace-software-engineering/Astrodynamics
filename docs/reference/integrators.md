@@ -351,6 +351,9 @@ VVIntegratorOptions { Step = step }` keeps their results bit for bit, read by `P
 (a TT window about the Earth). The step of
 `VVIntegrator` and every step of the options must be positive (`ArgumentOutOfRangeException` otherwise).
 
+RK7(8) also goes back in time, for `Spacecraft.PropagateBackward` only ([Going back in time](propagators.md#going-back-in-time)):
+the same steps, tolerances and shadow contacts, with a negative step. Velocity-Verlet does not.
+
 ```csharp
 // Inputs: scenario (Scenario)
 var summary = scenario.Simulate(new PropagationOptions

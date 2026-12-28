@@ -3606,9 +3606,18 @@ public static class ConjunctionAssessment
     }
 
     // A trajectory describes the spacecraft it was propagated for, compared by reference; a solution built by hand states
-    // none and is accepted (#683)
+    // none and is accepted (#683). One carried back in time only gives the state a run forwards starts from: the replay of
+    // its covariance and the burns of the avoidance options start from its first state, which is not the one known
     private static void ThrowIfTrajectoryOfAnother(PropagationSolution trajectory, ILocalizable participant, string paramName)
     {
+        if (trajectory.IsBackward)
+        {
+            throw new ArgumentException(
+                $"The trajectory was carried back in time ({nameof(Spacecraft.PropagateBackward)}), which only gives the state " +
+                $"a run forwards starts from: build a spacecraft from its state at {trajectory.Window.StartDate}, propagate it " +
+                "forwards and pass that solution.", paramName);
+        }
+
         if (trajectory.Owner != null && !ReferenceEquals(trajectory.Owner, participant))
         {
             throw new ArgumentException(

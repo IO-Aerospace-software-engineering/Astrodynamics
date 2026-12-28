@@ -172,6 +172,43 @@ public class PropagationCaseTests
     }
 
     [Fact]
+    public void PropagatorSolver_OnAWindowThatEndsBeforeItStarts_GoesBackInTime()
+    {
+        // Arrange: a case of 6 hours given backwards, its state at the start of its window, the latest instant
+        const string start = "2021-03-20T18:00:00.000 UTC";
+        const string end = "2021-03-20T12:00:00.000 UTC";
+        CaseInput Case() => Parse(KeplerianOrbit, Geopotential10, "[\"Moon\", \"Sun\"]", DragAndSrp, Spacecraft, start: start, end: end);
+        var reference = PropagationCase.Build(Case(), KernelsPath, allowBackward: true);
+        var first = reference.Spacecraft.PropagateBackward(EpochParser.Parse(end), PropagatorSolver.Options(reference))
+            .GetStateVector(EpochParser.Parse(end));
+
+        // Act
+        var computed = new PropagatorSolver(null, KernelsPath).Solve(Case());
+
+        // Assert: the window in time order, and the state at its earlier instant, bit for bit
+        Assert.True(reference.Backward);
+        Assert.Equal(EpochParser.Parse(end), reference.Window.StartDate);
+        Assert.Equal(EpochParser.Parse(start), reference.Window.EndDate);
+        Assert.Equal(UnitConversion.MToKm(first.Position.X), computed["final_x_km"]);
+        Assert.Equal(UnitConversion.MToKm(first.Position.Y), computed["final_y_km"]);
+        Assert.Equal(UnitConversion.MToKm(first.Position.Z), computed["final_z_km"]);
+        Assert.Equal(UnitConversion.MSToKmS(first.Velocity.X), computed["final_vx_km_s"]);
+        Assert.Equal(UnitConversion.MSToKmS(first.Velocity.Y), computed["final_vy_km_s"]);
+        Assert.Equal(UnitConversion.MSToKmS(first.Velocity.Z), computed["final_vz_km_s"]);
+    }
+
+    [Fact]
+    public void AWindowThatEndsBeforeItStarts_IsAnErrorInTheOtherCategories()
+    {
+        // Arrange
+        var caseInput = Parse(KeplerianOrbit, Geopotential10, "[]", NoForces, start: "2021-03-20T18:00:00.000 UTC",
+            end: "2021-03-20T12:00:00.000 UTC");
+
+        // Act and assert
+        Assert.Throws<ArgumentException>(() => PropagationCase.Build(caseInput, KernelsPath));
+    }
+
+    [Fact]
     public void GeopotentialModelLeftAsAGitLfsPointer_IsAnError()
     {
         // Arrange: a data directory whose geopotential model is a Git LFS pointer

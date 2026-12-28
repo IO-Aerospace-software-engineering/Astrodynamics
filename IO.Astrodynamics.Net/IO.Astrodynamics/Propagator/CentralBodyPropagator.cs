@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Propagator;
 /// When the observer is a Star or Barycenter, the Sun is used as the central body; an initial state about a star is
 /// converted to the Sun with the star's space velocity (before 11.0.0 a zero velocity, #731).
 /// </summary>
-public class CentralBodyPropagator : PropagatorBase
+public partial class CentralBodyPropagator : PropagatorBase
 {
     private readonly CelestialItem _centralBody;
 

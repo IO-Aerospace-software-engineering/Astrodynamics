@@ -1,6 +1,6 @@
 """Write a fixture of the conformance runner's tests from a checkout of the conformance-tests suite: lot 1 (design of
 #458, section 7.2), the categories orbital_elements, time_conversion and frame_transformation; lot 2 (design of #500,
-section 6.4), the propagator cases 006 to 018; lot 3 (design of #587, section 8.2), the categories maneuver and
+section 6.4), the propagator cases 006 to 018, and 019, back in time (#1110); lot 3 (design of #587, section 8.2), the categories maneuver and
 lambert; lot 4 (design of lot 4 of #457, section 8.2), the categories ground_station, eclipse, orbital_events and
 attitude; lot 5 (design of lot 5 of #457, section 8.2), the categories sgp4 and tle_conversion and the TEME cases 032 to
 036 of frame_transformation (lot 1 keeps its cases 001 to 031); lot 6 (design of lot 6 of #457, section 8.2), the
@@ -100,7 +100,7 @@ class Lot:
 
 LOTS = {
     1: Lot(1, ("orbital_elements", "time_conversion", "frame_transformation"), ranges={"frame_transformation": (1, 31)}),
-    2: Lot(2, ("propagator",), first=6, last=18, fields=True),
+    2: Lot(2, ("propagator",), first=6, last=19, fields=True),
     3: Lot(3, ("maneuver", "lambert"), fields=True),
     4: Lot(4, ("ground_station", "eclipse", "orbital_events", "attitude"), fields=True, always=("EGM2008_to70_TideFree",),
            spks=True, reference=(TESTS_LRO,)),

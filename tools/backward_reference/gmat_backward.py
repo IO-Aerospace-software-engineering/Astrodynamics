@@ -77,7 +77,7 @@ def run(gmat, scratch, orbit, forces, direction):
 
 
 def main(gmat, scratch):
-    orbits = [line.split() for line in (HERE / 'orbits.txt').read_text(encoding='utf-8').splitlines() if line[0] != '#']
+    orbits = [line.split() for line in (DATA / 'BackwardReference/orbits.txt').read_text(encoding='utf-8').splitlines() if line[0] != '#']
     jobs = [(orbit, forces, direction) for orbit in orbits for forces in ('T', 'TS', 'TSD') for direction in (-1, 1)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for lines in pool.map(lambda job: run(pathlib.Path(gmat).resolve(), pathlib.Path(scratch).resolve(), *job), jobs):

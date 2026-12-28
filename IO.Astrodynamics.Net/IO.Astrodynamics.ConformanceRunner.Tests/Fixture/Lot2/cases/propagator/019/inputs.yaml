@@ -1,0 +1,50 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/propagator.yaml; do not edit.
+id: "propagator_24hback_leo420_grav10_drag_srp_019"
+schema_version: "v1"
+version: "0.1.0"
+category: "propagator"
+created: "2026-12-28"
+description: >
+  24-hour propagation back in time, from the state at 2025-09-20T06:00 UTC to the state one day earlier (the window
+  ends before it starts), of a 420 km circular orbit inclined at 51.6 deg (r = 6798.137 km, RAAN 40 deg, argument of
+  latitude 0 at the epoch), with atmospheric drag, NRLMSISE-00 at constant space weather (F10.7 160 sfu, F10.7A 145
+  sfu, Ap 15), and solar radiation pressure in the dual-cone shadows of the Earth and the Moon, on a spacecraft of
+  500 kg, 10 m^2, Cd 2.2 and Cr 1.5. The EGM2008 field of data/ to degree and order 10 (the model's GM and radius
+  applied to the whole field, oriented by ITRF93 of data/'s Earth orientation file) and the Moon and the Sun as
+  point masses. The forces are those of a propagation forwards, the drag among them, so that the orbit is higher at
+  the end of the window, the earlier instant. State in ICRF about the Earth; the model is that of spec.md section
+  12.1.
+
+metadata:
+  ephemeris_kernel: "de440s.bsp"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  epoch: "2025-09-20T06:00:00.000 UTC"
+  orbit:
+    type: "state_vector"
+    position_km: [5207.675072412, 4369.758232552, 0.0]
+    velocity_km_s: [-3.057288076248, 3.643534048464, 6.000951948677]
+  propagation_window:                   # ends before it starts, a propagation back in time
+    start: "2025-09-20T06:00:00.000 UTC"
+    end: "2025-09-19T06:00:00.000 UTC"
+  central_body: "Earth"
+  geopotential_degree: 10
+  geopotential_model: "EGM2008_to70_TideFree"
+  perturbation_bodies: ["Moon", "Sun"]
+  force_model:
+    drag:
+      model: "NRLMSISE-00"
+      f107_sfu: 160.0
+      f107a_sfu: 145.0
+      ap: 15.0
+    srp:
+      shadow_bodies: ["Earth", "Moon"]
+  spacecraft:
+    mass_kg: 500.0
+    sectional_area_m2: 10.0
+    drag_coefficient: 2.2
+    radiation_pressure_coefficient: 1.5
+  step_size_s: 60.0                     # informative (spec.md 12.1)
+  kernels: ["earth_latest_high_prec.bpc", "gm_de440.tpc", "pck00011.tpc"]
