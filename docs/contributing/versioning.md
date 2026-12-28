@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.6.0
 
-Published on 2026-12-28. Changes since 13.5.0: a state goes back in time. No result changes, and no public member is removed or renamed; the CLI has no other change than its version.
+Published on 2026-12-28. Changes since 13.5.0: a state goes back in time, and the propagation is compared with the measured orbit of a satellite. No result changes, and no public member is removed or renamed; the CLI has no other change than its version.
 
 **Added**
 
