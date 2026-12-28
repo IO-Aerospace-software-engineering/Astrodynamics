@@ -180,7 +180,7 @@ public class SpaceWeatherTableTests
     [InlineData("     5  -1     68.0     70.3 2\n", "     5  -1      NaN     70.3 2\n", "line 104", "F10.7 'NaN'")]
     public void Parse_RefusesAnotherFormat_NamingTheLine(string text, string by, params string[] expected)
     {
-        var file = File.ReadAllText(Excerpt);
+        var file = File.ReadAllText(Excerpt).ReplaceLineEndings("\n"); // CRLF in a checkout on Windows
         Assert.Contains(text, file);
         var changed = file.Replace(text, by);
 
