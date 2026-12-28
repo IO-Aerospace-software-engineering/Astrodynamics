@@ -20,8 +20,12 @@ public class Nrlmsise00Model : IAtmosphericModel, IMultiAltitudeDensityModel, ID
 
     private readonly Nrlmsise00 _model;
     private readonly NrlmsiseFlags _flags;
-    private readonly SpaceWeather _spaceWeather;
+    private readonly SpaceWeather _spaceWeather; // null with a table
+    private readonly SpaceWeatherTable _table;   // null with a fixed space weather
     private readonly object _lock = new object();
+
+    // The space weather of the last day read in the table, replaced as a whole: any thread may read or replace it
+    private volatile DayWeather _day;
 
     /// <summary>
     /// Creates NRLMSISE-00 model with default nominal conditions.
@@ -43,6 +47,20 @@ public class Nrlmsise00Model : IAtmosphericModel, IMultiAltitudeDensityModel, ID
         _model = new Nrlmsise00();
         _flags = NrlmsiseFlags.CreateStandard();
         _spaceWeather = spaceWeather ?? throw new ArgumentNullException(nameof(spaceWeather));
+    }
+
+    /// <summary>
+    /// Creates NRLMSISE-00 model with the space weather measured day by day: each epoch takes the values of its UTC day, or
+    /// those of the rule of the table after the last day measured (see <see cref="SpaceWeatherTable"/>).
+    /// </summary>
+    /// <param name="table">The space weather of each day.</param>
+    /// <remarks>The density steps at 0 h UTC, where the values change. An epoch that is not after the first day of the table
+    /// throws <see cref="InvalidOperationException"/>.</remarks>
+    public Nrlmsise00Model(SpaceWeatherTable table)
+    {
+        _model = new Nrlmsise00();
+        _flags = NrlmsiseFlags.CreateStandard();
+        _table = table ?? throw new ArgumentNullException(nameof(table));
     }
 
     /// <summary>
@@ -215,10 +233,15 @@ public class Nrlmsise00Model : IAtmosphericModel, IMultiAltitudeDensityModel, ID
     /// <summary>
     /// Whether <paramref name="other"/> has the same switches and space weather, so that both give the same values: F10.7,
     /// F10.7A, Ap and the 3-hour Ap indices, a null <see cref="SpaceWeather.ApArray"/> read as <see cref="ApArray.Default"/>
-    /// as the model does (#674).
+    /// as the model does (#674), or the same table, value by value.
     /// </summary>
     internal bool HasSameParameters(Nrlmsise00Model other)
     {
+        if (_table != null || other._table != null)
+        {
+            return _table != null && _table.HasSameValues(other._table) && SameValues(_flags.Switches, other._flags.Switches);
+        }
+
         var a = _spaceWeather;
         var b = other._spaceWeather;
         return SameValues(_flags.Switches, other._flags.Switches) && a.F107.Equals(b.F107) &&
@@ -309,7 +332,22 @@ public class Nrlmsise00Model : IAtmosphericModel, IMultiAltitudeDensityModel, ID
         if (lst < 0) lst += 24.0;
         if (lst >= 24.0) lst -= 24.0;
 
+        var weather = _spaceWeather ?? WeatherOn(DateOnly.FromDateTime(dateTime).DayNumber);
         return NrlmsiseModelInput.FromSi(doy, sec, altitude, geodeticLatitude, geodeticLongitude, lst,
-            _spaceWeather.F107A, _spaceWeather.F107, _spaceWeather.Ap, _spaceWeather.ApArray ?? DefaultApArray);
+            weather.F107A, weather.F107, weather.Ap, weather.ApArray ?? DefaultApArray);
     }
+
+    // The space weather of a day of the table, computed once for the evaluations of one day
+    private SpaceWeather WeatherOn(int dayNumber)
+    {
+        var day = _day;
+        if (day == null || day.Number != dayNumber)
+        {
+            _day = day = new DayWeather(dayNumber, _table.OnDay(dayNumber));
+        }
+
+        return day.Weather;
+    }
+
+    private sealed record DayWeather(int Number, SpaceWeather Weather);
 }

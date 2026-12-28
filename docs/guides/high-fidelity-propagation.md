@@ -51,7 +51,7 @@ The options support the following perturbations:
 |--------|-------------|
 | *(automatic)* | Central-body gravity, with its geopotential when the body has one (or `Geopotential`) |
 | `ThirdBodies` | Third-body perturbation |
-| `AtmosphericDrag` | Atmospheric drag of the central body's atmosphere (or `Atmosphere`) |
+| `AtmosphericDrag` | Atmospheric drag of the central body's atmosphere (or `Atmosphere`, for instance NRLMSISE-00 with [the space weather of each day](../reference/force-models.md#the-space-weather-of-each-day)) |
 | `SolarRadiationPressure` | Direct solar radiation pressure |
 | `AlbedoRadiationPressure` | Reflected sunlight of the central body (Lambertian sphere) |
 | `ThermalRadiationPressure` | Infrared emission of the central body (isotropic emitter) |

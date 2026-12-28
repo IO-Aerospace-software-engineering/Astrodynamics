@@ -1,9 +1,9 @@
 // The weeks of the campaign propagated by Orekit 13.1.9 with the forces of the library (README.md of the directory above).
 //
-//   java -cp <class path> Sentinel1.java <dir> <finals2000A directory> <EGM2008_to70_TideFree> <space weather> <every nth week> [part of parts]
+//   java -cp <class path> Sentinel1.java <dir> <finals2000A directory> <EGM2008_to70_TideFree> <space weather> <every nth week> [part parts [cases]]
 //
-// Reads <dir>/measured and <dir>/bodies, which the probe writes, and writes <dir>/errors/<week>_orekit.txt, the same forces, and
-// <dir>/errors/<week>_tides.txt, with the solid Earth tides.
+// Reads <dir>/measured and <dir>/bodies, which the probe writes, and writes <dir>/errors/<week>_<case>.txt: "orekit", the same forces, "tides", with
+// the solid Earth tides, and "orekit48", with the space weather known two days after the start, then the rule of the library's table ("table48").
 
 import java.io.File;
 import java.io.PrintWriter;
@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.hipparchus.CalculusFieldElement;
 import org.hipparchus.geometry.euclidean.threed.FieldVector3D;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -69,6 +70,7 @@ public class Sentinel1 {
         int every = Integer.parseInt(args[4]);
         int part = args.length > 5 ? Integer.parseInt(args[5]) : 0;
         int parts = args.length > 6 ? Integer.parseInt(args[6]) : 1;
+        var cases = (args.length > 7 ? args[7] : "orekit,tides,orekit48").split(",");
 
         DataContext.getDefault().getDataProvidersManager().addProvider(new DirectoryCrawler(new File(args[1])));
         TimeScalesFactory.addUTCTAIOffsetsLoader(() -> List.of(
@@ -92,7 +94,7 @@ public class Sentinel1 {
             var measured = Files.readAllLines(root.resolve("measured").resolve(name + ".txt"));
             var sun = new Table(root.resolve("bodies").resolve(name + "_sun.txt"));
             var moon = new Table(root.resolve("bodies").resolve(name + "_moon.txt"));
-            for (boolean tides : new boolean[] {false, true}) {
+            for (var chosen : cases) {
                 var first = measured.get(0).split(" ");
                 var start = new AbsoluteDate(first[0], utc);
                 var tolerances = new double[] {1e-4, 1e-4, 1e-4, 1e-7, 1e-7, 1e-7, 1e-3};
@@ -104,16 +106,16 @@ public class Sentinel1 {
                 propagator.addForceModel(new ThirdBodyAttraction(sun, "sun", sun.getGM()));
                 propagator.addForceModel(new ThirdBodyAttraction(moon, "moon", moon.getGM()));
                 // The library gives NRLMSISE-00 the mean local solar time; Orekit's default is the apparent one
-                var density = new NRLMSISE00(weather, sun, earth).withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN);
+                var density = new NRLMSISE00(chosen.equals("orekit48") ? weather.knownUntil(q[1].substring(0, 10), 1) : weather, sun, earth).withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN);
                 propagator.addForceModel(new DragForce(density, new IsotropicDrag(AREA, CD)));
                 propagator.addForceModel(new SolarRadiationPressure(1.0, SUN_LUMINOSITY / (4 * Math.PI * 299792458.0), sun, earth,
                     new IsotropicRadiationSingleCoefficient(AREA, CR)));
-                if (tides) {
+                if (chosen.equals("tides")) {
                     propagator.addForceModel(new SolidTides(itrf, gravity.getAe(), gravity.getMu(), gravity.getTideSystem(),
                         IERSConventions.IERS_2010, ut1, sun, moon));
                 }
 
-                try (var out = new PrintWriter(root.resolve("errors").resolve(name + (tides ? "_tides.txt" : "_orekit.txt")).toFile())) {
+                try (var out = new PrintWriter(root.resolve("errors").resolve(name + "_" + chosen + ".txt").toFile())) {
                     for (var line : measured) {
                         var m = line.split(" ");
                         var date = new AbsoluteDate(m[0], utc);
@@ -196,9 +198,32 @@ public class Sentinel1 {
         }
     }
 
-    /** The space weather observed each day, as the probe takes it. */
+    /** The space weather observed each day, as the probe takes it; past a last day known, the rule of the library's SpaceWeatherTable. */
     static class Weather implements NRLMSISE00InputParameters {
         private final Map<String, double[]> days = new HashMap<>();
+        private DateComponents last;
+
+        private Weather() {
+        }
+
+        Weather knownUntil(String start, int daysAfter) {
+            var known = new Weather();
+            known.days.putAll(days);
+            known.last = new DateComponents(DateComponents.parseDate(start), daysAfter);
+            return known;
+        }
+
+        private static DateComponents day(AbsoluteDate date) {
+            return date.getComponents(utc).getDate();
+        }
+
+        private double[] on(DateComponents day) {
+            return days.get(day.toString());
+        }
+
+        private boolean ahead(DateComponents day) {
+            return last != null && day.compareTo(last) > 0;
+        }
 
         Weather(Path path) throws Exception {
             boolean observed = false;
@@ -214,10 +239,6 @@ public class Sentinel1 {
             }
         }
 
-        private double[] on(AbsoluteDate date) {
-            return days.get(date.getComponents(utc).getDate().toString());
-        }
-
         public AbsoluteDate getMinDate() {
             return AbsoluteDate.PAST_INFINITY;
         }
@@ -227,16 +248,25 @@ public class Sentinel1 {
         }
 
         public double getDailyFlux(AbsoluteDate date) {
-            return on(date.shiftedBy(-86400))[0];
+            var day = day(date);
+            return on(ahead(day) ? last : new DateComponents(day, -1))[0];
         }
 
         public double getAverageFlux(AbsoluteDate date) {
-            return on(date)[1];
+            var day = day(date);
+            if (last == null) {
+                return on(day)[1];
+            }
+
+            var centre = ahead(day) ? last : day;
+            return IntStream.rangeClosed(-40, 40).mapToObj(k -> new DateComponents(centre, k)).filter(d -> !ahead(d)).mapToDouble(d -> on(d)[0])
+                .average().getAsDouble();
         }
 
         public double[] getAp(AbsoluteDate date) {
             var ap = new double[7];
-            Arrays.fill(ap, on(date)[2]);
+            var day = day(date);
+            Arrays.fill(ap, ahead(day) ? IntStream.range(0, 81).mapToDouble(k -> on(new DateComponents(last, -k))[2]).average().getAsDouble() : on(day)[2]);
             return ap;
         }
     }

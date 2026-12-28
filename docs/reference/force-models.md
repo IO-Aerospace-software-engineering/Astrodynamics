@@ -363,6 +363,7 @@ Console.WriteLine($"T={atmosphere.Temperature:F1}°C, P={atmosphere.Pressure:F3}
 |-------------|-------------|
 | `Nrlmsise00Model()` | Nominal space weather (F10.7 = 150, Ap = 4) |
 | `Nrlmsise00Model(SpaceWeather weather)` | The given space weather |
+| `Nrlmsise00Model(SpaceWeatherTable table)` | [The space weather of each day](#the-space-weather-of-each-day), measured, then supposed |
 | `Nrlmsise00Model(NrlmsiseFlags flags, SpaceWeather weather)` | The given switches and space weather |
 
 | Property of `SpaceWeather` | Description |
@@ -409,6 +410,61 @@ if (atmosphere.Details is NrlmsiseDetails details)
     Console.WriteLine($"Exospheric Temp: {details.ExosphericTemperature:F0} K");
 }
 ```
+
+### The space weather of each day
+
+The density at a given altitude follows the Sun: held at nominal space weather, it moves a satellite at 700 km by
+kilometres after a week ([Against the Measured Orbit of
+Sentinel-1](../guides/validation.md#against-the-measured-orbit-of-sentinel-1)). A `SpaceWeatherTable` gives
+`Nrlmsise00Model` the values measured each day, and a rule for the days to come:
+
+| Value of the model | Up to the last day measured | After it |
+|--------------------|-----------------------------|----------|
+| `F107` | The flux of the day before, as the model asks | The last flux measured |
+| `F107A` | The mean flux of the 81 days centred on the day (40 before, 40 after), those already measured | The one of the last day measured |
+| `Ap` | That of the day | The mean of the last 81 days measured: a magnetic storm lasts one to three days, and holding its Ap for a week falsifies the days that follow |
+
+The table comes from the file of the daily indices that GFZ publishes and renews every day,
+[`Kp_ap_Ap_SN_F107_since_1932.txt`](https://kp.gfz.de/en/data), or from values of your own. Nothing is embedded and the
+library reads no network: the application downloads the file.
+
+| Member of `SpaceWeatherTable` | Description |
+|-------------------------------|-------------|
+| `Load(string path)`, `Parse`, `TryLoad`, `TryParse` | Read GFZ's file; a malformed line or a missing day throws `FormatException` naming the line |
+| `SpaceWeatherTable(IEnumerable<SpaceWeatherDay> days)` | The values of consecutive days: the date (UTC), the F10.7 observed that day, not adjusted to 1 au, and its Ap, null when not measured |
+| `FirstDay`, `LastMeasuredDay` | The first and the last day that have both values |
+| `KnownUntil(DateOnly day)` | The table without the days after `day` |
+| `GetSpaceWeather(Time epoch)` | What the model gets at an epoch, as a `SpaceWeather` |
+
+```csharp
+// Kp_ap_Ap_SN_F107_since_1932.txt of GFZ, which the application downloads
+var table = SpaceWeatherTable.Load("Kp_ap_Ap_SN_F107_since_1932.txt");
+var options = new PropagationOptions
+{
+    AtmosphericDrag = true,
+    Atmosphere = new Nrlmsise00Model(table)
+};
+Console.WriteLine($"Space weather measured up to {table.LastMeasuredDay:yyyy-MM-dd}");
+
+// The same table without what was measured after a day: a forecast of the past, or the figures of that day again
+var known = table.KnownUntil(new DateOnly(2026, 12, 20));
+```
+
+- **What is measured.** A day counts once both its flux and its Ap are published: the current day, incomplete in the
+  file, is ignored. Between two complete days, a missing value is that of the day before. An epoch must be after
+  `FirstDay`, or the model throws `InvalidOperationException`; no epoch is too late, so check `LastMeasuredDay` when the
+  file may be old.
+- **Provisional values.** GFZ replaces its latest values by final ones later: `KnownUntil` on a file read again gives the
+  same days, whose last values may have moved a little.
+- **At 0 h UTC** the values, and so the density, change at once. RK7(8) follows the step: over the week of
+  the storm of 2024-05-10, at 400 km and at 700 km and at a tolerance of 1e-10, the orbit ends within 0.9 m of the one
+  computed day by day at 1e-13, with 1 % more integration steps at most than at a fixed space weather.
+- **The rule was chosen** on 59 weeks of Sentinel-1A (2021 to 2023), and checked on the 227 other weeks of [the
+  campaign](../guides/validation.md#against-the-measured-orbit-of-sentinel-1).
+  The Ap every 3 hours and values smoothed from a day to the next gained 2 % and less than 1 %: left out. The rule does
+  not forecast a storm.
+- **Conditions of use.** Kp and Ap: GFZ Helmholtz Centre for Geosciences, CC BY 4.0, to be cited ([Matzka et al.,
+  2021](https://doi.org/10.1029/2020SW002641)). The sunspot numbers of the file, under another licence, are not read.
 
 ### The atmosphere of a body
 

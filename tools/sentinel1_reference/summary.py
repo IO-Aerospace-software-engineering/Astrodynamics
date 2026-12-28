@@ -38,12 +38,17 @@ def table(title, selected, cases, axis="along-track"):
             print(f"  {case:10s} {len(rows):4d} weeks " + " |".join(cells))
 
 
-CASES = ("observed", "departure", "tuned", "nominal", "nodrag")
+CASES = ("observed", "departure", "table", "table48", "tuned", "nominal", "nodrag")
 tuned = [name for name in names if (root / "errors" / f"{name}_tuned.txt").exists()]
 table("All weeks", names, CASES)
 for axis in ("radial", "cross-track"):
     table("All weeks", names, ("observed", "departure", "tuned"), axis)
 table("The weeks that have a quiet week before", tuned, ("departure", "tuned"))
+# The rule of SpaceWeatherTable was chosen on the weeks of Sentinel-1A of 2021 to 2023: the others check it
+chosen = [name for name in names if name.startswith("S1A") and "2021" <= name[4:8] <= "2023"]
+FORECASTS = ("observed", "departure", "table", "table48", "nominal")
+table("The weeks on which the rule of the table was chosen", chosen, FORECASTS)
+table("The other weeks", [name for name in names if name not in chosen], FORECASTS)
 for year in sorted({start[:4] for _, start, _ in weeks}):
     selected = [name for name, (_, start, _) in zip(names, weeks) if start.startswith(year)]
     table(year, selected, CASES)
@@ -54,13 +59,18 @@ print(f"\nfactor of the usual drag that fits a week: median {np.median(k):.2f}, 
 
 compared = [name for name in names if (root / "errors" / f"{name}_tides.txt").exists()]
 if compared:
-    for case, label in (("orekit", "Orekit with the same forces"), ("tides", "Orekit with the solid tides")):
+    for case, ours_case, label in (("orekit", "observed", "Orekit with the same forces"), ("tides", "observed", "Orekit with the solid tides"),
+                                   ("orekit48", "table48", "Orekit with the same forces and the rule of the table")):
         gaps = []
         for name in compared:
-            ours, theirs = (np.loadtxt(root / "errors" / f"{name}_{c}.txt") for c in ("observed", case))
+            if not (root / "errors" / f"{name}_{case}.txt").exists():
+                continue
+            ours, theirs = (np.loadtxt(root / "errors" / f"{name}_{c}.txt") for c in (ours_case, case))
             gaps.append(np.abs(ours[:, 1:] - theirs[:, 1:]).max(0))
+        if not gaps:
+            continue
         gaps = np.array(gaps)
-        print(f"\n{label}, {len(compared)} weeks: largest difference with the library over the week, radial / along-track / cross-track, m: "
+        print(f"\n{label}, {len(gaps)} weeks: largest difference with the library over the week, radial / along-track / cross-track, m: "
               f"median {' / '.join(f'{v:.2f}' for v in np.median(gaps, 0))}, largest {' / '.join(f'{v:.2f}' for v in gaps.max(0))}")
     for axis in AXES:
         table("The weeks run by Orekit", compared, ("observed", "orekit", "tides"), axis)
