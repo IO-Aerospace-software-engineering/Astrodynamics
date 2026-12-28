@@ -316,6 +316,11 @@
       <Content Include="Data\OemReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Three weeks of the measured orbit of Sentinel-1, of tools/sentinel1_reference. -->
+      <None Remove="Data\Sentinel1\*" />
+      <Content Include="Data\Sentinel1\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- Two-body orbits with burns at given dates, of tools/burn_at_date_reference. -->
       <None Remove="Data\BurnAtDateReference\*" />
       <Content Include="Data\BurnAtDateReference\*">

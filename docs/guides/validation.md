@@ -882,6 +882,81 @@ Known sources of the centimeter residual between IO.Astrodynamics (RK7(8)) and t
 | Time scales | The TT seconds between the instants of the window about the Earth, the forces at TT₀ + t (#501); the end read as tagged | Elapsed time `ElapsedSecs = 86400`, A1 (TT) seconds | Over the TDB seconds the library integrated before #501, the final state moved by |v|·δ, δ the change of TDB − TT over the day: 5.1 cm in LEO from 2021-03-20, most of the decimeter residuals of 001 to 003; sampling the end of the window in the wrong scale shifted it by about 18 µs, 0.14 m in LEO (before #410) | Resolved ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)) |
 | Integration error | RK7(8), tolerances 1e-11 (1e-13 in the runner) | PrinceDormand78, accuracy 1e-13 | The library's integration error on the GEO of the two-body cases is 8.1e-6 m over the TT length against Kepler (design of #501, §9), while 004 and 005 are 4.3 mm and 4.1 mm from GMAT over one sidereal day (the runner at 1e-13): the residual is not the library's integration, but GMAT's integration, its handling of the epochs or its constants. The 0.08 m of 004 and 005 over the TDB seconds before #501 was mostly |v|·δ | Not attributed |
 
+## Against the Measured Orbit of Sentinel-1
+
+The comparisons above measure the library against other software. This one measures it against a satellite:
+Sentinel-1A and Sentinel-1B, at about 700 km, whose orbit the Copernicus POD service publishes with a requirement of 5
+cm, from their GPS receivers. From 2017 to the beginning of 2024, the 7 days that follow each of their maneuvers,
+where the next one is at least 6.9 days later, make 286 weeks. Each is propagated from one measured state, and the
+result is compared with the measured orbit up to its end. No such week is left out, the storms of the active Sun
+included.
+
+The forces are EGM2008 to degree 70, the Moon and the Sun, NRLMSISE-00 and the solar radiation pressure, the measured
+states turned from the ITRF with the [parameters of the
+IERS](../reference/frames.md#the-body-fixed-frame-of-the-earth). Each run is a forecast: its space weather is that of
+the day before the start, held fixed for 7 days. The drag is the usual one (6.2 m², Cd 2.2, one set of values for both
+satellites and all the years), or that one times the factor that fitted the week without a maneuver before, as an
+operator who follows the orbit does.
+
+Along-track error of the forecast, the largest over the orbit that ends on that day, median of the weeks:
+
+| Drag | 1 day | 3 days | 5 days | 7 days | 90 % of the weeks, 7 days | Largest, 7 days |
+|------|-------|--------|--------|--------|---------------------------|-----------------|
+| Usual (286 weeks) | 16 m | 96 m | 248 m | 443 m | 899 m | 7.4 km |
+| Fitted on the week before (284 weeks) | 15 m | 55 m | 110 m | 200 m | 590 m | 4.3 km |
+
+The other two directions stay under 50 m on every week: after 7 days the radial error has a median of 17 m and a
+largest value of 27 m, the cross-track error 28 m and 49 m.
+
+The error follows the Sun, because it comes from the density of the atmosphere. Along-track after 7 days, median and
+largest:
+
+| Year | Weeks | Usual drag | Fitted drag | Fitted drag, largest |
+|------|-------|------------|-------------|----------------------|
+| 2017 | 53 | 523 m | 252 m | 713 m |
+| 2018 | 52 | 421 m | 160 m | 555 m |
+| 2019 | 44 | 319 m | 132 m | 479 m |
+| 2020 | 53 | 407 m | 140 m | 755 m |
+| 2021 | 51 | 524 m | 225 m | 1.0 km |
+| 2022 | 20 | 1.0 km | 526 m | 2.1 km |
+| 2023 and January 2024 | 13 | 1.8 km | 1.4 km | 4.3 km |
+
+What the campaign says of the choices of a propagation:
+
+- **The space weather matters more than its forecast.** With the library's default, nominal space weather (F10.7 150,
+  Ap 4), the median after 7 days is 3.1 km; with the values of the day before, held fixed, 443 m; with those observed
+  each day, which nobody knows at the start, 427 m. Give an [atmospheric
+  model](../reference/force-models.md#the-atmosphere-api) the values of the day.
+- **Fit the drag when a past orbit is known.** The usual drag was too small on all the weeks but one: the factor that
+  fits a week has a median of 1.61 and lies between 1.15 and 2.23 on 90 % of them. The campaign cannot tell the area
+  and Cd of the satellite from the density of the model. The fitted drag gave a smaller error than the usual one on
+  249 of the 284 weeks.
+- **What is not fitted.** The cross-track error is mostly the solid Earth tides, which the library does not model:
+  Orekit's median with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
+
+Orekit 13.1.9, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
+stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-track over the 7 days, 18 m at the
+median: the two agree far better with one another than either does with the satellite.
+
+Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
+that the files do not mark: all stay within 3 m of the next hour but one, 208 m on 2022-10-10, where the published
+velocities are noisy by some mm/s while the positions stay smooth to a millimetre and the orbit goes on unchanged: no
+maneuver. No week starts from such a state (noise of the velocities under 0.001 mm/s at each start).
+
+What it does not cover: another altitude, another satellite, a week with a maneuver, and the error of a common initial
+state: it is of centimetres here, and one centimetre of radius or 0.01 mm/s of velocity at the start, alone, moves the
+satellite by 19 m and 18 m along-track after 7 days (3 n δr t and 3 δv t). The space weather is that of the archives,
+whose values can differ from those published on the day.
+
+`Sentinel1MeasuredOrbitTests` propagates three of these weeks, in 2019, 2021 and 2023, with both drags, and holds each
+error to about 1.1 times what was measured. The whole campaign is run by hand with
+[`tools/sentinel1_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/sentinel1_reference),
+whose `measurements.txt` gives the line of each week (2026-12-28, Linux).
+
+*Contains modified Copernicus Sentinel data 2017 to 2024. Ap: GFZ Helmholtz Centre for Geosciences, CC BY 4.0 ([Matzka
+et al., 2021](https://doi.org/10.1029/2020SW002641)). F10.7: Dominion Radio Astrophysical Observatory and Natural
+Resources Canada. Earth orientation: IERS Bulletin A.*
+
 ## State Transition Matrix and Covariance
 
 The state transition matrix Φ, the sensitivity Ψ to Cd and Cr and the propagated covariance P
