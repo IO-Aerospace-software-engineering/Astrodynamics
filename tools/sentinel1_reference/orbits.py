@@ -5,6 +5,7 @@
     orbits.py weeks <dir>                                # writes <dir>/weeks.txt
     orbits.py starts <dir>                               # the noise of the published velocities where each week starts
     orbits.py excerpt <dir> <satellite> <start day> <finals2000A.all> <out>    # a week of the test, a state every 30 minutes
+    orbits.py weather <SW-All.txt> <start day> <out>     # the space weather of a week of the test, in the layout of GFZ's file
 
 One file of the service covers 26 hours, one state every 10 s in the ITRF: only its central day is read, 00:00 to 24:00 UTC.
 A state whose quality is not NOMINAL is kept with its mark; the spans of the marks head the file of the day.
@@ -151,6 +152,28 @@ def excerpt(root, satellite, day, finals, out):
     print(len(lines) - 2, "states,", len(kept), "days of Earth orientation")
 
 
+def weather(source, day, out):
+    """The 100 days before a week and the week, from CelesTrak's file (GFZ's Kp and ap, Penticton's F10.7), a line a day as GFZ writes it.
+
+    The sunspot number, under another licence, is written as missing."""
+    start = datetime.date.fromisoformat(day)
+    lines = [f"# The space weather around {day} in the layout of GFZ's Kp_ap_Ap_SN_F107_since_1932.txt, made from CelesTrak's SW-All.txt",
+             "# Kp, ap, Ap: GFZ Helmholtz Centre for Geosciences, CC BY 4.0. F10.7: Dominion Radio Astrophysical Observatory and NRCan",
+             "#YYY MM DD  days  days_m  Bsr dB    Kp1    Kp2    Kp3    Kp4    Kp5    Kp6    Kp7    Kp8  ap1  ap2  ap3  ap4  ap5  ap6  ap7"
+             "  ap8    Ap  SN F10.7obs F10.7adj D"]
+    for line in source.read_text().split("BEGIN OBSERVED\n")[1].split("END OBSERVED")[0].splitlines():
+        date = datetime.date(int(line[:4]), int(line[5:7]), int(line[8:10]))
+        if not -100 <= (date - start).days <= 8:
+            continue
+        days = (date - datetime.date(1932, 1, 1)).days
+        kp = "".join(f"{round(int(line[18 + 3 * k:21 + 3 * k]) * 0.3) / 3:7.3f}" for k in range(8))
+        ap = "".join(f"{int(line[46 + 4 * k:50 + 4 * k]):5d}" for k in range(8))
+        lines.append(f"{date:%Y %m %d} {days:5d} {days + 0.5:7.1f} {int(line[10:15]):4d} {int(line[15:18]):2d}{kp}{ap} {int(line[78:82]):5d}  -1"
+                     f" {float(line[112:118]):8.1f} {float(line[92:98]):8.1f} 2")
+    (out / f"spaceweather_{day}.txt").write_text("\n".join(lines) + "\n", newline="\n")
+    print(len(lines) - 3, "days")
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 5 and sys.argv[1] == "download":
         download(pathlib.Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))
@@ -160,5 +183,7 @@ if __name__ == "__main__":
         starts(pathlib.Path(sys.argv[2]))
     elif len(sys.argv) == 7 and sys.argv[1] == "excerpt":
         excerpt(pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4], pathlib.Path(sys.argv[5]), pathlib.Path(sys.argv[6]))
+    elif len(sys.argv) == 5 and sys.argv[1] == "weather":
+        weather(pathlib.Path(sys.argv[2]), sys.argv[3], pathlib.Path(sys.argv[4]))
     else:
         sys.exit(__doc__)

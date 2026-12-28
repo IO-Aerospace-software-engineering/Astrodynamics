@@ -6,10 +6,12 @@ figures and what they mean are in `docs/guides/validation.md`, "Against the Meas
 
 - `orbits.py`: `download` reads the precise orbits of the Copernicus POD service (`AUX_POEORB`, 5 cm) from their public copy on AWS and
   keeps a state every 10 minutes; `weeks` finds the weeks without a maneuver, from the mark the files give to each state
-  (`DEGRADED-MANOEUVRE`); `starts` checks the published velocities where each week starts; `excerpt` writes a week of the test, `Data/Sentinel1` of `IO.Astrodynamics.Tests`.
-- `probe/`: `run` propagates each week with the library, in five cases (below); `marks` propagates each hour of each week from its own
+  (`DEGRADED-MANOEUVRE`); `starts` checks the published velocities where each week starts; `excerpt` writes a week of the test and `weather` its
+  space weather, `Data/Sentinel1` of `IO.Astrodynamics.Tests`.
+- `probe/`: `run` propagates each week with the library, in five cases, and `table` in two others (below); `marks` propagates each hour of each week from its own
   measured state, where a maneuver that the files do not mark would show.
-- `orekit/`: Orekit 13.1.9 with the same forces on one week out of six, then with the solid Earth tides, which the library does not have.
+- `orekit/`: Orekit 13.1.9 with the same forces on one week out of six, then with the solid Earth tides, which the library does not have,
+  and with the rule of the library's `SpaceWeatherTable` (`orekit48`, against `table48`), written again there.
 - `summary.py`: the tables of the guide.
 - `measurements.txt`: its output, 2026-12-28, and those of `starts` and `marks`.
 
@@ -17,6 +19,8 @@ figures and what they mean are in `docs/guides/validation.md`, "Against the Meas
 |---|---|---|
 | `observed` | what was observed each day, known after the fact only: F10.7 of the day before, its mean over 81 days centred on the day, Ap of the day | usual: 6.2 m², Cd 2.2 |
 | `departure` | what was known at the start: the values of the day before, F10.7 averaged over the 81 days that end there, held fixed | usual |
+| `table` | the library's `SpaceWeatherTable`: the values measured up to the day before the start, then its rule for the days to come | usual |
+| `table48` | the same with the values measured up to the day after the start: a state two days old when its orbit is computed | usual |
 | `tuned` | as `departure` | the usual one times the factor that fitted the quiet week before of the same satellite |
 | `nominal` | the library's default, F10.7 150 and Ap 4 | usual |
 | `nodrag` | | none |
@@ -37,6 +41,7 @@ python3 tools/sentinel1_reference/orbits.py starts /tmp/s1
 # finals2000A.all of the IERS and SW-All.txt of CelesTrak (https://celestrak.org/SpaceData/SW-All.txt), here from the PyPI packages
 # astropy-iers-data and spaceweather
 dotnet run -c Release --project tools/sentinel1_reference/probe -- run $K finals2000A.all SW-All.txt /tmp/s1      # 30 minutes, 4 cores
+dotnet run -c Release --project tools/sentinel1_reference/probe -- table $K finals2000A.all SW-All.txt /tmp/s1    # 40 minutes
 dotnet run -c Release --project tools/sentinel1_reference/probe -- marks $K finals2000A.all SW-All.txt /tmp/s1
 # <eop>: a directory that holds finals2000A.all
 (cd tools/sentinel1_reference/orekit && mvn -q dependency:build-classpath -Dmdep.outputFile=/tmp/cp.txt)

@@ -61,6 +61,26 @@ public class Sentinel1MeasuredOrbitTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The usual drag, with the space weather known two days after the start, then the rule of <see cref="SpaceWeatherTable"/>.</summary>
+    [Theory]
+    [InlineData("S1B_2019-06-26", 435.0)]
+    [InlineData("S1A_2021-09-29", 495.0)]
+    [InlineData("S1A_2023-06-07", 1160.0)]
+    public void SevenDaysWithTheSpaceWeatherOfEachDay(string week, double bound)
+    {
+        TestKernels.EnsureSolarSystem();
+        using var _ = EarthOrientation.Set(IersEarthOrientationParameters.Load($"Data/Sentinel1/finals2000A_{week[4..]}.all"));
+        var measured = Measured(week);
+        var table = SpaceWeatherTable.Load($"Data/Sentinel1/spaceweather_{week[4..]}.txt")
+            .KnownUntil(DateOnly.ParseExact(week[4..], "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(1));
+
+        var solution = Propagate(measured, new Nrlmsise00Model(table), DragCoefficient);
+        var error = measured.Max(m => System.Math.Abs(RtnError(solution.GetStateVector(m.Epoch), m).Y));
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{week}, space weather measured up to {table.LastMeasuredDay:yyyy-MM-dd}: along-track {error:F2} m"));
+
+        Assert.True(error <= bound, $"along-track {error} m");
+    }
+
     // The mass, the area and the coefficients that OKAPI:Orbits publishes for Sentinel-1B
     private static PropagationSolution Propagate(StateVector[] measured, Nrlmsise00Model atmosphere, double dragCoefficient)
     {

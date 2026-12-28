@@ -55,6 +55,14 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.7.0
+
+Not published yet. Changes since 13.6.0: the drag follows the space weather of each day. No result changes without the new table, and no public member is removed or renamed.
+
+**Added**
+
+- **The space weather of each day** (decided by S. Guillet, 2026-12-28): `new Nrlmsise00Model(SpaceWeatherTable)` takes the F10.7 and the Ap measured each day, from GFZ's file of the daily indices (`SpaceWeatherTable.Load`) or from values of your own, and a rule for the days to come; the application downloads the file, and `KnownUntil(day)` computes again as on a past day; on the 286 measured weeks of Sentinel-1, along-track after 7 days with the usual drag, 416 m at the median against 3.1 km with the nominal values, which stay the default ([The space weather of each day](../reference/force-models.md#the-space-weather-of-each-day), [Against the Measured Orbit of Sentinel-1](../guides/validation.md#against-the-measured-orbit-of-sentinel-1)).
+
 ### 13.6.0
 
 Published on 2026-12-28. Changes since 13.5.0: a state goes back in time, and the propagation is compared with the measured orbit of a satellite. No result changes, and no public member is removed or renamed; the CLI has no other change than its version.

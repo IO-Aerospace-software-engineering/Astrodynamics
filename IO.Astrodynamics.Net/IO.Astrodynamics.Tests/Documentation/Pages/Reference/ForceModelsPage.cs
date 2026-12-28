@@ -140,10 +140,28 @@ internal static class ForceModelsPage
         #endregion
     }
 
-    // docs/reference/force-models.md, "The atmosphere of a body"
+    // docs/reference/force-models.md, "The space weather of each day"
     internal static void Block06()
     {
         #region docs/reference/force-models.md:6
+        // Kp_ap_Ap_SN_F107_since_1932.txt of GFZ, which the application downloads
+        var table = SpaceWeatherTable.Load("Kp_ap_Ap_SN_F107_since_1932.txt");
+        var options = new PropagationOptions
+        {
+            AtmosphericDrag = true,
+            Atmosphere = new Nrlmsise00Model(table)
+        };
+        Console.WriteLine($"Space weather measured up to {table.LastMeasuredDay:yyyy-MM-dd}");
+
+        // The same table without what was measured after a day: a forecast of the past, or the figures of that day again
+        var known = table.KnownUntil(new DateOnly(2026, 12, 20));
+        #endregion
+    }
+
+    // docs/reference/force-models.md, "The atmosphere of a body"
+    internal static void Block07()
+    {
+        #region docs/reference/force-models.md:7
         var earth = PlanetsAndMoons.EarthBody;
 
         // Altitude only: the U.S. Standard Atmosphere 1976, the base atmosphere of an Earth without a model

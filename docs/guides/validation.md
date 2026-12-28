@@ -925,8 +925,8 @@ What the campaign says of the choices of a propagation:
 
 - **The space weather matters more than its forecast.** With the library's default, nominal space weather (F10.7 150,
   Ap 4), the median after 7 days is 3.1 km; with the values of the day before, held fixed, 443 m; with those observed
-  each day, which nobody knows at the start, 427 m. Give an [atmospheric
-  model](../reference/force-models.md#the-atmosphere-api) the values of the day.
+  each day, which nobody knows at the start, 427 m. Give the model [the space weather of each
+  day](../reference/force-models.md#the-space-weather-of-each-day): the table below.
 - **Fit the drag when a past orbit is known.** The usual drag was too small on all the weeks but one: the factor that
   fits a week has a median of 1.61 and lies between 1.15 and 2.23 on 90 % of them. The campaign cannot tell the area
   and Cd of the satellite from the density of the model. The fitted drag gave a smaller error than the usual one on
@@ -934,9 +934,29 @@ What the campaign says of the choices of a propagation:
 - **What is not fitted.** The cross-track error is mostly the solid Earth tides, which the library does not model:
   Orekit's median with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
 
+Since 13.7.0 a `SpaceWeatherTable` gives the model the values measured each day, then a rule for the days to come. The
+same 286 weeks with the usual drag, along-track after 7 days:
+
+| Space weather | Median | 90 % of the weeks | Largest | 2017 to 2021, median | 2022 to January 2024, median |
+|---------------|--------|-------------------|---------|----------------------|------------------------------|
+| Nominal, the library's default | 3.1 km | 4.0 km | 10.4 km | 3.2 km | 1.9 km |
+| The values of the day before the start, held fixed | 443 m | 899 m | 7.4 km | 412 m | 1.5 km |
+| The table, measured up to the day before the start | 416 m | 805 m | 7.1 km | 406 m | 1.2 km |
+| The table, measured up to the day after the start: a state two days old when its orbit is computed | 426 m | 841 m | 6.7 km | 409 m | 1.3 km |
+| Observed each day, known after the fact only | 427 m | 809 m | 6.4 km | 414 m | 1.0 km |
+
+Against nominal space weather, the table gives a smaller error on 275 of the 286 weeks; against the values of the day
+before held fixed, on 195: a small gain when the Sun is quiet, a larger one when it is active. With a quiet Sun it
+does as well as the values observed each day: a better forecast of the space weather would not help, what is left
+comes from the density of the model and from the drag of the satellite. With an active Sun a perfect forecast would
+gain a little more. No rule forecasts a storm: the largest errors stay kilometres. The rule was chosen on the 59 weeks
+of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 401 m and 403
+m, against 412 m with the values held fixed and 3.2 km with the nominal ones.
+
 Orekit 13.1.9, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
 stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-track over the 7 days, 18 m at the
-median: the two agree far better with one another than either does with the satellite.
+median: the two agree far better with one another than either does with the satellite. With the
+rule of the table, written again in its own code, Orekit stays as close: 62 m at most along-track, 18 m at the median.
 
 Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
 that the files do not mark: all stay within 3 m of the next hour but one, 208 m on 2022-10-10, where the published
@@ -948,8 +968,8 @@ state: it is of centimetres here, and one centimetre of radius or 0.01 mm/s of v
 satellite by 19 m and 18 m along-track after 7 days (3 n δr t and 3 δv t). The space weather is that of the archives,
 whose values can differ from those published on the day.
 
-`Sentinel1MeasuredOrbitTests` propagates three of these weeks, in 2019, 2021 and 2023, with both drags, and holds each
-error to about 1.1 times what was measured. The whole campaign is run by hand with
+`Sentinel1MeasuredOrbitTests` propagates three of these weeks, in 2019, 2021 and 2023, with both drags and with the
+table, and holds each error to about 1.1 times what was measured. The whole campaign is run by hand with
 [`tools/sentinel1_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/sentinel1_reference),
 whose `measurements.txt` gives the line of each week (2026-12-28, Linux).
 

@@ -432,6 +432,7 @@ All models implement `IAtmosphericModel` with these methods:
    - Advanced features:
      - Configurable via `NrlmsiseFlags` for enabling/disabling variations
      - `SpaceWeather` presets: `Nominal`, `SolarMinimum`, `SolarMaximum`, `Moderate`
+     - `new Nrlmsise00Model(SpaceWeatherTable)`: the space weather measured each day (GFZ's file, or `SpaceWeatherDay` values), then a rule for the days to come
      - Direct access via `Nrlmsise00` class for low-level control
 
 **Mars Models:**

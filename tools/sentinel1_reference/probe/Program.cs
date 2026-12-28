@@ -1,10 +1,11 @@
 // The library against the measured orbit of Sentinel-1 (README.md of this directory).
 //
 //   marks <kernels> <finals2000A.all> <space weather> <dir>    each hour of each week from its own measured state: a maneuver that the
-//                                                              files do not mark would show there
 //                                                              files do not mark would show there; writes <dir>/marks.txt
 //   run   <kernels> <finals2000A.all> <space weather> <dir>    the propagations of 7 days, one file of errors a week and a case in
 //                                                              <dir>/errors, <dir>/factors.txt, and what Orekit reads: <dir>/measured, <dir>/bodies
+//   table <kernels> <finals2000A.all> <space weather> <dir>    the same weeks with the space weather day by day of SpaceWeatherTable: known up to
+//                                                              the day before the start ("table"), and two days later ("table48")
 using System.Globalization;
 using IO.Astrodynamics;
 using IO.Astrodynamics.Atmosphere;
@@ -55,6 +56,19 @@ if (args[0] == "marks")
         lines[i] = $"{weeks[i].Name} largest error of an hour {worst.Error:F2} m at {worst.Epoch:s}";
     });
     File.WriteAllLines(Path.Combine(root, "marks.txt"), lines);
+    return;
+}
+
+// The library's table: measured up to a day, then its rule. The state is propagated at once, or two days after its date.
+if (args[0] == "table")
+{
+    var table = weather.Table();
+    Parallel.ForEach(weeks, parallel, week =>
+    {
+        var measured = Measured(week);
+        foreach (var (name, days) in new[] { ("table", -1), ("table48", 1) })
+            Errors(week, name, measured, new Nrlmsise00Model(table.KnownUntil(DateOnly.FromDateTime(week.Start).AddDays(days))), cd);
+    });
     return;
 }
 
@@ -191,6 +205,9 @@ internal sealed class Weather
         var day = _days[start.Date.AddDays(-1)];
         return Model(day.Flux, day.Last, day.Ap);
     }
+
+    /// <summary>The library's table of these days.</summary>
+    public SpaceWeatherTable Table() => new(_days.OrderBy(d => d.Key).Select(d => new SpaceWeatherDay(DateOnly.FromDateTime(d.Key), d.Value.Flux, d.Value.Ap)));
 
     /// <summary>What was observed, day by day: the flux of the day before, the mean flux centred on the day, the Ap of the day.</summary>
     public IAtmosphericModel Observed() => new Daily(this);
