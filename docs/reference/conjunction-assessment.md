@@ -416,8 +416,16 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   then already the maximum of Frisbee.
 - `ScaledMax(object1, object2, combinedHardBodyRadiusMeters)` takes two states at TCA, by the rules of `Foster2D`.
 - The covariances keep their shape: only their size changes, so it is not the maximum over every covariance.
-- Within 1.4e-8 of an independent reference (mpmath, `tools/collision_probability/scaled_maximum_reference.py`) on the
-  cases of `ConjunctionAssessmentTests`.
+- It costs 50 to 150 probabilities for the sigmas of usual orbits, 4 to 10 ms whatever the shapes of the two covariances,
+  and at most 0.2 s on 1128 random pairs, for sigmas of the order of the combined radius. Before 13.8.1 it took 1 to 18 s
+  when the two had nearly the same shape in the encounter plane, such as those of two objects known to some kilometres
+  along their tracks ([#1121](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1121)): their sum
+  almost alone counts, and the probability has a long and nearly flat ridge that the search followed by tiny steps. The
+  search is now Newton's method.
+- Within 1.8e-11 of an independent reference (mpmath, `tools/collision_probability/scaled_maximum_reference.py`) on the
+  cases of `ConjunctionAssessmentTests`, those ridges included.
+- When the sigmas are of the order of the combined radius, some metres, and the miss is close to the edge of the disc, the
+  maximum returned can be a local one, too low ([#1122](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1122): 0.458 for 0.477).
 
 ## Practical Limits
 
