@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.8.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.8.0` |
+| NuGet (`IO.Astrodynamics`) | `13.8.1` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.8.1` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.8.1
 
-Not published yet. Changes since 13.8.0: the greatest probability of collision is found in some milliseconds for every pair of covariances. No public member is added, removed or renamed; no other result changes.
+Published on 2026-12-29. Changes since 13.8.0: the greatest probability of collision is found in some milliseconds for every pair of covariances. No public member is added, removed or renamed; no other result changes.
 
 **Fixed**
 
