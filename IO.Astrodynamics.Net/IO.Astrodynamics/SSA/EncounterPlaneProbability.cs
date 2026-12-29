@@ -39,9 +39,14 @@ internal readonly struct EncounterPlaneGaussian
             return null;
         }
 
-        double a = covariance.Get(0, 0);
-        double b = 0.5 * (covariance.Get(0, 1) + covariance.Get(1, 0));
-        double c = covariance.Get(1, 1);
+        return FromCovariance(covariance.Get(0, 0), 0.5 * (covariance.Get(0, 1) + covariance.Get(1, 0)), covariance.Get(1, 1));
+    }
+
+    /// <summary>
+    /// The same for the covariance [[<paramref name="a"/>, <paramref name="b"/>], [<paramref name="b"/>, <paramref name="c"/>]].
+    /// </summary>
+    internal static EncounterPlaneGaussian? FromCovariance(double a, double b, double c)
+    {
         double trace = a + c;
         double sqrtDisc = System.Math.Sqrt(System.Math.Max((a - c) * (a - c) + 4.0 * b * b, 0.0));
         double lambda1 = 0.5 * (trace + sqrtDisc);

@@ -3147,12 +3147,7 @@ public static class ConjunctionAssessment
     /// The greatest probability when the covariance of each object is reduced by itself (#1094): C = s1² C1 + s2² C2, s1 and
     /// s2 in [1/<paramref name="maximumReduction"/>, 1], never below the probability of the covariances as given.
     /// </summary>
-    /// <remarks>
-    /// Nothing says that the probability has one maximum only, so the whole square of (ln s1, ln s2) is searched on a grid of
-    /// about 0.1, on the square of the area of the disc (<see cref="EncounterPlaneProbability.OverEqualSquare"/>, four
-    /// error functions), and the best local maxima of the grid are climbed on the probability itself, by a pattern search
-    /// whose step is halved down to 1e-4: the probability being flat at its maximum, the error of the step is of second order.
-    /// </remarks>
+    /// <remarks>The search is that of <see cref="ScaledMaximumSearch"/>.</remarks>
     internal static double? ScaledMaximum(RelativeState relativeState, Matrix covariance1, Matrix covariance2,
         double combinedRadius, double maximumReduction)
     {
@@ -3169,128 +3164,7 @@ public static class ConjunctionAssessment
         var (_, plane1) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position1);
         var (_, plane2) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position2);
 
-        // The covariance of (ln s1, ln s2), clipped as every other
-        EncounterPlaneGaussian? Reduced(double log1, double log2)
-        {
-            double w1 = System.Math.Exp(2.0 * log1);
-            double w2 = System.Math.Exp(2.0 * log2);
-            var reduced = new Matrix(2, 2);
-            for (int i = 0; i < 2; i++)
-            {
-                for (int j = 0; j < 2; j++)
-                {
-                    reduced.SetTerm(i, j, w1 * plane1.Get(i, j) + w2 * plane2.Get(i, j));
-                }
-            }
-
-            return PrepareEncounterPlaneCovariance(reduced, combinedRadius, out _);
-        }
-
-        double Approximate(double log1, double log2)
-        {
-            if (Reduced(log1, log2) is not { } gaussian)
-            {
-                return 0.0;
-            }
-
-            var (x, y) = gaussian.ToPrincipal(miss[0], miss[1]);
-            return EncounterPlaneProbability.OverEqualSquare(x, y, gaussian.MajorVariance, gaussian.MinorVariance, combinedRadius);
-        }
-
-        double Exact(double log1, double log2) => Reduced(log1, log2) is { } gaussian
-            ? ComputeFosterCollisionProbabilityCore(miss, gaussian, combinedRadius) ?? 0.0
-            : 0.0;
-
-        double lowest = -System.Math.Log(maximumReduction);
-        int intervals = (int)System.Math.Ceiling(-lowest / 0.1);
-        if (intervals == 0)
-        {
-            return best;
-        }
-
-        double step = lowest / intervals;
-        var grid = new double[intervals + 1, intervals + 1];
-        for (int i = 0; i <= intervals; i++)
-        {
-            for (int j = 0; j <= intervals; j++)
-            {
-                grid[i, j] = Approximate(i * step, j * step);
-            }
-        }
-
-        foreach (var (row, column) in LocalMaxima(grid).Take(4))
-        {
-            best = System.Math.Max(best, Climb(Exact, row * step, column * step, lowest, -step / 2.0));
-        }
-
-        return best;
-    }
-
-    // The nodes of a grid no neighbour of which is above, above 0, the greatest first; a flat top gives its first node only
-    private static IEnumerable<(int Row, int Column)> LocalMaxima(double[,] grid)
-    {
-        int size = grid.GetLength(0);
-        var maxima = new List<(int Row, int Column)>();
-        for (int i = 0; i < size; i++)
-        {
-            for (int j = 0; j < size; j++)
-            {
-                double value = grid[i, j];
-                bool isMaximum = value > 0.0;
-                for (int k = 0; isMaximum && k < 9; k++)
-                {
-                    int row = i + k / 3 - 1;
-                    int column = j + k % 3 - 1;
-                    if (k == 4 || row < 0 || column < 0 || row >= size || column >= size)
-                    {
-                        continue;
-                    }
-
-                    // An equal neighbour read before wins the tie
-                    isMaximum = k < 4 ? value > grid[row, column] : value >= grid[row, column];
-                }
-
-                if (isMaximum)
-                {
-                    maxima.Add((i, j));
-                }
-            }
-        }
-
-        return maxima.OrderByDescending(node => grid[node.Row, node.Column]);
-    }
-
-    // The maximum a function reaches from a point of the square [lowest, 0]², in the eight directions, the step halved when
-    // none is higher
-    private static double Climb(Func<double, double, double> function, double x, double y, double lowest, double step)
-    {
-        double best = function(x, y);
-        while (step > 1.0e-4)
-        {
-            bool climbed = false;
-            for (int k = 0; k < 9; k++)
-            {
-                double nextX = System.Math.Clamp(x + (k / 3 - 1) * step, lowest, 0.0);
-                double nextY = System.Math.Clamp(y + (k % 3 - 1) * step, lowest, 0.0);
-                if (nextX == x && nextY == y)
-                {
-                    continue;
-                }
-
-                double value = function(nextX, nextY);
-                if (value > best)
-                {
-                    (best, x, y, climbed) = (value, nextX, nextY, true);
-                }
-            }
-
-            if (!climbed)
-            {
-                step *= 0.5;
-            }
-        }
-
-        return best;
+        return System.Math.Max(best, new ScaledMaximumSearch(miss, plane1, plane2, combinedRadius).Run(maximumReduction));
     }
 
     private static EncounterPlaneGaussian? PrepareMaximumProbabilityEncounterPlaneCovariance(
@@ -3365,7 +3239,7 @@ public static class ConjunctionAssessment
         return ClipEncounterPlaneCovariance(gaussian.Value, combinedRadius, out remediated);
     }
 
-    private static EncounterPlaneGaussian ClipEncounterPlaneCovariance(EncounterPlaneGaussian gaussian, double combinedRadius, out bool remediated)
+    internal static EncounterPlaneGaussian ClipEncounterPlaneCovariance(EncounterPlaneGaussian gaussian, double combinedRadius, out bool remediated)
     {
         if (combinedRadius <= 0.0)
         {
@@ -3376,7 +3250,7 @@ public static class ConjunctionAssessment
         return gaussian.Clip(System.Math.Pow(1.0e-4 * combinedRadius, 2), out remediated);
     }
 
-    private static double? ComputeFosterCollisionProbabilityCore(
+    internal static double? ComputeFosterCollisionProbabilityCore(
         double[] miss2D,
         EncounterPlaneGaussian covariance,
         double combinedRadius)

@@ -17,8 +17,8 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// </summary>
 public partial class ConjunctionAssessmentTests
 {
-    // Measured on Linux: 1.4e-8 at most, the step of the pattern search, 1e-4, to the second order
-    private const double ScaledMaxBound = 1e-7;
+    // Measured on Linux: 1.8e-11 at most (1.4e-8 before #1121); a climb ends when it promises less than 1e-10
+    private const double ScaledMaxBound = 1e-9;
 
     private static readonly Lazy<JsonDocument> ScaledMaximumReference = new(() =>
         JsonDocument.Parse(File.ReadAllText("Data/CollisionProbabilityReference/scaled_maximum_reference.json")));
@@ -63,6 +63,69 @@ public partial class ConjunctionAssessmentTests
     }
 
     [Fact]
+    public void ScaledMax_CovariancesOfNearlyTheSameShape_FollowsTheRidgeInAFewSteps()
+    {
+        // #1121: the search compared neighbours along a nearly flat ridge, 1 to 10 s and up to 1e5 integrals for these rows
+        var rows = ScaledMaximumReference.Value.RootElement.GetProperty("plane").EnumerateArray()
+            .Where(row => row.GetProperty("name").GetString()!.Contains("same shape")).ToArray();
+        Assert.Equal(8, rows.Length);
+        foreach (var row in rows)
+        {
+            var miss = row.GetProperty("miss");
+            var search = new ScaledMaximumSearch([miss[0].GetDouble(), miss[1].GetDouble()], Plane(row.GetProperty("cov1")),
+                Plane(row.GetProperty("cov2")), row.GetProperty("hbr").GetDouble());
+
+            double maximum = search.Run(row.GetProperty("reduction").GetDouble());
+
+            Assert.True(RelativeError(maximum, row.GetProperty("maximum").GetProperty("pc")) <= ScaledMaxBound);
+            Assert.InRange(search.Integrals, 1, 200);
+        }
+    }
+
+    [Fact]
+    public void ScaledMax_ManyPairsOfThinCovariances_StaysShortAndAboveEveryNodeOfTheSquare()
+    {
+        // Thin covariances of close shapes, whose ridge has any length and slope, and of unrelated ones; the seed is fixed
+        var random = new Random(1121);
+        double Between(double low, double high) => low * System.Math.Pow(high / low, random.NextDouble());
+        Matrix Thin(double major, double minor, double angle)
+        {
+            var (sin, cos) = System.Math.SinCos(angle);
+            var (a, b) = (major * major, minor * minor);
+            return new Matrix(new[,] { { a * cos * cos + b * sin * sin, (a - b) * cos * sin }, { (a - b) * cos * sin, a * sin * sin + b * cos * cos } });
+        }
+
+        Matrix Times(double factor, Matrix covariance) => Matrix.Diagonal(factor, factor) * covariance;
+
+        for (int i = 0; i < 60; i++)
+        {
+            double angle = System.Math.PI * random.NextDouble();
+            var (major, minor) = (Between(3.0e3, 3.0e4), Between(30.0, 1500.0));
+            var cov1 = Thin(major, minor, angle);
+            var cov2 = i % 3 == 0
+                ? Thin(Between(1.0e3, 3.0e4), Between(20.0, 500.0), System.Math.PI * random.NextDouble())
+                : Thin(major * Between(0.02, 1.0), minor * Between(0.02, 1.0), angle + Between(1.0e-6, 0.05));
+            double distance = Between(30.0, 5000.0);
+            double direction = angle + (random.NextDouble() - 0.5) * Between(0.002, 1.0);
+            double[] miss = [distance * System.Math.Cos(direction), distance * System.Math.Sin(direction)];
+            var search = new ScaledMaximumSearch(miss, cov1, cov2, 10.0);
+
+            double maximum = search.Run(1000.0);
+
+            Assert.InRange(search.Integrals, 0, 300);
+            for (int j = 0; j <= 6; j++)
+            {
+                for (int k = 0; k <= 6; k++)
+                {
+                    var reduced = Times(System.Math.Pow(10.0, -j), cov1) + Times(System.Math.Pow(10.0, -k), cov2);
+                    double node = ConjunctionAssessment.ComputeFosterCollisionProbability(miss, reduced, 10.0) ?? 0.0;
+                    Assert.True(node <= maximum * (1.0 + 1.0e-10), $"pair {i}, node {j} {k}: {node:R} above {maximum:R}");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void ScaledMax_CircularCovariancesAndSmallDisc_IsTheClosedForm()
     {
         // The Pc of a disc small against the miss m and the circular sigma, R²/(2σ²) exp(−m²/(2σ²)), is greatest at σ² = m²/2,
@@ -73,6 +136,10 @@ public partial class ConjunctionAssessmentTests
 
         double expected = radius * radius / (System.Math.E * miss * miss);
         Assert.Equal(1.0, CollisionProbability.ScaledMax(s1, s2, radius)!.Value / expected, 7);
+
+        // An object known exactly: the other one alone is reduced, to the same maximum
+        var (exact1, exact2) = InThePlane(miss, 0.0, Circular(0.0), Circular(3.0e4));
+        Assert.Equal(1.0, CollisionProbability.ScaledMax(exact1, exact2, radius)!.Value / expected, 7);
 
         // Sigmas already below the best ones: nothing to gain by reducing them, the Pc bit for bit; and a reduction of 1
         var (known1, known2) = InThePlane(miss, 0.0, Circular(1.0e3), Circular(1.5e3));

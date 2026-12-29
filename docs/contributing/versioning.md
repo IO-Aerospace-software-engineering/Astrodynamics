@@ -55,6 +55,18 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.8.1
+
+Not published yet. Changes since 13.8.0: the greatest probability of collision is found in some milliseconds for every pair of covariances. No public member is added, removed or renamed; no other result changes.
+
+**Fixed**
+
+- **`CollisionProbability.ScaledMax` no longer takes seconds** ([#1121](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1121)): it took 1 to 18 s when the two covariances have nearly the same shape in the encounter plane, 4 to 10 ms now, by Newton's method in place of a search that compared neighbours; the value, at most 1.4e-8 below the exact maximum on the reference cases, is within 1.8e-11 of it, so it can change by that much. See [The probability a better knowledge could reach](../reference/conjunction-assessment.md#the-probability-a-better-knowledge-could-reach).
+
+**Known limitations**
+
+- Those of [13.8.0](#1380). `CollisionProbability.ScaledMax` can return a local maximum, too low, when the sigmas are of the order of the combined radius ([#1122](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1122)).
+
 ### 13.8.0
 
 Published on 2026-12-28. Changes since 13.7.0: a state dated inside the window gives its past and its future in one propagation. No result changes without the new option, and no public member is removed or renamed; the CLI has no other change than its version.
