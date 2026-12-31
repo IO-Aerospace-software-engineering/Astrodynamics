@@ -391,6 +391,12 @@ double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter
 Console.WriteLine(encounter);
 ```
 
+### The comments of an alert
+
+The alerts of space-track.org give the radius that the service used, the effect of the density of the air and other values in
+their comments, which the standard has no field for. `Comments` of each block holds them as written, and `CdmNotes.Read(cdm)` finds the values, with the
+limits that the observations pass ([What an alert says in its comments](space-track.md#what-an-alert-says-in-its-comments), 13.9.0).
+
 ## See Also
 
 - [Conjunction Assessment](conjunction-assessment.md)

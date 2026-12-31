@@ -30,6 +30,7 @@ It is free and open source under LGPL-3.0-or-later, published as a single packag
 - Monte Carlo dispersion analysis with covariance-based initial-state sampling and per-epoch statistics
 - Conjunction screening, conjunction assessment with the covariance propagated to the time of closest approach, and avoidance trade studies
 - CCSDS OEM, OMM, OPM and CDM reading, writing, and validation, the CDM with a propagated covariance and its consider parameters
+- The files an operator sends to [space-track.org](reference/space-track.md)
 
 ## Non-Goals
 

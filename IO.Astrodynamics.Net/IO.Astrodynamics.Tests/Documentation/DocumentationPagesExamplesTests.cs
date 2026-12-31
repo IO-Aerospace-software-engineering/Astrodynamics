@@ -858,6 +858,61 @@ public class DocumentationPagesExamplesTests
         Assert.Equal(-0.375, middle.Position.Magnitude() - 6778000.0, 0.01);
     }
 
+    /// <summary>The examples of space-track.md run: the two files of a satellite with one maneuver, read back, and the notes of an
+    /// alert. The text of the page is that of the notification.</summary>
+    [Fact]
+    public void SpaceTrackReference_Examples_Run()
+    {
+        var start = new TimeSystem.Time(2027, 1, 3, 8, 12, 0, TimeScale.UTC);
+        var orbit = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(6778000.0, 0.0, 0.0),
+            new IO.Astrodynamics.Math.Vector3(0.0, 7668.6, 0.0), new CelestialBody(PlanetsAndMoons.Earth), start, Frames.Frame.ICRF);
+        var spacecraft = new IO.Astrodynamics.Body.Spacecraft.Spacecraft(-1125, "TERN", 500.0, orbit);
+        spacecraft.AddEngine(new IO.Astrodynamics.Body.Spacecraft.Engine("Engine", 220.0, 0.01,
+            spacecraft.AddFuelTank(new IO.Astrodynamics.Body.Spacecraft.FuelTank("Tank", 50.0, 50.0))));
+        spacecraft.SetManeuvers(new IO.Astrodynamics.Maneuver.DeltaVManeuver(start.AddMinutes(30), new IO.Astrodynamics.Math.Vector3(0.0, 0.05, 0.0),
+            IO.Astrodynamics.Maneuver.DeltaVAxes.Rtn));
+        var window = new Window(start, start.AddHours(2));
+        var solution = spacecraft.Propagate(window, new IO.Astrodynamics.Propagator.PropagationOptions());
+
+        var (trajectory, notification) = DocumentationPageSamples.Reference.SpaceTrackPage.Block01(spacecraft, solution, window, start.AddHours(1.5));
+        try
+        {
+            Assert.Equal("MEME_99999_TERN_0030812_special_mnvr_unclassified.txt", trajectory);
+            Assert.Equal("EXAMPLE_2027003081200_99999COLA.opm", notification);
+            Assert.Equal(2, IO.Astrodynamics.Ccsds.Oem.Load(trajectory).Segments.Count);
+            Assert.Empty(IO.Astrodynamics.SpaceTrack.ManeuverNotification.Load(notification).GetMissingFields());
+            var page = File.ReadAllText(MarkdownPath("docs/reference/space-track.md")).Replace("\r\n", "\n");
+            Assert.Contains($"```text\n{File.ReadAllText(notification).TrimEnd('\n')}\n```", page);
+        }
+        finally
+        {
+            File.Delete(trajectory);
+            File.Delete(notification);
+        }
+
+        var cdm = IO.Astrodynamics.Ccsds.Cdm.Parse(CCSDS.CDM.CdmKvnTests.Text.Replace("COMMENT Object 2", "COMMENT Exclusion Volume Radius = 5.0 [m]"));
+        Assert.Equal(5.0, DocumentationPageSamples.Reference.SpaceTrackPage.Block02(cdm).Object2.HardBodyRadiusMeters);
+    }
+
+    /// <summary>The text example of opm.md runs: the two forms of reading give the message written.</summary>
+    [Fact]
+    public void OpmReference_TextForm_Runs()
+    {
+        var state = new IO.Astrodynamics.OrbitalParameters.StateVector(new IO.Astrodynamics.Math.Vector3(6778000.0, 0.0, 0.0),
+            new IO.Astrodynamics.Math.Vector3(0.0, 7668.6, 0.0), new CelestialBody(PlanetsAndMoons.Earth), new TimeSystem.Time(2026, 3, 1, 12, 0, 0, TimeScale.UTC),
+            Frames.Frame.ICRF);
+        try
+        {
+            var (text, file) = DocumentationPageSamples.Reference.OpmPage.Block07(IO.Astrodynamics.Ccsds.Opm.CreateFromStateVector("SAT", "2024-001A", state, "MyOpsCenter"));
+            Assert.Equal(6778.0, text.Data.StateVector.X);
+            Assert.Equal(text.ToKvn(), file.ToKvn());
+        }
+        finally
+        {
+            File.Delete("state.opm");
+        }
+    }
+
     /// <summary>The datum example of sites.md runs with its inputs, a state about the Earth (#995).</summary>
     [Fact]
     public void SitesReference_Datum_Runs()

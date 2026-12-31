@@ -86,7 +86,9 @@ cases (see [The Trajectory Message](#the-trajectory-message-oem)), with 12 more 
 ([conformance-tests#36](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/36)): 220 cases in 20 categories on the branch of
 [conformance-tests#38](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/38), which the runner passes (Release, Linux, 2026-12-26). `propagator` 019, back in time
 ([conformance-tests#39](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/39)), is the 221st (see [The Propagation Back In Time](#the-propagation-back-in-time)), and 020, a state dated inside its window
-([conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40)), the 222nd (see [A State Inside The Window](#a-state-inside-the-window)).
+([conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40)), the 222nd (see [A State Inside The Window](#a-state-inside-the-window)). The orbit message adds 5 OPM cases
+([conformance-tests#41](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/41), see [The Orbit Message](#the-orbit-message-opm)): 227 cases in 21 categories, which the
+runner passes (Release, Linux, 2026-12-31).
 Nine harnesses run the cases:
 
 - the conformance runner `IO.Astrodynamics.ConformanceRunner` runs every case and writes a report,
@@ -130,10 +132,10 @@ Nine harnesses run the cases:
   worst ratio of each case (`WORST`). `StmCaseTests` runs the variants of stm 001 (a perturbed, a null or a malformed
   golden) on the same fixture, which replaces the stm case and the schemas the runner's tests extended before the suite
   held the category;
-- `Lot7CaseTests` runs the runner on the 7 oem cases, copied into `Fixture/Lot7` by
-  `tools/conformance/sync_fixture.py --lot 7` with the document each decode or interpolate case reads next to its inputs,
-  in its two forms; its `SOURCE` records the suite commit, 992618f of the branch of conformance-tests#38 (2026-12-26). It
-  prints the same `MEASURE` and `WORST` lines, and checks that a CDM or an OEM whose two forms differ is an ERROR.
+- `Lot7CaseTests` runs the runner on the 7 oem and the 5 opm cases, copied into `Fixture/Lot7` by
+  `tools/conformance/sync_fixture.py --lot 7` with the document each case that reads one has next to its inputs,
+  in its two forms; its `SOURCE` records the suite commit, 9318f93 of the branch of conformance-tests#41 (2026-12-31). It
+  prints the same `MEASURE` and `WORST` lines, and checks that a CDM, an OEM or an OPM whose two forms differ is an ERROR.
 
 The first two evaluate the final state of a propagation at the end of the window as it is tagged, the end of the TT
 seconds the library integrates about the Earth since #501, like the reference tool's elapsed time, and report the
@@ -740,6 +742,34 @@ Release, Linux, 2026-12-26, the suite at 992618f; the worst ratio of each case t
 What these cases do not cover: an OEM of another operator (the documents are the suite's own), a frame that turns with the
 Earth, and the acceptance of the document by a screening service. [OEM](../reference/oem.md) gives the readings
 by Orekit and by ccsds-ndm.
+
+### The Orbit Message (OPM)
+
+The category `opm` ([conformance-tests#41](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/41), the suite's `spec.md` §18; [#1125](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1125)) checks the [OPM](../reference/opm.md) in text (KVN) and in XML. 001 and 002 read every field of a
+document. 003 and 004 turn its state, its covariance and its changes of velocity to the ICRF, from EME2000, RTN, RSW and TNW. 005 writes the
+document of a state, its covariance, its mass and two burns, and reads it back. The goldens are the decimal text of the documents
+and a computation at 50 digits that shares no code with the library; ccsds-ndm is the second reader.
+
+| Operation | The runner (`OpmSolver`) |
+|-----------|--------------------------|
+| `decode` | `Opm.Load` of the text and of the XML, the same outputs to the bit, or the case is an ERROR |
+| `to_inertial` | the same two documents, `Opm.ToStateVector`, and `OpmManeuver.DeltaVIn` for each burn |
+| `export` | `new Opm`, `ToKvn` and `ToXml` read by `Opm.Parse`; the outputs of the two forms agree to 1e-12 relative |
+
+Release, Linux, 2026-12-31, the suite at 9318f93; the worst ratio of each case to its tolerance:
+
+| Case | Largest ratio | Output | Delta |
+|------|---------------|--------|-------|
+| `opm_decode_synthetic_minimal_001` | 0 | every field | 0 |
+| `opm_decode_synthetic_full_002` | 0 | every field | 0 |
+| `opm_to_inertial_synthetic_rtn_003` | 0.49 | `covariance` | 8.9e-12 (normalized) |
+| `opm_to_inertial_synthetic_tnw_004` | 1.1e-5 | `covariance` | 1.9e-16 (normalized) |
+| `opm_export_synthetic_burns_005` | 0.0010 | `covariance_rtn` | 1.8e-14 (normalized) |
+
+The ratio of 003 is that of two published forms of the frame bias, the constants of the IERS Conventions and the angles of Fukushima and
+Williams that the library takes: 1.5e-12 rad apart, 0.01 mm on a position in LEO.
+
+What these cases do not cover: an OPM of another operator, and its acceptance by a service.
 
 ### Measured Errors
 

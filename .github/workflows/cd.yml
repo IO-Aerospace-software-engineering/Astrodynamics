@@ -50,7 +50,7 @@ jobs:
       run-id: ${{ steps.find.outputs.run-id }}
       artifact: ${{ steps.find.outputs.artifact }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Look for the libraries of the same files
       id: find
@@ -79,7 +79,7 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '14.0'
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     # SOFA has no prebuilt macOS archive: compile it from vendored source, once per target arch, into the static libs
     # the CMake APPLE branch links (libsofa_c_osx_arm64.a, libsofa_c_osx_x64.a).
@@ -120,7 +120,7 @@ jobs:
       if: matrix.os == 'windows-latest'
 
     - name: Upload native library (Linux)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-linux
         path: build/IO.Astrodynamics/libIO.Astrodynamics.so
@@ -141,7 +141,7 @@ jobs:
       if: runner.os == 'macOS'
 
     - name: Upload native library (macOS x64)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-osx-x64
         path: build-x64/IO.Astrodynamics/libIO.Astrodynamics.dylib
@@ -158,7 +158,7 @@ jobs:
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} -j 2
 
     - name: Upload native library (macOS arm64)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-osx-arm64
         path: build/IO.Astrodynamics/libIO.Astrodynamics.dylib
@@ -166,7 +166,7 @@ jobs:
       if: runner.os == 'macOS'
 
     - name: Upload native library (Windows)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-windows
         path: |
@@ -191,16 +191,16 @@ jobs:
         working-directory: ./IO.Astrodynamics.Net
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Download native Linux library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-linux
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
 
     - name: Download native Windows library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-windows
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
@@ -209,14 +209,14 @@ jobs:
     # the csproj packs them to runtimes/osx-{arm64,x64}/native/.
     - name: Download native macOS arm64 library
       if: needs.macos-libraries.outputs.run-id == ''
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-osx-arm64
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-arm64
 
     - name: Download native macOS x64 library
       if: needs.macos-libraries.outputs.run-id == ''
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-osx-x64
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources/osx-x64
@@ -224,7 +224,7 @@ jobs:
     # The artifact of macos.yml holds both, each in its subfolder.
     - name: Download the macOS libraries of macos.yml
       if: needs.macos-libraries.outputs.run-id != ''
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: ${{ needs.macos-libraries.outputs.artifact }}
         run-id: ${{ needs.macos-libraries.outputs.run-id }}
@@ -240,7 +240,7 @@ jobs:
         ls -la IO.Astrodynamics/resources/osx-x64/libIO.Astrodynamics.dylib
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6.1.0
       with:
         dotnet-version: '10.0.x'
 
@@ -300,7 +300,7 @@ jobs:
         ls -la nupkg-staging/
 
     - name: Upload NuGet package
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: nuget-package
         path: IO.Astrodynamics.Net/nupkg-staging/*.nupkg
@@ -325,16 +325,16 @@ jobs:
         shell: bash
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Download NuGet package
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: nuget-package
         path: IO.Astrodynamics.Net/local-feed
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6.1.0
       with:
         dotnet-version: '10.0.x'
 
@@ -378,10 +378,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Setup Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: '3.x'
 
@@ -419,7 +419,7 @@ jobs:
 
     steps:
     - name: Download NuGet package
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: nuget-package
         path: IO.Astrodynamics.Net/nupkg

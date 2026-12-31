@@ -11,7 +11,7 @@ public enum ManeuverStatus
     /// <summary><c>PREDICTED</c>: planned.</summary>
     Predicted,
 
-    /// <summary><c>DETERMINED</c>: made and confirmed.</summary>
+    /// <summary><c>DETERMINED</c>: confirmed.</summary>
     Determined,
 
     /// <summary><c>CANCELLED</c>: called off.</summary>
