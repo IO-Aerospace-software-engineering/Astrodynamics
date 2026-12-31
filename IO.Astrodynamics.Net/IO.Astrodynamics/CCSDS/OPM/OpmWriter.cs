@@ -141,7 +141,7 @@ internal class OpmWriter
         return new XDocument(new XDeclaration("1.0", "UTF-8", null), root);
     }
 
-    private XElement CreateOpmElement(Opm opm)
+    internal XElement CreateOpmElement(Opm opm)
     {
         var opmElement = new XElement("opm",
             new XAttribute("id", Opm.FormatId),

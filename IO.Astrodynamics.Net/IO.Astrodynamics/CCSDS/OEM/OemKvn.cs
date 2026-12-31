@@ -248,8 +248,10 @@ internal static class OemKvn
     }
 
     /// <summary>The text form of an OEM, from the elements of its XML form.</summary>
+    /// <param name="message">The <c>oem</c> element.</param>
+    /// <param name="format">How its numbers were written.</param>
     /// <exception cref="InvalidOperationException">The text form cannot hold a value of the message.</exception>
-    internal static string Write(XElement message)
+    internal static string Write(XElement message, CcsdsNumberFormat format)
     {
         var writer = new KvnWriter(Metadata.Width);
         writer.Assignment(new KvnKeyword(Oem.FormatId, ""), Oem.Version);
@@ -261,7 +263,7 @@ internal static class OemKvn
             Write(writer, Metadata, segment.Element("metadata")!);
             writer.Line(MetaStop);
             writer.Blank();
-            WriteData(writer, segment.Element("data")!);
+            WriteData(writer, segment.Element("data")!, format);
         }
 
         return writer.ToString();
@@ -287,12 +289,12 @@ internal static class OemKvn
         }
     }
 
-    private static void WriteData(KvnWriter writer, XElement data)
+    private static void WriteData(KvnWriter writer, XElement data, CcsdsNumberFormat format)
     {
         WriteComments(writer, data);
         foreach (var state in data.Elements(StateBlock))
         {
-            writer.Line(string.Join(' ', state.Elements().Select((element, i) => i == 0 ? element.Value : Real(element))));
+            writer.Line(string.Join(' ', state.Elements().Select((element, i) => i == 0 ? element.Value : Real(element, format))));
         }
 
         var covariances = data.Elements(CovarianceBlock).ToArray();
@@ -318,7 +320,7 @@ internal static class OemKvn
                 writer.Assignment(new KvnKeyword(CovarianceFrame, ""), frame.Value);
             }
 
-            var terms = CovarianceMatrix.TermKeywords.Select(term => Real(covariance.Element(term.Keyword)!)).ToArray();
+            var terms = CovarianceMatrix.TermKeywords.Select(term => Real(covariance.Element(term.Keyword)!, format)).ToArray();
             for (int row = 0, first = 0; row < CovarianceRows; first += ++row)
             {
                 writer.Line(string.Join(' ', terms.Skip(first).Take(row + 1)));
@@ -328,5 +330,8 @@ internal static class OemKvn
         writer.Line(CovarianceStop);
     }
 
-    private static string Real(XElement element) => KvnWriter.Real(double.Parse(element.Value, NumberStyles.Float, CultureInfo.InvariantCulture));
+    // The fixed decimals are in the form of the standard already
+    private static string Real(XElement element, CcsdsNumberFormat format) => format == CcsdsNumberFormat.FixedDecimals
+        ? element.Value
+        : KvnWriter.Real(double.Parse(element.Value, NumberStyles.Float, CultureInfo.InvariantCulture));
 }

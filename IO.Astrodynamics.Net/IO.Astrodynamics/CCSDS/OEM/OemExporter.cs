@@ -41,18 +41,79 @@ internal sealed class OemExporter(Spacecraft spacecraft, PropagationSolution? so
     internal Oem Export(in Window window, TimeSpan step)
     {
         // The grid in TAI: its points are UTC dates to the tick, and a leap second is one second of it
-        var arcs = spacecraft.KernelArcs(new Window(window.StartDate.ToTai(), window.EndDate.ToTai()), step);
+        var span = new Window(window.StartDate.ToTai(), window.EndDate.ToTai());
+        if (options.MillisecondDates)
+        {
+            span = InMilliseconds(span);
+        }
+
+        var arcs = spacecraft.KernelArcs(span, step);
         var segments = new List<OemSegment>(arcs.Count);
         foreach (var arc in arcs)
         {
             // The state after a maneuver at the end of the window is alone: no block of one state is interpolated
             if (arc.Length > 1)
             {
-                segments.Add(Segment(Spacecraft.SpkNodes(arc)));
+                var nodes = Spacecraft.SpkNodes(arc);
+                if (options.MillisecondDates)
+                {
+                    nodes = AtMilliseconds(nodes);
+                }
+
+                if (nodes.Length > 1)
+                {
+                    segments.Add(Segment(nodes));
+                }
             }
         }
 
         return new Oem(CcsdsHeader.Create(options.Originator), segments);
+    }
+
+    // The whole milliseconds inside a window in TAI, whose dates are those of UTC: the two differ by whole seconds
+    private static Window InMilliseconds(in Window span)
+    {
+        var start = Millisecond(span.StartDate, up: true);
+        var end = Millisecond(span.EndDate, up: false);
+        return end > start
+            ? new Window(start, end)
+            : throw new ArgumentException($"The window {span} holds fewer than two whole milliseconds, the dates asked.", "window");
+    }
+
+    private static Time Millisecond(in Time tai, bool up)
+    {
+        long below = tai.DateTime.Ticks % TimeSpan.TicksPerMillisecond;
+        return below == 0 ? tai : new Time(tai.DateTime.AddTicks(up ? TimeSpan.TicksPerMillisecond - below : -below), TimeScale.TAI);
+    }
+
+    // The states of a block at whole milliseconds: one already there is kept, the state on its side of a maneuver included; another
+    // is read again at the millisecond after it for the first of the block, before it for the last one and nearest for the others
+    private StateVector[] AtMilliseconds(StateVector[] arc)
+    {
+        var nodes = new List<StateVector>(arc.Length);
+        var last = Millisecond(arc[^1].Epoch.ToTai(), up: false);
+        for (int i = 0; i < arc.Length; i++)
+        {
+            // The maneuvers that are one date for the blocks are all before the first state of the block
+            var from = i == 0 && solution != null ? LastImpulseAt(arc[i].Epoch) : arc[i].Epoch;
+            var date = arc[i].Epoch.ToTai();
+            long below = date.DateTime.Ticks % TimeSpan.TicksPerMillisecond;
+            if (below != 0 || !from.EqualsExact(arc[i].Epoch))
+            {
+                date = Millisecond(from.ToTai(), i == 0 || (i < arc.Length - 1 && below >= TimeSpan.TicksPerMillisecond / 2));
+            }
+
+            if ((nodes.Count > 0 && date <= nodes[^1].Epoch.ToTai()) || (i < arc.Length - 1 && date >= last))
+            {
+                continue;
+            }
+
+            nodes.Add(below == 0 && from.EqualsExact(arc[i].Epoch)
+                ? arc[i]
+                : spacecraft.GetGeometricStateRelativeTo(date, (CelestialItem)arc[i].Observer).ToStateVector());
+        }
+
+        return nodes.ToArray();
     }
 
     private OemSegment Segment(StateVector[] arc)

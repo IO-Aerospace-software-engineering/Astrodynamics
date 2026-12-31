@@ -193,4 +193,19 @@ internal static class OpmPage
         var solution = spacecraft.Propagate(window, new PropagationOptions());
         #endregion
     }
+
+    // docs/reference/opm.md, "The text form (KVN)"
+    internal static (Opm FromText, Opm FromFile) Block07(Opm opm)
+    {
+        #region docs/reference/opm.md:7
+        // Inputs: opm (Opm)
+        string text = opm.ToKvn();
+        opm.Save("state.opm", new CcsdsWriteOptions { Format = CcsdsFormat.Kvn });
+
+        // The form is told by what the document holds
+        Opm fromText = Opm.Parse(text);
+        Opm fromFile = Opm.Load("state.opm");
+        #endregion
+        return (fromText, fromFile);
+    }
 }

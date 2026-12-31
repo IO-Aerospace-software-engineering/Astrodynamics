@@ -17,16 +17,26 @@ internal sealed class KvnTable
     private readonly string _root;
     private readonly string _versionKeyword;
     private readonly Dictionary<string, (KvnKeyword Keyword, int Rank)> _keywords;
+    private readonly IReadOnlyList<string>? _versions;
+    private readonly string? _userDefinedBlock;
 
     /// <param name="root">The root element of the message (<c>cdm</c>).</param>
     /// <param name="keywords">The keywords after the version, in the order of the standard.</param>
-    internal KvnTable(string root, IReadOnlyList<KvnKeyword> keywords)
+    /// <param name="versions">The versions read, the last one that of the XML form given; null for a message whose version is
+    /// given as it is.</param>
+    /// <param name="userDefinedBlock">The block of the user-defined parameters, after every other keyword, each an element
+    /// <c>USER_DEFINED</c> named by its attribute; null for a message without them.</param>
+    internal KvnTable(string root, IReadOnlyList<KvnKeyword> keywords, IReadOnlyList<string>? versions = null, string? userDefinedBlock = null)
     {
+        _versions = versions;
+        _userDefinedBlock = userDefinedBlock;
         _root = root;
         _versionKeyword = $"CCSDS_{root.ToUpperInvariant()}_VERS";
         _keywords = keywords.Select((keyword, rank) => (keyword, rank)).ToDictionary(k => k.keyword.Name);
         Width = keywords.Max(k => k.Name.Length);
     }
+
+    private const string UserDefinedPrefix = OpmKvn.UserDefinedElement + "_";
 
     /// <summary>The length of the longest keyword.</summary>
     internal int Width { get; }
@@ -41,6 +51,7 @@ internal sealed class KvnTable
         var lines = new KvnLines(document);
         var tree = new KvnTree();
         int rank = -1;
+        var userDefined = new HashSet<string>();
         while (lines.Read())
         {
             if (lines.TryReadComment(out var comment))
@@ -52,14 +63,37 @@ internal sealed class KvnTable
             var (name, value) = lines.ReadAssignment();
             if (name == _versionKeyword)
             {
-                tree.StartMessage(_root, name, value, lines.Number);
+                if (_versions != null && !_versions.Contains(value))
+                {
+                    throw lines.Error($"'{lines.Text}': the versions read are {string.Join(", ", _versions)}.");
+                }
+
+                tree.StartMessage(_root, name, _versions == null ? value : _versions[^1], lines.Number);
                 rank = -1;
+                userDefined.Clear();
                 continue;
             }
 
             if (!tree.HoldsMessage)
             {
                 throw lines.Error($"the first keyword is {name}, not {_versionKeyword}.");
+            }
+
+            if (_userDefinedBlock != null && name.StartsWith(UserDefinedPrefix, StringComparison.Ordinal) && name.Length > UserDefinedPrefix.Length)
+            {
+                if (!userDefined.Add(name))
+                {
+                    throw lines.Error($"{name} is given twice.");
+                }
+
+                tree.Open(_userDefinedBlock, lines.Number).Add(OpmKvn.UserDefinedElement, value, lines.Number, (OpmKvn.UserDefinedName, name[UserDefinedPrefix.Length..]));
+                rank = _keywords.Count;
+                continue;
+            }
+
+            if (rank == _keywords.Count && _keywords.ContainsKey(name))
+            {
+                throw lines.Error($"{name} is after the user-defined parameters, which end the message.");
             }
 
             rank = Add(tree, lines, name, value, rank);
@@ -110,6 +144,6 @@ internal sealed class KvnTable
             value = value[..open].TrimEnd();
         }
 
-        tree.Open(keyword.Block, lines.Number, keyword.Opens).Add(keyword.Name, value, lines.Number, unit);
+        tree.Open(keyword.Block, lines.Number, keyword.Opens).Add(keyword.Name, value, lines.Number, unit == null ? null : ("units", unit));
     }
 }

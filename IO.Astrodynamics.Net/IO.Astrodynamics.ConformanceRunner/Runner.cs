@@ -48,7 +48,8 @@ public class Runner
             new ConjunctionSolver(conformanceTestsPath),
             new CollisionProbabilitySolver(),
             new CdmSolver(),
-            new OemSolver(conformanceTestsPath)
+            new OemSolver(conformanceTestsPath),
+            new OpmSolver()
         }.ToDictionary(solver => solver.Category);
         _schemaValidator = new SchemaValidator(conformanceTestsPath);
         _caseLog = new CaseLog(conformanceTestsPath, spiceKernelsPath);

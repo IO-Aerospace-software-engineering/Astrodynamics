@@ -1,0 +1,64 @@
+CCSDS_OPM_VERS = 3.0
+CREATION_DATE        = 2026-03-01T06:30:00
+ORIGINATOR           = IO-AEROSPACE
+
+OBJECT_NAME          = SYNTHETIC-3
+OBJECT_ID            = 2026-003A
+CENTER_NAME          = EARTH
+REF_FRAME            = EME2000
+TIME_SYSTEM          = UTC
+
+EPOCH                = 2026-03-01T12:00:00.000
+X                    = -3864.080473001571 [km]
+Y                    = 9033.621444364951 [km]
+Z                    = -2337.272475703516 [km]
+X_DOT                = -5.029930118512428 [km/s]
+Y_DOT                = 3.733749971480836 [km/s]
+Z_DOT                = 4.970762174112874 [km/s]
+
+COV_REF_FRAME        = RTN
+CX_X                 = 6.250000000000e-04 [km**2]
+CY_X                 = -4.707967081851e-04 [km**2]
+CY_Y                 = 2.560000000000e-02 [km**2]
+CZ_X                 = -1.950408407578e-05 [km**2]
+CZ_Y                 = -6.756822734842e-05 [km**2]
+CZ_Z                 = 1.960000000000e-04 [km**2]
+CX_DOT_X             = -4.642392647489e-07 [km**2/s]
+CX_DOT_Y             = 5.842668010843e-07 [km**2/s]
+CX_DOT_Z             = -1.645593233523e-07 [km**2/s]
+CX_DOT_X_DOT         = 2.250000000000e-08 [km**2/s**2]
+CY_DOT_X             = -1.638117840720e-07 [km**2/s]
+CY_DOT_Y             = -6.135312692022e-08 [km**2/s]
+CY_DOT_Z             = -8.925413287472e-08 [km**2/s]
+CY_DOT_X_DOT         = -6.346734317583e-10 [km**2/s**2]
+CY_DOT_Y_DOT         = 4.410000000000e-10 [km**2/s**2]
+CZ_DOT_X             = -5.412021982928e-08 [km**2/s]
+CZ_DOT_Y             = 7.187686899564e-07 [km**2/s]
+CZ_DOT_Z             = -2.882082107373e-09 [km**2/s]
+CZ_DOT_X_DOT         = 1.121125421136e-10 [km**2/s**2]
+CZ_DOT_Y_DOT         = 7.619806986217e-11 [km**2/s**2]
+CZ_DOT_Z_DOT         = 1.690000000000e-10 [km**2/s**2]
+
+MAN_EPOCH_IGNITION   = 2026-03-01T12:00:00.000
+MAN_DURATION         = 10.0 [s]
+MAN_DELTA_MASS       = -1.0 [kg]
+MAN_REF_FRAME        = RTN
+MAN_DV_1             = 0.0015 [km/s]
+MAN_DV_2             = -0.0125 [km/s]
+MAN_DV_3             = 0.0031 [km/s]
+
+MAN_EPOCH_IGNITION   = 2026-03-01T12:00:00.000
+MAN_DURATION         = 10.0 [s]
+MAN_DELTA_MASS       = -1.0 [kg]
+MAN_REF_FRAME        = TNW
+MAN_DV_1             = 0.0125 [km/s]
+MAN_DV_2             = 0.0015 [km/s]
+MAN_DV_3             = -0.0031 [km/s]
+
+MAN_EPOCH_IGNITION   = 2026-03-01T13:00:00.000
+MAN_DURATION         = 10.0 [s]
+MAN_DELTA_MASS       = -1.0 [kg]
+MAN_REF_FRAME        = EME2000
+MAN_DV_1             = -12.5 [km/s]
+MAN_DV_2             = 25.0 [km/s]
+MAN_DV_3             = 7.5 [km/s]

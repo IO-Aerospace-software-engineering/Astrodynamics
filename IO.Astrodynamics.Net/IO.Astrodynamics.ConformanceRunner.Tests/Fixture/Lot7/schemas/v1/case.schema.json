@@ -201,6 +201,16 @@
           ]
         },
         "propagation_window":  { "$ref": "#/$defs/search_window" },
+        "burn": {
+          "description": "An impulsive burn between the start of the window and the epoch, whose state is that of the object without it (spec.md section 12.1).",
+          "type": "object",
+          "properties": {
+            "epoch":        { "$ref": "#/$defs/tagged_epoch" },
+            "delta_v_km_s": { "$ref": "#/$defs/vec3" }
+          },
+          "required": ["epoch", "delta_v_km_s"],
+          "additionalProperties": false
+        },
         "central_body":        { "type": "string" },
         "geopotential_degree": { "type": "integer", "minimum": 0 },
         "geopotential_model":  { "type": "string" },
@@ -1581,6 +1591,151 @@
           }
         }
       ]
+    },
+    "opm_burn": {
+      "description": "A burn of an opm export case (spec.md 18.3), as the message says it.",
+      "type": "object",
+      "properties": {
+        "ignition": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "delta_mass_kg": {
+          "type": "number",
+          "exclusiveMaximum": 0
+        },
+        "ref_frame": {
+          "const": "RTN"
+        },
+        "delta_v_km_s": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "required": [
+        "ignition",
+        "duration_s",
+        "delta_mass_kg",
+        "ref_frame",
+        "delta_v_km_s"
+      ],
+      "additionalProperties": false
+    },
+    "opm_inputs": {
+      "description": "An opm case (spec.md 18): decode the CCSDS OPM next to inputs.yaml (its KVN and its unqualified NDM/XML 4.0.0 form, which give the same outputs), turn it to ICRF, or write the message of a state, a covariance, a spacecraft and burns and read it back.",
+      "type": "object",
+      "properties": {
+        "operation": {
+          "enum": [
+            "decode",
+            "to_inertial",
+            "export"
+          ]
+        },
+        "opm_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.kvn$"
+        },
+        "xml_file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*\\.xml$"
+        },
+        "epoch": {
+          "$ref": "#/$defs/tagged_epoch"
+        },
+        "orbit": {
+          "$ref": "#/$defs/state_vector_orbit"
+        },
+        "covariance_rtn": {
+          "$ref": "#/$defs/rtn_covariance_6x6"
+        },
+        "spacecraft": {
+          "$ref": "#/$defs/spacecraft"
+        },
+        "maneuvers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/opm_burn"
+          }
+        },
+        "kernels": {
+          "type": "array",
+          "maxItems": 0
+        }
+      },
+      "required": [
+        "operation",
+        "kernels"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "export"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "epoch",
+          "orbit",
+          "covariance_rtn",
+          "spacecraft",
+          "maneuvers"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "opm_file"
+              ]
+            },
+            {
+              "required": [
+                "xml_file"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "opm_file",
+          "xml_file"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "epoch"
+              ]
+            },
+            {
+              "required": [
+                "orbit"
+              ]
+            },
+            {
+              "required": [
+                "covariance_rtn"
+              ]
+            },
+            {
+              "required": [
+                "spacecraft"
+              ]
+            },
+            {
+              "required": [
+                "maneuvers"
+              ]
+            }
+          ]
+        }
+      }
     }
   },
 
@@ -1590,7 +1745,7 @@
     "id":              { "type": "string" },
     "schema_version":  { "type": "string" },
     "version":         { "type": "string", "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$" },
-    "category":        { "type": "string", "enum": ["pointing_triad", "eclipse", "propagator", "tracking_data", "geosynchronous", "orbital_elements", "time_conversion", "frame_transformation", "maneuver", "lambert", "ground_station", "orbital_events", "attitude", "sgp4", "tle_conversion", "conjunction", "collision_probability", "cdm", "stm", "oem"] },
+    "category":        { "type": "string", "enum": ["pointing_triad", "eclipse", "propagator", "tracking_data", "geosynchronous", "orbital_elements", "time_conversion", "frame_transformation", "maneuver", "lambert", "ground_station", "orbital_events", "attitude", "sgp4", "tle_conversion", "conjunction", "collision_probability", "cdm", "stm", "oem", "opm"] },
     "created":         { "type": "string", "format": "date" },
     "description":     { "type": "string" },
     "metadata": {
@@ -1807,6 +1962,22 @@
         "properties": {
           "inputs": {
             "$ref": "#/$defs/oem_inputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "opm"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "inputs": {
+            "$ref": "#/$defs/opm_inputs"
           }
         }
       }

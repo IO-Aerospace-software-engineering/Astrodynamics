@@ -1,0 +1,22 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/opm.yaml; do not edit.
+id: "opm_decode_synthetic_full_002"
+schema_version: "v1"
+version: "0.1.0"
+category: "opm"
+created: "2026-12-31"
+description: >
+  Decode an OPM with every section of CCSDS 502.0-B-3 (3.2.2 to 3.2.4): comments, the elements with a mean anomaly,
+  the spacecraft, a covariance in RTN, two maneuvers of which one has no duration, user-defined parameters,
+  day-of-year dates across a change of year, tagged TDB. The document is written by the suite's generator in KVN and
+  in the unqualified NDM/XML 4.0.0 form, which give the same outputs (spec.md section 18.1).
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "TDB"
+
+inputs:
+  operation: "decode"
+  opm_file: "opm.kvn"
+  xml_file: "opm.xml"
+  kernels: []

@@ -68,6 +68,7 @@ A spacecraft that was not propagated throws `InvalidOperationException`, a windo
 | `Originator` | `string` | `"IO.Astrodynamics"` | The country or the operator that sends the message |
 | `ReferenceFrame` | `CcsdsReferenceFrame?` | `null` | The frame of the states; `null` for `GCRF` about the Earth and `ICRF` about another body |
 | `IncludeCovariance` | `bool` | `true` | Writes the covariance of each state when the propagation has it |
+| `MillisecondDates` | `bool` | `false` | Whole milliseconds for every date, below (13.9.0) |
 
 ### The step
 
@@ -157,6 +158,17 @@ write the form of `CcsdsWriteOptions.Format`, XML by default. The version writte
 standard, as [that of the CDM](cdm.md#the-text-form-kvn): printable ASCII, 254 characters in a line and 16 digits in a number at most,
 which rounds a position by nanometres; the XML form keeps every bit.
 
+### The decimals and the dates
+
+Two choices, off by default, give the form that [space-track.org](space-track.md#the-trajectory) asks for (13.9.0):
+
+- `OemExportOptions.MillisecondDates` of `ToOem`: every date is a whole millisecond, and each state is computed at the date
+  written. The window starts at the first whole millisecond inside it and ends at the last one. A maneuver between two milliseconds
+  ends a block at the one before it, and the next block starts at the one after it.
+- `CcsdsWriteOptions.NumberFormat` = `CcsdsNumberFormat.FixedDecimals` of `ToKvn`, `ToXml` and `Save`: positions in km with 9 decimals and velocities in km/s
+  with 12, without exponent, covariances with 8 significant digits, dates that are whole milliseconds with 3 decimals. It moves a position by 0.8 µm at
+  most, a velocity by 0.8 nm/s and a covariance by 4.4e-8 of its value (measured on a LEO).
+
 A message is also built by hand, from a `CcsdsHeader` and its blocks (two states here, to be short: a real table has more):
 
 ```csharp
@@ -192,6 +204,7 @@ standard allows. Send it a message with a maneuver first.
 
 - [CDM](cdm.md)
 - [OPM](opm.md)
+- [Space-Track](space-track.md)
 - [Spacecraft](spacecraft.md)
 - [Frames](frames.md)
 - [Covariance propagation](covariance-propagation.md)

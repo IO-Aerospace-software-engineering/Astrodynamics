@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opm xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="CCSDS_OPM_VERS" version="3.0">
+ <header>
+  <CREATION_DATE>2026-03-01T06:30:00</CREATION_DATE>
+  <ORIGINATOR>IO-AEROSPACE</ORIGINATOR>
+ </header>
+ <body>
+  <segment>
+   <metadata>
+    <OBJECT_NAME>SYNTHETIC-1</OBJECT_NAME>
+    <OBJECT_ID>2026-001A</OBJECT_ID>
+    <CENTER_NAME>EARTH</CENTER_NAME>
+    <REF_FRAME>EME2000</REF_FRAME>
+    <TIME_SYSTEM>UTC</TIME_SYSTEM>
+   </metadata>
+   <data>
+    <stateVector>
+     <EPOCH>2026-03-01T12:00:00.000</EPOCH>
+     <X units="km">-454.8807874109</X>
+     <Y units="km">-2451.210015346</Y>
+     <Z units="km">6403.478808158</Z>
+     <X_DOT units="km/s">-3.8709775767</X_DOT>
+     <Y_DOT units="km/s">-6.0340482466</Y_DOT>
+     <Z_DOT units="km/s">-2.5819811033</Z_DOT>
+    </stateVector>
+   </data>
+  </segment>
+ </body>
+</opm>

@@ -19,11 +19,17 @@ public sealed record CcsdsWriteOptions
     public bool ValidateContent { get; init; } = true;
 
     /// <summary>
-    /// The form <c>Save</c> writes, <see cref="CcsdsFormat.Xml"/> by default; <c>ToXml</c> and <c>ToKvn</c> do not read it. A
-    /// type without a text form in this library (<see cref="Omm"/>, <see cref="Opm"/>) throws <see cref="System.ArgumentException"/>
-    /// for <see cref="CcsdsFormat.Kvn"/>.
+    /// The form <c>Save</c> writes, <see cref="CcsdsFormat.Xml"/> by default; <c>ToXml</c> and <c>ToKvn</c> do not read it. The
+    /// <see cref="Omm"/>, which has no text form in this library, throws <see cref="System.ArgumentException"/> for
+    /// <see cref="CcsdsFormat.Kvn"/>.
     /// </summary>
     public CcsdsFormat Format { get; init; } = CcsdsFormat.Xml;
+
+    /// <summary>
+    /// How the numbers are written, in both forms, <see cref="CcsdsNumberFormat.Exact"/> by default. A message other than the
+    /// <see cref="Oem"/> throws <see cref="System.ArgumentException"/> for <see cref="CcsdsNumberFormat.FixedDecimals"/>.
+    /// </summary>
+    public CcsdsNumberFormat NumberFormat { get; init; } = CcsdsNumberFormat.Exact;
 
     /// <summary>Whether the XML form is wrapped in an <c>&lt;ndm&gt;</c> container; true by default.</summary>
     public bool WrapInNdmContainer { get; init; } = true;

@@ -1,0 +1,21 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/opm.yaml; do not edit.
+id: "opm_to_inertial_synthetic_tnw_004"
+schema_version: "v1"
+version: "0.1.0"
+category: "opm"
+created: "2026-12-31"
+description: >
+  Turn an OPM of GCRF to ICRF: the same axes for the state, the covariance from TNW, and a change of velocity given
+  in RSW at the date of the state (spec.md section 18.2). On an eccentric orbit away from its apsides, TNW is 22
+  degrees from RTN.
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "to_inertial"
+  opm_file: "opm.kvn"
+  xml_file: "opm.xml"
+  kernels: []

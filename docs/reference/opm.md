@@ -6,6 +6,9 @@ The `IO.Astrodynamics.Ccsds` module handles Orbit Parameter Messages for Cartesi
 
 Use OPM when you need a state-vector-oriented CCSDS message rather than TLE-compatible mean elements (OMM). OPM is the standard transport format for sharing Cartesian ephemeris snapshots between systems.
 
+It is read and written in XML and, since 13.9.0, in text: [The text form (KVN)](#the-text-form-kvn). The maneuver notification of space-track.org, which borrows
+its keywords, is another file: [Space-Track](space-track.md#the-maneuver-notification).
+
 ## Unit Conversion
 
 The managed API stores values in SI units internally. The OPM reader and writer handle conversion to and from CCSDS-standard units.
@@ -24,10 +27,12 @@ The managed API stores values in SI units internally. The OPM reader and writer 
 |--------|-------------|
 | `Opm.Load(path, options?)` | The one OPM of a file, with the checks of `CcsdsReadOptions`: the schema, then the content, both by default |
 | `Opm.LoadAll(path, options?)` | Every OPM of a file, an NDM of several messages included, in document order |
-| `Opm.Parse(xml, options?)` | The one OPM of an XML text, or of a `TextReader` read to its end |
-| `Opm.ParseAll(xml, options?)` | Every OPM of an XML text, or of a `TextReader` |
+| `Opm.Parse(text, options?)` | The one OPM of a text, XML or KVN, or of a `TextReader` read to its end |
+| `Opm.ParseAll(text, options?)` | Every OPM of a text, XML or KVN, or of a `TextReader` |
 | `Opm.TryLoad(path, out opm, options?)` | `Load` without an exception: false for a missing file or a document the checks or the reader refuse |
-| `Opm.TryParse(xml, out opm, options?)` | `Parse` without an exception |
+| `Opm.TryParse(text, out opm, options?)` | `Parse` without an exception |
+
+Each of them reads both forms, told by what the document holds, never by the name of the file.
 
 One verb set reads and writes the three CCSDS messages, `Opm`, `Omm` and `Cdm`, as the `Tle` reads its text (R22 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), lot L7): `CcsdsReadOptions`
@@ -173,8 +178,9 @@ information levels (an unusual drag coefficient, a large eccentricity) are uncha
 
 | Method | Description |
 |--------|-------------|
-| `Save(path, options?)` | Write to a file, in UTF-8, with the output of `CcsdsWriteOptions`: the content validated, wrapped in an `ndm` and indented by default; a `Stream` too, left open |
+| `Save(path, options?)` | Write to a file, in UTF-8, with the output of `CcsdsWriteOptions`: the content validated, wrapped in an `ndm` and indented by default, the [text form](#the-text-form-kvn) with `Format = CcsdsFormat.Kvn`; a `Stream` too, left open |
 | `ToXml(options?)` | The XML text, as `Save` writes it; validated by default since 11.0.0, as `Save` was |
+| `ToKvn(options?)` | The [text form](#the-text-form-kvn) (KVN), as `Save` writes it with `CcsdsFormat.Kvn` (13.9.0) |
 
 Each real value is written in its shortest round-trip form (`"R"`, invariant culture), which reads back bit for bit
 ([#728](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/728)). Before 11.0.0 a value written
@@ -552,9 +558,47 @@ spacecraft.SetManeuvers(plan);
 var solution = spacecraft.Propagate(window, new PropagationOptions());
 ```
 
+## The text form (KVN)
+
+Since 13.9.0 an OPM is also read and written in the text form of CCSDS 502.0-B-3, one `keyword = value [unit]` per line:
+
+```text
+CCSDS_OPM_VERS               = 3.0
+CREATION_DATE                = 2026-03-01T12:00:00.0000000
+ORIGINATOR                   = MyOpsCenter
+OBJECT_NAME                  = SAT
+```
+
+```csharp
+// Inputs: opm (Opm)
+string text = opm.ToKvn();
+opm.Save("state.opm", new CcsdsWriteOptions { Format = CcsdsFormat.Kvn });
+
+// The form is told by what the document holds
+Opm fromText = Opm.Parse(text);
+Opm fromFile = Opm.Load("state.opm");
+```
+
+It follows the rules of [the text form of the CDM](cdm.md#the-text-form-kvn): the same checks and the same reader as the XML, a refusal
+naming the line of the text; written with the keywords in the order of the standard, each value with its unit, printable ASCII
+characters, 254 characters at most in a line and 16 digits at most in a number, which rounds a position by nanometres where the XML
+keeps every bit. What is particular to the OPM:
+
+- the versions 1.0, 2.0 and 3.0 are read, and 3.0 is written;
+- a maneuver starts at its `MAN_EPOCH_IGNITION`, and the maneuvers follow each other;
+- a user-defined parameter is `USER_DEFINED_` and its name, after the maneuvers;
+- a maneuver notification of space-track.org is refused, the message naming `ManeuverNotification`, which
+  [reads it](space-track.md#the-maneuver-notification).
+
+Orekit 13.1.9 and ccsds-ndm 3.1.1 read the texts written, for a LEO, a GEO and an HEO with a covariance or with three burns: Orekit gives the numbers
+of the text, and the same ones as from the XML (`tools/oem_reference`). The five `opm` cases of the
+conformance suite are in [The Orbit Message (OPM)](../guides/validation.md#the-orbit-message-opm).
+
 ## See Also
 
 - [OMM](omm.md)
 - [CDM](cdm.md)
+- [OEM](oem.md)
+- [Space-Track](space-track.md)
 - [StateVector](state-vector.md)
 - [Spacecraft](spacecraft.md)

@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.8.1` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.8.1` |
+| NuGet (`IO.Astrodynamics`) | `13.9.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.9.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -54,6 +54,21 @@ Current version information and release notes since 8.0. Breaking changes are ca
    `https://api.nuget.org/v3-flatcontainer/io.astrodynamics/index.json` (and `io.astrodynamics.cli`) confirm it.
 
 ## Release Notes
+
+### 13.9.0
+
+Published on 2026-12-31. Changes since 13.8.1: the files that an operator sends to space-track.org, and the text form (KVN) of the OPM. No result changes, no message is written otherwise without the new options, and no public member is removed or renamed; the CLI has no other change than its version.
+
+**Added**
+
+- **The OPM in the text form (KVN)** ([#1125](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1125)): `Opm.ToKvn`, and `Opm.Save` with `CcsdsWriteOptions.Format = CcsdsFormat.Kvn`, which threw `ArgumentException` before; `Opm.Load`, `Parse` and their variants read both forms, told by what the document holds ([The text form (KVN)](../reference/opm.md#the-text-form-kvn)).
+- **The maneuver notification of space-track.org** ([#1125](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1125)): `ManeuverNotification` writes and reads the file that announces, confirms or cancels maneuvers, private by default, and names the fields that the handbook of the service wants and that are missing ([The maneuver notification](../reference/space-track.md#the-maneuver-notification)).
+- **An OEM as space-track.org asks for it** ([#1125](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1125)): `OemExportOptions.MillisecondDates` and `CcsdsNumberFormat.FixedDecimals`, and the names of the two files with `SpaceTrackFileNames` ([The trajectory](../reference/space-track.md#the-trajectory)).
+- **What an alert says in its comments** ([#1125](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1125)): `CdmNotes.Read(cdm)` gives the radius of each object and who gave it, the effect of the density of the air, and the limits that the observations pass ([What an alert says in its comments](../reference/space-track.md#what-an-alert-says-in-its-comments)).
+
+**Known limitations**
+
+- Those of [13.8.1](#1381). No file written for space-track.org was sent to it yet. The XML files that `Opm`, `Omm` and `Cdm` save start with a byte order mark, which some readers refuse ([#1126](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1126)).
 
 ### 13.8.1
 

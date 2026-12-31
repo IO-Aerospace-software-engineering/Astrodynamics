@@ -1,0 +1,17 @@
+CCSDS_OPM_VERS = 3.0
+CREATION_DATE        = 2026-03-01T06:30:00
+ORIGINATOR           = IO-AEROSPACE
+
+OBJECT_NAME          = SYNTHETIC-1
+OBJECT_ID            = 2026-001A
+CENTER_NAME          = EARTH
+REF_FRAME            = EME2000
+TIME_SYSTEM          = UTC
+
+EPOCH                = 2026-03-01T12:00:00.000
+X                    = -454.8807874109 [km]
+Y                    = -2451.210015346 [km]
+Z                    = 6403.478808158 [km]
+X_DOT                = -3.8709775767 [km/s]
+Y_DOT                = -6.0340482466 [km/s]
+Z_DOT                = -2.5819811033 [km/s]

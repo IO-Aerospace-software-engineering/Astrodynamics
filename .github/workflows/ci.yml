@@ -36,13 +36,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Check documented versions
       run: tools/ci/check-versions.sh
 
     - name: Setup Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: '3.x'
 
@@ -66,7 +66,7 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Configure CMake
       run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
@@ -86,7 +86,7 @@ jobs:
       if: matrix.os == 'windows-latest'
 
     - name: Upload native library (Linux)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-linux
         path: build/IO.Astrodynamics/libIO.Astrodynamics.so
@@ -94,7 +94,7 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
 
     - name: Upload native library (Windows)
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: native-windows
         path: |
@@ -123,24 +123,24 @@ jobs:
         working-directory: ./IO.Astrodynamics.Net
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
 
     - name: Download native Linux library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-linux
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
       if: matrix.os == 'ubuntu-latest'
 
     - name: Download native Windows library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-windows
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
       if: matrix.os == 'windows-latest'
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6.1.0
       with:
         dotnet-version: '10.0.x'
 
@@ -188,12 +188,12 @@ jobs:
       working-directory: .
       run: echo "::notice::CONFORMANCE_TESTS_TOKEN is not set; the conformance suite is not run."
 
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7.0.1
       if: env.CONFORMANCE_TESTS_TOKEN != ''
 
     - name: Checkout the conformance suite
       if: env.CONFORMANCE_TESTS_TOKEN != ''
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7.0.1
       with:
         repository: IO-Aerospace-software-engineering/conformance-tests
         token: ${{ secrets.CONFORMANCE_TESTS_TOKEN }}
@@ -201,14 +201,14 @@ jobs:
         lfs: true
 
     - name: Download native Linux library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-linux
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
       if: env.CONFORMANCE_TESTS_TOKEN != '' && matrix.os == 'ubuntu-latest'
 
     - name: Download native Windows library
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v8.0.2
       with:
         name: native-windows
         path: IO.Astrodynamics.Net/IO.Astrodynamics/resources
@@ -216,7 +216,7 @@ jobs:
 
     - name: Setup .NET
       if: env.CONFORMANCE_TESTS_TOKEN != ''
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6.1.0
       with:
         dotnet-version: '10.0.x'
 
@@ -232,7 +232,7 @@ jobs:
 
     - name: Upload the report
       if: always() && env.CONFORMANCE_TESTS_TOKEN != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7.0.2
       with:
         name: conformance-report-${{ matrix.os }}
         path: IO.Astrodynamics.Net/conformance-report-${{ matrix.os }}.json

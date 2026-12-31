@@ -489,7 +489,79 @@ reads take either form without being told.
 | Value | Description |
 |-------|-------------|
 | `Xml` | The NDM/XML form, of every message; the default |
-| `Kvn` | The text form, `keyword = value`, of the [CDM](cdm.md#the-text-form-kvn) and the [OEM](oem.md#writing-a-message); an OMM or an OPM throws `ArgumentException` |
+| `Kvn` | The text form, `keyword = value`, of the [CDM](cdm.md#the-text-form-kvn), the [OEM](oem.md#writing-a-message) and the [OPM](opm.md#the-text-form-kvn) (since 13.9.0); an OMM throws `ArgumentException` |
+
+## CcsdsNumberFormat
+
+How the numbers of a CCSDS message are written (`CcsdsWriteOptions.NumberFormat`), in the `IO.Astrodynamics.Ccsds` namespace. Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `Exact` | The shortest form that reads back to the same value, with an exponent where that form has one; the default |
+| `FixedDecimals` | An [OEM](oem.md#the-decimals-and-the-dates) without exponent for its positions and velocities, as [space-track.org](space-track.md) asks for it; another message throws `ArgumentException` |
+
+## ManeuverPurpose
+
+Why a maneuver is made (`NotifiedManeuver.Purpose`), in the `IO.Astrodynamics.SpaceTrack` namespace; the codes of space-track.org are in [Space-Track](space-track.md#maneuverpurpose). Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `Aerobraking` | A pass through the atmosphere that lowers the orbit |
+| `AttitudeAdjustment` | A change of attitude |
+| `CollisionAvoidance` | The avoidance of a collision; the notification then gives the date of the encounter |
+| `Deorbit` | The end of the orbit |
+| `Disposal` | A move to a disposal orbit |
+| `FlybyTargeting` | The targeting of a flyby |
+| `LaunchAndEarlyOrbit` | The launch and early orbit phase |
+| `ManeuverCleanup` | The correction of an earlier maneuver |
+| `MassAdjustment` | A change of mass |
+| `Trim` | A small adjustment |
+| `Other` | None of the others |
+| `PeriodReduction` | A shorter period |
+| `Relocation` | A move to another position |
+| `ScienceObjective` | An objective of the science mission |
+| `SpinRateAdjustment` | A change of the spin rate |
+| `StationKeeping` | Station keeping |
+| `TrajectoryCorrection` | A correction of the trajectory |
+
+## ManeuverStatus
+
+Where a notified maneuver stands (`NotifiedManeuver.Status`), in the `IO.Astrodynamics.SpaceTrack` namespace. Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `Predicted` | Planned |
+| `Determined` | Confirmed |
+| `Cancelled` | Called off |
+
+## SpaceTrackEphemerisKind
+
+What the trajectory sent to space-track.org is (`SpaceTrackFileNames.ForEphemeris`), in the `IO.Astrodynamics.SpaceTrack` namespace. Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `Operational` | The trajectory that the satellite will follow |
+| `Special` | One under study |
+
+## RadiusSource
+
+Who gave the radius of an object of an alert (`CdmObjectNotes.HardBodyRadiusSource`), in the `IO.Astrodynamics.SpaceTrack` namespace. Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `Operator` | Its operator |
+| `Service` | The service, for its own computation |
+
+## TrackingIssues
+
+The limits that the observations behind an alert pass (`CdmObjectNotes.TrackingIssues`, flags), in the `IO.Astrodynamics.SpaceTrack` namespace; the limits are in [Space-Track](space-track.md#trackingissues). Since 13.9.0.
+
+| Value | Description |
+|-------|-------------|
+| `None` | None, or the alert does not give what they need |
+| `LastObservationTooOld` | The last observation is too old |
+| `FewResidualsAccepted` | Too few residuals were accepted |
+| `HighWeightedRms` | The weighted residuals are too large |
 
 ## CcsdsReferenceFrame
 

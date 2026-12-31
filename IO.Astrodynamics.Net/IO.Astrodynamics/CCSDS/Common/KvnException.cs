@@ -11,4 +11,7 @@ internal sealed class KvnException(int line, string message) : Exception(Untrust
 {
     /// <summary>The line of the document, from 1.</summary>
     internal int Line { get; } = line;
+
+    /// <summary>What is wrong with it, without the line.</summary>
+    internal string Reason { get; } = message;
 }

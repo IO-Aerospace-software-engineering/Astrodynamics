@@ -4,7 +4,7 @@ section 6.4), the propagator cases 006 to 018, 019, back in time (#1110), and 02
 lambert; lot 4 (design of lot 4 of #457, section 8.2), the categories ground_station, eclipse, orbital_events and
 attitude; lot 5 (design of lot 5 of #457, section 8.2), the categories sgp4 and tle_conversion and the TEME cases 032 to
 036 of frame_transformation (lot 1 keeps its cases 001 to 031); lot 6 (design of lot 6 of #457, section 8.2), the
-categories conjunction, collision_probability, cdm and stm; lot 7 (design PR #1097), the category oem.
+categories conjunction, collision_probability, cdm and stm; lot 7 (design PR #1097), the categories oem and opm (#1125).
 
 Written into IO.Astrodynamics.Net/IO.Astrodynamics.ConformanceRunner.Tests/Fixture/Lot<n>/, which is replaced:
   schemas/v1/case.schema.json, expected.schema.json, runner-report.schema.json
@@ -12,8 +12,8 @@ Written into IO.Astrodynamics.Net/IO.Astrodynamics.ConformanceRunner.Tests/Fixtu
   tolerances.yaml
       the tolerances of the suite
   cases/<category>/<NNN>/inputs.yaml, expected-result.json
-      every case of the lot, and the message a cdm or an oem case reads next to its inputs.yaml, in its two forms
-      (inputs.cdm_file and kvn_file, inputs.oem_file and xml_file); nothing else of the case directories (scripts,
+      every case of the lot, and the message a cdm, an oem or an opm case reads next to its inputs.yaml, in its two forms
+      (inputs.cdm_file and kvn_file, inputs.oem_file or opm_file and xml_file); nothing else of the case directories (scripts,
       reports, logs, checks)
   SOURCE
       the suite commit (git -C <suite> rev-parse HEAD, or the value of --source); without --source, the script stops
@@ -48,7 +48,7 @@ import yaml
 
 SCHEMAS = ("case.schema.json", "expected.schema.json", "runner-report.schema.json")
 CASE_FILES = ("inputs.yaml", "expected-result.json")
-MESSAGE_FILES = ("cdm_file", "kvn_file", "oem_file", "xml_file")
+MESSAGE_FILES = ("cdm_file", "kvn_file", "oem_file", "opm_file", "xml_file")
 LFS_POINTER_HEADER = b"version https://git-lfs.github.com/spec/"
 NO_FIELD = "none"
 
@@ -106,7 +106,7 @@ LOTS = {
            spks=True, reference=(TESTS_LRO,)),
     5: Lot(5, ("sgp4", "tle_conversion", "frame_transformation"), ranges={"frame_transformation": (32, 36)}),
     6: Lot(6, ("conjunction", "collision_probability", "cdm", "stm"), fields=True),
-    7: Lot(7, ("oem",), fields=True),
+    7: Lot(7, ("oem", "opm"), fields=True),
 }
 
 

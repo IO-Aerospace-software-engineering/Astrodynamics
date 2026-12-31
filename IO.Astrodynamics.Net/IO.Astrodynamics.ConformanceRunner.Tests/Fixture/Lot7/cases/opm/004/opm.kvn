@@ -1,0 +1,48 @@
+CCSDS_OPM_VERS = 3.0
+CREATION_DATE        = 2026-03-01T06:30:00
+ORIGINATOR           = IO-AEROSPACE
+
+OBJECT_NAME          = SYNTHETIC-4
+OBJECT_ID            = 2026-004A
+CENTER_NAME          = EARTH
+REF_FRAME            = GCRF
+TIME_SYSTEM          = UTC
+
+EPOCH                = 2026-03-01T12:00:00.000
+X                    = 8406.583586097948 [km]
+Y                    = -4159.251001446049 [km]
+Z                    = 3683.215131965363 [km]
+X_DOT                = 5.232949297433706 [km/s]
+Y_DOT                = 3.813882209646248 [km/s]
+Z_DOT                = -0.9741183954160996 [km/s]
+
+COV_REF_FRAME        = TNW
+CX_X                 = 1.440000000000e-02 [km**2]
+CY_X                 = 2.015374391270e-04 [km**2]
+CY_Y                 = 3.240000000000e-04 [km**2]
+CZ_X                 = 3.215939623997e-04 [km**2]
+CZ_Y                 = -8.557951175056e-07 [km**2]
+CZ_Z                 = 8.100000000000e-05 [km**2]
+CX_DOT_X             = 3.783229180238e-07 [km**2/s]
+CX_DOT_Y             = 1.220842452985e-07 [km**2/s]
+CX_DOT_Z             = 9.133924828647e-09 [km**2/s]
+CX_DOT_X_DOT         = 4.000000000000e-10 [km**2/s**2]
+CY_DOT_X             = 2.176080025845e-06 [km**2/s]
+CY_DOT_Y             = 3.473722208735e-07 [km**2/s]
+CY_DOT_Z             = 2.818198691033e-07 [km**2/s]
+CY_DOT_X_DOT         = -4.886906320545e-10 [km**2/s**2]
+CY_DOT_Y_DOT         = 1.210000000000e-08 [km**2/s**2]
+CZ_DOT_X             = -2.193081733002e-07 [km**2/s]
+CZ_DOT_Y             = 4.615025550085e-08 [km**2/s]
+CZ_DOT_Z             = 5.992356723376e-09 [km**2/s]
+CZ_DOT_X_DOT         = -1.206710158073e-11 [km**2/s**2]
+CZ_DOT_Y_DOT         = 2.306279335764e-10 [km**2/s**2]
+CZ_DOT_Z_DOT         = 6.400000000000e-11 [km**2/s**2]
+
+MAN_EPOCH_IGNITION   = 2026-03-01T12:00:00.000
+MAN_DURATION         = 10.0 [s]
+MAN_DELTA_MASS       = -1.0 [kg]
+MAN_REF_FRAME        = RSW
+MAN_DV_1             = -0.002 [km/s]
+MAN_DV_2             = 0.011 [km/s]
+MAN_DV_3             = 0.0047 [km/s]

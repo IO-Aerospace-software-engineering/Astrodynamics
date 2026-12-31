@@ -73,11 +73,11 @@ internal sealed class SuiteFixture
         new[] { KernelsPath, "Fixture/Lot1/data", "Fixture/Lot2/data", "Fixture/Lot3/data", "Fixture/Lot4/data", "Fixture/Lot5/data" });
 
     /// <summary>
-    /// The oem cases (design PR #1097), called lot 7: a decode or interpolate case reads its message next to its inputs, in
-    /// text and in XML; the suite's Earth orientation file is the one of lot 1's fixture, its field file the runner's.
+    /// The oem cases (design PR #1097) and the opm cases (#1125), called lot 7: a case that reads a message has it next to its
+    /// inputs, in text and in XML; the suite's Earth orientation file is the one of lot 1's fixture, its field file the runner's.
     /// </summary>
     public static readonly SuiteFixture Lot7 = new("Fixture/Lot7",
-        new[] { "oem" },
+        new[] { "oem", "opm" },
         new[] { KernelsPath, "Fixture/Lot1/data", "Fixture/Lot2/data", "Fixture/Lot3/data", "Fixture/Lot4/data", "Fixture/Lot5/data", "Fixture/Lot6/data" });
 
     /// <summary>The SPK of LRO of the library's tests, copied beside the runner's kernels.</summary>
@@ -88,7 +88,7 @@ internal sealed class SuiteFixture
 
     private static readonly string[] Schemas = { "case.schema.json", "expected.schema.json", "runner-report.schema.json" };
     private static readonly string[] CaseFiles = { "inputs.yaml", "expected-result.json" };
-    private static readonly string[] MessageFiles = { "cdm_file", "kvn_file", "oem_file", "xml_file" };
+    private static readonly string[] MessageFiles = { "cdm_file", "kvn_file", "oem_file", "opm_file", "xml_file" };
 
     private readonly IReadOnlyList<string> _referenceData;
     private readonly IReadOnlyList<string> _always;
@@ -235,7 +235,7 @@ internal sealed class SuiteFixture
         File.WriteAllText(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    // The files a case reads next to its inputs.yaml: the message of a cdm or an oem case, in its two forms
+    // The files a case reads next to its inputs.yaml: the message of a cdm, an oem or an opm case, in its two forms
     private static IEnumerable<string> FilesNextToInputs(CaseInput caseInput)
     {
         return MessageFiles.Select(key => caseInput.Inputs.TryGetValue(key, out var file) ? file?.ToString() : null).OfType<string>();
