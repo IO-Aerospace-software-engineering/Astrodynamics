@@ -66,7 +66,7 @@ public class ThermalRadiationPressure : ForceBase
         double rSc = bodyToSc.Magnitude();
 
         // Area/mass ratio (dynamic mass)
-        double areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        double areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
 
         // Acceleration magnitude: Cr * (A/m) * thermalTerm / r^2
         double acceleration = context.ReflectivityCoefficient * areaMassRatio * _thermalTerm / (rSc * rSc);
@@ -92,7 +92,7 @@ public class ThermalRadiationPressure : ForceBase
         if (!TryGetOffsetFromEmitter(stateVector, out var bodyToSc))
             return;
 
-        double areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        double areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
         PointMassPartials.Accumulate(bodyToSc, -context.ReflectivityCoefficient * areaMassRatio * _thermalTerm, dadr);
     }
 

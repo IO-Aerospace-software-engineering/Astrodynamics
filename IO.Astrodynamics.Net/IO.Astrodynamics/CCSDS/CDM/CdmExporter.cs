@@ -227,8 +227,9 @@ internal static class CdmExporter
     /// The rows CDRG and CSRP of the CDM covariance from the extended covariance at TCA (C4; CCSDS 508.0-B-1, §3.5 and
     /// annex: the parameters are Cd·A/m and Cr·A/m). The cross terms cov(x, C) of the state and of a coefficient are
     /// rotated to RTN as the state block, a pure rotation (CDM convention), and scaled by A/m; the variance of a
-    /// coefficient by (A/m)². A is the sectional area of the spacecraft, m its total mass at TCA. Cd and Cr are
-    /// independent consider parameters, so CSRP_DRG is zero when both are.
+    /// coefficient by (A/m)². A is the area of the coefficient, <see cref="Spacecraft.SectionalArea"/> for Cd and
+    /// <see cref="Spacecraft.SolarRadiationArea"/> for Cr, m the total mass at TCA. Cd and Cr are independent consider
+    /// parameters, so CSRP_DRG is zero when both are.
     /// </summary>
     private static CdmCovarianceMatrix WithConsiderParameters(CdmCovarianceMatrix matrix, ILocalizable source,
         StateVector encounterState, PropagationSolution solution)
@@ -246,18 +247,19 @@ internal static class CdmExporter
         // on the inertial frame)
         var extended = solution.GetExtendedCovariance(tca);
         var state = encounterState.Frame == solution.Frame ? encounterState : solution.GetStateVector(tca);
-        double areaOverMass = spacecraft.SectionalArea / context.TotalMass;
+        var areasOverMass = parameters.Select(parameter =>
+            (parameter == ForceParameter.ReflectivityCoefficient ? spacecraft.SolarRadiationArea : spacecraft.SectionalArea) / context.TotalMass).ToArray();
 
-        // Row 6 + c: cov(x, C_c), rotated to RTN, times A/m; the variances and covariances of the parameters times (A/m)²
+        // Row 6 + c: cov(x, C_c), rotated to RTN, times A/m; the variances and covariances of the parameters times the A/m of each
         (double[] Row, double[] Parameters) RowOf(int c)
         {
             int k = 6 + c;
             var position = state.ToRtn(new Vector3(extended.Get(k, 0), extended.Get(k, 1), extended.Get(k, 2)));
             var velocity = state.ToRtn(new Vector3(extended.Get(k, 3), extended.Get(k, 4), extended.Get(k, 5)));
             var row = new[] { position.X, position.Y, position.Z, velocity.X, velocity.Y, velocity.Z }
-                .Select(value => value * areaOverMass).ToArray();
+                .Select(value => value * areasOverMass[c]).ToArray();
             var block = Enumerable.Range(0, parameters.Count)
-                .Select(j => extended.Get(k, 6 + j) * areaOverMass * areaOverMass).ToArray();
+                .Select(j => extended.Get(k, 6 + j) * areasOverMass[c] * areasOverMass[j]).ToArray();
             return (row, block);
         }
 
@@ -312,9 +314,9 @@ internal static class CdmExporter
                 MassKilograms = totalMass > 0.0 ? totalMass : mass,
                 AreaPcSquareMeters = areaPc,
                 AreaDragSquareMeters = spacecraft.SectionalArea,
-                AreaSrpSquareMeters = spacecraft.SectionalArea,
+                AreaSrpSquareMeters = spacecraft.SolarRadiationArea,
                 CdAreaOverMass = totalMass > 0.0 ? spacecraft.DragCoefficient * spacecraft.SectionalArea / totalMass : null,
-                CrAreaOverMass = totalMass > 0.0 ? spacecraft.SolarRadiationCoefficient * spacecraft.SectionalArea / totalMass : null
+                CrAreaOverMass = totalMass > 0.0 ? spacecraft.SolarRadiationCoefficient * spacecraft.SolarRadiationArea / totalMass : null
             };
         }
 

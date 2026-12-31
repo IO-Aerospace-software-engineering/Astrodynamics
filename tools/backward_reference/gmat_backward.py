@@ -1,10 +1,11 @@
 """The orbits of orbits.txt carried 1, 3 and 7 days back and forwards by GMAT R2026a, the constants and models those of the
 library (tools/gmat_reference/README.md, "Alignment of the models").
 
-Usage, from the repository root: python3 -I gmat_backward.py <GMAT directory, that holds bin/> <empty scratch directory> [burn]
+Usage, from the repository root: python3 -I gmat_backward.py <GMAT directory, that holds bin/> <empty scratch directory> [burn | areas]
 Output: one line a date, orbit forces days x y z vx vy vz (m, m/s, ICRF axes); forces hold T (Sun and Moon), S (solar
 radiation pressure) and D (drag). With "burn", the state is that of the object without the burn of JoinedReference.java,
 12 hours before its date: it is carried back to the burn, then forwards from it, and the lines are at 0, 1, 3 and 7 days.
+With "areas", the forces TSD alone, the object showing the Sun three times the area that it shows the air.
 """
 import concurrent.futures
 import math
@@ -15,6 +16,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 DATA = HERE.parents[1] / 'IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data'
 MASS, CD, CR = 1000.0, 2.2, 1.3
+# With "areas": the area that receives the radiation over that of the drag
+AREA_RATIO = 3.0
 COMPONENTS = ('X', 'Y', 'Z', 'VX', 'VY', 'VZ')
 # The days of the three legs of a run, each counted from the end of the one before
 LEGS = ((1, 1), (3, 2), (7, 4))
@@ -23,7 +26,7 @@ BURN_DAYS, DELTA_V, EXHAUST_VELOCITY = 0.5, (0.3, -0.2, 0.1), 300.0 * 9.80665
 BURN_LEGS = ((0, 0.5), *LEGS)
 
 
-def script(orbit, forces, direction, report, burn):
+def script(orbit, forces, direction, report, burn, ratio):
     name, area_ratio, *state = orbit
     area = float(area_ratio) * MASS / CD
     lines = ["GMAT SolarSystem.EphemerisSource = 'SPICE';",
@@ -37,7 +40,7 @@ def script(orbit, forces, direction, report, burn):
                   f"GMAT {spacecraft}.Epoch = '05 Mar 2026 00:00:00.000';",
                   f'GMAT {spacecraft}.CoordinateSystem = {axes};', f'GMAT {spacecraft}.DisplayStateType = Cartesian;']
     lines += [f'GMAT Probe.{c} = {float(v) / 1e3!r};' for c, v in zip(COMPONENTS, state)]
-    lines += [f'GMAT Sat.DryMass = {MASS};', f'GMAT Sat.DragArea = {area!r};', f'GMAT Sat.SRPArea = {area!r};',
+    lines += [f'GMAT Sat.DryMass = {MASS};', f'GMAT Sat.DragArea = {area!r};', f'GMAT Sat.SRPArea = {ratio * area!r};',
               f'GMAT Sat.Cd = {CD};', f'GMAT Sat.Cr = {CR};', 'Create ForceModel FM;', 'GMAT FM.CentralBody = Earth;',
               'GMAT FM.PrimaryBodies = {Earth};', 'GMAT FM.GravityField.Earth.Degree = 10;',
               'GMAT FM.GravityField.Earth.Order = 10;',
@@ -76,10 +79,10 @@ def script(orbit, forces, direction, report, burn):
     return '\n'.join(lines) + '\n'
 
 
-def run(gmat, scratch, orbit, forces, direction, burn):
+def run(gmat, scratch, orbit, forces, direction, burn, ratio):
     name = f"{orbit[0]}-{forces}-{'back' if direction < 0 else 'forwards'}"
     source, report = scratch / f'{name}.script', scratch / f'{name}.txt'
-    source.write_text(script(orbit, forces, direction, report, burn))
+    source.write_text(script(orbit, forces, direction, report, burn, ratio))
     done = subprocess.run(['./GmatConsole', '--run', str(source)], cwd=gmat / 'bin', capture_output=True, text=True,
                           check=False)
     if done.returncode or '**** ERROR' in done.stdout or not report.exists():
@@ -89,9 +92,10 @@ def run(gmat, scratch, orbit, forces, direction, burn):
             for (day, _), row in zip(BURN_LEGS if burn else LEGS, rows, strict=True)]
 
 
-def main(gmat, scratch, burn=''):
+def main(gmat, scratch, mode=''):
+    burn, areas = mode == 'burn', mode == 'areas'
     orbits = [line.split() for line in (DATA / 'BackwardReference/orbits.txt').read_text(encoding='utf-8').splitlines() if line[0] != '#']
-    jobs = [(orbit, forces, direction, bool(burn)) for orbit in orbits for forces in ('T', 'TS', 'TSD')
+    jobs = [(orbit, forces, direction, burn, AREA_RATIO if areas else 1.0) for orbit in orbits for forces in (('TSD',) if areas else ('T', 'TS', 'TSD'))
             for direction in ((1,) if burn else (-1, 1))]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for lines in pool.map(lambda job: run(pathlib.Path(gmat).resolve(), pathlib.Path(scratch).resolve(), *job), jobs):

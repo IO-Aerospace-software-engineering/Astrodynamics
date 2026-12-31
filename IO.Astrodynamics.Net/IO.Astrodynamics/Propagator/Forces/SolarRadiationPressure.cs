@@ -31,7 +31,7 @@ public class SolarRadiationPressure : ForceBase
     /// 149597870.691 km, are 0.4325 % and 0.4286 % larger; the library keeps the IAU value (#969, decided by S. Guillet,
     /// 2026-12-14).
     /// </remarks>
-    /// <param name="spacecraft">The spacecraft: sectional area, mass and reflectivity coefficient.</param>
+    /// <param name="spacecraft">The spacecraft: solar radiation area, mass and reflectivity coefficient.</param>
     /// <param name="occultingBodies">
     /// The bodies that can eclipse the Sun. The Sun itself is ignored if it is among them: it cannot eclipse itself,
     /// and treating it as an occulter would put the spacecraft in a permanent total eclipse.
@@ -125,7 +125,7 @@ public class SolarRadiationPressure : ForceBase
 
         // SRP acceleration: spacecraft position relative to Sun
         var term2 = posRelToSun / System.Math.Pow(posRelToSun.Magnitude(), 3.0);
-        var areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        var areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
         return term2 * _term1 * areaMassRatio * context.ReflectivityCoefficient * litFraction;
     }
 
@@ -273,7 +273,7 @@ public class SolarRadiationPressure : ForceBase
             gradNu = gradArea / (System.Math.PI * a * a) - gradA * (2.0 * shadowFraction / a);
         }
 
-        double areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        double areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
         var litAcceleration = posRelToSun * (_term1 * areaMassRatio * context.ReflectivityCoefficient /
                                              System.Math.Pow(posRelToSun.Magnitude(), 3.0));
         AddOuterProduct(litAcceleration, gradNu, -1.0, dadr);
@@ -328,7 +328,7 @@ public class SolarRadiationPressure : ForceBase
     private void AddAnalyticBlock(in Vector3 posRelToSun, double litFraction, in ForceEvaluationContext context,
         Span<double> dadr)
     {
-        double areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        double areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
         PointMassPartials.Accumulate(posRelToSun,
             -_term1 * areaMassRatio * context.ReflectivityCoefficient * litFraction, dadr);
     }

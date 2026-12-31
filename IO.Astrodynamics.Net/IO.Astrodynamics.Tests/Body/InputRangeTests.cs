@@ -34,6 +34,7 @@ public class InputRangeTests
             data.Add("mass", bad);
             data.Add("maxOperatingMass", bad);
             data.Add("sectionalArea", bad);
+            data.Add("solarRadiationArea", bad);
             data.Add("dragCoefficient", bad);
             data.Add("solarRadiationCoefficient", bad);
         }
@@ -42,6 +43,8 @@ public class InputRangeTests
         data.Add("maxOperatingMass", 99.0);
         data.Add("sectionalArea", 0.0);
         data.Add("sectionalArea", -1.0);
+        data.Add("solarRadiationArea", 0.0);
+        data.Add("solarRadiationArea", -1.0);
         data.Add("dragCoefficient", -1.0);
         data.Add("solarRadiationCoefficient", -1.0);
         return data;
@@ -51,23 +54,24 @@ public class InputRangeTests
         new CelestialBody(PlanetsAndMoons.Earth), TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
     // mass 100 and a maximum of 1000 unless the value under test replaces one of them
-    private static (double mass, double max, double area, double cd, double cr) Arguments(string parameter, double value) =>
+    private static (double mass, double max, double area, double cd, double cr, double? solarArea) Arguments(string parameter, double value) =>
     (
         parameter == "mass" ? value : 100.0,
         parameter == "maxOperatingMass" ? value : 1000.0,
         parameter == "sectionalArea" ? value : 1.0,
         parameter == "dragCoefficient" ? value : 2.2,
-        parameter == "solarRadiationCoefficient" ? value : 1.0
+        parameter == "solarRadiationCoefficient" ? value : 1.0,
+        parameter == "solarRadiationArea" ? value : null
     );
 
     [Theory]
     [MemberData(nameof(SpacecraftValues))]
     public void PropagatedSpacecraft_RejectsAValueNotFiniteOrOutOfRange(string parameter, double value)
     {
-        var (mass, max, area, cd, cr) = Arguments(parameter, value);
+        var (mass, max, area, cd, cr, solarArea) = Arguments(parameter, value);
 
         var exception = Record.Exception(() => new Spacecraft(-1800, "SC1800", mass, Leo(), max, new Clock("CLK1800", 65536),
-            sectionalArea: area, dragCoefficient: cd, solarRadiationCoefficient: cr));
+            sectionalArea: area, dragCoefficient: cd, solarRadiationCoefficient: cr, solarRadiationArea: solarArea));
 
         var rejected = Assert.IsType<ArgumentOutOfRangeException>(exception);
         Assert.Equal(parameter, rejected.ParamName);
@@ -81,10 +85,10 @@ public class InputRangeTests
     [MemberData(nameof(SpacecraftValues))]
     public void KernelBackedSpacecraft_RejectsAValueNotFiniteOrOutOfRange_BeforeReadingTheKernels(string parameter, double value)
     {
-        var (mass, max, area, cd, cr) = Arguments(parameter, value);
+        var (mass, max, area, cd, cr, solarArea) = Arguments(parameter, value);
 
         var exception = Record.Exception(() => new Spacecraft(-1801, "SC1801", TimeSystem.Time.J2000Tdb, mass, max,
-            sectionalArea: area, dragCoefficient: cd, solarRadiationCoefficient: cr));
+            sectionalArea: area, dragCoefficient: cd, solarRadiationCoefficient: cr, solarRadiationArea: solarArea));
 
         var rejected = Assert.IsType<ArgumentOutOfRangeException>(exception);
         Assert.Equal(parameter, rejected.ParamName);

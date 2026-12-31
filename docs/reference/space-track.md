@@ -195,6 +195,7 @@ if (other.TrackingIssues != TrackingIssues.None)
 |----------------------------|-------------|
 | `HardBodyRadiusMeters`, `HardBodyRadiusSource` | The radius of the object: that of its operator (`RadiusSource.Operator`), otherwise that the service used (`RadiusSource.Service`), null without either |
 | `IsUsualServiceRadius` | Whether it is 5, 3 or 1 m, the values the service gives to an object whose size it does not know |
+| `CollisionAreaRadiusMeters` | The radius of the disc of `AREA_PC`, √(A/π), for an object whose radius no comment gives: 11.3 m for 400 m2. Null without an area, and for one that is only the disc of a usual radius (5, 3 or 1 m, within 5 mm). It takes the place of no radius that is said (13.10.0) |
 | `DensityForecastUncertainty`, `DensitySensitivityPosition`, `DensitySensitivityVelocity` | How the error of the forecast density of the air moves the object at the encounter. The probabilities of the library do not use them |
 | `TrackingIssues` | The limits that the observations pass, below |
 | `Comments` | Every comment of the object, as written |

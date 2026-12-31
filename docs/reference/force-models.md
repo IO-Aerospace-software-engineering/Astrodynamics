@@ -36,7 +36,7 @@ new AtmosphericDrag(spacecraft, celestialBody)
 | Property | Default | Description |
 |----------|---------|-------------|
 | `DragCoefficient` (Cd) | 2.2 | Set on the `Spacecraft` constructor |
-| `SectionalArea` | -- | Cross-sectional area (m2) |
+| `SectionalArea` | 1.0 | Cross-sectional area that meets the air (m2) |
 
 The density is that of the body's atmosphere: its atmospheric model, or NRLMSISE-00 at nominal space weather for an
 Earth built without one; another body without a model throws `ArgumentException`. In a propagation that includes drag
@@ -68,9 +68,10 @@ propagator can pass its whole body list, Sun included.
 | Property | Default | Description |
 |----------|---------|-------------|
 | `SolarRadiationCoefficient` (Cr) | 1.0 | Set on the `Spacecraft` constructor |
+| `SolarRadiationArea` | `SectionalArea` | Area that receives the radiation (m2): see [The area of each force](#the-area-of-each-force) |
 
 The acceleration is `a = L☉ / (4π c d²) · Cr · (A / m) · (1 − ν) · ρ̂`, with `ρ` the position of the spacecraft
-relative to the Sun, `d = |ρ|`, `A` the sectional area, `m` the total mass and `ν` the shadow fraction below.
+relative to the Sun, `d = |ρ|`, `A` the solar radiation area, `m` the total mass and `ν` the shadow fraction below.
 
 !!! note "The solar flux"
     `L☉` is the nominal solar luminosity of IAU 2015 Resolution B3, 3.828e26 W (`Constants.SolarMeanRadiativeLuminosity`;
@@ -287,10 +288,27 @@ new ThermalRadiationPressure(spacecraft, emittingBody)
 | Earth | 254 | 0.95 |
 | Moon | 270 | 0.95 |
 
+### The area of each force
+
+A satellite does not show the same face to the air and to the Sun: its solar panels turn to the Sun, and may cut the air by their edge.
+Since 13.10.0 a `Spacecraft` has two areas, each a mean over its attitude, as CCSDS gives them in an OPM (`DRAG_AREA`, `SOLAR_RAD_AREA`)
+and in a CDM (`AREA_DRG`, `AREA_SRP`):
+
+| Area | Forces |
+|------|--------|
+| `SectionalArea` | `AtmosphericDrag` |
+| `SolarRadiationArea`, `SectionalArea` unless given | `SolarRadiationPressure`, `AlbedoRadiationPressure`, `ThermalRadiationPressure` |
+
+One area for both, the only choice before, leaves an object whose panels are three times its body 26 to 220 m away after 7 days at 420 km,
+2.7 to 2.9 km on a geostationary orbit. With the two areas the library stays as near GMAT R2026a as with one: 0.75 m at 420 km, 9 cm at 700 km,
+16 cm on a geostationary orbit and 12 cm on an eccentric one after 7 days, back and forwards, and 2.5 mm of Orekit 13.1.9 on the geostationary one
+(`SolarRadiationAreaReferenceTests`, [`tools/backward_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/backward_reference)). Each force is proportional
+to its coefficient times its area, so an object known by its ratios Cd·A/m and Cr·A/m alone needs no second area.
+
 ### The mass the forces divide by
 
-`AtmosphericDrag`, `SolarRadiationPressure`, `AlbedoRadiationPressure` and `ThermalRadiationPressure` divide the
-sectional area by the total mass of the spacecraft (`GetTotalMass`: dry mass, fuel, payloads and child). A propagation
+`AtmosphericDrag`, `SolarRadiationPressure`, `AlbedoRadiationPressure` and `ThermalRadiationPressure` divide their
+area by the total mass of the spacecraft (`GetTotalMass`: dry mass, fuel, payloads and child). A propagation
 in which one of them takes part throws `InvalidOperationException`, before anything changes, when that mass is 0 at the
 start of the run, the tanks refuelled by the re-arm
 ([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; the paths and
