@@ -11,6 +11,7 @@ public enum CcsdsFormat
     /// <summary>The NDM/XML form (CCSDS 505.0-B-3), of every message.</summary>
     Xml,
 
-    /// <summary>The text form, <c>keyword = value</c> lines (KVN), of the CDM (CCSDS 508.0-B-1) and the OEM (CCSDS 502.0-B-3).</summary>
+    /// <summary>The text form, <c>keyword = value</c> lines (KVN), of the CDM (CCSDS 508.0-B-1), the OPM and the
+    /// OEM (CCSDS 502.0-B-3).</summary>
     Kvn
 }

@@ -97,7 +97,7 @@ public sealed class Oem
     private static readonly CcsdsMessageIO<Oem, OemValidationResult> Format = new("OEM",
         DefaultValidator.ValidateSchema, DefaultValidator.ValidateSchemaFromXml, DefaultReader.Read, ContentValidator,
         result => result.IsValid, (message, result) => new OemValidationException(message, result),
-        (message, inner) => new OemParseException(message, inner), OemKvn.ToXml);
+        (message, inner) => new OemParseException(message, inner), OemKvn.ToXml, hasFixedDecimals: true);
 
     // The content check of an OEM, which has none of the validator switches of the read options
     private static Func<Oem, OemValidationResult> ContentValidator(CcsdsReadOptions options)
@@ -223,11 +223,11 @@ public sealed class Oem
         if (Format.WritesKvn(options))
         {
             // The text first: a value it cannot hold leaves the file as it was
-            File.WriteAllText(path, OemKvn.Write(OemWriter.CreateMessage(this)), Encoding.ASCII);
+            File.WriteAllText(path, OemKvn.Write(OemWriter.CreateMessage(this, options.NumberFormat), options.NumberFormat), Encoding.ASCII);
             return;
         }
 
-        new OemWriter { IndentOutput = options.Indent }.WriteToFile(this, path, options.WrapInNdmContainer);
+        new OemWriter { IndentOutput = options.Indent, NumberFormat = options.NumberFormat }.WriteToFile(this, path, options.WrapInNdmContainer);
     }
 
     /// <summary>
@@ -248,11 +248,11 @@ public sealed class Oem
         Format.CheckBeforeWrite(this, options);
         if (Format.WritesKvn(options))
         {
-            stream.Write(Encoding.ASCII.GetBytes(OemKvn.Write(OemWriter.CreateMessage(this))));
+            stream.Write(Encoding.ASCII.GetBytes(OemKvn.Write(OemWriter.CreateMessage(this, options.NumberFormat), options.NumberFormat)));
             return;
         }
 
-        new OemWriter { IndentOutput = options.Indent }.WriteToStream(this, stream, options.WrapInNdmContainer);
+        new OemWriter { IndentOutput = options.Indent, NumberFormat = options.NumberFormat }.WriteToStream(this, stream, options.WrapInNdmContainer);
     }
 
     /// <summary>
@@ -267,7 +267,7 @@ public sealed class Oem
     {
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
-        return new OemWriter { IndentOutput = options.Indent }.WriteToString(this, options.WrapInNdmContainer);
+        return new OemWriter { IndentOutput = options.Indent, NumberFormat = options.NumberFormat }.WriteToString(this, options.WrapInNdmContainer);
     }
 
     /// <summary>
@@ -275,7 +275,8 @@ public sealed class Oem
     /// <see cref="CcsdsFormat.Kvn"/>: the keywords in the order of the standard, a line per state, real values of at most
     /// 16 digits, lines of at most 254 printable ASCII characters.
     /// </summary>
-    /// <param name="options">Whether the content is validated first, true by default; the other options are of the XML form.</param>
+    /// <param name="options">Whether the content is validated first, true by default, and
+    /// how the numbers are written (<see cref="CcsdsWriteOptions.NumberFormat"/>); the other options are of the XML form.</param>
     /// <returns>The text, its lines ended by a line feed.</returns>
     /// <remarks>A value that needs 17 digits is rounded to 16, half a unit of the 16th: the XML form keeps every
     /// bit. A comment longer than a line is written on several ones.</remarks>
@@ -288,7 +289,7 @@ public sealed class Oem
     {
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
-        return OemKvn.Write(OemWriter.CreateMessage(this));
+        return OemKvn.Write(OemWriter.CreateMessage(this, options.NumberFormat), options.NumberFormat);
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
@@ -422,7 +423,7 @@ public class Opm
     private static readonly CcsdsMessageIO<Opm, OpmValidationResult> Format = new("OPM",
         DefaultValidator.ValidateSchema, DefaultValidator.ValidateSchemaFromXml, DefaultReader.Read, ContentValidator,
         result => result.IsValid, (message, result) => new OpmValidationException(message, result),
-        (message, inner) => new OpmParseException(message, inner));
+        (message, inner) => new OpmParseException(message, inner), OpmKvn.ToXml);
 
     // The content check with the validator switches of the read options, the default validator when none is set; an OPM
     // has no TLE parameters to check
@@ -441,7 +442,8 @@ public class Opm
     }
 
     /// <summary>
-    /// Reads the one OPM of a file: a standalone <c>opm</c> or an <c>ndm</c> that holds one (R22 of #668).
+    /// Reads the one OPM of a file: in XML, a standalone <c>opm</c> or an <c>ndm</c> that holds one, or in the text form (KVN,
+    /// versions 1.0 to 3.0), told by what the file holds (R22 of #668). The lines of its refusals are those of the file.
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The checks, every one by default (<see cref="CcsdsReadOptions.Default"/>): the NDM/XML 4.0.0
@@ -468,9 +470,9 @@ public class Opm
     public static IReadOnlyList<Opm> LoadAll(string path, CcsdsReadOptions options = null) => Format.Load(path, options, true);
 
     /// <summary>
-    /// Reads the one OPM of an XML text, as <see cref="Load"/> reads a file.
+    /// Reads the one OPM of a text, in XML or in the text form (KVN), as <see cref="Load"/> reads a file.
     /// </summary>
-    /// <param name="xml">The XML text.</param>
+    /// <param name="xml">The text, XML or KVN.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>The OPM.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="xml"/> is null.</exception>
@@ -491,9 +493,9 @@ public class Opm
     public static Opm Parse(TextReader reader, CcsdsReadOptions options = null) => Format.Parse(reader, options, false)[0];
 
     /// <summary>
-    /// Reads every OPM of an XML text, as <see cref="LoadAll"/> reads a file.
+    /// Reads every OPM of a text, in XML or in the text form (KVN), as <see cref="LoadAll"/> reads a file.
     /// </summary>
-    /// <param name="xml">The XML text.</param>
+    /// <param name="xml">The text, XML or KVN.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>The messages, in document order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="xml"/> is null.</exception>
@@ -525,14 +527,15 @@ public class Opm
     /// <summary>
     /// <see cref="Parse(string, CcsdsReadOptions)"/> without an exception for a text that the checks or the reader refuse.
     /// </summary>
-    /// <param name="xml">The XML text, or null.</param>
+    /// <param name="xml">The text, XML or KVN, or null.</param>
     /// <param name="result">The OPM, or null.</param>
     /// <param name="options">The checks, every one by default.</param>
     /// <returns>Whether the text holds one OPM that passes the checks.</returns>
     public static bool TryParse(string xml, out Opm result, CcsdsReadOptions options = null) => Format.TryParse(xml, options, out result);
 
     /// <summary>
-    /// Writes the OPM to a file, in UTF-8, replacing it (R22 of #668).
+    /// Writes the OPM to a file, replacing it (R22 of #668): in XML, in UTF-8, or in the text form (KVN), in ASCII, as
+    /// <see cref="CcsdsWriteOptions.Format"/> says (the text form since 13.9.0).
     /// </summary>
     /// <param name="path">The path of the file.</param>
     /// <param name="options">The output, by default validated, wrapped in an <c>ndm</c> and indented
@@ -540,31 +543,46 @@ public class Opm
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty or blank. Or a date of the message of kind <see cref="DateTimeKind.Local"/> under a <c>TIME_SYSTEM</c> other than UTC (#617).</exception>
     /// <exception cref="OpmValidationException">The content check fails; nothing is written.</exception>
+    /// <exception cref="InvalidOperationException">The text form cannot hold a value of the message, which the exception names;
+    /// nothing is written.</exception>
     public void Save(string path, CcsdsWriteOptions options = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("The path is empty or blank.", nameof(path));
         options ??= CcsdsWriteOptions.Default;
-        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
+        if (Format.WritesKvn(options))
+        {
+            // The text first: a value it cannot hold leaves the file as it was
+            File.WriteAllText(path, OpmKvn.Write(new OpmWriter().CreateOpmElement(this)), Encoding.ASCII);
+            return;
+        }
+
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToFile(this, path);
     }
 
     /// <summary>
-    /// Writes the OPM to a stream, in UTF-8, as <see cref="Save(string, CcsdsWriteOptions)"/>; the stream stays open.
+    /// Writes the OPM to a stream, as <see cref="Save(string, CcsdsWriteOptions)"/>; the stream stays open.
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="options">The output, by default validated, wrapped in an <c>ndm</c> and indented.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OpmValidationException">The content check fails; nothing is written.</exception>
     /// <exception cref="ArgumentException">A date of the message of kind <see cref="DateTimeKind.Local"/> under a <c>TIME_SYSTEM</c> other than UTC (#617).</exception>
+    /// <exception cref="InvalidOperationException">The text form cannot hold a value of the message, which the exception names;
+    /// nothing is written.</exception>
     public void Save(Stream stream, CcsdsWriteOptions options = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         options ??= CcsdsWriteOptions.Default;
-        _ = Format.WritesKvn(options);
         Format.CheckBeforeWrite(this, options);
+        if (Format.WritesKvn(options))
+        {
+            stream.Write(Encoding.ASCII.GetBytes(OpmKvn.Write(new OpmWriter().CreateOpmElement(this))));
+            return;
+        }
+
         new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToStream(this, stream);
     }
 
@@ -581,6 +599,31 @@ public class Opm
         options ??= CcsdsWriteOptions.Default;
         Format.CheckBeforeWrite(this, options);
         return new OpmWriter { WrapInNdmContainer = options.WrapInNdmContainer, IndentOutput = options.Indent }.WriteToString(this);
+    }
+
+    /// <summary>
+    /// The OPM in the text form (KVN) of CCSDS 502.0-B-3, section 3, as <see cref="Save(string, CcsdsWriteOptions)"/> writes it
+    /// for <see cref="CcsdsFormat.Kvn"/>: the keywords in the order of the standard, the user-defined parameters last, real
+    /// values of at most 16 digits with their units, lines of at most 254 printable ASCII characters.
+    /// </summary>
+    /// <param name="options">Whether the content is validated first, true by default; the other options are of the XML form.</param>
+    /// <returns>The text, its lines ended by a line feed.</returns>
+    /// <remarks>
+    /// A value that needs 17 digits is rounded to 16, half a unit of the 16th: the XML form keeps every bit. A comment longer than
+    /// a line is written on several ones, and a comment of the data section, before its blocks, is read back in the block that
+    /// follows it, the text form having no place of its own for it. This is the OPM of the standard: the maneuver notifications
+    /// of space-track.org have another layout (<see cref="SpaceTrack.ManeuverNotification"/>).
+    /// </remarks>
+    /// <exception cref="OpmValidationException">The content check fails.</exception>
+    /// <exception cref="InvalidOperationException">The text form cannot hold a value of the message, which the exception names:
+    /// a character that is not a printable ASCII one, a text longer than a line, an empty text, a user-defined parameter whose name
+    /// is not in uppercase or holds a blank.</exception>
+    /// <exception cref="ArgumentException">A date of the message of kind <see cref="DateTimeKind.Local"/> under a <c>TIME_SYSTEM</c> other than UTC (#617).</exception>
+    public string ToKvn(CcsdsWriteOptions options = null)
+    {
+        options ??= CcsdsWriteOptions.Default;
+        Format.CheckBeforeWrite(this, options);
+        return OpmKvn.Write(new OpmWriter().CreateOpmElement(this));
     }
 
     /// <summary>

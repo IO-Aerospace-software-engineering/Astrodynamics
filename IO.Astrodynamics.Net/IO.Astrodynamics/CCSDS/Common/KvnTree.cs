@@ -89,7 +89,7 @@ internal sealed class KvnTree
     /// <summary>A block of the XML form: its comments, then its values and its blocks in their order.</summary>
     internal sealed class Block(string name, int line, string attributes = "")
     {
-        private readonly List<(string Name, string Value, string? Unit, int Line, Block? Child)> _items = [];
+        private readonly List<(string Name, string Value, (string Name, string Value)? Attribute, int Line, Block? Child)> _items = [];
 
         internal string Name => name;
 
@@ -105,7 +105,8 @@ internal sealed class KvnTree
             return block;
         }
 
-        internal void Add(string element, string value, int at, string? unit = null) => _items.Add((element, value, unit, at, null));
+        internal void Add(string element, string value, int at, (string Name, string Value)? attribute = null) =>
+            _items.Add((element, value, attribute, at, null));
 
         internal void Write(StringBuilder xml, ref int current)
         {
@@ -126,9 +127,9 @@ internal sealed class KvnTree
 
                 GoTo(xml, item.Line, ref current);
                 xml.Append('<').Append(item.Name);
-                if (item.Unit != null)
+                if (item.Attribute is { } attribute)
                 {
-                    xml.Append(" units=\"").Append(SecurityElement.Escape(item.Unit)).Append('"');
+                    xml.Append(' ').Append(attribute.Name).Append("=\"").Append(SecurityElement.Escape(attribute.Value)).Append('"');
                 }
 
                 xml.Append('>').Append(SecurityElement.Escape(item.Value)).Append("</").Append(item.Name).Append('>');

@@ -399,20 +399,24 @@ public class CdmKvnTests
     public void ANumberThatIsNotFinite_IsRefused(string value) =>
         Assert.ThrowsAny<CcsdsFormatException>(() => Cdm.Parse(Text.Replace("MISS_DISTANCE = 118.1", "MISS_DISTANCE = " + value)));
 
-    // The OPM and the OMM have no text form here: neither a refusal of XML nor a file in the other form
+    // The OMM has no text form here: neither a refusal of XML nor a file in the other form
     [Fact]
-    public void TheMessagesWithoutATextForm_SayIt()
+    public void TheMessageWithoutATextForm_SaysIt()
     {
         var kvn = new CcsdsWriteOptions { Format = CcsdsFormat.Kvn };
-        var opm = Opm.CreateFromStateVector("SAT", "2026-001A", new StateVector(new Vector3(7e6, 0, 0), new Vector3(0, 7500, 0),
-            TestHelpers.EarthAtJ2000, new TimeSystem.Time(2026, 1, 1, 0, 0, 0, TimeScale.UTC), Frames.Frame.ICRF), "TEST");
-        Assert.Equal("options", Assert.Throws<ArgumentException>(() => opm.Save(new MemoryStream(), kvn)).ParamName);
-        Assert.Equal("options", Assert.Throws<ArgumentException>(() => opm.Save("never.xml", kvn)).ParamName);
-        Assert.False(File.Exists("never.xml"));
         var omm = Omm.Load(Path.Combine("CCSDS", "iss.omm"));
         Assert.Equal("options", Assert.Throws<ArgumentException>(() => omm.Save(new MemoryStream(), kvn)).ParamName);
         Assert.Equal("options", Assert.Throws<ArgumentException>(() => omm.Save("never.xml", kvn)).ParamName);
-        Assert.Contains("reads the OPM in XML only", Assert.Throws<OpmParseException>(() => Opm.Parse("CCSDS_OPM_VERS = 3.0")).Message);
+        Assert.False(File.Exists("never.xml"));
         Assert.Contains("reads the OMM in XML only", Assert.Throws<OmmParseException>(() => Omm.Parse("CCSDS_OMM_VERS = 3.0")).Message);
+    }
+
+    // The decimals of a message are a choice of the OEM only
+    [Fact]
+    public void FixedDecimals_AreRefused()
+    {
+        var options = new CcsdsWriteOptions { NumberFormat = CcsdsNumberFormat.FixedDecimals };
+        Assert.Equal("options", Assert.Throws<ArgumentException>(() => Cdm.Parse(Text).ToKvn(options)).ParamName);
+        Assert.Equal("options", Assert.Throws<ArgumentException>(() => Cdm.Parse(Text).ToXml(options)).ParamName);
     }
 }

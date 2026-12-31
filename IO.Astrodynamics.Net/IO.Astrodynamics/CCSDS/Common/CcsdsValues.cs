@@ -42,6 +42,19 @@ internal static class CcsdsValues
     internal static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// The text of a value without an exponent, with a number of decimals, fewer where the text would have more than the 16
+    /// digits of a real value of the standard (CCSDS 502.0-B-3, 7.5.6); a value that rounds to zero has no sign.
+    /// </summary>
+    internal static string FormatFixed(double value, int decimals)
+    {
+        var magnitude = System.Math.Abs(value);
+        int digits = magnitude < 10.0 ? 1 : (int)System.Math.Floor(System.Math.Log10(magnitude)) + 1;
+        decimals = System.Math.Clamp(KvnWriter.MaximumDigits - digits, 1, decimals);
+        var text = value.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        return text[0] == '-' && text.AsSpan(1).IndexOfAnyExcept('0', '.') < 0 ? text[1..] : text;
+    }
+
+    /// <summary>
     /// Whether an optional parameter of the data model is absent or a finite value of 0 or more: the nonNegativeDouble of
     /// NDM/XML 4.0.0 (minInclusive 0.0, which excludes NaN but not +INF, XML Schema Part 2, 3.2.5) taken as a real number,
     /// false for NaN and ±Infinity (#708).

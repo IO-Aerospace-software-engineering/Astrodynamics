@@ -26,4 +26,13 @@ public sealed record OemExportOptions
     /// <summary>Whether the covariance of each state is written when the propagation has propagated it, in RTN; true by
     /// default.</summary>
     public bool IncludeCovariance { get; init; } = true;
+
+    /// <summary>
+    /// Whether the dates of the message are whole milliseconds, each state computed at the date written; false by default, where
+    /// they are those of the step to 100 ns. The window then starts at the first whole millisecond inside it and ends at the
+    /// last one, and a maneuver between two of them ends a block at the one before it and starts the next block at the one after
+    /// it, instead of the same date for both: a block that holds fewer than two of them is left out.
+    /// <see cref="CcsdsNumberFormat.FixedDecimals"/> then writes the dates with three decimals.
+    /// </summary>
+    public bool MillisecondDates { get; init; }
 }

@@ -28,6 +28,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     private readonly Func<string, TResult, CcsdsFormatException> _invalid;
     private readonly Func<string, Exception, CcsdsFormatException> _parseError;
     private readonly Func<TextReader, string> _xmlOfKvn;
+    private readonly bool _hasFixedDecimals;
 
     /// <param name="type">The message type as CCSDS names it (OMM, OPM, OEM, CDM).</param>
     /// <param name="schemaOfFile">The schema validation of a file.</param>
@@ -40,11 +41,12 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     /// <param name="parseError">The parse exception of the type.</param>
     /// <param name="xmlOfKvn">The XML form of a document in the text form (KVN), which throws <see cref="KvnException"/>; null
     /// for a type this library reads and writes in XML only.</param>
+    /// <param name="hasFixedDecimals">Whether the type is written with <see cref="CcsdsNumberFormat.FixedDecimals"/> too.</param>
     internal CcsdsMessageIO(string type, Func<string, TResult> schemaOfFile, Func<string, TResult> schemaOfText,
         Func<XDocument, bool, IReadOnlyList<TMessage>> read, Func<CcsdsReadOptions, Func<TMessage, TResult>> validator,
         Func<TResult, bool> isValid,
         Func<string, TResult, CcsdsFormatException> invalid, Func<string, Exception, CcsdsFormatException> parseError,
-        Func<TextReader, string> xmlOfKvn = null)
+        Func<TextReader, string> xmlOfKvn = null, bool hasFixedDecimals = false)
     {
         _type = type;
         _schemaOfFile = schemaOfFile;
@@ -55,6 +57,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         _invalid = invalid;
         _parseError = parseError;
         _xmlOfKvn = xmlOfKvn;
+        _hasFixedDecimals = hasFixedDecimals;
     }
 
     /// <summary>The messages of a file: the one message (<paramref name="all"/> false) or every message.</summary>
@@ -125,9 +128,13 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     }
 
     /// <summary>The check before a write: the content validation unless <see cref="CcsdsWriteOptions.ValidateContent"/>
-    /// is false; an error throws the validation exception.</summary>
+    /// is false; an error throws the validation exception. The number format is one the type is written with.</summary>
+    /// <exception cref="ArgumentException">A number format the type is not written with.</exception>
     internal void CheckBeforeWrite(TMessage message, CcsdsWriteOptions options)
     {
+        if (options.NumberFormat != CcsdsNumberFormat.Exact && !(options.NumberFormat == CcsdsNumberFormat.FixedDecimals && _hasFixedDecimals))
+            throw new ArgumentException($"The numbers of the {_type} are not written with {options.NumberFormat}.", nameof(options));
+
         if (!options.ValidateContent)
             return;
 
