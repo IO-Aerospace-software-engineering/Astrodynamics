@@ -2,6 +2,8 @@
 // whatever the step and the interpolation, and what a document of seven days with a covariance per state weighs.
 //   dotnet run -c Release --project tools/oem_reference/probe -- accuracy <kernels> <output directory>
 //   dotnet run -c Release --project tools/oem_reference/probe -- size <kernels>
+// And the documents for space-track.org, with the OPM in both forms, that orekit_space_track.py reads.
+//   dotnet run -c Release --project tools/oem_reference/probe -- space-track <kernels> <output directory>
 
 using System.Diagnostics;
 using System.IO.Compression;
@@ -30,6 +32,10 @@ if (args[0] == "accuracy")
 {
     Accuracy(args[2]);
 }
+else if (args[0] == "space-track")
+{
+    SpaceTrack(args[2]);
+}
 else
 {
     Size();
@@ -56,7 +62,7 @@ return;
         initial = new StateVector(initial.Position, initial.Velocity, earth, start, Frame.ICRF, initial.RotateCovarianceFromRtn(new Matrix(rtn)));
     }
 
-    var spacecraft = new Spacecraft(-1001, "SAT", 500, initial);
+    var spacecraft = new Spacecraft(-1001, "SAT", 500, initial, cosparId: "2024-001A");
     var tank = spacecraft.AddFuelTank(new FuelTank("Tank", 300, 200));
     spacecraft.AddEngine(new Engine("Engine", 300, 50, tank));
     spacecraft.SetManeuvers(
@@ -177,6 +183,44 @@ void Size()
     }
 
     Console.WriteLine($"KVN without covariance: {alone.Length / 1e6:F1} MB");
+}
+
+// The OEM as the handbook of space-track.org asks for it, for each orbit, with the solution at its dates and between them; the OPM of the
+// same spacecraft in both forms
+void SpaceTrack(string output)
+{
+    Directory.CreateDirectory(output);
+    var kvn = new CcsdsWriteOptions { Format = CcsdsFormat.Kvn };
+    foreach (string orbit in new[] { "LEO", "GEO", "HEO" })
+    {
+        var (spacecraft, solution) = Propagate(orbit, 1, true);
+        // The start of the window is the date of the state, a whole second: the grid falls on whole milliseconds but at the burns
+        var oem = spacecraft.ToOem(new Window(start, start.AddDays(1)), TimeSpan.FromSeconds(60),
+            new OemExportOptions { ReferenceFrame = CcsdsReferenceFrame.EME2000, MillisecondDates = true });
+        oem.Save(Path.Combine(output, orbit + ".oem"), new CcsdsWriteOptions { Format = CcsdsFormat.Kvn, NumberFormat = CcsdsNumberFormat.FixedDecimals });
+        var reference = new StringBuilder();
+        for (int b = 0; b < oem.Segments.Count; b++)
+        {
+            var block = oem.Segments[b].ToStateVectors();
+            // The first and the last state of a block may be those of a burn: the solution is read strictly between two states
+            for (int k = 1; k + 1 < block.Count - 1; k++)
+            {
+                reference.Append($"{b} {block[k].Epoch.ToUtc().DateTime.ToString(DateFormat)} {Line(solution.GetStateVector(block[k].Epoch))}\n");
+                var middle = block[k].Epoch.AddSeconds((block[k + 1].Epoch - block[k].Epoch).TotalSeconds / 2);
+                reference.Append($"{b} {middle.ToUtc().DateTime.ToString(DateFormat)} {Line(solution.GetStateVector(middle))}\n");
+            }
+        }
+
+        File.WriteAllText(Path.Combine(output, orbit + ".ref"), reference.ToString());
+
+        // At the start the state has its covariance and no burn is done; at the end the message has the three burns
+        foreach (var (moment, epoch) in new[] { ("start", start), ("end", start.AddDays(1)) })
+        {
+            var opm = spacecraft.ToOpm("PROBE", epoch);
+            opm.Save(Path.Combine(output, $"{orbit}_{moment}.opm"), kvn);
+            opm.Save(Path.Combine(output, $"{orbit}_{moment}.xml"), new CcsdsWriteOptions { WrapInNdmContainer = false });
+        }
+    }
 }
 
 static string Line(StateVector s) =>

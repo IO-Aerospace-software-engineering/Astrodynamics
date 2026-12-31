@@ -1134,6 +1134,251 @@
           "additionalProperties": false
         }
       ]
+    },
+    "opm_maneuver": {
+      "description": "A maneuver of an OPM (spec.md 18.1), its change of velocity in ref_frame.",
+      "type": "object",
+      "properties": {
+        "ignition": {
+          "$ref": "#/$defs/nullable_string"
+        },
+        "duration_s": {
+          "$ref": "#/$defs/nullable_number"
+        },
+        "delta_mass_kg": {
+          "$ref": "#/$defs/nullable_number"
+        },
+        "ref_frame": {
+          "$ref": "#/$defs/nullable_string"
+        },
+        "delta_v_km_s": {
+          "$ref": "#/$defs/nullable_vec3"
+        }
+      },
+      "required": [
+        "ignition",
+        "duration_s",
+        "delta_mass_kg",
+        "ref_frame",
+        "delta_v_km_s"
+      ],
+      "additionalProperties": false
+    },
+    "opm_outputs": {
+      "description": "The outputs of an opm case (spec.md 18): of decode, of to_inertial or of export.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "creation_date": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "originator": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "message_id": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "object_name": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "object_id": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "center_name": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "ref_frame": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "time_system": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "epoch": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "position_km": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "velocity_km_s": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "semi_major_axis_km": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "eccentricity": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "inclination_deg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "raan_deg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "argp_deg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "true_anomaly_deg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "mean_anomaly_deg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "gm_km3_s2": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "mass_kg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "solar_rad_area_m2": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "solar_rad_coeff": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "drag_area_m2": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "drag_coeff": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "covariance_ref_frame": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "covariance": {
+              "type": "array",
+              "minItems": 21,
+              "maxItems": 21,
+              "items": {
+                "$ref": "#/$defs/nullable_number"
+              }
+            },
+            "maneuvers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/opm_maneuver"
+              }
+            },
+            "user_defined": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/nullable_string"
+                  },
+                  "value": {
+                    "$ref": "#/$defs/nullable_string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "creation_date",
+            "originator",
+            "object_name",
+            "object_id",
+            "center_name",
+            "ref_frame",
+            "time_system",
+            "epoch",
+            "position_km",
+            "velocity_km_s"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "position_km": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "velocity_km_s": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "covariance": {
+              "type": "array",
+              "minItems": 21,
+              "maxItems": 21,
+              "items": {
+                "$ref": "#/$defs/nullable_number"
+              }
+            },
+            "maneuvers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "delta_v_km_s": {
+                    "$ref": "#/$defs/nullable_vec3"
+                  }
+                },
+                "required": [
+                  "delta_v_km_s"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "position_km",
+            "velocity_km_s",
+            "covariance",
+            "maneuvers"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "epoch": {
+              "$ref": "#/$defs/nullable_string"
+            },
+            "position_km": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "velocity_km_s": {
+              "$ref": "#/$defs/nullable_vec3"
+            },
+            "covariance_rtn": {
+              "type": "array",
+              "minItems": 21,
+              "maxItems": 21,
+              "items": {
+                "$ref": "#/$defs/nullable_number"
+              }
+            },
+            "mass_kg": {
+              "$ref": "#/$defs/nullable_number"
+            },
+            "maneuvers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/opm_maneuver"
+              }
+            }
+          },
+          "required": [
+            "epoch",
+            "position_km",
+            "velocity_km_s",
+            "covariance_rtn",
+            "mass_kg",
+            "maneuvers"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "required": [
@@ -1169,7 +1414,8 @@
         "collision_probability",
         "cdm",
         "stm",
-        "oem"
+        "oem",
+        "opm"
       ]
     },
     "case_version": {
@@ -1551,6 +1797,22 @@
         "properties": {
           "outputs": {
             "$ref": "#/$defs/oem_outputs"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": {
+            "const": "opm"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outputs": {
+            "$ref": "#/$defs/opm_outputs"
           }
         }
       }

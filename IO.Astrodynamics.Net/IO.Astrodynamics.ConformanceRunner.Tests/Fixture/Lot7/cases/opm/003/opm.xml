@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opm xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="CCSDS_OPM_VERS" version="3.0">
+ <header>
+  <CREATION_DATE>2026-03-01T06:30:00</CREATION_DATE>
+  <ORIGINATOR>IO-AEROSPACE</ORIGINATOR>
+ </header>
+ <body>
+  <segment>
+   <metadata>
+    <OBJECT_NAME>SYNTHETIC-3</OBJECT_NAME>
+    <OBJECT_ID>2026-003A</OBJECT_ID>
+    <CENTER_NAME>EARTH</CENTER_NAME>
+    <REF_FRAME>EME2000</REF_FRAME>
+    <TIME_SYSTEM>UTC</TIME_SYSTEM>
+   </metadata>
+   <data>
+    <stateVector>
+     <EPOCH>2026-03-01T12:00:00.000</EPOCH>
+     <X units="km">-3864.080473001571</X>
+     <Y units="km">9033.621444364951</Y>
+     <Z units="km">-2337.272475703516</Z>
+     <X_DOT units="km/s">-5.029930118512428</X_DOT>
+     <Y_DOT units="km/s">3.733749971480836</Y_DOT>
+     <Z_DOT units="km/s">4.970762174112874</Z_DOT>
+    </stateVector>
+    <covarianceMatrix>
+     <COV_REF_FRAME>RTN</COV_REF_FRAME>
+     <CX_X units="km**2">6.250000000000e-04</CX_X>
+     <CY_X units="km**2">-4.707967081851e-04</CY_X>
+     <CY_Y units="km**2">2.560000000000e-02</CY_Y>
+     <CZ_X units="km**2">-1.950408407578e-05</CZ_X>
+     <CZ_Y units="km**2">-6.756822734842e-05</CZ_Y>
+     <CZ_Z units="km**2">1.960000000000e-04</CZ_Z>
+     <CX_DOT_X units="km**2/s">-4.642392647489e-07</CX_DOT_X>
+     <CX_DOT_Y units="km**2/s">5.842668010843e-07</CX_DOT_Y>
+     <CX_DOT_Z units="km**2/s">-1.645593233523e-07</CX_DOT_Z>
+     <CX_DOT_X_DOT units="km**2/s**2">2.250000000000e-08</CX_DOT_X_DOT>
+     <CY_DOT_X units="km**2/s">-1.638117840720e-07</CY_DOT_X>
+     <CY_DOT_Y units="km**2/s">-6.135312692022e-08</CY_DOT_Y>
+     <CY_DOT_Z units="km**2/s">-8.925413287472e-08</CY_DOT_Z>
+     <CY_DOT_X_DOT units="km**2/s**2">-6.346734317583e-10</CY_DOT_X_DOT>
+     <CY_DOT_Y_DOT units="km**2/s**2">4.410000000000e-10</CY_DOT_Y_DOT>
+     <CZ_DOT_X units="km**2/s">-5.412021982928e-08</CZ_DOT_X>
+     <CZ_DOT_Y units="km**2/s">7.187686899564e-07</CZ_DOT_Y>
+     <CZ_DOT_Z units="km**2/s">-2.882082107373e-09</CZ_DOT_Z>
+     <CZ_DOT_X_DOT units="km**2/s**2">1.121125421136e-10</CZ_DOT_X_DOT>
+     <CZ_DOT_Y_DOT units="km**2/s**2">7.619806986217e-11</CZ_DOT_Y_DOT>
+     <CZ_DOT_Z_DOT units="km**2/s**2">1.690000000000e-10</CZ_DOT_Z_DOT>
+    </covarianceMatrix>
+    <maneuverParameters>
+     <MAN_EPOCH_IGNITION>2026-03-01T12:00:00.000</MAN_EPOCH_IGNITION>
+     <MAN_DURATION units="s">10.0</MAN_DURATION>
+     <MAN_DELTA_MASS units="kg">-1.0</MAN_DELTA_MASS>
+     <MAN_REF_FRAME>RTN</MAN_REF_FRAME>
+     <MAN_DV_1 units="km/s">0.0015</MAN_DV_1>
+     <MAN_DV_2 units="km/s">-0.0125</MAN_DV_2>
+     <MAN_DV_3 units="km/s">0.0031</MAN_DV_3>
+    </maneuverParameters>
+    <maneuverParameters>
+     <MAN_EPOCH_IGNITION>2026-03-01T12:00:00.000</MAN_EPOCH_IGNITION>
+     <MAN_DURATION units="s">10.0</MAN_DURATION>
+     <MAN_DELTA_MASS units="kg">-1.0</MAN_DELTA_MASS>
+     <MAN_REF_FRAME>TNW</MAN_REF_FRAME>
+     <MAN_DV_1 units="km/s">0.0125</MAN_DV_1>
+     <MAN_DV_2 units="km/s">0.0015</MAN_DV_2>
+     <MAN_DV_3 units="km/s">-0.0031</MAN_DV_3>
+    </maneuverParameters>
+    <maneuverParameters>
+     <MAN_EPOCH_IGNITION>2026-03-01T13:00:00.000</MAN_EPOCH_IGNITION>
+     <MAN_DURATION units="s">10.0</MAN_DURATION>
+     <MAN_DELTA_MASS units="kg">-1.0</MAN_DELTA_MASS>
+     <MAN_REF_FRAME>EME2000</MAN_REF_FRAME>
+     <MAN_DV_1 units="km/s">-12.5</MAN_DV_1>
+     <MAN_DV_2 units="km/s">25.0</MAN_DV_2>
+     <MAN_DV_3 units="km/s">7.5</MAN_DV_3>
+    </maneuverParameters>
+   </data>
+  </segment>
+ </body>
+</opm>

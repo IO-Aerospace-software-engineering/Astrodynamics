@@ -1,0 +1,21 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/opm.yaml; do not edit.
+id: "opm_to_inertial_synthetic_rtn_003"
+schema_version: "v1"
+version: "0.1.0"
+category: "opm"
+created: "2026-12-31"
+description: >
+  Turn an OPM of EME2000 to ICRF: its state by the frame bias, its covariance from RTN, and the changes of velocity
+  of three maneuvers given in EME2000, in RTN and in TNW, the last two at the date of the state (spec.md section
+  18.2).
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "to_inertial"
+  opm_file: "opm.kvn"
+  xml_file: "opm.xml"
+  kernels: []

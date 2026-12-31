@@ -107,18 +107,20 @@ public static class InputParser
 
         if (inputs.TryGetValue("spacecraft", out var scObj) && scObj is Dictionary<object, object> sc)
         {
-            result.Spacecraft = new SpacecraftInputs
-            {
-                MassKg = ToDouble(sc["mass_kg"]),
-                MaxMassKg = sc.ContainsKey("max_mass_kg") ? ToDouble(sc["max_mass_kg"]) : null,
-                SectionalAreaM2 = ToDouble(sc["sectional_area_m2"]),
-                DragCoefficient = ToDouble(sc["drag_coefficient"]),
-                RadiationPressureCoefficient = ToDouble(sc["radiation_pressure_coefficient"])
-            };
+            result.Spacecraft = ParseSpacecraft(sc);
         }
 
         return result;
     }
+
+    private static SpacecraftInputs ParseSpacecraft(Dictionary<object, object> sc) => new()
+    {
+        MassKg = ToDouble(sc["mass_kg"]),
+        MaxMassKg = sc.ContainsKey("max_mass_kg") ? ToDouble(sc["max_mass_kg"]) : null,
+        SectionalAreaM2 = ToDouble(sc["sectional_area_m2"]),
+        DragCoefficient = ToDouble(sc["drag_coefficient"]),
+        RadiationPressureCoefficient = ToDouble(sc["radiation_pressure_coefficient"])
+    };
 
     public static TrackingDataInputs ParseTrackingDataInputs(Dictionary<string, object> inputs)
     {
@@ -663,6 +665,54 @@ public static class InputParser
                 throw new ArgumentException(
                     $"The operation '{operation}' of {where} is not {OemInputs.Decode}, {OemInputs.Interpolate} or {OemInputs.Export} (spec.md section 17).");
         }
+    }
+
+    /// <summary>The inputs of an <c>opm</c> case (spec.md section 18).</summary>
+    /// <exception cref="ArgumentException">The operation is not one of spec.md section 18, or a field of the operation
+    /// is missing or malformed.</exception>
+    public static OpmInputs ParseOpmInputs(Dictionary<string, object> inputs)
+    {
+        var map = inputs.ToDictionary(kv => (object)kv.Key, kv => kv.Value);
+        const string where = "an opm case";
+        var operation = Required(map, "operation", where).ToString();
+        switch (operation)
+        {
+            case OpmInputs.Decode:
+            case OpmInputs.ToInertial:
+                return new OpmInputs
+                {
+                    Operation = operation,
+                    OpmFile = FileName(map, "opm_file", where),
+                    XmlFile = FileName(map, "xml_file", where)
+                };
+            case OpmInputs.Export:
+                return new OpmInputs
+                {
+                    Operation = operation,
+                    Epoch = Required(map, "epoch", where).ToString(),
+                    Orbit = ParseOrbit(Mapping(Required(map, "orbit", where), where)) as StateVectorOrbit
+                            ?? throw new ArgumentException($"The orbit of {where} is not a state_vector (spec.md section 18.3)."),
+                    CovarianceRtn = Numbers(Required(map, "covariance_rtn", where), 21, $"the covariance_rtn of {where}"),
+                    Spacecraft = ParseSpacecraft(Mapping(Required(map, "spacecraft", where), where)),
+                    Maneuvers = List(map, "maneuvers", where).ConvertAll(m => ParseOpmBurn(Mapping(m, $"a maneuver of {where}")))
+                };
+            default:
+                throw new ArgumentException(
+                    $"The operation '{operation}' of {where} is not {OpmInputs.Decode}, {OpmInputs.ToInertial} or {OpmInputs.Export} (spec.md section 18).");
+        }
+    }
+
+    private static OpmBurnInputs ParseOpmBurn(Dictionary<object, object> map)
+    {
+        const string where = "a maneuver of an opm case";
+        return new OpmBurnInputs
+        {
+            Ignition = Required(map, "ignition", where).ToString(),
+            DurationS = ToDouble(Required(map, "duration_s", where)),
+            DeltaMassKg = ToDouble(Required(map, "delta_mass_kg", where)),
+            ReferenceFrame = Required(map, "ref_frame", where).ToString(),
+            DeltaVKmS = ParseVec3(Required(map, "delta_v_km_s", where))
+        };
     }
 
     // A file next to inputs.yaml, by its name alone

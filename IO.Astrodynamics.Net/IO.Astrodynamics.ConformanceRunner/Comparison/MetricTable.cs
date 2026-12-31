@@ -102,7 +102,9 @@ public sealed record Metric(MetricKind Kind, string Key, string Unit, string Tim
 /// TLE categories (spec.md section 15): <c>sgp4</c> and <c>tle_conversion</c>, and of the conjunction categories (spec.md
 /// section 16): <c>conjunction</c>, <c>collision_probability</c>, <c>cdm</c> (a decode and a conversion; an export in
 /// its own table, <see cref="CdmExportTable"/>) and the final state of <c>stm</c>, compared as the propagator's (its
-/// matrix by <see cref="StmComparer"/>), and of the trajectory message (spec.md section 17): <c>oem</c>, each with its kind and tolerance key. The arrays of the geometry and event categories are indexed
+/// matrix by <see cref="StmComparer"/>), and of the trajectory message (spec.md section 17), <c>oem</c>, and of the orbit message
+/// (spec.md section 18), <c>opm</c> (a decode; the other operations in <see cref="OpmStateTable"/>), each with its kind and
+/// tolerance key. The arrays of the geometry and event categories are indexed
 /// (<see cref="IsIndexed"/>): the array is the number of its elements, an exact output, and each element gives its
 /// outputs, named <c>&lt;array&gt;[k].&lt;field&gt;</c> or <c>&lt;array&gt;[k]</c>, k from 0, held as
 /// <c>&lt;array&gt;[].&lt;field&gt;</c> or <c>&lt;array&gt;[]</c>; a field of an element that is itself an object gives its
@@ -236,7 +238,9 @@ public static class MetricTable
         ["conjunction"] = ["objects", "minima"],
         ["cdm"] = ["objects"],
         [CdmExportTable] = ["objects"],
-        ["oem"] = ["blocks", "states", "covariances", "samples", "trajectory"]
+        ["oem"] = ["blocks", "states", "covariances", "samples", "trajectory"],
+        ["opm"] = ["maneuvers", "user_defined"],
+        [OpmStateTable] = ["maneuvers"]
     };
 
     /// <summary>
@@ -246,14 +250,25 @@ public static class MetricTable
     public const string CdmExportTable = "cdm:export";
 
     /// <summary>
-    /// The table of the outputs of a case: its category, or for a <c>cdm</c> export <see cref="CdmExportTable"/>, whose
-    /// outputs carry the names of a decode with other kinds and keys.
+    /// The table of the outputs of an <c>opm</c> case that turns or writes a message (spec.md sections 18.2 and 18.3), whose
+    /// state, covariance and changes of velocity are compared at operational thresholds.
+    /// </summary>
+    public const string OpmStateTable = "opm:state";
+
+    /// <summary>
+    /// The table of the outputs of a case: its category, or <see cref="CdmExportTable"/> for a <c>cdm</c> export and
+    /// <see cref="OpmStateTable"/> for an <c>opm</c> case but a decode, whose outputs carry the names of a decode with other
+    /// kinds and keys.
     /// </summary>
     public static string Table(string category, IReadOnlyDictionary<string, object> inputs)
     {
-        return category == "cdm" && inputs != null && inputs.TryGetValue("operation", out var operation) && operation?.ToString() == "export"
-            ? CdmExportTable
-            : category;
+        var operation = inputs != null && inputs.TryGetValue("operation", out var given) ? given?.ToString() : null;
+        return (category, operation) switch
+        {
+            ("cdm", "export") => CdmExportTable,
+            ("opm", "to_inertial" or "export") => OpmStateTable,
+            _ => category
+        };
     }
 
     /// <summary>Whether <paramref name="array"/> is an indexed array of the category (<see cref="IndexedArrays"/>).</summary>
@@ -568,6 +583,61 @@ public static class MetricTable
             ["covariances[].elapsed_s"] = Exact,
             ["covariances[].sigma_rtn"] = new(MetricKind.Relative, "covariance_sigma_rel", "-"),
             ["covariances[].correlation_rtn"] = new(MetricKind.ScalarPerComponent, "covariance_correlation", "-")
+        },
+        // The fields of an OPM read (spec.md section 18.1)
+        ["opm"] = new Dictionary<string, Metric>
+        {
+            ["creation_date"] = OemEpoch,
+            ["originator"] = Exact,
+            ["message_id"] = Exact,
+            ["object_name"] = Exact,
+            ["object_id"] = Exact,
+            ["center_name"] = Exact,
+            ["ref_frame"] = Exact,
+            ["time_system"] = Exact,
+            ["epoch"] = OemEpoch,
+            ["position_km"] = OemValue,
+            ["velocity_km_s"] = OemValue,
+            ["semi_major_axis_km"] = OemValue,
+            ["eccentricity"] = OemValue,
+            ["inclination_deg"] = OemValue,
+            ["raan_deg"] = OemValue,
+            ["argp_deg"] = OemValue,
+            ["true_anomaly_deg"] = OemValue,
+            ["mean_anomaly_deg"] = OemValue,
+            ["gm_km3_s2"] = OemValue,
+            ["mass_kg"] = OemValue,
+            ["solar_rad_area_m2"] = OemValue,
+            ["solar_rad_coeff"] = OemValue,
+            ["drag_area_m2"] = OemValue,
+            ["drag_coeff"] = OemValue,
+            ["covariance_ref_frame"] = Exact,
+            ["covariance"] = OemValue,
+            ["maneuvers"] = Exact,
+            ["maneuvers[].ignition"] = OemEpoch,
+            ["maneuvers[].duration_s"] = OemValue,
+            ["maneuvers[].delta_mass_kg"] = OemValue,
+            ["maneuvers[].ref_frame"] = Exact,
+            ["maneuvers[].delta_v_km_s"] = OemValue,
+            ["user_defined"] = Exact,
+            ["user_defined[].name"] = Exact,
+            ["user_defined[].value"] = Exact
+        },
+        // An OPM in ICRF, and the OPM a framework writes, read back (spec.md sections 18.2 and 18.3)
+        [OpmStateTable] = new Dictionary<string, Metric>
+        {
+            ["epoch"] = OemEpoch,
+            ["position_km"] = new(MetricKind.ScalarPerComponent, "oem_position_km", "km"),
+            ["velocity_km_s"] = new(MetricKind.ScalarPerComponent, "oem_velocity_km_s", "km/s"),
+            ["covariance"] = new(MetricKind.NormalizedCovariance, "opm_covariance_corr", "-"),
+            ["covariance_rtn"] = new(MetricKind.NormalizedCovariance, "opm_covariance_corr", "-"),
+            ["mass_kg"] = OemValue,
+            ["maneuvers"] = Exact,
+            ["maneuvers[].ignition"] = OemEpoch,
+            ["maneuvers[].duration_s"] = OemValue,
+            ["maneuvers[].delta_mass_kg"] = OemValue,
+            ["maneuvers[].ref_frame"] = Exact,
+            ["maneuvers[].delta_v_km_s"] = new(MetricKind.Vector3, "maneuver_delta_v_km_s", "km/s")
         },
         // The fields of the CDM a framework writes, read back (spec.md section 16.3)
         [CdmExportTable] = new Dictionary<string, Metric>

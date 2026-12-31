@@ -219,17 +219,17 @@ defaults:
     abs_tol: 0.0
     rel_tol: 1.0e-7
 
-  # ---- Trajectory message (spec.md sections 6 and 17) ---------------------------------------------------------
+  # ---- Trajectory and orbit messages (spec.md sections 6, 17 and 18) ------------------------------------------
   # Written by tools/legacy_goldens/generate.py. One active threshold per key: rel_tol 0.0, but abs_tol 0.0
   # for the relative key oem_value_rel (spec.md 6.2). T = max(T_op, ceil2(2 max(S_gen, E_2nd, floor))) over
-  # the outputs of the key (spec.md 6.4). The exports of the category take the propagator, maneuver and
-  # covariance keys above.
+  # the outputs of the key (spec.md 6.4). The exports of oem take the propagator, maneuver and covariance
+  # keys above; opm (spec.md 18) takes the keys below and the delta-v key of the maneuvers above.
   oem_value_rel:
-    # T_op 1.0e-12 relative (a unit error or a lost digit); reference term 0 relative (oem_decode_synthetic_full_002 covariances[2].covariance)
+    # T_op 1.0e-12 relative (a unit error or a lost digit); reference term 0 relative (opm_export_synthetic_burns_005 maneuvers[1].delta_mass_kg)
     abs_tol: 0.0
     rel_tol: 1.0e-12
   oem_epoch_s:
-    # T_op 1.0e-6 s (1 us); reference term 0 s (oem_decode_synthetic_full_002 covariances[2].epoch)
+    # T_op 1.0e-6 s (1 us); reference term 0 s (opm_export_synthetic_burns_005 maneuvers[1].ignition)
     abs_tol: 1.0e-6
     rel_tol: 0.0
   oem_position_km:
@@ -239,6 +239,10 @@ defaults:
   oem_velocity_km_s:
     # T_op 1.0e-9 km/s (1 um/s); reference term 3.2e-10 km/s (oem_interpolate_lagrange_geo_003 samples[4].velocity_km_s)
     abs_tol: 1.0e-9
+    rel_tol: 0.0
+  opm_covariance_corr:
+    # T_op 1.0e-12 (|dC_ij| / sqrt(C_ii C_jj)); reference term 8.9e-12 (opm_to_inertial_synthetic_rtn_003 covariance)
+    abs_tol: 1.8e-11
     rel_tol: 0.0
 
   # ---- Lot 1: conversions without propagation (spec.md sections 6 and 11) --------------------------------------

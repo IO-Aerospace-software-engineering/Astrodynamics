@@ -61,3 +61,19 @@ ToOem, 10099 states: 2009 ms, 17 MB in memory
 KVN: 6.9 MB, 2.7 MB with gzip; written in 1307 ms, read in 1747 ms
 XML: 21.0 MB, 3.3 MB with gzip; written in 744 ms, read in 1011 ms
 KVN without covariance: 1.5 MB
+
+== The documents for space-track.org (orekit_space_track.py, 2026-12-31, Linux x64): EME2000, 60 s, covariances, 9 and 12 decimals, whole milliseconds ==
+OPM            numbers  XML the same  text the same  ccsds-ndm
+GEO_end.opm         28           yes            yes        yes
+GEO_start.opm       34           yes            yes        yes
+HEO_end.opm         28           yes            yes        yes
+HEO_start.opm       34           yes            yes        yes
+LEO_end.opm         28           yes            yes        yes
+LEO_start.opm       34           yes            yes        yes
+
+OEM      blocks  states  covariances  at the dates (m)  between them (m)  ccsds-ndm
+GEO.oem       4    1459         1459          5.64e-05          5.62e-05        yes
+HEO.oem       4    1459         1459          5.51e-05          5.48e-05        yes
+LEO.oem       4    1459         1459          9.58e-06          9.39e-06        yes
+The message of OpmKvnTests, every block present: Orekit reads 44 numbers
+The message of OpmKvnTests, every block present: ccsds-ndm reads 37 numbers

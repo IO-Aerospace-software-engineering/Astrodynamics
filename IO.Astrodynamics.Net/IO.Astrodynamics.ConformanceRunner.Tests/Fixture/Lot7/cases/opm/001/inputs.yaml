@@ -1,0 +1,21 @@
+# Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/opm.yaml; do not edit.
+id: "opm_decode_synthetic_minimal_001"
+schema_version: "v1"
+version: "0.1.0"
+category: "opm"
+created: "2026-12-31"
+description: >
+  Decode an OPM with the obligatory keywords only (CCSDS 502.0-B-3, sections 3.2.2 to 3.2.4): a state in EME2000,
+  tagged UTC. The document is written by the suite's generator in KVN and in the unqualified NDM/XML 4.0.0 form,
+  which give the same outputs (spec.md section 18.1).
+
+metadata:
+  ephemeris_kernel: "none"
+  reference_frame: "ICRF"
+  time_scale: "UTC"
+
+inputs:
+  operation: "decode"
+  opm_file: "opm.kvn"
+  xml_file: "opm.xml"
+  kernels: []

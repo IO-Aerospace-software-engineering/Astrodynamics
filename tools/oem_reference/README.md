@@ -13,7 +13,10 @@ Developer tools of the Orbit Ephemeris Message (CCSDS 502.0-B-3, section 5), run
   and its EME2000, against the frame bias of IAU 2006.
 - `orekit_cdm.py`: Orekit reads the CDMs the library writes in the text form (KVN) and gives the same keywords, texts and numbers as from
   the documents they come from.
-- `oem_measurements.txt`: the output of the probe and of `orekit_read.py`, 2026-12-26.
+- `orekit_space_track.py`: Orekit and ccsds-ndm read the documents that the mode `space-track` of the probe writes, an OPM in text and in
+  XML, with its covariance or its burns, and an OEM as the handbook of space-track.org asks for it. They give the numbers of the text, and
+  the states of the OEM are those of the solution to the 1e-5 m of the frame bias, at the dates written and between them.
+- `oem_measurements.txt`: the output of the probe and of `orekit_read.py`, 2026-12-26, and of `orekit_space_track.py`, 2026-12-31.
 
 ```bash
 K=IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/SolarSystem
@@ -22,4 +25,6 @@ dotnet run -c Release --project tools/oem_reference/probe -- accuracy $K /tmp/oe
 dotnet run -c Release --project tools/oem_reference/probe -- size $K
 # orekit_jpype and ccsds-ndm from PyPI; the data directory: src/test/resources/regular-data of Orekit's sources
 python3 tools/oem_reference/orekit_read.py <orekit data directory> /tmp/oem
+dotnet run -c Release --project tools/oem_reference/probe -- space-track $K /tmp/space_track
+python3 -I tools/oem_reference/orekit_space_track.py <directory of the leap seconds> /tmp/space_track
 ```

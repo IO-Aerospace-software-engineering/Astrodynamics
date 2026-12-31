@@ -1,0 +1,104 @@
+{
+  "id": "opm_decode_synthetic_full_002",
+  "category": "opm",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "exact decimal reading of the CCSDS 502.0 OPM (tools/legacy_goldens/opm.py, Python decimal) and mpmath at 50 digits",
+    "tool_version": "Python 3.13, mpmath 1.4.1",
+    "kernel": "data/: gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140)",
+    "date": "2026-12-31",
+    "method": "CCSDS 502.0-B-3: the decimal text of each field, the double nearest the exact value; the dates as instants of the document's time system",
+    "reference_frame": "the document's REF_FRAME"
+  },
+  "outputs": {
+    "creation_date": "2026-12-30T18:00:00.250 UTC",
+    "originator": "IO-AEROSPACE",
+    "message_id": "SYNTHETIC-OPM-002",
+    "object_name": "SYNTHETIC-2",
+    "object_id": "2026-002B",
+    "center_name": "EARTH",
+    "ref_frame": "ICRF",
+    "time_system": "TDB",
+    "epoch": "2026-12-31T23:55:00.125 TDB",
+    "position_km": [
+      6306.195555458165,
+      3197.850556415446,
+      484.0811079735489
+    ],
+    "velocity_km_s": [
+      -1.74286660068303,
+      4.348044804518158,
+      -5.850375594194381
+    ],
+    "semi_major_axis_km": 7078.1370021,
+    "eccentricity": 0.0020000417,
+    "inclination_deg": 51.60000731,
+    "raan_deg": -149.99998211,
+    "argp_deg": 45.00093,
+    "mean_anomaly_deg": 129.8237105,
+    "gm_km3_s2": 398600.435507,
+    "mass_kg": 1913.25,
+    "solar_rad_area_m2": 10.5,
+    "solar_rad_coeff": 1.3,
+    "drag_area_m2": 11.125,
+    "drag_coeff": 2.3,
+    "covariance_ref_frame": "RTN",
+    "covariance": [
+      0.000144,
+      -0.0003324618647697,
+      0.0064,
+      1.074830957768e-05,
+      -0.0001467943419276,
+      3.6e-05,
+      -2.775743127734e-08,
+      8.593721288604e-07,
+      8.389837230557e-08,
+      6.4e-09,
+      -5.023595891844e-09,
+      1.043865706841e-08,
+      -2.488603257015e-08,
+      -1.236292733712e-10,
+      1.44e-10,
+      -6.897863718614e-09,
+      1.350066320721e-07,
+      -1.886323627165e-09,
+      1.107122805202e-10,
+      -4.708811812085e-12,
+      3.6e-11
+    ],
+    "maneuvers": [
+      {
+        "ignition": "2027-01-01T00:02:00.625 TDB",
+        "duration_s": 132.6,
+        "delta_mass_kg": -18.418,
+        "ref_frame": "ICRF",
+        "delta_v_km_s": [
+          -0.023257,
+          0.0168316,
+          -0.00893444
+        ]
+      },
+      {
+        "ignition": "2027-01-01T23:55:00.000 TDB",
+        "duration_s": 0.0,
+        "delta_mass_kg": -1.469,
+        "ref_frame": "RTN",
+        "delta_v_km_s": [
+          0.001015,
+          -0.001873,
+          -2.5e-07
+        ]
+      }
+    ],
+    "user_defined": [
+      {
+        "name": "EARTH_MODEL",
+        "value": "WGS-84"
+      },
+      {
+        "name": "OPERATOR",
+        "value": "A = B"
+      }
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opm xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="CCSDS_OPM_VERS" version="3.0">
+ <header>
+  <COMMENT>A synthetic message of the conformance suite</COMMENT>
+  <CLASSIFICATION>UNCLASSIFIED</CLASSIFICATION>
+  <CREATION_DATE>2026-364T18:00:00.250</CREATION_DATE>
+  <ORIGINATOR>IO-AEROSPACE</ORIGINATOR>
+  <MESSAGE_ID>SYNTHETIC-OPM-002</MESSAGE_ID>
+ </header>
+ <body>
+  <segment>
+   <metadata>
+    <COMMENT>Every section of the standard</COMMENT>
+    <OBJECT_NAME>SYNTHETIC-2</OBJECT_NAME>
+    <OBJECT_ID>2026-002B</OBJECT_ID>
+    <CENTER_NAME>EARTH</CENTER_NAME>
+    <REF_FRAME>ICRF</REF_FRAME>
+    <TIME_SYSTEM>TDB</TIME_SYSTEM>
+   </metadata>
+   <data>
+    <stateVector>
+     <COMMENT>The state, TDB</COMMENT>
+     <EPOCH>2026-365T23:55:00.125</EPOCH>
+     <X units="km">6306.195555458165</X>
+     <Y units="km">3197.850556415446</Y>
+     <Z units="km">484.0811079735489</Z>
+     <X_DOT units="km/s">-1.742866600683030</X_DOT>
+     <Y_DOT units="km/s">4.348044804518158</Y_DOT>
+     <Z_DOT units="km/s">-5.850375594194381</Z_DOT>
+    </stateVector>
+    <keplerianElements>
+     <COMMENT>Not the elements of the state</COMMENT>
+     <SEMI_MAJOR_AXIS units="km">7078.1370021</SEMI_MAJOR_AXIS>
+     <ECCENTRICITY>2.0000417E-03</ECCENTRICITY>
+     <INCLINATION units="deg">51.60000731</INCLINATION>
+     <RA_OF_ASC_NODE units="deg">-149.99998211</RA_OF_ASC_NODE>
+     <ARG_OF_PERICENTER units="deg">45.00093</ARG_OF_PERICENTER>
+     <MEAN_ANOMALY units="deg">129.8237105</MEAN_ANOMALY>
+     <GM units="km**3/s**2">398600.435507</GM>
+    </keplerianElements>
+    <spacecraftParameters>
+     <COMMENT>The spacecraft</COMMENT>
+     <MASS units="kg">1913.25</MASS>
+     <SOLAR_RAD_AREA units="m**2">10.5</SOLAR_RAD_AREA>
+     <SOLAR_RAD_COEFF>1.3</SOLAR_RAD_COEFF>
+     <DRAG_AREA units="m**2">11.125</DRAG_AREA>
+     <DRAG_COEFF>2.3</DRAG_COEFF>
+    </spacecraftParameters>
+    <covarianceMatrix>
+     <COMMENT>The covariance</COMMENT>
+     <COV_REF_FRAME>RTN</COV_REF_FRAME>
+     <CX_X units="km**2">1.440000000000e-04</CX_X>
+     <CY_X units="km**2">-3.324618647697e-04</CY_X>
+     <CY_Y units="km**2">6.400000000000e-03</CY_Y>
+     <CZ_X units="km**2">1.074830957768e-05</CZ_X>
+     <CZ_Y units="km**2">-1.467943419276e-04</CZ_Y>
+     <CZ_Z units="km**2">3.600000000000e-05</CZ_Z>
+     <CX_DOT_X units="km**2/s">-2.775743127734e-08</CX_DOT_X>
+     <CX_DOT_Y units="km**2/s">8.593721288604e-07</CX_DOT_Y>
+     <CX_DOT_Z units="km**2/s">8.389837230557e-08</CX_DOT_Z>
+     <CX_DOT_X_DOT units="km**2/s**2">6.400000000000e-09</CX_DOT_X_DOT>
+     <CY_DOT_X units="km**2/s">-5.023595891844e-09</CY_DOT_X>
+     <CY_DOT_Y units="km**2/s">1.043865706841e-08</CY_DOT_Y>
+     <CY_DOT_Z units="km**2/s">-2.488603257015e-08</CY_DOT_Z>
+     <CY_DOT_X_DOT units="km**2/s**2">-1.236292733712e-10</CY_DOT_X_DOT>
+     <CY_DOT_Y_DOT units="km**2/s**2">1.440000000000e-10</CY_DOT_Y_DOT>
+     <CZ_DOT_X units="km**2/s">-6.897863718614e-09</CZ_DOT_X>
+     <CZ_DOT_Y units="km**2/s">1.350066320721e-07</CZ_DOT_Y>
+     <CZ_DOT_Z units="km**2/s">-1.886323627165e-09</CZ_DOT_Z>
+     <CZ_DOT_X_DOT units="km**2/s**2">1.107122805202e-10</CZ_DOT_X_DOT>
+     <CZ_DOT_Y_DOT units="km**2/s**2">-4.708811812085e-12</CZ_DOT_Y_DOT>
+     <CZ_DOT_Z_DOT units="km**2/s**2">3.600000000000e-11</CZ_DOT_Z_DOT>
+    </covarianceMatrix>
+    <maneuverParameters>
+     <COMMENT>The first of two maneuvers</COMMENT>
+     <MAN_EPOCH_IGNITION>2027-001T00:02:00.625</MAN_EPOCH_IGNITION>
+     <MAN_DURATION units="s">132.6</MAN_DURATION>
+     <MAN_DELTA_MASS units="kg">-18.418</MAN_DELTA_MASS>
+     <MAN_REF_FRAME>ICRF</MAN_REF_FRAME>
+     <MAN_DV_1 units="km/s">-0.023257</MAN_DV_1>
+     <MAN_DV_2 units="km/s">1.68316E-02</MAN_DV_2>
+     <MAN_DV_3 units="km/s">-0.00893444</MAN_DV_3>
+    </maneuverParameters>
+    <maneuverParameters>
+     <MAN_EPOCH_IGNITION>2027-001T23:55:00.000</MAN_EPOCH_IGNITION>
+     <MAN_DURATION units="s">0.0</MAN_DURATION>
+     <MAN_DELTA_MASS units="kg">-1.469</MAN_DELTA_MASS>
+     <MAN_REF_FRAME>RTN</MAN_REF_FRAME>
+     <MAN_DV_1 units="km/s">0.001015</MAN_DV_1>
+     <MAN_DV_2 units="km/s">-0.001873</MAN_DV_2>
+     <MAN_DV_3 units="km/s">-2.5E-07</MAN_DV_3>
+    </maneuverParameters>
+    <userDefinedParameters>
+     <USER_DEFINED parameter="EARTH_MODEL">WGS-84</USER_DEFINED>
+     <USER_DEFINED parameter="OPERATOR">A = B</USER_DEFINED>
+    </userDefinedParameters>
+   </data>
+  </segment>
+ </body>
+</opm>

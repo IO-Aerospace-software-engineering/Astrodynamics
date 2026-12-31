@@ -1,0 +1,33 @@
+{
+  "id": "opm_decode_synthetic_minimal_001",
+  "category": "opm",
+  "case_version": "0.1.0",
+  "generated_by": {
+    "tool": "exact decimal reading of the CCSDS 502.0 OPM (tools/legacy_goldens/opm.py, Python decimal) and mpmath at 50 digits",
+    "tool_version": "Python 3.13, mpmath 1.4.1",
+    "kernel": "data/: gm_de440.tpc (SHA-256 924ddf4fb9ead9fe8a1aa55780bcabde40b09d00065d58226e24b68d8092f140)",
+    "date": "2026-12-31",
+    "method": "CCSDS 502.0-B-3: the decimal text of each field, the double nearest the exact value; the dates as instants of the document's time system",
+    "reference_frame": "the document's REF_FRAME"
+  },
+  "outputs": {
+    "creation_date": "2026-03-01T06:30:00 UTC",
+    "originator": "IO-AEROSPACE",
+    "object_name": "SYNTHETIC-1",
+    "object_id": "2026-001A",
+    "center_name": "EARTH",
+    "ref_frame": "EME2000",
+    "time_system": "UTC",
+    "epoch": "2026-03-01T12:00:00.000 UTC",
+    "position_km": [
+      -454.8807874109,
+      -2451.210015346,
+      6403.478808158
+    ],
+    "velocity_km_s": [
+      -3.8709775767,
+      -6.0340482466,
+      -2.5819811033
+    ]
+  }
+}

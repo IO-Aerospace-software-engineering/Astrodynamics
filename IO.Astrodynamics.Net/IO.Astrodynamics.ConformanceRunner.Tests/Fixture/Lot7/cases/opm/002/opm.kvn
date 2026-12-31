@@ -1,0 +1,82 @@
+CCSDS_OPM_VERS = 3.0
+COMMENT A synthetic message of the conformance suite
+CLASSIFICATION       = UNCLASSIFIED
+CREATION_DATE        = 2026-364T18:00:00.250
+ORIGINATOR           = IO-AEROSPACE
+MESSAGE_ID           = SYNTHETIC-OPM-002
+
+COMMENT Every section of the standard
+OBJECT_NAME          = SYNTHETIC-2
+OBJECT_ID            = 2026-002B
+CENTER_NAME          = EARTH
+REF_FRAME            = ICRF
+TIME_SYSTEM          = TDB
+
+COMMENT The state, TDB
+EPOCH                = 2026-365T23:55:00.125
+X                    = 6306.195555458165 [km]
+Y                    = 3197.850556415446 [km]
+Z                    = 484.0811079735489 [km]
+X_DOT                = -1.742866600683030 [km/s]
+Y_DOT                = 4.348044804518158 [km/s]
+Z_DOT                = -5.850375594194381 [km/s]
+
+COMMENT Not the elements of the state
+SEMI_MAJOR_AXIS      = 7078.1370021 [km]
+ECCENTRICITY         = 2.0000417E-03
+INCLINATION          = 51.60000731 [deg]
+RA_OF_ASC_NODE       = -149.99998211 [deg]
+ARG_OF_PERICENTER    = 45.00093 [deg]
+MEAN_ANOMALY         = 129.8237105 [deg]
+GM                   = 398600.435507 [km**3/s**2]
+
+COMMENT The spacecraft
+MASS                 = 1913.25 [kg]
+SOLAR_RAD_AREA       = 10.5 [m**2]
+SOLAR_RAD_COEFF      = 1.3
+DRAG_AREA            = 11.125 [m**2]
+DRAG_COEFF           = 2.3
+
+COMMENT The covariance
+COV_REF_FRAME        = RTN
+CX_X                 = 1.440000000000e-04 [km**2]
+CY_X                 = -3.324618647697e-04 [km**2]
+CY_Y                 = 6.400000000000e-03 [km**2]
+CZ_X                 = 1.074830957768e-05 [km**2]
+CZ_Y                 = -1.467943419276e-04 [km**2]
+CZ_Z                 = 3.600000000000e-05 [km**2]
+CX_DOT_X             = -2.775743127734e-08 [km**2/s]
+CX_DOT_Y             = 8.593721288604e-07 [km**2/s]
+CX_DOT_Z             = 8.389837230557e-08 [km**2/s]
+CX_DOT_X_DOT         = 6.400000000000e-09 [km**2/s**2]
+CY_DOT_X             = -5.023595891844e-09 [km**2/s]
+CY_DOT_Y             = 1.043865706841e-08 [km**2/s]
+CY_DOT_Z             = -2.488603257015e-08 [km**2/s]
+CY_DOT_X_DOT         = -1.236292733712e-10 [km**2/s**2]
+CY_DOT_Y_DOT         = 1.440000000000e-10 [km**2/s**2]
+CZ_DOT_X             = -6.897863718614e-09 [km**2/s]
+CZ_DOT_Y             = 1.350066320721e-07 [km**2/s]
+CZ_DOT_Z             = -1.886323627165e-09 [km**2/s]
+CZ_DOT_X_DOT         = 1.107122805202e-10 [km**2/s**2]
+CZ_DOT_Y_DOT         = -4.708811812085e-12 [km**2/s**2]
+CZ_DOT_Z_DOT         = 3.600000000000e-11 [km**2/s**2]
+
+COMMENT The first of two maneuvers
+MAN_EPOCH_IGNITION   = 2027-001T00:02:00.625
+MAN_DURATION         = 132.6 [s]
+MAN_DELTA_MASS       = -18.418 [kg]
+MAN_REF_FRAME        = ICRF
+MAN_DV_1             = -0.023257 [km/s]
+MAN_DV_2             = 1.68316E-02 [km/s]
+MAN_DV_3             = -0.00893444 [km/s]
+
+MAN_EPOCH_IGNITION   = 2027-001T23:55:00.000
+MAN_DURATION         = 0.0 [s]
+MAN_DELTA_MASS       = -1.469 [kg]
+MAN_REF_FRAME        = RTN
+MAN_DV_1             = 0.001015 [km/s]
+MAN_DV_2             = -0.001873 [km/s]
+MAN_DV_3             = -2.5E-07 [km/s]
+
+USER_DEFINED_EARTH_MODEL = WGS-84
+USER_DEFINED_OPERATOR = A = B

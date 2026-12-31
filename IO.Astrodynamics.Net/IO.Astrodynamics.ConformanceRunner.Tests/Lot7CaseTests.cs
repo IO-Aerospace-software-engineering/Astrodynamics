@@ -15,9 +15,9 @@ using Xunit.Abstractions;
 namespace IO.Astrodynamics.ConformanceRunner.Tests;
 
 /// <summary>
-/// The cases of the trajectory message (design PR #1097): an OEM read in its two forms against its decimal text, its
-/// interpolation against exact rational polynomials, and the OEM written for a propagation against GMAT R2026a, run by the
-/// whole runner on the fixture <c>Fixture/Lot7</c> synced from the suite (<see cref="SuiteFixture.Lot7"/>); and the
+/// The cases of the trajectory message (design PR #1097) and of the orbit message (#1125): an OEM read in its two forms against its decimal text, its
+/// interpolation against exact rational polynomials, and the OEM written for a propagation against GMAT R2026a; an OPM read, turned
+/// to ICRF against 50 digits and written; run by the whole runner on the fixture <c>Fixture/Lot7</c> synced from the suite (<see cref="SuiteFixture.Lot7"/>); and the
 /// comparison of the two forms of a message (the CDMs of lot 6 included), and what the parser refuses.
 /// </summary>
 /// <remarks>
@@ -29,6 +29,8 @@ public sealed class Lot7CaseTests : IDisposable
 {
     private const string KernelsPath = SuiteFixture.KernelsPath;
     private const string DecodeCase = "cases/oem/001";
+    private const string OpmCase = "cases/opm/001";
+    private const string OpmExportCase = "cases/opm/005";
     private const string BurnCase = "cases/oem/006";
     private const string CdmCase = "cases/cdm/001";
 
@@ -68,7 +70,7 @@ public sealed class Lot7CaseTests : IDisposable
         }
 
         Assert.All(report.Results, r => Assert.True(r.Status == "PASS", $"{r.CaseId}: {r.Status} {r.Message}"));
-        Assert.Equal(7, report.Summary.Passed);
+        Assert.Equal(12, report.Summary.Passed);
         Assert.Equal(SuiteFixture.Lot7.CaseDirectories().Count, report.Summary.Total);
 
         // Every output is compared against the override of its key when the case has one, the default of its key
@@ -80,7 +82,7 @@ public sealed class Lot7CaseTests : IDisposable
             var overrides = caseInput.TolerancesOverride ?? new Dictionary<string, TolerancePair>();
             foreach (var measure in report.Results.Single(r => r.CaseId == caseInput.Id).Measures)
             {
-                Assert.True(MetricTable.TryGet("oem", measure.Output, out var metric), measure.Output);
+                Assert.True(MetricTable.TryGet(MetricTable.Table(caseInput.Category, caseInput.Inputs), measure.Output, out var metric), measure.Output);
                 if (metric.Kind is MetricKind.Exact)
                 {
                     Assert.Equal("exact", measure.ToleranceName);
@@ -96,6 +98,7 @@ public sealed class Lot7CaseTests : IDisposable
 
     [Theory]
     [InlineData(DecodeCase, "oem.kvn", "oem.xml", "ORIGINATOR", "originator")]
+    [InlineData(OpmCase, "opm.kvn", "opm.xml", "ORIGINATOR", "originator")]
     [InlineData(CdmCase, "cdm.xml", "cdm.kvn", "MISS_DISTANCE", "miss_distance_km")]
     public void TwoFormsThatDiffer_AreAnError(string caseDirectory, string firstForm, string secondForm, string keyword, string output)
     {
@@ -151,6 +154,39 @@ public sealed class Lot7CaseTests : IDisposable
         Assert.Contains("xml_file", Refusal(inputs));
 
         static string Refusal(Dictionary<string, object> inputs) => Assert.Throws<ArgumentException>(() => InputParser.ParseOemInputs(inputs)).Message;
+    }
+
+    [Fact]
+    public void AnOpmInputOutsideTheSpec_IsRefusedByTheParser()
+    {
+        var inputs = SuiteFixture.ReadCaseFromFixture(SuiteFixture.Lot7, OpmCase).Inputs;
+        inputs["operation"] = "encode";
+        Assert.Contains("is not decode, to_inertial or export", Refusal(inputs));
+
+        inputs["operation"] = "decode";
+        inputs["opm_file"] = "../opm.kvn";
+        Assert.Contains("not a file name", Refusal(inputs));
+
+        var export = SuiteFixture.ReadCaseFromFixture(SuiteFixture.Lot7, OpmExportCase).Inputs;
+        export["covariance_rtn"] = Enumerable.Repeat((object)"1.0", 20).ToList();
+        Assert.Contains("is not 21 numbers", Refusal(export));
+
+        export.Remove("orbit");
+        Assert.Contains("orbit", Refusal(export));
+
+        static string Refusal(Dictionary<string, object> inputs) => Assert.Throws<ArgumentException>(() => InputParser.ParseOpmInputs(inputs)).Message;
+    }
+
+    [Fact]
+    public void TheTableOfAnOpmThatIsTurnedOrWritten_IsItsOwn()
+    {
+        static string Table(string operation) => MetricTable.Table("opm", new Dictionary<string, object> { ["operation"] = operation });
+        Assert.Equal("opm", Table("decode"));
+        Assert.Equal(MetricTable.OpmStateTable, Table("to_inertial"));
+        Assert.Equal(MetricTable.OpmStateTable, Table("export"));
+        Assert.True(MetricTable.TryGet(MetricTable.OpmStateTable, "maneuvers[1].delta_v_km_s", out var turned));
+        Assert.True(MetricTable.TryGet("opm", "maneuvers[1].delta_v_km_s", out var decoded));
+        Assert.Equal((MetricKind.Vector3, MetricKind.Relative), (turned.Kind, decoded.Kind));
     }
 
     [Fact]
