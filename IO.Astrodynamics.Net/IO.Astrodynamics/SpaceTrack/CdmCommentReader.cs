@@ -9,8 +9,8 @@ using IO.Astrodynamics.Math;
 namespace IO.Astrodynamics.SpaceTrack;
 
 /// <summary>
-/// The values written in the comments of a CDM: a name in any case, a colon, an equals sign or a blank, one number or three
-/// separated by blanks or commas, and an optional unit in brackets. A comment of another form is not a value, never an error.
+/// The values written in the comments of a CDM: a name in any case, its words separated by blanks or underscores, a colon, an equals
+/// sign or a blank, one number or three separated by blanks or commas, and an optional unit in brackets. A comment of another form is not a value, never an error.
 /// </summary>
 internal static class CdmCommentReader
 {
@@ -39,7 +39,7 @@ internal static class CdmCommentReader
     private static double[]? Read(string comment, string name, int count, string? unit)
     {
         var text = comment.AsSpan().Trim();
-        if (!text.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+        if (!StartsWithName(text, name))
         {
             return null;
         }
@@ -56,7 +56,7 @@ internal static class CdmCommentReader
         if (value.EndsWith(']'))
         {
             int open = value.LastIndexOf('[');
-            if (open < 0 || !string.Equals(value[(open + 1)..^1].Trim(), unit, StringComparison.OrdinalIgnoreCase))
+            if (open < 0 || !IsUnit(value[(open + 1)..^1].Trim(), unit))
             {
                 return null;
             }
@@ -65,7 +65,7 @@ internal static class CdmCommentReader
         }
 
         var words = value.Split(Separators, StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (words.Count == count + 1 && string.Equals(words[count], unit, StringComparison.OrdinalIgnoreCase))
+        if (words.Count == count + 1 && IsUnit(words[count], unit))
         {
             words.RemoveAt(count);
         }
@@ -86,4 +86,13 @@ internal static class CdmCommentReader
 
         return numbers;
     }
+
+    // The service writes "Exclusion Volume Radius", NASA "EXCLUSION_VOLUME_RADIUS"
+    private static bool StartsWithName(ReadOnlySpan<char> text, string name) =>
+        text.Length >= name.Length && text[..name.Length].ToString().Replace('_', ' ').Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    // The service writes m/sec
+    private static bool IsUnit(string text, string? unit) =>
+        string.Equals(text, unit, StringComparison.OrdinalIgnoreCase) ||
+        (unit == "m/s" && string.Equals(text, "m/sec", StringComparison.OrdinalIgnoreCase));
 }

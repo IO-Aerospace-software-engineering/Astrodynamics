@@ -27,8 +27,9 @@ public class CdmNotesTests
     [InlineData("Exclusion Volume Radius=5.000000 [m]", 5.0, RadiusSource.Service, true)]
     [InlineData("Exclusion Volume Radius: 3 (m)", null, null, false)]
     [InlineData("EXCLUSION VOLUME RADIUS 1.0 m", 1.0, RadiusSource.Service, true)]
-    [InlineData("HBR = 4.5", 4.5, RadiusSource.Service, false)]
-    [InlineData("Hard Body Radius : 2.25 [m]", 2.25, RadiusSource.Service, false)]
+    [InlineData("EXCLUSION_VOLUME_RADIUS = 3 [m]", 3.0, RadiusSource.Service, true)]
+    [InlineData("OPERATOR_HARD_BODY_RADIUS = 2.5 [m]", 2.5, RadiusSource.Operator, false)]
+    [InlineData("Exclusion Volume Radius : 2.25 [m]", 2.25, RadiusSource.Service, false)]
     [InlineData("Exclusion Volume Radius = 5.0 [m]\nOperator Hard Body Radius = 7.5 [m]", 7.5, RadiusSource.Operator, false)]
     [InlineData("Exclusion Volume Radius = 5.0 [m]\nOperator Hard Body Radius = 5.0 [m]", 5.0, RadiusSource.Operator, false)]
     [InlineData("Exclusion Volume Radius = 5.0 [m]\nOperator Hard Body Radius = 0.00 [m]", 5.0, RadiusSource.Service, true)]
@@ -63,12 +64,34 @@ public class CdmNotesTests
     }
 
     [Fact]
+    public void TheRadiusOfTheTwoTogether_JustBeforeTheFirstObject_IsNotItsOwn()
+    {
+        // The place where NASA writes it, with the radius of each object after
+        var notes = Notes("HBR = 4.5 [m]\nEXCLUSION_VOLUME_RADIUS = 5 [m]");
+        Assert.Equal(4.5, notes.CombinedHardBodyRadiusMeters);
+        Assert.Equal((5.0, RadiusSource.Service), (notes.Object1.HardBodyRadiusMeters, notes.Object1.HardBodyRadiusSource));
+        Assert.Null(notes.Object2.HardBodyRadiusMeters);
+
+        Assert.Equal(2.25, Notes("Hard Body Radius : 2.25 [m]").CombinedHardBodyRadiusMeters);
+
+        // One for each object: of whom is not known
+        var each = Notes("HBR = 4.5 [m]", text => text.Replace("COMMENT Object 2\n", "COMMENT HBR = 1.5 [m]\n"));
+        Assert.Contains("HBR = 1.5 [m]", each.Object2.Comments);
+        Assert.Null(each.CombinedHardBodyRadiusMeters);
+        Assert.Null(each.Object1.HardBodyRadiusMeters);
+        Assert.Null(each.Object2.HardBodyRadiusMeters);
+    }
+
+    [Fact]
     public void TheEffectOfTheAir_IsRead()
     {
         var object1 = Notes("DCP Density Forecast Uncertainty = 2.5E-01\nDCP Sensitivity Vector RTN Pos = -7.5E+02 3.5E+05 -1.25E+02 [m]\nDCP Sensitivity Vector RTN Vel = -2.25E+02, 2.5E-01, 3.5E-01 [m/s]").Object1;
         Assert.Equal(0.25, object1.DensityForecastUncertainty);
         Assert.Equal(new Vector3(-750, 350000, -125), object1.DensitySensitivityPosition);
         Assert.Equal(new Vector3(-225, 0.25, 0.35), object1.DensitySensitivityVelocity);
+
+        // The unit of the alerts of the service
+        Assert.Equal(new Vector3(-1.5, 0.25, 0.5), Notes("DCP Sensitivity Vector RTN Vel = -1.5E+00 2.5E-01  5.0E-01  [m/sec]").Object1.DensitySensitivityVelocity);
 
         var none = Notes("DCP Sensitivity Vector RTN Pos = 1.0 2.0 [m]\nDCP Density Forecast Uncertainty = ?").Object1;
         Assert.Null(none.DensityForecastUncertainty);

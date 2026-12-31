@@ -199,8 +199,8 @@ if (other.TrackingIssues != TrackingIssues.None)
 | `TrackingIssues` | The limits that the observations pass, below |
 | `Comments` | Every comment of the object, as written |
 
-`CdmNotes.CombinedHardBodyRadiusMeters` is the radius of the two objects together when a comment of the encounter gives it. A comment
-has no standard form: one with another spelling or another unit stays in `Comments`, gives no value and is no error.
+`CdmNotes.CombinedHardBodyRadiusMeters` is the radius of the two objects together, `HBR` in the comments of the encounter or just before
+the first object, where NASA writes it: it is never that of one object. A comment has no standard form: one with another spelling or another unit stays in `Comments`, gives no value and is no error.
 
 ### TrackingIssues
 
@@ -218,6 +218,11 @@ on the observations behind an alert. An alert that passes one says less than its
 - **Orekit 13.1.9 and ccsds-ndm 3.1.1** read the trajectories written with the two choices above: a day of a LEO, a GEO and an HEO in
   `EME2000`, three burns, a covariance for each of the 1459 states. The states read by Orekit, at the dates and between them, are those
   of the propagation within 0.06 mm (`tools/oem_reference`).
+- **The files of the service.** Its two examples of a notification are read and written again with the same values, each one missing
+  `USER_DEFINED_NORAD_CAT_ID`, which the handbook wants; the comments of its two examples of an alert, published in JSON and put in the
+  text form for this check, are read with their radii and the effect of the density. These files are not in the repository.
+- **An encounter published by NASA** (volume 2 of the handbook below, the CDM of ICON and a debris) is read as printed: the probability
+  at its radius of 4.5 m is 1.6012e-4, NASA's 1.601e-4.
 - **The notification** has no other public reader. The tests read back each value written, and compare the text with the rules of the
   handbook on made-up files.
 

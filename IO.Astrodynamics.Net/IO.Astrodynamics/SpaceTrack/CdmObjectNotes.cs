@@ -32,7 +32,7 @@ public sealed class CdmObjectNotes
         }.SelectMany(comments => comments ?? []).ToArray());
 
         OperatorHardBodyRadiusMeters = CdmCommentReader.Radius(Comments, "Operator Hard Body Radius");
-        ServiceRadiusMeters = CdmCommentReader.Radius(Comments, "HBR", "Hard Body Radius", "Exclusion Volume Radius");
+        ServiceRadiusMeters = CdmCommentReader.Radius(Comments, "Exclusion Volume Radius");
         DensityForecastUncertainty = CdmCommentReader.Number(Comments, null, "DCP Density Forecast Uncertainty");
         DensitySensitivityPosition = CdmCommentReader.Vector(Comments, "m", "DCP Sensitivity Vector RTN Pos", "DCP Sensitivity Vector Position");
         DensitySensitivityVelocity = CdmCommentReader.Vector(Comments, "m/s", "DCP Sensitivity Vector RTN Vel", "DCP Sensitivity Vector Velocity");
@@ -46,8 +46,8 @@ public sealed class CdmObjectNotes
     /// is not given, or is 0.</summary>
     public double? OperatorHardBodyRadiusMeters { get; }
 
-    /// <summary>The radius in m that the service used, <c>Exclusion Volume Radius</c> or <c>HBR</c>; null when it is not given, or
-    /// is 0.</summary>
+    /// <summary>The radius in m that the service used, <c>Exclusion Volume Radius</c>; null when it is not given, or is 0. An
+    /// <c>HBR</c> is the radius of the two objects together (<see cref="CdmNotes.CombinedHardBodyRadiusMeters"/>).</summary>
     public double? ServiceRadiusMeters { get; }
 
     /// <summary>The radius of the object in m: that of its operator, otherwise that of the service, null without
