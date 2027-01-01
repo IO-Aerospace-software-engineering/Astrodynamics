@@ -10,6 +10,7 @@ using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Ssa;
+using IO.Astrodynamics.TimeSystem;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -222,6 +223,53 @@ public class ExpectedCollisionsTests
         }
 
         Write($"at least {least:F2} times the probability");
+    }
+
+    /// <summary>
+    /// The greatest probability when the uncertainty of one object is hidden is the top of every line that it could lie along, read on a grid of
+    /// dates and lengths: for an uncertainty so long that it bends with the orbit during the approach too, where the top lies minutes away from
+    /// the closest approach, at up to twice the probability of the best line there.
+    /// </summary>
+    [Theory]
+    [InlineData(70.0, 1.0, 1.0)]
+    [InlineData(70.0, 10.0, 10.0)]
+    [InlineData(70.0, 10.0, 30.0)]
+    [InlineData(70.0, 30.0, 10.0)]
+    [InlineData(20.0, 10.0, 10.0)]
+    [InlineData(110.0, 30.0, 30.0)]
+    [InlineData(160.0, 1.0, 0.5)]
+    [InlineData(160.0, 10.0, 10.0)]
+    public void AnUnknownUncertainty_TheGreatestProbabilityIsTheTopOfEveryLine(double crossingDegrees, double missScale, double velocityScale)
+    {
+        var earth = TestHelpers.EarthAtJ2000;
+        var epoch = new TimeSystem.Time(2024, 3, 1, 2, 0, 0, TimeScale.TDB);
+        var exact = new KeplerianElements(6778137.0, 0.001, 51.6 * IO.Astrodynamics.Constants.Deg2Rad, 0.4, 1.1, 0.3, earth, epoch, Frames.Frame.ICRF).ToStateVector();
+        var radial = exact.Position.Normalize();
+        var normal = exact.Position.Cross(exact.Velocity).Normalize();
+        var (sin, cos) = System.Math.SinCos(crossingDegrees * IO.Astrodynamics.Constants.Deg2Rad);
+        var velocity = exact.Velocity * cos + radial.Cross(exact.Velocity) * sin + radial * (radial.Dot(exact.Velocity) * (1.0 - cos));
+        var uncertain = ConjunctionCovarianceCase.WithRtnCovariance(new StateVector(exact.Position + (radial * 120.0 + normal * 160.0) * missScale, velocity, earth, epoch, exact.Frame),
+            [80.0, 300.0, 60.0, 0.3 * velocityScale, 0.08 * velocityScale, 0.05 * velocityScale]);
+        var known = Uncertain(uncertain);
+        var unknown = OrbitUncertainty.FromState(exact, new Matrix(6, 6), out _);
+
+        var dates = ExpectedCollisions.DatesOf(known, unknown, 20.0, double.PositiveInfinity, double.PositiveInfinity);
+        var nodes = Enumerable.Range(0, 97).AsParallel().Select(i =>
+        {
+            double seconds = dates[0] + (dates[^1] - dates[0]) * i / 96.0;
+            var state = new double[6];
+            known.Evaluate(known.Elements, seconds, state, new double[36]);
+            return Enumerable.Range(0, 10).Select(j => -1.2 + 0.2 * j)
+                .Select(length => (Seconds: seconds, Length: length, Value: unknown.Towards(seconds, state.AsSpan(0, 3), System.Math.Exp(length)) is { } line
+                    ? ExpectedCollisions.Survey(known, line, 20.0, double.PositiveInfinity, double.PositiveInfinity) ?? 0.0
+                    : 0.0)).MaxBy(node => node.Value);
+        }).ToList();
+        var top = nodes.MaxBy(node => node.Value);
+        double greatest = CollisionProbability.FrisbeeMax(uncertain, exact, 20.0)!.Value;
+
+        double closest = nodes.MinBy(node => System.Math.Abs(node.Seconds)).Value;
+        Write($"{crossingDegrees:F0}°, miss ×{missScale}, velocity ×{velocityScale}: {greatest:E4}, the grid {top.Value:E4} at {top.Seconds:F0} s and {top.Length:F1}, {closest:E4} at the closest approach");
+        Assert.InRange(greatest / top.Value, 0.98, 1.1);
     }
 
     private static readonly ConcurrentDictionary<string, (double Probability, double Scaled, double Single)> AboutTheEarth = new();

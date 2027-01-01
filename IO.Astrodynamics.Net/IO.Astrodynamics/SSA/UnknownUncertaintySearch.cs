@@ -17,23 +17,42 @@ namespace IO.Astrodynamics.Ssa;
 /// approach gives its own line, from one mean position to the other, and its own number of collisions: the dates are read
 /// one after the other, then the length of the uncertainty along the line and the date are searched together.
 /// </para>
-/// <para>The search goes about on <see cref="ApproximateCollisions"/>; the expected number of collisions gives the value,
-/// never below that of an other object known exactly.</para>
+/// <para>The search goes about on <see cref="ApproximateCollisions"/>, as long as it tells the truth where it leads; an
+/// uncertainty that bends with the orbit over the approach makes it far too high away from the closest one, and the search is then done
+/// again on the expected number of collisions itself. That number alone gives the value, never below that of an other object known
+/// exactly.</para>
 /// </remarks>
 internal sealed class UnknownUncertaintySearch
 {
-    // The best dates climbed on the estimate, and those whose expected number of collisions is integrated
+    // The best dates climbed on the estimate, then on the expected number of collisions
     private const int ApproximateClimbs = 3;
-    private const int ExactReads = 2;
-    private const int ClimbRounds = 2;
+    private const int ExactClimbs = 2;
+    private const int ClimbRounds = 4;
 
-    // A maximum of the estimate under this share of the greatest is not integrated, nor one this close to another
-    private const double SmallestShare = 0.01;
-    private const double SameMaximum = 1.0e-3;
+    // The estimate is trusted this close to the number itself; a maximum under this share of the greatest is not climbed
+    private const double LargestMisjudgment = 0.05;
+    private const double SmallestShare = 0.5;
+    private const double SurveyError = 1.0e-2;
 
-    // How far the length of the uncertainty is searched, in ln, around the distance of the two means
+    // A round of a climb that gains less than this is the last one
+    private const double SmallestGain = 1.0e-3;
+
+    // How many times further than a round went its direction is followed
+    private const double LongestStride = 4.0;
+
+    // The intervals of the dates read on the expected number of collisions, when the estimate is not trusted, each halved
+    // beside the greatest values, and the lengths read there beside that of the distance, in ln
+    private const int SurveyedIntervals = 24;
+    private const double SurveyedLogarithm = 0.6;
+
+    // How far the length of the uncertainty is searched, in ln, around the distance of the two means, and the errors of a
+    // maximum, in ln and as a share of the interval of its date: the value moves to their second order only
     private const double LongestLogarithm = 1.5;
     private const double LogarithmTolerance = 0.02;
+    private const double DateTolerance = 1.0e-3;
+    private const double SurveyedLogarithmTolerance = 0.05;
+    private const double SurveyedDateTolerance = 0.03;
+    private const double StrideTolerance = 0.05;
 
     private readonly OrbitUncertainty _known;
     private readonly OrbitUncertainty _unknown;
@@ -66,6 +85,9 @@ internal sealed class UnknownUncertaintySearch
     /// <summary>Gets the number of estimates of the search.</summary>
     internal int Estimates { get; private set; }
 
+    /// <summary>Gets the number of values surveyed to about 1 %.</summary>
+    internal int Surveys { get; private set; }
+
     /// <summary>
     /// The greatest expected number of collisions, its date; null when that of the other object known exactly has none.
     /// </summary>
@@ -78,26 +100,25 @@ internal sealed class UnknownUncertaintySearch
         }
 
         var dates = ExpectedCollisions.DatesOf(_known, _unknown, _radius, _before, _after);
-        var values = dates.Select(date => Estimate(date, 0.0)).ToList();
-        var tops = new List<(double Value, double Seconds, double Logarithm)>();
-        for (int i = 0; i < dates.Count; i++)
-        {
-            if (values[i] > 0.0 && (i == 0 || values[i - 1] <= values[i]) && (i + 1 == dates.Count || values[i + 1] < values[i]))
-            {
-                tops.Add((values[i], dates[i], 0.0));
-            }
-        }
+        var climbed = Tops(dates, Estimate).Take(ApproximateClimbs)
+            .Select(top => Climb(Estimate, top, (dates.Where(date => date < top.Seconds).DefaultIfEmpty(top.Seconds).Max(),
+                dates.Where(date => date > top.Seconds).DefaultIfEmpty(top.Seconds).Min()), (dates[^1] - dates[0], LongestLogarithm), (DateTolerance, LogarithmTolerance))).ToList();
 
         // The line at the closest approach too: the estimate can be far too high at a date when the two are far apart
-        var climbed = tops.OrderByDescending(top => top.Value).Take(ApproximateClimbs).Select(top => Climb(top, dates))
-            .OrderByDescending(top => top.Value).Take(ExactReads).ToList();
-        climbed.Add(Lengthen((Estimate(0.0, 0.0), 0.0, 0.0)));
-        double greatest = climbed.Max(top => top.Value);
-        for (int i = 0; i < climbed.Count; i++)
+        climbed.Add(Lengthen(Estimate, (Estimate(0.0, 0.0), 0.0, 0.0), LogarithmTolerance));
+        var tops = climbed.Select(top => top with { Value = Survey(top.Seconds, top.Logarithm) }).ToList();
+        double estimated = climbed.Max(top => top.Value);
+        if (climbed.Zip(tops).Any(pair => pair.First.Value > SmallestShare * estimated &&
+                                          System.Math.Abs(pair.First.Value - pair.Second.Value) > LargestMisjudgment * pair.Second.Value))
         {
-            var top = climbed[i];
-            if (top.Value > SmallestShare * greatest && !climbed.Take(i).Any(other => System.Math.Abs(other.Value - top.Value) < SameMaximum * top.Value) &&
-                With(top.Seconds, top.Logarithm) is { } unknown &&
+            tops.AddRange(SurveyedTops(dates[0], dates[^1]).Take(ExactClimbs));
+        }
+
+        // The value itself, of those that the error of a survey does not tell apart
+        double highest = tops.Max(top => top.Value);
+        foreach (var top in tops.Where(top => top.Value > 0.0 && top.Value >= (1.0 - SurveyError) * highest))
+        {
+            if (With(top.Seconds, top.Logarithm) is { } unknown &&
                 ExpectedCollisions.Of(_known, unknown, _radius, _before, _after) is { Value: { } value } collisions)
             {
                 best = value > best.Value ? collisions : best;
@@ -107,24 +128,90 @@ internal sealed class UnknownUncertaintySearch
         return best;
     }
 
-    private (double Value, double Seconds, double Logarithm) Climb((double Value, double Seconds, double Logarithm) top, IReadOnlyList<double> dates)
+    // The greatest lines of the approach on the expected number of collisions itself, each from the highest of its surroundings
+    private IEnumerable<(double Value, double Seconds, double Logarithm)> SurveyedTops(double from, double to)
     {
-        double from = dates.Where(date => date < top.Seconds).DefaultIfEmpty(top.Seconds).Max();
-        double to = dates.Where(date => date > top.Seconds).DefaultIfEmpty(top.Seconds).Min();
+        // The dates: an even reading, twice closer where the collisions are
+        var dates = new SortedDictionary<double, double>();
+        void Read(double seconds) => dates[seconds] = Survey(seconds, 0.0);
+        foreach (int i in Enumerable.Range(0, SurveyedIntervals + 1))
+        {
+            Read(from + (to - from) * i / SurveyedIntervals);
+        }
+
+        double greatest = dates.Values.Max(), step = 0.5 * (to - from) / SurveyedIntervals;
+        foreach (double seconds in dates.Zip(dates.Skip(1)).Where(pair => System.Math.Max(pair.First.Value, pair.Second.Value) > SmallestShare * greatest)
+                     .Select(pair => 0.5 * (pair.First.Key + pair.Second.Key)).ToList())
+        {
+            Read(seconds);
+        }
+
+        // The lengths, at the dates that count
+        greatest = dates.Values.Max();
+        var nodes = dates.Where(date => date.Value > SmallestShare * greatest).SelectMany(date => new[]
+        {
+            (Value: Survey(date.Key, -SurveyedLogarithm), Seconds: date.Key, Logarithm: -SurveyedLogarithm), (Value: date.Value, Seconds: date.Key, Logarithm: 0.0),
+            (Value: Survey(date.Key, SurveyedLogarithm), Seconds: date.Key, Logarithm: SurveyedLogarithm)
+        }).OrderByDescending(node => node.Value).ToList();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            if (node.Value > 0.0 && !nodes.Take(i).Any(higher => System.Math.Abs(higher.Seconds - node.Seconds) < 2.1 * step &&
+                                                                 System.Math.Abs(higher.Logarithm - node.Logarithm) < 1.1 * SurveyedLogarithm))
+            {
+                yield return Climb(Survey, node, (from, to), (2.0 * step, SurveyedLogarithm), (SurveyedDateTolerance, SurveyedLogarithmTolerance));
+            }
+        }
+    }
+
+    // The dates whose line gives more than those of their neighbours, the greatest first
+    private static IEnumerable<(double Value, double Seconds, double Logarithm)> Tops(IReadOnlyList<double> dates, Func<double, double, double> function)
+    {
+        var values = dates.Select(date => function(date, 0.0)).ToList();
+        return Enumerable.Range(0, dates.Count)
+            .Where(i => values[i] > 0.0 && (i == 0 || values[i - 1] <= values[i]) && (i + 1 == dates.Count || values[i + 1] < values[i]))
+            .Select(i => (values[i], dates[i], 0.0)).OrderByDescending(top => top.Item1);
+    }
+
+    // The top reached from a line, one variable after the other, then both together
+    private static (double Value, double Seconds, double Logarithm) Climb(Func<double, double, double> function,
+        (double Value, double Seconds, double Logarithm) top, (double From, double To) dates, (double Seconds, double Logarithm) reach,
+        (double Seconds, double Logarithm) tolerance)
+    {
+        void Try(Func<double, (double Seconds, double Logarithm)> line, double low, double high, double precision)
+        {
+            double x = Brent.Minimize(y => -function(line(y).Seconds, line(y).Logarithm), low, high, precision, out double least);
+            top = -least > top.Value ? (-least, line(x).Seconds, line(x).Logarithm) : top;
+        }
+
         for (int i = 0; i < ClimbRounds; i++)
         {
-            top = Lengthen(top);
-            double seconds = Brent.Minimize(x => -Estimate(x, top.Logarithm), from, to, 1.0e-3 * (to - from), out double least);
-            top = -least > top.Value ? (-least, seconds, top.Logarithm) : top;
+            var before = top;
+            Try(x => (before.Seconds, x), System.Math.Max(before.Logarithm - reach.Logarithm, -LongestLogarithm),
+                System.Math.Min(before.Logarithm + reach.Logarithm, LongestLogarithm), tolerance.Logarithm);
+            double logarithm = top.Logarithm, from = System.Math.Max(before.Seconds - reach.Seconds, dates.From),
+                to = System.Math.Min(before.Seconds + reach.Seconds, dates.To);
+            Try(x => (x, logarithm), from, to, tolerance.Seconds * (to - from));
+            if (!(top.Value > (1.0 + SmallestGain) * before.Value))
+            {
+                break;
+            }
+
+            // The date and the length go together: further in the direction that the two took (M. J. D. Powell, 1964)
+            var after = top;
+            Try(x => (System.Math.Clamp(before.Seconds + x * (after.Seconds - before.Seconds), dates.From, dates.To),
+                    System.Math.Clamp(before.Logarithm + x * (after.Logarithm - before.Logarithm), -LongestLogarithm, LongestLogarithm)),
+                0.0, LongestStride, StrideTolerance);
         }
 
         return top;
     }
 
     // The length that makes the most of the line of a date
-    private (double Value, double Seconds, double Logarithm) Lengthen((double Value, double Seconds, double Logarithm) top)
+    private static (double Value, double Seconds, double Logarithm) Lengthen(Func<double, double, double> function,
+        (double Value, double Seconds, double Logarithm) top, double tolerance)
     {
-        double logarithm = Brent.Minimize(x => -Estimate(top.Seconds, x), -LongestLogarithm, LongestLogarithm, LogarithmTolerance, out double least);
+        double logarithm = Brent.Minimize(x => -function(top.Seconds, x), -LongestLogarithm, LongestLogarithm, tolerance, out double least);
         return -least > top.Value ? (-least, top.Seconds, logarithm) : top;
     }
 
@@ -132,6 +219,13 @@ internal sealed class UnknownUncertaintySearch
     {
         Estimates++;
         return With(seconds, logarithm) is { } unknown ? _approximation.Of(_known, unknown, [seconds]).Value : 0.0;
+    }
+
+    // The expected number of collisions to about 1 %
+    private double Survey(double seconds, double logarithm)
+    {
+        Surveys++;
+        return With(seconds, logarithm) is { } unknown ? ExpectedCollisions.Survey(_known, unknown, _radius, _before, _after) ?? 0.0 : 0.0;
     }
 
     // The other object known but along the line to the mean position of the known one at a date

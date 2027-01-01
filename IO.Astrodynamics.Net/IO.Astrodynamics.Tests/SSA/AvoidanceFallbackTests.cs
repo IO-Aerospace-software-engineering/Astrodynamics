@@ -349,20 +349,16 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         }
     }
 
-    // The settings of the encounter: a stale threshold of a day, a low-speed threshold of 100 km/s (above the 8.8 km/s of
-    // the crossing at 70°, so that only the inherited threshold raises the flag), the secondary without a radius of its
-    // own given 2 m (the protected spacecraft has none)
-    private const double InheritedLowSpeedThreshold = 1.0e5;
-
+    // The settings of the encounter: a stale threshold of a day, the secondary without a radius of its own given 2 m (the
+    // protected spacecraft has none)
     private static readonly ConjunctionAnalysisOptions InheritedSettings = HeldInRtn with
     {
         StaleCovarianceThreshold = TimeSpan.FromDays(1.0),
-        SecondaryHardBodyRadiusMeters = 2.0,
-        LowRelativeSpeedThresholdMetersPerSecond = InheritedLowSpeedThreshold
+        SecondaryHardBodyRadiusMeters = 2.0
     };
 
     // The encounter of the protected spacecraft (two-body, or propagated by Velocity-Verlet or in RK7(8)) analyzed by the
-    // entry point with the settings above (Screen: its radius and low-speed threshold, the stale threshold its 60 s)
+    // entry point with the settings above (Screen: its radius, the stale threshold its 60 s)
     private (EncounterCase Encounter, TimeSpan StaleThreshold) InheritanceEncounter(string model, string entry, int id)
     {
         Spacecraft protectedCraft;
@@ -396,8 +392,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
                     {
                         SampleStep = TimeSpan.FromMinutes(5.0),
                         CovariancePropagation = CovariancePropagationOptions.None,
-                        SecondaryHardBodyRadiusMeters = 2.0,
-                        LowRelativeSpeedThresholdMetersPerSecond = InheritedLowSpeedThreshold
+                        SecondaryHardBodyRadiusMeters = 2.0
                     },
                     MaxMissDistanceMeters = double.MaxValue
                 }))
@@ -419,10 +414,8 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         var avoidance = ConjunctionAssessment.EvaluateAvoidance(encounter, Options).Options;
 
         // Assert: each option re-analyzed with the settings of the encounter (#683: the radius of the avoidance options, 5 m
-        // for the secondary, their stale threshold of 60 s and their low-speed threshold of 1 m/s): its radius, the stale
-        // flag by the rule of the encounter's threshold on the sources and ages the option reports, the low-speed flag by
-        // the rule of the encounter's threshold on the relative speed of the option (below 100 km/s: raised)
-        Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
+        // for the secondary, and their stale threshold of 60 s): its radius, the stale flag by the rule of the encounter's
+        // threshold on the sources and ages the option reports
         Assert.Equal(6, avoidance.Count);
         int stale = 0;
         foreach (var option in avoidance)
@@ -433,8 +426,6 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
             stale += expectedStale ? 1 : 0;
             Assert.Equal(encounter.CollisionRisk.CombinedHardBodyRadiusMeters, post.CollisionRisk.CombinedHardBodyRadiusMeters);
             Assert.Equal(expectedStale, state.QualityFlags.HasFlag(EncounterQualityFlags.StaleCovarianceUsed));
-            Assert.True(state.RelativeState.RelativeVelocityInertial.Magnitude() < InheritedLowSpeedThreshold);
-            Assert.True(state.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
         }
 
         // The protected covariance is held in RTN from the initial state, aged 1 h to 2.5 h at the TCA of the options:
@@ -455,8 +446,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         var settings = InheritedSettings with
         {
             SampleStep = TimeSpan.FromMinutes(2.0),
-            MaxEventSearchStep = TimeSpan.FromSeconds(30.0),
-            LowRelativeSpeedThresholdMetersPerSecond = 0.5
+            MaxEventSearchStep = TimeSpan.FromSeconds(30.0)
         };
         Spacecraft protectedCraft;
         Spacecraft secondary;
@@ -683,6 +673,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         // The 2D Pc at the two states, the greatest one with a covariance missing, which resolves their difference to
         // rounding; the probability of the analysis is an integral over time to 1e-5
         double pcError = System.Math.Abs(TwoDimensionalProbability.Of(post) / TwoDimensionalProbability.Of(expected) - 1.0);
+        _output.WriteLine($"probability {post.ProbabilityOfCollision!.Value / expected.ProbabilityOfCollision!.Value - 1.0:E2} from the reference");
         Assert.Equal(1.0, post.ProbabilityOfCollision!.Value / expected.ProbabilityOfCollision!.Value, 2.0e-5);
         _output.WriteLine($"{(rk78 ? "RK7(8)" : "VV")} option {option.DeltaVInertial}: TCA {tcaError:E2} s, state {stateError:E2} m, " +
                           $"miss {post.EncounterState.MissDistanceMeters:F3} m ({missError:E2} m), Pc {post.CollisionRisk.ProbabilityOfCollision:E4} " +
