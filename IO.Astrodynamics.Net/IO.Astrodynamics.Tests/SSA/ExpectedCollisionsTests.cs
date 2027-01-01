@@ -9,6 +9,7 @@ using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.Ssa;
 using IO.Astrodynamics.TimeSystem;
 using Xunit;
@@ -270,6 +271,208 @@ public class ExpectedCollisionsTests
         double closest = nodes.MinBy(node => System.Math.Abs(node.Seconds)).Value;
         Write($"{crossingDegrees:F0}°, miss ×{missScale}, velocity ×{velocityScale}: {greatest:E4}, the grid {top.Value:E4} at {top.Seconds:F0} s and {top.Length:F1}, {closest:E4} at the closest approach");
         Assert.InRange(greatest / top.Value, 0.98, 1.1);
+    }
+
+    /// <summary>
+    /// Two uncertainties of hundreds of kilometres along the orbits, where a date read from a far one does not settle: the whole approach is
+    /// counted, as by a plain sum over it and by the 1740 meetings in 100 million draws of the long validation (72 h, 30 times the covariance).
+    /// </summary>
+    [Fact]
+    public void ALongUncertainty_TheWholeApproachIsCounted()
+    {
+        const double radius = 500.0;
+        var earth = new ConjunctionCovarianceCase().Earth;
+        var start = ConjunctionCovarianceCase.Start;
+        var tca = start.AddHours(72.0);
+        var (first, second) = ConjunctionCovarianceCase.Pair(earth, start, tca);
+        var crafts = new[] { first, second }.Select((orbit, i) => ConjunctionCovarianceCase.NewSpacecraft(-6811 - i,
+            ConjunctionCovarianceCase.WithRtnCovariance(orbit, [3000.0, 3000.0, 3000.0, 3.0, 3.0, 3.0]))).ToArray();
+        foreach (var craft in crafts)
+        {
+            craft.Propagate(new Window(start, tca.AddHours(1.0)), new PropagationOptions { ThirdBodies = [earth] });
+        }
+
+        var encounter = ConjunctionAssessment.Analyze(crafts[0], crafts[1], new Window(tca.AddMinutes(-20.0), tca.AddMinutes(20.0)),
+            new ConjunctionAnalysisOptions { SecondaryHardBodyRadiusMeters = radius });
+        double probability = encounter.CollisionRisk.ProbabilityOfCollision!.Value;
+        double sum = Sum(Uncertain(encounter.ProtectedState), Uncertain(encounter.SecondaryState), radius, 5.0);
+
+        Write($"{probability:E4}, the sum over the approach {sum:E4}");
+        Assert.Equal(sum, probability, 1e-4 * sum);
+        Assert.InRange(probability, 1.6344e-5, 1.8504e-5);
+    }
+
+    /// <summary>
+    /// What is read at a date depends on that date alone, whatever the dates read before it: on the encounters of NASA, each uncertainty as it
+    /// is and made longer, read from near dates from the closest approach outwards, and in any order from the dates of the scan.
+    /// </summary>
+    [Fact]
+    public void ADate_IsReadTheSameFromAnywhere()
+    {
+        double worst = 0.0;
+        int read = 0;
+        foreach (var row in NasaEncounter.Read("encounters.csv"))
+        {
+            var cdm = Cdm.Parse(row.Message());
+            var (first, second) = (Uncertain(cdm.ToStateVector(CdmObjectRole.Object1)), Uncertain(cdm.ToStateVector(CdmObjectRole.Object2)));
+            foreach (double scale in new[] { 1.0, 20.0 })
+            {
+                var (one, other) = (first.Scaled(scale), second.Scaled(scale));
+                var dates = ExpectedCollisions.DatesOf(one, other, row["HBR_m"], double.PositiveInfinity, double.PositiveInfinity);
+                var fine = dates.Zip(dates.Skip(1)).SelectMany(pair => Enumerable.Range(0, 5).Select(i => pair.First + (pair.Second - pair.First) * i / 5.0)).ToList();
+                var (near, far) = (new CollisionRate(one, other, row["HBR_m"]), new CollisionRate(one, other, row["HBR_m"]));
+                var values = Outwards(near, fine);
+                Outwards(far, dates);
+                double least = values.Values.Min();
+                for (int i = 0; i < fine.Count; i++)
+                {
+                    double date = fine[i * 29 % fine.Count], value = far.Read(date);
+                    if (System.Math.Min(value, values[date]) < least + 60.0)
+                    {
+                        worst = System.Math.Max(worst, System.Math.Abs(value - values[date]));
+                        read++;
+                    }
+                }
+            }
+        }
+
+        Write($"{read} dates, {worst:E2} at most on the logarithm of the density");
+        Assert.True(read > 500);
+        Assert.InRange(worst, 0.0, 1e-3);
+    }
+
+    /// <summary>
+    /// The greatest probability with one uncertainty only, when the last digit of the states moves: of the encounters of NASA, those where the
+    /// uncertainty is so long and narrow that the rounding of its covariance hid the top.
+    /// </summary>
+    [Theory]
+    [InlineData("000025994_conj_000026980", true)]
+    [InlineData("000032060_conj_000035644", true)]
+    [InlineData("000043613_conj_000050710", true)]
+    [InlineData("000043613_conj_000052010", false)]
+    public void AnUnknownUncertainty_TheLastDigitOfTheStatesDoesNotCount(string encounter, bool firstIsKnown)
+    {
+        var row = NasaEncounter.Read("encounters.csv").First(candidate => candidate.Id.StartsWith(encounter, StringComparison.Ordinal));
+        var cdm = Cdm.Parse(row.Message());
+        var values = Enumerable.Range(0, 3).Select(seed =>
+        {
+            var random = new Random(seed);
+            double Moved(double value) => value * (1.0 + 1e-15 * (2.0 * random.NextDouble() - 1.0));
+            StateVector Read(CdmObjectRole role)
+            {
+                var state = cdm.ToStateVector(role);
+                return new StateVector(new Vector3(Moved(state.Position.X), Moved(state.Position.Y), Moved(state.Position.Z)),
+                    new Vector3(Moved(state.Velocity.X), Moved(state.Velocity.Y), Moved(state.Velocity.Z)), state.Observer, state.Epoch, state.Frame, state.Covariance);
+            }
+
+            var (first, second) = (Read(CdmObjectRole.Object1), Read(CdmObjectRole.Object2));
+            return firstIsKnown ? CollisionProbability.FrisbeeMax(first, Without(second), row["HBR_m"])!.Value : CollisionProbability.FrisbeeMax(Without(first), second, row["HBR_m"])!.Value;
+        }).ToList();
+
+        Write($"{encounter}: {values[0]:E6}, {values.Max() / values.Min() - 1.0:E2} between the draws");
+        Assert.Equal(values.Min(), values.Max(), 1e-5 * values.Max());
+    }
+
+    /// <summary>
+    /// The top of such an uncertainty is real: on one of these encounters of NASA, the collisions along that line, counted one by one in draws of
+    /// the two orbits that share nothing with the search but the motion.
+    /// </summary>
+    [Fact]
+    public void AnUnknownUncertainty_TheTopOfANarrowOne_IsThatOfTheMonteCarlo()
+    {
+        const int draws = 60_000;
+        const double step = 5.0, top = 230.9, length = 0.11;
+        var row = NasaEncounter.Read("encounters.csv").First(candidate => candidate.Id.StartsWith("000043613_conj_000050710", StringComparison.Ordinal));
+        var cdm = Cdm.Parse(row.Message());
+        var (first, second, radius) = (cdm.ToStateVector(CdmObjectRole.Object1), cdm.ToStateVector(CdmObjectRole.Object2), row["HBR_m"]);
+        double greatest = CollisionProbability.FrisbeeMax(first, Without(second), radius)!.Value;
+
+        var (known, exact) = (Uncertain(first), OrbitUncertainty.FromState(Without(second)));
+        var dates = ExpectedCollisions.DatesOf(known, exact, radius, double.PositiveInfinity, double.PositiveInfinity);
+        var place = new double[6];
+        known.Evaluate(known.Elements, top, place, new double[36]);
+        var unknown = exact.Towards(top, place.AsSpan(0, 3), System.Math.Exp(length));
+        int steps = (int)((dates[^1] - dates[0]) / step);
+        int collisions = Enumerable.Range(0, 24).AsParallel().Sum(part =>
+        {
+            var random = new Random(1137 + part);
+            var (one, other, state1, state2, derivatives) = (new double[6], new double[6], new double[6], new double[6], new double[36]);
+            int count = 0;
+            void Draw(OrbitUncertainty orbit, double[] elements)
+            {
+                orbit.Elements.CopyTo(elements, 0);
+                for (int k = 0; k < 6; k++)
+                {
+                    double normal = System.Math.Sqrt(-2.0 * System.Math.Log(1.0 - random.NextDouble())) * System.Math.Cos(2.0 * System.Math.PI * random.NextDouble());
+                    for (int i = 0; i < 6; i++)
+                    {
+                        elements[i] += orbit.Root[6 * i + k] * normal;
+                    }
+                }
+            }
+
+            Vector3 Between(double seconds)
+            {
+                known.Evaluate(one, seconds, state1, derivatives);
+                unknown.Evaluate(other, seconds, state2, derivatives);
+                return new Vector3(state2[0] - state1[0], state2[1] - state1[1], state2[2] - state1[2]);
+            }
+
+            for (int n = 0; n < draws / 24; n++)
+            {
+                Draw(known, one);
+                Draw(unknown, other);
+                var before = Between(dates[0]);
+                for (int k = 1; k <= steps; k++)
+                {
+                    double from = dates[0] + (k - 1) * step;
+                    var after = Between(from + step);
+
+                    // The way bends by less than 100 m in a step: again by steps that it is straight in, when it comes near
+                    if (Enters(before, after, 200.0) || before.Magnitude() <= 200.0)
+                    {
+                        for (int i = 1; i <= 50; i++)
+                        {
+                            var next = Between(from + step * i / 50.0);
+                            count += Enters(before, next, radius) ? 1 : 0;
+                            before = next;
+                        }
+                    }
+
+                    before = after;
+                }
+            }
+
+            return count;
+        });
+
+        double counted = (double)collisions / draws, sigma = System.Math.Sqrt(counted / draws);
+        Write($"{greatest:E4}, Monte Carlo {counted:E4} ± {sigma:E1}, at {(second.Velocity - first.Velocity).Magnitude():F1} m/s");
+        Assert.InRange(greatest, counted - 3.0 * sigma, counted + 3.0 * sigma);
+    }
+
+    // The dates read from the closest approach outwards, each kept
+    private static Dictionary<double, double> Outwards(CollisionRate rate, IEnumerable<double> dates, Action<double> read = null)
+    {
+        var values = new Dictionary<double, double>();
+        foreach (double date in dates.OrderBy(System.Math.Abs))
+        {
+            values[date] = rate.Read(date);
+            rate.Keep(date);
+            read?.Invoke(date);
+        }
+
+        return values;
+    }
+
+    // The collisions over the approach by a plain sum
+    private static double Sum(OrbitUncertainty first, OrbitUncertainty second, double radius, double step)
+    {
+        var dates = ExpectedCollisions.DatesOf(first, second, radius, double.PositiveInfinity, double.PositiveInfinity);
+        var rate = new CollisionRate(first, second, radius);
+        double sum = 0.0;
+        Outwards(rate, Enumerable.Range(0, (int)((dates[^1] - dates[0]) / step)).Select(i => dates[0] + i * step), _ => sum += rate.IsSettled ? step * rate.Flow() : 0.0);
+        return sum;
     }
 
     private static readonly ConcurrentDictionary<string, (double Probability, double Scaled, double Single)> AboutTheEarth = new();

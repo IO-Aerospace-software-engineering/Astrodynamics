@@ -62,6 +62,9 @@ The two others are of two passes of TROPICS PATHFINDER and LINCS2, of probabilit
 probable meeting without the error that the two share and counts that error afterwards; the library counts it in the search. With the search of
 NASA's program in the library the two gaps are 3.5e-6 and 3.4e-6.
 
+The error that the two share is a part of a covariance that can be a million times longer than it is wide. When the last digit of the states, of
+the covariances and of that error moves, the probability of the 53, each uncertainty as it is and ten times longer, moves by 1.2e-7 of itself at most.
+
 **Against collisions counted one by one** (`CommonAtmosphereErrorTests`). Two satellites known 4 h before they meet, their density known to 20 %; each of 4000
 draws is two whole propagations with the drag, from two states drawn in their covariances and one density for the two:
 
@@ -1012,8 +1015,16 @@ probability of the library.
 NASA's at 1.95.
 
 **Other bodies and other orbits** (`ExpectedCollisionsTests`): the same encounters scaled to the Sun, the Moon, Mars and
-Jupiter give the same probability within 7.1e-10. On an open orbit, which NASA's method does not take, the probability is
+Jupiter give the same probability within 1.4e-9. On an open orbit, which NASA's method does not take, the probability is
 8.885e-2 for 8.909e-2 ± 0.064e-2 by a Monte Carlo of the tests (2D: 7.28e-2).
+
+**Long and narrow uncertainties** (`ExpectedCollisionsTests`): some of the 53 are a million times longer than they are
+wide, and the rounding of a covariance can then hide its width. With either uncertainty of the 53 hidden, the greatest
+probability moves by less than 1e-6 of itself when the last digit of the two states does (318 computations), and on the
+encounter whose greatest one is the sharpest, `CollisionProbability.FrisbeeMax` gives 1.468e-3, for 1.53e-3 ± 0.07e-3
+counted in 360,000 draws of the two orbits. An uncertainty of hundreds of kilometres along the track is counted whole:
+with sigmas of 3 km and 3 m/s, 72 h before the closest approach of two objects of 500 m together, 1.664e-5, in the
+interval [1.634e-5, 1.850e-5] of a Monte Carlo of 1e8 pairs.
 
 One of the 53 messages has a negative drag coefficient, which the schema of CCSDS refuses: it is read, with a warning
 ([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138), [A negative coefficient of a force](../reference/cdm.md#a-negative-coefficient-of-a-force)).
