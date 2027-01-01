@@ -25,7 +25,21 @@ For conjunction assessment and CDM workflows:
 4. **Schema-validate CDM products**: `Cdm.Save` validates the content and `Cdm.Load` and `Cdm.Parse` the schema and the content (`CcsdsReadOptions`), before exchanging them with external systems.
 5. **A missing probability is not a safe encounter** — `ProbabilityOfCollision` is null when it cannot be computed.
 
-@@VMC@@
+### The probability of collision against a Monte Carlo
+
+The probability is compared with the share of the pairs of initial states, drawn in both covariances, that meet when each
+is propagated exactly (`FosterMonteCarloValidationTests`, `LongValidation`):
+
+- crossings 6 h to 7 days after the initial states, covariances of 100 m and 0.1 m/s up to 10 km and 10 m/s: in the 99 %
+  interval of every Monte Carlo ([table](../reference/conjunction-assessment.md#non-linearity-index));
+- along-track spreads that bend with the orbit (six encounters): within 1.2 %;
+- encounters with drag and EGM2008 8×8 over 72 h (four encounters): in the 99 % interval;
+- slow encounters, 0.3 to 3 m/s (nine encounters): 0.93 to 1.11 times the Monte Carlo, where a 2D probability is 0.47 to
+  1.54 times, the highest where pairs meet twice and count twice
+  ([Slow encounters](../reference/conjunction-assessment.md#slow-encounters)).
+
+The same probability is compared with the values that NASA publishes for real encounters, in the section
+[Against Real Encounters Of NASA](#against-real-encounters-of-nasa).
 
 ### The air that two objects share
 
@@ -980,8 +994,8 @@ with debris or satellites, chosen by NASA for their difficulty:
 | Miss distance, from the message | 1.1e-11 relative |
 | Relative speed, from the message | 5.8e-13 relative |
 | Date of the closest approach found by `AnalyzeAll`, with that of the message, which is given to the millisecond | 0.28 ms |
-| Probability, with NASA's most complete method (`Pc3D_Hall`) | 0.25 % |
-| Probability, with NASA's Monte Carlo | 51 in its 95 % interval, as NASA's own method; the farthest at 1.15 times its half width |
+| Probability, with NASA's most complete method (`Pc3D_Hall`) | 0.09 % |
+| Probability, with NASA's Monte Carlo | 51 in its 95 % interval, as NASA's own method; the farthest at 1.17 times its half width |
 | `CollisionProbability.Foster2D`, with NASA's 2D probability | 1.8e-8 relative |
 
 The 2D probability itself is in the interval of the Monte Carlo, or within 2 % of it, for 24 of them; it is below for 26 and
