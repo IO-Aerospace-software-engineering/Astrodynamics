@@ -148,6 +148,12 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// transition matrix of the motion, which this conversion does not compute. A covariance at another epoch is the
         /// one of a propagation with <see cref="Propagator.Variational.CovariancePropagationOptions"/>.
         /// </para>
+        /// <para>
+        /// The motion of a state in a rotating frame (an Earth-fixed or body-fixed frame) is that of its inertial velocity:
+        /// the state in ICRF moved to <paramref name="epoch"/>, then given in the frame of this state there (#1129; before
+        /// 13.10.0 the velocity relative to the rotating frame was taken for the inertial one, 187 km off after 600 s in
+        /// low orbit from an ITRF state).
+        /// </para>
         /// </remarks>
         /// <exception cref="InvalidOperationException">
         /// Thrown when the mean anomaly at the epoch or the eccentricity is not finite (#453).
@@ -159,7 +165,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         {
             if (epoch.ToTdb() != Epoch.ToTdb())
             {
-                return base.ToStateVector(epoch);
+                // The two-body motion is that of the inertial velocity (#1129)
+                var inertial = OnInertialAxes();
+                return ReferenceEquals(inertial, this)
+                    ? base.ToStateVector(epoch)
+                    : inertial.ToStateVector(epoch).ToFrame(Frame);
             }
 
             return epoch.EqualsExact(Epoch) ? this : new StateVector(Position, Velocity, Observer, epoch, Frame, Covariance);
@@ -509,11 +519,14 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
-        /// Computes the 3x3 rotation matrix from the inertial frame to the RTN (Radial-Transverse-Normal) frame.
-        /// R = r_hat, T = (h × r) normalized, N = (r × v) normalized.
+        /// Computes the 3x3 rotation matrix from the axes of the frame of this state to the RTN (Radial-Transverse-Normal)
+        /// frame. R = r_hat, T = (h × r) normalized, N = (r × v) normalized, v the inertial velocity.
         /// </summary>
-        /// <returns>A 3x3 rotation matrix whose rows are the R, T, N unit vectors in inertial coordinates.</returns>
+        /// <returns>A 3x3 rotation matrix whose rows are the R, T, N unit vectors on the axes of <see cref="OrbitalParameters.Frame"/>.</returns>
         /// <remarks>
+        /// The RTN frame is that of the inertial velocity whatever the frame of the state: for a state in a rotating frame (an
+        /// Earth-fixed or body-fixed frame), r × v is taken in ICRF and turned back on the axes of that frame (#1129; before
+        /// 13.10.0 the velocity relative to the rotating frame was used, and a geostationary state in ITRF had no RTN frame).
         /// The frame needs r × v ≠ 0 (CCSDS 508.0-B-1, the RTN frame of the CDM): no rotation represents it for a rectilinear
         /// state. Only r × v = 0 exactly throws; near it the T and N axes are those of a small angular momentum.
         /// </remarks>
@@ -521,6 +534,12 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// or the centre), or not finite: it has no RTN frame (#687; a matrix with zero rows was used before 11.0.0).</exception>
         public Matrix CreateRtnRotation()
         {
+            var inertial = OnInertialAxes();
+            if (!ReferenceEquals(inertial, this))
+            {
+                return inertial.CreateRtnRotation() * Matrix.FromQuaternion(Frame.ToFrame(inertial.Frame, Epoch).Rotation);
+            }
+
             ThrowIfRectilinear("RTN frame");
             var r = Position.NormalizeOrZero();
             var h = Position.Cross(Velocity).NormalizeOrZero();
@@ -571,13 +590,15 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// </summary>
         /// <returns>This state, or this state in <see cref="Frames.Frame.ICRF"/>.</returns>
         internal StateVector OnInertialAxes() =>
+            Propagator.PropagatorBase.IsInertialPropagationFrame(Frame) ||
             Frame.GetStateOrientationToIcrf(Epoch).AngularVelocity == Vector3.Zero ? this : ToFrame(Frames.Frame.ICRF);
 
         /// <summary>
-        /// Rotates a vector from the inertial frame to the RTN frame defined by this state.
+        /// Rotates a vector from the axes of the frame of this state to its RTN frame (<see cref="CreateRtnRotation"/>).
         /// </summary>
-        /// <param name="inertialVector">A vector expressed in the inertial frame.</param>
+        /// <param name="inertialVector">A vector on the axes of <see cref="OrbitalParameters.Frame"/>, an inertial frame or not.</param>
         /// <returns>The vector expressed in RTN coordinates.</returns>
+        /// <remarks>A pure rotation: a velocity relative to a rotating frame stays one, on the RTN axes.</remarks>
         /// <exception cref="InvalidOperationException">The state is rectilinear (r × v = 0: a radial motion, a zero velocity,
         /// or the centre), or not finite: it has no RTN frame (#687; a matrix with zero rows was used before 11.0.0).</exception>
         public Vector3 ToRtn(Vector3 inertialVector)
@@ -588,10 +609,10 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
-        /// Rotates a vector from the RTN frame to the inertial frame defined by this state.
+        /// Rotates a vector from the RTN frame of this state (<see cref="CreateRtnRotation"/>) to the axes of its frame.
         /// </summary>
         /// <param name="rtnVector">A vector expressed in RTN coordinates.</param>
-        /// <returns>The vector expressed in inertial coordinates.</returns>
+        /// <returns>The vector on the axes of <see cref="OrbitalParameters.Frame"/>.</returns>
         /// <exception cref="InvalidOperationException">The state is rectilinear (r × v = 0: a radial motion, a zero velocity,
         /// or the centre), or not finite: it has no RTN frame (#687; a matrix with zero rows was used before 11.0.0).</exception>
         public Vector3 FromRtn(Vector3 rtnVector)
@@ -602,11 +623,12 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
-        /// Rotates a 6x6 position-velocity covariance matrix from the inertial frame to RTN.
+        /// Rotates a 6x6 position-velocity covariance matrix from the frame of this state to RTN.
         /// Uses the block-diagonal rotation: C_RTN = R_6x6 * C_ICRF * R_6x6^T
         /// where R_6x6 = diag(R_3x3, R_3x3).
         /// </summary>
-        /// <param name="covarianceIcrf">A 6x6 covariance matrix in the inertial frame (units: m², m²/s, m²/s²).</param>
+        /// <param name="covarianceIcrf">A 6x6 covariance matrix in the frame of this state, as <see cref="Covariance"/>
+        /// (units: m², m²/s, m²/s²).</param>
         /// <returns>The 6x6 covariance matrix in RTN coordinates.</returns>
         /// <remarks>
         /// This is a pure rotation: the rotation rate of the RTN frame is deliberately not applied to the velocity
@@ -614,11 +636,22 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// convention used by the conjunction analysis and by the CDM export, whose covariance is given in RTN at
         /// TCA. It differs from <see cref="OrbitalParameters.ToFrame(Frame)"/>, which applies the full Jacobian of a
         /// rotating frame.
+        /// <para>
+        /// The covariance of a state in a rotating frame (an Earth-fixed or body-fixed frame) is first taken to ICRF by that
+        /// Jacobian, then turned on the RTN axes of the state in ICRF (#1129; before 13.10.0 it was turned as if the frame were
+        /// inertial, on the axes of the velocity relative to it).
+        /// </para>
         /// </remarks>
         /// <exception cref="InvalidOperationException">The state is rectilinear (r × v = 0: a radial motion, a zero velocity,
         /// or the centre), or not finite: it has no RTN frame (#687; a matrix with zero rows was used before 11.0.0).</exception>
         public Matrix RotateCovarianceToRtn(Matrix covarianceIcrf)
         {
+            if (!ReferenceEquals(OnInertialAxes(), this))
+            {
+                var inertial = new StateVector(Position, Velocity, Observer, Epoch, Frame, covarianceIcrf).OnInertialAxes();
+                return inertial.RotateCovarianceToRtn(inertial.Covariance!.Value);
+            }
+
             var rotation = CreateRtnRotation();
             var rot6X6 = Matrix.CreateBlockDiagonal(rotation, rotation);
             return rot6X6 * covarianceIcrf * rot6X6.Transpose();
@@ -681,15 +714,23 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
-        /// Rotates a 6x6 position-velocity covariance matrix from the RTN frame defined by this state to the inertial frame.
-        /// Inverse of <see cref="RotateCovarianceToRtn"/>: C_ICRF = R_6x6^T * C_RTN * R_6x6.
+        /// Rotates a 6x6 position-velocity covariance matrix from the RTN frame defined by this state to the frame of this
+        /// state. Inverse of <see cref="RotateCovarianceToRtn"/>: C_ICRF = R_6x6^T * C_RTN * R_6x6, then the Jacobian of
+        /// <see cref="ToFrame"/> for a state in a rotating frame (#1129).
         /// </summary>
         /// <param name="covarianceRtn">A 6x6 covariance matrix in RTN coordinates (units: m², m²/s, m²/s²).</param>
-        /// <returns>The 6x6 covariance matrix in the inertial frame of this state.</returns>
+        /// <returns>The 6x6 covariance matrix in the frame of this state, which a state of the same frame can carry.</returns>
         /// <exception cref="InvalidOperationException">The state is rectilinear (r × v = 0: a radial motion, a zero velocity,
         /// or the centre), or not finite: it has no RTN frame (#687; a matrix with zero rows was used before 11.0.0).</exception>
         public Matrix RotateCovarianceFromRtn(Matrix covarianceRtn)
         {
+            var inertial = OnInertialAxes();
+            if (!ReferenceEquals(inertial, this))
+            {
+                return new StateVector(inertial.Position, inertial.Velocity, Observer, Epoch, inertial.Frame,
+                    inertial.RotateCovarianceFromRtn(covarianceRtn)).ToFrame(Frame).Covariance!.Value;
+            }
+
             var rotation = CreateRtnRotation();
             var rot6X6 = Matrix.CreateBlockDiagonal(rotation, rotation);
             return rot6X6.Transpose() * covarianceRtn * rot6X6;

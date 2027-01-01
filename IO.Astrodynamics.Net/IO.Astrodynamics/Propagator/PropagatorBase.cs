@@ -559,12 +559,12 @@ public abstract class PropagatorBase : IPropagator
         double depth = smallestEigenvalue / positive;
         if (depth < -CovarianceChecks.RemediationDepthBound)
         {
-            var rtn = RtnCovariance(p0, state, out var r6);
+            var rtn = RtnCovariance(p0, state);
             double rtnDepth = rtn == null ? double.NaN : CovarianceChecks.RelativeDepth(rtn, 6);
             var clippedRtn = rtnDepth >= -CovarianceChecks.RemediationDepthBound
                 ? CovarianceChecks.RemediateByEigenvalueClipping(rtn, 6)
                 : null;
-            clipped = clippedRtn == null ? null : FromRtn(clippedRtn, r6);
+            clipped = clippedRtn == null ? null : FromRtn(clippedRtn, state);
             if (clipped == null)
             {
                 smallestEigenvalue = double.NaN;
@@ -589,24 +589,23 @@ public abstract class PropagatorBase : IPropagator
         return null;
     }
 
-    // p0 in the RTN frame of its state, P_RTN = R P Rᵀ, R the block-diagonal rotation of the RTN axes (r6), symmetrized;
-    // null without a state or for a rectilinear one (no RTN frame)
-    private static double[] RtnCovariance(Math.Matrix p0, StateVector state, out Math.Matrix r6)
+    // p0 in the RTN frame of its state, P_RTN = R P Rᵀ, R the block-diagonal rotation of the RTN axes, symmetrized, the
+    // covariance and the axes taken on inertial axes for a state in a rotating frame (#1129); null without a state or for a
+    // rectilinear one (no RTN frame)
+    private static double[] RtnCovariance(Math.Matrix p0, StateVector state)
     {
-        r6 = default;
-        double h = state?.Position.Cross(state.Velocity).Magnitude() ?? double.NaN;
-        if (!(h > 0.0) || !(state.Position.Magnitude() > 0.0))
+        var inertial = state?.OnInertialAxes();
+        double h = inertial?.Position.Cross(inertial.Velocity).Magnitude() ?? double.NaN;
+        if (!(h > 0.0) || !(inertial.Position.Magnitude() > 0.0))
             return null;
 
-        var rotation = state.CreateRtnRotation();
-        r6 = Math.Matrix.CreateBlockDiagonal(rotation, rotation);
-        return Symmetrized(r6 * p0 * r6.Transpose());
+        return Symmetrized(state.RotateCovarianceToRtn(p0));
     }
 
     // A covariance clipped in RTN back in the frame of the state, Rᵀ P_RTN R, symmetrized; the rotation of a positive
     // semi-definite matrix is one, but its rounding may leave a zero eigenvalue of the correlation matrix below the
     // tolerance of the check, which a clipping in the frame of the state then repairs at that size
-    private static double[] FromRtn(double[] clippedRtn, Math.Matrix r6)
+    private static double[] FromRtn(double[] clippedRtn, StateVector state)
     {
         var rtn = new Math.Matrix(6, 6);
         for (int i = 0; i < 6; i++)
@@ -617,7 +616,7 @@ public abstract class PropagatorBase : IPropagator
             }
         }
 
-        var values = Symmetrized(r6.Transpose() * rtn * r6);
+        var values = Symmetrized(state.RotateCovarianceFromRtn(rtn));
         return CovarianceChecks.Validate(values, 6, "The remediated covariance", out _) == null
             ? values
             : CovarianceChecks.RemediateByEigenvalueClipping(values, 6);

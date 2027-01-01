@@ -46,7 +46,9 @@ during the search, in this order:
    not finite: the analysis does not throw, it holds that covariance in RTN as before 10.2.0-preview-1), and for every
    participant when `CovariancePropagation` is `CovariancePropagationOptions.None` (null before 11.0.0, which throws since). The
    covariance of the initial `StateVector` is rotated into RTN with the initial state, then back into the inertial frame
-   with the state at TCA. It is **not propagated**: its shape relative to the orbit is kept, its size does not grow. Its
+   with the state at TCA, the RTN axes those of the inertial velocity in both, so an initial state in a rotating frame (that
+   of a CDM in `ITRF`) gives the same probability as in ICRF ([#1129](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1129); 17 % low on the
+   encounter of NASA's example before 13.10.0). It is **not propagated**: its shape relative to the orbit is kept, its size does not grow. Its
    age is reported, and `EncounterQualityFlags.StaleCovarianceUsed` is raised beyond
    `ConjunctionAnalysisOptions.StaleCovarianceThreshold` (60 s by default).
 4. **None**: `MissingProtectedCovariance` or `MissingSecondaryCovariance`, and `CovarianceUnavailable` when both are

@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.10.0
 
-Not published yet. Changes since 13.9.0: an object has an area for the air and another for the Sun. No result changes for a spacecraft given one area, and no public member is removed or renamed.
+Not published yet. Changes since 13.9.0: an object has an area for the air and another for the Sun, and a state in a frame that turns with the Earth, as some alerts give it, gives the right probability of collision. No other result changes for a spacecraft given one area, and no public member is removed or renamed.
 
 **Added**
 
@@ -69,9 +69,15 @@ Not published yet. Changes since 13.9.0: an object has an area for the air and a
 - **An OPM with two different areas gives a spacecraft** ([#805](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/805)): `Opm.ToSpacecraft` takes `DRAG_AREA` for the drag and `SOLAR_RAD_AREA` for the radiation, where two different values threw `InvalidOperationException`; one alone still serves both; [OPM](../reference/opm.md#conversion).
 - **The messages written give each area under its keyword**: `SOLAR_RAD_AREA` of an OPM, `AREA_SRP`, `CR_AREA_OVER_MASS` and the `CSRP_*` rows of a CDM are from `SolarRadiationArea`; [CDM](../reference/cdm.md#mass-and-area-to-mass-ratios).
 
+**Fixed**
+
+- **The probability of collision of a state in a frame that turns with the Earth** ([#1129](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1129)): with the state that `Cdm.ToStateVector` gives for a CDM in `ITRF`, and its covariance held in RTN, `Analyze`, `AnalyzeAll` and `Screen` gave a wrong probability with no error, 1.335e-4 for the 1.601e-4 that NASA publishes for its example, now found; the same states in ICRF, and `Cdm.ToEncounter`, were right; [Conjunction Assessment](../reference/conjunction-assessment.md).
+- **The RTN axes and the two-body motion of such a state** ([#1129](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1129)): `CreateRtnRotation`, `ToRtn`, `FromRtn`, `RotateCovarianceToRtn`, `RotateCovarianceFromRtn`, `WithRemediatedCovariance` and `ToStateVector(Time)` of a `StateVector` in a rotating frame take its inertial velocity, where they took the velocity relative to that frame (187 km off after 600 s in low orbit); a state in an inertial frame, and every numerical propagation, which takes no other, bit for bit as before; [State Vector](../reference/state-vector.md).
+
 **Known limitations**
 
 - Those of [13.9.0](#1390).
+- The orbital elements of a state in a rotating frame come from its relative velocity ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131)), and `AnalyzeAll` on two propagations in different inertial frames mixes them ([#1132](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1132)): give the states in `Frame.ICRF`.
 
 ### 13.9.0
 
