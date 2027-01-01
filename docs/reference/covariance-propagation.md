@@ -204,7 +204,7 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
   moved by 1e-5 m (the CI of [#467](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/467)). Since
   #904 those elements are measured against their 3×3 block, not against atol alone; the rule stays for the noise of a
   block itself, which no smaller step lowers either. The
-  state is never accepted above its tolerance: the step accepted is the one Hipparchus, Orekit and GMAT take, which keep
+  state is never accepted above its tolerance: the step accepted is the one Hipparchus, GMAT and another reference tool take, which keep
   Φ out of the step control. Φ of such a start stays within 1.2e-7 of central differences of whole propagations at
   1e-14, the resolution of that reference, and within 1.4e-10 of Φ at 1e-14 on the steps of the state (Linux x64,
   Windows x64 and macOS arm64, CI run 44225490669; starts one ulp apart reach 2.3e-10 on Linux x64, the noise of two
@@ -395,8 +395,8 @@ table; the figures of 12.0.0 are measured before the release.
 
 **Where the time of R2 goes** ([#972](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/972)).
 With drag, the variational equations cost more, relative to the state alone, than without it (R4): 6.10 times against
-3.18 in the measurement of the issue (12.0.0, AMD Ryzen 7 5800X), where Orekit 14.0 takes 4.72 and 3.00 times, while the
-library stays 2.4 and 6.4 times faster than Orekit in absolute time. The time goes to the gradient of the density, not to
+3.18 in the measurement of the issue (12.0.0, AMD Ryzen 7 5800X), where another reference tool takes 4.72 and 3.00 times, while the
+library stays 2.4 and 6.4 times faster than that tool in absolute time. The time goes to the gradient of the density, not to
 ∂a/∂v: ∂a/∂v is analytic and reads the density of the state once, and that density comes in the same call of
 NRLMSISE-00 as the four altitudes of ∂ρ/∂h (#956). ∂ρ/∂φ and ∂ρ/∂λ, the central differences along the meridian and the
 parallel of the [density gradient](covariance-propagation-provenance.md#density-gradient-step), take four more
@@ -417,9 +417,9 @@ with a 300 km perigee); with a forward difference in each horizontal direction f
 evaluations instead of four), the run takes 14 % to 16 % less time, ∇ρ moves from within 1.5e-12 to 8.2e-12 of Ridders'
 derivative to 3.3e-8 of itself at 400 km (median; 9.5e-7 at most at 800 km), and Φ by 1.2e-8 on R2 and 8.6e-9 on R5 for
 a step of 1e-5 |r|, while a step small enough to bring the truncation down to the rounding breaks the smoothness that
-the step control of `IncludeInStepControl` needs in dense air (`DensityGradientNoiseTests`, `DenseAirStepControlTests`). Orekit 14.0 by
-default differentiates the density forward by 1 m along each Cartesian axis, four evaluations
-(`AbstractDragForceModel.getGradientDensityWrtStateUsingFiniteDifferences`); that scheme in the library costs 3.4 to 4.0
+the step control of `IncludeInStepControl` needs in dense air (`DensityGradientNoiseTests`, `DenseAirStepControlTests`). The other tool by
+default differentiates the density forward by 1 m along each Cartesian axis, four evaluations;
+that scheme in the library costs 3.4 to 4.0
 times the state alone on R2 and moves Φ by 3.7e-7 to 5.2e-7, ten times what the central differences of whole
 propagations resolve (`StmValidationTests`). The library keeps its gradient (decided by S. Guillet, 2026-12-14).
 

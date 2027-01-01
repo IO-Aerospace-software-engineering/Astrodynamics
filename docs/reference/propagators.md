@@ -710,7 +710,7 @@ the Sun, solar radiation pressure and NRLMSISE-00 drag:
 | GEO | 0.03 m | 0.15 m |
 | Eccentric (e = 0.72) | 0.11 m | 0.05 m |
 
-Orekit 13.1.9 agrees within 10 cm without drag; [Validation](../guides/validation.md#the-propagation-back-in-time) gives its
+Another independent reference tool agrees within 10 cm without drag; [Validation](../guides/validation.md#the-propagation-back-in-time) gives its
 figures, with drag too.
 
 **The tolerance.** Back then forwards over the same 7 days, the error of the integrator adds in both directions. In LEO the

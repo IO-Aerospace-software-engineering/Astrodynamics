@@ -124,8 +124,8 @@ The SANA NDM/XML 4.0.0 qualified master, which declares `ndm` and `cdm` in no na
 root was in the namespace too (`<ndm xmlns="urn:ccsds:schema:ndmxml">`,
 [#615](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/615)), which that master rejects at the
 root ("No matching global declaration available for the validation root"); `Cdm.Load` and `Cdm.Parse`, schema check
-included, still accept that form. A reader that matches local names reads both. Orekit (13.1.9) does not: it takes
-neither the prefix `ndm:` nor the `ndm` that wraps the message, so give it the [text form](#the-text-form-kvn).
+included, still accept that form. A reader that matches local names reads both. Not every reader does: one of the tools tried takes
+neither the prefix `ndm:` nor the `ndm` that wraps the message, so give such a reader the [text form](#the-text-form-kvn).
 
 ### The text form (KVN)
 
@@ -158,7 +158,7 @@ the line of the text. Blanks around a line and around `=`, blank lines, the thre
 accepted; so is a `COMMENT` anywhere, which goes to the block of the next keyword, and several messages one after the
 other, which `LoadAll` and `ParseAll` read. `CdmParseException` names the line of:
 
-- a keyword that is not one of the CDM 1.0 (`COVARIANCE_SOURCE` and `CLASSIFICATION`, which Orekit reads, are not of it);
+- a keyword that is not one of the CDM 1.0 (`COVARIANCE_SOURCE` and `CLASSIFICATION`, which some readers accept, are not of it);
 - a keyword given twice or out of its order, which the standard fixes;
 - a unit other than the one of its keyword (`[km]` for `MISS_DISTANCE`), or a unit where there is none;
 - a control character.
@@ -172,9 +172,9 @@ characters at most in a line, 16 digits at most in a number. So:
 - a character outside ASCII, a text longer than a line or an empty mandatory text throws `InvalidOperationException` naming the
   keyword, and nothing is written: the XML form holds them.
 
-Orekit 13.1.9 reads the texts written from the 20 CDMs tried (the six of the conformance suite and 14 of Orekit's own test files), and gives
+Another independent reference tool reads the texts written from the 20 CDMs tried (the six of the conformance suite and 14 of that tool's own test files), and gives
 for each the same keywords, texts and numbers to 1e-15 as from the document it comes from
-(`tools/oem_reference/orekit_cdm.py`). The conformance runner reads the six CDMs of the suite in their two forms, which give the same values to
+(`tools/oem_reference`). The conformance runner reads the six CDMs of the suite in their two forms, which give the same values to
 the bit ([Lot 6](../guides/validation.md#lot-6-conjunctions-pc-cdm-and-the-state-transition-matrix)). No operator nor screening service has received one yet.
 
 ## Instance Methods
@@ -268,7 +268,7 @@ For a participant whose covariance was propagated (`CovarianceSource.Propagated`
   `SectionalArea` for Cd and `SolarRadiationArea` for Cr, m the total mass at TCA. Cd and Cr are independent consider parameters: `CSRP_DRG` is 0 when both are;
 - `GRAVITY_MODEL` (`EGM2008: nD nO` for the Earth's harmonics to degree and order n evaluated with the constants of
   EGM2008, its default; `GEOPOTENTIAL: nD nO` for harmonics evaluated with other constants, given to
-  `GeopotentialModelParameters` or those of another body; `POINT-MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers, Orekit among them, require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
+  `GeopotentialModelParameters` or those of another body; `POINT-MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
   `US STANDARD ATMOSPHERE 1976`, `MARS STANDARD ATMOSPHERE`, `NONE` without drag), `N_BODY_PERTURBATIONS` (the third
   bodies, `NONE` without any) and `SOLAR_RAD_PRESSURE` (`YES` or `NO`, whatever the `SolarRadiationCoefficient` of the
   spacecraft) describe the forces the propagation actually used. The library

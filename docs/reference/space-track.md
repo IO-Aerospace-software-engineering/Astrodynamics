@@ -216,8 +216,8 @@ on the observations behind an alert. An alert that passes one says less than its
 
 ## What was checked
 
-- **Orekit 13.1.9 and ccsds-ndm 3.1.1** read the trajectories written with the two choices above: a day of a LEO, a GEO and an HEO in
-  `EME2000`, three burns, a covariance for each of the 1459 states. The states read by Orekit, at the dates and between them, are those
+- **Another independent reference tool and ccsds-ndm 3.1.1** read the trajectories written with the two choices above: a day of a LEO, a GEO and an HEO in
+  `EME2000`, three burns, a covariance for each of the 1459 states. The states read by the first, at the dates and between them, are those
   of the propagation within 0.06 mm (`tools/oem_reference`).
 - **The files of the service.** Its two examples of a notification are read and written again with the same values, each one missing
   `USER_DEFINED_NORAD_CAT_ID`, which the handbook wants; the comments of its two examples of an alert, published in JSON and put in the

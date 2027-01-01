@@ -27,7 +27,7 @@ public class SolarRadiationPressure : ForceBase
     /// <remarks>
     /// a = L / (4π c d²) Cr (A/m) (1 − ν) ρ̂, ρ the position of the spacecraft relative to the Sun, d = |ρ|, L the nominal
     /// solar luminosity of IAU 2015 Resolution B3 (<see cref="Constants.SolarMeanRadiativeLuminosity"/>): a flux of
-    /// 1361.1664654085755 W/m² at 1 au. Orekit's and GMAT's defaults, 4.56e-6 N/m² at 149597870000 m and 1367 W/m² at
+    /// 1361.1664654085755 W/m² at 1 au. The defaults of another reference tool and of GMAT, 4.56e-6 N/m² at 149597870000 m and 1367 W/m² at
     /// 149597870.691 km, are 0.4325 % and 0.4286 % larger; the library keeps the IAU value (#969, decided by S. Guillet,
     /// 2026-12-14).
     /// </remarks>
@@ -73,7 +73,7 @@ public class SolarRadiationPressure : ForceBase
     /// RK7(8) across a contact loses its order and its error estimate, and its error depends on where the contact falls
     /// in the step. The adaptive RK7(8) ends its steps at the zeros of these functions (Hairer, Nørsett and Wanner,
     /// <i>Solving Ordinary Differential Equations I</i>, §II.6; Gear and Østerby, ACM TOMS 10(1), 1984; the eclipse
-    /// detectors Orekit's solar radiation pressure gives its integrator; confirmed by S. Guillet, 2026-12-04).
+    /// detectors another reference tool's solar radiation pressure gives its integrator; confirmed by S. Guillet, 2026-12-04).
     /// </remarks>
     internal override void EvaluateSwitchingFunctions(StateVector stateVector, Span<double> values)
     {
