@@ -19,6 +19,7 @@ using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 using Xunit;
 using Xunit.Abstractions;
+using IO.Astrodynamics.Physics;
 using TimeSystem_Time = IO.Astrodynamics.TimeSystem.Time;
 
 namespace IO.Astrodynamics.Tests.Frame;
@@ -210,8 +211,8 @@ public class EarthOrientationSettingTests
             "    2    0   -0.484165143790815D-03    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    1    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    2    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n";
-        return GeopotentialModelParameters.ForEarth(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2,
-            IO.Astrodynamics.Physics.TideSystem.TideFree, new GravitationalParameter(gm, TimeScale.TT), 6378136.3).WithoutTides();
+        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, PlanetsAndMoons.Earth,
+            Frames.Frame.ITRF93, new GravitationalParameter(gm, TimeScale.TT), 6378136.3, SolidTide.None);
     }
 
     [Fact]

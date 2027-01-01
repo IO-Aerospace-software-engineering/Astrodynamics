@@ -1075,6 +1075,14 @@ error after 1, 3, 5 and 7 days:
 The factor that fits a week says the same: it goes from 0.96 to 1.87 on 90 % of the weeks without these forces, whose part it took,
 and from 1.24 to 2.18 with them, less spread for its size.
 
+### The Tide Of The Moon And Of Mars, Against GMAT
+
+Since 14.0.0 the gravity model of any body computes [its tide](../reference/force-models.md#the-tides-of-a-body) from its Love
+number. Three orbits about the Moon over 7 days and two about Mars over 3 days were computed by the library and by GMAT R2026a, with
+the tide and without it: the tide moves them by 31 to 171 m and by 0.13 to 1.05 m, and the library and GMAT agree on what it does
+within 1.1 mm and 6.4 mm ([`tools/solid_tide_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/solid_tide_reference),
+`SolidTideLoveReferenceTests`). No measured orbit about these bodies has been compared yet.
+
 ### The GM Of The Earth On The Measured Orbit
 
 Since 14.0.0 the Earth has [the GM of a geocentric orbit](../reference/celestial-bodies.md#the-gm-of-a-body), the TT

@@ -1,37 +1,41 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
+using System;
+using System.Collections.Generic;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Physics;
-using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Propagator;
 
 /// <summary>
-/// The Moon and the Sun, which raise the tides of the Earth, in the ephemeris cache of a propagation: their points and their
-/// GM, resolved once per cache and immutable, as <see cref="PropagationEphemerisCache.BodyPoints"/>.
+/// The bodies that raise the tide of a body, in the ephemeris cache of a propagation: their points and their GM, resolved once
+/// per cache and immutable, as <see cref="PropagationEphemerisCache.BodyPoints"/>.
 /// </summary>
 internal sealed class TideRaisers
 {
-    private readonly PropagationEphemerisCache.BodyPoints _moon;
-    private readonly PropagationEphemerisCache.BodyPoints _sun;
+    private readonly (PropagationEphemerisCache.BodyPoints First, PropagationEphemerisCache.BodyPoints Second, Vector128<double> GM)[] _pairs;
 
-    // The Earth, where the cache is about another origin (the barycentre of the solar system); null about the Earth
-    private readonly PropagationEphemerisCache.BodyPoints _earth;
+    // The body itself, where the cache is about another origin (the barycentre of the solar system); null about the body
+    private readonly PropagationEphemerisCache.BodyPoints _origin;
 
     /// <param name="cache">The cache.</param>
-    /// <param name="earth">The body whose tides they raise.</param>
-    internal TideRaisers(PropagationEphemerisCache cache, CelestialItem earth)
+    /// <param name="body">The body whose tide they raise.</param>
+    /// <param name="raisers">The bodies that raise it.</param>
+    internal TideRaisers(PropagationEphemerisCache cache, CelestialItem body, IReadOnlyList<CelestialItem> raisers)
     {
         Cache = cache;
-        bool held = cache.TryGetBody(PlanetsAndMoons.Moon.NaifId, Aberration.None, out _moon);
-        held &= cache.TryGetBody(Stars.Sun.NaifId, Aberration.None, out _sun);
-        held &= cache.Observer.NaifId == earth.NaifId || cache.TryGetBody(earth.NaifId, Aberration.None, out _earth);
-        AreHeld = held;
-        if (held)
+        _pairs = new (PropagationEphemerisCache.BodyPoints, PropagationEphemerisCache.BodyPoints, Vector128<double>)[TideRaiserPair.Count(raisers)];
+        bool held = cache.Observer.NaifId == body.NaifId || cache.TryGetBody(body.NaifId, Aberration.None, out _origin);
+        for (int i = 0; i < _pairs.Length; i++)
         {
-            MoonGM = PlanetsAndMoons.MoonBody.EphemerisGM;
-            SunGM = Stars.SunBody.EphemerisGM;
+            var (first, second, gm) = TideRaiserPair.Of(raisers, i);
+            held &= cache.TryGetBody(first.NaifId, Aberration.None, out var firstPoints);
+            held &= cache.TryGetBody(second.NaifId, Aberration.None, out var secondPoints);
+            _pairs[i] = (firstPoints, secondPoints, gm);
         }
+
+        AreHeld = held;
     }
 
     /// <summary>The cache they are read from.</summary>
@@ -40,19 +44,17 @@ internal sealed class TideRaisers
     /// <summary>Whether the cache holds them; otherwise they are read from the data provider.</summary>
     internal bool AreHeld { get; }
 
-    /// <summary>The GM of the Moon as an attracting body, in m³/s².</summary>
-    internal double MoonGM { get; }
-
-    /// <summary>The GM of the Sun, likewise.</summary>
-    internal double SunGM { get; }
-
     /// <summary>
-    /// Their positions from the centre of the Earth, in the frame of the cache, at a time of
-    /// <see cref="PropagationEphemerisCache.SecondsOf"/>.
+    /// Their positions from the centre of the body, in the frame of the cache, at a time of
+    /// <see cref="PropagationEphemerisCache.SecondsOf"/>, in <paramref name="raisers"/>, one place for each pair.
     /// </summary>
-    internal TideRaiserPositions Read(in Time epoch, double seconds)
+    internal void Read(in Time epoch, double seconds, Span<TideRaiserPair> raisers)
     {
-        var positions = Cache.GetPositions(_moon, _sun, epoch, seconds);
-        return _earth == null ? positions : positions - Cache.GetPositions(_earth, _earth, epoch, seconds);
+        for (int i = 0; i < _pairs.Length; i++)
+        {
+            ref readonly var pair = ref _pairs[i];
+            var positions = Cache.GetPositions(pair.First, pair.Second, pair.GM, epoch, seconds);
+            raisers[i] = _origin == null ? positions : positions.From(Cache.GetPositions(_origin, _origin, default, epoch, seconds));
+        }
     }
 }

@@ -554,11 +554,8 @@ public class PropagationCaseTests
         var body = (CelestialBody)propagationCase.Bodies.Single();
         var state = propagationCase.Spacecraft.InitialOrbitalParameters.ToStateVector();
         var expected = new CelestialBody(body.NaifId, Frames.Frame.ICRF, state.Epoch,
-            centralBody == "Earth"
-                ? GeopotentialModelParameters.ForEarth(Path.Combine(data, model), 20, TideSystem.TideFree,
-                    new GravitationalParameter(gm, TimeScale.TT), radius).WithoutTides()
-                : new GeopotentialModelParameters(Path.Combine(data, model), 20, body, new Frames.Frame(frame),
-                    new GravitationalParameter(gm, TimeScale.TDB), radius),
+            new GeopotentialModelParameters(Path.Combine(data, model), 20, body, new Frames.Frame(frame),
+                new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB), radius, SolidTide.None),
             gravitationalParameter: new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB));
         Assert.Equal(expected.EvaluateGravitationalAcceleration(state), body.EvaluateGravitationalAcceleration(state));
         Assert.Equal(new[] { model }, GeopotentialFieldCatalog.Fields.Where(f => f.BodyNaifId == body.NaifId).Select(f => f.Model));

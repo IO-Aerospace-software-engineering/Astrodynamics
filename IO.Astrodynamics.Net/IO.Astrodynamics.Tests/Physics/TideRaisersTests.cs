@@ -1,6 +1,7 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
@@ -18,6 +19,8 @@ public class TideRaisersTests
 {
     private static readonly TimeSystem.Time Start = new(new DateTime(2025, 3, 5), TimeScale.TDB);
 
+    private static readonly CelestialItem[] MoonAndSun = [PlanetsAndMoons.MoonBody, Stars.SunBody];
+
     public TideRaisersTests() => TestKernels.EnsureSolarSystem();
 
     private static PropagationEphemerisCache Cache(ILocalizable observer, params CelestialItem[] bodies) =>
@@ -29,6 +32,7 @@ public class TideRaisersTests
     {
         // Arrange
         var random = new Random(20270101);
+        var gm = Vector128.Create(4.9e12, 1.3e20);
         double Next() => random.NextDouble() - 0.5;
         for (int i = 0; i < 500; i++)
         {
@@ -37,7 +41,7 @@ public class TideRaisersTests
             var rotation = new Quaternion(Next(), Next(), Next(), Next()).Normalize();
 
             // Act
-            var turned = new TideRaiserPositions(moon, sun).Rotate(rotation);
+            var turned = new TideRaiserPair(moon, sun, gm).Rotate(rotation);
 
             // Assert
             AssertAre(moon.Rotate(rotation), sun.Rotate(rotation), turned);
@@ -54,11 +58,13 @@ public class TideRaisersTests
     {
         // Arrange
         var cache = Cache(PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody, Stars.SunBody);
-        var raisers = new TideRaisers(cache, PlanetsAndMoons.EarthBody);
+        var raisers = new TideRaisers(cache, PlanetsAndMoons.EarthBody, MoonAndSun);
         var epoch = Start.AddSeconds(seconds);
 
         // Act
-        var positions = raisers.Read(epoch, cache.SecondsOf(epoch));
+        var read = new TideRaiserPair[1];
+        raisers.Read(epoch, cache.SecondsOf(epoch), read);
+        var positions = read[0];
 
         // Assert
         Assert.True(raisers.AreHeld);
@@ -73,19 +79,21 @@ public class TideRaisersTests
         // Arrange
         var barycentre = Barycenters.SolarSystemBarycenter;
         var cache = Cache(barycentre, PlanetsAndMoons.MoonBody, Stars.SunBody, PlanetsAndMoons.EarthBody);
-        var raisers = new TideRaisers(cache, PlanetsAndMoons.EarthBody);
+        var raisers = new TideRaisers(cache, PlanetsAndMoons.EarthBody, MoonAndSun);
         var epoch = Start.AddSeconds(5025.3);
 
         // Act
-        var positions = raisers.Read(epoch, cache.SecondsOf(epoch));
+        var read = new TideRaiserPair[1];
+        raisers.Read(epoch, cache.SecondsOf(epoch), read);
+        var positions = read[0];
 
         // Assert: the centimetre on 4e8 m and on 1.5e11 m, where the tide needs 1e-6
         var moon = PlanetsAndMoons.MoonBody.GetEphemeris(epoch, PlanetsAndMoons.EarthBody).Position;
         var sun = Stars.SunBody.GetEphemeris(epoch, PlanetsAndMoons.EarthBody).Position;
         Assert.InRange((new Vector3(positions.X[0], positions.Y[0], positions.Z[0]) - moon).Magnitude(), 0.0, 1e-2);
         Assert.InRange((new Vector3(positions.X[1], positions.Y[1], positions.Z[1]) - sun).Magnitude(), 0.0, 1e-2);
-        Assert.False(new TideRaisers(Cache(barycentre, PlanetsAndMoons.MoonBody, Stars.SunBody), PlanetsAndMoons.EarthBody).AreHeld);
-        Assert.False(new TideRaisers(Cache(PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody), PlanetsAndMoons.EarthBody).AreHeld);
+        Assert.False(new TideRaisers(Cache(barycentre, PlanetsAndMoons.MoonBody, Stars.SunBody), PlanetsAndMoons.EarthBody, MoonAndSun).AreHeld);
+        Assert.False(new TideRaisers(Cache(PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody), PlanetsAndMoons.EarthBody, MoonAndSun).AreHeld);
     }
 
     /// <summary>
@@ -124,7 +132,7 @@ public class TideRaisersTests
         }
     }
 
-    private static void AssertAre(in Vector3 moon, in Vector3 sun, in TideRaiserPositions positions)
+    private static void AssertAre(in Vector3 moon, in Vector3 sun, in TideRaiserPair positions)
     {
         Assert.Equal(moon, new Vector3(positions.X[0], positions.Y[0], positions.Z[0]));
         Assert.Equal(sun, new Vector3(positions.X[1], positions.Y[1], positions.Z[1]));

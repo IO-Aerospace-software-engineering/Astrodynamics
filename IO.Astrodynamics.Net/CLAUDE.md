@@ -480,7 +480,7 @@ var low = earth.GetAtmosphere(10000.0);  // U.S. Standard Atmosphere 1976: an al
 **Model Selection Guidelines**
 - Use `EarthStandardAtmosphere` for quick calculations without time-dependent effects (the mean 1976 standard, to 1000 km)
 - Use `Nrlmsise00Model` for accurate high-altitude modeling, time-varying conditions, or space weather effects
-- `CelestialBody.GetAtmosphere(context)` reads the body's model; an Earth without one takes NRLMSISE-00 at nominal space weather with a full context, the U.S. Standard Atmosphere 1976 otherwise (an altitude only, a partial context); a null context, or another body without a model, gives NaN, 0 and 0
+- `CelestialBody.GetAtmosphere(context)` reads the body's model; an Earth without one takes NRLMSISE-00 at nominal space weather with a full context, the U.S. Standard Atmosphere 1976 otherwise (an altitude only, a partial context), and Mars `MarsStandardAtmosphere` (14.0.0); a null context, or a body without a model other than the Earth and Mars, gives NaN, 0 and 0
 - Use `MarsStandardAtmosphere` for preliminary Mars mission analysis: entry below about 100 km, and orbit lifetime and aerobraking at the level of a global mean (within 0.94 to 2.2 of the Mars Climate Database from 140 to 400 km, its cases 0.32 to 7.5 times), with the solar input of the mission
 
 ### Geopotential Gravity Model
@@ -534,7 +534,7 @@ The `IO.Astrodynamics.Propagator.Forces` namespace provides configurable perturb
 
 ```csharp
 // Atmospheric drag reads the body's atmosphere: its model, or NRLMSISE-00 at nominal space weather for an Earth without
-// one; another body without a model throws (#674)
+// one (MarsStandardAtmosphere for Mars); any other body without a model throws (#674)
 var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
     geopotentialParams, new EarthStandardAtmosphere());
 var drag = new AtmosphericDrag(spacecraft, earth);
@@ -542,7 +542,7 @@ var drag = new AtmosphericDrag(spacecraft, earth);
 
 In a propagation the central body takes part whether or not it is listed, with the observer's models; listed bodies of
 one NAIF identifier must have the same models (`ArgumentException` otherwise); drag about a central body other than the
-Earth and the Sun without a model throws `InvalidOperationException`, and about the Sun (SSB mode) comes from the listed
+Earth, Mars and the Sun without a model throws `InvalidOperationException`, and about the Sun (SSB mode) comes from the listed
 bodies with an atmosphere; an Earth always has one (NRLMSISE-00 nominal without a model), listed or central. A force-building path rejects an integrator that holds forces or was already used, and every entry
 rejects a step of zero or less.
 
@@ -930,11 +930,11 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Legendre functions use geodesy normalization without Condon-Shortley phase
    - The model file starts at degree 2; degrees 0 and 1 are handled as zeros internally; a field of degree 0 or 1 is the point mass of its central term in the frame of the state, without the body's orientation
    - A degree above the model file throws `ArgumentOutOfRangeException` (`maxDegrees`), a file missing a harmonic (n, m) with 2 ≤ n ≤ degree `ArgumentException`, when the body or the field is built (#689)
-   - A model of the Earth computes the solid Earth and pole tides (14.0.0), `WithoutTides()` removes them; `ForEarth(path, degree, tideSystem, gm, radius)` for another model of the Earth; `PropagationOptions.RelativisticCorrection` adds relativity, off by default
+   - A model of the Earth computes the solid Earth and pole tides (14.0.0), `WithoutTides()` removes them; a model file of any body takes its tide last, `SolidTide.FromLoveNumber(k2, TideSystem.TideFree, bodies)`, `SolidTide.Iers2010(tideSystem)` for the Earth, or `SolidTide.None`; `PropagationOptions.RelativisticCorrection` adds relativity, off by default
    - The harmonics take the constants of the model (#410): EGM2008's GM 3.986004415e14 m³/s² (TT) and radius 6378136.3 m for `Egm2008`, or those given with a file, as its body and its axes (#1136); the central term takes the one GM of the body, `CelestialItem.GM`: 3.986004415e14 m³/s² (TT) for the Earth, the kernels' for another body, or the one given (`gravitationalParameter:`)
 12. **Force Models (Drag & SRP)**: When working with atmospheric drag or solar radiation pressure:
    - Default drag coefficient (Cd) is **2.2** (free-molecular flow for satellites), not 0.3
-   - Drag reads the central body's atmosphere: an Earth without a model takes NRLMSISE-00 at nominal space weather; another central body needs a model (#674)
+   - Drag reads the central body's atmosphere: an Earth without a model takes NRLMSISE-00 at nominal space weather, Mars `MarsStandardAtmosphere` (14.0.0); another central body needs a model (#674); no drag beyond the sphere of influence of the body
    - Atmospheric drag uses **atmosphere-relative velocity** (body-centered velocity minus co-rotation)
    - SRP includes **Cr coefficient** from `Spacecraft.SolarRadiationCoefficient` (default 1.0; typically 1.0 to 2.0, finite and not negative)
    - SRP uses **continuous shadow fraction** (partial/annular eclipses reduce SRP proportionally); the adaptive RK7(8) ends a step at each shadow contact, the zeros of c − (a + b) and c − |a − b| per occulting body, so that no step holds one but within 1 ms of its ends, a contact passed twice within one step and the crossing of two shadows (#445; fixed step and Velocity-Verlet unchanged)

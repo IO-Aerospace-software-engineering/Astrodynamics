@@ -15,6 +15,8 @@ using IO.Astrodynamics.Ssa;
 using IO.Astrodynamics.Tests.Propagators.Variational;
 using Xunit;
 using Xunit.Abstractions;
+using IO.Astrodynamics.Physics;
+using IO.Astrodynamics.TimeSystem;
 using Matrix = IO.Astrodynamics.Math.Matrix;
 
 namespace IO.Astrodynamics.Tests.SSA;
@@ -562,7 +564,7 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
             Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0))));
     }
 
-    /// <summary>EARTH_TIDES says whether the gravity model of the Earth has its tides, NO for another body.</summary>
+    /// <summary>EARTH_TIDES says whether the gravity model of the Earth has its tides, NO for another body, whose tide is not that of the Earth.</summary>
     [Fact]
     public void CdmForceModel_SaysWhetherTheTidesWereComputed()
     {
@@ -580,6 +582,9 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
         Assert.False(TidesOf(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(8).WithoutTides()));
         Assert.False(TidesOf(PlanetsAndMoons.Earth, null));
         Assert.False(TidesOf(PlanetsAndMoons.Moon, Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0)));
+        Assert.False(TidesOf(PlanetsAndMoons.Moon, new GeopotentialModelParameters(Body.GeopotentialTestModels.To70Path, 4, PlanetsAndMoons.Moon,
+            new Frames.Frame("MOON_PA"), new GravitationalParameter(4.9e12, TimeScale.TDB), 1738000.0,
+            SolidTide.FromLoveNumber(0.024, TideSystem.TideFree, PlanetsAndMoons.EarthBody))));
     }
 
     private sealed class TestAtmosphere : IAtmosphericModel

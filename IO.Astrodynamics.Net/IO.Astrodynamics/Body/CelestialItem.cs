@@ -626,6 +626,11 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         }
     }
 
+    // Whether a gravity model is in the axes that the data provider gives this body: its field is then computed in the body-fixed
+    // frame of the body, which the application may have set more precisely (CelestialBody.Frame)
+    private bool IsOwnFrame(Frame frame) =>
+        frame is null || string.Equals(frame.Name, (_deferred == null ? ExtendedInformation : Resolved.Information)?.FrameName, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// The gravitational field of this body: the point mass, or the geopotential of <paramref name="parameters"/>, a model of
     /// this body (<see cref="RequireOwnModel"/>), its harmonics with the constants and the axes of the model, the central term
@@ -642,7 +647,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         // in the seconds of the system of the body
         return new GeopotentialGravitationalField(parameters.ModelReader, parameters.GeopotentialDegree,
             parameters.GravitationalParameter.In(ReferenceSystem.TimeArgumentOf(this).Scale).Value, parameters.ReferenceRadius, gm,
-            parameters.ModelName, parameters.Frame, parameters.HasTides ? parameters.TideSystem : null);
+            parameters.ModelName, IsOwnFrame(parameters.Frame) ? null : parameters.Frame, parameters.Tide);
     }
 
     /// <summary>

@@ -50,9 +50,7 @@ public sealed record GeopotentialField(
         var path = Path.Combine(dataPath, Model);
         SuiteDataFile.EnsureContent(path);
         // The references of the suite have no tides: the static field of the file
-        return Body.NaifId == PlanetsAndMoons.Earth.NaifId
-            ? GeopotentialModelParameters.ForEarth(path, degree, TideSystem.TideFree, GravitationalParameter, ReferenceRadius).WithoutTides()
-            : new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius);
+        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius, SolidTide.None);
     }
 }
 

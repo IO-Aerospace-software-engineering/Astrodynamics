@@ -167,8 +167,8 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
 | `AtmosphericDrag`, `SolarRadiationPressure` | false | The forces of the flags of the constructors |
 | `AlbedoRadiationPressure`, `ThermalRadiationPressure` | false | The albedo and thermal radiation pressure of the central body, which needs the coefficients of its `CelestialBody` constructor: a coefficient of 0, the value of every predefined body, throws `ArgumentException`. Another body's goes through the constructor that takes an integrator with its forces |
 | `RelativisticCorrection` | false | The [relativistic correction](force-models.md#relativisticcorrection) to the attraction of the central body, 2 to 3 m a day in low orbit (14.0.0) |
-| `Geopotential` | null | The geopotential of the central body, with [the tides of the Earth](force-models.md#the-tides-of-the-earth) for a model of the Earth, a fallback: a body without a model takes it, a body with an equal model runs with it, a body with another model throws `ArgumentException` naming both; null, the body's ([Force Models](force-models.md#geopotential-model-parameters)) |
-| `Atmosphere` | null | The atmosphere of the central body's drag, the same fallback (an Earth without a model counts as not given: the option replaces its NRLMSISE-00 at nominal space weather; give it [the space weather of each day](force-models.md#the-space-weather-of-each-day)); about the Sun it throws |
+| `Geopotential` | null | The geopotential of the central body, with [its tide](force-models.md#the-tides-of-a-body), a fallback: a body without a model takes it, a body with an equal model runs with it, a body with another model throws `ArgumentException` naming both; null, the body's ([Force Models](force-models.md#geopotential-model-parameters)) |
+| `Atmosphere` | null | The atmosphere of the central body's drag, the same fallback (the atmosphere that the Earth and Mars have without a model counts as not given: the option replaces it; for the Earth, give [the space weather of each day](force-models.md#the-space-weather-of-each-day)); about the Sun it throws |
 | `CarryInitialState` | false | Whether a state of another date than the start of the window is propagated from its own date with every force, back and forwards; false moves it to the start by two-body motion ([A state inside the window](#a-state-inside-the-window); 13.8.0) |
 | `CovariancePropagation` | null (Auto) | The covariance options; Auto propagates the covariance of the initial orbital parameters under RK7(8) when it is given at the window start, or at any date with `CarryInitialState`, and says otherwise why in `GetCovariance`; an indefinite one throws, naming `StateVector.WithRemediatedCovariance()` and `CovariancePropagationOptions.None`, which turns it off ([Covariance Propagation](covariance-propagation.md#activation)) |
 
@@ -202,8 +202,8 @@ the default RK7(8): the tutorial's point-mass LEO day ends 974 km from the Keple
 
 `PropagationSolution.Options` holds the resolved settings of a run of these entry points, with no null left where a
 value applies: the third bodies of the run (the central body aside), the geopotential of the central body (null for a
-point mass), the atmosphere of its drag (`CelestialBody.Atmosphere`: its model, NRLMSISE-00 at nominal space weather for
-an Earth without one, or null), and the covariance options the run used (`CovariancePropagationOptions.None` when it
+point mass), the atmosphere of its drag (`CelestialBody.Atmosphere`: its model, the one the library knows for
+the Earth and for Mars without one, or null), and the covariance options the run used (`CovariancePropagationOptions.None` when it
 propagated none). Passed back to the same entry point, they repeat the run. A run of the other constructors has none.
 
 Each run builds the geopotential field of the central body from its model, over the coefficients the model reads once:
@@ -223,8 +223,8 @@ When the propagator builds the forces (the options constructor) the central body
 observer: it is inserted first when no listed body has its NAIF identifier (a run that lists it is unchanged), and a
 listed body of its identifier, or two listed bodies of one identifier, must have the same GM, radii, gravitational field
 and atmospheric model (`ArgumentException` otherwise). Drag is that of the central body's atmosphere, NRLMSISE-00 at
-nominal space weather for an Earth without a model, and of each other listed body with an atmosphere, an Earth always
-having one ([Force Models](force-models.md#atmosphericdrag)). A central body whose GM is not above 0, a body of the kernels whose
+nominal space weather for an Earth without a model, and of each other listed body with an atmosphere, the Earth and Mars
+always having one, within its sphere of influence ([Force Models](force-models.md#atmosphericdrag)). A central body whose GM is not above 0, a body of the kernels whose
 `BODYnnn_GM` the kernel pool lacks (no GM kernel such as NAIF's `gm_de440.tpc`), throws `ArgumentException`
 (`spacecraft`) naming it, on every constructor and so on every propagation path, before the integrator of an options
 constructor is built and claimed, after the claim of an integrator given to the constructor (decision 27, below), and

@@ -288,7 +288,7 @@ namespace ClaudeMdSamples
         {
             #region net:13
             // Atmospheric drag reads the body's atmosphere: its model, or NRLMSISE-00 at nominal space weather for an Earth without
-            // one; another body without a model throws (#674)
+            // one (MarsStandardAtmosphere for Mars); any other body without a model throws (#674)
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
                 geopotentialParams, new EarthStandardAtmosphere());
             var drag = new AtmosphericDrag(spacecraft, earth);

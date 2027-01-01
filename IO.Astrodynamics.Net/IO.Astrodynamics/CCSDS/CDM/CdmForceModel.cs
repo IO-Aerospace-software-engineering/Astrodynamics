@@ -7,6 +7,7 @@ using IO.Astrodynamics.Atmosphere;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Propagator.Forces;
 using IO.Astrodynamics.Propagator.Variational;
+using IO.Astrodynamics.SolarSystemObjects;
 
 namespace IO.Astrodynamics.Ccsds;
 
@@ -73,7 +74,7 @@ internal sealed record CdmForceModel(string GravityModel, string AtmosphericMode
 
         return new CdmForceModel(gravity, atmosphere, bodies.Count > 0 ? string.Join(", ", bodies) : "NONE",
             forces.OfType<SolarRadiationPressure>().Any(),
-            central?.Field is GeopotentialGravitationalField { HasTides: true });
+            centralId == PlanetsAndMoons.Earth.NaifId && central?.Field is GeopotentialGravitationalField { HasTides: true });
     }
 
     private static string AtmosphereName(IAtmosphericModel model) => model switch

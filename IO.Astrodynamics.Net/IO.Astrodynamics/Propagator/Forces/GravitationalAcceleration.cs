@@ -1,6 +1,7 @@
 ﻿using System;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using Vector3 = IO.Astrodynamics.Math.Vector3;
 
 namespace IO.Astrodynamics.Propagator.Forces;
@@ -101,7 +102,7 @@ public class GravitationalAcceleration : ForceBase
         }
     }
 
-    // The Moon and the Sun of the tides are read from the ephemeris cache of this force during an evaluation, and from the
+    // The bodies that raise the tide are read from the ephemeris cache of this force during an evaluation, and from the
     // data provider by an evaluation of the field outside a force
     private GeopotentialGravitationalField BeginTides()
     {
@@ -110,12 +111,12 @@ public class GravitationalAcceleration : ForceBase
             return null;
         }
 
-        field.TideBodies = CachedTideRaisers();
+        field.TideRaisers = CachedTideRaisers(field.Tide);
         return field;
     }
 
-    // The Moon and the Sun of the ephemeris cache, resolved once per cache, in one field as the points of the bodies (#956)
-    private TideRaisers CachedTideRaisers()
+    // The bodies that raise the tide, in the ephemeris cache, resolved once per cache, in one field as the points of the bodies (#956)
+    private TideRaisers CachedTideRaisers(SolidTide tide)
     {
         var cache = EphemerisCache;
         if (cache == null)
@@ -126,7 +127,7 @@ public class GravitationalAcceleration : ForceBase
         var held = _tideRaisers;
         if (held == null || !ReferenceEquals(held.Cache, cache))
         {
-            held = new TideRaisers(cache, CelestialItem);
+            held = new TideRaisers(cache, CelestialItem, tide.Raisers);
             _tideRaisers = held;
         }
 
@@ -137,7 +138,7 @@ public class GravitationalAcceleration : ForceBase
     {
         if (field != null)
         {
-            field.TideBodies = null;
+            field.TideRaisers = null;
         }
     }
 

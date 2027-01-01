@@ -254,34 +254,34 @@ internal sealed class PropagationEphemerisCache
     internal long Id => _id;
 
     /// <summary>
-    /// The interpolated positions of the Moon and the Sun of this cache at <paramref name="t"/>, the
-    /// <see cref="SecondsOf"/> of <paramref name="epoch"/>, in one pass: those of
-    /// <see cref="BodyPoints.GetPosition"/>.
+    /// The interpolated positions of two bodies of this cache at <paramref name="t"/>, the <see cref="SecondsOf"/> of
+    /// <paramref name="epoch"/>, in one pass: those of <see cref="BodyPoints.GetPosition"/>, with the
+    /// <paramref name="gm"/> given.
     /// </summary>
-    internal TideRaiserPositions GetPositions(BodyPoints moon, BodyPoints sun, in Time epoch, double t)
+    internal TideRaiserPair GetPositions(BodyPoints first, BodyPoints second, Vector128<double> gm, in Time epoch, double t)
     {
-        if (OutsideTheGrid(moon.Points, t))
+        if (OutsideTheGrid(first.Points, t))
         {
-            return new TideRaiserPositions(GetPosition(moon, epoch), GetPosition(sun, epoch));
+            return new TideRaiserPair(GetPosition(first, epoch), GetPosition(second, epoch), gm);
         }
 
-        var weights = Weights(moon.Points, t, out int startIdx);
-        var moonPoints = moon.Points.AsSpan(startIdx, InterpolationOrder);
-        var sunPoints = sun.Points.AsSpan(startIdx, InterpolationOrder);
+        var weights = Weights(first.Points, t, out int startIdx);
+        var firstPoints = first.Points.AsSpan(startIdx, InterpolationOrder);
+        var secondPoints = second.Points.AsSpan(startIdx, InterpolationOrder);
         var x = Vector128<double>.Zero;
         var y = Vector128<double>.Zero;
         var z = Vector128<double>.Zero;
         for (int i = 0; i < InterpolationOrder; i++)
         {
             double weight = weights[i];
-            ref readonly var m = ref moonPoints[i];
-            ref readonly var s = ref sunPoints[i];
-            x += Vector128.Create(m.Position.X, s.Position.X) * weight;
-            y += Vector128.Create(m.Position.Y, s.Position.Y) * weight;
-            z += Vector128.Create(m.Position.Z, s.Position.Z) * weight;
+            ref readonly var a = ref firstPoints[i];
+            ref readonly var b = ref secondPoints[i];
+            x += Vector128.Create(a.Position.X, b.Position.X) * weight;
+            y += Vector128.Create(a.Position.Y, b.Position.Y) * weight;
+            z += Vector128.Create(a.Position.Z, b.Position.Z) * weight;
         }
 
-        return new TideRaiserPositions(x, y, z);
+        return new TideRaiserPair(x, y, z, gm);
     }
 
     // The interpolated state of a body of this cache, the data provider's outside the grid (#626)

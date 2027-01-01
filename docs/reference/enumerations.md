@@ -296,8 +296,8 @@ A force model parameter: a column of the sensitivity Ψ, or a consider parameter
 ## TideSystem
 
 The treatment of the permanent tide in a geoid, the ISG keyword `tide system` (`GeoidModel.TideSystem`; see
-[Geoid](geoid.md#tide-systems)), and in a gravity model of the Earth, `TideFree` or `ZeroTide`
-(`GeopotentialModelParameters.ForEarth`; see [The tides of the Earth](force-models.md#the-tides-of-the-earth)).
+[Geoid](geoid.md#tide-systems)), and in the tide of a gravity model (`SolidTide.TideSystem`; see [The tides of a body](force-models.md#the-tides-of-a-body)):
+`TideFree` or `ZeroTide` for the Earth, `TideFree` with a Love number.
 
 | Value | Description |
 |-------|-------------|

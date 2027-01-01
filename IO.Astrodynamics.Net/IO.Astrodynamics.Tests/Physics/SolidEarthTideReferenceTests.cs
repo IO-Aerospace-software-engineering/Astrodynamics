@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
@@ -76,7 +77,7 @@ public class SolidEarthTideReferenceTests
         {
             // Act
             var epoch = Epoch.AddSeconds(Number(line[2]));
-            model.Evaluate(new TideRaiserPositions(Position(moon, epoch), Position(sun, epoch)), moon.GM / Gm, sun.GM / Gm,
+            model.Evaluate([new TideRaiserPair(Position(moon, epoch), Position(sun, epoch), Vector128.Create(moon.GM, sun.GM))], Gm,
                 Radius, epoch, axes, zeros, zeros, dC, dS);
 
             // Assert

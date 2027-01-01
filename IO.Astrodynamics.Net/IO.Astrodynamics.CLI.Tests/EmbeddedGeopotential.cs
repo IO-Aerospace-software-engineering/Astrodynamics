@@ -13,7 +13,8 @@ internal static class EmbeddedGeopotential
     internal static GeopotentialModelParameters OfDegree(int degree)
     {
         using var stream = typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt")!;
-        return GeopotentialModelParameters.ForEarth(stream, degree, IO.Astrodynamics.Physics.TideSystem.TideFree,
-            new GravitationalParameter(3.986004415e14, TimeScale.TT), 6378136.3);
+        return new GeopotentialModelParameters(stream, degree, IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.Earth,
+            IO.Astrodynamics.Frames.Frame.ITRF93, new GravitationalParameter(3.986004415e14, TimeScale.TT), 6378136.3,
+            IO.Astrodynamics.Physics.SolidTide.Iers2010(IO.Astrodynamics.Physics.TideSystem.TideFree));
     }
 }

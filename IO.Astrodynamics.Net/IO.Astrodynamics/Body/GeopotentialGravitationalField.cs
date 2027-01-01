@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using IO.Astrodynamics.Frames;
@@ -110,7 +111,7 @@ public class GeopotentialGravitationalField : GravitationalField
     /// 2 ≤ n ≤ <paramref name="maxDegrees"/>.</exception>
     internal GeopotentialGravitationalField(GeopotentialModelReader geopotentialModelReader, int maxDegrees,
         double? gravitationalParameter, double? referenceRadius, double bodyGravitationalParameter,
-        string modelName, Frame modelFrame = null, TideSystem? tides = null)
+        string modelName, Frame modelFrame = null, SolidTide tide = null)
     {
         ModelFrame = modelFrame;
         GravitationalParameter = gravitationalParameter;
@@ -134,14 +135,15 @@ public class GeopotentialGravitationalField : GravitationalField
         MaxDegree = maxDegrees;
         _geopotentialModelReader = geopotentialModelReader;
 
-        // The tides change the coefficients of degree 2 to 4, those above the degree of the field too; a field of degree 0
-        // or 1 is the point mass, without tide
+        // The tide changes the coefficients of the lowest degrees (2 to 4 for the Earth), those above the degree of the field
+        // too; a field of degree 0 or 1 is the point mass, without tide
         _evaluatedDegree = maxDegrees;
-        if (tides is { } tideSystem && maxDegrees >= FirstHarmonicDegree)
+        Tide = maxDegrees >= FirstHarmonicDegree && tide != null ? tide : SolidTide.None;
+        _tide = Tide.CreateCalculation();
+        if (_tide != null)
         {
-            _tide = new SolidEarthTide(tideSystem);
-            _tideSystem = tideSystem;
-            _evaluatedDegree = System.Math.Max(maxDegrees, SolidEarthTide.Degree);
+            _tideRaisers = new TideRaiserPair[TideRaiserPair.Count(Tide.Raisers)];
+            _evaluatedDegree = System.Math.Max(maxDegrees, _tide.Degree);
         }
 
         // The recursion of its degree and the Legendre buffers; a field of degree 0 or 1 evaluates no harmonic
@@ -198,8 +200,9 @@ public class GeopotentialGravitationalField : GravitationalField
 
             if (_tide != null)
             {
-                _staticC = _c.AsSpan(0, SolidEarthTide.Size).ToArray();
-                _staticS = _s.AsSpan(0, SolidEarthTide.Size).ToArray();
+                int size = GeodesyLegendreRecursion.Index(_tide.Degree, _tide.Degree) + 1;
+                _staticC = _c.AsSpan(0, size).ToArray();
+                _staticS = _s.AsSpan(0, size).ToArray();
             }
         }
     }
@@ -219,7 +222,7 @@ public class GeopotentialGravitationalField : GravitationalField
         if (other is not GeopotentialGravitationalField field || field.GetType() != GetType() ||
             field.MaxDegree != MaxDegree || field.GravitationalParameter != GravitationalParameter ||
             field.ReferenceRadius != ReferenceRadius ||
-            field._tideSystem != _tideSystem ||
+            !field.Tide.Equals(Tide) ||
             !field._harmonicsScale.Equals(_harmonicsScale) || !HasSameFrame(field, body as CelestialBody))
         {
             return false;
@@ -760,22 +763,25 @@ public class GeopotentialGravitationalField : GravitationalField
         }
     }
 
-    // The tide of the field and the tide system of its coefficients, null without tides; the static coefficients of degree
-    // 0 to 4; and the degree the sums go to, MaxDegree, or 4 when the tides go higher than the field
-    private readonly SolidEarthTide _tide;
-    private readonly TideSystem? _tideSystem;
+    // The calculation of the tide of the field, null without tide; the bodies that raise it, at the last evaluation; the static
+    // coefficients to its degree; and the degree the sums go to, MaxDegree, or that of the tide when it goes higher than the field
+    private readonly TideCalculation _tide;
+    private readonly TideRaiserPair[] _tideRaisers;
     private readonly int _evaluatedDegree;
     private readonly double[] _staticC;
     private readonly double[] _staticS;
 
-    /// <summary>Whether the field holds the tides of the solid Earth.</summary>
+    /// <summary>The tide of the field, <see cref="SolidTide.None"/> for a static one.</summary>
+    internal SolidTide Tide { get; }
+
+    /// <summary>Whether the field holds a tide.</summary>
     internal bool HasTides => _tide != null;
 
     /// <summary>
-    /// The Moon and the Sun in the ephemeris cache of a propagation, set by its force around each evaluation; without them,
+    /// The bodies that raise the tide in the ephemeris cache of a propagation, set by its force around each evaluation; without them,
     /// or for a state in another frame than that of the cache, they are read from the data provider.
     /// </summary>
-    internal TideRaisers TideBodies { get; set; }
+    internal TideRaisers TideRaisers { get; set; }
 
     // What the coefficients of the tables of the acceleration were last computed at: the cache (0 for none), the time on its
     // grid and the label of the state, the axes and the rotation to them. The acceleration, its partials and the stages of
@@ -791,10 +797,9 @@ public class GeopotentialGravitationalField : GravitationalField
     {
         var observer = (CelestialBody)stateVector.Observer;
         var epoch = stateVector.Epoch;
-        TideRaiserPositions positions;
-        double moonGM, sunGM, seconds = 0.0;
+        double seconds = 0.0;
         long cacheId = 0;
-        if (TideBodies is { } raisers && raisers.Cache.Frame == stateVector.Frame)
+        if (TideRaisers is { } raisers && raisers.Cache.Frame == stateVector.Frame)
         {
             cacheId = raisers.Cache.Id;
             seconds = raisers.Cache.SecondsOf(epoch);
@@ -804,27 +809,29 @@ public class GeopotentialGravitationalField : GravitationalField
                 return;
             }
 
-            positions = raisers.Read(epoch, seconds);
-            moonGM = raisers.MoonGM;
-            sunGM = raisers.SunGM;
+            raisers.Read(epoch, seconds, _tideRaisers);
         }
         else
         {
-            positions = new TideRaiserPositions(
-                TideRaiserFromProvider(PlanetsAndMoons.MoonBody, observer, epoch, stateVector.Frame),
-                TideRaiserFromProvider(Stars.SunBody, observer, epoch, stateVector.Frame));
-            moonGM = PlanetsAndMoons.MoonBody.EphemerisGM;
-            sunGM = Stars.SunBody.EphemerisGM;
+            for (int i = 0; i < _tideRaisers.Length; i++)
+            {
+                var (first, second, raisersGM) = TideRaiserPair.Of(Tide.Raisers, i);
+                _tideRaisers[i] = new TideRaiserPair(TideRaiserFromProvider(first, observer, observer, epoch, stateVector.Frame),
+                    TideRaiserFromProvider(second, observer, observer, epoch, stateVector.Frame), raisersGM);
+            }
         }
 
         if (stateVector.Frame != fixedFrame)
         {
-            positions = positions.Rotate(toFixed);
+            foreach (ref var pair in _tideRaisers.AsSpan())
+            {
+                pair = pair.Rotate(toFixed);
+            }
         }
 
         var (gm, radius) = HarmonicsConstants(observer);
         _tideCacheId = 0;
-        _tide.Evaluate(positions, moonGM / gm, sunGM / gm, radius, epoch, fixedFrame, _staticC, _staticS, _c, _s);
+        _tide.Evaluate(_tideRaisers, gm, radius, epoch, fixedFrame, _staticC, _staticS, _c, _s);
         _tideCacheId = cacheId;
         _tideSeconds = seconds;
         _tideEpoch = epoch;
@@ -832,15 +839,15 @@ public class GeopotentialGravitationalField : GravitationalField
         _tideRotation = toFixed;
     }
 
-    // The factors of the coefficients that the tides change
-    private static readonly double[] TideNormalizationFactors = Enumerable.Range(0, SolidEarthTide.Degree + 1)
+    // The factors of the coefficients that a tide changes, to the degree 4 of that of the Earth, the highest
+    private static readonly double[] TideNormalizationFactors = Enumerable.Range(0, 5)
         .SelectMany(n => Enumerable.Range(0, n + 1).Select(m => NormalizationFactor(n, m))).ToArray();
 
     // The coefficients of the acceleration, unnormalized, in the tables of the partials
     private void ApplyTideToPartials(int degree)
     {
         var factors = TideNormalizationFactors;
-        for (int n = FirstHarmonicDegree; n <= System.Math.Min(degree, SolidEarthTide.Degree); n++)
+        for (int n = FirstHarmonicDegree; n <= System.Math.Min(degree, _tide.Degree); n++)
         {
             for (int m = 0; m <= n; m++)
             {
@@ -853,21 +860,30 @@ public class GeopotentialGravitationalField : GravitationalField
     }
 
     /// <summary>
-    /// The geometric position of the Moon or the Sun from the Earth, from the data provider.
+    /// The geometric position of a body that raises the tide of <paramref name="body"/>, from <paramref name="origin"/>, from the
+    /// data provider.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The data provider does not give it: the tides cannot be computed.</exception>
-    internal static Vector3 TideRaiserFromProvider(CelestialBody body, ILocalizable earth, in Time epoch, Frame frame)
+    /// <exception cref="InvalidOperationException">The data provider does not give it, or its GM: the tide cannot be computed.</exception>
+    internal static Vector3 TideRaiserFromProvider(CelestialItem raiser, CelestialItem body, ILocalizable origin, in Time epoch, Frame frame)
     {
+        const string remedy = ", or take the model without its tide (GeopotentialModelParameters.WithoutTides).";
+        double gm = raiser.EphemerisGM;
+        if (!double.IsFinite(gm) || gm <= 0.0)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"The gravity model of {body.Name} holds the tide that {raiser.Name} ({raiser.NaifId}) raises, whose GM is {gm:R} m^3/s^2: ") +
+                $"load its BODY{raiser.NaifId}_GM before building it" + remedy);
+        }
+
         try
         {
-            return body.GetEphemeris(epoch, earth, frame, Aberration.None).Position;
+            return raiser.GetEphemeris(epoch, origin, frame, Aberration.None).Position;
         }
         catch (InvalidOperationException e)
         {
             throw new InvalidOperationException(
-                $"The gravity model of the Earth holds the tides, which the Moon and the Sun raise, and the data provider does " +
-                $"not give the position of {(body.NaifId == Stars.Sun.NaifId ? "the Sun" : "the Moon")} at {epoch}: load their " +
-                "ephemeris, or take the model without its tides (GeopotentialModelParameters.WithoutTides).", e);
+                $"The gravity model of {body.Name} holds the tide that {raiser.Name} ({raiser.NaifId}) raises, and the data provider " +
+                $"does not give its position at {epoch}: load its ephemeris" + remedy, e);
         }
     }
 

@@ -59,10 +59,11 @@ internal static class ForceModelsPage
     {
         #region docs/reference/force-models.md:1
         // Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
-        // A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+        // A gravity model of the Moon: its body, the axes it was determined in, its GM, its radius and its tide
         var moon = new CelestialBody(PlanetsAndMoons.Moon,
             new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
-                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
+                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0,
+                SolidTide.FromLoveNumber(0.02405, TideSystem.TideFree, PlanetsAndMoons.EarthBody, Stars.SunBody)));
         #endregion
     }
 
@@ -81,8 +82,8 @@ internal static class ForceModelsPage
     {
         #region docs/reference/force-models.md:3
         // Inputs: modelPath (string), the coefficients of a model of the Earth, in the format of those of EGM2008
-        var ownModel = GeopotentialModelParameters.ForEarth(modelPath, 20, TideSystem.TideFree,
-            new GravitationalParameter(3.986004415e14, TimeScale.TT), referenceRadius: 6378136.3);
+        var ownModel = new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Earth, Frame.ITRF93,
+            new GravitationalParameter(3.986004415e14, TimeScale.TT), referenceRadius: 6378136.3, SolidTide.Iers2010(TideSystem.TideFree));
         #endregion
     }
 

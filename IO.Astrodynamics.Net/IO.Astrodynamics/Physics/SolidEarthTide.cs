@@ -33,11 +33,8 @@ namespace IO.Astrodynamics.Physics;
 /// value depends on its epoch alone. One instance belongs to one field, and is not thread-safe, as the field.
 /// </para>
 /// </remarks>
-internal sealed class SolidEarthTide
+internal sealed class SolidEarthTide : TideCalculation
 {
-    /// <summary>The highest degree the tide changes.</summary>
-    internal const int Degree = 4;
-
     /// <summary>The coefficients of degree 0 to 4 in a flat triangular table.</summary>
     internal const int Size = 15;
 
@@ -79,27 +76,15 @@ internal sealed class SolidEarthTide
 
     /// <param name="tideSystem">Whether the C̄_20 of the model holds the permanent tide (<see cref="TideSystem.ZeroTide"/>) or not
     /// (<see cref="TideSystem.TideFree"/>).</param>
-    internal SolidEarthTide(TideSystem tideSystem)
+    internal SolidEarthTide(TideSystem tideSystem) : base(4)
     {
         _permanentC20 = tideSystem == TideSystem.ZeroTide ? PermanentC20 : 0.0;
     }
 
-    /// <summary>
-    /// The coefficients at an epoch, those of the model plus the corrections, written into <paramref name="c"/> and
-    /// <paramref name="s"/> at <see cref="GeodesyLegendreRecursion.Index"/> for the degrees 2 to 4; those of degree 0 and 1,
-    /// which no tide changes, are not written.
-    /// </summary>
-    /// <param name="raisers">The Moon and the Sun from the centre of the Earth, in the body-fixed axes of the field.</param>
-    /// <param name="moonRatio">The GM of the Moon over that of the model.</param>
-    /// <param name="sunRatio">The GM of the Sun over that of the model.</param>
-    /// <param name="referenceRadius">The reference radius of the model, in m.</param>
-    /// <param name="epoch">The epoch.</param>
-    /// <param name="axes">The body-fixed axes of the field, which give the pole where they know it.</param>
-    /// <param name="staticC">The C̄_nm of the model, <see cref="Size"/> values or more, as the three others.</param>
-    /// <param name="staticS">The S̄_nm of the model.</param>
-    /// <param name="c">The C̄_nm at the epoch.</param>
-    /// <param name="s">The S̄_nm at the epoch.</param>
-    internal void Evaluate(in TideRaiserPositions raisers, double moonRatio, double sunRatio, double referenceRadius,
+    /// <inheritdoc />
+    /// <remarks>The Moon and the Sun are the first and the second body of the one pair, and the axes give the pole where they
+    /// know it.</remarks>
+    internal override void Evaluate(ReadOnlySpan<TideRaiserPair> raisers, double gravitationalParameter, double referenceRadius,
         in Time epoch, Frame axes, ReadOnlySpan<double> staticC, ReadOnlySpan<double> staticS, Span<double> c, Span<double> s)
     {
         staticC = staticC[..Size];
@@ -108,7 +93,7 @@ internal sealed class SolidEarthTide
         s = s[..Size];
 
         // The corrections of degree 2, changed by the two steps and the pole tide; those of degree 3 and 4 by the first only
-        var tide = Nominal(raisers, moonRatio, sunRatio, referenceRadius, staticC, staticS, c, s);
+        var tide = Nominal(raisers[0], gravitationalParameter, referenceRadius, staticC, staticS, c, s);
         AddFrequencyDependence(epoch, (axes as ItrsFrame)?.MeasuredParameters, ref tide);
 
         c[Index(2, 0)] = staticC[Index(2, 0)] + (tide.C20 - _permanentC20);
@@ -125,11 +110,9 @@ internal sealed class SolidEarthTide
         internal double C20, C21, S21, C22, S22;
     }
 
-    private static int Index(int n, int m) => GeodesyLegendreRecursion.Index(n, m);
-
     // Step 1, the Moon in the first lane and the Sun in the second, then their sum. With u the unit vector to a body,
     // P̄_nm(sin Φ) e^(-imλ) is a polynomial of u_z times (u_x - i u_y)^m
-    private static Degree2 Nominal(in TideRaiserPositions raisers, double moonRatio, double sunRatio, double referenceRadius,
+    private static Degree2 Nominal(in TideRaiserPair raisers, double gravitationalParameter, double referenceRadius,
         ReadOnlySpan<double> staticC, ReadOnlySpan<double> staticS, Span<double> c, Span<double> s)
     {
         var one = Vector128<double>.One;
@@ -141,7 +124,7 @@ internal sealed class SolidEarthTide
         y /= r;
         z /= r;
         var a = Vector128.Create(referenceRadius) / r;
-        var cubed = Vector128.Create(moonRatio, sunRatio) * a * a * a;
+        var cubed = raisers.GM / gravitationalParameter * a * a * a;
         var f2 = cubed / 5.0;
         var f3 = cubed * a / 7.0;
 

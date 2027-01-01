@@ -31,7 +31,7 @@ namespace IO.Astrodynamics.Propagator;
 /// geopotential and its atmosphere are the body's. <see cref="Geopotential"/> and <see cref="Atmosphere"/> are fallbacks
 /// (D1 rule 6): a body without a model takes the option's; a body with a model and the option equal, that model; a body
 /// with another model throws <see cref="ArgumentException"/> naming both; neither, the body's (a point mass; for the drag
-/// of an Earth, NRLMSISE-00 at nominal space weather). A body without a model counts as "not given" (R12 of #668), so the
+/// of the Earth and of Mars, the atmosphere the library knows, <see cref="CelestialBody.Atmosphere"/>). A body without a model counts as "not given" (R12 of #668), so the
 /// option fills the point-mass Earth of a TLE.
 /// </para>
 /// <para>
@@ -83,8 +83,10 @@ public sealed record PropagationOptions
 
     /// <summary>
     /// Whether atmospheric drag takes part, false by default: the drag of the central body's atmosphere (its model,
-    /// <see cref="Atmosphere"/>, or NRLMSISE-00 at nominal space weather for an Earth without one; another central body
-    /// without one throws), and of each third body with an atmosphere.
+    /// <see cref="Atmosphere"/>, or the one the library knows for a body without one,
+    /// NRLMSISE-00 at nominal space weather for the Earth and <see cref="MarsStandardAtmosphere"/> for Mars; another central body
+    /// without one throws), and of each third body with an atmosphere,
+    /// within its sphere of influence.
     /// </summary>
     public bool AtmosphericDrag { get; init; }
 
@@ -169,8 +171,8 @@ public sealed record PropagationOptions
 
     /// <summary>
     /// The atmosphere of the central body's drag, null by default for the body's: a fallback (see the remarks of the
-    /// type), compared as <see cref="Mission.Scenario.AddCelestialItem"/> compares models (NRLMSISE-00 by its switches and space weather). An
-    /// Earth without a model counts as not given: the option replaces its NRLMSISE-00 at nominal space weather.
+    /// type), compared as <see cref="Mission.Scenario.AddCelestialItem"/> compares models (NRLMSISE-00 by its switches and space weather). A
+    /// body without a model counts as not given: the option replaces the atmosphere the library knows for it.
     /// </summary>
     public IAtmosphericModel Atmosphere { get; init; }
 

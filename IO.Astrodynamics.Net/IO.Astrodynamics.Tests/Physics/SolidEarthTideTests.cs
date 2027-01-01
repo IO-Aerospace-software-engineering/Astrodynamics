@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Frames;
@@ -30,7 +31,8 @@ public class SolidEarthTideTests
     public SolidEarthTideTests() => TestKernels.EnsureSolarSystem();
 
     private static GeopotentialModelParameters OfFile(int degree, TideSystem tides = TideSystem.TideFree) =>
-        GeopotentialModelParameters.ForEarth(GeopotentialTestModels.To70Path, degree, tides, GeopotentialTestModels.Egm2008Gm, Radius);
+        new(GeopotentialTestModels.To70Path, degree, PlanetsAndMoons.Earth, Frames.Frame.ITRF93, GeopotentialTestModels.Egm2008Gm, Radius,
+            SolidTide.Iers2010(tides));
 
     private static StateVector State(CelestialBody earth) =>
         new(new Vector3(4.1e6, -3.9e6, 3.7e6), new Vector3(5000.0, 5200.0, -300.0), earth, Epoch, Frames.Frame.ICRF);
@@ -42,7 +44,7 @@ public class SolidEarthTideTests
     }
 
     [Fact]
-    public void AModelOfTheEarth_HasTheTides_ThatOfAnotherBodyNone()
+    public void AModel_HasTheTideGiven_Egm2008ThatOfTheEarth()
     {
         // Arrange
         var egm2008 = GeopotentialModelParameters.Egm2008(10);
@@ -50,11 +52,11 @@ public class SolidEarthTideTests
 
         // Act & Assert
         Assert.True(egm2008.HasTides);
-        Assert.Equal(TideSystem.TideFree, egm2008.TideSystem);
+        Assert.Equal(TideSystem.TideFree, egm2008.Tide.TideSystem);
         Assert.True(OfFile(10, TideSystem.ZeroTide).HasTides);
-        Assert.Equal(TideSystem.ZeroTide, OfFile(10, TideSystem.ZeroTide).TideSystem);
+        Assert.Equal(TideSystem.ZeroTide, OfFile(10, TideSystem.ZeroTide).Tide.TideSystem);
         Assert.False(moon.HasTides);
-        Assert.Null(moon.TideSystem);
+        Assert.Same(SolidTide.None, moon.Tide);
         Assert.Same(moon, moon.WithoutTides());
 
         // A field of degree 0 or 1 is the point mass
@@ -77,41 +79,18 @@ public class SolidEarthTideTests
         Assert.Equal(still, GeopotentialModelParameters.Egm2008(10).WithoutTides());
         Assert.Equal(still.GetHashCode(), GeopotentialModelParameters.Egm2008(10).WithoutTides().GetHashCode());
         Assert.Same(still, still.WithoutTides());
-        Assert.Contains("without tides", still.Description, StringComparison.Ordinal);
+        Assert.Contains("without tide", still.Description, StringComparison.Ordinal);
         // 1e-7 to 1e-6 m/s² at 700 km
         Assert.InRange((Acceleration(model) - Acceleration(still)).Magnitude(), 1e-7, 1e-6);
     }
 
     [Fact]
-    public void ForEarth_ChecksItsInputs_AndTheGeneralConstructorLeavesItTheEarth()
-    {
-        // Arrange
-        var gm = GeopotentialTestModels.Egm2008Gm;
-        using var stream = File.OpenRead(GeopotentialTestModels.To70Path);
-
-        // Act
-        var general = Assert.Throws<ArgumentException>(() =>
-            new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 10, PlanetsAndMoons.Earth, Frames.Frame.ITRF93, gm, Radius));
-        var generalStream = Assert.Throws<ArgumentException>(() =>
-            new GeopotentialModelParameters(stream, 10, PlanetsAndMoons.Earth, Frames.Frame.ITRF93, gm, Radius));
-
-        // Assert
-        Assert.Equal("body", general.ParamName);
-        Assert.Contains("ForEarth", general.Message, StringComparison.Ordinal);
-        Assert.Equal("body", generalStream.ParamName);
-        Assert.Equal("tideSystem", Assert.Throws<ArgumentException>(() => OfFile(10, TideSystem.MeanTide)).ParamName);
-        Assert.Equal("tideSystem", Assert.Throws<ArgumentOutOfRangeException>(() => OfFile(10, (TideSystem)9)).ParamName);
-        Assert.Throws<ArgumentNullException>(() => GeopotentialModelParameters.ForEarth((string)null, 10, TideSystem.TideFree, gm, Radius));
-        Assert.Throws<ArgumentNullException>(() => GeopotentialModelParameters.ForEarth((Stream)null, 10, TideSystem.TideFree, gm, Radius));
-        Assert.Throws<FileNotFoundException>(() => GeopotentialModelParameters.ForEarth("none", 10, TideSystem.TideFree, gm, Radius));
-    }
-
-    [Fact]
-    public void ForEarth_OfTheFileOfEgm2008_IsEgm2008_BitForBit()
+    public void TheFileOfEgm2008_WithItsTide_IsEgm2008_BitForBit()
     {
         // Arrange
         using var stream = File.OpenRead(GeopotentialTestModels.To70Path);
-        var ofStream = GeopotentialModelParameters.ForEarth(stream, 10, TideSystem.TideFree, GeopotentialTestModels.Egm2008Gm, Radius);
+        var ofStream = new GeopotentialModelParameters(stream, 10, PlanetsAndMoons.Earth, Frames.Frame.ITRF93,
+            GeopotentialTestModels.Egm2008Gm, Radius, SolidTide.Iers2010(TideSystem.TideFree));
 
         // Act
         var expected = Acceleration(GeopotentialModelParameters.Egm2008(10));
@@ -139,7 +118,8 @@ public class SolidEarthTideTests
         lines[j2] = "  " + string.Join("  ", fields);
         byte[] zeroTide = Encoding.ASCII.GetBytes(string.Join("\n", lines) + "\n");
         GeopotentialModelParameters Zero(TideSystem tides) =>
-            GeopotentialModelParameters.ForEarth(new MemoryStream(zeroTide), 10, tides, GeopotentialTestModels.Egm2008Gm, Radius);
+            new(new MemoryStream(zeroTide), 10, PlanetsAndMoons.Earth, Frames.Frame.ITRF93, GeopotentialTestModels.Egm2008Gm, Radius,
+                SolidTide.Iers2010(tides));
 
         // Act
         var tideFree = Acceleration(GeopotentialModelParameters.Egm2008(10));
@@ -186,7 +166,7 @@ public class SolidEarthTideTests
         var parameters = EarthOrientation.From2025.Value;
         var itrs = new ItrsFrame(parameters);
         var model = new SolidEarthTide(TideSystem.TideFree);
-        var raisers = new TideRaiserPositions(new Vector3(3.8e8, 0.0, 0.0), new Vector3(0.0, 1.5e11, 0.0));
+        TideRaiserPair[] raisers = [new(new Vector3(3.8e8, 0.0, 0.0), new Vector3(0.0, 1.5e11, 0.0), Vector128.Create(0.0123, 332946.0))];
         var zeros = new double[SolidEarthTide.Size];
         double Pole(in TimeSystem.Time epoch, Frames.Frame axes)
         {
@@ -194,8 +174,8 @@ public class SolidEarthTideTests
             var without = new double[SolidEarthTide.Size];
             var sWith = new double[SolidEarthTide.Size];
             var sWithout = new double[SolidEarthTide.Size];
-            model.Evaluate(raisers, 0.0123, 332946.0, Radius, epoch, axes, zeros, zeros, with, sWith);
-            model.Evaluate(raisers, 0.0123, 332946.0, Radius, epoch, Frames.Frame.ITRF93, zeros, zeros, without, sWithout);
+            model.Evaluate(raisers, 1.0, Radius, epoch, axes, zeros, zeros, with, sWith);
+            model.Evaluate(raisers, 1.0, Radius, epoch, Frames.Frame.ITRF93, zeros, zeros, without, sWithout);
             int index = GeodesyLegendreRecursion.Index(2, 1);
             return double.Hypot(with[index] - without[index], sWith[index] - sWithout[index]);
         }
@@ -221,11 +201,11 @@ public class SolidEarthTideTests
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() => GeopotentialGravitationalField.TideRaiserFromProvider(
-            PlanetsAndMoons.MoonBody, PlanetsAndMoons.EarthBody, far, Frames.Frame.ICRF));
+            PlanetsAndMoons.MoonBody, PlanetsAndMoons.EarthBody, PlanetsAndMoons.EarthBody, far, Frames.Frame.ICRF));
 
         // Assert
         Assert.Contains("WithoutTides", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("the Moon", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Moon", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(exception.InnerException);
     }
 }

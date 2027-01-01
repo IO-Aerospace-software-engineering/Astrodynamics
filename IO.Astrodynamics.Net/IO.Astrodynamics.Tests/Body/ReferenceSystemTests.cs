@@ -20,6 +20,7 @@ using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 using Xunit;
+using IO.Astrodynamics.Physics;
 
 namespace IO.Astrodynamics.Tests.Body;
 
@@ -98,7 +99,7 @@ public class ReferenceSystemTests
     {
         Assert.Equal("gravitationalParameter", Assert.Throws<ArgumentException>(() => Earth(gm: default(GravitationalParameter))).ParamName);
         Assert.Equal("gravitationalParameter", Assert.Throws<ArgumentException>(() => new GeopotentialModelParameters(
-            GeopotentialTestModels.To70Path, 2, PlanetsAndMoons.Moon, new Frames.Frame("MOON_PA"), default, 1.0e6)).ParamName);
+            GeopotentialTestModels.To70Path, 2, PlanetsAndMoons.Moon, new Frames.Frame("MOON_PA"), default, 1.0e6, SolidTide.None)).ParamName);
     }
 
     [Fact]
@@ -215,9 +216,9 @@ public class ReferenceSystemTests
     {
         var gm = new GravitationalParameter(4.9e12, TimeScale.TDB);
         Assert.Equal("body", Assert.Throws<ArgumentNullException>(() =>
-            new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 2, null, new Frames.Frame("MOON_PA"), gm, 1.7e6)).ParamName);
+            new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 2, null, new Frames.Frame("MOON_PA"), gm, 1.7e6, SolidTide.None)).ParamName);
         Assert.Equal("frame", Assert.Throws<ArgumentNullException>(() =>
-            new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 2, PlanetsAndMoons.Moon, null, gm, 1.7e6)).ParamName);
+            new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 2, PlanetsAndMoons.Moon, null, gm, 1.7e6, SolidTide.None)).ParamName);
     }
 
     [Fact]
@@ -233,7 +234,7 @@ public class ReferenceSystemTests
     // The coefficients of EGM2008 to degree 8 given to the Moon in the axes asked: a field that shows the axes
     private static GeopotentialModelParameters ModelOfTheMoon(string frame, int degree = 8) =>
         new(GeopotentialTestModels.To70Path, degree, PlanetsAndMoons.Moon, new Frames.Frame(frame),
-            new GravitationalParameter(4.902801056e12, TimeScale.TDB), 1738000.0);
+            new GravitationalParameter(4.902801056e12, TimeScale.TDB), 1738000.0, SolidTide.None);
 
     [Theory]
     [InlineData("MOON_PA")]
@@ -263,7 +264,7 @@ public class ReferenceSystemTests
     {
         var named = Moon(ModelOfTheMoon("MOON_ME"));
         var instance = Moon(new GeopotentialModelParameters(GeopotentialTestModels.To70Path, 8, PlanetsAndMoons.Moon,
-            named.Frame, new GravitationalParameter(4.902801056e12, TimeScale.TDB), 1738000.0));
+            named.Frame, new GravitationalParameter(4.902801056e12, TimeScale.TDB), 1738000.0, SolidTide.None));
         Assert.Equal(instance.Field.ComputeGravitationalAcceleration(LowLunar(instance)), named.Field.ComputeGravitationalAcceleration(LowLunar(named)));
         Assert.Null(named.ModelDifference(instance));
         Assert.Equal("gravitational field", named.ModelDifference(Moon(ModelOfTheMoon("MOON_PA"))));
@@ -400,12 +401,14 @@ public class ReferenceSystemTests
         var root = LibraryRoot();
         var others = new Dictionary<string, string>
         {
-            ["CelestialBody.cs"] = "its Earth-fixed frame, its datum and its default atmosphere",
+            ["CelestialBody.cs"] = "its Earth-fixed frame and its datum",
             ["Cdm.cs"] = "an ITRF state is about the Earth",
-            ["GeopotentialModelParameters.cs"] = "a gravity model of the Earth says whether its file holds the permanent tide",
+            ["CdmForceModel.cs"] = "EARTH_TIDES of a CDM is about the Earth",
+            ["DefaultAtmosphere.cs"] = "the models of atmosphere that the library knows, body by body",
             ["Omm.cs"] = "a TLE is an orbit of the Earth",
             ["OrbitalParameters.cs"] = "a TLE is an orbit of the Earth",
             ["SolarTimes.cs"] = "the mean solar time is defined for the Earth",
+            ["SolidTide.cs"] = "the tables of the IERS Conventions are those of the Earth",
             ["Tle.cs"] = "a TLE is an orbit of the Earth"
         };
         var found = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)

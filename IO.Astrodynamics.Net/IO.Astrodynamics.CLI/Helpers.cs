@@ -444,8 +444,7 @@ public class Helpers
     /// <summary>The embedded EGM2008 model of the Earth to <paramref name="degree"/>, read from a fresh stream: its own constants, in the
     /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>), the tides computed.</summary>
     internal static GeopotentialModelParameters EarthGeopotential(ushort degree) =>
-        GeopotentialModelParameters.ForEarth(
-            typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
-            TideSystem.TideFree, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
-            GeopotentialModelParameters.Egm2008(0).ReferenceRadius);
+        new(typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
+            PlanetsAndMoons.Earth, Frame.ITRF93, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
+            GeopotentialModelParameters.Egm2008(0).ReferenceRadius, SolidTide.Iers2010(TideSystem.TideFree));
 }
