@@ -862,7 +862,7 @@ public sealed record CdmExportOptions
     /// <summary>
     /// The <c>COLLISION_PROBABILITY_METHOD</c> written, as given; null, the default, writes none. The probability of the
     /// analysis is the expected number of collisions, which a comment of the message names: no value of the SANA registry
-    /// <c>cdm_cpm</c> is known to name it, and the keyword is optional (CCSDS 508.0-B-1 Cor. 2). Before 14.0.0 the 2D
+    /// <c>cdm_cpm</c> names it, and the keyword is optional (CCSDS 508.0-B-1 Cor. 2). Before 14.0.0 the 2D
     /// probability, <c>FOSTER-1992</c> (#1137). Naming a method changes its name only, never the value.
     /// </summary>
     public string? CollisionProbabilityMethod { get; init; }

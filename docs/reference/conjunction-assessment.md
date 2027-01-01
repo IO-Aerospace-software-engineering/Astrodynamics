@@ -63,11 +63,25 @@ TCA, to compare with a service that gives it. No analysis, ranking, avoidance op
 
 ### Cost
 
-About 1 to 4 ms for a fast encounter, and 50 to 600 ms for two objects that stay together for an orbit (one core of a
-2.1 GHz Xeon, 2027-01-01). The 2D probability takes 0.2 ms. The greatest probability with one covariance only takes 20 to
-40 ms, and 0.2 to 0.4 s when the known uncertainty bends with the orbit: about 6 s for a search of 18 burns, which has
-one or several to compute for each. `Screen` computes it only for the candidates
-closer than `MaxMissDistanceMeters`.
+Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Release, the fastest of three, 2027-01-01), against the
+2D probability of before 14.0.0:
+
+| Call | Before | 14.0.0 |
+|---|---|---|
+| `Analyze`, a fast encounter | 1.3 ms | 2.0 ms |
+| `Analyze`, an encounter at 3 m/s | 1.3 ms | 9 ms |
+| `Analyze`, two objects that stay together (1 cm/s) | 1.3 ms | 12 ms |
+| `Analyze`, a fast encounter, one covariance only | 1.3 ms | 116 ms |
+| `Screen`, 300 objects, 25 kept | 0.13 s | 0.38 s |
+| `EvaluateAvoidance`, 18 burns | 51 ms | 77 ms |
+| `EvaluateAvoidance`, 18 burns, one covariance only | 50 ms | 3.8 s |
+| `ScaledMax`, a fast encounter | 2.5 ms | 23 ms |
+| `ScaledMax`, an encounter at 3 m/s | 3 ms | 73 ms |
+
+With one covariance only, the greatest probability is searched over every length of the unknown one, by the real number where the
+known uncertainty bends with the orbit. Two objects that stay together with a long uncertainty take up to 0.6 s, and `ScaledMax` up
+to 5 s, on a slower core (2.1 GHz Xeon). `Screen` computes the probability only for the candidates closer than
+`MaxMissDistanceMeters`.
 
 ## Covariance at TCA
 
