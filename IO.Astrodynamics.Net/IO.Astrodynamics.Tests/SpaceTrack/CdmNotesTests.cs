@@ -152,6 +152,39 @@ public class CdmNotesTests
     {
         var notes = Notes("", text => System.Text.RegularExpressions.Regex.Replace(text, @"(TIME_LASTOB_|ACTUAL_OD|RESIDUALS|WEIGHTED)[^\n]*\n", ""));
         Assert.Equal(TrackingIssues.None, notes.Object1.TrackingIssues);
+        Assert.Null(notes.Object1.LastObservationAge);
         Assert.Throws<ArgumentNullException>(() => CdmNotes.Read(null!));
+    }
+
+    // NASA/SP-20205011318 revision 2, volume 2, appendix P: a payload, a rocket body, a debris; another type has the loosest
+    [Theory]
+    [InlineData("PAYLOAD", 1.5)]
+    [InlineData("ROCKET BODY", 2.0)]
+    [InlineData("DEBRIS", 5.0)]
+    [InlineData("UNKNOWN", 5.0)]
+    [InlineData("OTHER", 5.0)]
+    [InlineData(null, 5.0)]
+    public void TheLimits_AreGiven(string? type, double expected)
+    {
+        const string line = "OBJECT_TYPE = PAYLOAD\n";
+        TrackingIssues Of(double rms) => Notes("", text => text.Replace(line, type == null ? "" : $"OBJECT_TYPE = {type}\n")
+            .Replace("WEIGHTED_RMS = 0.864", FormattableString.Invariant($"WEIGHTED_RMS = {rms:R}"))).Object2.TrackingIssues;
+        Assert.Equal(expected, Notes("", text => text.Replace(line, type == null ? "" : $"OBJECT_TYPE = {type}\n")).Object2.MaximumWeightedRms);
+        Assert.Equal(TrackingIssues.None, Of(expected));
+        Assert.Equal(TrackingIssues.HighWeightedRms, Of(System.Math.BitIncrement(expected)));
+        Assert.Equal(80.0, CdmObjectNotes.MinimumResidualsAcceptedPercent);
+    }
+
+    [Fact]
+    public void TheAgeOfTheLastObservation_IsFromTheEndOfItsInterval_OrItsStart()
+    {
+        // 2026-03-01T12:00:00.25 less 2026-02-28 and 2026-02-27
+        var age = new TimeSpan(1, 12, 0, 0, 250);
+        Assert.Equal(age, Notes("").Object1.LastObservationAge);
+        Assert.Equal(age + TimeSpan.FromDays(1), Notes("", text => text.Replace("TIME_LASTOB_END = 2026-02-28T00:00:00\n", "")).Object1.LastObservationAge);
+
+        // An observation after the encounter: a negative age, no limit passed
+        var after = Notes("", text => text.Replace("TIME_LASTOB_END = 2026-02-28T00:00:00", "TIME_LASTOB_END = 2026-03-02T12:00:00.25")).Object1;
+        Assert.Equal((TimeSpan.FromDays(-1), TrackingIssues.None), (after.LastObservationAge, after.TrackingIssues));
     }
 }

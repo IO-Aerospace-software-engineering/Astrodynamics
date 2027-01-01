@@ -205,6 +205,7 @@ distance, a segment without metadata), `new CcsdsWriteOptions { ValidateContent 
 | `MessageFor` | `string` | Intended recipient; the name of the protected object when null |
 | `CreationDateUtc` | `DateTime?` | `CREATION_DATE`; the time of the export when null |
 | `ProtectedParticipantMetadata`, `SecondaryParticipantMetadata` | `CdmParticipantMetadata` | The metadata of object 1 and object 2 the encounter does not carry (designators, catalog, operator, `MANEUVERABLE`, ...), below; null for the library's values |
+| `ProtectedStateSource`, `SecondaryStateSource` | `CdmStateSource` | The message received that the state of object 1 or object 2 comes from, [below](#where-a-state-comes-from); null, the default, writes nothing of it. Since 13.10.0 |
 | `IncludeRelativeStateVector` | `bool` | Writes the relative position and velocity in RTN (`RELATIVE_POSITION_R/T/N`, `RELATIVE_VELOCITY_R/T/N`), true by default |
 | `IncludeScreeningWindow` | `bool` | Writes the screening period of the analysis (`START_SCREEN_PERIOD`, `STOP_SCREEN_PERIOD`), true by default |
 | `CollisionProbabilityMethod` | `string` | Overrides the method name, `FOSTER-1992` by default |
@@ -346,6 +347,35 @@ example; [#618](https://github.com/IO-Aerospace-software-engineering/Astrodynami
 2026-11-17; `FOSTER-2D`, which the registry does not hold, before 11.0.0). An encounter whose Pc is the maximum of a
 single covariance (`SingleCovarianceMaximumPcUsed`), which no registered value names, is refused with
 `InvalidOperationException`, whatever `CollisionProbabilityMethod` says.
+
+### Where a state comes from
+
+An operator computes an encounter from its own state and from that of the other object, which it takes from an alert received. The CDM it
+writes should say so: whoever reads it sees that the state is not one of the operator of the object, and how well the object was
+measured. The library cannot know where a state comes from, so it is given (since 13.10.0):
+
+```csharp
+using IO.Astrodynamics.Ccsds;
+
+// Inputs: received (Cdm), the alert that the state of the secondary comes from, as its object 2; encounter (EncounterCase)
+Cdm written = encounter.ToCdm(new CdmExportOptions
+{
+    Originator = "MyOpsCenter",
+    SecondaryStateSource = CdmStateSource.From(received, CdmObjectRole.Object2)
+});
+```
+
+| Member of `CdmStateSource` | Description |
+|----------------------------|-------------|
+| `Originator` | Who wrote the message, required: a blank one throws `ArgumentException` |
+| `CreationDateUtc` | Its date, null when it is not known |
+| `OdParameters` | What it says of the measurements of the object (`CdmOdParameters`), null when it says nothing |
+| `From(cdm, role)` | The three from a CDM, without the comments of its measurements |
+
+The segment of the object then has two comments, `State taken from the message received, <date>` and
+`Originator of the message received: <originator>`, and the measurements are copied as they are, from `TIME_LASTOB_START` to
+`WEIGHTED_RMS`, under the comment `Tracking data copied from the message received, <date>`. Without a measurement, nothing is copied.
+In the text form (KVN) the three comments follow one another, and are read again as those of the measurements.
 
 ## Example
 

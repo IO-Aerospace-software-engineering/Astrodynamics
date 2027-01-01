@@ -10,8 +10,8 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 | Component | Version |
 |-----------|---------|
-| NuGet (`IO.Astrodynamics`) | `13.9.0` |
-| CLI tool (`IO.Astrodynamics.CLI`) | `13.9.0` |
+| NuGet (`IO.Astrodynamics`) | `13.10.0` |
+| CLI tool (`IO.Astrodynamics.CLI`) | `13.10.0` |
 | .NET framework | `.NET 10.0` |
 | SPICE toolkit | `CSPICE N0067` |
 | License | `LGPL-3.0-or-later` |
@@ -57,12 +57,15 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 13.10.0
 
-Not published yet. Changes since 13.9.0: an object has an area for the air and another for the Sun, and a state in a frame that turns with the Earth, as some alerts give it, gives the right probability of collision and the right orbital elements. No other result changes for a spacecraft given one area, and no public member is removed or renamed.
+Published on 2027-01-01. Changes since 13.9.0: an object has an area for the air and another for the Sun, the public list of space-track.org is read, a CDM says where the state of an object comes from, a state in a frame that turns with the Earth, as some alerts give it, gives the right probability of collision and the right orbital elements, and two propagations in different inertial frames are compared in one. No other result changes for a spacecraft given one area, and no public member is removed or renamed; the CLI changes only for the orbital elements asked in a frame that turns ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131)).
 
 **Added**
 
 - **An area for the radiation** (decided by S. Guillet, 2026-12-31): `new Spacecraft(…, solarRadiationArea: …)` and `Spacecraft.SolarRadiationArea`, for the solar radiation pressure, the albedo and the thermal radiation, the drag keeping `SectionalArea`; `SectionalArea` by default, bit for bit; checked against GMAT and another independent reference tool on four orbits; [The area of each force](../reference/force-models.md#the-area-of-each-force).
 - **The radius of the area of an alert**: `CdmObjectNotes.CollisionAreaRadiusMeters`, from `AREA_PC`, for an object whose radius no comment gives; [Files and alerts of space-track.org](../reference/space-track.md).
+- **The public list of space-track.org** ([#1127](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1127)): `PublicConjunctionList` reads the encounters that every account of the site can see, in JSON or in CSV, says which rows it could not read, and keeps the most recent row of each encounter ([The public list](../reference/space-track.md#the-public-list)).
+- **The limits of the observations of an alert** ([#1127](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1127)): `CdmObjectNotes.MaximumWeightedRms` and `MinimumResidualsAcceptedPercent`, which `TrackingIssues` compares with, and `LastObservationAge`, the time from the last observation to the encounter ([What an alert says in its comments](../reference/space-track.md#what-an-alert-says-in-its-comments)).
+- **Where the state of an object comes from** ([#1127](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1127)): `CdmExportOptions.ProtectedStateSource` and `SecondaryStateSource` name in a CDM the message received that a state was taken from, and copy what it says of the measurements; without them a CDM is written as before ([Where a state comes from](../reference/cdm.md#where-a-state-comes-from)).
 
 **Changed**
 

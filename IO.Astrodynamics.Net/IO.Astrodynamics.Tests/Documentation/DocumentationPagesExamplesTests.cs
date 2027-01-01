@@ -892,6 +892,27 @@ public class DocumentationPagesExamplesTests
 
         var cdm = IO.Astrodynamics.Ccsds.Cdm.Parse(CCSDS.CDM.CdmKvnTests.Text.Replace("COMMENT Object 2", "COMMENT Exclusion Volume Radius = 5.0 [m]"));
         Assert.Equal(5.0, DocumentationPageSamples.Reference.SpaceTrackPage.Block02(cdm).Object2.HardBodyRadiusMeters);
+
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "TCA,MIN_RNG,SAT_1_ID,SAT_2_ID\n2027-01-06T23:08:51,412,90001,90777\n2027-01-06T23:08:51,,90001,90777");
+            Assert.Single(DocumentationPageSamples.Reference.SpaceTrackPage.Block03(path).UnreadRows);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>The example of cdm.md on the source of a state runs: the CDM names the alert received.</summary>
+    [Fact]
+    public void CdmReference_StateSource_Runs()
+    {
+        var written = DocumentationPageSamples.Reference.CdmPage.Block02(IO.Astrodynamics.Ccsds.Cdm.Parse(CCSDS.CDM.CdmKvnTests.Text),
+            CCSDS.CDM.CdmTests.CreateManualEncounterCase());
+        Assert.Contains("Originator of the message received: SUITE", written.Segments[1].Data!.Comments);
+        Assert.Null(written.Segments[0].Data!.OdParameters);
     }
 
     /// <summary>The text example of opm.md runs: the two forms of reading give the message written.</summary>
